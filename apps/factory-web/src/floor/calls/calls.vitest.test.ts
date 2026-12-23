@@ -28,7 +28,7 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   mine: false,
   here: false,
   comers: [],
-  rung: 0,
+  rung: 0, pressedAt: null,
   again: false,
   before: null,
   closed: null,
@@ -64,6 +64,17 @@ describe('somebody calls me', () => {
     }
   })
 
+  it('two calls for a person hurt: each card says the other one, also when that one stands small beside it; never of another kind, nor of one that is over', () => {
+    const two = [hurt('a', { place: { told: 'NEAR', name: 'Packing', maybe: null } }), hurt('b', { place: { told: 'NEAR', name: 'Cutting', maybe: null } })]
+    const both = draw(two).replace(/<!-- -->/g, '')
+    for (const words of ['Another call: Cutting, 3 min ago. Perhaps the same person.', 'Another call: Packing, 3 min ago. Perhaps the same person.']) expect(both, words).toContain(words)
+    const whole = (among: readonly CallForMe[]) =>
+      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(CallsStrip, { calls: [two[0]!], among, sent: {}, cards: {}, onPress: () => undefined, onDrawn: () => undefined, onBasket: null, number: '112' }) }))).replace(/<!-- -->/g, '')
+    expect(whole(two)).toContain('Another call: Cutting, 3 min ago.')
+    expect(whole([two[0]!, hurt('c', { place: { told: 'UNKNOWN', name: null, maybe: null } })])).toMatch(/Another call: [^,<]{3,}, 3 min ago\./)
+    for (const other of [call('d'), hurt('e', { closed: { by: 'OFFICE' } as unknown as CallForMe['closed'] })]) expect(whole([two[0]!, other])).not.toContain('Another call')
+  })
+
   it('the question before the call of a hurt person is closed', () => {
     const html = draw([hurt('h', { mine: true, here: true })], {}, 'en', { h: { stage: 'asking', saving: false, at: 0 } })
     for (const words of ['Is the person helped?', 'No, not yet', 'Yes, helped']) expect(html).toContain(words)
@@ -85,8 +96,8 @@ describe('somebody calls me', () => {
   })
 
   it('called again from a phone whose department was picked before: the station, and under it where they may be too', () => {
-    const html = draw([hurt('h', { place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })])
-    expect(html).toMatch(/At SEW-01 · Sewing 1<[^]*Called again from a phone: maybe near Packing/)
+    const html = draw([hurt('h', { place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Who called is near Packing now' } })])
+    expect(html).toMatch(/At SEW-01 · Sewing 1<[^]*Who called is near Packing now/)
   })
 
   it('they called again after I said that I am there: it asks me to say it anew, and sounds for me too', () => {
@@ -188,8 +199,8 @@ describe('somebody calls me', () => {
 
   it('rung again it sounds again, for who comes too, until I am there', () => {
     expect(soundFor([hurt('h', { rung: 0 })], [hurt('h', { rung: 1 })])).toBe('error')
-    expect(soundFor([hurt('h', { rung: 0, mine: true })], [hurt('h', { rung: 1, mine: true })])).toBe('error')
-    expect(soundFor([hurt('h', { rung: 0, mine: true, here: true })], [hurt('h', { rung: 1, mine: true, here: true })])).toBeNull()
+    expect(soundFor([hurt('h', { rung: 0, pressedAt: null, mine: true })], [hurt('h', { rung: 1, mine: true })])).toBe('error')
+    expect(soundFor([hurt('h', { rung: 0, pressedAt: null, mine: true, here: true })], [hurt('h', { rung: 1, mine: true, here: true })])).toBeNull()
     expect(soundFor([hurt('h', { rung: 1 })], [hurt('h', { rung: 1 })])).toBeNull()
   })
 

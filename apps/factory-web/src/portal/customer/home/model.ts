@@ -6,6 +6,7 @@ import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
 import { rowNameOf, rowTitleOf } from '../orders/sheet/model' // owr-s2-31 (look S2-23b): the Sheet's and the List's ONE name rule
 import { isLook, type Ask } from '../answers/model'
+import { payDepositHref } from '../documents/model'
 import type { ApprovalRead, HomeLine, HomeOrder, HomeOrdersRead } from './api'
 
 // The document pop-up's rules are the documents' own (lifted by B-W2b-195); the Waiting for you page reads them from here.
@@ -144,6 +145,8 @@ export interface WorkCard {
   readonly late: boolean
   /** owb-po-lm1b: the department bar (each department of the route by its number and where the work stands); null: no bar. */
   readonly departments: readonly DepartmentStep[] | null
+  /** The board's word for its stage, while no department is shared. */
+  readonly stage: string | null
 }
 
 /** One segment of an order's department bar: a department by its number, its work done, here now, or to come. */
@@ -174,7 +177,7 @@ export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale:
   return (read?.items ?? []).flatMap((row): WorkCard[] => {
     const life = lifeOfRow(row)
     if (life === null || !CARD_LIVES.includes(life)) return []
-    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), draft: draftOfRow(row), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
+    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), draft: draftOfRow(row), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), stage: row.stage?.[locale] ?? null, departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
   })
 }
 
@@ -372,7 +375,7 @@ export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { 
   const deposits = (input.deposits ?? []).flatMap((deposit): WaitingRow<T>[] => {
     const row = deposit.orderId ? rowOf(deposit.orderId) : undefined
     return row || deposit.orderId
-      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: `${pageHrefOf(prefix, row ? pageOfRow(row) : { kind: 'order', id: deposit.orderId! })}?tab=money`, picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
+      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: payDepositHref(prefix, deposit.depositRequestId), picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
       : []
   })
   const prices: WaitingRow<T>[] = input.prices ? [{ kind: 'prices', key: 'prices', href: `${prefix}/agreed-prices?year=${input.prices.year}`, count: input.prices.count, year: input.prices.year }] : []

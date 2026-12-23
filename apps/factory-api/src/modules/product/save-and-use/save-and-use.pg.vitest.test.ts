@@ -242,6 +242,23 @@ describe('the orders that do not take it by themselves', () => {
     await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
   })
 
+  it('a prepared work order that is on hold never stops the save: its order keeps its version and says why; the hold lifted, it takes the new one', async () => {
+    const old = await inUse()
+    const [paused, waits] = [await order(), await order()]
+    const [cell] = await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 ORDER BY s.id LIMIT 1`, [paused])
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: cell!.line, sizes: [{ size: cell!.size, quantity: 1 }] }] }, 201)
+    await admin(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'DRAFT', "heldAt" = now(), "holdReason" = 'Made-up: the customer asked to wait' WHERE id = $1`, [workOrder.id])
+    const { line, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(stayedOf(answer, paused)).toMatchObject({ why: 'HELD', version: old.revision })
+    expect([await lineVersions(paused), await workVersions(paused), await lineVersions(waits)]).toEqual([[old.id], [old.id], [answer.version.id]])
+    const take = () => ok('manager', 'POST', url('take-version'), { versionId: answer.version.id, orders: [paused] })
+    expect((await take()).stayed).toMatchObject([{ id: paused, why: 'HELD' }])
+    await admin(`UPDATE "WorkOrder" SET status = 'DRAFT', "heldFromStatus" = NULL, "heldAt" = NULL, "holdReason" = NULL WHERE id = $1`, [workOrder.id])
+    expect((await take()).moved).toMatchObject([{ id: paused }])
+    expect([await lineVersions(paused), await workVersions(paused)]).toEqual([[answer.version.id], [answer.version.id]])
+  })
+
   it('a prepared work order that was left on a finished order never stops the save', async () => {
     const old = await inUse()
     const over = await order()

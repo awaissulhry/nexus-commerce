@@ -3,7 +3,8 @@ import type { DraftFile } from '../../../lib/record-thread/attachments/model'
 import { audienceOf, type ComposerDraft, type FloorWork, type SwitchNote } from '../../../lib/record-thread/composer/model'
 import { settleOutbox, type OutboxItem } from '../../../lib/record-thread/model'
 import type { Recipient } from '../../../lib/record-thread/send-check/model'
-import type { ApiMessage } from '../../../record-panels/api'
+import type { MailOf } from '../../../lib/mail-now/view/MailNowLine'
+import type { ApiMessage, MailNames } from '../../../record-panels/api'
 import type { Reading, ThreadHead } from './api'
 import type { OfficeMessage, WaitingMail } from './api' // B-TH-255
 import type { ThreadDone } from './api' // B-TH-288
@@ -231,6 +232,17 @@ export const readStatusOf = (error: unknown): 'forbidden' | 'error' => (isApiErr
 export const stepUpOf = (error: unknown): boolean => isApiError(error) && error.kind === 'step_up'
 
 const paths = (error: ApiError) => error.issues.map((issue) => issuePath(issue).replace(/\./g, '/'))
+
+export const NO_MAIL_NAMES: MailNames = Object.freeze({ goesOn: [], companies: [] })
+/**
+ * In whose name the mail in the box goes (a customer that all companies share): the company of the mail it answers, corrects or whose
+ * answer it answers; else the one of this page. Null: the record has its own company, or it is not read yet.
+ */
+export function inWhoseName(names: MailNames, page: string | null, linked: string | null): MailOf | null {
+  const goesOn = linked === null ? undefined : names.goesOn.find((one) => one.messageId === linked)?.companyId
+  const company = names.companies.find((one) => one.id === (goesOn ?? page))
+  return company ? { name: company.name, from: company.from, mayWrite: company.mayWrite, who: company.who, answers: goesOn !== undefined } : null
+}
 
 /** Why a message did not go, as a card says it (a key of record-thread-card `reason.*`). */
 export function sendReason(error: unknown): string {

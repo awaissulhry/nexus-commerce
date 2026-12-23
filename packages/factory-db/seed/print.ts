@@ -5,8 +5,8 @@ import type { Prisma } from '../src/generated/prisma/client'
 import { seedUuid, type SeedContext } from '../src/seeding'
 
 /**
- * The print module's synthetic seed, per tenant of seed/_core.ts: on each plant a label printer (203 dpi, 100 × 50 mm
- * stock) behind the FAKE relay (it records jobs and sends nothing), and on plant A1 an A4 printer too; then a few jobs:
+ * The print module's synthetic seed, per tenant of seed/_core.ts: on each plant a label printer (203 dpi, 100 × 150 mm
+ * stock: a box label and every smaller one) behind the FAKE relay (it records jobs and sends nothing), and on plant A1 an A4 printer too; then a few jobs:
  * on A1 a hide label still queued, a lot label sent to the relay and a PDF printed (the files seed's office document),
  * on B1 a bundle ticket that failed; A1's cutting table (station CUT-01) prints its tickets on A1's label printer
  * (MES-184). The ZPL is the real layout of factory-domain/labels for made-up scannable ids.
@@ -15,7 +15,7 @@ import { seedUuid, type SeedContext } from '../src/seeding'
 
 const AT = new Date('2026-10-28T08:00:00.000Z')
 const LATER = new Date('2026-10-28T08:00:05.000Z')
-const STOCK = { widthMm: 100, heightMm: 50, dpi: 203 } as const
+const STOCK = { widthMm: 100, heightMm: 150, dpi: 203 } as const
 
 export async function seed({ db, namespace }: SeedContext): Promise<void> {
   const id = (key: string): string => seedUuid(namespace, key)

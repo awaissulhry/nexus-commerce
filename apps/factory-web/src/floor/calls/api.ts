@@ -4,6 +4,7 @@ import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/call
 import { TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
+import { heardSchema } from './heard'
 
 /**
  * The open calls the person signed in here hears (`GET /production/calls/for-me`, floor.work: a first aider hears a person hurt whatever their role): a person hurt first, then the
@@ -29,6 +30,8 @@ const callForMe = z.object({
   here: z.boolean().default(false),
   comers: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), minutes: z.number(), here: z.boolean() })).default([]),
   rung: z.number().default(0),
+  /** A person hurt: when they pressed last, as this screen knows it. */
+  pressedAt: z.string().nullable().default(null),
   /** I said that I am there, and they called again since: I say it anew. */
   again: z.boolean().default(false),
   /** They went to another place: where they were when I was coming. */
@@ -38,6 +41,19 @@ const callForMe = z.object({
   emergency: z.string().nullable().default(null),
 })
 export type CallForMe = z.infer<typeof callForMe>
-export const callsForMeSchema = z.object({ calls: z.array(callForMe) })
+/** My own open call for a person hurt: who has it, who comes, who is there. */
+const ownHurt = z.object({
+  id: z.string(),
+  status: z.enum(CALL_STATUSES),
+  sentAt: z.string(),
+  /** Where the call is; null: not said yet. They may have called for two people. */
+  place: z.string().nullable().default(null),
+  heard: heardSchema.nullable(),
+  seenBy: z.string().nullable(),
+  comers: z.array(z.object({ by: z.object({ kind: z.enum(['USER', 'WORKER']), name: z.string().nullable() }).nullable(), at: z.string(), here: z.string().nullable() })),
+})
+export type OwnHurt = z.infer<typeof ownHurt>
+export const callsForMeSchema = z.object({ calls: z.array(callForMe), own: z.array(ownHurt).default([]), ownClosed: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable().default(null) })
+export type OwnClosed = z.infer<typeof callsForMeSchema>['ownClosed']
 
 export const readCallsForMe = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof callsForMeSchema>>> => floorRead(api, '/production/calls/for-me', { schema: callsForMeSchema })

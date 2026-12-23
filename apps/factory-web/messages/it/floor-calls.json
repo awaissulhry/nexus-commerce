@@ -42,6 +42,7 @@
   "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",
   "failed": "Non è partito. Premi di nuovo.",
+  "calledAgain": "Hanno chiamato di nuovo. Guarda prima la persona ferita. Poi premi di nuovo.",
   "more_one": "Ancora {count} chiamata",
   "more_other": "Ancora {count} chiamate",
   "less": "Mostra meno",
@@ -62,13 +63,17 @@
     "noMistake": "No, serve aiuto",
     "yesMistake": "Sì, per sbaglio",
     "another": "C’è un altro ferito: chiama anche per lui",
-    "rests": "Un momento: l’ultima chiamata è appena partita."
+    "rests": "Un momento: l’ultima chiamata è appena partita.",
+    "closed": "La chiamata è stata chiusa",
+    "where": "Aiuto chiamato. Dove?"
   },
   "notSent": {
     "title": "NON ANCORA INVIATO",
     "do": "Chiama il {number}. Grida aiuto.",
     "doAmbulance": "Chiama l’ambulanza. Grida aiuto.",
-    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
+    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete.",
+    "many": "{count} chiamate aspettano qui, una per ogni persona.",
+    "rests": "Un momento: hai appena premuto."
   },
   "closed": {
     "FIRST_AIDER": "Un addetto al primo soccorso ha chiuso questa chiamata.",
@@ -113,5 +118,23 @@
     "comesSomeone": "Qualcuno sta arrivando.",
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
     "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza."
+  },
+  "otherCall": "Un’altra chiamata: {place}, {ago}. Forse è la stessa persona.",
+  "same": {
+    "from": "Hai già chiamato, da {place}: {ago}.",
+    "before": "Hai già chiamato: {ago}.",
+    "fromHere": "Hai già chiamato da qui: {ago}.",
+    "where": "Dov’è la persona ferita?",
+    "one": "È la stessa persona?",
+    "hereNow": "Ora è qui",
+    "stillThere": "È ancora a {place}",
+    "stillBefore": "È dove ho chiamato prima",
+    "yes": "Sì, la stessa persona",
+    "another": "È un’altra persona",
+    "somebody": "Qualcuno è con una persona ferita a {place}. Le due chiamate restano.",
+    "again": "Non è giusto: chiama di nuovo per {place}",
+    "againBefore": "Non è giusto: chiama di nuovo per il primo posto",
+    "offline": "Nessuna rete: dillo quando torna la rete. Le due chiamate restano.",
+    "busy": "Un momento."
   }
 }

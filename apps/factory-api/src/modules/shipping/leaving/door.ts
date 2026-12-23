@@ -59,7 +59,11 @@ export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces
  * says that warehouse: every box needs a new one (../warehouse-leg/new-labels).
  */
 async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean, now: Date): Promise<{ seq: number; printedBefore: boolean; neverCame: boolean }[]> {
-  if (onward) return printedBefore(tx, shipment, ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good))
+  if (onward) {
+    const missing = ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good)
+    const never = missing.filter((box) => box.notOut)
+    return [...(await printedBefore(tx, shipment, missing.filter((box) => !box.notOut))), ...never.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: true, neverCame: true }))]
+  }
   const bench = await readBench(tx, shipment.id)
   const due = labelsDue(bench, { status: shipment.status, office: true })
   // Printed, true, and still not on paper: the printer is off, or it failed.
@@ -90,11 +94,11 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   const { owed, toLook } = await labelsOwedAtDoor(tx, shipment.id, door.pieces)
   const labels = labelsOwedCheck(owed, toLook)
-  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined, tools.now)) : null
+  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined, tools.now)) : []
   const stops = inDoorOrder([
     ...(await lawPapersChecks(tx, shipment.id, { ...door.law, styleIds })),
     ...(labels ? [labels] : []),
-    ...(boxes ? [boxes] : []),
+    ...boxes,
     ...(door.more ?? []),
   ])
   const warnings = await leavingWarningsOf(tx, shipment, { toOurWarehouse: door.toOurWarehouse, ...(door.pieces ? { lineIds: door.pieces.map((piece) => piece.shipmentLineId) } : {}) })

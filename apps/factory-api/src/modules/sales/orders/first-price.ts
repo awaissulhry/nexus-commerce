@@ -11,12 +11,13 @@ import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
 import { planCredit, recordOrderCredit } from '../credit/check'
 import { afterPriceYesInCommand } from '../order-price/after-yes'
-import { askOrderApproval, planOrderApproval, priceTaskOf, wholeShapeOf } from '../orders-depth/approval'
+import { askOrderApproval, planOrderApproval, priceTaskOf, priceYesOverInCommand, wholeShapeOf } from '../orders-depth/approval'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
 import { quoteRulesFor } from '../quotes/rules'
 import { quotePartyOf } from '../quotes/store'
 import { usableTerms } from '../terms/store'
 import { askDepositInCommand } from './confirmed-again'
+import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
 import { moneyWithFirstPrices } from './pricing'
 import { cancelScheduleInCommand, handStepIdsOf, insertSteps, instalmentsOfOrder, lockStepRequests, remakeScheduleInCommand } from './schedule'
 import { dayOrNull, lockOrder, readLines, readOrder } from './store'
@@ -64,9 +65,11 @@ export async function firstPriceInCommand(tools: CommandTools, orderId: string, 
   }
   await tx.salesOrder.update({ where: { id: order.id }, data: { netAmount: money.netAmount, vatAmount: money.vatAmount, grossAmount: money.grossAmount, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   const priced = { ...order, netAmount: money.netAmount, grossAmount: money.grossAmount }
-  const asked = order.status === 'PENDING_APPROVAL' ? [] : await askWhatThePriceAsks(tools, priced)
+  const { asked, over } = order.status === 'PENDING_APPROVAL' ? { asked: [], over: false } : await askWhatThePriceAsks(tools, priced)
   // Who has to say yes to the sum of the factory's side says it first: the customer is asked for no money before (depositAfterYesInCommand).
   const deposit = asked.includes('YES') ? null : await moneyPlanInCommand(tools, priced)
+  // Nobody is asked any more: an extra deposit of an earlier change that waited for that yes goes out too, or is in the one on the whole order.
+  if (over) await changeMoneyAfterYesInCommand(tools, order.id, deposit !== null)
   tools.audit({
     action: FIRST_PRICE_ACTION,
     recordType: 'SalesOrder',
@@ -166,7 +169,7 @@ async function usualShareOf(tools: CommandTools, order: Priced): Promise<string 
 
 export const ASKED_ANEW = 'Another price of this order came: a yes is asked on the new sum.'
 
-async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<('CREDIT' | 'YES')[]> {
+async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<{ readonly asked: ('CREDIT' | 'YES')[]; readonly over: boolean }> {
   const { tx, now } = tools
   const asker = tools.context.audience === 'office' ? tools.context.actorId : null
   // A yes that is still waited for was asked on a part of the order: it is taken back, and asked on the sum as it is now.
@@ -180,6 +183,8 @@ async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<
   await recordOrderCredit(tools, credit, order.id)
   const rule = await planOrderApproval(tools, { companyId: order.companyId, shape: await wholeShapeOf(tx, root) })
   const task = await askOrderApproval(tools, root, rule, { goesOn: true })
+  const over = task === null && waiting !== null && !waiting.over && waiting.status !== 'APPROVED' ? waiting : null
+  if (over) priceYesOverInCommand(tools, { task: over, companyId: order.companyId, byOrderId: order.id })
   if (task === null && root !== order.id && waiting?.status !== 'APPROVED') await afterPriceYesInCommand(tools, root, order.id)
-  return [...(credit?.result === 'HOLD' ? (['CREDIT'] as const) : []), ...(task ? (['YES'] as const) : [])]
+  return { asked: [...(credit?.result === 'HOLD' ? (['CREDIT'] as const) : []), ...(task ? (['YES'] as const) : [])], over: over !== null }
 }

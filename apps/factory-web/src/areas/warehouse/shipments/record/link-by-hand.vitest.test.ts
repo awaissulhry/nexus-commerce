@@ -15,7 +15,7 @@ vi.stubGlobal('document', { body: null, activeElement: null })
 
 /** A shipment leaves and no mail can carry the link to its papers: said before the press, and the link stands there once, with Copy. */
 
-const NOTHING: MailNow = { ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true, mayWrite: true, href: '/w/SCA/admin/connections' }
+const NOTHING: MailNow = { ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true, href: '/w/SCA/admin/connections' }
 const WORKS: MailNow = { ...NOTHING, ready: true, from: 'orders@seed-a.example', because: null }
 const modelOf = (id: string, over: Partial<ShipmentRecordModel> = {}): ShipmentRecordModel => ({ ...(designScreen.cases.find((entry) => entry.id === id)!.model as unknown as { record: ShipmentRecordModel }).record, ...over })
 const draw = (model: ShipmentRecordModel, mail: MailNow | null, locale: 'en' | 'it' = 'en') =>

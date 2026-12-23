@@ -139,6 +139,10 @@
       "message": "Questa chiamata è stata annullata.",
       "fix": "Chiama di nuovo se ti serve ancora aiuto."
     },
+    "CALLED_AGAIN": {
+      "message": "Hanno chiamato di nuovo.",
+      "fix": "Guarda prima la persona ferita. Poi premi di nuovo."
+    },
     "REQUEST_SET": {
       "message": "Questa chiamata dice già perché e quanto.",
       "fix": "Aggiungi parole alla chiamata, oppure annullala e inviane una nuova."
@@ -155,10 +159,17 @@
     "other": "Oppure altrove:",
     "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
     "notSaid": "Non ancora detto",
-    "done": "Il tuo posto è sulla chiamata.",
+    "done": "Il posto è sulla chiamata.",
     "offline": "Nessuna rete: dillo quando torna la rete.",
     "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
-    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei."
+    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei.",
+    "hurt": {
+      "title": "Dov’è la persona ferita?",
+      "lead": "La chiamata è partita. Tocca il posto, così l’aiuto la trova.",
+      "last": "Nel reparto {name}",
+      "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
+      "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dov’è la persona ferita."
+    }
   },
   "noNetwork": {
     "title": "Ora non c’è rete",
@@ -169,6 +180,7 @@
     "title": "Che cosa non va?",
     "hurt": "Qualcuno si è fatto male",
     "hurtLine": "Un tocco chiama subito aiuto",
+    "hurtWaits": "Premilo: la chiamata aspetta qui e parte da sola. Chiama anche a voce.",
     "danger": "Segnala un pericolo o un infortunio",
     "machine": "La macchina è rotta",
     "material": "Manca il materiale",

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { saysOwnCall } from '../../frame/view/FloorFrameView'
+import { useSamePerson } from '../../calls/same'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -12,8 +14,7 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
-import { hurtWaiting, pressHurt } from '../help/hurt'
-import { standHere } from '../../frame/phone-head'
+import { hurtsWaiting, pressHurt } from '../help/hurt'
 import { siteNumberOf } from '../../frame/site-number'
 import { numberHere } from '../help/kept'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
@@ -74,6 +75,7 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 /** While a person hurt waits, how it stands is read again this often. */
+const NO_CALLS: HelpStation['open'] = []
 const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
@@ -336,24 +338,28 @@ export function FloorIncident() {
 
   // One tap sends the call for a person hurt, by its code: no station, no kind at the site, no read and no network can stop it.
   const helpType = hurtTypeOf(help)
-  const hurtQueued = useMemo(() => hurtWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, help) /* one for each person */, [queueSnapshot.items, me, help])
+  const hurtsQueued = useMemo(() => hurtsWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, help) /* one for each person hurt */, [queueSnapshot.items, me, help])
+  const hurtQueued = hurtsQueued[0] ?? null
   // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
   const ti = useT('floor-incident')
   const urdu = useFloorLanguage() === 'ur' ? ti : null
+  /** The calls whose "By mistake" the office refused, because the call was pressed again since: they are open, and this page says so. */
+  const refusedEnds = queueSnapshot.items.flatMap((item) => (item.kind === CALL_ANSWER && item.refusal?.code === 'CALLED_AGAIN' ? [String(item.payload.callId)] : [])).join(' ')
   const helpButton = useMemo<HelpButton>(() => {
     const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
     if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt }
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt, notOver: refusedEnds.split(' ').includes(open.id) }
     }
     // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
     const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
-    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
-    if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }
+    const waiting = { pressedAt: hurtsQueued.at(-1)?.at ?? null, count: hurtsQueued.length }
+    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null, ...waiting }
+    if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null, ...waiting }
     if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
-  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtsQueued, hurtQueued, refusedEnds, locale, urdu, ti])
 
   // How the call stands is read again on a beat too: whoever waits for help never looks at an old state because one hint was lost.
   const waitsForHelp = helpButton.kind === 'open' || helpButton.kind === 'queued'
@@ -370,6 +376,10 @@ export function FloorIncident() {
     if (!helpSent && hurtQueued) setHelpSent({ clientEventId: hurtQueued.clientEventId })
   }, [helpSent, hurtQueued])
 
+  useEffect(() => {
+    if (refusedEnds !== '' && online) void readAll()
+  }, [refusedEnds, online, readAll])
+
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {
     if (!helpSent || !online) return
@@ -379,9 +389,9 @@ export function FloorIncident() {
     void readAll().then((read) => (read ? setReadSince(helpSent.clientEventId) : undefined))
   }, [helpSent, queueSnapshot, online, readAll])
 
-  const callHelp = async () => {
+  const callHelp = async (another = false) => {
     setHelpFailed(false)
-    const pressed = await pressHurt({ api, queue, waiting: hurtQueued })
+    const pressed = await pressHurt({ api, queue, waiting: hurtQueued, another })
     feedback(pressed.kind === 'failed' ? 'error' : 'success')
     bringIntoView(HURT_STATE_ID)
     if (pressed.kind === 'kept') return setHelpSent({ clientEventId: pressed.clientEventId })
@@ -392,6 +402,9 @@ export function FloorIncident() {
   /** The open call this page speaks of. */
   const openHurt = () => hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
 
+  // Two open calls: the newer one asks if it is the same person (calls/same.ts). After an answer the page speaks of the one that stays.
+  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: helpButton.kind === 'open' ? (openHurt()?.id ?? null) : null, online, reread: readAll, onShow: () => setHelpSent(null) })
+
   /** Where the person is, told on the call that is out already: a failure only says to tap again. */
   const sayPlace = async (departmentId: string) => {
     const call = openHurt()
@@ -400,7 +413,6 @@ export function FloorIncident() {
     const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
     if (!answer.ok && ended(answer.problem)) return
     feedback(answer.ok ? 'success' : 'error')
-    if (answer.ok && me?.device.mode === 'PHONE') void standHere(api, me.worker.id, departmentId)
     if (answer.ok) await readAll()
     setPlacing(answer.ok ? null : 'failed')
     if (answer.ok) bringIntoView(HURT_STATE_ID)
@@ -452,6 +464,8 @@ export function FloorIncident() {
           return { ...now, draft, problem: null, stage: action.advance ? 'where' : now.stage }
         })
       case 'where':
+        // "Somewhere else" asks for words, and their field stands under all the places: a press brings it up, ready to write in.
+        if (action.advance && action.id === whereId({ kind: 'elsewhere' })) bringIntoView('fw-in-place', true)
         return onReport((now) => {
           const picked = where.find((tile) => whereId(tile) === action.id)
           if (!picked) return null
@@ -560,6 +574,8 @@ export function FloorIncident() {
         return setCurrent(startReport(null))
       case 'callHelp':
         return void callHelp()
+      case 'callAnother':
+        return void callHelp(true)
       case 'hurtMistake':
         return void takeBack()
       case 'hurtPlace':
@@ -583,6 +599,7 @@ export function FloorIncident() {
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
     help: helpButton,
+    same,
     departments,
     stoodAt: help?.stoodAt ?? null,
     online,
@@ -601,5 +618,5 @@ export function FloorIncident() {
       break
   }
 
-  return <IncidentView model={{ frame, online, step, emergency }} onAction={onAction} onFrame={onFrame} />
+  return <IncidentView model={{ frame: saysOwnCall(frame, helpButton.kind === 'open' ? (openHurt()?.id ?? null) : null), online, step, emergency }} onAction={onAction} onFrame={onFrame} />
 }

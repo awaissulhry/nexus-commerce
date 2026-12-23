@@ -1,6 +1,7 @@
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import type { DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { SCAN_COLUMNS, type Reader } from '../scans/store'
+import { standingWithBasket } from '../bundles/flow'
 import { routeAndPlace } from './read'
 import { departmentLooks, operationsOf, readEdits, readMoves, stepDepartmentsOf } from './store'
 
@@ -19,12 +20,11 @@ export async function stepNowOf(db: Reader, bundles: readonly { readonly id: str
   const operations = await operationsOf(db, workOrderIds)
   const stepDepartment = await stepDepartmentsOf(db, workOrderIds, [...operations.values()].flat(), departments)
   const scans = (await db.operationScan.findMany({ where: { bundleId: { in: bundleIds }, kind: { in: [...SCAN_KINDS] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]
-  const scansOf = new Map<string, ScanFact[]>()
-  for (const scan of scans) scansOf.set(scan.bundleId, [...(scansOf.get(scan.bundleId) ?? []), scan])
+  const standing = await standingWithBasket(db, bundles, operations, standingScans(scans))
   const moves = await readMoves(db, bundleIds)
   const edits = await readEdits(db, bundleIds)
   for (const bundle of bundles) {
-    const { place } = routeAndPlace(operations.get(bundle.workOrderId) ?? [], standingScans(scansOf.get(bundle.id) ?? []), bundle.id, moves.get(bundle.id) ?? [], edits.get(bundle.id) ?? [])
+    const { place } = routeAndPlace(operations.get(bundle.workOrderId) ?? [], standing, bundle.id, moves.get(bundle.id) ?? [], edits.get(bundle.id) ?? [])
     out.set(bundle.id, place.operationId ? (stepDepartment.get(place.operationId) ?? null) : null)
   }
   return out

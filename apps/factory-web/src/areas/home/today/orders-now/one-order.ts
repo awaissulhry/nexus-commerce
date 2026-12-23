@@ -2,7 +2,7 @@ import type { PriceWaiting } from '../../../sales/orders/price/api'
 import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
 import type { ToInvoiceRow } from '../to-invoice/api'
-import { NEED_TONE, WAITS_FOR_OTHERS, type Need } from './model'
+import { ASKED_AGAIN, NEED_TONE, WAITS_FOR_OTHERS, type Need } from './model'
 
 /**
  * "Needs you": ONE row for one order. Several lists tell what waits on the same order (its next act, its price, what it lacks before the print,
@@ -61,16 +61,20 @@ export function orderOfItem(item: Pick<TodayItem, 'record' | 'words'>, numbers: 
 export const orderOfLack = (row: Pick<PrintNeedRow, 'orders' | 'count'>): string | null => (row.count === 1 && row.orders.length === 1 ? orderKey('ORDER', row.orders[0]!.id) : null)
 export const orderOfNeed = (need: Need): string | null => (need.row ? orderKey(need.row.kind === 'ORDER' ? 'ORDER' : 'REQUEST', need.row.id) : need.basket?.salesOrderId ? orderKey('ORDER', need.basket.salesOrderId) : null)
 
+const NONE: ReadonlySet<string | null> = new Set()
 /** The customer asked something of the order: it is answered before anything else is done with it. */
 const ASKED = 'ORDER_CHANGE_REQUEST'
 
 /**
  * Every point in the order the lists stand on Today. A sent order that is confirmed here is not asked a second time as "waits for your decision":
- * the Confirm takes over how urgent it is. Where a person was hurt (`first`) stands before every order. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
+ * the Confirm takes over how urgent it is; so does an order that changed after its yes was asked, whose row says who must do what. Where a person was hurt (`first`) stands before every order. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
  */
 export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; readonly prices: readonly PriceWaiting[]; readonly lacks: readonly PrintNeedRow[]; readonly needs: readonly Need[]; readonly needKey: (need: Need) => string; readonly items: readonly TodayItem[]; readonly first?: ReadonlySet<string>; readonly numbers: OrderNumbers }): Point[] {
   const confirmed = new Set(lists.needs.filter((need) => need.kind === 'confirm').map(orderOfNeed))
   const late = new Set(lists.items.filter((item) => item.kind === 'PORTAL_ORDER_REQUEST' && item.severity === 'HIGH').map((item) => orderOfItem(item, lists.numbers)))
+  const again = new Set(lists.needs.filter((need) => ASKED_AGAIN.has(need.kind)).map(orderOfNeed))
+  const saidAgain = (item: TodayItem): boolean => (item.kind === 'YES_AGAIN' || item.words.sentence.key === CHANGED_SINCE) && again.has(orderOfItem(item, lists.numbers))
+  const mineAgain = new Set(lists.items.filter((item) => item.kind === 'YES_AGAIN' && saidAgain(item)).map((item) => orderOfItem(item, lists.numbers)))
   const asked = lists.items.filter((item) => item.kind === ASKED)
   // The goods to invoice, each by its order: the queue's own words for the same goods are not said a second time.
   const invoices = lists.invoices ?? []
@@ -81,10 +85,10 @@ export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; r
     ...lists.items.filter(hurt).map((item): Point => ({ of: 'item', key: item.key, order: null, item })),
     ...lists.prices.map((price): Point => ({ of: 'price', key: `price:${price.kind}:${price.recordId}`, order: orderKey(price.kind === 'ORDER' ? 'ORDER' : 'REQUEST', price.recordId), price })),
     ...lists.lacks.filter((lack) => !inQueue(lack)).map((lack): Point => ({ of: 'lack', key: `lack:${lack.kind}:${lack.on.id}${lack.maySolve ? '' : ':told'}`, order: orderOfLack(lack), lack })),
-    ...lists.needs.map((need): Point => ({ of: 'need', key: lists.needKey(need), order: orderOfNeed(need), need, ...(need.kind === 'confirm' && late.has(orderOfNeed(need)) ? { urgent: true as const } : {}) })),
+    ...lists.needs.map((need): Point => ({ of: 'need', key: lists.needKey(need), order: orderOfNeed(need), need, ...((need.kind === 'confirm' ? late : ASKED_AGAIN.has(need.kind) ? mineAgain : NONE).has(orderOfNeed(need)) ? { urgent: true as const } : {}) })),
     ...invoices.map((invoice): Point => ({ of: 'invoice', key: `to-invoice:${invoice.orderId}`, order: orderKey('ORDER', invoice.orderId), invoice })),
     ...lists.items.flatMap((item): Point[] => {
-      if (hurt(item)) return []
+      if (hurt(item) || saidAgain(item)) return []
       if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0) return []
       const order = orderOfItem(item, lists.numbers)
       return item.kind === 'PORTAL_ORDER_REQUEST' && confirmed.has(order) ? [] : [{ of: 'item', key: item.key, order, item }]
@@ -101,10 +105,11 @@ export function isUrgent(point: Point): boolean {
   return point.urgent === true || NEED_TONE[point.need.kind] === 'red'
 }
 
-/** The reader can do something about it: a missing thing their role adds, not a yes, an answer or a paper that somebody else gives. */
+/** The reader can do something about it: a missing thing their role adds, not a yes, an answer or a paper that somebody else gives. What no role solves waits for nobody: it stands with theirs. */
 export function isMine(point: Point): boolean {
-  if (point.of === 'lack') return point.lack.maySolve
-  if (point.of === 'need') return !WAITS_FOR_OTHERS.has(point.need.kind)
+  if (point.of === 'lack') return point.lack.maySolve || point.lack.solvedBy.length === 0
+  // Another person's yes that must be asked again, and the reader may not take the request back: nothing for them to press.
+  if (point.of === 'need') return !WAITS_FOR_OTHERS.has(point.need.kind) && !(point.need.kind === 'yesAgain' && point.need.row?.waitsFor?.changed?.takeBack === false)
   return point.of !== 'item' || point.item.words.sentence.key !== CHANGED_SINCE
 }
 /** It changed after the yes was asked: only who asked can ask again. */
@@ -112,6 +117,9 @@ const CHANGED_SINCE = 'APPROVAL_TASK.CHANGED'
 
 /** A row with nothing in it that the reader can do. */
 export const isForOthers = (row: Pick<OrderRow, 'first' | 'more' | 'price'>): boolean => row.price === null && ![row.first, ...row.more].some(isMine)
+
+/** Rows with something red in them: a line that hides rows says it. */
+export const urgentRows = (rows: readonly Pick<OrderRow, 'first' | 'urgent'>[]): number => rows.filter((row) => isUrgent(row.first) || row.urgent > 0).length
 
 /** A row that only holds what can wait ("When you can"): it stands behind its own line, counted. */
 export const canWait = (row: Pick<OrderRow, 'first' | 'more' | 'price' | 'then'>): boolean => row.price === null && row.then.length === 0 && [row.first, ...row.more].every((point) => point.of === 'item' && point.item.severity === 'LOW')

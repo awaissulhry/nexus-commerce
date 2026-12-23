@@ -124,7 +124,7 @@ async function askedWithTheChange(caller: CommandCaller, context: OfficeContext,
 }
 
 /** The order's lines as an amendment names them: every one, these with a new price of ours. */
-async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND'): Promise<void> {
+async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND', firstPricesFollow = false): Promise<void> {
   const agreed = new Map(facts.lines.map((line) => [line.lineId, line.agreed ? line.price : line.behind]))
   await applyAmendment(
     caller,
@@ -138,7 +138,7 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
       linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: source, agreedUnitPrice: source === 'AGREED' ? prices.get(lineId)! : (agreed.get(lineId) ?? null) }])),
     },
     idempotencyKey,
-    { asks: async () => (tools) => then(tools) },
+    { asks: async () => (tools) => then(tools), firstPricesFollow },
   )
 }
 
@@ -220,7 +220,7 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
   if (record.kind === 'ORDER' && later.length > 0) {
-    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey, source)
+    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey, source, first.length > 0)
   } else {
     await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))

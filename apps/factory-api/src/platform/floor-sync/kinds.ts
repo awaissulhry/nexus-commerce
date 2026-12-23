@@ -4,7 +4,7 @@ import { id } from '@nexus/factory-domain/core/contracts'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { badEventRefusal, errorRefusal, moduleRefusal, type ModuleRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
-import type { CommandCaller } from '../../core/command'
+import type { CommandCaller, CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { BundleRefusedError, makeBundles } from '../../modules/production/bundles/bundles'
 import { makeBundlesContract } from '../../modules/production/bundles/contract'
@@ -71,7 +71,10 @@ import { scanRepair } from '../../modules/production/repair/station'
 // B-W2b-125: an incident reported with the worker's name, kept offline.
 import { IncidentRefusedError } from '../../modules/safety/incidents/access'
 import { floorReportBody } from '../../modules/safety/incidents/contract'
+import { floorOf, refuse } from '../../modules/safety/incidents/access'
+import { pressSoFar, standsStill } from '../../modules/safety/incidents/refused-reports'
 import { reportFromFloor } from '../../modules/safety/incidents/report'
+import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 // B-W2b-116: a lay at the cutting table from the floor's queue.
 import { LayRefusedError } from '../../modules/production/lays/access'
 import { addRollContract, countLayContract, undoRollContract } from '../../modules/production/lays/contract'
@@ -448,11 +451,32 @@ async function applyRepairScan(caller: CommandCaller, event: QueuedEvent, key: s
 }
 
 /** B-W2b-125: a queued incident report, through the incidents' own command (its key: `<device>.<client event id>`). */
-async function applyIncidentReport(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+/** Something was said of this press while the queue was sending it: asked again. */
+class PressMoved extends Error {}
+
+async function applyIncidentReport(caller: CommandCaller, event: QueuedEvent, queued: QueuedContext, tries = 5): Promise<Applied> {
+  const { tenantId, deviceId } = floorOf(caller)
+  const system = queued.system?.(tenantId)
+  const press = { deviceId, clientEventId: event.clientEventId }
+  // One press, one incident: it may be here already, or settled by the safety people since it was refused.
+  const before = system ? await pressSoFar(system, press) : null
+  if (before?.end) {
+    if (before.end.incidentId === null) refuse(refusalOf('REFUSED_REPORT_DONE'))
+    return { status: 'duplicate', result: { type: 'Incident', id: before.end.incidentId! } }
+  }
   const body = parsed(floorReportBody, { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await reportFromFloor(caller, body.value, key, { queued: true })
-  return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'Incident', id: result.incident.id } }
+  // Somebody of the office may press "Make the report" at this very moment: behind the lock of its refused lines nobody did.
+  const stillOpen = async (tx: CommandTx) => {
+    if (before && !(await standsStill(tx, press, before.stand))) throw new PressMoved()
+  }
+  try {
+    const result = await reportFromFloor(caller, body.value, queued.key, { queued: true, pressedBy: queued.pressedBy ?? null, system, stillOpen })
+    return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'Incident', id: result.incident.id } }
+  } catch (error) {
+    if (error instanceof PressMoved && tries > 0) return applyIncidentReport(caller, event, queued, tries - 1)
+    throw error
+  }
 }
 
 /** B-W2b-116: a queued roll, undo or count of a lay, through the lays' own commands (the key: `<device>.<client event id>`). */
@@ -612,6 +636,8 @@ export interface QueuedContext {
   readonly sentAt?: string | undefined
   /** The device's tenant acting as the system (platform/files systemCallerOf): what a module reads for the floor beyond its role. */
   readonly system?: ((tenantId: string) => CommandCaller) | undefined
+  /** The report of an accident: who pressed it (null: nobody knows). Never simply who is signed in now. */
+  readonly pressedBy?: string | null | undefined
 }
 
 /**
@@ -667,7 +693,7 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.repair.scan':
         return await applyRepairScan(caller, event, context.key)
       case 'safety.incident.report':
-        return await applyIncidentReport(caller, event, context.key)
+        return await applyIncidentReport(caller, event, context)
       // B-W2b-116
       case 'production.lay.roll':
       case 'production.lay.undo':

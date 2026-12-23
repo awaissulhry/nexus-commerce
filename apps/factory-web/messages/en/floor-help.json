@@ -139,6 +139,10 @@
       "message": "This call was cancelled.",
       "fix": "Call again if you still need help."
     },
+    "CALLED_AGAIN": {
+      "message": "They called again.",
+      "fix": "Look at the hurt person first. Then press it again."
+    },
     "REQUEST_SET": {
       "message": "This call already says why and how much.",
       "fix": "Add words to the call, or cancel it and send a new one."
@@ -155,10 +159,17 @@
     "other": "Or somewhere else:",
     "lead": "Your call is sent. Tap your place, so that they find you.",
     "notSaid": "Not said yet",
-    "done": "Your place is on the call.",
+    "done": "The place is on the call.",
     "offline": "No network: say it when the network is back.",
     "failed": "Your place was not sent. Tap it again. Your call is sent.",
-    "inWords": "Your call is sent. Use “Add details” to say where you are."
+    "inWords": "Your call is sent. Use “Add details” to say where you are.",
+    "hurt": {
+      "title": "Where is the hurt person?",
+      "lead": "Your call is sent. Tap the place, so that help finds them.",
+      "last": "In {name}",
+      "failed": "The place was not sent. Tap it again. Your call is sent.",
+      "inWords": "Your call is sent. Use “Add details” to say where the hurt person is."
+    }
   },
   "noNetwork": {
     "title": "No network now",
@@ -169,6 +180,7 @@
     "title": "What is wrong?",
     "hurt": "Someone is hurt",
     "hurtLine": "One press calls for help at once",
+    "hurtWaits": "Press it: the call waits here and goes by itself. Call out loud too.",
     "danger": "Tell about a danger or an accident",
     "machine": "Machine is broken",
     "material": "Material is missing",

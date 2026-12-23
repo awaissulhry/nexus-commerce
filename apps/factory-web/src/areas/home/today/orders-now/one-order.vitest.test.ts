@@ -12,7 +12,7 @@ import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
 import { PrintNeedCard } from '../print-needs/PrintNeedCards'
 import { needKeyOf, needsOf, type BasketProblem } from './model'
-import { canWait, inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
+import { canWait, inReadingOrder, numbersOf, onePerOrder, pointsOf, urgentRows, type OrderRow, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
 
@@ -249,17 +249,38 @@ describe('the order in which Today is read', () => {
 
   it('what only somebody else can do stands apart, also when it is red; an order with one thing for the reader stands with that thing first', () => {
     const told = (id: string, ...orders: string[]): PrintNeedRow => ({ ...lack(id, ...orders), maySolve: false })
-    const rows = show({ rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O6', 'SENT', { kind: 'ORDER', may: { confirm: false } })], lacks: [told('s1', 'O4'), told('s2', 'O5'), lack('s3', 'O5')] })
+    const rows = show({ rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O6', 'SENT', { kind: 'ORDER', may: { confirm: false }, waitsFor: { what: 'YES', asked: true, changed: null, role: null, people: [] } })], lacks: [told('s1', 'O4'), told('s2', 'O5'), lack('s3', 'O5')] })
     const { now, others, later } = inReadingOrder(rows)
     expect(now.map((entry) => [entry.first.key, entry.more.map((entry) => entry.key), entry.urgent])).toEqual([['lack:CERTIFICATE:s3', ['lack:CERTIFICATE:s2:told'], 1]])
     expect(others.map((entry) => said(entry.first))).toEqual(['lack', 'waitsYes'])
     expect(later).toEqual([])
+    // The line that hides them says what is red in it.
+    expect(urgentRows(others)).toBe(1)
+    // What no role can solve waits for nobody: it is not put apart.
+    expect(inReadingOrder(show({ rows: [row('O4', 'CONFIRMED')], lacks: [{ ...told('s1', 'O4'), solvedBy: [] }] })).now).toHaveLength(1)
     // A yes that cannot be given any more is for who asked for it.
     const changed = thing('changed', 'LOW')
     const asked = point({ ...changed, words: { ...changed.words, sentence: { key: 'APPROVAL_TASK.CHANGED', params: {} } } } as TodayItem)
     expect(inReadingOrder([asked]).others).toEqual([asked])
     // Where a person was hurt is never put apart.
     expect(inReadingOrder([asked], new Set(['changed'])).now).toEqual([asked])
+  })
+
+  it('an order that changed after its yes was asked is one row for who manages it: red for who asked, never behind the line, never said twice', () => {
+    const waits = { what: 'YES', asked: true, changed: { by: 'Seed Anna', mine: true, takeBack: true }, role: null, people: [] }
+    const held = row('O6', 'SENT', { kind: 'ORDER', may: { confirm: false }, waitsFor: waits })
+    const again = item('YES_AGAIN', { type: 'SalesOrder', id: 'O6', label: 'SEED-O6' }, {}, 'HIGH')
+    const told = item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O6 · SEED-C1' }, {}, 'LOW')
+    const changed = { ...told, words: { ...told.words, sentence: { key: 'APPROVAL_TASK.CHANGED', params: {} } } } as TodayItem
+    const first = (items: TodayItem[]) => inReadingOrder(show({ rows: [held], items })).now.map((entry) => [said(entry.first), entry.first.of === 'need' && entry.first.urgent === true, entry.more.length])
+    expect(first([again])).toEqual([['yesAgain', true, 0]])
+    expect(first([changed])).toEqual([['yesAgain', false, 0]])
+    // A colleague who may not take the request back can press nothing: behind the line. Who may, has it in front.
+    const of = (takeBack: boolean) => inReadingOrder(show({ rows: [{ ...held, waitsFor: { ...waits, changed: { by: 'Seed Anna', mine: false, takeBack } } } as SheetRowRead] }))
+    expect([of(false).now.length, of(false).others.length]).toEqual([0, 1])
+    expect([of(true).now.length, of(true).others.length]).toEqual([1, 0])
+    // Another thing that must be asked again keeps its own row.
+    expect(show({ rows: [held], items: [item('YES_AGAIN', { type: 'PurchaseOrder', id: 'p1', label: 'SEED-PO-1' }, {}, 'HIGH')] }).map((entry) => said(entry.first))).toEqual(['yesAgain', 'YES_AGAIN'])
   })
 
   it('every kind of row has its button, with the act in both languages', () => {

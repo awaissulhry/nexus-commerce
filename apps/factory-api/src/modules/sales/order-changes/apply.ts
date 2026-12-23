@@ -6,6 +6,7 @@ import { toMinorUnits, type CurrencyCode } from '@nexus/factory-domain/core/mone
 import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
 import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
+import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { FROZEN_OVERRIDE, frozenBlockedOnly, frozenProblems } from '@nexus/factory-domain/sales/order-changes/freeze'
 // owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" past a freeze rule's lock for good.
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -169,23 +170,43 @@ const valueOf = (marked: unknown): unknown => (isMarkedJson(marked) ? marked.val
 /**
  * Our second person said yes to the sum (or nobody is asked about it any more): the money of the changes that waited for it is asked now. The extra
  * deposit on what the order grew by and still is above, as the office asked it: a sum that is more than that by now, or a day that has passed, is
- * asked as usual. And the payment steps are made again for the total of today. Nothing waited: nothing happens.
+ * asked as usual. And the payment steps are made again for the total of today. Nothing waited: nothing happens. `wholeAsked`: a deposit on the whole
+ * order was asked just now, so what waited is in it: it is not asked a second time.
  */
-export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId: string): Promise<void> {
+export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId: string, wholeAsked = false): Promise<void> {
   const { tx } = tools
   await lockStepRequests(tools, orderId)
   await lockOrder(tx, orderId)
   const order = await readOrder(tx, orderId)
   if (!order || NOT_ASKED_NOW.includes(order.status)) return
-  const rows = await tx.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: [DEPOSIT_WAITS_ACTION, DEPOSIT_OUT_ACTION] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true } })
+  const rows = await tx.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: [DEPOSIT_WAITS_ACTION, DEPOSIT_OUT_ACTION] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true, at: true, actorId: true } })
   const out = rows.findIndex((row) => row.action === DEPOSIT_OUT_ACTION)
-  const waited = (out < 0 ? rows : rows.slice(0, out)).map((row) => (row.after ?? {}) as { readonly grossBefore?: unknown; readonly growth?: unknown; readonly asked?: unknown })
+  const since = out < 0 ? rows : rows.slice(0, out)
+  const waited = since.map((row) => (row.after ?? {}) as { readonly grossBefore?: unknown; readonly growth?: unknown; readonly asked?: unknown })
   if (waited.length > 0) {
-    const grown = Math.min(order.grossAmount - Number(valueOf(waited.at(-1)!.grossBefore) ?? order.grossAmount), waited.reduce((sum, row) => sum + Number(valueOf(row.growth) ?? 0), 0))
-    const depositRequestId = await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked: stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, businessDate(tools.now)) })
+    // A part that was split off meanwhile took some of the sum along: the order grew by the whole all the same.
+    const grossNow = order.grossAmount + (await grossSplitOffSince(tx, orderId, since.at(-1)!.at))
+    const grown = Math.min(grossNow - Number(valueOf(waited.at(-1)!.grossBefore) ?? order.grossAmount), waited.reduce((sum, row) => sum + Number(valueOf(row.growth) ?? 0), 0))
+    const asked = stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, businessDate(tools.now))
+    // A kind of deposit that was switched off meanwhile is not asked, and never stands in the way of the yes: who wanted it hears it.
+    const off = !wholeAsked && grown > 0 && asked && (asked.kind ?? (await orderDepositOf(tools, order)).kind) === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(tx, tenantOf(tools), order.companyId)).on
+    const depositRequestId = off || wholeAsked ? null : await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked })
+    if (off && since[0]!.actorId) tools.emit({ type: 'sales_order.price_not_asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, what: 'DEPOSIT', setById: since[0]!.actorId, partyId: order.partyId } })
     tools.audit({ action: DEPOSIT_OUT_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
   }
   await remakeScheduleInCommand(tools, order, order.grossAmount, null, { note: 'A second person said yes to the sum: the steps were made again for it.' })
+}
+
+/** The sums of the orders that were split off this one since then, and off those again. */
+async function grossSplitOffSince(tx: CommandTools['tx'], orderId: string, since: Date): Promise<number> {
+  const from = [orderId]
+  // The list grows while it is read: a part may have been split again.
+  for (const one of from) {
+    const parts = await tx.auditLog.findMany({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', at: { gte: since }, after: { path: ['splitFrom'], equals: one } }, select: { recordId: true } })
+    from.push(...parts.flatMap((row) => (row.recordId ? [row.recordId] : [])))
+  }
+  const ids = from.slice(1)
+  return ids.length === 0 ? 0 : ((await tx.salesOrder.aggregate({ where: { id: { in: ids }, status: { not: 'CANCELLED' } }, _sum: { grossAmount: true } }))._sum.grossAmount ?? 0)
 }
 
 /** What the office asked for then, as far as it can still be asked. */

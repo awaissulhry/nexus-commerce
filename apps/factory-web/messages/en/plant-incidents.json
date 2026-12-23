@@ -368,7 +368,8 @@
     "body": "The INAIL filing names the injured person and tells the absence: protected data. Opening it is recorded.",
     "confirm": "Open and record",
     "title": "Open the filings of {number}?",
-    "what": "The people involved and the filings open; they stay on this page until you hide them or leave."
+    "what": "The people involved and the filings open; they stay on this page until you hide them or leave.",
+    "whatPeople": "The people of this accident open; they stay on this page until you hide them or leave."
   },
   "notice": {
     "daysOpen": "The days are asked again.",
@@ -492,6 +493,7 @@
     "CERTIFICATE_IN_FUTURE": "The certificate was received at the latest now.",
     "CERTIFICATE_MISSING": "Record when the medical certificate was received first: it starts the 48 hours.",
     "COURSE_NOT_ACTIVE": "The course is not an active course of the company.",
+    "LOST_DAYS_IS_INJURY": "Only an injury can have lost days: keep it an injury, or change how serious it is first.",
     "FATAL_IS_INJURY": "Only an injury can be fatal: say first that a person was hurt.",
     "FATAL_NO_CERTIFICATE": "A fatal accident is reported within 24 hours of the accident, not of a certificate: it takes no certificate and no absence.",
     "FILED_BEFORE_CERTIFICATE": "A filing is sent after the certificate was received.",
@@ -593,6 +595,7 @@
     "anonymous": "Sent without a name: no worker or tablet is stored.",
     "office": "Someone in the office",
     "system": "Opened by the machine lock (a hazard report).",
+    "unknown": "Not known: the device sent it later, and nobody can say who pressed.",
     "worker": "{name} (from the floor)",
     "workerHidden": "A worker at the station (the site records no workers by name)."
   },
@@ -720,7 +723,9 @@
     "saidIs": "{number} is the report of this call.",
     "callerHurt": "The one who called was hurt",
     "callerHurtHint": "Their name goes into the report from the call. It is not shown here.",
-    "byNobody": "Nobody closed it",
+    "stillOpen": "Still open: nobody closed it",
+    "closeIt": "It is over: close the call",
+    "calledTwice": "Called twice, then taken back",
     "calledOff": "Somebody else closed it as a mistake",
     "came": "Came: {people}",
     "cameAt": "{name} {at}",

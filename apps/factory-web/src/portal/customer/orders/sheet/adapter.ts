@@ -220,6 +220,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     promised: order.promiseDate,
     daysLate: null,
     where: null,
+    stageWord: order.stage?.[ctx.locale] ?? null,
     picture: null,
     pair: sheetPairOf(order.pictures), // owr-s2-40 (D3 a): the first product line's front + back, while no picture of its own is chosen
     // owb-po-lm7 (S2's dot strip, #2229): an order's departments; owr-s2-3 (P8, owr-s2-1): a draft's and a sent order's too (every

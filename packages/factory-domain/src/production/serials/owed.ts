@@ -25,6 +25,7 @@ export interface OfBasket extends At {
 /** A print job that failed and stands so. */
 export interface FailedPrint extends OfBasket {
   readonly id: string
+  readonly shipmentId?: string | null
 }
 /** Garments that went from one basket into another: off into a basket of their own (a rework, a recut, a hold), or back when that one was voided. */
 export interface BasketSplit {
@@ -36,9 +37,20 @@ export interface BasketSplit {
   /** How many of them have their label, as somebody saw it; null: nobody was asked. */
   readonly took?: number | null
 }
+/**
+ * `said`: a word about garments (from elsewhere, or that word taken back), and no print. `shipmentId`: printed for, or said of, the garments of
+ * that shipment. Where it had left by then, it lies in a warehouse of ours, and they are on its garments: not on those that stayed. Where it is
+ * still packed, they leave with it, and not with another one before.
+ */
+export interface LabelEvent extends OfBasket {
+  readonly said?: boolean
+  readonly shipmentId?: string | null
+}
 export interface LabelTally {
   /** The labels since labels are counted here, one by one with their moment: a first print and one from elsewhere more, a missing one less. */
-  readonly log: readonly OfBasket[]
+  readonly log: readonly LabelEvent[]
+  /** Labels printed again, and anew for a job that failed: another piece of paper than the one that was there. */
+  readonly renewed?: readonly OfBasket[]
   /** The prints again, each with its moment. */
   readonly again: readonly At[]
   /** The failed print jobs that nobody paid for yet (openFailures). */
@@ -88,8 +100,8 @@ export const labelledOf = (tally: LabelTally): number => Math.max(0, tally.then 
  * The labels of a cell with their baskets, less the ones that did not print. Garments that go off into a basket of their own take the labels that
  * are on them along: as many as somebody saw on them (splitAsksLabels), else as many as cannot be on the ones that stay.
  */
-export function labelsOnBaskets(tally: LabelTally): OfBasket[] {
-  const labels: OfBasket[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId }))]
+export function labelsOnBaskets(tally: LabelTally): LabelEvent[] {
+  const labels: LabelEvent[] = [...tally.log, ...openFailures(tally).map((job) => ({ at: job.at, quantity: -job.quantity, basketId: job.basketId, shipmentId: job.shipmentId ?? null }))]
   for (const split of [...tally.splits].sort((a, b) => a.at - b.at)) {
     const took = split.took ?? labels.filter((event) => event.basketId === split.from && event.at <= split.at).reduce((sum, event) => sum + event.quantity, 0) - split.stays
     if (took > 0) labels.push({ at: split.at, quantity: -took, basketId: split.from }, { at: split.at, quantity: took, basketId: split.to })
@@ -154,23 +166,23 @@ export function basketsOfPrint(input: {
   readonly count: number
   /** The basket that is released with this print, and its garments. */
   readonly press: { readonly basketId: string; readonly garments: number } | null
-  /** The baskets that leave now, and their garments: also where nobody released them yet. */
+  /** What leaves now: the garments that lack theirs, by basket (bareInBoxes), also where nobody released them yet. */
   readonly leaves?: ReadonlyMap<string, number>
-  /** The baskets of the size, the oldest first. `gone`: garments of it that left: no label goes on them any more. */
+  /** The baskets of the size, the oldest first. `labelled`: its labels, and its garments that left without one: they ask for none of this print. `gone`: garments of it that left. */
   readonly baskets: readonly { readonly basketId: string; readonly finished: number; readonly released: number; readonly labelled: number; readonly gone?: number }[]
 }): { readonly basketId: string | null; readonly count: number }[] {
   const given = new Map<string, number>()
   let left = input.count
-  const give = (basketId: string, garments: number): void => {
-    const has = (input.baskets.find((basket) => basket.basketId === basketId)?.labelled ?? 0) + (given.get(basketId) ?? 0)
-    const count = Math.min(left, Math.max(0, garments - has))
+  const put = (basketId: string, lacks: number): void => {
+    const count = Math.min(left, Math.max(0, lacks))
     if (count === 0) return
     given.set(basketId, (given.get(basketId) ?? 0) + count)
     left -= count
   }
+  const give = (basketId: string, garments: number): void => put(basketId, garments - (input.baskets.find((basket) => basket.basketId === basketId)?.labelled ?? 0) - (given.get(basketId) ?? 0))
   const press = input.press
   if (press) give(press.basketId, (input.baskets.find((basket) => basket.basketId === press.basketId)?.released ?? 0) + press.garments)
-  for (const [basketId, garments] of input.leaves ?? []) give(basketId, (input.baskets.find((basket) => basket.basketId === basketId)?.gone ?? 0) + garments)
+  for (const [basketId, lacks] of input.leaves ?? []) put(basketId, lacks)
   const here = input.baskets.filter((basket) => Math.max(basket.released, basket.finished) > (basket.gone ?? 0))
   for (const basket of here) give(basket.basketId, basket.released)
   for (const basket of here) give(basket.basketId, basket.finished)
@@ -213,8 +225,16 @@ export function releasedAsTheyLeft(released: readonly OfBasket[], parts: readonl
       add(here, event.basketId, left)
       continue
     }
+    // A box names its basket, and the garments were released without it (a check of the whole order): now it is known of which one they are.
+    const { basketId } = event
+    const known = basketId === null ? 0 : Math.min(Math.max(0, event.quantity - Math.max(0, here.get(basketId) ?? 0)), Math.max(0, here.get(null) ?? 0))
+    if (known > 0) {
+      out.push({ at: event.at, quantity: -known, basketId: null }, { at: event.at, quantity: known, basketId })
+      add(here, null, -known)
+      add(here, basketId, known)
+    }
     // Of no known basket: any released garment of the size may be the one.
-    const has = event.basketId === null ? all() : Math.max(0, here.get(event.basketId) ?? 0)
+    const has = basketId === null ? all() : Math.max(0, here.get(basketId) ?? 0)
     const early = Math.max(0, event.quantity - Math.max(0, has))
     if (early > 0) {
       out.push({ at: event.at, quantity: early, basketId: event.basketId })
@@ -232,24 +252,32 @@ export interface Standing {
   readonly left: number
   /** Of the ones that left: by the shipment that took them. */
   readonly leftOn: ReadonlyMap<string, number>
+  /** The same of one shipment, basket by basket (null: of no basket that a box names). */
+  readonly bareOn: (shipmentId: string) => ReadonlyMap<string | null, number>
+  /** Labels on a basket that are for a shipment which is still here. */
+  readonly keptFor: (shipmentId: string, basketId: string) => number
+  /** The baskets that are known here. */
+  readonly baskets: readonly string[]
   /** Of one basket: its garments in the house that have no label of their own. */
   readonly lacks: (basketId: string) => number
-  /** Labels in the house that belong to no basket: good for any garment. */
+  /** Labels in the house that belong to no basket and are on no garment that was released without one: good for any garment. */
   readonly loose: number
+  /** All that the baskets in the house lack. */
+  readonly lacking: number
 }
 
 /**
  * Where the garments without a label are. A label is on the garments of its basket, and leaves with them; of garments whose basket nobody
  * wrote down, those with a label are taken to leave first (nobody can say it of a batch), so it is never more than must have been. A label that
- * is printed later is on none of the garments that left, but for those of a basket that has more labels now than garments in the house: they lie
- * in a warehouse of ours, or somebody said it of them. `released`: the releases, and (less) what was taken back; `leavings`: what left.
+ * is printed later is on none of the garments that left, but for one that names their shipment (they lie in a warehouse of ours), and those of a
+ * basket that has more labels now than garments in the house. `released`: the releases, and (less) what was taken back; `leavings`: what left.
  */
 export function standingOf(cell: { readonly tally: LabelTally; readonly released: readonly OfBasket[]; readonly leavings: readonly Leaving[] }): Standing {
   const { tally, released, leavings } = cell
-  const order = { released: 0, label: 1, on: 2, left: 3 } as const
+  const order = { released: 0, label: 1, missing: 2, on: 3, left: 4 } as const
   const events = [
     ...released.map((event) => ({ ...event, kind: 'released' as const, shipmentId: '' })),
-    ...labelsOnBaskets(tally).map((event) => ({ ...event, kind: 'label' as const, shipmentId: '' })),
+    ...labelsOnBaskets(tally).map((event) => ({ ...event, kind: event.quantity < 0 ? ('missing' as const) : ('label' as const), shipmentId: event.shipmentId ?? '' })),
     ...onReleased(tally, released).map((event) => ({ ...event, basketId: null, kind: 'on' as const, shipmentId: '' })),
     ...leavings.map((event) => ({ ...event, kind: 'left' as const })),
   ].sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind])
@@ -260,21 +288,77 @@ export function standingOf(cell: { readonly tally: LabelTally; readonly released
   const onHere = (basketId: string) => Math.max(0, Math.min(of(basketId).garments, of(basketId).labels) - of(basketId).goneLabelled)
   let labelled = tally.then
   let goneLabelled = 0
-  const looseNow = () => Math.max(0, labelled - goneLabelled - [...baskets.keys()].reduce((sum, basketId) => sum + onHere(basketId), 0))
+  /** Of no basket: the labels, the garments released without one, and what of both is gone. The labels are on those garments first. */
+  const lot = { labels: tally.then, garments: 0, goneLabels: 0, gone: 0 }
+  const looseNow = () =>
+    Math.max(0, Math.min(lot.labels - lot.goneLabels - Math.max(0, lot.garments - lot.gone), labelled - goneLabelled - [...baskets.keys()].reduce((sum, basketId) => sum + onHere(basketId), 0)))
+  /** The labels of a basket that can go with this shipment: not the ones for another shipment that is packed, as long as enough garments stay for those. */
+  const labelsThatGo = (basketId: string, shipmentId: string, quantity: number): number => {
+    const here = onHere(basketId)
+    const others = [...(kept.get(basketId)?.keys() ?? [])].reduce((sum, other) => sum + (other === shipmentId || gone.has(other) ? 0 : keptFor(other, basketId)), 0)
+    const stays = Math.max(0, of(basketId).garments - of(basketId).gone - quantity)
+    return Math.max(0, here - others, here - stays)
+  }
   const bare: { readonly shipmentId: string; readonly basketId: string | null; garments: number }[] = []
+  /** Labels on a basket that are for one shipment, while it is packed: they leave with that one. */
+  const kept = new Map<string, Map<string, number>>()
+  const keptFor = (shipmentId: string, basketId: string) => Math.max(0, kept.get(basketId)?.get(shipmentId) ?? 0)
+  const gone = new Set<string>()
+  /** Labels that are on garments of a shipment that had left already: which, so that one that did not print comes off again. */
+  const there: { readonly one: { garments: number }; readonly shipmentId: string; readonly basketId: string | null; quantity: number }[] = []
+  const onGone = (event: { readonly quantity: number; readonly basketId: string | null; readonly shipmentId: string }): number => {
+    if (event.shipmentId === '') return 0
+    let left = Math.abs(event.quantity)
+    if (event.quantity < 0) {
+      for (const label of there.filter((one) => one.shipmentId === event.shipmentId && one.basketId === event.basketId)) {
+        const off = Math.min(left, label.quantity)
+        label.quantity -= off
+        label.one.garments += off
+        left -= off
+      }
+      return event.quantity + left
+    }
+    const own = bare.filter((one) => one.shipmentId === event.shipmentId)
+    for (const one of [...own.filter(({ basketId }) => basketId === event.basketId), ...own.filter(({ basketId }) => basketId !== event.basketId && (basketId === null || event.basketId === null))]) {
+      const quantity = Math.min(left, one.garments)
+      if (quantity === 0) continue
+      one.garments -= quantity
+      left -= quantity
+      there.push({ one, shipmentId: event.shipmentId, basketId: event.basketId, quantity })
+    }
+    return event.quantity - left
+  }
   for (const event of events) {
     if (event.kind === 'on') labelled += event.quantity
-    else if (event.kind === 'label') {
-      if (event.basketId !== null) of(event.basketId).labels += event.quantity
+    else if (event.kind === 'label' || event.kind === 'missing') {
+      const away = onGone(event)
+      goneLabelled += away
+      if (event.basketId === null) {
+        lot.labels += event.quantity
+        lot.goneLabels += away
+      } else {
+        of(event.basketId).labels += event.quantity
+        of(event.basketId).goneLabelled += away
+        if (event.shipmentId !== '' && !gone.has(event.shipmentId)) {
+          const shares = kept.get(event.basketId) ?? kept.set(event.basketId, new Map()).get(event.basketId)!
+          shares.set(event.shipmentId, (shares.get(event.shipmentId) ?? 0) + event.quantity)
+        }
+      }
     } else if (event.kind === 'released') {
-      if (event.basketId !== null) of(event.basketId).garments += event.quantity
+      if (event.basketId === null) lot.garments += event.quantity
+      else of(event.basketId).garments += event.quantity
     } else {
-      const own = event.basketId === null ? 0 : Math.min(event.quantity, onHere(event.basketId))
+      gone.add(event.shipmentId)
+      const own = event.basketId === null ? 0 : Math.min(event.quantity, labelsThatGo(event.basketId, event.shipmentId, event.quantity))
       const most = event.basketId === null ? Math.max(0, labelled - goneLabelled) : own + looseNow()
       const took = Math.min(event.quantity, most)
       if (event.basketId !== null) {
         of(event.basketId).gone += event.quantity
         of(event.basketId).goneLabelled += own
+        lot.goneLabels += took - own
+      } else {
+        lot.gone += event.quantity
+        lot.goneLabels += Math.min(took, Math.max(0, lot.labels - lot.goneLabels))
       }
       goneLabelled += took
       if (event.quantity > took) bare.push({ shipmentId: event.shipmentId, basketId: event.basketId, garments: event.quantity - took })
@@ -294,14 +378,23 @@ export function standingOf(cell: { readonly tally: LabelTally; readonly released
       one.garments -= got
       paid -= got
     }
+  const lacks = (basketId: string) => Math.max(0, of(basketId).garments - of(basketId).gone - onHere(basketId))
   const leftOn = new Map<string, number>()
   for (const one of bare) if (one.garments > 0) leftOn.set(one.shipmentId, (leftOn.get(one.shipmentId) ?? 0) + one.garments)
   return {
     here: Math.min(owed - left, Math.max(0, net - sumOf(leavings))),
     left,
     leftOn,
-    lacks: (basketId) => Math.max(0, of(basketId).garments - of(basketId).gone - onHere(basketId)),
+    bareOn: (shipmentId) => {
+      const out = new Map<string | null, number>()
+      for (const one of bare) if (one.shipmentId === shipmentId && one.garments > 0) out.set(one.basketId, (out.get(one.basketId) ?? 0) + one.garments)
+      return out
+    },
+    keptFor: (shipmentId, basketId) => (gone.has(shipmentId) ? 0 : keptFor(shipmentId, basketId)),
+    baskets: [...baskets.keys()],
+    lacks,
     loose: looseNow(),
+    lacking: [...baskets.keys()].reduce((sum, basketId) => sum + lacks(basketId), 0),
   }
 }
 
@@ -310,12 +403,23 @@ export function standingOf(cell: { readonly tally: LabelTally; readonly released
  * its boxes answers for itself, so a packer with labelled garments in the hand is not asked because of others of that size; the garments of no
  * known basket are asked by size. `boxes`: its garments by basket; `rest`: those no box names.
  */
-export function owedOnShipment(standing: Standing, shipment: { readonly id: string; readonly gone: boolean; readonly boxes: ReadonlyMap<string, number>; readonly rest: number }): number {
+export function owedOnShipment(standing: Standing, shipment: OnBoxes & { readonly rest: number }): number {
   if (shipment.gone) return standing.leftOn.get(shipment.id) ?? 0
-  const lacks = [...shipment.boxes].reduce((sum, [basketId, garments]) => sum + Math.min(garments, standing.lacks(basketId)), 0)
+  const lacks = [...bareInBoxes(standing, shipment).values()].reduce((sum, garments) => sum + garments, 0)
   // A label of no basket is good for them too.
   const known = Math.min(Math.max(0, lacks - standing.loose), standing.here)
   return known + owedAmong(standing.here - known, shipment.rest)
+}
+
+export interface OnBoxes {
+  readonly id: string
+  readonly gone: boolean
+  readonly boxes: ReadonlyMap<string, number>
+}
+/** The garments in the boxes of one shipment that have no label, by the baskets that the boxes name. */
+export function bareInBoxes(standing: Pick<Standing, 'lacks' | 'bareOn' | 'keptFor'>, shipment: OnBoxes): Map<string, number> {
+  if (shipment.gone) return new Map([...standing.bareOn(shipment.id)].flatMap(([basketId, garments]) => (basketId === null ? [] : [[basketId, garments] as const])))
+  return new Map([...shipment.boxes].map(([basketId, garments]) => [basketId, Math.max(0, Math.min(garments - standing.keptFor(shipment.id, basketId), standing.lacks(basketId)))]))
 }
 
 /** Of `garments` of a cell (one basket's, one shipment's): as many as may be without a label. The labels name no garment, so it is asked of all. */
@@ -324,7 +428,8 @@ export const owedAmong = (owed: number, garments: number): number => Math.max(0,
 /**
  * Garments of a release were taken back: which notes "from elsewhere" go with them, and how much of each. First what the release said itself;
  * then what was said later of garments of that size, the newest first, as nobody can tell which garment it was said of. A garment that stays may
- * be asked for once more; one without a label is never hidden behind the note of another one. What an OTHER release said stays.
+ * be asked for once more; one without a label is never hidden behind the note of another one. What an OTHER release said stays. `notes`: the
+ * ones that are the last to go come first.
  */
 export function notesTakenBack(notes: readonly { readonly id: string; readonly quantity: number; /** This release's own word, another release's, or said on a card. */ readonly by: 'THIS' | 'OTHER' | 'CARD' }[], takenBack: number): { readonly id: string; readonly quantity: number }[] {
   let left = takenBack
@@ -332,46 +437,6 @@ export function notesTakenBack(notes: readonly { readonly id: string; readonly q
     const took = Math.min(left, note.quantity)
     left -= took
     return took > 0 ? [{ id: note.id, quantity: took }] : []
-  })
-}
-
-/** Garments that were released before their label was on them, so nobody looked at it (quality/final/tiles labelNotLookedAt). */
-export interface BareRelease {
-  readonly releaseId: string
-  readonly basketId: string | null
-  /** Those still in the house: less what was taken back, and what left. */
-  readonly garments: number
-  /** Somebody said since that the label is on and good. */
-  readonly looked: boolean
-}
-/**
- * How many garments of a size are in the house whose label nobody looked at. Garments that left without a box that names their basket (`left`)
- * were none of any basket for sure: those that were looked at leave first, as the door asks for the others. `releases`: the garments of each,
- * less what was taken back and what left by its basket; `lookedAt`: at the check itself (its own moment), later with one press, or never (null).
- */
-export function unlookedHere(releases: readonly { readonly at: number; readonly garments: number; readonly lookedAt: number | null }[], left: readonly { readonly at: number; readonly quantity: number }[]): number {
-  let open = 0
-  let looked = 0
-  const steps = [
-    ...releases.map((release) => ({ at: release.at, turn: 0, go: () => { if (release.lookedAt !== null && release.lookedAt <= release.at) looked += release.garments; else open += release.garments } })),
-    ...releases.flatMap((release) => (release.lookedAt !== null && release.lookedAt > release.at ? [{ at: release.lookedAt, turn: 1, go: () => { const now = Math.min(open, release.garments); open -= now; looked += now } }] : [])),
-    ...left.map((leaving) => ({ at: leaving.at, turn: 2, go: () => { const first = Math.min(looked, leaving.quantity); looked -= first; open = Math.max(0, open - (leaving.quantity - first)) } })),
-  ]
-  for (const step of steps.sort((a, b) => a.at - b.at || a.turn - b.turn)) step.go()
-  return open
-}
-/**
- * The releases whose label is there now and still to be looked at. A basket is looked at whole: while one of its garments is owed a label
- * nobody is asked. The labels name no garment, so of a size with labels missing it is asked for as many as must have theirs, those whose own
- * basket has them first; and never for more than are in the house. `releases`: the oldest first.
- */
-export function labelsToLookAt(cell: { readonly releases: readonly BareRelease[]; /** Of those in the house, without a label. */ readonly owedHere: number; /** Garments in the house whose label nobody looked at (unlookedHere). */ readonly here: number; readonly hasOwn: (release: BareRelease) => boolean }): BareRelease[] {
-  const open = cell.releases.filter((release) => !release.looked && release.garments > 0)
-  let there = Math.min(cell.here, open.reduce((sum, release) => sum + release.garments, 0)) - cell.owedHere
-  return [...open.filter(cell.hasOwn), ...open.filter((release) => !cell.hasOwn(release))].filter((release) => {
-    if (release.garments > there) return false
-    there -= release.garments
-    return true
   })
 }
 
@@ -386,8 +451,11 @@ export const ELSEWHERE_REASONS: readonly { readonly code: string; readonly words
   { code: 'SEWN_IN', words: { en: 'It was sewn in before.', it: 'È stata cucita prima.', ur: 'یہ پہلے ہی سی دیا گیا تھا۔' } },
   { code: 'CUSTOMER', words: { en: 'The customer puts its own on.', it: 'Il cliente mette la sua.', ur: 'گاہک اپنا لیبل خود لگاتا ہے۔' } },
 ])
-/** "It was sewn in before": who says it has the label before them. Every other word is of a label that may still come. */
-export const saysItWasSewnIn = (reason: string): boolean => ELSEWHERE_REASONS.find(({ code }) => code === 'SEWN_IN')!.words.en === reason.trim()
+/**
+ * A word about a label from elsewhere that leaves nothing to look at: "it was sewn in before" (who says it has the label before them), and "the
+ * customer puts its own on" (nothing of ours is there). Any other word is of a label that somebody still sews in here, and it is looked at then.
+ */
+export const leavesNothingToLookAt = (reason: string): boolean => ELSEWHERE_REASONS.some(({ words }) => words.en === reason.trim())
 
 /** "Not good": why a label is printed again, with one tap (or a person's own words). */
 export const NOT_GOOD_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([

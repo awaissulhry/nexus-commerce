@@ -27,6 +27,10 @@ export interface Phrase {
 export interface PriceListAbilities {
   view: boolean
   manage: boolean
+  /** On one list (`onList`): why it is not theirs to change, a key of `held`; left out: their role keeps no list. */
+  manageHeld?: 'everyCustomer' | 'notTheirs' | undefined
+  /** On one list: they give it to a customer (left out: as `manage`). */
+  give?: boolean | undefined
   /** Giving a list to customers also needs parties.manage on each (the API checks every party). */
   partiesManage: boolean
   partiesView: boolean
@@ -52,6 +56,14 @@ export function abilitiesOf(permissions: readonly string[]): PriceListAbilities 
     margin: held.has('money.margin'),
   }
 }
+
+/** The same on one list: who is kept to some customers keeps the lists of theirs alone, and the API says which one is not. */
+export function onList(can: PriceListAbilities, list: Pick<PriceListDetail, 'changeHeld' | 'giveHeld'> | null): PriceListAbilities {
+  if (!list || !can.manage || (!list.changeHeld && !list.giveHeld)) return can
+  return { ...can, manage: !list.changeHeld, manageHeld: (list.changeHeld ?? list.giveHeld) === 'EVERY_CUSTOMER' ? 'everyCustomer' : 'notTheirs', give: !list.giveHeld }
+}
+/** Why this person changes nothing here (a key; the prices' and the rules' catalogues both have it). */
+export const manageHeldKey = (can: Pick<PriceListAbilities, 'manageHeld'>): string => `held.${can.manageHeld ?? 'noManage'}`
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
@@ -252,34 +264,34 @@ export function versionToShow(list: Pick<PriceListDetail, 'versions' | 'draftVer
 }
 
 /** Why the shown prices cannot be changed (a message key), or null when they can (autosave per cell). */
-export function pricesHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, version: Pick<PriceVersion, 'status'> | null, can: Pick<PriceListAbilities, 'manage' | 'price'>): string | null {
+export function pricesHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, version: Pick<PriceVersion, 'status'> | null, can: Pick<PriceListAbilities, 'manage' | 'manageHeld' | 'price'>): string | null {
   if (!can.price) return 'held.noPrice'
   if (list.status === 'ARCHIVED') return 'held.archived'
-  if (!can.manage) return 'held.noManage'
+  if (!can.manage) return manageHeldKey(can)
   if (!version) return 'held.noVersion'
   if (version.status !== 'DRAFT') return list.draftVersionId ? 'held.activeHasDraft' : 'held.activeVersion'
   return null
 }
 
 /** Why Make next version is held, or null. One draft at a time. */
-export function nextVersionHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, can: Pick<PriceListAbilities, 'manage'>): string | null {
-  if (!can.manage) return 'held.noManage'
+export function nextVersionHeld(list: Pick<PriceListDetail, 'status' | 'draftVersionId'>, can: Pick<PriceListAbilities, 'manage' | 'manageHeld'>): string | null {
+  if (!can.manage) return manageHeldKey(can)
   if (list.status === 'ARCHIVED') return 'held.archived'
   if (list.draftVersionId) return 'held.oneDraft'
   return null
 }
 
 /** Why customers cannot be added or removed here, or null. */
-export function customersHeld(list: Pick<PriceListDetail, 'status' | 'kind'>, can: Pick<PriceListAbilities, 'manage' | 'partiesManage'>): string | null {
-  if (!can.manage) return 'held.noManage'
+export function customersHeld(list: Pick<PriceListDetail, 'status' | 'kind'>, can: Pick<PriceListAbilities, 'manage' | 'manageHeld' | 'give' | 'partiesManage'>): string | null {
+  if (!(can.give ?? can.manage)) return manageHeldKey(can)
   if (!can.partiesManage) return 'held.noPartiesManage'
   if (list.status === 'ARCHIVED') return 'held.archived'
   return null
 }
 
 /** Why Archive is held, or null (the API refuses while customers are priced from it or a list falls back to it). */
-export function archiveHeld(list: Pick<PriceListDetail, 'status' | 'customers' | 'fallbackOf'>, can: Pick<PriceListAbilities, 'manage'>): Phrase | null {
-  if (!can.manage) return { key: 'held.noManage' }
+export function archiveHeld(list: Pick<PriceListDetail, 'status' | 'customers' | 'fallbackOf'>, can: Pick<PriceListAbilities, 'manage' | 'manageHeld'>): Phrase | null {
+  if (!can.manage) return { key: manageHeldKey(can) }
   if (list.status === 'ARCHIVED') return { key: 'held.archived' }
   if (list.customers.length > 0) return { key: 'held.archiveCustomers', params: { count: list.customers.length } }
   const active = list.fallbackOf.filter((other) => other.status === 'ACTIVE')

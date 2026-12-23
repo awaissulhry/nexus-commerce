@@ -74,6 +74,9 @@ describe('owb-fl8 — the red card of a problem (Told → The team leader comes 
     expect(workerCanSolve(flag({ state: 'SEEN' }))).toBe(true)
     expect(workerCanSolve(flag({ state: 'SOLVED' }))).toBe(false)
     expect(answerPayload('call-1', 'ON_THE_WAY')).toEqual({ callId: 'call-1', step: 'ON_THE_WAY' })
+    // A person hurt: the end of the call says which press this screen knew; no other answer does.
+    expect(answerPayload('call-1', 'SOLVED', '2026-01-05T08:00:00.000Z')).toEqual({ callId: 'call-1', step: 'SOLVED', sawPressAt: '2026-01-05T08:00:00.000Z' })
+    expect(answerPayload('call-1', 'HERE', '2026-01-05T08:00:00.000Z')).toEqual({ callId: 'call-1', step: 'HERE' })
   })
 
   it('offers the place only where the read carries it, and puts the spot in the middle of its ninth', () => {

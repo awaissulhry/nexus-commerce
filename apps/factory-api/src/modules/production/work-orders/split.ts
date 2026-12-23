@@ -12,7 +12,7 @@ import { cutCellsOf } from './moves'
 import type { PlannedMaterial } from '@nexus/factory-domain/production/work-orders/spec'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { officeContextOf } from './access'
 import { planSpec, readBasics, readSpecParts, type SpecParts } from './facts'
@@ -166,128 +166,131 @@ export async function splitWorkOrder(caller: CommandCaller, workOrderId: string,
   const { result } = await command(
     caller,
     { name: 'workorders.split', idempotencyKey, input: { workOrderId, ...body }, record: { type: 'WorkOrder', id: workOrder.id, expectedVersion: body.version } },
-    async (tools) => {
-      const { tx } = tools
-      const parent: Header = (await readWorkOrder(tx, workOrder.id))!
-      const again = splitRefusal(parent)
-      if (again) throw new InvalidStateError(again)
-      // owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS one asks why (409 `override/SPLIT_RELEASED`).
-      const openWords = splitOpenWords(parent)
-      if (openWords) await passChecks(tools, [{ code: SPLIT_RELEASED, words: openWords, overridable: true }], body.override)
-      const style = await tx.style.findUniqueOrThrow({ where: { id: parent.styleId }, select: STYLE_COLUMNS })
-      const cells = await readCells(tx, parent.id, style.sizes)
-      // B-PR-01: the new work order's customer (its parent's, or the one customer a mixed draft gives away).
-      const party = splitParty(parent, cells, body.cells)
-      const problems = [...splitProblems(cells.map(splitCellOf), body.cells), ...party.problems]
-      if (problems.length === 0) problems.push(...(await belowCut(tx, context.tenantId, parent, cells, body.cells))) // owr-ov-b4 (B35)
-      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These sizes cannot be split off.', problems)
-      const plan = splitPlan(cells.map(splitCellOf), body.cells)
-      const byId = new Map(cells.map((cell) => [cell.id, cell]))
-      // The order lines' locks, as every draft of these lines takes them (their pieces only move between two work orders).
-      await lockOrderLines(tx, context.tenantId, plan.move.map((entry) => lineOfCell(byId.get(entry.fromCellId)!)))
-      if (!(await hasSeries(tx, parent.companyId, 'WORK_ORDER'))) {
-        throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
-      }
-
-      // The parent: cells lowered or removed; a draft's materials go (planned per cell: the release writes them again). owr-ov-b4 (B35):
-      // a RELEASED or IN_PROGRESS one goes down through "Lower to the order" (its cut-order lines, materials and reservations follow).
-      let materials = 0
-      let lowered: LowerDone | null = null
-      if (openWords) {
-        const asks = [...plan.keep.map((entry) => ({ workOrderSizeId: entry.cellId, quantity: entry.quantity })), ...plan.remove.map((cellId) => ({ workOrderSizeId: cellId, quantity: 0 }))]
-        lowered = await lowerToOrderInCommand(tools, context, parent.id, asks, body.override!.reason.trim())
-      } else {
-        for (const entry of plan.keep) await tx.workOrderSize.update({ where: { id: entry.cellId }, data: { quantity: entry.quantity, version: { increment: 1 } }, select: { id: true } })
-        if (plan.remove.length > 0) await tx.workOrderSize.deleteMany({ where: { id: { in: [...plan.remove] } } })
-        materials = await clearDraftMaterials(tx, parent.id)
-      }
-
-      // The new work order: the parent's style, revision, site and kind, its own dates and urgency, split from it.
-      const id = newId()
-      const number = await allocateNumber(tools, { companyId: parent.companyId, kind: 'WORK_ORDER' }, { type: 'WorkOrder', id })
-      const dueDate = body.dueDate === undefined ? dayOrNull(parent.dueDate) : body.dueDate
-      const priority = body.priority ?? parent.priority
-      const rush = body.rush ?? parent.rush
-      await tx.workOrder.create({
-        data: {
-          id,
-          companyId: parent.companyId,
-          siteId: parent.siteId,
-          number: number.formatted,
-          kind: parent.kind,
-          styleId: parent.styleId,
-          styleRevisionId: parent.styleRevisionId,
-          dueDate: dueDate ? asDay(dueDate) : null,
-          priority,
-          rush,
-          note: blankToNull(body.note),
-          splitFromId: parent.id,
-          partyId: party.partyId, // B-PR-01
-          createdById: actorIdOf(tools),
-        },
-        select: { id: true },
-      })
-      const childCells = plan.move.map((entry) => {
-        const from = byId.get(entry.fromCellId)!
-        return { id: newId(), siteId: parent.siteId, workOrderId: id, styleId: parent.styleId, colourwayId: from.colourwayId, size: from.size, quantity: entry.quantity, salesOrderLineId: from.salesOrderLineId, partyId: from.partyId, /* B-W2b-340 */ optionValueIds: [...(from.optionValueIds ?? [])], createdById: actorIdOf(tools) }
-      })
-      await tx.workOrderSize.createMany({ data: childCells })
-
-      const moved = plan.move.map((entry) => {
-        const from = byId.get(entry.fromCellId)!
-        return { fromCellId: from.id, size: from.size, colourwayId: from.colourwayId, salesOrderLineId: from.salesOrderLineId, before: from.quantity, moved: entry.quantity }
-      })
-      const splitTo = { id, number: number.formatted }
-      tools.audit({
-        recordType: 'WorkOrder',
-        recordId: parent.id,
-        companyId: parent.companyId,
-        siteId: parent.siteId,
-        before: { cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before })) },
-        after: { splitTo, cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before - entry.moved })), pieces: { moved: plan.moved, kept: plan.kept }, ...(lowered ? { lowered: { materials: lowered.materials, reservations: lowered.reservations, cutOrderLines: lowered.cutOrders.length } } : { draftSpecCleared: { materials } }) },
-      })
-      tools.audit({
-        recordType: 'WorkOrder',
-        recordId: id,
-        companyId: parent.companyId,
-        siteId: parent.siteId,
-        after: {
-          number: number.formatted,
-          status: 'DRAFT',
-          kind: parent.kind,
-          styleId: parent.styleId,
-          styleRevisionId: parent.styleRevisionId,
-          splitFromId: parent.id,
-          partyId: party.partyId, // B-PR-01
-          dueDate,
-          priority,
-          rush,
-          cells: childCells.map((cell) => ({ id: cell.id, salesOrderLineId: cell.salesOrderLineId, colourwayId: cell.colourwayId, size: cell.size, quantity: cell.quantity })),
-        },
-      })
-      const salesOrderIds = [...new Set(moved.flatMap((entry) => byId.get(entry.fromCellId)!.salesOrderId ?? []))]
-      tools.emit({
-        type: 'workorder.created',
-        subject: id,
-        companyId: parent.companyId,
-        siteId: parent.siteId,
-        payload: { workOrderId: id, number: number.formatted, partyId: party.partyId /* B-PR-09 */, siteId: parent.siteId, styleId: parent.styleId, salesOrderIds, cells: childCells.length, pieces: plan.moved, splitFromId: parent.id },
-      })
-      const left = await tx.workOrderSize.findMany({ where: { workOrderId: parent.id }, select: { quantity: true, partyId: true } })
-      // B-PR-01: a mixed draft whose cells left are now of one customer takes that customer (once; the guard checks it).
-      const leftParties = new Set(left.map((cell) => cell.partyId))
-      const settled = parent.partyId === null && left.length > 0 && leftParties.size === 1 && !leftParties.has(null) ? [...leftParties][0]! : null
-      if (settled !== null) {
-        await tx.workOrder.update({ where: { id: parent.id }, data: { partyId: settled }, select: { id: true } })
-        tools.audit({ recordType: 'WorkOrder', recordId: parent.id, companyId: parent.companyId, siteId: parent.siteId, before: { partyId: null }, after: { partyId: settled } })
-      }
-      changedEvent(tools, { ...parent, partyId: settled ?? parent.partyId } /* B-PR-09: its customer after the split */, ['cells', 'split'], left)
-      const today = todayOfCommand(tools)
-      return {
-        workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, today),
-        parent: await workOrderView(tx, (await readWorkOrder(tx, parent.id))!, today),
-      }
-    },
+    (tools) => splitWorkOrderInCommand(tools, context, workOrder.id, body),
   )
   return result
+}
+
+/** The split inside a command that is open and holds the parent's row (the route's own; "Print and start" of one order: ../print-start/divide). The caller checked the right. */
+export async function splitWorkOrderInCommand(tools: CommandTools, context: ReturnType<typeof officeContextOf>, workOrderId: string, body: SplitInput): Promise<{ workOrder: WorkOrderView; parent: WorkOrderView }> {
+  const { tx } = tools
+  const parent: Header = (await readWorkOrder(tx, workOrderId))!
+  const again = splitRefusal(parent)
+  if (again) throw new InvalidStateError(again)
+  // owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS one asks why (409 `override/SPLIT_RELEASED`).
+  const openWords = splitOpenWords(parent)
+  if (openWords) await passChecks(tools, [{ code: SPLIT_RELEASED, words: openWords, overridable: true }], body.override)
+  const style = await tx.style.findUniqueOrThrow({ where: { id: parent.styleId }, select: STYLE_COLUMNS })
+  const cells = await readCells(tx, parent.id, style.sizes)
+  // B-PR-01: the new work order's customer (its parent's, or the one customer a mixed draft gives away).
+  const party = splitParty(parent, cells, body.cells)
+  const problems = [...splitProblems(cells.map(splitCellOf), body.cells), ...party.problems]
+  if (problems.length === 0) problems.push(...(await belowCut(tx, context.tenantId, parent, cells, body.cells))) // owr-ov-b4 (B35)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These sizes cannot be split off.', problems)
+  const plan = splitPlan(cells.map(splitCellOf), body.cells)
+  const byId = new Map(cells.map((cell) => [cell.id, cell]))
+  // The order lines' locks, as every draft of these lines takes them (their pieces only move between two work orders).
+  await lockOrderLines(tx, context.tenantId, plan.move.map((entry) => lineOfCell(byId.get(entry.fromCellId)!)))
+  if (!(await hasSeries(tx, parent.companyId, 'WORK_ORDER'))) {
+    throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+  }
+
+  // The parent: cells lowered or removed; a draft's materials go (planned per cell: the release writes them again). owr-ov-b4 (B35):
+  // a RELEASED or IN_PROGRESS one goes down through "Lower to the order" (its cut-order lines, materials and reservations follow).
+  let materials = 0
+  let lowered: LowerDone | null = null
+  if (openWords) {
+    const asks = [...plan.keep.map((entry) => ({ workOrderSizeId: entry.cellId, quantity: entry.quantity })), ...plan.remove.map((cellId) => ({ workOrderSizeId: cellId, quantity: 0 }))]
+    lowered = await lowerToOrderInCommand(tools, context, parent.id, asks, body.override!.reason.trim())
+  } else {
+    for (const entry of plan.keep) await tx.workOrderSize.update({ where: { id: entry.cellId }, data: { quantity: entry.quantity, version: { increment: 1 } }, select: { id: true } })
+    if (plan.remove.length > 0) await tx.workOrderSize.deleteMany({ where: { id: { in: [...plan.remove] } } })
+    materials = await clearDraftMaterials(tx, parent.id)
+  }
+
+  // The new work order: the parent's style, revision, site and kind, its own dates and urgency, split from it.
+  const id = newId()
+  const number = await allocateNumber(tools, { companyId: parent.companyId, kind: 'WORK_ORDER' }, { type: 'WorkOrder', id })
+  const dueDate = body.dueDate === undefined ? dayOrNull(parent.dueDate) : body.dueDate
+  const priority = body.priority ?? parent.priority
+  const rush = body.rush ?? parent.rush
+  await tx.workOrder.create({
+    data: {
+      id,
+      companyId: parent.companyId,
+      siteId: parent.siteId,
+      number: number.formatted,
+      kind: parent.kind,
+      styleId: parent.styleId,
+      styleRevisionId: parent.styleRevisionId,
+      dueDate: dueDate ? asDay(dueDate) : null,
+      priority,
+      rush,
+      note: blankToNull(body.note),
+      splitFromId: parent.id,
+      partyId: party.partyId, // B-PR-01
+      createdById: actorIdOf(tools),
+    },
+    select: { id: true },
+  })
+  const childCells = plan.move.map((entry) => {
+    const from = byId.get(entry.fromCellId)!
+    return { id: newId(), siteId: parent.siteId, workOrderId: id, styleId: parent.styleId, colourwayId: from.colourwayId, size: from.size, quantity: entry.quantity, salesOrderLineId: from.salesOrderLineId, partyId: from.partyId, /* B-W2b-340 */ optionValueIds: [...(from.optionValueIds ?? [])], createdById: actorIdOf(tools) }
+  })
+  await tx.workOrderSize.createMany({ data: childCells })
+
+  const moved = plan.move.map((entry) => {
+    const from = byId.get(entry.fromCellId)!
+    return { fromCellId: from.id, size: from.size, colourwayId: from.colourwayId, salesOrderLineId: from.salesOrderLineId, before: from.quantity, moved: entry.quantity }
+  })
+  const splitTo = { id, number: number.formatted }
+  tools.audit({
+    recordType: 'WorkOrder',
+    recordId: parent.id,
+    companyId: parent.companyId,
+    siteId: parent.siteId,
+    before: { cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before })) },
+    after: { splitTo, cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before - entry.moved })), pieces: { moved: plan.moved, kept: plan.kept }, ...(lowered ? { lowered: { materials: lowered.materials, reservations: lowered.reservations, cutOrderLines: lowered.cutOrders.length } } : { draftSpecCleared: { materials } }) },
+  })
+  tools.audit({
+    recordType: 'WorkOrder',
+    recordId: id,
+    companyId: parent.companyId,
+    siteId: parent.siteId,
+    after: {
+      number: number.formatted,
+      status: 'DRAFT',
+      kind: parent.kind,
+      styleId: parent.styleId,
+      styleRevisionId: parent.styleRevisionId,
+      splitFromId: parent.id,
+      partyId: party.partyId, // B-PR-01
+      dueDate,
+      priority,
+      rush,
+      cells: childCells.map((cell) => ({ id: cell.id, salesOrderLineId: cell.salesOrderLineId, colourwayId: cell.colourwayId, size: cell.size, quantity: cell.quantity })),
+    },
+  })
+  const salesOrderIds = [...new Set(moved.flatMap((entry) => byId.get(entry.fromCellId)!.salesOrderId ?? []))]
+  tools.emit({
+    type: 'workorder.created',
+    subject: id,
+    companyId: parent.companyId,
+    siteId: parent.siteId,
+    payload: { workOrderId: id, number: number.formatted, partyId: party.partyId /* B-PR-09 */, siteId: parent.siteId, styleId: parent.styleId, salesOrderIds, cells: childCells.length, pieces: plan.moved, splitFromId: parent.id },
+  })
+  const left = await tx.workOrderSize.findMany({ where: { workOrderId: parent.id }, select: { quantity: true, partyId: true } })
+  // B-PR-01: a mixed draft whose cells left are now of one customer takes that customer (once; the guard checks it).
+  const leftParties = new Set(left.map((cell) => cell.partyId))
+  const settled = parent.partyId === null && left.length > 0 && leftParties.size === 1 && !leftParties.has(null) ? [...leftParties][0]! : null
+  if (settled !== null) {
+    await tx.workOrder.update({ where: { id: parent.id }, data: { partyId: settled }, select: { id: true } })
+    tools.audit({ recordType: 'WorkOrder', recordId: parent.id, companyId: parent.companyId, siteId: parent.siteId, before: { partyId: null }, after: { partyId: settled } })
+  }
+  changedEvent(tools, { ...parent, partyId: settled ?? parent.partyId } /* B-PR-09: its customer after the split */, ['cells', 'split'], left)
+  const today = todayOfCommand(tools)
+  return {
+    workOrder: await workOrderView(tx, (await readWorkOrder(tx, id))!, today),
+    parent: await workOrderView(tx, (await readWorkOrder(tx, parent.id))!, today),
+  }
 }

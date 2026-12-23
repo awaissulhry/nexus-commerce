@@ -4,6 +4,7 @@ import { ARCHIVED_DETAIL, BASE_DETAIL, DETAIL, DETAIL_IN_FORCE_ONLY, GROUP_DETAI
 // B-W2b-343: Breaks & surcharges, Valid from–to.
 import { breaksModel, MINIMUMS, RULES, RULES_V1, V2_DATED } from '../_demo/fixtures'
 import { emptyBreak, emptyMinimum, emptySurcharge } from '../depth/model'
+import { onList } from '../model'
 import type { PriceListRecordModel } from './record-model'
 import { PriceListRecordView } from './view/PriceListRecordView'
 // ---- B-TH-258: the list's thread docked beside every tab (notes only: no party) ----
@@ -54,6 +55,9 @@ export const designScreen = defineDesignScreen<RecordCase>({
     },
     { id: 'prices-v1-with-draft', label: 'Prices: version 1 picked while a draft waits ("Go to the draft")', model: recordCase('owner', { versionId: V1.id, prices: v1Prices('owner') }) },
     { id: 'prices-saving', label: 'A price saving, another refused', model: recordCase('owner', { cells: { [ids(2)[0]!]: 'saving', [ids(2)[1]!]: 'failed' }, notice: { tone: 'warning', words: { key: 'prices.invalid', params: { style: 'JKT-DEMO-01' } } } }) },
+    // Who keeps the lists of some customers alone: the reason stands at every button before the press.
+    { id: 'held-house', label: 'Kept to some customers: the list of the house, held with why (it may be given)', model: recordCase('owner', { list: { status: 'ready', value: BASE_DETAIL }, can: onList(recordModel('owner').can, { changeHeld: 'EVERY_CUSTOMER', giveHeld: null }) }) },
+    { id: 'held-others', label: 'Kept to some customers: a list that others share, held with why', model: recordCase('owner', { can: onList(recordModel('owner').can, { changeHeld: 'NOT_THEIRS', giveHeld: 'NOT_THEIRS' }) }) },
     { id: 'prices-search', label: 'Prices: searched a style', model: recordCase('owner', { q: 'GLV' }) },
     { id: 'prices-selected', label: 'Three prices selected: Raise 3 by %, Remove 3', model: recordCase('owner', { selectedPrices: ids(3) }) },
     { id: 'raise', label: 'Raise 3 by 4 %: each price now → new, with its new margin (Owner)', model: recordCase('owner', { selectedPrices: ids(3), dialog: { kind: 'raise', pct: '4' } }) },

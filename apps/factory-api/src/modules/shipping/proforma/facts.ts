@@ -5,6 +5,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
+import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
@@ -15,6 +16,7 @@ import { serverClock } from '../../../core/time'
 import { sellerAbroadOf } from '../../invoicing/abroad'
 import { noDepositInvoiceNow } from '../../invoicing/order-vat/facts'
 import { companyBankDetails } from '../../sales/deposits/deposits'
+import { priceYesOpen } from '../../sales/orders-depth/approval'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
 
@@ -111,6 +113,11 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   const language = paperLanguageOf(order?.language)
   const problems: string[] = []
   if (shipment.status === 'CANCELLED') problems.push(`${shipment.number} is cancelled: it has no proforma.`)
+  // A price our own second person has not said yes to stands on no paper for the customer.
+  for (const { id } of paperOrders) {
+    const open = await priceYesOpen(db, id)
+    if (open && !problems.includes(PAPER_AFTER_YES_WORDS[open].en)) problems.push(PAPER_AFTER_YES_WORDS[open].en)
+  }
 
   const abroad = (await sellerAbroadOf(db, shipment.companyId)) !== null
   // One proforma line per order line and price (a size of its own price is a line of its own), sizes in the description.

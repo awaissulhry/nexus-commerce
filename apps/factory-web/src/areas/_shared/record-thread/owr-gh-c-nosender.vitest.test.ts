@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { readProblem } from '../../finance/receivables/model'
 import { claimLinkRefusal } from '../../sales/returns/claim-link/model'
-import { replyRefusal, sendReason } from './state'
+import { inWhoseName, replyRefusal, sendReason } from './state'
 
 /**
  * Glitch hunt C9–C11 (2026-12-07): an own server before its mail has no ready sending address. The API's refusal carries the
@@ -35,6 +35,15 @@ describe('no mail can go from here yet: every screen says so', () => {
     expect([replyRefusal(notHere), replyRefusal(theirPaper)]).toEqual(['notice.notThisCompany', 'notice.otherCompanyPaper'])
     for (const locale of ['en', 'it'] as const) for (const key of ['notThisCompany', 'otherCompanyPaper']) expect(words(locale, 'record-thread-send').notice[key], `${locale} ${key}`).toMatch(/\S/)
     expect(replyRefusal(new ApiError('forbidden', 403, 'forbidden', 'You may not do this.'))).toBeNull()
+  })
+
+  it('in whose name the mail in the box goes: the page’s company, or the one it goes on from', () => {
+    const [a, b] = [{ id: 'a', name: 'Seed A', from: 'a@seed-a.example', mayWrite: true, who: [] }, { id: 'b', name: 'Seed B', from: null, mayWrite: false, who: ['Olga Owner'] }]
+    const names = { goesOn: [{ messageId: 'm-of-b', companyId: 'b' }], companies: [a, b] }
+    expect(inWhoseName(names, 'a', null)).toEqual({ name: 'Seed A', from: 'a@seed-a.example', mayWrite: true, who: [], answers: false })
+    expect(inWhoseName(names, 'a', 'm-of-b')).toEqual({ name: 'Seed B', from: null, mayWrite: false, who: ['Olga Owner'], answers: true })
+    expect(inWhoseName(names, 'a', 'm-of-nobody')).toMatchObject({ name: 'Seed A', answers: false })
+    expect(inWhoseName({ goesOn: [], companies: [] }, 'a', 'm-of-b')).toBeNull()
   })
 
   it('the customer statement and reminders', () => {

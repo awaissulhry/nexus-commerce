@@ -227,7 +227,8 @@ describe('PRD-017 and the one check', () => {
     expect(covered({ not: [], main: true })).toMatchObject({ verdict: 'OK', insideCertifiedRange: true })
     expect(covered({ not: ['waist'], main: true })).toMatchObject({ verdict: 'WARN', insideCertifiedRange: null })
     expect(covered({ not: [], main: false })).toMatchObject({ verdict: 'WARN', insideCertifiedRange: null })
-    expect(mtmCheck({ ...base, certificate: { allowed: true, outcome: 'not_required', reasons: [] } }).insideCertifiedRange).toBe(true)
+    expect(mtmCheck({ ...base, certificate: { allowed: true, outcome: 'not_required', reasons: [] } }).insideCertifiedRange).toBeNull()
+    expect(mtmCheck({ ...base, certificate: { allowed: true, outcome: 'covered', reasons: [] } }).insideCertifiedRange).toBeNull() // a product without sizes: nothing to compare
     const wrong = mtmCheck({ ...base, measures: { chest: cm('120'), waist: cm('150'), outseam: cm('104'), inseam: cm('80') }, baseSize: '52', certificate: { allowed: false, outcome: 'refused', reasons: [{ code: 'style_not_made_to_measure', message: 'x' }, { code: 'measurement_outside', message: 'Chest outside', point: 'chest' }] } })
     expect(wrong.verdict).toBe('BLOCK')
     expect(wrong.blocks.map((found) => [found.kind, found.ref])).toEqual([

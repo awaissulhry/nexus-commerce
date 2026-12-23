@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, isValidElement, type ComponentType, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -105,15 +106,20 @@ describe('the red button and the place, pressed on the page', () => {
     }
   })
 
-  it('where the person stood yesterday is asked first and never taken for granted', async () => {
+  it('the department who called stood in last is the first answer, and never taken for granted: the question is where the hurt person is', async () => {
     world.station = { ...stationWith(outCall(null)), stoodAt: 'dep-7' }
     const html = draw()
-    for (const words of ['Help is called: Safety.', 'Still at Stitching?', 'Or somewhere else:']) expect(html, words).toContain(words)
-    await press('Yes, Stitching')
+    for (const words of ['Help is called: Safety.', 'Where is the hurt person?', 'Or somewhere else:']) expect(html, words).toContain(words)
+    expect(html).not.toMatch(/Where are you|Still at/)
+    await press('In Stitching')
     expect(world.asked.filter(([method]) => method === 'POST')[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
-    // Said already, or a phone that knows no yesterday: only "Where are you?".
+    // Said already, or a phone that knows no yesterday: only the question.
     world.station = stationWith(outCall(null))
-    expect(draw()).not.toContain('Still at')
+    expect(draw()).not.toContain('In Stitching')
+  })
+
+  it('the question has the width of the page: it is measured by its own width, which a row that wraps does not give', () => {
+    expect(readFileSync(new URL('../help/help.css', import.meta.url), 'utf8')).toMatch(/\.fw-hp-where \{[^}]*container: fw-hp-where \/ inline-size;[^}]*inline-size: 100%;/)
   })
 
   it('then the place: the tap reaches the same call, and nothing else', async () => {
@@ -124,10 +130,9 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('Sent to Seed Red. Not seen yet.')
     await press('Stitching')
     const writes = world.asked.filter(([method]) => method === 'POST')
-    // The call gets its place; then the phone itself stands there, so the next call of today names it and nobody is asked again.
-    expect(writes.map(([, path]) => path)).toEqual(['/production/calls/station/call-1/details', '/floor/session/department'])
+    // The call gets its place, and only the call: it is where the hurt person is. This phone may stand somewhere else.
+    expect(writes.map(([, path]) => path)).toEqual(['/production/calls/station/call-1/details'])
     expect(writes[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
-    expect(writes[1]).toMatchObject(['POST', '/floor/session/department', { body: { departmentId: 'dep-7' } }])
     expect(world.enqueued).toEqual([])
     // Who comes is in view after it, not the empty foot of the page.
     expect(world.shown).toEqual(['fw-in-hurt-state'])
@@ -186,6 +191,43 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('The office is there.')
     await press('Call again: it rings once more')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+  })
+
+  it('pressed by mistake: it asks once, because the press ends a call that somebody may be coming to', async () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    await press('By mistake')
+    expect(world.enqueued).toEqual([])
+    const ask = readFileSync(new URL('../../calls/view/AskMistake.tsx', import.meta.url), 'utf8')
+    expect(ask).toMatch(/onClick=\{\(\) => setAsks\(false\)\}>\s*\{fw\('alone\.noMistake'\)\}[^]*onClick=\{onYes\}>\s*\{fw\('alone\.yesMistake'\)\}/)
+  })
+
+  it('another person is hurt: a call of its own, that says so, whatever call of theirs is out', async () => {
+    world.station = stationWith({ ...outCall('Stitching'), sentAt: new Date(Date.now() - 60_000).toISOString() } as never)
+    draw()
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
+  })
+
+  it('no network, and the first call still waits: another person hurt is kept too, once the first press is no double tap any more; the page counts them', async () => {
+    const waits = (id: string, secondsAgo: number) => ({ ...kept('waiting'), clientEventId: id, occurredAt: new Date(Date.now() - secondsAgo * 1000).toISOString() })
+    world.items = [waits('e-0', 5)]
+    expect(draw()).toContain('One moment: you have only just pressed.')
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([])
+    world.items = [waits('e-0', 60)]
+    expect(draw()).toMatch(/NOT SENT YET[^]*Another person is hurt: call for them too/)
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
+    world.items = [waits('e-0', 60), waits('e-1', 5)]
+    expect(draw()).toContain('2 calls wait here, one for each person.')
+  })
+
+  it('"By mistake" that was refused, because the call was pressed again since: the page says so, and the call stands there as open', () => {
+    world.station = stationWith(outCall('Stitching'))
+    expect(draw()).not.toContain('They called again.')
+    world.items = [{ ...kept('recorded'), clientEventId: 'e-9', kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' }, state: 'refused', refusal: { code: 'CALLED_AGAIN', message: '', fix: null } }]
+    expect(draw()).toMatch(/Help is called: Safety\.[^]*They called again\. Look at the hurt person first\./)
   })
 
   it('the place is told: it is not asked again', () => {

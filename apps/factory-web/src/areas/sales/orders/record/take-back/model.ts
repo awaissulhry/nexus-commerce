@@ -24,7 +24,8 @@ export function actsSaid(read: TakeBacks, f: Translate, locale: Locale): ActSaid
     const first = act.door.stands[0]
     return {
       act,
-      title: f(`tb.act.${act.kind}`, values),
+      // An order that started in parts: which of them goes back.
+      title: act.print && act.print.of.length > 0 ? f('tb.act.PRINT_PART', { of: act.print.of.join(', ') }) : f(`tb.act.${act.kind}`, values),
       line: [act.by, formatDateTime(act.at, { locale }), act.told ? f('tb.told') : null].filter(Boolean).join(' · '),
       held: !act.door.offered ? f('tb.noRight') : act.door.held ? inWords(first ? standsSentence(first) : act.door.held) : null,
       record: first ? { type: first.type, id: first.id, label: first.label } : null,

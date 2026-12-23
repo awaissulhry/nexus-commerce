@@ -327,6 +327,7 @@
     "serials": "Attesi {expected} · scansionati {scanned} · mancanti {missing} · sconosciuti {unknown} · senza numero {noNumber}",
     "batchDone": "Lotto {batch} controllato una volta.",
     "batchOpen": "L'etichetta del lotto non è ancora controllata.",
+    "later": "Le etichette arrivano dopo questa ispezione. Una persona guarda ognuna quando è cucita.",
     "ok": "Pulito: ogni capo controllato è di questo lotto.",
     "fail": "Il controllo boccia il lotto: un numero mancante o sconosciuto.",
     "open": "Non ancora fatto: trattiene un esito conforme.",

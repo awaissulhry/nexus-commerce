@@ -75,6 +75,8 @@ export const printStartPreviewContract = defineContract({
       card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
       /** The team the order goes to at the press: it has none yet, and its site has only this one; null: nothing is given by itself. */
       onlyTeam: output({ id: id(), name: z.string() }).nullable(),
+      /** Prepared work orders that make another order too, by number: only this order's pieces leave them at the press (./divide.ts). */
+      dividedFrom: z.array(z.string()),
     }),
   },
 })

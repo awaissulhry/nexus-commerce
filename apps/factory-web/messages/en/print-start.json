@@ -175,7 +175,7 @@
       "lines_other": "lines {lines}",
       "short": "needs {needed}, {there} is here, {missing} is missing.",
       "notCounted": "needs {needed}. Nobody counted it here yet.",
-      "nobodyCounts": "Not counted for orders: {things}. Look whether there is enough. To count one, write on its page how many you always want.",
+      "nobodyCounts": "Not counted for orders: {things}. Look whether there is enough. To count one, write how many you always want: on its page, under Stock.",
       "comes": "It comes on {day}.",
       "notOrdered": "Not all of it is ordered.",
       "more_one": "Show {count} more",
@@ -195,7 +195,8 @@
       "inCharge": "{name} (in charge)",
       "none": "No team has this order yet: each team can take it."
     },
-    "actStart": "Start the work"
+    "actStart": "Start the work",
+    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared."
   },
   "held": {
     "noRight": "Your role does not print and start the work",

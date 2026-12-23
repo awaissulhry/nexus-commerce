@@ -261,6 +261,7 @@ function OrderCell({ column, order, ctx }: { column: PriceColumn; order: PriceOr
       const state = orderEqualOf(order)
       if (state.kind === 'none') return dash()
       if (state.kind === 'equal') return <EqualMark state={state} t={t} locale={locale} />
+      if (state.kind === 'partly') return muted(t('eq.partly', { count: state.open }))
       return <span className="fw-prs-neq is-static">{t('eq.someOf', { unequal: state.unequal, compared: state.compared })}</span>
     }
     default:

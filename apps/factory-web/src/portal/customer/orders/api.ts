@@ -128,6 +128,8 @@ const sheetFacts = {
   lines: z.array(sheetLineSchema).optional().catch(undefined),
   /** owb-po-lms1 (item 12) → owb-po-lm7: the order's departments in their route's order, each done, here now or to come (numbers only). */
   departments: z.array(z.object({ no: z.number(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).optional().catch(undefined),
+  /** Its stage in the board's own words, while the factory shares no department (absent: not in the work, or an older answer). */
+  stage: z.object({ it: z.string(), en: z.string() }).nullable().optional().catch(undefined),
   ownColumnIds: z.array(z.string()).optional().catch(undefined),
   /** A kind this page does not know is left out (never a failed read). */
   waits: z

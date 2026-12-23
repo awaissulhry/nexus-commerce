@@ -25,6 +25,7 @@ import {
   cancelHeld,
   closeHeld,
   editBody,
+  editDraftHeld,
   editDraftOf,
   filingDraftHeld,
   filingDraftOf,
@@ -124,6 +125,11 @@ describe('incidents: the report and its holds', () => {
     const incident = record()
     expect(editBody(incident, editDraftOf(incident))).toBeNull()
     expect(editBody(incident, { ...editDraftOf(incident), severity: 'FIRST_AID', place: ' Tavolo ' })).toEqual({ version: incident.version, place: 'Tavolo', severity: 'FIRST_AID' })
+    // Lost days and "fatal" are of an injury alone; the two words may change together.
+    const near = record({ people: { ...record().people, count: 0, injured: 0 } })
+    expect(editDraftHeld(near, { ...editDraftOf(near), kind: 'NEAR_MISS' })).toBe('refusal.LOST_DAYS_IS_INJURY')
+    expect(editDraftHeld(near, { ...editDraftOf(near), kind: 'NEAR_MISS', severity: 'FATAL' })).toBe('refusal.FATAL_IS_INJURY')
+    expect(editDraftHeld(near, { ...editDraftOf(near), kind: 'NEAR_MISS', severity: 'NONE' })).toBeNull()
   })
 })
 

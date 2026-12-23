@@ -1,11 +1,13 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { linePieces } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { StyleUsedView } from '@nexus/factory-domain/product/styles/contracts'
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandTx } from '../../../core/command'
 import { readPeople } from '../../sales/portal-ordering/store'
 import { DRAFT_REQUEST, LISTED_REQUEST } from '../../sales/portal-orders/listed'
+import { typedFor } from '../../brand-privacy/mask'
 import { orderSubjects } from '../../sales/portal-orders/store'
 
 /**
@@ -57,7 +59,7 @@ export async function usedCounts(client: Reader, reach: UsedReach, styleIds: rea
  * draft has none yet), its subject (an order: S2's ONE rule, the Draft/Sent order it came from, else the customer's reference — the
  * open lines' own rule; a request: its own subject, else its reference), its customer, its pieces of this style and its life word.
  */
-export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styleId: string): Promise<StyleUsedView> {
+export async function usedOrdersOf(client: FactoryClient, actor: Actor, reach: UsedReach, styleId: string): Promise<StyleUsedView> {
   const orderIds = await client.salesOrderLine.groupBy({ by: ['orderId'], where: orderLinesWhere(reach, styleId) })
   const requestIds = await client.portalOrderRequestLine.findMany({ where: requestLinesWhere(reach, styleId), select: { requestId: true }, distinct: ['requestId'] })
   const count = orderIds.length + requestIds.length
@@ -65,13 +67,13 @@ export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styl
 
   const orders = await client.salesOrder.findMany({
     where: { id: { in: orderIds.map((row) => row.orderId) } },
-    select: { id: true, number: true, status: true, partyId: true, customerRef: true, createdAt: true },
+    select: { id: true, number: true, status: true, companyId: true, partyId: true, customerRef: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: USED_SHOWN,
   })
   const requests = await client.portalOrderRequest.findMany({
     where: { id: { in: requestIds.map((row) => row.requestId) } },
-    select: { id: true, number: true, status: true, partyId: true, subject: true, customerRef: true, createdAt: true },
+    select: { id: true, number: true, status: true, companyId: true, partyId: true, subject: true, customerRef: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: USED_SHOWN,
   })
@@ -109,7 +111,7 @@ export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styl
             kind: 'ORDER' as const,
             id: entry.row.id,
             number: entry.row.number,
-            subject: said(subjects.get(entry.row.id)?.subject) ?? said(entry.row.customerRef),
+            subject: typedFor(actor, entry.row, said(subjects.get(entry.row.id)?.subject) ?? said(entry.row.customerRef)),
             customer: partyName.get(entry.row.partyId) ?? null,
             pieces: piecesOfOrder(entry.row.id),
             life: orderLifeOf({ order: { status: entry.row.status, printed: printed.has(entry.row.id) ? true : null } }).life,
@@ -118,7 +120,7 @@ export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styl
             kind: 'REQUEST' as const,
             id: entry.row.id,
             number: entry.row.number,
-            subject: said(entry.row.subject) ?? said(entry.row.customerRef),
+            subject: typedFor(actor, entry.row, said(entry.row.subject) ?? said(entry.row.customerRef)),
             customer: partyName.get(entry.row.partyId) ?? null,
             pieces: piecesOfRequest(entry.row.id),
             life: orderLifeOf({ request: { status: entry.row.status } }).life,

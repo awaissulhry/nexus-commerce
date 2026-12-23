@@ -1,5 +1,5 @@
-import { CALL_SEND_KIND, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
-import { callsFirst, MAX_SYNC_EVENTS } from '@nexus/factory-domain/floor-sync/rules'
+import { ACCIDENT_REPORT_KIND, CALL_SEND_KIND, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
+import { callsFirst, waitsForNobody, MAX_SYNC_EVENTS } from '@nexus/factory-domain/floor-sync/rules'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { LOW_WATER, SCAN_TYPE_OF } from '@nexus/factory-domain/numbering/blocks'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
@@ -81,7 +81,8 @@ export const HURT_AGAIN_MS = 3_000
  * queue order): at a site that names workers the office answers another person's action `waiting` until they sign in here, so 50 of
  * theirs filled every send and held the signed-in person's actions back for as long as they stayed away.
  *
- * A call for help goes before everything, whoever pressed, in a send of its own: nothing that waits or fails beside it can hold it back.
+ * A call for help goes before everything, whoever pressed, in a send of its own: nothing that waits or fails beside it can hold it back. The
+ * report that somebody was hurt goes with it, behind the calls.
  * `tried`: the actions this run sent already, so one that stays in the queue does not hold the next send.
  */
 export function nextSend(items: readonly QueueItem[], deviceId: string, max = MAX_SYNC_EVENTS, workerId: string | null = null, tried: ReadonlySet<string> = NOTHING_TRIED): QueueItem[] {
@@ -89,9 +90,10 @@ export function nextSend(items: readonly QueueItem[], deviceId: string, max = MA
   const { calls } = callsFirst(sendable)
   if (calls.length > 0) {
     const inOrder = calls.sort((a, b) => a.seq - b.seq)
-    const sends = inOrder.filter(isCall).slice(0, max)
+    const sends = [...inOrder.filter(isCall), ...inOrder.filter((item) => item.kind === ACCIDENT_REPORT_KIND)].slice(0, max)
+    const lastCall = sends.filter(isCall).at(-1)?.seq ?? -1
     // The steps of earlier calls that go with them, as far as there is room: they never take the place of a call.
-    const steps = inOrder.filter((item) => !isCall(item) && item.seq < sends.at(-1)!.seq).slice(0, max - sends.length)
+    const steps = inOrder.filter((item) => !waitsForNobody(item.kind) && item.seq < lastCall).slice(0, max - sends.length)
     return [...sends, ...steps].sort((a, b) => a.seq - b.seq)
   }
   const others = (item: QueueItem) => (workerId !== null && item.workerId !== workerId ? 1 : 0)

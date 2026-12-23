@@ -2,16 +2,15 @@ import { hurtNow, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { safetyCallsOf } from './own'
-import { callFromElsewhere, knownPlaceOf, namedWorker, tellPlace } from './station'
-import { leftStation, whereaboutsOf } from './whereabouts'
+import { pressPlaceOf } from './press-place'
+import { knownPlaceOf, namedWorker, tellCaller } from './station'
+import { whereaboutsOf } from './whereabouts'
 
 /**
- * A person hurt who says on their device where they are now: their open calls go with them, so whoever comes runs to the new place. A call
- * from a tablet's station cannot leave it: a new one takes its place, and everybody hears it. Never an old call, and never while somebody is
- * with them: they were helped and nobody closed it, or they need nobody else, and the pick is about their work (only a press of the red button
- * says more: ./station.ts). Every other kind of call is about a place (the machine, the pieces): it stays where it was sent
- * from. A site that names nobody: only the calls of the person's own phone (a shared tablet may hold somebody else's). It never stands in the way
- * of the pick itself.
+ * Who called for a person hurt picks another department on their device: they may have run on for help, or for bandages, and the hurt person lies
+ * where they were. So the call stays where it is, with who comes; it only says where who called is now. Never of an old call, and never while
+ * somebody is with the hurt person: then the pick is about their work. Every other kind of call is about a place (the machine, the pieces). A site
+ * that names nobody: only the calls of the person's own phone (a shared tablet may hold somebody else's). It never stands in the way of the pick itself.
  */
 export async function followPerson(caller: CommandCaller, context: FloorContext): Promise<void> {
   try {
@@ -26,9 +25,10 @@ export async function followPerson(caller: CommandCaller, context: FloorContext)
     for (const call of calls.filter((row) => !isOldCall(row, row.comers, now) && hurtNow(row, row.comers).here.length === 0)) {
       const place = await knownPlaceOf(caller, call.station.companyId, where)
       if (place === null) continue
-      if (!call.standsElsewhere) {
-        if (await caller.withClient((db) => leftStation(db, call, where))) await callFromElsewhere(caller, call, where, place)
-      } else if (place !== call.place) await tellPlace(caller, call, place)
+      // Picked this moment, so it is surely where they are.
+      const at = await pressPlaceOf(caller, call, { station: null, known: place, where, pickedAt: now })
+      const walked = at === 'SAME' ? null : place
+      if (walked !== call.callerPlace) await tellCaller(caller, call, walked)
     }
   } catch {
     // The next press of the red button tells it.

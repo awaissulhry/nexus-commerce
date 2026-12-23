@@ -9,6 +9,7 @@ import {
   INCIDENT_LIMITS, UNNAMED_COLLEAGUE,
   INCIDENT_REFUSALS,
   INCIDENT_SEVERITIES,
+  severityOfKind,
   INCIDENT_STATUSES,
   type BodyPart,
   type BodySide,
@@ -429,7 +430,8 @@ export function editDraftHeld(record: IncidentRecord, draft: EditDraft): string 
   if (!draft.what.trim()) return 'held.report.what'
   if (draft.kind !== 'INJURY' && record.people.injured > 0) return 'refusal.STAYS_INJURY'
   if (!record.station && !record.machine && !record.area && !draft.place.trim()) return 'refusal.WHERE_MISSING'
-  return null
+  const wrongKind = draft.kind === record.kind && draft.severity === record.severity ? null : severityOfKind(draft.kind, draft.severity)
+  return wrongKind ? `refusal.${wrongKind}` : null
 }
 
 export const EDIT_SEVERITIES = INCIDENT_SEVERITIES

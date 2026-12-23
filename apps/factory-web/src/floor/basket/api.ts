@@ -124,11 +124,12 @@ export type BasketWorker = z.infer<typeof workerSchema>
  * the column's name), a CHOICE the choice, a NUMBER its text (never money), a DATE its day 'YYYY-MM-DD'. No customer name, no price.
  */
 const OWN_FACT_KINDS = ['TEXT', 'YES_NO', 'CHOICE', 'NUMBER', 'DATE'] as const
-const ownFactSchema = z.object({ columnId: z.string(), name: z.string(), kind: z.enum(OWN_FACT_KINDS), value: z.string() })
+const ownFactSchema = z.object({ columnId: z.string(), name: z.string(), kind: z.enum(OWN_FACT_KINDS), value: z.string(), nameLeftOut: z.boolean().optional() })
 export type BasketOwnFact = z.infer<typeof ownFactSchema>
 
 /** Made to measure for one rider: `paper` = a paper with the measurements was printed (they never reach a floor screen). */
-export const toMeasureSchema = z.object({ paper: z.boolean() })
+/** `measures`, on the basket's own page: this person may read them here now, or once they started the basket. */
+export const toMeasureSchema = z.object({ paper: z.boolean(), measures: z.enum(['OPEN', 'START_FIRST']).nullable().optional().catch(null), nameLeftOut: z.boolean().optional() })
 export type ToMeasure = z.infer<typeof toMeasureSchema>
 
 const basketSchema = z.object({

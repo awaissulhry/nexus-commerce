@@ -28,6 +28,7 @@ import { browserStorage } from './queue/storage'
 import { DeviceReporter, readBattery, readNetwork, sendDeviceState } from './queue/report'
 import { AppUpdater, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
 import { shellQueueOf, type ShellQueue } from './shell/banner'
+import { followCall } from './tasks/help/follow'
 import { keptSender } from './tasks/clock/api'
 import { tabletKeeper } from './tasks/sds/keep'
 import { refreshKept } from './tasks/sds/refresh'
@@ -749,7 +750,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
+        calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -815,6 +816,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return callsForMe.drawn(action.callId)
           case 'call-basket':
             return router.push(basketPath(action.code))
+          case 'call-own':
+            followCall(action.callId)
+            return router.push(HELP)
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':

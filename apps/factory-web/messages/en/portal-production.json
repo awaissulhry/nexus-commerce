@@ -46,7 +46,7 @@
     "here": "{count} of {of} pcs here",
     "none": "No order here",
     "searching": "Orders that match “{q}”",
-    "statusOnly": "The factory shares the status of your orders: each order is in one of the five stages.",
+    "statusOnly": "The factory shares the status of your orders: each order stands whole in one column.",
     "notStarted_one": "{count} order not started yet:",
     "notStarted_other": "{count} orders not started yet:",
     "elsewhere_one": "{count} order in work, with no department to show now:",

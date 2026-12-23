@@ -210,7 +210,8 @@
       "open": "{matched} di {target} capi controllati.",
       "done": "Tutti i {target} capi controllati.",
       "wrong": "Controllo non conforme: {matched} di {target} controllati, {unknown} non di questo ordine, {noNumber} senza numero, {missing} mancanti."
-    }
+    },
+    "later": "Le etichette arrivano dopo questa ispezione. Una persona guarda ognuna quando è cucita."
   },
   "pad": {
     "less": "Meno",

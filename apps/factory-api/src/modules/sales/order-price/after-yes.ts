@@ -4,7 +4,7 @@ import { asksMoreThan, salesOrderFacts, type OrderShape } from '@nexus/factory-d
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { recheck, withdrawPending } from '../../../platform/approvals/engine'
-import { askOrderApproval, planOrderApproval, priceTaskOf, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
+import { askOrderApproval, planOrderApproval, priceTaskOf, priceYesOverInCommand, priceWholeOf, wholeShapeOf, type OrderApprovalPlan, type OrderBefore, type PriceTask } from '../orders-depth/approval'
 import { askRevisedInCommand, prepareRevisedAsk } from '../orders/ask-revised'
 import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
 import { ASKED_ANEW, depositAfterYesInCommand } from '../orders/first-price'
@@ -31,8 +31,8 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   const { tx, now } = tools
   const record = await priceRecordOf(tx, 'ORDER', orderId)
   if (!record || !GOES_ON(record.status)) return
-  await depositAfterYesInCommand(tools, orderId)
-  await changeMoneyAfterYesInCommand(tools, orderId)
+  const whole = await depositAfterYesInCommand(tools, orderId)
+  await changeMoneyAfterYesInCommand(tools, orderId, whole !== null)
   const given = await givenForLines(tx, record)
   // A changed order that nobody asked the customer about yet: it shows every price as it stood then, so it is the one question for them. The change
   // of this very press asks its own. A first price given after it is not on it: that one keeps its own question.
@@ -58,7 +58,7 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
   const ask = await prepareRevisedAsk(insideOf(tools), setter, record, 'quiet')
   // Nobody of the customer can answer here: who set the price hears it and asks them; the invoice waits for that answer.
   if (ask.to === null && !(await heardInPortal(tx, setter.tenantId, record, now))) {
-    tools.emit({ type: 'sales_order.price_not_asked', subject: record.id, companyId: record.companyId, payload: { orderId: record.id, number: record.number ?? '', setById: setter.actorId, partyId: record.partyId } })
+    tools.emit({ type: 'sales_order.price_not_asked', subject: record.id, companyId: record.companyId, payload: { orderId: record.id, number: record.number ?? '', what: 'PRICE', setById: setter.actorId, partyId: record.partyId } })
     return
   }
   await withdrawPriceAsks(tools, setter, record, askedAnew(ask.locale))
@@ -85,7 +85,8 @@ const insideOf = ({ tx }: CommandTools): CommandCaller => ({ withClient: (run: (
 
 /**
  * THE SUM A SECOND PERSON SAYS YES TO IS ANOTHER ONE NOW: the lines or the prices of an order that goes on changed. A question still open is asked
- * anew on the sum of today (their yes is never for a sum they did not see), so is a price they refused once it is another one. With no question
+ * anew on the sum of today (their yes is never for a sum they did not see), so is what they refused once it is something else: another price, other
+ * pieces. What they said yes to before is not asked again. With no question
  * open, they are asked when the rule holds now and did not before, or what it looks at is more than it was (a higher sum, a bigger discount) and
  * more than they said yes to. Nobody is asked about the sum of today, or who decides has set it themselves: what waited goes out.
  */
@@ -95,11 +96,13 @@ export async function yesOnNewSumInCommand(tools: CommandTools, orderId: string,
   const { task, root, rule } = sum
   await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: root, byId: tools.context.audience === 'office' ? tools.context.actorId : null, words: ASKED_ANEW })
   const asked = await askOrderApproval(tools, root, rule, { goesOn: true })
-  if (asked === null && task !== null && task.status !== 'APPROVED') await afterPriceYesInCommand(tools, root, null, orderId)
+  if (asked === null && task !== null && !task.over && task.status !== 'APPROVED') {
+    priceYesOverInCommand(tools, { task, companyId: sum.companyId, byOrderId: orderId })
+    await afterPriceYesInCommand(tools, root, null, orderId)
+  }
 }
 
 export interface SumChange {
-  readonly priceMoved: boolean
   readonly was: OrderBefore
 }
 
@@ -112,29 +115,40 @@ export async function secondAnswersFirst(tools: CommandTools, orderId: string, c
   return sum === 'STANDS' || (sum !== null && sum.rule.waits && sum.rule.askable)
 }
 
+const ASKED_COLUMNS = { kind: true, recordType: true, recordId: true, preview: true, fingerprint: true } as const
+
 /** What the sum of today means for the second person's yes: null: nothing to ask; STANDS: their open question, or their no, is still right; else ask by this rule. */
-async function newSumOf(tools: CommandTools, orderId: string, change: SumChange): Promise<null | 'STANDS' | { readonly task: PriceTask | null; readonly root: string; readonly rule: OrderApprovalPlan }> {
+async function newSumOf(tools: CommandTools, orderId: string, change: SumChange): Promise<null | 'STANDS' | { readonly task: PriceTask | null; readonly root: string; readonly companyId: string; readonly rule: OrderApprovalPlan }> {
   const { tx } = tools
   const order = await tx.salesOrder.findUnique({ where: { id: orderId }, select: { status: true, companyId: true } })
   if (!order || !GOES_ON(order.status)) return null
   const task = await priceTaskOf(tx, orderId)
   const root = task?.recordId ?? orderId
   if (task?.status === 'PENDING') {
-    const open = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'PENDING' }, select: { kind: true, recordType: true, recordId: true, preview: true, fingerprint: true } })
+    const open = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'PENDING' }, select: ASKED_COLUMNS })
     if (open && (await recheck(tx, open)).state === 'CURRENT') return 'STANDS'
   }
   const shape = await wholeShapeOf(tx, root)
   const rule = await planOrderApproval(tools, { companyId: order.companyId, shape })
-  // A no, or a question taken back, stands as long as the rule holds and no price moved. Nobody is asked about the sum of today: what waited goes out.
-  if (task !== null && task.status !== 'PENDING' && task.status !== 'APPROVED' && !change.priceMoved && rule.waits) return 'STANDS'
-  if (task === null || task.status === 'APPROVED') {
+  const held = task !== null && !task.over && task.status !== 'APPROVED'
+  if (held && rule.waits) {
+    // The very pieces and prices they said yes to before: they are not asked about them again, and an open question or a no is over with that.
+    const yes = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'APPROVED' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: ASKED_COLUMNS })
+    if (yes && (await recheck(tx, yes)).state === 'CURRENT') return { task, root, companyId: order.companyId, rule: { ...rule, waits: false } }
+    // A no, or a question taken back, stands for what it was about. Other pieces or another price are another question.
+    if (task.status !== 'PENDING') {
+      const last = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: ASKED_COLUMNS })
+      if (last && (await recheck(tx, last)).state === 'CURRENT') return 'STANDS'
+    }
+  }
+  if (!held) {
     if (!rule.waits) return null
     const before = await wholeShapeOf(tx, root, change.was)
     const heldBefore = (await planOrderApproval(tools, { companyId: order.companyId, shape: before })).waits
     if (heldBefore && !asksMoreThan(rule.fields, salesOrderFacts(before), salesOrderFacts(shape))) return null
-    if (task !== null && saidYesTo(task.preview, rule.fields, shape)) return null
+    if (task !== null && task.status === 'APPROVED' && saidYesTo(task.preview, rule.fields, shape)) return null
   }
-  return { task, root, rule }
+  return { task, root, companyId: order.companyId, rule }
 }
 
 /** They said yes to this, or to more: what the rules ask about, as they saw it in the request. */
