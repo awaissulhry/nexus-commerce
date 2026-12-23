@@ -542,7 +542,7 @@ describe('model ownership', () => {
       'ReturnPolicy',
       'ReturnPriceProposal', // s4 (returns grid schema wave): the two amounts of a return row (returns.json)
       'ReturnReceipt',
-      'ReturnReceiptBack',
+      'ReturnReceiptBack', // an arrival said by mistake, taken back by who said it
       'ReworkOrder',
       'RibaBatch',
       'RibaItem',

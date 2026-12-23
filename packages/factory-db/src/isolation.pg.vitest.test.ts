@@ -245,6 +245,18 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   if (model === 'EmployeePastStay') return { ...copy, takenBackAt: null, takenBackById: null }
   // A bank line put away: the same (one stands per line, and it starts standing).
   if (model === 'BankLineAside') return { ...copy, backAt: null, backById: null }
+  // An arrival is taken back once: the copy takes back another one that still stands and that no line names.
+  if (model === 'ReturnReceiptBack') {
+    const [standing] = await admin(
+      `SELECT r.id::text AS id, r."returnId"::text AS rma FROM "ReturnReceipt" r
+        WHERE r."tenantId" = $1::uuid AND r."siteId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "ReturnReceiptBack" b WHERE b."receiptId" = r.id) AND NOT EXISTS (SELECT 1 FROM "ReturnLine" l WHERE l."receiptId" = r.id)
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.siteId],
+    )
+    expect(standing, 'an arrival of the site that stands and that no line names (made in beforeAll)').toBeDefined()
+    return { ...copy, returnId: standing!.rma, receiptId: standing!.id }
+  }
   // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
   // unique key or a guard keeps once moves in the copy (its text recordType is suffixed, its year moved a million years).
   // An order belongs to ONE customer of its brand (BrandCustomerOrder's unique key): the copy links another order request of the
@@ -1045,6 +1057,23 @@ beforeAll(async () => {
     )
     await db.admin.query('UPDATE "BankLineAside" SET "backAt" = now(), "backById" = $2 WHERE id = $1', [aside, randomUUID()])
   }
+  // An arrival that was said by mistake and taken back: no seed makes one (its returns stay as they arrived), so each tenant gets two here, both on a
+  // return that has arrived, with no line that names them: the first is taken back, the second stands (adjustCopy takes that one back).
+  for (const tenant of [a, b]) {
+    for (const back of [true, false]) {
+      const arrival = randomUUID()
+      await db.admin.query(
+        `INSERT INTO "ReturnReceipt" SELECT (jsonb_populate_record(r, jsonb_build_object('id', $1::uuid, 'note', 'Said by mistake (made up).'))).* FROM "ReturnReceipt" r WHERE r."tenantId" = $2 ORDER BY r.id LIMIT 1`,
+        [arrival, tenant.tenantId],
+      )
+      if (back)
+        await db.admin.query(
+          `INSERT INTO "ReturnReceiptBack" (id, "tenantId", "siteId", "returnId", "receiptId", "requestId")
+           SELECT $1, r."tenantId", r."siteId", r."returnId", r.id, 'iso-arrival-back' FROM "ReturnReceipt" r WHERE r.id = $2`,
+          [randomUUID(), arrival],
+        )
+    }
+  }
   // The delivery, returns and customs schema of W2b-6 (wave 51/57): tracking problems (the first resolved), return labels (the
   // first offered by link on the waiting RMA) and customs declarations (the first with its pack merely sent): the plain ones a
   // copy may repeat.
@@ -1820,6 +1849,7 @@ it('covers every classified table and every runtime role', () => {
     'ReturnPolicy',
     'ReturnPriceProposal', // s4
     'ReturnReceipt',
+    'ReturnReceiptBack',
     'ReworkOrder',
     'RibaBatch',
     'RibaItem',
