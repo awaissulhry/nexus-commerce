@@ -245,20 +245,34 @@ export async function companyAccount(client: FactoryClient | CommandTx, companyI
 export const depositBankDetailsFor = companyBankDetails
 
 /**
- * The words for the transfer of a request (Q2 = A: the office's number of its quote and version, or of the order it was made on, and the
- * deposit's own code): the same on the page, in the mails and on the paper. (Inside the portal no answer holds an office
- * number: payments/online portalDepositReference, with the same code.) Read in the office or system scope.
+ * The words for the transfer of each request (Q2 = A: the office's number of its quote and version, or of the order it was made on, and the
+ * deposit's own code): ONE text for one deposit, the same on its page, in its mails, on the paper and in the portal. So it is made here only, and
+ * in the language of its own quote or order, never of who reads it: the bank's line then says what the factory looks for. Read in the office or
+ * system scope.
  */
-export async function transferReferenceOf(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'id' | 'orderId' | 'quoteVersionId'>, language: DocumentLanguage): Promise<string> {
-  const version = request.quoteVersionId ? await client.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, quote: { select: { number: true } } } }) : null
-  const order = !version && request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true } }) : null
-  return depositReference(request.id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language)
+export async function transferReferencesOf(client: FactoryClient | CommandTx, requestIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  if (requestIds.length === 0) return new Map()
+  const rows = await client.depositRequest.findMany({
+    where: { id: { in: [...requestIds] } },
+    select: { id: true, order: { select: { number: true, language: true } }, quoteVersion: { select: { revision: true, language: true, quote: { select: { number: true } } } } },
+  })
+  return new Map(
+    rows.map(({ id, order, quoteVersion: version }) => {
+      const language: DocumentLanguage = ((version ?? order)?.language ?? 'it') === 'it' ? 'it' : 'en'
+      return [id, depositReference(id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language)]
+    }),
+  )
+}
+export async function transferReferenceOf(client: FactoryClient | CommandTx, requestId: string): Promise<string> {
+  const reference = (await transferReferencesOf(client, [requestId])).get(requestId)
+  if (reference === undefined) throw new Error('A deposit names its transfer once it is written.')
+  return reference
 }
 
 /** The instructions of a request: amount, due date, the reference to write, the company's account (read in the office or system scope). */
 export async function instructionsFor(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'id' | 'companyId' | 'orderId' | 'quoteVersionId' | 'amount' | 'currency' | 'dueDate' | 'kind'>, language: DocumentLanguage): Promise<PaymentInstructions> {
   const bank = await depositBankDetailsFor(client, request.companyId)
-  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, reference: await transferReferenceOf(client, request, language), bank, language })
+  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, reference: await transferReferenceOf(client, request.id), bank, language })
 }
 
 // B-W2b-309 (SAL-248): the non-refundable deposit (caparra penitenziale, c.c. art. 1386), the new kind only ---------------
