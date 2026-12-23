@@ -7,6 +7,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { approvedInCommand, orderShapeOf, priceWholeOf, rejectedInCommand, SUBJECT_COLUMNS, wholeShapeOf } from '../../../modules/sales/orders-depth/approval'
 import { recheckSubject } from '../engine'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 
 /**
  * SALES_ORDER (B-W2b-303; SAL-205; plan "An order that breaks a SALES_ORDER rule waits as PENDING_APPROVAL and goes on with the
@@ -86,7 +87,7 @@ interface AskedLine {
  * What is asked while the order goes on: how many pieces of what at which price. Its next step, another day or address, or the same pieces on two
  * orders change nothing of it; another price, or other pieces, is another question (sales/order-price/after-yes asks it anew).
  */
-function pricesAsked(lines: readonly AskedLine[], sizes: readonly { readonly lineId: string; readonly size: string; readonly quantity: number; readonly unitPrice: { toString(): string } | null }[]) {
+export function pricesAsked(lines: readonly AskedLine[], sizes: readonly { readonly lineId: string; readonly size: string; readonly quantity: number; readonly unitPrice: { toString(): string } | null }[]) {
   const pieces = new Map<string, number>()
   const add = (line: AskedLine, size: string, price: { toString(): string }, quantity: number) => {
     const key = [line.kind, line.styleId ?? '', line.colourwayId ?? '', size, Number(price.toString()).toFixed(6)].join('|')
@@ -94,7 +95,8 @@ function pricesAsked(lines: readonly AskedLine[], sizes: readonly { readonly lin
   }
   for (const line of lines) {
     const own = sizes.filter((size) => size.lineId === line.id)
-    for (const size of own) add(line, size.size, size.unitPrice ?? line.unitPrice, size.quantity)
+    // An older line gets its word "to measure" at the print: the same pieces at the same price.
+    for (const size of own) add(line, size.size === TO_MEASURE_SIZE ? '' : size.size, size.unitPrice ?? line.unitPrice, size.quantity)
     add(line, '', line.unitPrice, line.quantity - own.reduce((sum, size) => sum + size.quantity, 0))
   }
   return [...pieces].sort(([one], [other]) => (one < other ? -1 : 1)).map(([what, quantity]) => ({ what, quantity }))

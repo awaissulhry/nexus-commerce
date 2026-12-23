@@ -458,6 +458,57 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     expect(await admin(`SELECT c.size, c.quantity FROM "WorkOrderSize" c WHERE c."salesOrderLineId" = $1`, [lines[1]!.id]), JSON.stringify(made).slice(0, 300)).toEqual([{ size: 'MTM', quantity: 1 }])
   })
 
+  const versionOf = async (orderId: string): Promise<number> => (await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.version
+  it('several people never share one line: an older order of three stops at the print and says what to do; a new row of several becomes a row each', async () => {
+    await covered(true)
+    const orderId = await orderOfOneRider()
+    const [line] = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [line!.id])
+    await force(`UPDATE "SalesOrderLine" SET quantity = 3 WHERE id = $1`, [line!.id])
+    await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [G.style])
+    const stopped = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+    expect(stopped.refused).toBe(true)
+    const stop = (stopped.problems as Json[]).find((problem) => problem.code === 'SEVERAL_TO_MEASURE')
+    expect(stop, JSON.stringify(stopped.problems)).toMatchObject({ class: 'STRUCTURE', params: { line: 10, count: 3 }, said: { en: expect.stringContaining('for 3 people'), it: expect.stringContaining('per 3 persone') } })
+    const material = stopped.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}
+    await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version: await versionOf(orderId), ...material, override: { reason: REASON, codes: [...stopped.overrideCodes, 'SEVERAL_TO_MEASURE'] } }, 409)
+    expect(await sizesNow(orderId)).toMatchObject([{ pieces: 3, sizes: null }])
+
+    // On Lines: one piece stays, one new row says the other two. Each is its own line at the end; nothing is counted twice.
+    const url = `/sales/orders/${orderId}/amendments`
+    const two = { styleId: G.style, colourwayId: G.black, sizes: [{ size: 'MTM', quantity: 2 }] }
+    const several = await refused('sales', 'POST', url, { version: await versionOf(orderId), lines: [{ id: line!.id, sizes: [{ size: 'MTM', quantity: 3 }] }] }, 400)
+    expect((several.issues as Json[]).map((issue) => [issue.path, issue.message])).toEqual([['body/lines/0/sizes', 'Made to measure, one row for each person: type 1 and add a row for each of the others.']])
+    const detail = { newLine: 1, customerNote: 'Made-up: the two of them on Friday' }
+    const divided = async () => ({ version: await versionOf(orderId), lines: [{ id: line!.id, sizes: [{ size: 'MTM', quantity: 1 }] }, two], lineDetails: [detail] })
+    // What the two new ones ask, they ask once.
+    expect((await ok('sales', 'POST', `${url}/preview`, await divided())).problems.map((problem: Json) => problem.path)).toEqual(['override/PRICE_TO_FOLLOW'])
+    await ok('sales', 'POST', url, { ...(await divided()), override: { reason: REASON, codes: ['PRICE_TO_FOLLOW'] } }, 201)
+    expect((await sizesNow(orderId)).map((row) => [row.pieces, row.sizes])).toEqual([[1, [['MTM', 1]]], [1, [['MTM', 1]]], [1, [['MTM', 1]]]])
+    const added = await admin<{ note: string; price: number; source: string | null }>(`SELECT "customerNote" AS note, "unitPrice"::float AS price, "priceSource"::text AS source FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [orderId, line!.id])
+    expect(added.map((row) => row.note)).toEqual([detail.customerNote, detail.customerNote])
+    expect(added[1]).toEqual(added[0])
+    // One piece more on a line of one person is another person.
+    await refused('sales', 'POST', url, { version: await versionOf(orderId), lines: (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])).map((row, place) => (place === 0 ? { id: row.id, sizes: [{ size: 'MTM', quantity: 2 }] } : { id: row.id })) }, 400)
+    const { cells } = await printedWith(orderId)
+    expect(new Set(cells.map((cell) => cell.workOrderId)).size).toBe(3)
+  })
+
+  it('a size in words that the office answers with "made to measure" is a line for each piece too, and keeps the words', async () => {
+    await force(`UPDATE "Style" SET sizes = $2, "mtmAllowed" = true WHERE id = $1`, [G.style, G.sizes])
+    try {
+      const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up suits as last year', styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 1 }, { size: 'as the sample', quantity: 2 }] })
+      const body = { version: draft.version, as: 'ORDER', sizePicks: [{ lineId: draft.lineId, words: 'as the sample', pick: 'MADE_TO_MEASURE' }] }
+      const asked = await refused('sales', 'POST', confirmOf(draft.id), body, 409)
+      const codes = (asked.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
+      const orderId = (await ok('sales', 'POST', confirmOf(draft.id), { ...body, override: { reason: REASON, codes } })).made.salesOrderId as string
+      expect((await sizesNow(orderId)).map((row) => [row.pieces, row.sizes])).toEqual([[1, [['50', 1]]], [1, [['MTM', 1]]], [1, [['MTM', 1]]]])
+      expect((await admin<{ words: string | null }>(`SELECT "sizeText" AS words FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])).map((row) => row.words)).toEqual([null, 'as the sample', 'as the sample'])
+    } finally {
+      await force(`UPDATE "Style" SET sizes = '{}' WHERE id = $1`, [G.style])
+    }
+  })
+
   it('a product that has sizes and is made to measure too: the piece is "to measure" and starts; no size is guessed for it', async () => {
     await covered(true)
     await force(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [G.style, G.sizes])

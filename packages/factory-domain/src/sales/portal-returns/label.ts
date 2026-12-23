@@ -2,6 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
 import type { EightDCompany, EightDReport, EightDSection } from '../../quality/capa/report'
+import { sizeOnPaper } from '../../product/styles/to-measure'
 
 /**
  * The return instructions (B-W2b-192; design portal.customer.returns new tab "Return label PDF", rec Return › Status "Return
@@ -107,7 +108,7 @@ export function returnInstructions(input: InstructionsInput): EightDReport {
           { label: w.pieces, width: 0.1, align: 'right' },
           { label: w.serial, width: 0.21, align: 'left' },
         ],
-        rows: input.lines.map((line) => [String(line.seq), line.description, line.size ?? '-', String(line.quantity), line.serial ?? '-']),
+        rows: input.lines.map((line) => [String(line.seq), line.description, line.size === null ? '-' : sizeOnPaper(line.size, input.language), String(line.quantity), line.serial ?? '-']),
       },
     },
     { heading: w.freight, lines: [input.freightPaidBy ? w.freightBy[input.freightPaidBy] : w.noFreight], table: null },

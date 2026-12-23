@@ -77,6 +77,7 @@ export function askRefusalOf(cells: RowCells, row: OrderGridLine | null, rows: r
   if (cells.pieces) {
     if (pieces === null) return { cell: 'pieces', key: 'order.piecesStay' }
     if (row.size === null && !cells.size) return { cell: 'size', words: gridRowWords('PIECES_NEED_SIZE'), waits: true }
+    if (row.size === MTM_VALUE && !cells.size && (pieces ?? 0) > Math.max(1, row.pieces ?? 0)) return { cell: 'pieces', words: askRowWords('MTM_ONE_PERSON') }
   }
   if (cells.colour && (cells.colour.kind !== 'pick' || (rules && cells.colour.value !== row.colour?.id && !rules.colours.some((colour) => cells.colour!.kind === 'pick' && colour.id === cells.colour!.value)))) return { cell: 'colour', key: 'order.colourFromList' }
   if (cells.material && wordsIn(cells.material) === null) return { cell: 'material', key: 'order.materialStays' }

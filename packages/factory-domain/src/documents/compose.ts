@@ -12,6 +12,7 @@ import { optionWords, withOptions } from './options-block'
 // B-W2b-409: the commercial invoice's reasons and EORI.
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
 import { abroadReasonWords, isTaxName, taxNumberName, type TaxNumberField } from '../tax/abroad'
+import { sizeOnPaper } from '../product/styles/to-measure'
 import { abroadWords, sizeInWords, unitInWords } from './abroad'
 import { addressComplete, addressLine, companyCountry, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
 import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
@@ -367,7 +368,7 @@ function cell(key: ColumnKey, line: DocumentLine, currency: string, language: Do
       return line.parcel?.trim() ?? ''
     // A look's columns: "–" where the line has none, so a gap is never read as forgotten.
     case 'size':
-      return (line.sizeApart && line.madeToMeasure ? sizeInWords(line, language) : line.size?.trim()) || '–'
+      return (line.sizeApart && line.madeToMeasure ? sizeInWords(line, language) : line.size ? sizeOnPaper(line.size.trim(), language) : undefined) || '–'
     case 'colour':
       return line.colour?.trim() || '–'
     case 'ddt':

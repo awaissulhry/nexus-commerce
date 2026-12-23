@@ -295,6 +295,9 @@ describe("a carton's shipping marks (LOG-013)", () => {
     const contents = [of('60', 1, range), of('XL', 2, range), of('7', 1, range), of('S', 1, range), of('M', 4, range)]
     expect(markGroups(contents)[0]!.sizes.map((entry) => entry.size)).toEqual(['S', 'M', 'XL', '7', '60'])
     expect(cartonMarks(template(rowsOfFields(['SIZES'])), { ...facts, contents }).rows[0]!.lines).toEqual(['S × 1 · M × 4 · XL × 2 · 7 × 1 · 60 × 1'])
+    // A garment made to measure: in the label's language, in the sentence and in the table.
+    const measured = (language: string) => cartonMarks(template(rowsOfFields(['SIZES']), { language }), { ...facts, contents: [{ ...jacket!, size: 'MTM', quantity: 1 }] })
+    expect([measured('it').rows[0]!.lines, measured('en').rows[0]!.lines, measured('it').groups[0]!.sizes]).toEqual([['su misura × 1'], ['made to measure × 1'], [{ size: 'su misura', quantity: 1 }]])
     // Without the range: by name, numbers as numbers.
     expect(markGroups([of('52', 1), of('50', 1), of('8', 1)])[0]!.sizes.map((entry) => entry.size)).toEqual(['8', '50', '52'])
   })

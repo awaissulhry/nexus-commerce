@@ -1,4 +1,4 @@
-import { TO_MEASURE_SIZE } from '../../product/styles/to-measure'
+import { sizeTimes } from '../../product/styles/to-measure'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { currencySign, formatDate, formatDateTime, formatUnitPrice } from '../../documents/format'
@@ -105,12 +105,12 @@ export const quoteDocumentNumber = (number: string, revision: number): string =>
  */
 export const customerPaperNumber = (kind: 'QUOTE' | 'ORDER', customerSeq: number | null | undefined, version: number): string => `${customerRefOrDash(kind, customerSeq)} v${version}`
 
-const SIZE_WORDS = { it: { sizes: 'Taglie', pieces: 'pz', measured: 'Su misura ' }, en: { sizes: 'Sizes', pieces: 'pcs', measured: 'Made to measure ' } } as const
+const SIZE_WORDS = { it: { sizes: 'Taglie', pieces: 'pz' }, en: { sizes: 'Sizes', pieces: 'pcs' } } as const
 
 /** A size grid as printed: "50×2 · 52×4 · 54×2", a size's own price beside it ("54×2 (€ 470,00)"). */
 export function sizesText(sizes: readonly CustomerSize[], currency: CurrencyCode, language: DocumentLanguage): string {
   const sign = currencySign(currency)
-  return sizes.map((row) => `${row.size === TO_MEASURE_SIZE ? SIZE_WORDS[language].measured : row.size}×${row.quantity}${row.unitPrice === null ? '' : ` (${sign} ${formatUnitPrice(row.unitPrice, language)})`}`).join(' · ')
+  return sizes.map((row) => `${sizeTimes(row.size, row.quantity, language)}${row.unitPrice === null ? '' : ` (${sign} ${formatUnitPrice(row.unitPrice, language)})`}`).join(' · ')
 }
 
 /** A line's amount as the document prints it: VAT included on a GROSS basis, net otherwise. */

@@ -15,6 +15,7 @@ import { SALES_SAMPLES_MANAGE } from '../samples/permissions'
 // s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole, and a change added to one that waits.
 import type { LineShipTo } from '../portal-ordering/grid'
 import { isEmptyChange, joinedNoteProblem, lineFieldCell, lineFieldProblems, mergedChange, type LineField, type LineFieldAsk, type LineFieldsNow } from './line-fields'
+import { ONE_PERSON_WORDS, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
 
 /**
  * Change and cancel requests from the portal (B-W2b-183; SAL-077 "change request from the portal", SAL-078 "cancel request
@@ -466,6 +467,8 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
       issues.push({ path: `${at}/size`, message: `Size ${cell.size} is not made for line ${line.seq}.` })
     } else if (!Number.isInteger(cell.quantity) || cell.quantity < 0 || cell.quantity > MAX_SIZE_QUANTITY) {
       issues.push({ path: `${at}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
+    } else if (cell.size === TO_MEASURE_SIZE && cell.quantity > Math.max(1, before)) {
+      issues.push({ path: `${at}/quantity`, message: ONE_PERSON_WORDS.en })
     } else if (cell.quantity === before && !waiting?.cells.some((entry) => entry.lineId === cell.lineId && entry.size === cell.size) /* s2-lines-tabs: asked back */) {
       issues.push({ path: `${at}/quantity`, message: `Size ${cell.size} of line ${line.seq} already has ${before} piece(s).` })
     }

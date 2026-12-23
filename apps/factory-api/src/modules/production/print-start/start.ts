@@ -2,7 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/f
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
-import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
+import { sizeFitsStyle, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -22,6 +22,7 @@ import {
   sameSizeTwiceWords,
   WORK_ORDER_SERIES_WORDS,
   workOrderRefusedWords,
+  severalToMeasureWords,
   type ExtraProblem,
   type ProblemParams,
   type WorkOrderChecks,
@@ -331,8 +332,10 @@ export async function printChecksInCommand(
       const line = lineOf.get(entry.salesOrderLineId)
       return line ? [{ seq: line.seq, colourwayId: line.colourwayId, sizes: entry.sizes }] : []
     }))
+    const several = onePiece ? [] : group.lines.flatMap((entry) => { const line = lineOf.get(entry.salesOrderLineId); const pieces = entry.sizes.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0; return line && pieces > 1 ? [{ seq: line.seq, pieces }] : [] })
+    for (const line of several) { const said = severalToMeasureWords(line.seq, line.pieces); refusals.push({ code: 'SEVERAL_TO_MEASURE', workOrderNumber: null, words: said.en, said, params: { line: line.seq, count: line.pieces } }) }
     for (const clash of twice) refuse('SAME_SIZE_TWICE', sameSizeTwiceWords(group.styleCode, clash.lines, clash.size), { style: group.styleCode, lines: clash.lines.join(', '), size: clash.size })
-    if (twice.length > 0 || noSeries) continue
+    if (several.length > 0 || twice.length > 0 || noSeries) continue
     try {
       await createWorkOrderInCommand(
         tools,

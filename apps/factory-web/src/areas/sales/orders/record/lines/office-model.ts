@@ -12,6 +12,7 @@ import { productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../.
 import { isNewKey, isTypedOut, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { askRowWords } from '@nexus/factory-domain/sales/line-asks/rules'
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round B11
 import type { StyleDetail } from '../../../inquiries/api'
 import type { AmendLineInput, LineDetailsInput, Order, OrderLine } from '../../api'
@@ -226,6 +227,8 @@ export function officeRefusalOf(cells: RowCells, row: OrderGridLine | null, rule
   }
   const pieces = cells.pieces ? numberIn(cells.pieces) : row.pieces
   if (cells.pieces && pieces === null) return { cell: 'pieces', key: 'order.piecesStay' }
+  // One garment to measure is one person's; a new row may say several, they become a row each.
+  if ((cells.pieces || cells.size) && (size ?? row.size) === MTM_VALUE && (pieces ?? 0) > Math.max(1, row.size === MTM_VALUE ? (row.pieces ?? 0) : 0)) return { cell: 'pieces', words: askRowWords('MTM_ONE_PERSON') }
   // Pieces of a line whose sizes follow go with a size; 0 takes the line out whatever its sizes.
   if (cells.pieces && row.size === null && !cells.size && pieces !== 0) return { cell: 'size', words: gridRowWords('PIECES_NEED_SIZE'), waits: true }
   // What was sent stays on the order, in the size it was sent in.

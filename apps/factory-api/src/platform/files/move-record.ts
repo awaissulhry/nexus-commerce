@@ -16,6 +16,8 @@ import { isLiveFile } from './live'
 export type FileMoveFrom = 'PortalOrderRequest' | 'PortalOrderRequestLine' | 'OrderLineAsk' | 'SalesOrderLine'
 export interface FileMove {
   readonly from: { readonly recordType: FileMoveFrom; readonly recordIds: readonly string[] }
+  /** Only these files of it (every version of each is named); absent: all of them. */
+  readonly fileIds?: readonly string[]
   readonly to: { readonly recordType: 'SalesOrder' | 'SalesOrderLine'; readonly recordId: string }
   /**
    * Leave a NEW file whose upload is still on its way where it is (its place takes no more uploads once it was answered). A new version of
@@ -29,6 +31,8 @@ export interface MovedFile {
   readonly category: string | null
   readonly from: { readonly recordType: FileMoveFrom; readonly recordId: string }
   readonly to: { readonly recordType: 'SalesOrder' | 'SalesOrderLine'; readonly recordId: string }
+  /** The other lines that need the same file: a copy goes there after the command. */
+  readonly also?: readonly string[]
 }
 
 /** The file in force of its series: not taken out, not replaced, not a new version still waiting for its bytes or its virus scan. */
@@ -39,9 +43,9 @@ const inForce = (file: { readonly status: string; readonly supersededAt: Date | 
 export async function moveFilesInCommand(tools: Pick<CommandTools, 'tx' | 'now'>, moves: readonly FileMove[]): Promise<MovedFile[]> {
   const { tx, now } = tools
   const moved: MovedFile[] = []
-  for (const { from, to, uploadsStay } of moves) {
-    if (from.recordIds.length === 0) continue
-    const where: Prisma.StoredFileWhereInput = { recordType: from.recordType, recordId: { in: [...from.recordIds] }, ...(uploadsStay ? { NOT: { status: 'PENDING_UPLOAD', versionNo: 1 } } : {}) }
+  for (const { from, to, uploadsStay, fileIds } of moves) {
+    if (from.recordIds.length === 0 || fileIds?.length === 0) continue
+    const where: Prisma.StoredFileWhereInput = { recordType: from.recordType, recordId: { in: [...from.recordIds] }, ...(fileIds ? { id: { in: [...fileIds] } } : {}), ...(uploadsStay ? { NOT: { status: 'PENDING_UPLOAD', versionNo: 1 } } : {}) }
     const files = await tx.storedFile.findMany({ where, select: { id: true, originalName: true, recordId: true, category: true, status: true, supersededAt: true, versionNo: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     if (files.length === 0) continue
     await tx.storedFile.updateMany({ where, data: { recordType: to.recordType, recordId: to.recordId, version: { increment: 1 }, updatedAt: now } })

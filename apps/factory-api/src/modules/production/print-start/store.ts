@@ -15,7 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import { noMeasuresWords, PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -282,13 +282,18 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
   })
 }
 
-/** A piece made to measure whose line has no sheet of measures yet: it starts all the same, whoever prints says so with a tick. */
+/** A piece made to measure whose line has no sheet of measures yet, or more than one: it starts all the same, whoever prints says so with a tick. */
 export async function measuresToCome(db: Reader, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
   const facts = await readOrderLines(db, lines.map((line) => line.id))
   const measured = lines.filter((line) => { const fact = facts.get(line.id); return fact !== undefined && fact.kind !== 'MADE_TO_MEASURE' && openSizes(fact).some((size) => size.size === TO_MEASURE_SIZE && size.open > 0) })
   if (measured.length === 0) return []
-  const sheets = new Set((await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: measured.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true } })).map((file) => file.recordId))
-  return measured.filter((line) => !sheets.has(line.id)).map((line) => { const said = noMeasuresWords(line.seq); return { code: 'MEASUREMENTS' as const, override: 'MEASUREMENTS', workOrderNumber: null, words: said.en, said, params: { line: line.seq } } })
+  const sheets = (await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: measured.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true } })).map((file) => file.recordId)
+  return measured.flatMap((line) => {
+    const own = sheets.filter((lineId) => lineId === line.id).length
+    if (own === 1) return []
+    const said = own === 0 ? noMeasuresWords(line.seq) : severalSheetsWords(line.seq, own)
+    return [{ code: 'MEASUREMENTS' as const, override: 'MEASUREMENTS', workOrderNumber: null, words: said.en, said, params: { line: line.seq } }]
+  })
 }
 
 /** The second person's yes to a price that came after the Confirm, while it is not there: whoever starts the work writes why. */

@@ -5,6 +5,7 @@ import type { EightDCompany, EightDReport, EightDSection, EightDTable } from '..
 import { GARMENT_ZONES, type DefectClass, type QualityStage } from '../defects/rules'
 import { classWordsIn } from '../defects/severity'
 import type { NcrStage } from './rules'
+import { sizeSaid } from '../../product/styles/to-measure'
 
 /**
  * The NCR report (B-W2b-113; design quality.ncr new tab "NCR report (PDF)": "To send to a supplier or attach to a
@@ -161,7 +162,7 @@ export function ncrReport(input: NcrReportInput): EightDReport {
   const w = WORDS[input.language]
   const day = (date: BusinessDate) => formatDate(date, input.language)
   const amount = (value: string) => `${formatDecimal(value, input.language, 0, 4)} ${input.uom}`
-  const style = [input.style, input.colourway, input.size ? `${w.size} ${input.size}` : null].filter(Boolean).join(' · ')
+  const style = [input.style, input.colourway, input.size ? sizeSaid(w.size, input.size, input.language) : null].filter(Boolean).join(' · ')
   const facts = [
     { label: w.number, value: input.number },
     { label: w.subject, value: input.title },

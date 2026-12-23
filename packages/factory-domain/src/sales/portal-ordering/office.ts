@@ -3,6 +3,7 @@ import type { Problem } from './rules' // B-CP-075: each problem's part of the c
 // B-CP-077: the accept's line map (a size run's shape, the order line's text limits).
 import type { Issue } from '../../core/errors'
 import { MAX_QUOTE_LINES, MAX_TEXT } from '../quotes/quotes'
+import { forItsPeople, type LinePerson } from './whose-line'
 import { lineShapeProblems } from './rules'
 // B-CP-076: the customer's amount of a price (the price check's own rounding).
 import { brandAmountOf } from '../brand-prices/match'
@@ -110,6 +111,8 @@ export const ACCEPT_MAP_LIMITS = Object.freeze({ into: 20, note: 1000 })
 
 /** The refusals and warnings of an accept, in the office's words (it names places, never another customer). */
 export const ACCEPT_WORDS = Object.freeze({
+  /** Each garment made to measure is a line of its own. */
+  orderFull: (lines: number) => `An order holds ${MAX_QUOTE_LINES} lines, and each garment made to measure is its own line: this one would have ${lines}. Make two orders.`,
   unmapped: (seqs: readonly number[]) =>
     `${seqs.length === 1 ? `Line ${seqs[0]} is` : `Lines ${seqs.join(', ')} are`} described or made to measure, not from the catalogue: map ${seqs.length === 1 ? 'it' : 'them'} to a style before making an order or a quote.`,
   madeToMeasureOrder: (seqs: readonly number[]) =>
@@ -154,6 +157,8 @@ export interface AcceptLineFacts {
   readonly byPerson: boolean
   /** By person: each person's size in roster order (null: measured by a sheet, or sending later). */
   readonly peopleSizes: readonly (string | null)[]
+  /** The same people, by id (never a name): a line of the order is made for them. */
+  readonly people?: readonly LinePerson[] | undefined
   readonly note: string | null
   /** The customer's own words: its description, else the garment type. */
   readonly ownWords: string | null
@@ -218,6 +223,15 @@ export interface PlannedLine {
   readonly sizeText?: string | null | undefined
   /** The office picked "made to measure" for its size in words (other-products/planned-sizes): made as a made-to-measure row. */
   readonly madeToMeasure?: boolean | undefined
+  /** The people of the row it is made for (./whose-line); absent: nobody can know. */
+  readonly people?: readonly LinePerson[] | undefined
+  /** One garment to one person's measures, with no size (./whose-line). */
+  readonly measured?: boolean | undefined
+}
+
+/** An order too small for all its garments made to measure: never one line, and one sheet, for several of them. null: there is room. */
+export function orderFullProblem(lines: readonly PlannedLine[]): Issue | null {
+  return lines.length > MAX_QUOTE_LINES && lines.some((line) => line.measured) ? { path: 'order/lines', message: ACCEPT_WORDS.orderFull(lines.length) } : null
 }
 
 export type AcceptPlan =
@@ -304,7 +318,7 @@ export function acceptPlanOf(input: {
   // od-s s.4 (addendum R3): a catalogue row may be left without its colour or pieces; the office maps it then.
   const mappable = (line: AcceptLineFacts): boolean => isCustom(line) || !completeLine(line)
   // owr-s2-ov2b: an ORDER takes a counted row as it is when its sizes may follow.
-  // A made-to-measure row never waits for a size: its pieces without one are made to measure (eachItsOwnLine).
+  // A made-to-measure row never waits for a size: its pieces without one are made to measure (forItsPeople).
   const toFollow = (line: Pick<AcceptLineFacts, 'kind'>): boolean => input.as === 'ORDER' && (input.sizesToFollow === true || line.kind === 'MADE_TO_MEASURE')
   const takenAsIs = (line: AcceptLineFacts): boolean => completeLine(line) || (toFollow(line) && countedRow(line))
   const mapped = new Map<string, { readonly entry: AcceptMapEntry; readonly index: number }>()
@@ -409,38 +423,23 @@ export function acceptPlanOf(input: {
     if (asked !== null && made > 0 && asked !== made) warnings.push(ACCEPT_WORDS.pieces(line.seq, asked, made, input.as))
   }
   if (issues.length > 0) return { kind: 'INVALID', words: issues[0]!.message, issues }
-  return { kind: 'PLAN', lines: input.as === 'ORDER' ? eachItsOwnLine(planned) : planned, warnings }
-}
-
-/**
- * A made-to-measure piece whose row names no size is one garment for one person: a line of its own, so it gets its own basket and its own sheet
- * of measures. It has no size to pick later either: it is made to measure (orders/pricing newLineDraft says so on the line). Only where the order
- * has no room for that many lines they stay together.
- */
-function eachItsOwnLine(planned: readonly PlannedLine[]): readonly PlannedLine[] {
-  const split = planned.flatMap((line): PlannedLine[] => {
-    const known = line.sizes.reduce((sum, row) => sum + row.quantity, 0)
-    const rest = line.kind === 'MADE_TO_MEASURE' && line.pieces !== undefined ? line.pieces - known : 0
-    if (rest <= 0) return [line]
-    const { pieces: _all, ...sized } = line
-    return [...(known > 0 ? [sized] : []), ...Array.from({ length: rest }, (): PlannedLine => ({ ...line, sizes: [], pieces: 1 }))]
-  })
-  return split.length > MAX_QUOTE_LINES ? planned : split
+  return { kind: 'PLAN', lines: input.as === 'ORDER' ? forItsPeople(planned, byId) : planned, warnings }
 }
 
 /** The accept's map as the answer and the audit keep it: each request line and the order (or quote) lines made from it (ids). */
 export interface AcceptLineMapEntry {
   readonly requestLineId: string
   readonly requestSeq: number
-  readonly into: readonly { readonly lineId: string; readonly seq: number }[]
+  /** `people`: whom the line is made for (their ids on the request); `measured`: to measure, with no size. */
+  readonly into: readonly { readonly lineId: string; readonly seq: number; readonly people?: readonly string[] | undefined; readonly measured?: boolean | undefined }[]
 }
 
 /**
  * The map from the plan and the lines made, in the plan's order: `made` are the new order (or quote) lines in their own order;
  * `left` the plan's places a copy left out (a quote leaves out a style no longer sold), so the made lines pair with the rest.
  */
-export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 'requestSeq'>[], made: readonly { readonly id: string; readonly seq: number }[], left: ReadonlySet<number> = new Set()): AcceptLineMapEntry[] {
-  const out = new Map<string, { requestLineId: string; requestSeq: number; into: { lineId: string; seq: number }[] }>()
+export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 'requestSeq' | 'people' | 'measured'>[], made: readonly { readonly id: string; readonly seq: number }[], left: ReadonlySet<number> = new Set()): AcceptLineMapEntry[] {
+  const out = new Map<string, { requestLineId: string; requestSeq: number; into: { lineId: string; seq: number; people?: readonly string[]; measured?: boolean }[] }>()
   let next = 0
   plan.forEach((line, place) => {
     const entry = out.get(line.requestLineId) ?? { requestLineId: line.requestLineId, requestSeq: line.requestSeq, into: [] }
@@ -448,7 +447,7 @@ export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 're
     if (left.has(place)) return
     const row = made[next]
     next += 1
-    if (row) entry.into.push({ lineId: row.id, seq: row.seq })
+    if (row) entry.into.push({ lineId: row.id, seq: row.seq, ...(line.people ? { people: line.people.map((person) => person.id) } : {}), ...(line.measured ? { measured: true } : {}) })
   })
   return [...out.values()]
 }

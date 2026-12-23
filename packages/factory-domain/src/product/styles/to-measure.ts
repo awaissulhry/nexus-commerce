@@ -7,6 +7,21 @@ export const isToMeasureOnly = (style: { readonly mtmAllowed: boolean; readonly 
 /** What stands in the place of a size for a piece made to measure whose order names no size its pattern starts from. */
 export const TO_MEASURE_SIZE = 'MTM'
 
+/** What a paper writes for it, in its own language: never the short word. */
+const TO_MEASURE_ON_PAPER = Object.freeze({ en: 'made to measure', it: 'su misura' })
+export type SizeLanguage = keyof typeof TO_MEASURE_ON_PAPER
+
+/** A SIZE ON PAPER: as the product has it, or "made to measure" in the language of the paper. Every paper and every mail asks this one function. */
+export const sizeOnPaper = (size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : size)
+/** The same in a sentence, with the paper's own word for size before it ("taglia 52", "size 52"; "made to measure" needs none). */
+export const sizeSaid = (word: string, size: string, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? TO_MEASURE_ON_PAPER[language] : `${word} ${size}`)
+
+/** With its pieces, in a row of sizes: "52×3", "made to measure × 2". */
+export const sizeTimes = (size: string, pieces: number, language: SizeLanguage): string => (size === TO_MEASURE_SIZE ? `${TO_MEASURE_ON_PAPER[language]} × ${pieces}` : `${size}×${pieces}`)
+
+/** One line made to measure is one garment for one person, with one sheet of measures. Said to whoever types more pieces on it. */
+export const ONE_PERSON_WORDS = Object.freeze({ it: 'Su misura, una riga per ogni persona: scrivete 1 e aggiungete una riga per ciascuna delle altre.', en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' })
+
 /** The size of a made-to-measure piece: the one its pattern starts from, else the word for "to measure". */
 export const toMeasureSize = (baseSize: string | null): string => baseSize ?? TO_MEASURE_SIZE
 

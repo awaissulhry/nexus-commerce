@@ -219,6 +219,9 @@ describe('"Review and ask…" (N10, O1)', () => {
     expect(why({ colour: pick('c-red', 'Red') })).toBeNull()
     expect(why({ pieces: number(null) })).toEqual({ cell: 'pieces', key: 'order.piecesStay' })
     expect(why({ pieces: number(0) })).toMatchObject({ cell: 'pieces', key: 'draft.pieces' })
+    // One garment to measure is one person's.
+    const measured = { ...rows[0]!, size: MTM_VALUE, pieces: 1 }
+    expect([why({ pieces: number(3) }, measured), why({ pieces: number(1) }, measured)]).toMatchObject([{ cell: 'pieces', words: { en: expect.stringContaining('one row for each person') } }, null])
     expect(why({ material: { kind: 'clear' } })).toEqual({ cell: 'material', key: 'order.materialStays' })
     expect(why({ note: { kind: 'clear' } })).toBeNull()
   })
