@@ -15,6 +15,7 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf, type FloorDeviceWord } from '../lib/floor-offline/FloorOfflineLine'
 import { wordsForDevice } from './frame/device-words'
 import { useListsHere, WordListsLater } from '../lib/i18n/lists'
+import { sayNewVersion } from '#word-lists'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
@@ -27,7 +28,7 @@ import { numberKindsOf } from './queue/actions'
 import { FloorQueue, type QueueSnapshot } from './queue/queue'
 import { browserStorage } from './queue/storage'
 import { DeviceReporter, readBattery, readNetwork, sendDeviceState } from './queue/report'
-import { AppUpdater, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
+import { AppUpdater, mayTakeByHand, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
 import { shellQueueOf, type ShellQueue } from './shell/banner'
 import { followCall } from './tasks/help/follow'
 import { hurtsWaiting, pressHurt } from './tasks/help/hurt'
@@ -461,6 +462,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => {
     if (step === 'apply') updater.apply()
   }, [updater, step])
+  // The reload brought the old version once more: a person at a screen at rest is told, and presses when they like.
+  const tellVersion = mayTakeByHand({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
+  useEffect(() => sayNewVersion(tellVersion), [tellVersion])
 
   // The tablet's own state for the office (B-W2a-42): at start, when the queue empties or fills, and every few minutes.
   const queuedNow = useRef(queued)
