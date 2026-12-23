@@ -452,8 +452,8 @@ async function cellsLookedAt(db: Reader, rows: readonly { readonly id: string; r
  * GET /quality/final/work-orders/:id (office and floor): what the bench and the record show before a release. The cells are read against ONE
  * passed check. A check of ONE basket speaks of its own basket: asked for by name (`inspectionId`) it is answered for itself, with that
  * basket's cell alone, whatever was checked after it. A check of a lot: the newest passed one of a lot; none of a lot: the newest of all.
- * Asked for none (the floor's page of the order): each size in a basket of its own can have a check of its own, so a cell the newest one did not look at
- * is read against the newest that did, and says which (`cells[].inspectionId`): the release names that one.
+ * Asked for none (the floor's page of the order): each size in a basket of its own can have a check of its own, and two baskets of one
+ * size too: a cell is read against the newest that looked at it and has garments of it left (none: the newest that did), and says which (`cells[].inspectionId`): the release names that one.
  */
 export async function workOrderFinal(caller: CommandCaller, workOrderId: string, query: { readonly inspectionId?: string | undefined } = {}) {
   const context = inspectorOf(caller)
@@ -495,7 +495,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
     const cellViews = []
     for (const cell of cells) {
       if (askedCell !== undefined && cell.id !== askedCell) continue
-      const own = looked && newestPassed && looked.get(newestPassed.id)?.has(cell.id) === false ? passed.filter((row) => looked.get(row.id)?.has(cell.id)) : []
+      const own = looked && newestPassed && looked.has(newestPassed.id) ? passed.filter((row) => looked.get(row.id)?.has(cell.id)) : []
       // Of several that looked at it, the newest with garments of it left; none left: the newest.
       const lefts = own.length < 2 ? [] : await Promise.all(own.map(async (row) => releasable((await cellGate(db, { ...gateOf(cell.id), inspection: row, inspector: signerOfCheck.get(row.id) ?? null })).facts)))
       const inspection = own[Math.max(0, lefts.findIndex((garments) => garments > 0))] ?? newestPassed
