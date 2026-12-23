@@ -4,7 +4,7 @@ import { templateOf } from '../auth/roles/templates'
 import { EVENT_CATALOGUE } from '../events/catalogue'
 import { eachDay, isoWeekday, localInstant, plusDays } from './dates'
 import { easterSunday, publicHolidays } from './holidays'
-import { DEFAULT_PATTERN, describePattern, segmentProblems, shiftEndsOf, weekdayMinutes, type Pattern, type Segment } from './patterns'
+import { DEFAULT_PATTERN, describePattern, latestDayEndsOf, segmentProblems, shiftEndsOf, weekdayMinutes, type Pattern, type Segment } from './patterns'
 import { dayProblems, rangeProblems, weekdaysProblems } from './rules'
 import { copyPairProblems, copyPlan, copyRange, MAX_COPY_DAYS, MAX_TARGETS, targetsProblems, timeZoneProblems } from './copy'
 import { arrivalDate, closedDaysOf, closedSpansOf, orderByDate, weeklyDaysOffOf } from './suppliers'
@@ -47,6 +47,20 @@ const company = layer('company', 'COMPANY', ONE_SHIFT.id, days([
 ]))
 // The plant's town has another patron saint: it works on the company's 24 June.
 const site = layer('site', 'SITE', null, days([['2026-06-24', 'WORKING', 'Not our patron saint']]))
+
+describe('the ends to propose for a site that has one list for the whole week', () => {
+  const shift = (weekday: number, startMinute: number, endMinute: number): Segment => ({ weekday, kind: 'SHIFT', label: null, startMinute, endMinute })
+  it('the weekday that ends latest: a short Friday never ends the alarm of a phone on a long day', () => {
+    const week = [1, 2, 3, 4].map((day) => shift(day, 480, 1020))
+    expect(shiftEndsOf([...week, shift(5, 480, 780)])).toEqual(['13:00', '17:00'])
+    expect(latestDayEndsOf([...week, shift(5, 480, 780)])).toEqual(['17:00'])
+    // Two shifts on Tuesday, one on the others.
+    expect(latestDayEndsOf([...week, shift(2, 1020, 1320)])).toEqual(['17:00', '22:00'])
+    // Over midnight is later than any end of its day; a break is no end.
+    expect(latestDayEndsOf([...week, shift(3, 1320, 1800), { weekday: 1, kind: 'BREAK', label: null, startMinute: 720, endMinute: 780 }])).toEqual(['06:00', '17:00'])
+    expect([latestDayEndsOf(DEFAULT_PATTERN.segments), latestDayEndsOf([])]).toEqual([['17:00'], []])
+  })
+})
 
 describe('dates and wall-clock times in Europe/Rome', () => {
   it('counts days and ISO weekdays', () => {

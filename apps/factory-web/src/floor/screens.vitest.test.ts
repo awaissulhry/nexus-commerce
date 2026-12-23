@@ -153,6 +153,14 @@ describe('every floor design case draws in both languages', () => {
     expect(pin).not.toContain('<input')
   })
 
+  it('a company without a notice for its workers: the grey scan field says who must do something, not "read it"', () => {
+    const cutting = homeScreen.cases.find((item) => item.id === 'cutting')!.model
+    const said = (notice: { due: boolean; blocksScans: boolean }) => render(homeScreen as DesignScreen<unknown>, { ...cutting, notice } as typeof cutting, 'en')
+    expect(said({ due: true, blocksScans: true })).toContain('Read the notice first')
+    expect(said({ due: false, blocksScans: true })).toContain('The office has not published the notice for the workers yet. Tell your team leader.')
+    expect(said({ due: false, blocksScans: true })).not.toContain('Read the notice first')
+  })
+
   it('held tiles say why on the tile; the floor tasks and Scan anything open', () => {
     const cutting = render(homeScreen as DesignScreen<unknown>, homeScreen.cases.find((item) => item.id === 'cutting')!.model, 'en')
     expect(cutting).not.toContain('Coming soon')

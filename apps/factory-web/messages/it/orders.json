@@ -1678,9 +1678,9 @@
       "shared_one": "{numbers} fa anche il lavoro di un altro cliente: si sblocca dalla sua pagina",
       "shared_other": "{numbers} fanno anche il lavoro di un altro cliente: ognuno si sblocca dalla sua pagina",
       "qualityWho": "Lo sblocca la qualità: un ispettore qualità o il titolare, con il codice",
-      "certificateWho": "Risponde la conformità. Poi si stampano le etichette.",
+      "certificateWho": "Risponde la Conformità. Poi si stampano le etichette.",
       "certificateDoor": "Apri la domanda",
-      "certificateNew": "La Compliance aggiunge un certificato per questa versione. Poi le etichette si stampano.",
+      "certificateNew": "La Conformità aggiunge un certificato per questa versione. Poi le etichette si stampano.",
       "certificateOpen": "Apri il certificato",
       "release": "Sblocca in Qualità ›",
       "releaseOf": "Sblocca in Qualità: i blocchi di {number}",
@@ -3445,7 +3445,7 @@
       "count_one": "{count} documento",
       "count_other": "{count} documenti",
       "part": "gli importi delle fatture",
-      "info": "Ogni fattura di questo ordine — fatture della merce, fatture di acconto e note di credito — a che punto è e quanto resta da pagare. Il menu Altro di ogni riga apre la finestra di Finanza. Una fattura emessa non cambia mai: la corregge una nota di credito.",
+      "info": "Ogni fattura di questo ordine — fatture della merce, fatture di acconto e note di credito — a che punto è e quanto resta da pagare. Il menu Altro di ogni riga apre la finestra di Amministrazione. Una fattura emessa non cambia mai: la corregge una nota di credito.",
       "keys": "Tasti: Tab passa da una riga all'altra · Invio apre il numero.",
       "shipped": "Fattura la merce spedita…",
       "col": {
@@ -3486,7 +3486,7 @@
       "sdiFailed": "Stato SDI non letto",
       "copyNumber": "Copia il numero",
       "more": "Altro per {number}",
-      "finance": "Apri in Finanza › Fatture ›",
+      "finance": "Apri in Amministrazione › Fatture ›",
       "headMore": "Altro per Fatture e note di credito",
       "state": {
         "rejected": "Scartata — correggi e reinvia"
@@ -3503,7 +3503,7 @@
     },
     "payment": {
       "undo": "Annulla questo pagamento…",
-      "open": "Apri in Finanza › Pagamenti ›",
+      "open": "Apri in Amministrazione › Pagamenti ›",
       "copyRef": "Copia il riferimento bancario",
       "more": "Altro per il pagamento del {date}",
       "td02": "Per questo è stata emessa la TD02 {number}",
@@ -3663,7 +3663,7 @@
         "goWords": "Accetta con meno",
         "happens": {
           "paid": "L'acconto conta come pagato.",
-          "owed": "La parte mancante resta dovuta e va sulla fattura finale, dove Finanza può abbuonarla.",
+          "owed": "La parte mancante resta dovuta e va sulla fattura finale, dove l’Amministrazione può abbuonarla.",
           "td02": "La sua fattura di acconto (TD02) resta com'è: l'importo pagato."
         },
         "told": "non viene avvisato; il suo portale mostra l'acconto come pagato.",
@@ -3693,7 +3693,7 @@
     },
     "notice": {
       "planChanged": "Il piano è stato cambiato a mano; la cronologia conserva il valore precedente.",
-      "undone": "Il pagamento è stato annullato; resta in Finanza › Pagamenti come annullato.",
+      "undone": "Il pagamento è stato annullato; resta in Amministrazione › Pagamenti come annullato.",
       "priceAccepted": "La differenza di prezzo è accettata a mano.",
       "priceUnaccepted": "L'accettazione è annullata: i prezzi si confrontano di nuovo.",
       "costLineAdded": "Il costo impostato a mano è contato nel margine.",
@@ -3710,7 +3710,7 @@
         "open": "L'acconto torna Aperto."
       },
       "told": "nessuna e-mail; il suo portale mostra di nuovo l'acconto aperto.",
-      "never": "Il pagamento non si cancella mai: resta in Finanza › Pagamenti, annullato, con il tuo motivo."
+      "never": "Il pagamento non si cancella mai: resta in Amministrazione › Pagamenti, annullato, con il tuo motivo."
     },
     "lock": {
       "label": "Perché va in un mese chiuso",
@@ -3805,7 +3805,7 @@
       "keys": "Tasti: Tab passa da una parte all'altra · Invio apre una sezione.",
       "part": "il margine",
       "more": "Altro per il margine",
-      "finance": "Apri in Finanza › Margini ›",
+      "finance": "Apri in Amministrazione › Margini ›",
       "reading": "Lettura del margine…",
       "basedOn": {
         "quote": "Calcolato su: il costo a offerta",
@@ -3932,7 +3932,7 @@
         "same": "È già l'obiettivo.",
         "happens": {
           "marks": "L'indicatore lo segna; l'ordine si valuta su questo, non sul minimo.",
-          "flag": "Sotto, l'ordine viene segnalato in Finanza › Margini."
+          "flag": "Sotto, l'ordine viene segnalato in Amministrazione › Margini."
         },
         "never": "Il margine non si scrive mai: resta calcolato dal prezzo e dai costi."
       },

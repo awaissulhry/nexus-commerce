@@ -296,7 +296,7 @@ describe('broken goods on hold whose money the supplier gave back', () => {
     expect(valuationSheet([row()], 'en').headings).toHaveLength(13)
     const sheet = valuationSheet(apartFromTotal([row()], back('2.5')), 'it')
     expect(sheet.headings.slice(-2)).toEqual(['Valore non contato', 'Perché'])
-    expect(sheet.rows.map((cells) => cells.slice(-2))).toEqual([[null, null], [{ minor: 2_500, currency: 'EUR' }, 'In attesa: il fornitore ha reso i soldi (CLM-1)']])
+    expect(sheet.rows.map((cells) => cells.slice(-2))).toEqual([[null, null], [{ minor: 2_500, currency: 'EUR' }, 'In attesa: il fornitore ha restituito i soldi (CLM-1)']])
   })
 })
 

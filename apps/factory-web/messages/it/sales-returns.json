@@ -214,12 +214,12 @@
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
     "none": "Decidi",
-    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si scarta. Fino ad allora nessuno può venderlo.",
+    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si rottama. Fino ad allora nessuno può venderlo.",
     "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano.",
     "label": "Che cosa c’è sulla sua etichetta",
     "labelOf": "Riga {seq}: la matricola, il codice articolo o il codice a barre sull’etichetta del capo",
     "labelIs": "{code} {name}, {colour}, taglia {size}",
-    "oursByHand": "Questo capo è nostro e non è mai stato venduto a loro? Il magazzino lo mette in quarantena e corregge il conteggio a mano. Poi qui decidi «Scarta»: il cliente legge «Non viene rispedito» e non si muovono soldi."
+    "oursByHand": "Questo capo è nostro e non è mai stato venduto a loro? Il magazzino lo mette in quarantena e corregge il conteggio a mano. Poi qui decidi «Rottamazione»: il cliente legge «Non viene rispedito» e non si muovono soldi."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -229,7 +229,7 @@
     "RETURN_UNCHANGED": "Restituzione tal quale",
     "SCRAP": "Rottamazione",
     "SIZE_EXCHANGE": "Cambio taglia",
-    "OURS": "È nostro: resta qui, nessun credito"
+    "OURS": "È nostro: resta qui, nessun accredito"
   },
   "done": {
     "cancelled": "{number} è annullato.",
@@ -1204,13 +1204,13 @@
     "number": "Foto {at}",
     "reading": "La foto si sta caricando…",
     "notShown": "Questa foto non si può mostrare qui. Aprila nell’elenco dei resi.",
-    "failed": "Le foto non si sono lette.",
+    "failed": "Non è stato possibile leggere le foto.",
     "whose": {
       "CUSTOMER": "Del cliente, {day}",
       "FACTORY": "Nostra, {day}",
       "BEFORE": "Aggiunta da noi, prima dell’arrivo, {day}"
     },
-    "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
+    "failedWhole": "Non è stato possibile leggere le foto di tutto il reso. Ricarica la pagina prima di rispondere."
   },
   "runs": {
     "REPAIR": "La riparazione è ancora in corso.",

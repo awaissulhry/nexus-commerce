@@ -182,7 +182,7 @@
       "forbidden": "Il tuo ruolo non permette questa modifica.",
       "not_found": "L'offerta o la riga non esistono più.",
       "invalid": "Il server ha rifiutato i valori: controlla ciò che hai scritto.",
-      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Finanza, Banca).",
+      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Amministrazione, Banca).",
       "noMail": "Nessuna email può ancora partire. Scarica il PDF e dallo a mano o con WhatsApp, oppure collega la tua casella in Collegamenti.",
       "rate_limited": "Troppe modifiche insieme. Attendi un momento e riprova.",
       "unavailable": "Il server non risponde: non salvato. Riprova.",

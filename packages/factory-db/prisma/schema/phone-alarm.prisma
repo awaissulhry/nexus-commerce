@@ -135,6 +135,8 @@ model CallRing {
   lastSentAt         DateTime?       @db.Timestamptz(3)
   /// The first time the phone itself said that it showed the call. Set once.
   shownAt            DateTime?       @db.Timestamptz(3)
+  /// Its person said, after their shift, that they are not in the factory: this call rings no more on this phone.
+  awayAt             DateTime?       @db.Timestamptz(3)
   createdAt          DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
 
