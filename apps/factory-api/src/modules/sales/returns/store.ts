@@ -423,6 +423,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     reasonCode: line.reasonCode,
     reason: reason ? { code: line.reasonCode, labelIt: reason.labelIt, labelEn: reason.labelEn, active: reason.active } : null,
     reasonNote: line.reasonNote,
+    wanted: line.outcomeWanted,
     currency,
     unitPrice: price(line.unitPrice === null ? null : line.unitPrice.toString()),
     discountPct: price(line.discountPct === null ? null : line.discountPct.toString()),
