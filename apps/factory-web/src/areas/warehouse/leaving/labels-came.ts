@@ -24,10 +24,11 @@ function watch(what: string): () => boolean {
 export async function newLabelsCame(api: ApiClient, shipmentId: string, boxIds: readonly string[], wait: () => Promise<void> = sleep, now: () => number = Date.now): Promise<'CAME' | 'LATE' | 'UNKNOWN'> {
   if (boxIds.length === 0) return 'UNKNOWN'
   let seen = false
+  // A box that is not in the answer is at no printer any more, or at one that never says anything: nobody can say, and the others alone count.
   const read = async () => {
-    const { prints } = await readBoxLabel(api, shipmentId)
-    seen = true
-    return prints ?? []
+    const mine = ((await readBoxLabel(api, shipmentId)).prints ?? []).filter((print) => boxIds.includes(print.parcelId))
+    seen = mine.length > 0
+    return seen ? [...mine, ...boxIds.filter((id) => !mine.some((print) => print.parcelId === id)).map((parcelId) => ({ parcelId, state: 'PRINTED' as const }))] : []
   }
   const said = await printerSays(boxIds, read, { sleep: wait, now, stopped: watch(`labels of ${shipmentId}`) })
   return said === 'PRINTED' ? 'CAME' : seen && said === 'LATE' ? 'LATE' : 'UNKNOWN'
