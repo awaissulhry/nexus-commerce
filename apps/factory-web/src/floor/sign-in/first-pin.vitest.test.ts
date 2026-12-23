@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +5,7 @@ import type { DesignScreen } from '../../lib/design/design-screen'
 import { LOCALES } from '../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { FIRST_PIN_IDLE_MS, scanTurns, whenLeftAlone } from './first-pin'
+import { afterFirstPin, FIRST_PIN_IDLE_MS, goesBackAlone, scanTurns, whenLeftAlone } from './first-pin'
 import { designScreen } from './fixtures'
 
 /** The pad where a badge chooses the first PIN: whose it is, only for the last badge scanned, and not for long. */
@@ -60,10 +58,19 @@ it('says whose PIN it is, and what to do when it is not yours', () => {
   }
 })
 
-it('a sign-in refused after the first PIN was stored is said on the pad of every day, never asked on in silence', () => {
-  const source = readFileSync(fileURLToPath(new URL('./SignIn.tsx', import.meta.url)), 'utf8')
-  const stored = source.slice(source.indexOf('await chooseFirstPin('))
-  const toPad = stored.indexOf("setStep({ kind: 'pin'")
-  expect(toPad).toBeGreaterThan(0)
-  expect(toPad).toBeLessThan(stored.indexOf('return send({ badgeCode, pin })'))
+it('a sign-in refused after the first PIN was stored: the pad of every day says why, with their name, and asks for no new PIN', () => {
+  const screen = designScreen as unknown as DesignScreen<unknown>
+  const model = screen.cases.find((item) => item.id === 'first-pin-refused')!.model as { readonly step: unknown }
+  expect(model.step).toEqual(afterFirstPin('Luca Demo'))
+  for (const locale of LOCALES) {
+    const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'floor', 'ds-words']) }, createElement(screen.view as never, { model } as never))).replaceAll('&#x27;', "'")
+    const t = createTranslator(locale, messagesFor(locale, ['floor']).floor!)
+    expect(html, locale).toContain(t('signIn.problem.operatorActive'))
+    expect(html, locale).toContain('Luca Demo')
+    expect(html, locale).not.toContain(t('signIn.first.notYou'))
+  }
+})
+
+it('left alone, the pad that chooses and the one right after it go back; the pad of a badge or a name of every day stays', () => {
+  expect([goesBackAlone({ kind: 'change', first: { name: 'Luca Demo' } }), goesBackAlone(afterFirstPin(null)), goesBackAlone({ kind: 'change' }), goesBackAlone({ kind: 'pin' })]).toEqual([true, true, false, false])
 })
