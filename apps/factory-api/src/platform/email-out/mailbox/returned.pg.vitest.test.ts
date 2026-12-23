@@ -328,6 +328,13 @@ describe('the reading door does not open', () => {
     }
     expect(await no()).toEqual([null, 1])
     expect(await no()).toEqual([null, 2])
+    // It lets us in and gives not one letter: a no too, and the place stays.
+    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: '<by-hand-9@seed-a.example>', address: 'x@customer.example' }))])
+    mailbox.noAt = 'ALL'
+    const before = await kept()
+    await rows(`UPDATE "IntegrationAccount" SET settings = jsonb_set(settings, '{returned,noes}', '1') WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [a.id])
+    await look()
+    expect(await kept()).toMatchObject({ noes: 2, uid: before.uid, stuck: { times: 1 }, problem: null })
     // It answers again: counted anew, also when nothing came.
     mailbox.reset([])
     await look()
