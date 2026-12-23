@@ -23,6 +23,7 @@ import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '
 import { liveDdtOf } from '../ddt/store'
 import type { CarrierRuntime } from '../labels/carrier'
 import { voidAllLabels } from '../labels/labels'
+import { labelsToAskNow } from '../leaving/door'
 import { whoPacks } from '../packages/packer'
 import { moveInCommand, printDocuments } from '../packing/packing'
 import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/shipments'
@@ -79,8 +80,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   const { tx } = tools
   let shipment = (await readShipment(tx, shipmentId))!
   if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
-  // The boxes that carry an old label now, before this press weighs or fills one: only these can be printed before it.
-  const oldBefore = body.leaves ? labelsDue(await readBench(tx, shipment.id), { status: shipment.status, office: true }).map((box) => box.id) : []
+  // What is to be asked of the boxes' labels, before this press weighs or fills one: a label lost before is lost, whatever the press changes.
+  const labelsBefore = body.leaves ? await labelsToAskNow(tx, shipment, tools.now) : []
   const seen = new Set<string>([...(await seenAtPacking(tx, shipment)), ...(body.overrides ?? [])])
   // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
   const credit = () => creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
@@ -118,14 +119,14 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     await recordInCommand(tools, shipment.id, { collectedByName: collectorOf(body.collectedBy.name), ...(body.collectedBy.plate ? { vehiclePlate: plateOf(body.collectedBy.plate) } : {}) })
   }
-  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: { oldBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
-  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: { oldBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
   tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
   // An old label that somebody put right by hand at the door is on its box, and the box is gone: no new one is printed for it.
-  const byHand = leaves && body.override?.codes.includes(BOX_LABEL_BY_HAND) ? oldBefore : []
+  const byHand = leaves && body.override?.codes.includes(BOX_LABEL_BY_HAND) ? labelsBefore.filter((box) => box.printedBefore && !box.neverCame).map((box) => box.id) : []
   return { shipmentId: after.id, note, left: leaves, byHand, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
 }
 
