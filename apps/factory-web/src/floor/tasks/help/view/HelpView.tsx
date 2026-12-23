@@ -549,7 +549,7 @@ function CallCard({ call, step, asOf, online, number, stoodAt, departments, same
       {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou hurt={isPerPersonCode(call.type.code)} departments={departments} last={stoodAt} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
-      {same ? <SamePerson model={same} online={online} /> : null}
+      {same ? <SamePerson model={same} online={online} number={number} /> : null}
       <FloorCard
         icon={callIcon(call.type)}
         kind={t('card.kind')}

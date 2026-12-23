@@ -203,7 +203,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           {nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null}
           {ask}
           {/* An open call of before: first a window over everything, "is it the same person?", or the helpers run past whoever is hurt here. */}
-          {model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
+          {model.same ? <SamePerson model={model.same} online={model.online ?? true} number={model.number} /> : null}
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>

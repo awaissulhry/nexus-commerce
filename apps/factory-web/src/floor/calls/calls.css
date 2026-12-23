@@ -180,6 +180,22 @@
 .fw-call-same > p {
   margin: 0;
 }
+/* The window over everything: the number, the question and both answers in sight at once, also on the smallest phone. */
+.nds-modal.fw-call-window .fw-floor-dialog-body {
+  gap: var(--nds-space-12);
+}
+.fw-call-window .fw-call-who {
+  margin: 0;
+  font-size: var(--nds-density-font-body);
+}
+@media (max-width: 479.98px) {
+  .nds-backdrop > .nds-modal.fw-call-window {
+    max-height: calc(100dvh - var(--nds-space-16));
+  }
+  .nds-modal.fw-call-window .fw-floor-dialog-body {
+    gap: var(--nds-space-8);
+  }
+}
 /* The one question of the window: read from an arm's length. */
 .fw-call-asks {
   margin: 0;

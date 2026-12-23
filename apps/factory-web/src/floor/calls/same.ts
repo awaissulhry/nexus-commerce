@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
-import { SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
+import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_LIMITS, type SamePersonAnswer } from '@nexus/factory-domain/production/calls/rules'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import type { HelpCall, HelpStation } from '../tasks/help/api'
@@ -22,10 +22,8 @@ export interface SameQuestion {
   /** The place of the earlier call; null: not said. */
   readonly place: string | null
   readonly sentAt: string
-  /** Both calls say the same place. */
+  /** Both calls say the same place: "yes, the same person" says it all. Else "yes" is half an answer: where the person is now is asked next, and only that closes a call. */
   readonly samePlace: boolean
-  /** Only "is it the same person?" is asked, and this is what "yes" says: the places are the same, or nobody knows the one of now. Null: where the person is, is asked. */
-  readonly yes: SamePersonAnswer | null
   /** Somebody is with a hurt person there: that call is not closed from here. */
   readonly somebodyThere: boolean
   /** One call only: the press of now rang it again, and it was sent from somewhere else. "Yes" changes nothing; "another person" makes a call of its own. */
@@ -65,17 +63,16 @@ const pair = (newerId: string, earlierId: string) => `${newerId}:${earlierId}`
 export const saidAnother = (items: readonly { readonly payload: Readonly<Record<string, unknown>>; readonly result?: { readonly id: string } | null }[], callId: string | null): boolean =>
   callId !== null && items.some((item) => item.result?.id === callId && item.payload.another === true)
 
-/** What the card of this call asks, or null. Only the newest call asks, and about the one before it first; never about one of long ago that nobody closed: it was another accident. */
+/** What the card of this call asks, or null. Only the newest call asks, and about the one before it first; never about an old one (half an hour without a sign of life): that was another accident, or nobody can say it any more. */
 export function sameQuestionOf(open: readonly HelpCall[], shownId: string | null, answered: ReadonlySet<string> = new Set(), now = Date.now()): SameQuestion | null {
-  const own = open.filter((call) => call.type.code === SAFETY_CODE && now - Date.parse(call.aliveAt ?? call.sentAt) <= SHIFT_MS).sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt))
+  const own = open.filter((call) => call.type.code === SAFETY_CODE && !call.old && now - Date.parse(call.aliveAt ?? call.sentAt) <= LIFE_MS).sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt))
   const newer = own.at(-1)
   if (!newer || newer.id !== shownId) return null
   const earlier = own.slice(0, -1).findLast((call) => !answered.has(pair(newer.id, call.id)))
   if (!earlier) return null
   const place = earlier.where ?? null
-  const here = newer.where ?? null
-  const samePlace = place !== null && place === here
-  return { key: pair(newer.id, earlier.id), newerId: newer.id, earlierId: earlier.id, place, sentAt: earlier.sentAt, samePlace, yes: samePlace ? 'HERE_NOW' : here === null ? 'STILL_THERE' : null, somebodyThere: (earlier.comers ?? []).some((comer) => comer.here !== null) }
+  const samePlace = place !== null && place === (newer.where ?? null)
+  return { key: pair(newer.id, earlier.id), newerId: newer.id, earlierId: earlier.id, place, sentAt: earlier.sentAt, samePlace, somebodyThere: (earlier.comers ?? []).some((comer) => comer.here !== null) }
 }
 
 export interface SamePersonModel {
@@ -99,7 +96,7 @@ export function useSamePerson(input: { readonly api: ApiClient; readonly open: r
   const pressed = shown ? pair(shown.id, shown.pressedAt ?? '') : ''
   const question: SameQuestion | null =
     shown && !answered.has(pressed)
-      ? { key: pressed, newerId: shown.id, earlierId: shown.id, place: shown.where ?? null, sentAt: shown.sentAt, samePlace: true, yes: 'HERE_NOW', somebodyThere: false, rang: true, quiet }
+      ? { key: pressed, newerId: shown.id, earlierId: shown.id, place: shown.where ?? null, sentAt: shown.sentAt, samePlace: true, somebodyThere: false, rang: true, quiet }
       : another
         ? null
         : sameQuestionOf(open, shownId, answered)

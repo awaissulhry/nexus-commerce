@@ -873,10 +873,18 @@ describe('a person hurt is never answered by an old call, and never silent while
       else expect(place).toBeNull()
       for (const who of ['line', 'red', 'green'] as const) expect((await hurtCards(who)).map((row) => row.id).sort(), who).toEqual([first.id, second.call.id].sort())
       expect([await stands(first.id), await rings(first.id)]).toEqual([expect.objectContaining(OPEN_STILL), []])
-      // "Yes, the same person": the call that says the station stays, and rings.
-      await ok('caller', 'POST', `/production/calls/station/${second.call.id}/same`, { earlierId: first.id, answer: 'STILL_THERE' })
-      expect((await hurtCards('red')).map((row) => row.id)).toEqual([first.id])
-      expect(await rings(first.id)).toEqual(['PRESSED'])
+      // The same person, and where they are now: still at the station (that call stays, and rings), or here, where nobody knew it yet: that one stays, asks
+      // for its place, and nobody runs to the station any more.
+      const here = department === null
+      await ok('caller', 'POST', `/production/calls/station/${second.call.id}/same`, { earlierId: first.id, answer: here ? 'HERE_NOW' : 'STILL_THERE' })
+      expect((await hurtCards('red')).map((row) => row.id)).toEqual([here ? second.call.id : first.id])
+      expect(await rings(first.id)).toEqual(here ? [] : ['PRESSED'])
+      if (here) {
+        expect(await stands(first.id)).toMatchObject({ status: 'CANCELLED', led: second.call.id })
+        expect((await hurtCards('red'))[0].place).toMatchObject({ told: 'UNKNOWN' })
+        await ok('caller', 'POST', `/production/calls/station/${second.call.id}/details`, { departmentId: own!.id })
+        expect(own!.names).toContain((await stands(second.call.id)).place)
+      }
     }
     await signOut('caller')
     await signIn('caller')
