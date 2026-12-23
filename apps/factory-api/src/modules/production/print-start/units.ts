@@ -45,12 +45,12 @@ async function startSizeProblems(db: Reader, lines: readonly Unit[]): Promise<Ex
 /** What of each person's measures was not compared with the certificate. The words name the places on the body, never a number. */
 async function comparedProblems(db: Reader, lines: readonly Unit[], day: BusinessDate): Promise<ExtraProblem[]> {
   const units = await db.salesOrderLine.findMany({
-    where: { id: { in: lines.map((line) => line.id) }, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null }, styleId: { not: null }, colourwayId: { not: null } },
+    where: { id: { in: lines.map((line) => line.id) }, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } },
     select: { id: true, seq: true, styleId: true, colourwayId: true, measurementProfileId: true },
     orderBy: { seq: 'asc' },
   })
   if (units.length === 0) return []
-  const answers = await certificatesOfCells(db, new Map(units.map((unit) => [unit.id, { styleId: unit.styleId!, colourwayId: unit.colourwayId!, size: '', madeToMeasure: true, measurementProfileId: unit.measurementProfileId }])), day)
+  const answers = await certificatesOfCells(db, new Map(units.map((unit) => [unit.id, { styleId: unit.styleId, colourwayId: unit.colourwayId, size: '', madeToMeasure: true, measurementProfileId: unit.measurementProfileId }])), day)
   return units.flatMap(({ id, seq }): ExtraProblem[] => {
     const compared = answers.get(id)?.compared
     if (!compared || (compared.main && compared.not.length === 0)) return []

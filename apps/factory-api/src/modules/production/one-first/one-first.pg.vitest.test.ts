@@ -413,7 +413,8 @@ describe('a wish of the customer that nobody settled, by every door that starts 
 
   it('"Make the rest" asks', async () => {
     const id = await order()
-    const { piece } = await started(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
     const wish = await asks(id, 'CANCEL')
     const rest = `/production/orders/${id}/make-the-rest`
@@ -456,8 +457,10 @@ describe('a wish of the customer that nobody settled, by every door that starts 
   })
 })
 
+/** The lines of an order with their colour and their pieces. */
+const linesOf = (id: string) => admin<{ id: string; colour: string; pieces: number }>(`SELECT l.id::text AS id, l."colourwayId"::text AS colour, (SELECT sum(s.quantity)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS pieces FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`, [id])
+
 describe('an order in several colours: a first piece speaks for its own', () => {
-  const linesOf = (id: string) => admin<{ id: string; colour: string; pieces: number }>(`SELECT l.id::text AS id, l."colourwayId"::text AS colour, (SELECT sum(s.quantity)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS pieces FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`, [id])
   const madeOf = async (lineIds: readonly string[]) => (await admin<{ n: number }>(`SELECT coalesce(sum(c.quantity), 0)::int AS n FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.status NOT IN ('CANCELLED', 'DRAFT')`, [lineIds]))[0]!.n
   /** Passes what the seed's stock is short of, and nothing else. */
   async function go(url: string, body: Json = {}, may: readonly string[] = ['MATERIAL']): Promise<Json> {
@@ -537,7 +540,7 @@ describe('who hears what the customer says', () => {
   const heard = async (payload: Json) =>
     callerFor(database, systemContext(A.tenant, `one-first-${newId()}`)).withClient((client) =>
       client.$transaction(async (tx) => {
-        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!]!) }) as never }
+        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!] as never) }) as never }
         return { drafts: await rule!.drafts(context, payload), settles: await rule!.settles!(context, payload) }
       }),
     )

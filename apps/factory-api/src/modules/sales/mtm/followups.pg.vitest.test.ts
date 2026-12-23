@@ -243,6 +243,10 @@ describe('a W1 work order takes a made-to-measure unit (XF1:01)', { timeout: SLO
   it('released by hand it says the same as the print: the start size nobody wrote, the measures that were not compared', async () => {
     const size = (await one<{ size: string | null }>(`SELECT "baseSize" AS size FROM "SalesOrderLine" WHERE id = $1`, [unitLine])).size
     await force(`UPDATE "SalesOrderLine" SET "baseSize" = NULL WHERE id = $1`, [unitLine])
+    // Its product is in use: the release would stop at its version before it asks anything else.
+    const revision = (await one<{ id: string }>(`SELECT r.id FROM "StyleRevision" r JOIN "SalesOrderLine" l ON l."styleId" = r."styleId" WHERE l.id = $1 ORDER BY (r.status = 'RELEASED') DESC, r.revision DESC LIMIT 1`, [unitLine])).id
+    const { version } = (await ok('owner', 'GET', `/production/work-orders/${unitWorkOrder}`)).workOrder
+    await ok('owner', 'PATCH', `/production/work-orders/${unitWorkOrder}`, { version, styleRevisionId: revision })
     // Its record says no height, and the sizes name one.
     await force(`UPDATE "MeasurementProfile" SET measurements = measurements - 'height' WHERE id = $1`, [rev1])
     try {
