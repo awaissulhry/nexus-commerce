@@ -65,6 +65,7 @@ interface Line {
   readonly materialKind: StockRow['materialKind']
   readonly supplier: StockRow['supplier']
   readonly crViWaits: boolean
+  readonly ofCustomer: boolean
   hides: number
   onHand: Decimal
   held: Decimal | null
@@ -121,6 +122,7 @@ function stockLines(rows: readonly StockRow[], perHide: boolean, byId: ReadonlyM
         materialKind: row.materialKind,
         supplier: row.supplier,
         crViWaits: row.waitsCrVi,
+        ofCustomer: row.ofCustomer,
         hides: leather ? 1 : 0,
         onHand: new Dec(row.onHand),
         held: decimalOrNull(row.held),
@@ -172,7 +174,7 @@ function placeReservations(lines: Line[], reservations: readonly Reservation[]):
   }
   const lotFirst = [...reservations].sort((a, b) => (a.lotId === null ? 1 : 0) - (b.lotId === null ? 1 : 0))
   for (const entry of lotFirst) {
-    const rows = lines.filter((line) => line.siteId === entry.siteId && line.item.id === entry.itemId && (line.colour?.id ?? null) === entry.itemColourId && (entry.lotId === null || line.lot?.id === entry.lotId))
+    const rows = lines.filter((line) => line.siteId === entry.siteId && line.item.id === entry.itemId && (line.colour?.id ?? null) === entry.itemColourId && (entry.lotId === null ? !line.ofCustomer : line.lot?.id === entry.lotId))
     // The overview's lot figure includes its hides' own reservations, which the lines already carry.
     const already = entry.lotId === null ? ZERO : rows.reduce((sum, row) => sum.plus(row.hideReserved), ZERO)
     const amount = new Dec(entry.reserved).minus(already)

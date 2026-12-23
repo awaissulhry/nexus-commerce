@@ -40,7 +40,13 @@
     "refused_other": "{count} refused",
     "synced": "Everything is recorded",
     "lastSent": "Last sent {time}",
-    "openQueue": "Open queue"
+    "openQueue": "Open queue",
+    "leave": {
+      "title": "Close this window?",
+      "body": "What you typed or picked here is lost if you did not save it.",
+      "stay": "Stay here",
+      "close": "Close, do not save"
+    }
   },
   "mode": {
     "cutting": "Cutting",
@@ -724,7 +730,8 @@
       "hide": "Hide recorded today",
       "empty": "Nothing recorded today yet.",
       "at": "Done {device} · recorded {server}",
-      "status": "Recorded by the office"
+      "status": "Recorded by the office",
+      "byInspection": "The inspection sent it on"
     },
     "detail": {
       "actions": "Refused action",

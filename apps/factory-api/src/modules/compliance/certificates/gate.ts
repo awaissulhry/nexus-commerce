@@ -9,6 +9,7 @@ import {
   type GateResult,
   type MadeToMeasureGateRequest,
   type Measurements,
+  type OpenRange,
   type PpeCategory,
 } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { LabelBodyMeasures } from '@nexus/factory-domain/compliance/labels/render'
@@ -96,12 +97,12 @@ export function labelMeasuresOf(value: unknown): LabelBodyMeasures | null {
 }
 
 /** The body measures of a style's sizes as the made-to-measure question asks them, and the sizes nobody of the maker looked at yet. */
-export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[]; /** Named with one end only ("from 98"). */ readonly openRanges: string[] }> {
+export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[]; /** The places a size names with one end only, by size. */ readonly openRanges: Record<string, Record<string, OpenRange>> }> {
   const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { usualMeasures: true } })
   const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: [...style.sizes] } }, select: { code: true, bodyMeasures: true } })
   return {
     sizeMeasures: Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)])),
-    openRanges: [...new Set(sizes.flatMap((size) => Object.keys(labelMeasuresOf(size.bodyMeasures) ?? {}).filter((point) => bodyMeasuresOf(size.bodyMeasures)?.[point] === undefined)))],
+    openRanges: Object.fromEntries(sizes.map((size) => [size.code, Object.fromEntries(Object.entries(labelMeasuresOf(size.bodyMeasures) ?? {}).filter(([, range]) => range.min === null || range.max === null))])),
     notLookedAt: sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as SizeMeasures | null })).map((size) => size.code),
   }
 }

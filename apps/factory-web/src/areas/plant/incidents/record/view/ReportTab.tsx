@@ -206,7 +206,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
         <ProtectedValue
           label={t('people.value')}
           allowed={!held}
-          value={opened ? <PeopleList people={opened.value} onWho={actions?.onWho} heldWho={incident.status === 'OPEN' ? null : t('held.notOpen')} /> : undefined}
+          value={opened ? <PeopleList people={opened.value} onDaysAgain={incident.canPeople && incident.status === 'OPEN' ? actions?.onDaysAgain : undefined} onWho={actions?.onWho} heldWho={incident.status === 'OPEN' ? null : t('held.notOpen')} /> : undefined}
           onOpen={() => actions?.onOpenPeople?.()}
           opening={model.people.state === 'reading'}
           failed={model.people.state === 'error'}
@@ -221,7 +221,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
 }
 
 /** `onWho`: somebody without a staff record gets "Say who it was" beside the name. */
-export function PeopleList({ people, onWho, heldWho = null }: { people: readonly IncidentPerson[]; onWho?: ((person: IncidentPerson) => void) | undefined; heldWho?: string | null }) {
+export function PeopleList({ people, onDaysAgain, onWho, heldWho = null }: { people: readonly IncidentPerson[]; onDaysAgain?: ((person: IncidentPerson) => void) | undefined; onWho?: ((person: IncidentPerson) => void) | undefined; heldWho?: string | null }) {
   const t = useWords()
   if (people.length === 0) return <span>{t('people.none')}</span>
   return (
@@ -230,10 +230,16 @@ export function PeopleList({ people, onWho, heldWho = null }: { people: readonly
         <li key={person.id}>
           <b>{personName(person, t)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
-          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')}` : ''}
+          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')} ` : ''}
           {onWho && person.employee === null ? (
             <Button size="sm" heldReason={heldWho} aria-label={t('who.openOf', { name: personName(person, t) })} onClick={() => onWho(person)}>
               <UserCheck size={13} aria-hidden /> {t('who.title')}
+            </Button>
+          ) : null}
+          {person.noDaysReport ? ` · ${t('people.noDays')} ` : null}
+          {person.noDaysReport && onDaysAgain ? (
+            <Button size="sm" variant="quiet" onClick={() => onDaysAgain(person)}>
+              {t('people.daysAgain')}
             </Button>
           ) : null}
         </li>

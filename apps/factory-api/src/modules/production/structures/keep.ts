@@ -15,8 +15,8 @@ import { routeSnapshotOf, structureRoutes } from './route' // owr-s3-4 (B6): the
  * owr-s3-4 (R6 B6): the snapshot also keeps the structure's ROUTE (`route`: its kind, its ready-made route, its steps — department and
  * minutes), so the line's route stays as it was printed.
  */
-export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string; /** The first print it is kept at. */ readonly printId: string }, keptById: string | null, now: Date): Promise<number> {
-  const lines = await madeLinesOf(tx, [order.id])
+export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string; /** The first print it is kept at. */ readonly printId: string; /** The lines it starts: what waits behind its first piece keeps its own at its own print. */ readonly lineIds?: readonly string[] }, keptById: string | null, now: Date): Promise<number> {
+  const lines = (await madeLinesOf(tx, [order.id])).filter((line) => order.lineIds === undefined || order.lineIds.includes(line.id))
   if (lines.length === 0) return 0
   const already = new Set((await tx.orderLineStructureKept.findMany({ where: { salesOrderId: order.id, ...KEPT_STANDS }, select: { salesOrderLineId: true } })).map((row) => row.salesOrderLineId))
   const fresh = lines.filter((line) => !already.has(line.id))

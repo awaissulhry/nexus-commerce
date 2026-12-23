@@ -77,6 +77,8 @@ export interface StockPart {
   readonly held: boolean
   /** owr-s5-gh-walk2-hides (walk 2 E26): why it is held — a quality hold (read first), else its lot not released; null: not held. */
   readonly heldBy?: StockHeldBy | null
+  /** Whose it is: a customer's own lot (null, or left out: ours). It is free for that customer's work only, so it is never in a number of ours. */
+  readonly ownerPartyId?: string | null
 }
 
 export const STOCK_HELD_BY = ['QUALITY_HOLD', 'LOT'] as const
@@ -101,6 +103,8 @@ export interface AvailabilityScope {
    * an issue passed under concession takes its own held hide or lot). No other demand may count on it.
    */
   readonly usableHeld?: (part: StockPart) => boolean
+  /** The customer it is asked for: what they gave is free for them too. Left out: only ours is counted. A lot that is named counts whoever owns it. */
+  readonly customer?: string | null
 }
 
 /**
@@ -119,7 +123,7 @@ export interface AvailabilityScope {
 export function availabilityOf(stock: readonly StockPart[], reservations: readonly HeldReservation[], scope: AvailabilityScope = {}): Availability {
   const lotId = scope.lotId
   const oneLot = lotId !== undefined && lotId !== null
-  const parts = oneLot ? stock.filter((part) => part.lotId === lotId) : stock
+  const parts = oneLot ? stock.filter((part) => part.lotId === lotId) : stock.filter((part) => part.ownerPartyId == null || part.ownerPartyId === scope.customer)
   const onHand = parts.reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
   const held = parts.filter((part) => part.held).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
   const counted = reservations.filter((reservation) => reservation.demandOpen && !(scope.excluding?.(reservation) ?? false) && (!oneLot || reservation.lotId === lotId))
@@ -214,6 +218,8 @@ export interface ReserveRequest {
   readonly heldPassed?: boolean
   readonly hideCode: string | null
   readonly baseUom: string
+  /** The customer of the work it is for (null: none): what they gave themselves counts for them. */
+  readonly customer?: string | null
 }
 
 export interface ReserveRefusal {
@@ -221,6 +227,9 @@ export interface ReserveRefusal {
   readonly code: 'HIDE_NOT_IN_STOCK' | 'HIDE_RESERVED' | 'LOT_HELD' | 'NOT_AVAILABLE' | 'LOT_NOT_AVAILABLE'
   readonly message: string
 }
+
+/** The lot named is a customer's own. */
+export const isCustomers = (stock: readonly StockPart[], lotId: string | null): boolean => lotId !== null && stock.some((part) => part.lotId === lotId && part.ownerPartyId != null)
 
 /**
  * The refusals of requests for one item and colour at one site, in order, each counted against the stock the earlier
@@ -256,9 +265,10 @@ export function reserveRefusals(
     // owr-ov-ffloor (F31): earmarked anyway, the lot's own held stock is free for it (as an issue under concession: issueConflict).
     const passed = request.lotId !== null && request.lotHeld && request.heldPassed === true
     const usableHeld = passed ? (part: StockPart) => part.held && part.lotId === request.lotId : undefined
-    const whole = availabilityOf(stock, taken, usableHeld ? { usableHeld } : {})
+    const whole = availabilityOf(stock, taken, { customer: request.customer ?? null, ...(usableHeld ? { usableHeld } : {}) })
     const wholeFree = whole.available
-    if (quantity.greaterThan(wholeFree)) {
+    // A customer's own lot is held by nobody else: only its own figure counts.
+    if (!isCustomers(stock, request.lotId) && quantity.greaterThan(wholeFree)) {
       refusals.push({
         index: request.index,
         code: 'NOT_AVAILABLE',
@@ -373,7 +383,8 @@ export function issueConflict(
   const holders = (list: readonly HeldReservation[]) => [...new Set(list.map(words.holderOf))].slice(0, 3).join(', ')
   const usableHeld = options.takesHeld ? heldOwnOf(issue) : undefined
   const whole = availabilityOf(stock, reservations, { excluding: mine, ...(usableHeld ? { usableHeld } : {}) })
-  if (quantity.greaterThan(whole.available)) {
+  // Ours is counted without what customers gave; a customer's own lot is held by nobody else, so only its own figure counts.
+  if (!isCustomers(stock, issue.lotId) && quantity.greaterThan(whole.available)) {
     const free = Dec.max(ZERO, whole.available)
     return `${words.label}: only ${text(free)} is free at this site; the rest is reserved for ${holders(others)}. Issue at most ${text(free)}, or release a reservation first.`
   }

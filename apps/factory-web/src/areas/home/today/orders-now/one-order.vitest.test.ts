@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { ATTENTION_KINDS } from '@nexus/factory-domain/insights/attention'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
@@ -11,15 +12,16 @@ import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
 import { PrintNeedCard } from '../print-needs/PrintNeedCards'
 import { needKeyOf, needsOf, type BasketProblem } from './model'
-import { numbersOf, onePerOrder, pointsOf, type Point } from './one-order'
+import { canWait, inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
+import { pressOf } from './press'
 
 /** "Needs you": one row for one order, with everything that waits on it one press away. Made-up orders. */
 const row = (id: string, life: SheetRowRead['life'], over: object = {}) =>
   ({ kind: life === 'SENT' ? 'REQUEST' : 'ORDER', id, number: `SEED-${id}`, life, news: { design: null, problems: 0, label: null }, party: { name: 'Seed Racing' }, ...over }) as unknown as SheetRowRead
 const item = (kind: string, record: TodayItem['record'], params: Record<string, string> = {}, severity: TodayItem['severity'] = 'MEDIUM', sub = 'r1') => ({ key: `${kind}:${record.id}:${sub}`, kind, category: 'APPROVAL', severity, record, words: { sentence: { key: kind, params } } }) as unknown as TodayItem
 const price = (kind: PriceWaiting['kind'], recordId: string) => ({ kind, recordId, number: `SEED-${recordId}`, subject: '', state: 'MISSING', left: false }) as unknown as PriceWaiting
-const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', stopsPrint: true, maySolve: true, on: { id, name: 'Seed suit' }, said: null, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
+const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', stopsPrint: true, maySolve: true, solvedBy: [{ key: 'quality_inspector', name: 'Quality inspector' }], on: { id, name: 'Seed suit' }, said: null, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
 const show = (over: { rows?: SheetRowRead[]; baskets?: BasketProblem[]; prices?: PriceWaiting[]; lacks?: PrintNeedRow[]; items?: TodayItem[] }) => {
   const rows = over.rows ?? []
   return onePerOrder(pointsOf({ prices: over.prices ?? [], lacks: over.lacks ?? [], needs: needsOf(rows, over.baskets ?? []), needKey: needKeyOf, items: over.items ?? [], numbers: numbersOf(rows) }))
@@ -157,13 +159,34 @@ describe('a thing that stops the print, for who may not solve it', () => {
   it('says that it is missing and who adds it, with no button; one order that waits is the card’s door', () => {
     const drawn = draw('en', { ...lack('s1', 'O4'), maySolve: false })
     expect(drawn).toContain('Seed suit: the certificate is missing')
-    expect(drawn).toContain('The office adds it.')
+    expect(drawn).toContain('Quality inspector adds it.')
     expect(drawn).not.toContain('Add the certificate')
     expect(drawn).not.toContain('/products/styles/')
     expect(drawn).toContain('href="/w/SCA/sales/orders/O4"')
     expect(draw('en', { ...lack('s1', 'O4', 'O5'), maySolve: false })).not.toContain('href=')
-    expect(draw('it', { ...lack('s1', 'O4'), kind: 'PRODUCT', maySolve: false })).toContain('L’ufficio lo rilascia.')
+    expect(draw('it', { ...lack('s1', 'O4'), kind: 'PRODUCT', maySolve: false })).toContain('Lo rilascia: Ispettore qualità.')
+    // A role of their own keeps its name; of many, two are said; nobody: that is said too.
+    const by = (...names: string[]) => ({ ...lack('s1', 'O4'), maySolve: false, solvedBy: names.map((name) => ({ key: `custom.${name}`, name })) })
+    expect(draw('en', by('Seed law', 'Seed paper', 'Seed third'))).toContain('Seed law or Seed paper adds it.')
+    expect(draw('en', by())).toContain('Nobody has a role for it yet: ask the Owner.')
     expect(draw('en', lack('s1', 'O4'))).toContain('Add the certificate')
+  })
+  it('a short material holds nothing: the print may start without it, and how much is said in plain units', () => {
+    const short = (quantity: string, uom: string): PrintNeedRow => ({ ...lack('m1', 'O4'), kind: 'MATERIAL', stopsPrint: false, amount: { quantity, uom } })
+    expect(draw('en', short('3.5840', 'M2'))).toContain('Seed suit: 3.584 m² to order')
+    expect(draw('it', short('3.5840', 'M2'))).toContain('3,584 m²')
+    expect(draw('en', short('2.0000', 'SET'))).toContain('2 sets to order')
+    expect(draw('en', short('1', 'SET'))).toContain('1 set to order')
+    expect(draw('en', short('1', 'SET'))).toContain('The print may start without it, with a reason')
+    expect(draw('en', short('1', 'SET'))).not.toContain('before the print')
+  })
+  it('a ready-made role has the name that Settings gives it', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = messagesFor(locale, ['today', 'admin'])
+      const roles = Object.keys(words.today!).filter((key) => key.startsWith('orders.lacks.role.'))
+      expect(roles.length).toBeGreaterThan(10)
+      for (const key of roles) expect(words.today![key], key).toBe(words.admin![`roles.system.${key.slice('orders.lacks.role.'.length)}.name`])
+    }
   })
   it('the order’s row is that one, never "Print and start the work"', () => {
     expect(show({ rows: [row('O4', 'CONFIRMED')], lacks: [{ ...lack('s1', 'O4'), maySolve: false }] }).map((entry) => [said(entry.first), entry.more.length])).toEqual([['lack', 0]])
@@ -201,7 +224,51 @@ describe('the row opens in place', () => {
     for (const locale of LOCALES) expect(createTranslator(locale, catalogueFor(locale, 'today', 'office'))('orders.then', { act: 'Seed' })).toMatch(/: Seed$/)
   })
   it('the number of the card is the number of its rows', () => {
-    expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('const waiting = orderRows.length +')
+    expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('const waiting = rowsNow.length +')
+  })
+})
+
+describe('the order in which Today is read', () => {
+  const thing = (key: string, severity: TodayItem['severity'], kind = 'TASK_DUE') => ({ ...item(kind, { type: 'Task', id: key, label: key }, {}, severity), key })
+  const point = (item: TodayItem): OrderRow => onePerOrder([{ of: 'item', key: item.key, order: null, item }])[0]!
+  const keys = (rows: readonly OrderRow[]) => rows.map((row) => row.first.key)
+
+  it('a hurt person first, then every red row whatever order it belongs to, then the rest; what can wait stands apart', () => {
+    const rows = [thing('task', 'MEDIUM'), thing('late', 'HIGH'), thing('some-day', 'LOW'), thing('basket', 'HIGH'), thing('accident', 'MEDIUM', 'INAIL_DEADLINE')].map(point)
+    const { now, later } = inReadingOrder(rows, new Set(['accident']))
+    expect(keys(now)).toEqual(['accident', 'late', 'basket', 'task'])
+    expect(keys(later)).toEqual(['some-day'])
+  })
+
+  it('a row that hides something red is read right after the red ones; one that hides more than "when you can" does not wait', () => {
+    const both = onePerOrder([thing('a', 'LOW'), thing('b', 'MEDIUM')].map((item) => ({ of: 'item' as const, key: item.key, order: 'ORDER:o', item })))[0]!
+    expect(canWait(both)).toBe(false)
+    const hides = { ...both, key: 'hides', urgent: 1 }
+    expect(inReadingOrder([both, hides, point(thing('red', 'HIGH'))]).now.map((row) => row.key)).toEqual(['red', 'hides', 'ORDER:o'])
+  })
+
+  it('what only somebody else can do stands apart, also when it is red; an order with one thing for the reader stands with that thing first', () => {
+    const told = (id: string, ...orders: string[]): PrintNeedRow => ({ ...lack(id, ...orders), maySolve: false })
+    const rows = show({ rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O6', 'SENT', { kind: 'ORDER', may: { confirm: false } })], lacks: [told('s1', 'O4'), told('s2', 'O5'), lack('s3', 'O5')] })
+    const { now, others, later } = inReadingOrder(rows)
+    expect(now.map((entry) => [entry.first.key, entry.more.map((entry) => entry.key), entry.urgent])).toEqual([['lack:CERTIFICATE:s3', ['lack:CERTIFICATE:s2:told'], 1]])
+    expect(others.map((entry) => said(entry.first))).toEqual(['lack', 'waitsYes'])
+    expect(later).toEqual([])
+    // A yes that cannot be given any more is for who asked for it.
+    const changed = thing('changed', 'LOW')
+    const asked = point({ ...changed, words: { ...changed.words, sentence: { key: 'APPROVAL_TASK.CHANGED', params: {} } } } as TodayItem)
+    expect(inReadingOrder([asked]).others).toEqual([asked])
+    // Where a person was hurt is never put apart.
+    expect(inReadingOrder([asked], new Set(['changed'])).now).toEqual([asked])
+  })
+
+  it('every kind of row has its button, with the act in both languages', () => {
+    const says = (kind: string, key = `${kind}.X`) => pressOf({ kind, words: { sentence: { key, params: {} } } } as unknown as TodayItem)
+    expect(says('INAIL_DEADLINE')).toBe('REPORT')
+    expect(says('INAIL_DEADLINE', 'INAIL_DEADLINE.NOBODY')).toBe('WHO')
+    expect(says('ORDER_CHANGE_REQUEST')).toBe('ANSWER')
+    expect(says('SUPPLIER_CHANGE')).toBe('CHANGES')
+    for (const locale of ['en', 'it'] as const) for (const kind of ATTENTION_KINDS) expect(messagesFor(locale, ['today']).today![`orders.press.${says(kind)}`], kind).toMatch(/…$/)
   })
 })
 

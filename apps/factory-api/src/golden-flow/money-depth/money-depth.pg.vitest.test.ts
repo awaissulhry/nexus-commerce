@@ -88,6 +88,16 @@ const leather = () => id('product:item:leather')
 const leatherBlk = () => id('product:item-colour:leather:BLK')
 const protector = () => id('product:item:protector')
 const ops = (): Json[] => (G.wo.spec.operations as Json[]).filter((op) => op.scanRequired).sort((a, b) => a.seq - b.seq)
+/** One basket's report at the operation of this kind; a serial-numbered garment traces its protectors' lot where they go in (sewing). */
+const report = (kind: string, bundle: Json, once = 'done'): Json => ({
+  clientScanId: `gf6-${once}-${kind.toLowerCase()}-${bundle.code}`,
+  code: bundle.code,
+  workOrderOperationId: ops().find((op) => op.workCentreKind === kind)!.id,
+  good: bundle.quantity,
+  ...(kind === 'SEWING' ? { components: [{ code: G.protectorLot.code, garments: bundle.quantity }] } : {}),
+})
+const scan = (kind: string, body: Json, status = 201) => ok(G.tablets[kind], 'POST', '/production/scans', body, status, { 'idempotency-key': body.clientScanId })
+const done = (kind: string, bundle: Json) => scan(kind, report(kind, bundle))
 
 // ---- the bank -----------------------------------------------------------------------------------------------------------------
 const CSV_HEADER = 'Data contabile;Data valuta;Importo;Causale;Ordinante;IBAN ordinante;Riferimento banca'
@@ -444,7 +454,7 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
     await settle()
   })
 
-  it('M05 the floor: a tablet per station and a worker each; the hides issued to the work order, cut one set per hide, bundled, every bundle through every operation', async () => {
+  it('M05 the floor: a tablet per station and a worker each; the hides issued to the work order, cut one set per hide, bundled, every bundle sewn and brought to the quality check', async () => {
     G.tablets = {} as Record<string, Browser>
     G.workers = {} as Record<string, FloorWorker>
     const pins = { CUTTING: '481537', SEWING: '592648', INSPECTION: '603759', PACKING: '714860' } as const
@@ -477,33 +487,30 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
     const bundles = await ok(cutting, 'POST', `/production/bundles/work-orders/${G.wo.id}/bundles`, { bundleSize: 10, printerId: id('print:printer:A1:LBL') }, 201)
     G.bundles = bundles.bundles
     keep(...(bundles.bundles as Json[]).map((bundle) => bundle.id))
-    let n = 0
-    for (const bundle of G.bundles as Json[]) {
-      for (const op of ops()) {
-        const clientScanId = `gf6-scan-${++n}-${bundle.code}`
-        // A serial-numbered garment traces its protectors' lot where they go in (sewing).
-        const components = op.workCentreKind === 'SEWING' ? { components: [{ code: G.protectorLot.code, garments: bundle.quantity }] } : {}
-        await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity, ...components }, 201, { 'idempotency-key': clientScanId })
-      }
-    }
-    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: true })
+    expect(ops().map((op) => op.workCentreKind)).toEqual(['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'])
+    for (const bundle of G.bundles as Json[]) for (const kind of ['CUTTING', 'SEWING']) await done(kind, bundle)
+    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: false })
     // The warehouse issues the protectors the sewing traced, two each, and two spare for the bench (an over-issue says why).
     await ok(P.warehouse, 'POST', `/inventory/picking/work-orders/${G.wo.id}/issue`, { lotId: G.protectorLot.id, quantity: String(PIECES * 2 + 2), overIssueReason: 'Two spare protectors for the bench (made up).' }, 201)
     await settle()
   })
 
-  it('M06 the garment labels at the packing bench give each jacket its serial; the final inspection passes and the inspector releases every cell naming its serials; the planner completes the work order', async () => {
+  it('M06 the baskets wait at the quality check for the final inspection of their order; it passes, and its result is their Done; the garment labels at the packing bench give each jacket its serial, the inspector releases every cell naming them, the bench packs; the planner completes the work order', async () => {
+    const [first] = G.bundles as Json[]
+    const early = await scan('INSPECTION', report('INSPECTION', first!, 'early'), 409)
+    expect(early.error.message).toBe(`Basket ${first!.code} waits for the final inspection of its order.`)
+    const opened = (await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: G.wo.id, lotSize: PIECES, sampleSize: PIECES, ...PLAN }, 201)).inspection
+    keep(opened.id)
+    await stepped(w, P.inspector)
+    const decided = (await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })).inspection
+    expect(decided).toMatchObject({ status: 'PASSED' })
+    await settle()
     const printed = await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${G.wo.id}/labels`, { printerId: G.labelPrinter }, 201)
     expect(printed).toMatchObject({ tracking: 'SERIAL', refused: [] })
     G.serials = {} as Record<string, Json[]>
     for (const entry of printed.printed as Json[]) G.serials[entry.workOrderSizeId] = [...(G.serials[entry.workOrderSizeId] ?? []), ...(entry.serials as Json[])]
     expect(Object.values(G.serials as Record<string, Json[]>).flat().length).toBe(PIECES)
     await settle()
-    const opened = (await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: G.wo.id, lotSize: PIECES, sampleSize: PIECES, ...PLAN }, 201)).inspection
-    keep(opened.id)
-    await stepped(w, P.inspector)
-    const decided = (await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })).inspection
-    expect(decided).toMatchObject({ status: 'PASSED' })
     for (const cell of G.wo.cells as Json[]) {
       await stepped(w, P.inspector)
       const serialIds = (G.serials[cell.id] as Json[]).map((serial) => serial.id)
@@ -511,6 +518,8 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
       keep(release.id)
     }
     await settle()
+    for (const bundle of G.bundles as Json[]) await done('PACKING', bundle)
+    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: true })
     const completed = (await ok(P.planner, 'POST', `/production/work-orders/${G.wo.id}/complete`, {})).workOrder
     expect(completed.status).toBe('COMPLETED')
     G.wo = { ...G.wo, ...completed, spec: G.wo.spec }

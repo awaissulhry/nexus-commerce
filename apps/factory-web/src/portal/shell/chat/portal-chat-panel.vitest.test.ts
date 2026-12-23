@@ -36,12 +36,12 @@ describe('a column beside the page, not a Drawer', () => {
 })
 
 describe('the top bar', () => {
-  it('a PLAIN bell: no badge on it; its name keeps the unread count in words', () => {
-    expect(view).not.toContain('badge={bell && bell.unread > 0 ? bell.unread : undefined}')
+  it('the bell has its number as in the office (the Owner, 2026-12-23)', () => {
+    expect(view).toContain('badge={bell && bell.unread > 0 ? bell.unread : undefined}')
     const html = draw('customer')
     const at = html.indexOf('fw-ptop-bell')
     expect(at).toBeGreaterThan(-1)
-    expect(html.slice(at, html.indexOf('</span>', at))).not.toContain('nds-tbtn-badge')
+    expect(html.slice(at, html.indexOf('</button>', at))).toContain('nds-tbtn-badge')
   })
   it('no compact search icon on a phone ("/" still opens search)', () => {
     expect(view).not.toContain('fw-ptop-search-compact')

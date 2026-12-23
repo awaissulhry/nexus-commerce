@@ -6,10 +6,11 @@ import { incidentEvents } from '@nexus/factory-domain/safety/events'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
 import { HURT_TIMER_KIND, isHurtTimer } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { isRefusedTimer, REFUSED_TIMER_KIND } from '@nexus/factory-domain/safety/incidents/refused-reports'
-import { KIND_WORDS, reminderHoursOf, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
+import { FATAL_OPEN_TIMER_KIND, fatalDueAtOf, KIND_WORDS, reminderHoursOf, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
+import { questionOf, runsUnwritten } from './owed'
 import { firstOfItsPress, stillWaits } from './refused-reports'
 
 /**
@@ -107,6 +108,30 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         anchor: `inail:${payload.recordId}`,
         messageKey: hours === 0 ? ('notifications.safety.inailLate' as const) : ('notifications.safety.inailDue' as const),
         params: { title: deadlineWords(filing.dueAt!), dueAt: filing.dueAt!.toISOString(), hoursBefore: hours },
+        actorId: null,
+      }))
+    },
+  },
+  {
+    // Fatal, or a life in danger, and nobody wrote whose report it is: the 24 hours ring without a filing (./owed.ts keepFatalBell).
+    name: 'safety.fatalOpen',
+    events: ['timer.fired'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const payload = timerSchema.parse(raw) as { timerId: string; timerKey: string; ruleId: string | null; recordType: string; recordId: string }
+      const hours = payload.ruleId === null && payload.recordType === 'Incident' ? reminderHoursOf(payload.timerKey, FATAL_OPEN_TIMER_KIND) : null
+      if (hours === null) return []
+      const timer = await context.tx.dueTimer.findUnique({ where: { id: payload.timerId }, select: { status: true, dueAt: true } })
+      const incident = await context.tx.incident.findUnique({ where: { id: payload.recordId }, select: { id: true, number: true, companyId: true, siteId: true, occurredAt: true } })
+      if (!timer || timer.status !== 'FIRED' || !incident || fatalDueAtOf(incident.occurredAt).getTime() !== timer.dueAt.getTime() || !runsUnwritten(await questionOf(context.tx, incident.id))) return []
+      const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, incident, null)
+      return users.map((userId) => ({
+        userId,
+        category: 'ALERT' as const,
+        record: { type: 'Incident', id: incident.id, label: incident.number },
+        companyId: incident.companyId,
+        anchor: `inail-open:${incident.id}`,
+        messageKey: hours === 0 ? ('notifications.safety.fatalOpenLate' as const) : ('notifications.safety.fatalOpen' as const),
+        params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString(), hoursBefore: hours },
         actorId: null,
       }))
     },

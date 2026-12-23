@@ -9,7 +9,7 @@ import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, due
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, type Issue, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -155,7 +155,7 @@ export async function wordsOfDesign(client: Client, recordType: string, recordId
  * customer (no link, no address, no contact). `words`: the designer reads the customer's words here; else the answer is its yes or no.
  */
 function forDesigner(view: OfficeView, words: boolean, passed = false): OfficeView {
-  const may = { ...view.may, withdraw: false }
+  const may = { ...view.may, withdraw: false, takeFilesBack: false }
   if (words) return { ...view, contactId: null, links: [], may }
   return {
     ...view,
@@ -594,8 +594,9 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
-      // The customer said no, and now another one is asked: what they did not want is the office's again (it may never have been theirs). Their no stays.
-      const refused = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'REFUSED', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } })
+      // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
+      // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.
+      const refused = DESIGN_KINDS.includes(body.kind) ? await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'REFUSED', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) : []
       for (const { id } of refused) await takeQuestionFilesBack(tools, id)
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
       if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
@@ -659,7 +660,8 @@ export async function takeFilesBack(request: FastifyRequest, requestId: string, 
     const current = await lockRequest(tools.tx, requestId, body.version)
     if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.')
     const taken = await takeQuestionFilesBack(tools, requestId)
-    if (taken > 0) tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, after: { filesTakenBack: taken } })
+    if (taken === 0) throw new DomainError('conflict', 'They are back already.', [{ path: 'refusal/BACK_ALREADY', message: 'They are back already.' }])
+    tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, after: { filesTakenBack: taken } })
     return null
   })
   return officeRequest(request, requestId)

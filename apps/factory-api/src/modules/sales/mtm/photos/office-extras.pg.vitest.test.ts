@@ -269,6 +269,19 @@ describe('XF2:03 — the list filters: outside the certified range, fittings thi
     if (after.tiles.outsideRange === null) expect(outside.matching).toBe(0)
     else expect(after.tiles.outsideRange).toBe(outside.matching)
     expect(outside.rows.some((entry: Json) => entry.id === rev2)).toBe(check.check.insideCertifiedRange === false)
+    // Only a place that is no main measure was taken: nobody can say "inside", on the list or on the record's page.
+    const kept = await one<{ m: Json }>(`SELECT measurements AS m FROM "MeasurementProfile" WHERE id = $1`, [rev2])
+    const only = async (measurements: Json) => {
+      await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "MeasurementProfile" SET measurements = '${JSON.stringify(measurements)}'::jsonb WHERE id = '${rev2}'; COMMIT;`)
+      const [listed, page] = [await ok('sales', 'GET', `/sales/mtm/profiles?partyId=${S.r1}`), await ok('sales', 'POST', '/product/made-to-measure/check', { styleId: S.jkt01, colourwayId: S.blk, measurementProfileId: rev2, baseSize: '52' })]
+      return { list: listed.rows.find((entry: Json) => entry.id === rev2).range.inside, page: page.check }
+    }
+    try {
+      const sleeve = await only({ sleeve: { value: '64', unit: 'cm' } })
+      expect(sleeve).toMatchObject({ list: null, page: { certificate: { allowed: true }, insideCertifiedRange: null, warnings: expect.arrayContaining([expect.objectContaining({ ref: 'not_compared' })]) } })
+    } finally {
+      await only(kept.m)
+    }
     // Stopped again: the range is not known (nothing is checked while off).
     await switchMtm(false)
     expect((await ok('sales', 'GET', `/sales/mtm/profiles?partyId=${S.r1}`)).rows.find((entry: Json) => entry.id === rev2).range.inside).toBeNull()

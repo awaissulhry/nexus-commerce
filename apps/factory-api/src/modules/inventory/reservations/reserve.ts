@@ -27,12 +27,13 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
+import { cellCustomerOf } from '../trace/customer'
 import { itemUnitsOf, readHides, readItems, readLots, type HideRow, type ItemRow, type LotRow } from '../issue/store'
 import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
 import { asksOneShadePerOrder, shadeRefusal, type ShadeFacts } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from './shade'
-import { demandWords, lockReservations, otherWorkFor, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
+import { demandWords, lockReservations, otherWorkFor, ownersOf, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
 import { walledLotIds } from '../trace/wall' // FR-1g
 
 /**
@@ -187,6 +188,8 @@ interface Demand {
   readonly workOrderId: string | null
   readonly salesOrderLineId: string | null
   readonly partyId: string | null
+  /** Whose work it is: what this customer gave may be kept for it, another's never. */
+  readonly customer: string | null
   readonly needDate: Date | null
   readonly words: string
   /** The work order's planned materials (item|colour), when it plans any. */
@@ -205,6 +208,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
       workOrderId: workOrder.id,
       salesOrderLineId: null,
       partyId: null,
+      customer: await cellCustomerOf(tx, workOrder),
       needDate: workOrder.dueDate,
       words: `work order ${workOrder.number}`,
       planned: materials.length > 0 ? new Set(materials.map((row) => `${row.itemId}|${row.itemColourId ?? '-'}`)) : null,
@@ -221,6 +225,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
     workOrderId: null,
     salesOrderLineId: line.id,
     partyId: line.partyId,
+    customer: line.partyId,
     needDate: line.promiseDate ?? order.promiseDate ?? line.requestedDate,
     words: `order ${order.number} line ${line.seq}`,
     planned: null,
@@ -271,7 +276,10 @@ export async function reserveInCommand(
 ): Promise<{ reservations: ReservationView[] }> {
   const demand = await readDemand(tools, site, body)
   const { resolved, problems } = await resolveLines(tools, site.id, body.lines, actorOf(context))
+  const owners = await ownersOf(tools.tx, resolved.map((line) => line.lot?.id ?? null))
   for (const line of resolved) {
+    const owner = line.lot ? owners.get(line.lot.id) : undefined
+    if (owner && owner !== demand.customer) problems.push({ path: `body/lines/${line.index}/lotId`, message: 'Not a lot of this site.' })
     if (demand.planned && !demand.planned.has(`${line.item.id}|${line.itemColourId ?? '-'}`)) {
       problems.push({ path: `body/lines/${line.index}/itemId`, message: `${demand.words} does not plan ${line.item.code} in this colour: reserve what it uses.` })
     }
@@ -317,6 +325,7 @@ export async function reserveInCommand(
           ...(options.offersHeld === true && line.lot && isHeld(line.lot.qualityStatus as LotQualityStatus) ? { heldPassed: true } : {}),
           hideCode: line.hide?.code ?? null,
           baseUom: line.item.baseUom,
+          customer: demand.customer,
         }
       })
     for (const request of requests) if (request.heldPassed === true) heldLines.push({ index: request.index, lotCode: request.lotCode })

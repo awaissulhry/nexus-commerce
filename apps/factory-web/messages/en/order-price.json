@@ -58,6 +58,7 @@
     "missing_other": "Type a price for {count} more lines.",
     "wrong": "A price is not a number we can read.",
     "same": "Nothing changed: type a price, or ask the customer.",
+    "saidNo": "The second person said no to this price. Type another price first.",
     "closed": "This order takes no new price any more.",
     "busy": "Saving…",
     "free": "A price of 0: say why it is free."

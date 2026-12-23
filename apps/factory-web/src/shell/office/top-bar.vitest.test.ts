@@ -16,7 +16,6 @@ import type { OfficeShellViewModel } from './view/OfficeShellView'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { permissionCheck } from '../../lib/session/session'
 import { officeNavFor, officePlacesFor, personMenuPages } from '../nav/office-nav'
-import { BELL_NUMBER } from './bell/number'
 
 /**
  * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
@@ -95,13 +94,12 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
   })
 })
 
-describe('A2 — a plain bell', () => {
-  it('no number on the bell in any state; its name keeps the count in words; it still opens Today › Notifications', () => {
-    expect(BELL_NUMBER).toBe(false)
-    for (const id of ['bell', 'bell-many', 'bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
-    // The other look, for the Owner to choose: one switch.
-    expect(topBar(draw('bell-number'))).toMatch(/nds-tbtn-badge"[^>]*>4/)
-    expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
+describe('A2 — the bell with its number (the Owner, 2026-12-23)', () => {
+  it('how many are not read, 99+ above 99, nothing when all are read or it is not known; read aloud in words; it still opens Today › Notifications', () => {
+    expect(topBar(draw('bell'))).toMatch(/nds-tbtn-badge"[^>]*>4</)
+    expect(topBar(draw('bell-many'))).toMatch(/nds-tbtn-badge"[^>]*>99\+</)
+    for (const id of ['bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+    expect(topBar(draw('bell'))).toContain('4 unread messages')
     expect(view).toContain("const notificationsHref = toHref('/home/notifications')")
   })
 })
@@ -111,7 +109,7 @@ describe('N1 (the Owner, 2026-12-17) — the top bar\'s hints never leave the pa
     // The DS inline hint sits 8 px ABOVE its button and never flips: at the top edge it was cut off (the bell, Theme, Close).
     for (const id of ['bell', 'owner']) expect(topBar(draw(id)), id).not.toContain('role="tooltip"')
     expect(view.match(/<TooltipPortalProvider>\s*\{\/\* N1[^]*?\*\/\}\s*<header ref=\{topBar\} className="fw-topbar/g)).toHaveLength(2)
-    expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
+    expect(topBar(draw('bell'))).toContain('4 unread messages')
   })
 })
 

@@ -148,6 +148,8 @@ const sheetRow = output({
   pieces: z.number().int(),
   /** editLines: DRAFT — the cells save in place (a draft; owb-of-wf5: a SENT request too, the office's); AMEND — a confirmed order's
    * line sizes go to Review and save; null — read only. */
+  /** Whose yes a waiting order waits for (orders-depth/whose-yes.ts); `asked` false: nobody asked for it yet. null: it waits for nobody's yes. */
+  waitsFor: output({ what: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']), asked: z.boolean(), role: output({ key: z.string(), name: z.string() }).nullable(), people: z.array(z.string()) }).nullable(),
   may: output({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLine),
   /**

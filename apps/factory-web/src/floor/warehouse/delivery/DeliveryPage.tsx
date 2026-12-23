@@ -85,7 +85,14 @@ export function DeliveryPage() {
     [api, customer, orderId, sessionEnded],
   )
   const again = useRef<() => Promise<void>>(async () => undefined)
+  /** A press nobody answered: the numbers are held until it is known, and it goes again by itself. */
+  const [waits, setWaits] = useState(false)
   useEffect(() => void (can && done === null ? (press.current?.open ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done])
+  useEffect(() => {
+    if (!waits || !online) return
+    const next = window.setInterval(() => void again.current(), 5_000)
+    return () => window.clearInterval(next)
+  }, [waits, online])
   useEffect(() => {
     if (!done) return
     const clock = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -151,12 +158,16 @@ export function DeliveryPage() {
     setProblem(null)
     setOver(false)
     const body = takeInBody(page, numbers)
-    if (!press.current?.open) press.current = { body, key: newIdempotencyKey(), open: true }
+    // The same press after an error is the same one still; other numbers are another.
+    if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
     const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, sent.body, sent.key)
     setBusy(null)
     if (!answer.ok) {
       sent.open = unanswered(answer.problem)
+      setWaits(sent.open)
+      // Said once: it is held, and it goes by itself.
+      if (sent.open) return waits ? undefined : void feedback('warning')
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
       if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE' && overOf(page, numbers).length > 0) {
         feedback('warning')
@@ -168,6 +179,7 @@ export function DeliveryPage() {
       return
     }
     press.current = null
+    setWaits(false)
     undoKey.current = null
     feedback('success')
     setDone(answer.value)
@@ -281,7 +293,7 @@ export function DeliveryPage() {
   return (
     <>
       <DeliveryView
-        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, badPad, area, over: over && page ? overOf(page, came) : null, bad }}
+        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, waits, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, badPad, area, over: over && page ? overOf(page, came) : null, bad }}
         onAction={onAction}
         onFrame={onFrame}
       />

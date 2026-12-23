@@ -125,11 +125,13 @@ function Facts({ read, model }: { read: ExportRead; model: ExportPapersModel }) 
   const { t } = useWords()
   const locale = useLocale()
   const country = read.destination.country
+  // From outside the EU a member state is an export too: its name says enough, "outside the EU" would be wrong.
+  const kind = read.destination.class === 'EXPORT' && country !== null && isEuState(country) && !read.destination.territory ? null : read.destination.class
   return (
     <KeyValue
       labelCase="sentence"
       items={[
-        { label: t('export.destination'), value: country ? t(`export.class.${read.destination.class ?? 'unknown'}`, { country: regionName(country, locale) }) : t('export.noCountry') },
+        { label: t('export.destination'), value: country ? t(`export.class.${kind ?? 'unknown'}`, { country: regionName(country, locale) }) : t('export.noCountry') },
         // B-W2b-GF2: a special fiscal territory says so, with what it means for the goods and the law.
         ...(read.destination.territory
           ? [{ label: t('export.territory'), value: <span className="fw-sh-hint">{locale.startsWith('it') ? read.destination.territory.words.it : read.destination.territory.words.en}</span> }]

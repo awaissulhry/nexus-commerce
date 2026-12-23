@@ -239,8 +239,16 @@ export const MATERIAL_REASON_WORDS = Object.freeze({
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */
 export const PRICE_YES_WORDS = Object.freeze({
-  WAITS: { code: 'PRICE_YES_WAITS', words: 'A second person was asked about the price of this order and has not answered yet.' },
-  NO: { code: 'PRICE_YES_NO', words: 'A second person said no to the price of this order.' },
+  WAITS: {
+    code: 'PRICE_YES_WAITS',
+    words: 'A second person was asked about the price of this order and has not answered yet.',
+    said: { en: 'A second person was asked about the price of this order and has not answered yet.', it: 'A una seconda persona è stato chiesto del prezzo di questo ordine e non ha ancora risposto.' },
+  },
+  NO: {
+    code: 'PRICE_YES_NO',
+    words: 'A second person said no to the price of this order.',
+    said: { en: 'A second person said no to the price of this order.', it: 'Una seconda persona ha detto no al prezzo di questo ordine.' },
+  },
 } as const)
 
 /** MAKING_SITE: the lines of one style name no site and the company has several plants ("Make work orders…" chooses it). */

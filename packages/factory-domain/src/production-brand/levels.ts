@@ -9,7 +9,7 @@
  *   STATUS     the plain stage and since when, the next stage, the expected date, the health and what it waits on
  *   PROGRESS   + the pieces per line and size at each stage (today's "production progress", Owner answer C1)
  *   GATES      + its gates (target and passed dates), the promise history and the published plan's stage dates
- *   QUALITY    + the quality of its own work (released and reversed pieces, results of single-customer lots, holds, photos)
+ *   QUALITY    + the quality of its own work (released pieces, results of single-customer lots, holds, photos)
  */
 export const PRODUCTION_SHARE_LEVELS = ['STATUS', 'PROGRESS', 'GATES', 'QUALITY'] as const
 export type ProductionShareLevel = (typeof PRODUCTION_SHARE_LEVELS)[number]

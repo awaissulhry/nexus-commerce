@@ -15,6 +15,8 @@ export const markValuesSchema = output({
   values: z.array(output({ rowId: z.string(), name: z.string(), /** Null: nothing typed, the row is left off the label. */ value: z.string().nullable() })),
   /** The closed boxes whose label is to be printed (again): POST /shipping/packing/:shipmentId/cartons/marks/print or …/marks/pdf without parcelIds prints them. */
   due: z.array(output({ parcelId: id(), number: z.number().int() })),
+  /** What the printer said of each box's last label: it waits there, it is printed, it failed. A box nobody printed is left out. */
+  prints: z.array(output({ parcelId: id(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) })),
 })
 
 const params = input({ shipmentId: id() })

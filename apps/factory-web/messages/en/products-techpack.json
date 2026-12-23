@@ -124,7 +124,7 @@
       "pdfFailed": "Couldn't open this PDF",
       "forbidden": {
         "title": "You don't have access to tech packs",
-        "body": "Tech packs open for the roles that read the BOM: the production manager, the buyer, the product office."
+        "body": "Tech packs open for the roles that read the list of materials: the production manager, the buyer, the product office."
       },
       "none": {
         "title": "No PDF of version {revision} yet",
@@ -260,7 +260,6 @@
         "sizesRange": "{from} to {to}",
         "mtm": "Made to measure",
         "notChosen": "Not chosen yet",
-        "fabric": "Fabric",
         "material": "Material",
         "or": " or ",
         "ce": "CE class",

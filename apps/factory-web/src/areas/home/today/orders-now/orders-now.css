@@ -85,6 +85,15 @@
   font-size: var(--nds-font-size-sm);
 }
 /* The other points of one order, under its row: they stand in, so they read as its own. */
+.fw-onow-later {
+  display: grid;
+  gap: var(--nds-space-8);
+  justify-items: start;
+  margin-top: var(--nds-space-10);
+}
+.fw-onow-later > [role='group'] {
+  width: 100%;
+}
 .fw-onow-same {
   display: grid;
   gap: var(--nds-space-8);

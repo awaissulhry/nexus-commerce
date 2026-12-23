@@ -207,7 +207,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         }
 
         // owb-ss6 6.4 (b): the order keeps each line's structure (OrderLineStructureKept): a later rule change changes nothing on it.
-        await keepStructuresInCommand(tx, { id: current.id, companyId: current.companyId, partyId: current.partyId, printId }, context.actorId, tools.now)
+        await keepStructuresInCommand(tx, { id: current.id, companyId: current.companyId, partyId: current.partyId, printId, lineIds }, context.actorId, tools.now)
 
         // 9. One audit row, one event. The row names every warning the print went on past (`warnings`); the ones passed with a reason
         // are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).

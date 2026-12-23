@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -99,11 +100,15 @@ async function pricedPortalOrder(request: FastifyRequest, reader: PortalReader, 
 }
 
 /** The customer's price check of one order (every key money-marked in ./contract portalPriceCheckView). */
-async function portalCheckView(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow) {
-  const { lines, rows } = await request.withClient(async (client) => ({
-    lines: await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
+async function portalCheckView(request: FastifyRequest, reader: PortalReader, found: PortalOrderRow) {
+  // Our price as the customer knows it: a new one that our own second person has not said yes to is not compared with theirs.
+  const counted = (await reader.inTenant((client) => countedPrices(client, [found.id]))).get(found.id) ?? null
+  const order = orderAsCounted(found, counted)
+  const { stored, rows } = await request.withClient(async (client) => ({
+    stored: await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
     rows: await rowsOf(client, order.id),
   }))
+  const lines = linesAsCounted(stored, counted)
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))
   const check = checkOfOrder(order, lines, rows)
   const resultOf = new Map(check.lines.map((line) => [line.lineId, line]))

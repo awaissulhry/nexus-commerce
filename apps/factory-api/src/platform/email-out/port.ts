@@ -69,9 +69,9 @@ export interface ReturnedLetters {
   readonly strangers: number
   /** Letters of a mail server that are no report. */
   readonly others: number
-  /** Letters the mail service refused three times: stepped over. */
+  /** Letters the mail service refused three times, while it gave one after them: stepped over. */
   readonly skipped: number
-  /** The letter it refused now: the next look begins with it. */
+  /** The letter it refused now: the next look begins with it. With `letters` 0 the whole look was a no. */
   readonly stuck: { readonly uid: number; readonly times: number } | null
   readonly at: { readonly validity: number; readonly uid: number }
 }

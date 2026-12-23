@@ -5,6 +5,8 @@ import { kitActions, kitHeldWords, stagingProblem, type KitAction, type KitChang
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { officeContextOf, stockContextOf } from '../ledger/access'
 import { lockWorkOrderIssues, type Reader } from '../issue/store'
+import { asTenantSystem } from '../../production/bundles/codes'
+import { uncountedItems } from '../../planning/counted'
 import { picksOf, readKits } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
 
@@ -44,9 +46,12 @@ async function headerOf(db: Reader, workOrderId: string): Promise<Header | null>
   return isUuid(workOrderId) ? db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true } }) : null
 }
 
+const uncountedIn = async (db: Reader, header: Pick<Header, 'id' | 'siteId'>): Promise<ReadonlySet<string>> =>
+  uncountedItems(db, header.siteId, (await db.workOrderMaterial.findMany({ where: { workOrderId: header.id }, select: { itemId: true }, distinct: ['itemId'] })).map((row) => row.itemId))
+
 /** The kit record view: the picks' state, its place and check, and what may be done now. */
-async function kitRecordOf(db: Reader, header: Header) {
-  const picks = await picksOf(db, header.id)
+async function kitRecordOf(db: Reader, header: Header, uncounted: ReadonlySet<string>) {
+  const picks = await picksOf(db, header.id, uncounted)
   const fields = (await readKits(db, [header.id])).get(header.id)!
   const actions = kitActions({ workOrderStatus: header.status, lines: picks.all, short: picks.short, checked: fields.checkedAt !== null })
   return {
@@ -70,7 +75,7 @@ export async function getKit(caller: CommandCaller, workOrderId: string) {
   return caller.withClient(async (db) => {
     const header = await headerOf(db, workOrderId)
     if (!header || !mayPick(context, INVENTORY_STOCK_VIEW, header)) throw new NotFoundError('Work order not found.') // B-PR-10
-    return { kit: await kitRecordOf(db, header) }
+    return { kit: await kitRecordOf(db, header, await uncountedIn(db, header)) }
   })
 }
 
@@ -101,6 +106,8 @@ async function writeKit(caller: CommandCaller, workOrderId: string, name: `inven
   // B-PR-10: another customer's work order is not found (its site AND its customer), for the read and the write.
   if (!seen || !mayPick(context, floor ? INVENTORY_ISSUE : INVENTORY_STOCK_VIEW, seen)) throw new NotFoundError('Work order not found.')
   if (!mayPick(context, INVENTORY_ISSUE, seen)) throw new NotFoundError('Work order not found.')
+  // The planning rules are not the floor's to read: the system says which materials no kit waits for.
+  const uncounted = await asTenantSystem(caller, context).withClient((db) => uncountedIn(db, seen))
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const { tx } = tools
     // The work order's row, locked: its state cannot move under the kit's check. B-W2b-310: a floor session may not lock the
@@ -108,7 +115,7 @@ async function writeKit(caller: CommandCaller, workOrderId: string, name: `inven
     if (floor) await lockWorkOrderIssues(tx, context.tenantId, seen.id)
     else await tx.$queryRaw`SELECT 1 FROM "WorkOrder" WHERE id = ${seen.id}::uuid FOR UPDATE`
     const header = (await headerOf(tx, seen.id))!
-    const picks = await picksOf(tx, header.id)
+    const picks = await picksOf(tx, header.id, uncounted)
     const current = await tx.workOrderKit.findUnique({ where: { id: header.id }, select: { id: true, version: true, completedAt: true, stagingLocationId: true } })
     if ((current?.version ?? 0) !== spec.version) throw new ConflictError('The kit changed since you read it: read it again.')
     const checked = Boolean(current?.completedAt)
@@ -145,7 +152,7 @@ async function writeKit(caller: CommandCaller, workOrderId: string, name: `inven
       siteId: header.siteId,
       payload: { workOrderId: header.id, number: header.number, change, stagingLocationId: after.stagingLocationId, checked: after.completedAt !== null },
     })
-    return { kit: await kitRecordOf(tx, header) }
+    return { kit: await kitRecordOf(tx, header, uncounted) }
   })
   return result
 }

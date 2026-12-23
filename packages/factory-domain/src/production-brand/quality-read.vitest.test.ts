@@ -101,26 +101,25 @@ describe('the customer’s own cells', () => {
     { id: 'line-2', quantity: 3, sizes: [] },
   ]
 
-  it('sums released and reversed per line and size over every work order cell, capped at what it ordered', () => {
+  it('sums what was let go per line and size over every work order cell, capped at what it ordered; nothing says that a piece went back', () => {
     const figures = cellFiguresOf(lines, [
       // Size 52 split over its own work order and a legacy shared one (its own cell there).
-      { lineId: 'line-1', size: '50', released: 2, reversed: 0 },
-      { lineId: 'line-1', size: '52', released: 2, reversed: 1 },
-      { lineId: 'line-1', size: '52', released: 9, reversed: 0 },
+      { lineId: 'line-1', size: '50', released: 2 },
+      { lineId: 'line-1', size: '52', released: 2 },
+      { lineId: 'line-1', size: '52', released: 9 },
       // A line without sizes reads one row of its whole quantity.
-      { lineId: 'line-2', size: 'U', released: 1, reversed: 2 },
+      { lineId: 'line-2', size: 'U', released: 1 },
     ])
     expect(figures.get('line-1')).toEqual([
-      { size: '50', ordered: 4, released: 2, reversed: 0 },
-      { size: '52', ordered: 4, released: 4, reversed: 1 },
-      { size: '54', ordered: 2, released: 0, reversed: 0 },
+      { size: '50', ordered: 4, released: 2 },
+      { size: '52', ordered: 4, released: 4 },
+      { size: '54', ordered: 2, released: 0 },
     ])
-    // Never more taken back than released.
-    expect(figures.get('line-2')).toEqual([{ size: null, ordered: 3, released: 1, reversed: 1 }])
+    expect(figures.get('line-2')).toEqual([{ size: null, ordered: 3, released: 1 }])
   })
 
   it('names no work order, lot, line of the floor or note', () => {
-    const figures = cellFiguresOf(lines, [{ lineId: 'line-1', size: '50', released: 1, reversed: 0 }])
+    const figures = cellFiguresOf(lines, [{ lineId: 'line-1', size: '50', released: 1 }])
     expect(forbiddenKeysIn(Object.fromEntries(figures))).toEqual([])
   })
 })

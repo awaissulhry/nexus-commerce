@@ -2,7 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { markMoney } from '@nexus/factory-domain/money/marked'
+import { toMinorUnits, type CurrencyCode } from '@nexus/factory-domain/core/money'
+import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
 import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
 import { FROZEN_OVERRIDE, frozenBlockedOnly, frozenProblems } from '@nexus/factory-domain/sales/order-changes/freeze'
@@ -19,7 +20,8 @@ import type { CommandTools } from '../../../core/command'
 import { planInCommand } from '../customer-materials/store'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY, penitentialFiscal } from '../deposits/deposits'
 import type { AmendmentPlan } from '../orders/amend'
-import type { OrderRow } from '../orders/store'
+import { lockStepRequests, remakeScheduleInCommand } from '../orders/schedule'
+import { lockOrder, readOrder, type OrderRow } from '../orders/store'
 import { quotePartyOf } from '../quotes/store'
 import { frozenChangesOf } from './freeze'
 import { pendingChangeYes } from './yes'
@@ -55,6 +57,8 @@ export interface ChangeOptions {
   readonly priced: PricedInput | null
   /** A put-back of a turned-down or refused change. */
   readonly putBack: boolean
+  /** A second person of the factory answers about the new sum first: the customer is asked for no money before (changeMoneyAfterYesInCommand). */
+  readonly secondFirst?: boolean
 }
 
 const conflict = (message: string, path = 'body') => new DomainError('conflict', message, [{ path, message }])
@@ -119,7 +123,7 @@ const tenantOf = (tools: CommandTools): string => {
 const actorOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
 /** The extra deposit of a bigger order, written OPEN on the order (SAL-221); null when none is asked. */
-async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input: { readonly growth: number; readonly revision: number; readonly asked: PricedInput['deposit'] }): Promise<string | null> {
+async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input: { readonly growth: number; readonly revision: number | null; readonly asked: PricedInput['deposit']; /** Our second person answers first: the order's total before the change; nothing is asked now. */ readonly waitsFrom?: number }): Promise<string | null> {
   const own = await orderDepositOf(tools, order)
   const plan = extraDepositOf({ growth: input.growth, currency: order.currency, orderPct: own.pct, asked: input.asked })
   if (plan === null) return null
@@ -137,6 +141,10 @@ async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input
   }
   const dueDate = input.asked?.dueDate ?? addDays(businessDate(tools.now), DEPOSIT_DUE_DAYS)
   if (dueDate < businessDate(tools.now)) throw new DomainError('validation_failed', 'The extra deposit is due today or later.', [{ path: 'body/deposit/dueDate', message: 'Today or later.' }])
+  if (input.waitsFrom !== undefined) {
+    tools.audit({ action: DEPOSIT_WAITS_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { revision: input.revision, grossBefore: markMoney('price', input.waitsFrom), growth: markMoney('price', input.growth), asked: markMoney('price', input.asked ? { ...input.asked } : null) } })
+    return null
+  }
   const id = newId()
   await tools.tx.depositRequest.create({
     data: { id, companyId: order.companyId, partyId: order.partyId, orderId: order.id, kind, depositPct: plan.pct, currency: order.currency, amount: plan.amount, dueDate: new Date(`${dueDate}T00:00:00.000Z`), fiscalDocument: fiscal.fiscalDocument, fiscalRule: fiscal.fiscalRule, createdAt: tools.now, updatedAt: tools.now, createdById: actorOf(tools) },
@@ -151,6 +159,40 @@ async function extraDepositInCommand(tools: CommandTools, order: OrderRow, input
   })
   tools.emit({ type: 'deposit_request.created_for_order', subject: id, companyId: order.companyId, payload: { depositRequestId: id, orderId: order.id, number: order.number, partyId: order.partyId, stepKind: 'DEPOSIT', fiscalDocument: fiscal.fiscalDocument, dueDate } })
   return id
+}
+
+const DEPOSIT_WAITS_ACTION = 'orders.extraDepositWaits'
+const DEPOSIT_OUT_ACTION = 'orders.extraDepositAfterYes'
+const NOT_ASKED_NOW: readonly string[] = ['PENDING_APPROVAL', 'CANCELLED', 'CLOSED']
+const valueOf = (marked: unknown): unknown => (isMarkedJson(marked) ? marked.value : null)
+
+/**
+ * Our second person said yes to the sum (or nobody is asked about it any more): the money of the changes that waited for it is asked now. The extra
+ * deposit on what the order grew by and still is above, as the office asked it: a sum that is more than that by now, or a day that has passed, is
+ * asked as usual. And the payment steps are made again for the total of today. Nothing waited: nothing happens.
+ */
+export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId: string): Promise<void> {
+  const { tx } = tools
+  await lockStepRequests(tools, orderId)
+  await lockOrder(tx, orderId)
+  const order = await readOrder(tx, orderId)
+  if (!order || NOT_ASKED_NOW.includes(order.status)) return
+  const rows = await tx.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: [DEPOSIT_WAITS_ACTION, DEPOSIT_OUT_ACTION] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true } })
+  const out = rows.findIndex((row) => row.action === DEPOSIT_OUT_ACTION)
+  const waited = (out < 0 ? rows : rows.slice(0, out)).map((row) => (row.after ?? {}) as { readonly grossBefore?: unknown; readonly growth?: unknown; readonly asked?: unknown })
+  if (waited.length > 0) {
+    const grown = Math.min(order.grossAmount - Number(valueOf(waited.at(-1)!.grossBefore) ?? order.grossAmount), waited.reduce((sum, row) => sum + Number(valueOf(row.growth) ?? 0), 0))
+    const depositRequestId = await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked: stillRight(valueOf(waited[0]!.asked) as PricedInput['deposit'], grown, order.currency, businessDate(tools.now)) })
+    tools.audit({ action: DEPOSIT_OUT_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
+  }
+  await remakeScheduleInCommand(tools, order, order.grossAmount, null, { note: 'A second person said yes to the sum: the steps were made again for it.' })
+}
+
+/** What the office asked for then, as far as it can still be asked. */
+function stillRight(asked: PricedInput['deposit'], grown: number, currency: string, today: string): PricedInput['deposit'] {
+  if (!asked) return asked
+  const { amount, dueDate, ...rest } = asked
+  return { ...rest, ...(amount !== undefined && toMinorUnits(amount, currency as CurrencyCode) <= grown ? { amount } : {}), ...(dueDate !== undefined && dueDate >= today ? { dueDate } : {}) }
 }
 
 /** Just before the amendment row (see the file's head): what the row names. `after` is the snapshot with the new lines' ids. */
@@ -172,7 +214,7 @@ export async function amendmentExtras(
     // B-OL-016 (order lines plan O8; 18 F25): a priced change may cost nothing (no part, no fee): it passes a CHANGE_REQUEST freeze
     // verdict as "no charge" — also from a writer without the price grain, who sends no money field (the grain filter refuses one).
     if (parts.length > 100) throw conflict('A priced change is priced in at most 100 parts: change fewer lines at once.', 'body/lines')
-    depositRequestId = await extraDepositInCommand(tools, order, { growth: diff.grossAfter - diff.grossBefore, revision: input.revision, asked: options.priced.deposit })
+    depositRequestId = await extraDepositInCommand(tools, order, { growth: diff.grossAfter - diff.grossBefore, revision: input.revision, asked: options.priced.deposit, ...(options.secondFirst ? { waitsFrom: diff.grossBefore } : {}) })
   }
   return { priceDeltaLines: parts && parts.length > 0 ? (parts as unknown as Prisma.InputJsonValue) : undefined, feeAmount, depositRequestId, priced: options.priced !== null, /* B-OL-016 */ noCharge: options.priced !== null && (parts ?? []).length === 0 && feeAmount === null }
 }

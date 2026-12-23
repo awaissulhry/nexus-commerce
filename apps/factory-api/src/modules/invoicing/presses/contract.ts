@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { DEPOSIT_STAYS } from '@nexus/factory-domain/documents/model'
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
 import { MAIL_NOT_SENT, MAIL_STATES, MAX_PRESSES, PRESS_KINDS, PRESS_STATUSES, TAX_OFFICE_STATES } from '@nexus/factory-domain/invoicing/presses/rules'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -93,8 +94,8 @@ export const checkInvoiceContract = defineContract({
       paidBefore: money.price(z.number().int()),
       /** What they paid before that this invoice does not take: it stays for the next one. */
       depositKept: money.price(z.number().int()),
-      /** No invoice comes after this one: what stays is more than the order asks. */
-      depositIsOver: z.boolean(),
+      /** What becomes of it: it waits for the next invoice; it is more than the orders ask; or it is not on an invoice that is still open. */
+      depositStays: z.enum(DEPOSIT_STAYS),
       depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),

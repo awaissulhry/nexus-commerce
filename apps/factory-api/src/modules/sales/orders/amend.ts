@@ -1,4 +1,4 @@
-import { yesOnNewSumInCommand } from '../order-price/after-yes'
+import { secondAnswersFirst, yesOnNewSumInCommand } from '../order-price/after-yes'
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders'
@@ -993,7 +993,10 @@ export async function amendInCommand(
   const revision = nextRevision((await tx.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
   const amendmentId = newId()
   // B-W2b-309: the priced parts and fee and the extra deposit the row names (append-only: named at insert). B-OP-010: no yes.
-  const extras = await amendmentExtras(tools, fresh, { revision, before: plan.before, after }, changeOptions)
+  // Our second person answers about the new sum first: until then the customer is asked for no money of this change. A split moves no money.
+  const sumChange = { priceMoved: pricesMoved(plan.before, after), was: { orderId: order.id, netAmount: plan.before.header.netAmount, lines: plan.before.lines } }
+  const secondFirst = options.leftOutMoved !== true && (await secondAnswersFirst(tools, order.id, sumChange))
+  const extras = await amendmentExtras(tools, fresh, { revision, before: plan.before, after }, { ...changeOptions, secondFirst })
   await tx.salesOrderAmendment.create({
     data: {
       id: amendmentId,
@@ -1019,7 +1022,7 @@ export async function amendInCommand(
     },
     select: { id: true },
   })
-  const schedule = await remakeScheduleInCommand(tools, fresh, plan.priced.grossAmount, revision)
+  const schedule = secondFirst ? { cancelled: [], inserted: [] } : await remakeScheduleInCommand(tools, fresh, plan.priced.grossAmount, revision)
   // s2-lines-tabs: the lines' own words and addresses, a new line's by its place in the body.
   if (details.length > 0) {
     const made = plan.priced.lines.flatMap((line, index) => (line.id === null ? [{ seq: line.seq, id: finalIds[index]! }] : []))
@@ -1070,7 +1073,7 @@ export async function amendInCommand(
   // What the second person is asked, or said yes to, is another sum now: they are asked first, the customer after them. A split moves the same
   // pieces at the same prices to another order: it asks nothing.
   if (options.leftOutMoved !== true) {
-    await yesOnNewSumInCommand(tools, order.id, { priceMoved: pricesMoved(plan.before, after), was: { orderId: order.id, netAmount: plan.before.header.netAmount, lines: plan.before.lines } })
+    await yesOnNewSumInCommand(tools, order.id, sumChange)
   }
   // B-W2b-309: sales_order.change_priced; the customer's materials of the changed lines follow their sizes.
   await afterAmendment(tools, fresh, { amendmentId, revision, changedLineIds, extras })

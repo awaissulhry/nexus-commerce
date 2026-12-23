@@ -439,6 +439,7 @@
     "needed": "serve",
     "missing": "manca",
     "free": "libero",
+    "notCounted": "Nessun ordine lo conta, perché non si gestisce a pezzi. Vuoi saperlo prima che finisca? Premi “Ne vuoi sempre …” nel suo menu.",
     "needs": "L’ordine {order} ne ha bisogno il {day}.",
     "needsStep": "L’ordine {order} ne ha bisogno in {step} il {day}.",
     "comes": "{quantity} in arrivo il {day} ({order}).",

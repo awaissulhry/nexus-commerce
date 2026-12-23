@@ -264,6 +264,19 @@ describe("a quote's suggested dates (PLN-169)", { timeout: 120_000 }, () => {
     await refused('viewer', 'GET', `/planning/promise/quotes/${A.q2}`, undefined, 403)
     await refused('planner', 'GET', `/planning/promise/quotes/${newId()}`, undefined, 404)
   })
+
+  it('a made-to-measure line of a product without a size to start from has its date too, as the order’s line has', async () => {
+    const fixture = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [line] = await admin<{ id: string; style: string; size: string | null; base: string | null; quantity: number }>(`SELECT l.id::text AS id, l."styleId"::text AS style, l."baseSize" AS size, s."baseSize" AS base, l.quantity FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "Style" s ON s.id = l."styleId" WHERE v."quoteId" = $1 AND l.kind = 'SIZE_GRID' ORDER BY v.revision DESC, l.seq LIMIT 1`, [A.q2])
+    try {
+      await fixture(`UPDATE "Style" SET "baseSize" = NULL WHERE id = '${line!.style}'; UPDATE "QuoteLine" SET kind = 'MADE_TO_MEASURE', "baseSize" = NULL, quantity = 1 WHERE id = '${line!.id}'`)
+      const answer = await ok('sales', 'GET', `/planning/promise/quotes/${A.q2}`)
+      expect((answer.skipped as Json[]).map((entry) => entry.lineId)).not.toContain(line!.id)
+      expect((answer.lines as Json[]).find((entry) => entry.lineId === line!.id)?.answer.sizes).toHaveLength(1)
+    } finally {
+      await fixture(`UPDATE "Style" SET "baseSize" = ${line!.base === null ? 'NULL' : `'${line!.base}'`} WHERE id = '${line!.style}'; UPDATE "QuoteLine" SET kind = 'SIZE_GRID', "baseSize" = ${line!.size === null ? 'NULL' : `'${line!.size}'`}, quantity = ${line!.quantity} WHERE id = '${line!.id}'`)
+    }
+  })
 })
 
 describe("an order line's promise per size (PLN-171, PLN-179)", { timeout: 180_000 }, () => {

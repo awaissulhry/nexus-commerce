@@ -464,8 +464,9 @@ async function pressed(caller: CommandCaller, context: Inspector, seen: Looked, 
   }
 }
 
-/** A check as most of them are: this person looked, every point is good or not on the garment, and nothing is passed with a reason. */
-const isNormalCheck = (seen: Looked, body: PassAndReleaseBody): boolean => seen.stage.kind === 'PASS' && seen.stage.answers.faults.length === 0 && !body.override
+/** A check as most of them are: this person looked, every point is good or not on the garment, nothing is passed with a reason, and the records name
+ * every maker (else they sign that they made none of it: a sentence of its own, with its own PIN). */
+const isNormalCheck = (seen: Looked, body: PassAndReleaseBody): boolean => seen.stage.kind === 'PASS' && seen.stage.answers.faults.length === 0 && !body.override && body.notMakerStatement !== true
 
 /** POST /production/baskets/:bundleId/pass-and-release (see the file's head). */
 export async function passAndRelease(caller: CommandCaller, bundleId: string, body: PassAndReleaseBody, options: { readonly sign: Sign; /** The signature of a normal check (left out: as every other). */ readonly signCheck?: Sign }): Promise<PassAndReleaseAnswer> {

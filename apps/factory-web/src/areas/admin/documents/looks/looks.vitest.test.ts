@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { composeDocument } from '@nexus/factory-domain/documents/compose'
+import { arrangePaper } from '@nexus/factory-domain/documents/look/arrange'
 import { BEFORE_DESIGN, READY_LOOKS, readyDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
+import type { DocumentInput } from '@nexus/factory-domain/documents/model'
 import { createApiClient } from '../../../../lib/api/client'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
@@ -84,6 +87,13 @@ describe('the paper on the screen', () => {
     const bare = basics({ missing: ['company/address', 'company/vatNumber'], logoFileId: null, legal: { legalName: 'Seed Factory A', currency: 'EUR', address: null } })
     expect(legalForScreen(bare)).toMatchObject({ vatNumber: '—', address: { line1: '—', city: '—', country: 'IT' } })
     for (const design of [BEFORE_DESIGN, ...READY_LOOKS.map(readyDesign)]) for (const paper of PAPERS) for (const language of ['it', 'en'] as const) expect(paperOnScreen({ ...ask, basics: bare, design, paper, language, document: null }).arranged.paper).toBe(paper)
+  })
+  it('draws the plain paper of the PDF while no look is in use', () => {
+    const plain = paperOnScreen({ ...ask, design: null, document: DOCUMENT }).arranged
+    const input = { ...DOCUMENT, company: legalForScreen(basics()), language: 'en', sample: false } as unknown as DocumentInput
+    expect(plain.sheet).toEqual(arrangePaper(composeDocument(input)).sheet)
+    expect(JSON.stringify(plain)).toContain('BUYER')
+    expect(JSON.stringify(paperOnScreen({ ...ask, design: BEFORE_DESIGN, document: DOCUMENT }).arranged)).not.toContain('BUYER')
   })
   it('reads a picture from the company’s own files, one just picked from this browser', () => {
     const src = pictureSrcOf(basics(), { [LOGO_FILE]: LOGO })

@@ -93,6 +93,8 @@
     "row": "Replaced on {date}",
     "title": "This paper was replaced on {date}",
     "another": "It was wrong. The right one is in the list above.",
-    "wait": "It was wrong. The right one comes here too."
+    "wait": "It was wrong. The right one will stand here.",
+    "rowWait": "Not valid since {date}",
+    "titleWait": "This paper is not valid since {date}"
   }
 }

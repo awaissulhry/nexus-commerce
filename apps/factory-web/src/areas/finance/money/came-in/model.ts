@@ -23,6 +23,8 @@ export interface CameInStart {
   readonly invoiceId?: string | null
   readonly amount?: number | null
   readonly day?: string | null
+  /** What the customer wrote with their "I paid"; too short to be a bank's words, it stays out. */
+  readonly words?: string | null
   readonly noticeId?: string | null
 }
 export interface CameInDraft {
@@ -38,6 +40,9 @@ export interface CameInDraft {
   /** "The bank kept it": the little that stays open is not asked any more. */
   readonly kept?: boolean
 }
+
+/** The words the window starts with: only what the server would take. */
+export const wordsOf = (words: string | null | undefined): string => (words?.trim() && !bankReferenceProblem(words.trim()) ? words.trim().slice(0, 200) : '')
 
 type Placing = Pick<CameInDraft, 'amount' | 'typed' | 'words' | 'paper'>
 /** The papers in the order the money goes on them (`first`: the one the window was opened from, or a person named, before all). */

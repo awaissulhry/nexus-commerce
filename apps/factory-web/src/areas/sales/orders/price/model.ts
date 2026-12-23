@@ -66,6 +66,8 @@ export function heldOf(view: PriceView | null, typed: TypedPrices, ask: boolean,
   const missing = view.lines.filter((line) => priceIn(line, typed) === null).length
   if (missing > 0) return { key: 'held.missing', count: missing }
   if (!ask && !view.lines.some((line) => changed(line, typed))) return { key: 'held.same' }
+  // Our second person said no to this very price: the customer is not asked about it.
+  if (ask && view.state.second === 'NO' && !view.lines.some((line) => changed(line, typed))) return { key: 'held.saidNo' }
   if (goesFree(view, typed) && why.trim().length < REASON_MIN) return { key: 'held.free' }
   return null
 }

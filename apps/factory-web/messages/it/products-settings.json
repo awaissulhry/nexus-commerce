@@ -123,7 +123,7 @@
     "DETAILS": "Nome, nomi in altre lingue, descrizione, stagione",
     "SPEC": "Ogni altro campo del prodotto, le sue varianti colore e il suo tipo",
     "NEW_REVISION": "Avviare una versione o copiarne una in una nuova bozza",
-    "DRAFT": "Distinta base, ciclo e pezzi di una bozza aperta",
+    "DRAFT": "Lista dei materiali, percorso e pezzi di una bozza aperta",
     "RELEASE": "Rilasciare una versione in bozza"
   },
   "tolerance": {

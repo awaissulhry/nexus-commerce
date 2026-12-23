@@ -491,6 +491,10 @@ div.fw-wh-line-press {
 }
 
 /* Urdu letters stand taller than their line: the word over the number keeps clear of it. */
+/* A Latin name in an Urdu list stands where the line starts: at the right. */
+[dir='rtl'] .fw-wh-put .fw-wh-words > bdi {
+  text-align: right;
+}
 [dir='rtl'] .fw-wh-shelf > small {
   padding-block-end: var(--nds-space-4);
 }
@@ -514,4 +518,9 @@ div.fw-wh-line-press {
   border-radius: 16px;
   background: var(--nds-surface);
   font-size: 20px;
+}
+
+/* Held until the press has its answer. */
+.fw-wh [inert] {
+  opacity: 0.55;
 }

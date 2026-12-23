@@ -40,7 +40,13 @@
     "refused_other": "{count} rifiutate",
     "synced": "Tutto registrato",
     "lastSent": "Ultimo invio {time}",
-    "openQueue": "Apri coda"
+    "openQueue": "Apri coda",
+    "leave": {
+      "title": "Chiudere questa finestra?",
+      "body": "Quello che hai scritto o scelto qui va perso, se non l’hai salvato.",
+      "stay": "Resta qui",
+      "close": "Chiudi, non salvare"
+    }
   },
   "mode": {
     "cutting": "Taglio",
@@ -724,7 +730,8 @@
       "hide": "Nascondi registrate oggi",
       "empty": "Ancora niente registrato oggi.",
       "at": "Fatta {device} · registrata {server}",
-      "status": "Registrata dall'ufficio"
+      "status": "Registrata dall'ufficio",
+      "byInspection": "L'ha mandato avanti il collaudo"
     },
     "detail": {
       "actions": "Azione rifiutata",

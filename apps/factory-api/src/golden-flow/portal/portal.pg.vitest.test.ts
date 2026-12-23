@@ -523,7 +523,7 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     const [own] = await admin<{ seq: number; ref: string | null }>(w, `SELECT "customerSeq" AS seq, "customerRef" AS ref FROM "SalesOrder" WHERE id = $1`, [G.order.id])
     const po = own!.ref?.trim() || null
     const deposit = (items.deposits as Json[]).find((entry) => entry.orderNumber === (po ?? `#${own!.seq}`))!
-    expect(deposit).toMatchObject({ canPay: true, label: { it: `Acconto per il vostro ordine ${po ?? own!.seq}`, en: `Deposit for your order ${po ?? own!.seq}` } })
+    expect(deposit).toMatchObject({ canPay: true, label: { it: `Acconto per l'ordine ${po ?? `#${own!.seq}`}`, en: `Deposit for order ${po ?? `#${own!.seq}`}` } })
     expect(JSON.stringify(items)).not.toContain(G.order.number)
     await as(R.buyer, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 403)
     const started = await as(R.finance, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 201)

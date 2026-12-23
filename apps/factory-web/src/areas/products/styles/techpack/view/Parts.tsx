@@ -199,8 +199,8 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
   const sizes = isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 0 ? t('techpack.face.cover.notChosen') : style.sizes.length === 1 ? (isOneSize(style.sizes[0]!) ? tp('list.oneSize') : style.sizes[0]!) : t('techpack.face.cover.sizesRange', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]! })
   const leathers = leathersOf(copy)
   // owr-s4-15b (look round 3 TP-5 b / C4; design techpack.js:79 `p.leathers.join(' or ') || (prot ? 'Not chosen yet' : 'Fabric')`): the ONE
-  // main material of the copy (the sheet's, the Overview's, the gate's); none: "Not chosen yet" for a protective product, else "Fabric".
-  const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? t('techpack.face.cover.notChosen') : t('techpack.face.cover.fabric')
+  // main material of the copy (the sheet's, the Overview's, the gate's); none: "Not chosen yet", never a guess.
+  const material = leathers.length > 0 ? leathers.join(t('techpack.face.cover.or')) : t('techpack.face.cover.notChosen')
   // owr-s4-14c (TP-1 d; prototype techpack.js:80 `['Name', p.name]`): the product's name — the band's, for every reader — never the
   // copy's text name of a language (the style texts' "name", the customer's name of it).
   const items = [
@@ -527,8 +527,7 @@ function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }
   const unit = useProductUnit()
   const style = model.style
   const leathers = leathersOf(copy)
-  // owr-s4-f11 (walk W8; design techpack.js:79 `… || (prot ? 'Not chosen yet' : 'Fabric')`): a product that is not protective is "Fabric".
-  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? null : t('techpack.face.cover.fabric')
+  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : null
   const packing = (copy.labels?.lines ?? bomLines(copy)).filter((line) => line.section === 'PACKAGING')
   const steps = copy.construction?.steps ?? []
   const last = steps[steps.length - 1]

@@ -28,12 +28,12 @@ const text = (extra: Partial<PalletViewModel> = {}, locale: 'en' | 'it' | 'ur' =
 describe('a pallet between our plants', () => {
   it('where it comes: one press, no shelf of the other plant; less of it changes the press; where it goes: its paper, its shelves, and no "less"', () => {
     const comes = text()
-    for (const said of ['From Demo plant', 'It came', '2 hides', 'Less came']) expect(comes, said).toContain(said)
+    for (const said of ['From \u2068Demo plant\u2069', 'It came', '2 hides', 'Less came']) expect(comes, said).toContain(said)
     expect(comes).not.toContain('A-1')
     const short = text({ less: { zip: 38, h1: 0 } })
     for (const said of ['This came', '2 pcs less', '1 hide is missing']) expect(short, said).toContain(said)
     const goes = text({ page: { ...PAGE, transfer: { ...PAGE.transfer, side: 'GOES' } } })
-    for (const said of ['To Demo plant', 'It left', 'DDT-9', 'A-2']) expect(goes, said).toContain(said)
+    for (const said of ['To \u2068Demo plant\u2069', 'It left', 'DDT-9', 'A-2']) expect(goes, said).toContain(said)
     expect(goes).not.toContain('Less came')
   })
 
@@ -42,6 +42,11 @@ describe('a pallet between our plants', () => {
     const done = text({ done: { came, undoUntil: came.undoUntil }, undoOpen: true, told: 'told' })
     for (const said of ['HD-9', 'HD-1', 'Missing: Demo zip', 'The office has it', 'Undo', 'Put them away']) expect(done, said).toContain(said)
     expect(text({ online: false })).toContain('This needs the network')
+    // Nobody answered: the numbers are held, and it says what happens.
+    const waits = text({ online: false, waits: true })
+    expect(waits).toContain('it goes by itself when the network is back')
+    expect(waits).toContain('inert')
+    expect(waits).not.toContain('This needs the network')
     expect(text({}, 'it')).toContain('È arrivato')
     expect(text({}, 'ur')).toContain('آ گیا')
   })

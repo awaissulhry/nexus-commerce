@@ -110,6 +110,8 @@ export const printNeedsContract = defineContract({
           stopsPrint: z.boolean(),
           /** The reader may solve it; else they only learn that the print is stopped, and by what. */
           maySolve: z.boolean(),
+          /** The roles that solve it, where the reader may not. */
+          solvedBy: z.array(output({ key: z.string(), name: z.string() })),
         }),
       ),
     }),
@@ -133,6 +135,6 @@ export const printAndStartContract = defineContract({
 /** The start of the work taken back, until the first scan (./take-back.ts). */
 export const takePrintBackContract = defineContract({
   params: orderParams,
-  body: input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() }),
+  body: input({ version: z.number().int().min(1).optional(), /** Undo: the print of that press; left out: the last one that stands. */ printId: id().optional(), reason: z.string().trim().max(500).nullish() }),
   response: { 200: output({ orderId: id(), workOrders: z.number().int(), baskets: z.number().int() }) },
 })

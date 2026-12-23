@@ -10,6 +10,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { buildApp } from '../../../core/app'
+import { needsOf } from '../warehouse-phone/give'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -55,6 +56,12 @@ const I = { lining: '', grey: '', liningAlt: '', protector: '', protectorAlt: ''
 const P = { store01: '', pickFace: '', bulk: '' }
 const L = { altLining: '', altLiningQuarantine: '', altProtector: '' }
 let SESSIONS: Record<string, SessionContext> = {}
+
+/** What the warehouse's phone still asks to bring of a thing for the work order. */
+const phoneAsks = async (itemId: string, colourId: string | null): Promise<number[]> => {
+  const needs = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.boss }, (client) => needsOf(client, A.siteA1, [W.wo1]))
+  return (needs.get(W.wo1) ?? []).filter((need) => need.itemId === itemId && need.itemColourId === colourId).map((need) => Number(need.planned.minus(need.given)))
+}
 
 const FLOOR: Permission[] = ['floor.work', 'inventory.issue', 'inventory.transfer']
 const OFFICE: Permission[] = ['inventory.issue', 'inventory.stock.view', 'inventory.reserve', 'inventory.locations.view', 'workorders.view', 'approvals.view', 'approvals.request', 'approvals.decide', 'reasons.view']
@@ -391,6 +398,7 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     expect(first).toMatchObject({ issued: '1.0000', substitution: { status: 'APPROVED', issuedAt: null, given: '1.0000', left: '3.0000' } })
     // The line is covered as before, and the one who picks is sent for the three that are left.
     expect(await walk()).toEqual({ substituted: '4.0000', toPick: '10.0000', stops: ['3.0000'] })
+    expect([await phoneAsks(I.protector, null), await phoneAsks(I.protectorAlt, null)]).toEqual([[10], [3]])
     const second = await give('2')
     expect(await seen()).toMatchObject({ status: 'APPROVED', given: '3.0000', left: '1.0000', moveIds: [...first.moveIds, ...second.moveIds] })
     // Nothing said: all that is left.
@@ -562,16 +570,20 @@ describe('another lot of the line’s own material', () => {
       `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") SELECT $1, "tenantId", "companyId", "siteId", 'OPENING', "itemId", "itemColourId", id, $3, 10, 'M', 10, $4, now() FROM "Lot" WHERE id = $2`,
       [newId(), lot.id, P.bulk, `own-lot-${run}`],
     )
-    const [without, openWithout] = [await line(), await open()]
+    const [without, openWithout, asks] = [await line(), await open(), await phoneAsks(I.lining, lot.colour)]
+    expect(asks[0]).toBe(without.toPick)
     const id = await add('1')
     const before = await line()
     expect(before.toPick).toBeCloseTo(without.toPick - 1, 4)
+    // The phone sends for the metre of that lot, and for that much less of the line.
+    expect(await phoneAsks(I.lining, lot.colour)).toEqual([before.toPick, ...asks.slice(1), 1])
     const openBefore = await open()
     expect(openBefore).toBeCloseTo(openWithout - 1, 4)
     const issued = await ok('boss', 'POST', `/inventory/substitutions/${id}/issue`, {}, 201)
     expect(issued).toMatchObject({ issued: '1.0000', substitution: { status: 'ISSUED', kind: 'OWN_MATERIAL' } })
     // The metre is given of the line: it asks for as much as before, and as much may still be asked.
     expect(await line()).toEqual({ toPick: before.toPick, issued: before.issued + 1 })
+    expect(await phoneAsks(I.lining, lot.colour)).toEqual([before.toPick, ...asks.slice(1)])
     expect(await open()).toBeCloseTo(openBefore, 4)
     // A second one of the same lot; a quarter of a metre comes back unused: it is missing once.
     const second = await add('0.5')

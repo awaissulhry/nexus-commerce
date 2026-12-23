@@ -142,7 +142,7 @@
     "bad": "Non va: {thing}, {quantity}, bloccato in {place}.",
     "delivery": "Consegna {order} di {supplier} ({number}): {trouble}",
     "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più.",
-    "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. È pelle che gestiamo pelle per pelle, quindi non è stata presa in carico. È all’ingresso.",
+    "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. Lo gestiamo pelle per pelle o pezzo per pezzo, quindi non è stato preso in carico. È all’ingresso.",
     "pallet": "Trasferimento {number} da {plant}: questo non è arrivato: {things}. Resta in viaggio finché non dite perché.",
     "palletBack": "Trasferimento {number} da {plant}: ho annullato il mio “È arrivato”. Quello che ho scritto non vale più."
   },
@@ -230,7 +230,7 @@
       "TOO_LATE": "Troppo tardi per riprenderla qui. L’ufficio può farlo",
       "USED": "Una parte è già stata spostata o usata: {things}. Prima riportala",
       "offline": "Nessuna rete. Riprova quando torna",
-      "unavailable": "L’ufficio non risponde. Riprova",
+      "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
       "other": "Non si è potuta prendere"
     },
     "putThem": "Mettilo qui",
@@ -274,7 +274,7 @@
     "note": "È del cliente ed è solo per questo ordine. I numeri sono quelli concordati. Cambia solo ciò che è diverso.",
     "office": {
       "title": "È arrivato questo?",
-      "what": "Deve dire l’ufficio che cosa fare: è pelle che gestiamo pelle per pelle. Lasciala all’ingresso.",
+      "what": "Deve dire l’ufficio che cosa fare: lo gestiamo pelle per pelle o pezzo per pezzo. Lascialo all’ingresso.",
       "press": "Sì, dillo all’ufficio"
     },
     "asAgreed": "Come concordato",
@@ -305,8 +305,8 @@
     "hides_other": "{count} pelli",
     "hidesMissing_one": "Manca {count} pelle",
     "hidesMissing_other": "Mancano {count} pelli",
-    "less": "Ne è arrivato meno",
-    "lessOf": "È arrivato meno di {thing}",
+    "less": "Ne manca",
+    "lessOf": "Manca una parte di {thing}",
     "change": "Cambia",
     "whichHide": "Quale pelle manca?",
     "here": "c’è",
@@ -325,7 +325,7 @@
     "notFound": "Questo pallet non è per la tua sede, o il suo DDT non è ancora fatto.",
     "isHere": "È già qui.",
     "isGone": "È già partito.",
-    "noRight": "I pallet tra le sedi non sono nel tuo ruolo. Chiedi al tuo caposquadra.",
+    "noRight": "I pallet tra le sedi non sono nel tuo ruolo. Chiedi al tuo capo squadra.",
     "onItsWay": "È in viaggio per {plant}",
     "mark": "Per questi non esce l’etichetta. Scrivici il numero nuovo",
     "old": "Ora c’è scritto:",
@@ -345,8 +345,9 @@
       "LOT_NOT_SENT": "Una parte è bloccata: prima serve il sì della Qualità. Dillo all’ufficio",
       "NO_LOT_SERIES": "L’ufficio deve prima impostare i numeri di questa sede. Diglielo",
       "offline": "Niente rete. Riprova quando torna",
-      "unavailable": "L’ufficio non risponde. Riprova",
+      "unavailable": "Un errore in ufficio: non è stato scritto niente. Riprova, o dillo all’ufficio",
       "other": "Non ha funzionato. Dillo all’ufficio"
     }
-  }
+  },
+  "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi."
 }

@@ -14,6 +14,8 @@ export const SUBSTITUTE_COMMAND = 'inventory.issueSubstitute'
 
 /** The person who did it takes it back themselves this long, with the right of the act; later it needs the right to reverse moves. */
 export const OWN_UNDO_MINUTES = 5
+/** The seconds left of an Undo, counted by the server: the clock of a phone may be wrong. */
+export const undoSecondsLeft = (until: string | Date, now: Date): number => Math.max(0, Math.floor((new Date(until).getTime() - now.getTime()) / 1000))
 
 /** How many moves one act of these pages may hold (the ledger's own limit of one post). */
 export const ACT_MOVES = 500

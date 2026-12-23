@@ -105,6 +105,7 @@
     "reservations_one": "{count} reservation",
     "reservations_other": "{count} reservations",
     "overReserved": "over-reserved: more is reserved than is here",
+    "ofCustomer": "a customer’s own: only for their orders",
     "onHold": "On hold",
     "heldBy": "On hold: {reason} · since {day}",
     "holdRow": "Put on hold…",

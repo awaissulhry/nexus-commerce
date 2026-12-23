@@ -25,7 +25,6 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import type { Locale } from '../../../lib/i18n/locales'
 import '../bell/bell.css'
-import { BELL_NUMBER } from '../bell/number'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import { areaDoorOf, placeTabs, shortHeadOf, shortMenuOf, shortSubKey } from '../../nav/short-menu'
@@ -150,11 +149,10 @@ export interface OfficeShellViewModel {
   paletteRecords?: PaletteRecords | null
   /**
    * B-W2a-40: the bell — the person's unread notifications (mentions, assignments, approvals, alerts, records they
-   * follow). Absent or null: no bell (a person who does not reach Home). An unknown count shows no badge, never 0.
+   * follow), with how many they are in the kit's blue count (the red one is the chat's); gone when all are read. Absent or null: no bell (a
+   * person who does not reach Home). An unknown count shows no number, never 0.
    */
   bell?: BellState | null
-  /** The bell with its number (absent: bell/number.ts says it for everybody). */
-  bellNumber?: boolean
   /**
    * gh-b-23 (VS10): the whole office manifest (OFFICE_NAV, before any person's filter; labels are message keys): a page the
    * person's menu does not show still names itself in the band (office-nav `officePageHead`). Absent: only the person's own.
@@ -344,7 +342,6 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     />
   ) : null
   const bell = model.bell ? bellWords(model.bell) : null
-  const bellNumber = model.bellNumber ?? BELL_NUMBER
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
   // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
@@ -510,7 +507,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 trigger={
                   <>
                     <Bell size={16} aria-hidden />
-                    {bellNumber && bell.badge ? (
+                    {bell.badge ? (
                       <span className="nds-tbtn-badge" aria-hidden="true">
                         {bell.badge > 99 ? '99+' : bell.badge}
                       </span>
@@ -524,7 +521,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {bell && !bellList && (
               <ToolbarButton
                 icon={<Bell size={16} />}
-                badge={bellNumber ? (bell.badge ?? undefined) : undefined}
+                badge={bell.badge ?? undefined}
                 label={t(bell.key, { count: bell.count })}
                 description={t('topbar.bell.open')}
                 onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}

@@ -1,6 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { z } from 'zod'
-import { id, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -58,34 +56,10 @@ import { ownOrdersOf } from '../../sales/orders/on-the-order'
  */
 export type PictureSource = 'order' | 'quote' | 'request' | 'workorder' | 'portalOrder'
 
-/** The most ids one read takes (a page of a list; the POST /threads/unread precedent). */
-export const PICTURES_MAX = 200
+export { PICTURES_MAX, pictureIds, smallPicturesView } from './small-pictures-answer'
+
 /** The most presigns at once. */
 const PRESIGN_AT_ONCE = 8
-
-/** The ids of one batch route's body (1–200; each id once — said in words by the handler). */
-export const pictureIds = () => z.array(id()).min(1).max(PICTURES_MAX)
-
-/** The ONE answer shape of the three routes. */
-export const smallPicturesView = output({
-  pictures: z.array(
-    output({
-      /** The record's id (an order, a quote, a request; B-SA-074: a work order). */
-      id: id(),
-      styleId: id(),
-      styleCode: z.string(),
-      styleName: z.string(),
-      /** The record's distinct styles ("+2" beside the picture). */
-      styleCount: z.number().int(),
-      /** The main picture's file, only with files.read over its company; null: the placeholder. */
-      fileId: id().nullable(),
-      contentType: z.string().nullable(),
-      /** A presigned GET of the ~320 px preview (60 seconds); null until it exists, or without a file. */
-      small: output({ url: z.string(), expiresAt: instant() }).nullable(),
-    }),
-  ),
-  asOf: instant(),
-})
 
 export interface SmallPicture {
   readonly id: string
