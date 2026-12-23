@@ -403,3 +403,11 @@ describe('B-TH-268: the supplier invoice on RecordFrame — Lines · Match · Ap
   })
 })
 // ---- end B-TH-268
+
+describe('a supplier’s credit note is never "paid"', () => {
+  it('the API’s hold and its refusals have their own words in both languages; a way back is named', () => {
+    for (const code of ['CREDIT_NOTE_NOT_PAID', 'WITH_ITS_INVOICE', 'NOT_PAID', 'BANK_LINE']) expect(refusalPhrase(code)).toEqual({ key: `refusal.${code}` })
+    const cases = recordScreen.cases.filter((entry) => entry.id.startsWith('credit-'))
+    expect(cases.map((entry) => entry.id)).toEqual(['credit-names-none', 'credit-named', 'credit-alone', 'credit-money-back'])
+  })
+})

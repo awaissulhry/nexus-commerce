@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TenantScopeError } from './scope'
-import { checkStatement } from './sql-guard'
+import { checkStatement, rememberPassed } from './sql-guard'
 
 describe('checkStatement', () => {
   it.each([
@@ -108,6 +108,44 @@ describe('checkStatement', () => {
       // Standard strings on: 'a\' and ';' are literals, the rest a comment: one harmless query. Off: 'a\', 1, ' is one
       // literal and the `;` after it is code, so a second statement could follow. Refused.
       expect(() => checkStatement("SELECT 'a\\', 1, ';' --'")).toThrow(/more than one statement/)
+    })
+  })
+
+  describe('a text that passed is not read again', () => {
+    const counting = (room: number) => {
+      const read: string[] = []
+      const check = rememberPassed((sql) => (read.push(sql), checkStatement(sql)), room)
+      return { read, check }
+    }
+
+    it('the same letters once; one letter more is another text', () => {
+      const { read, check } = counting(10_000)
+      expect([check('SELECT 1'), check('SELECT 1'), check('SELECT 1 '), check('COMMIT'), check('COMMIT')]).toEqual(['query', 'query', 'query', 'commit', 'commit'])
+      expect(read).toEqual(['SELECT 1', 'SELECT 1 ', 'COMMIT'])
+    })
+
+    it('a refusal is never kept: the text is read, and refused, each time, also when a text like it passed', () => {
+      const { read, check } = counting(10_000)
+      check('SELECT 1')
+      for (const _ of [1, 2, 3]) expect(() => check('SELECT 1; SELECT 2')).toThrow(TenantScopeError)
+      expect(read.filter((sql) => sql.includes(';'))).toHaveLength(3)
+      for (const _ of [1, 2]) expect(() => checkStatement('SET ROLE postgres')).toThrow(TenantScopeError)
+    })
+
+    it('holds no more than its room: the oldest leaves first, and a very long text is never kept', () => {
+      const { read, check } = counting(1_000)
+      const texts = Array.from({ length: 101 }, (_, i) => `SELECT ${100 + i}`) // ten letters each
+      for (const sql of texts) check(sql)
+      read.length = 0
+      check(texts[100]!)
+      check(texts[1]!)
+      expect(read).toEqual([])
+      check(texts[0]!)
+      expect(read, 'the first one had to leave').toEqual([texts[0]])
+      read.length = 0
+      check('SELECT 12345')
+      check('SELECT 12345')
+      expect(read).toHaveLength(2)
     })
   })
 })

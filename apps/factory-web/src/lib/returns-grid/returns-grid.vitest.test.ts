@@ -32,7 +32,7 @@ import {
 } from './model'
 import { HistoryList, ownTake, whyHeld } from './view/AmountsWindow'
 import { ReturnsCards } from './view/ReturnsCards'
-import { CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
+import { AmountValue, CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
 import { ReturnsGridView, TakenOutList, momentWords, portalRoomOf, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { returnsWordsFor } from './words'
 
@@ -142,6 +142,18 @@ describe('s4 N28 — Same? in session 2’s words, on both doors', () => {
     expect(pieces(PORTAL_READ.cases)).toBe(pieces(returns))
     expect(pieces(returns)).toBe('5')
     expect(pieces(claims)).toBe('')
+  })
+
+  it('the credit note is out and the factory named no amount: its sum stands there with its number, and nothing waits to be the same', () => {
+    const credited = withMoney(row(PORTAL_READ, 'l1').line, money(48_000, null, { match: 'NONE', diff: null, credited: 44_000, creditNote: 'FT-MADE-UP-7' }))
+    const html = render(createElement(AmountValue, { side: 'factory', line: credited, ctx: ctx('portal') }))
+    expect(textOf(html)).toContain('440.00')
+    expect(html).toContain('title="Credit note FT-MADE-UP-7"')
+    expect(html).not.toContain('to follow')
+    expect(sameOf(credited.money)).toEqual({ kind: 'none' })
+    expect(sumOf([credited])).toEqual({ currency: 'EUR', brand: 48_000, factory: 44_000 })
+    // It is no offer to take.
+    expect(takeOf('portal', credited)).toBeNull()
   })
 
   it('rows in two currencies are never added up: no sum, and "≠ 1 of 2" in place of a difference', () => {

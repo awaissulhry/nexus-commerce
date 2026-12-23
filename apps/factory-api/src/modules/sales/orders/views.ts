@@ -49,6 +49,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
 import type { BasketPictureView } from '../../production/baskets/pictures-contract'
 import { orderLinesArtwork } from '../configurator/line-designs'
+import { currentPictures } from './floor-picture'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -334,6 +335,8 @@ export interface LineArtwork {
   readonly name: string
   readonly contentType: string
   readonly sizeBytes: number
+  /** No newer version of it is there: only such a one goes to the customer. */
+  readonly current: boolean
 }
 
 /**
@@ -358,7 +361,7 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
     for (const file of entry.files) {
       if (seen.has(file.fileId) || !opens(file.fileId)) continue
       seen.add(file.fileId)
-      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes })
+      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, current: file.current })
     }
     out.set(entry.lineId, files)
   }
@@ -963,9 +966,11 @@ async function workflowFactsOf(db: Reader, orderId: string): Promise<{ pictureFi
   if (!row) return { pictureFileId: null, restricted: null, withDesigner: false }
   const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true } })
   const withDesigner = (await designerFollowed(db, [{ id: orderId, partyId: row.partyId, orderId, requestIds: requests.map((request) => request.id) }])).has(orderId)
-  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId: row.pictureFileId, restricted: null, withDesigner }
+  // The picture is the newest version of the file the order names: that one is shown, and that one goes to the customer.
+  const pictureFileId = row.pictureFileId ? ((await currentPictures(db, [row.pictureFileId])).get(row.pictureFileId) ?? row.pictureFileId) : null
+  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId, restricted: null, withDesigner }
   const by = row.floorRestrictedById ? await db.user.findUnique({ where: { id: row.floorRestrictedById }, select: { displayName: true } }) : null
-  return { pictureFileId: row.pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) }, withDesigner }
+  return { pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) }, withDesigner }
 }
 
 export type OrderView = Awaited<ReturnType<typeof orderView>>

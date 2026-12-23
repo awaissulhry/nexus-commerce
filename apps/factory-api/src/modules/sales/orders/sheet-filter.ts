@@ -1,6 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
+import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -48,11 +50,18 @@ const NO_ORDER: OrderWhere = { id: { in: [] } }
 const NO_REQUEST: RequestWhere = { id: { in: [] } }
 const kindsOf = <Kind extends string>(all: readonly Kind[], picked: readonly string[]): Kind[] => all.filter((kind) => picked.includes(sheetLineKindOf(kind) ?? ''))
 
-/** "Problems" (the tile and the filter): the orders with an open production issue, only over the orders the reader's workorders.view reaches. */
+/**
+ * "Problems" (the tile and the filter, so the number opens exactly what it counted): the orders with an open production issue, and those with a
+ * basket somebody on the floor called about (the flag of the line's place, ./sheet); only over the orders the reader's workorders.view reaches.
+ */
 export async function problemWhere(client: FactoryClient, actor: Actor): Promise<OrderWhere> {
   if (!holds(actor, WORKORDERS_VIEW)) return NO_ORDER
   const open = await client.productionIssue.findMany({ where: { status: 'OPEN', salesOrderId: { not: null } }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
-  const ids = open.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : []))
+  const called = await client.helpCall.findMany({
+    where: { status: { in: [...OPEN_CALL_STATUSES] }, type: { code: { in: [...FLOOR_PROBLEM_CODES] } }, bundle: { workOrderSize: { salesOrderLine: { isNot: null }, workOrder: { status: { in: [...LIVE_WORK] } } } } },
+    select: { bundle: { select: { workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } } },
+  })
+  const ids = [...new Set([...open.map((row) => row.salesOrderId), ...called.map((row) => row.bundle?.workOrderSize.salesOrderLine?.orderId ?? null)])].filter((id): id is string => id !== null)
   return ids.length === 0 ? NO_ORDER : { AND: [{ id: { in: ids } }, scopeWhere(actor, WORKORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as OrderWhere] }
 }
 

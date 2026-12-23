@@ -56,6 +56,7 @@ import { PACKAGE_NOTICE_RULES } from '../../../modules/shipping/packages/notices
 // B-W2b-402: a payment received (to who follows the customer and whose orders it pays), a deposit paid (production may start).
 import { PAYMENT_NOTICE_RULES } from '../../../modules/receivables/notices/rules'
 // B-W2b-403: money notifications (an invoice rejected by SDI, invoices overdue, a reconciliation difference).
+import { BANK_ACCOUNT_RULES } from './bank-account'
 import { MONEY_RULES } from './money'
 import { SUPPLIER_INVOICE_YES_NOTICES } from '../../../modules/payables/to-pay/yes-notices'
 import { CLAIM_SETTLED_NOTICES } from '../../../modules/payables/to-pay/claim-notices'
@@ -143,6 +144,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // B-W2b-403: invoice.sdi_status_changed REJECTED (ALERT to its issuer and followers), payment_reminder.prepared by the ladder
   // (SYSTEM to the customer's followers and reminder approvers), integrity_checks.ran with a payments check failed (ALERT to the bank matchers).
   ...MONEY_RULES,
+  // The factory's own bank account changed: every Owner, always at once.
+  ...BANK_ACCOUNT_RULES,
   // A supplier's invoice waits for a yes (APPROVAL to who may say it, once); yes or no said (APPROVAL to who prepared it).
   ...SUPPLIER_INVOICE_YES_NOTICES,
   ...CLAIM_SETTLED_NOTICES,

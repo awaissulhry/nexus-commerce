@@ -124,7 +124,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
   const seqOf = (id: string) => model.rma.lines.find((line) => line.id === id)?.seq ?? 0
   const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
   return (
-    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.window')} size="lg" footer={<Footer held={held} busy={model.dialogBusy} label={t('grade.submit', { count: graded })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
+    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.window')} size="lg" footer={<Footer held={held} busy={model.dialogBusy} label={graded === 0 ? t('grade.submitNone') : t('grade.submit', { count: graded })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         {dialog.lines.map((draft) => {
@@ -135,6 +135,7 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
             <section key={draft.id} className="fw-rr-look" aria-label={name}>
               <h3 className="fw-rr-look-name">{name}</h3>
               <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
+              {line.photos > 0 ? model.photosOf?.(line) : null}
               {line.receivedQuantity > 1 && <p className="fw-q-hint">{t('grade.oneForAll', { count: line.receivedQuantity })}</p>}
               <div className="fw-q-form-two">
                 <Field label={t('inspect.grade1')}>

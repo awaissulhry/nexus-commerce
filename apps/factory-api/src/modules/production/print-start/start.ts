@@ -116,7 +116,7 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 const DESIGN_BEFORE = 'DESIGN_BEFORE'
-const DESIGN_BEFORE_WORDS = 'The customer had said yes to the picture before this one: printed anyway.'
+const DESIGN_BEFORE_WORDS = 'The customer had been asked about the picture before this one: printed anyway.'
 
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean; /** Also what waits for the yes to its own first piece: the press asks why. */ readonly withoutYes?: boolean | undefined } = {}) {
   const { order, context } = await printOrder(caller, orderId)

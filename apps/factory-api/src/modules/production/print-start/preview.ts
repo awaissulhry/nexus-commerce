@@ -9,7 +9,9 @@ import { printProblems, type ExtraProblem, type WorkOrderChecks } from '@nexus/f
 import { MAX_BASKETS_AT_PRINT, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 import { draftRevisionOfChecks, productStopsInCommand, releaseRightsOf } from '../work-orders/release'
 import { printStartState, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller } from '../../../core/command'
+import type { FactoryClient } from '@nexus/factory-db'
+import { rememberReads } from '../../../core/remember-reads'
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
@@ -61,12 +63,20 @@ async function namesByLine(db: Parameters<typeof whoseLinesOf>[0], partyId: stri
  * page: its product's picture (store productLooksOf), as its basket cards print it; null: it has a design page (the window draws that page in its
  * place, as the card does), or there is none (never the order's picture).
  */
-export async function printStartPreview(caller: CommandCaller, orderId: string) {
+export const printStartPreview = (caller: CommandCaller, orderId: string) => previewWith(caller, orderId, rememberReads)
+
+/**
+ * `reads`: how the client answers inside a transaction. The rules of a print are many and each reads the line, the product and the revision for itself:
+ * the same question gets the same answer until something is written (core/remember-reads). preview-reads.pg.vitest.test.ts holds the answer against the one
+ * of a client that asks every time.
+ */
+export async function previewWith(asker: CommandCaller, orderId: string, reads: (client: FactoryClient) => FactoryClient) {
+  const caller: CommandCaller = { factoryContext: asker.factoryContext, withClient: (work) => asker.withClient((client) => work(reads(client))) }
   const { order, context } = await printOrder(caller, orderId)
   // owr-s3-27: the press's own steps 3 and 4, run and rolled back — every problem the press will answer, before the press.
   const dry = PRINT_START_ORDER_STATUSES.includes(order.status) ? await dryRunChecks(caller, context, order.id) : null
-  return caller.withClient(async (client) => {
-    const db = client as unknown as CommandTx
+  // One transaction for all its reads: each alone would begin and end one of its own, three trips to the database around every question.
+  return caller.withClient((client) => client.$transaction(async (db) => {
     const prints = await printsOf(db, order.id)
     const first = prints.find((row) => row.kind === 'FIRST') ?? null
     const lines = await goodsLinesOf(db, order.id, first === null)
@@ -187,7 +197,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
       dividedFrom: first ? [] : (dry?.divided ?? []),
     }
-  })
+  }, { maxWait: 10_000, timeout: 20_000 }))
 }
 
 /** owr-s3-27: the rollback of the preview's dry run, carrying what the steps read. */

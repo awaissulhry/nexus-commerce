@@ -76,6 +76,12 @@ describe('on the way to a yes, and the yes', () => {
     expect(draw(desk({ done: [yes] }))).not.toContain('not on paper')
   })
 
+  it('a design that was changed since waits for the office’s new question, never for the customer', () => {
+    const read = desk({ approvals: [approval('q-1', 'waits', { sentAt: '2026-12-20T10:00:00Z' }), approval('q-2', 'changed', { sentAt: '2026-12-21T10:00:00Z', changed: true })] })
+    expect(deskWayOf(read).map((row) => [row.id, row.who])).toEqual([['changed', 'AGAIN'], ['waits', 'CUSTOMER']])
+    expect([draw(read).includes('Changed since: the office asks again'), draw(read, {}, 'it').includes('l’ufficio chiede di nuovo')]).toEqual([true, true])
+  })
+
   it('a yes of the week with what is left; the scan codes of the others under it, each order once', () => {
     const yes = (orderId: string, code: { placed: number; pages: number } | null) => ({ record: 'ORDER' as const, approvalId: `y-${orderId}`, orderId, number: `SEED-${orderId}`, subject: `Seed ${orderId}`, party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-21T10:00:00Z', code })
     const read = desk({ done: [yes('a', { placed: 0, pages: 2 }), yes('b', { placed: 2, pages: 2 }), yes('c', null)], codes: [{ orderId: 'a', number: 'SEED-a', subject: null, placed: 0, pages: 2 }, { orderId: 'z', number: 'SEED-z', subject: null, placed: 1, pages: 2 }] })

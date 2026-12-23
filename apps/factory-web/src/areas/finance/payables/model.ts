@@ -229,6 +229,11 @@ export const REFUSAL_CODES = [
   'NO_SDI_ACCOUNT',
   // B-W2b-425 (B-W2b-403's dual approval): the first approver again; the bulk answer of a first yes.
   'SECOND_APPROVER',
+  // A credit note is never said paid; what goes back with a payment; a bank line that says it.
+  'CREDIT_NOTE_NOT_PAID',
+  'WITH_ITS_INVOICE',
+  'NOT_PAID',
+  'BANK_LINE',
   'SECOND_APPROVAL',
 ] as const
 export type RefusalCode = (typeof REFUSAL_CODES)[number]

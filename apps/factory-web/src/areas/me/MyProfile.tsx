@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ServerCrash } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -10,12 +10,14 @@ import type { OfficeMe } from '../../lib/api/office'
 import { writeCookie } from '../../lib/cookies'
 import { LOCALE_COOKIE, type Locale } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
+import { SETUP_PARAM } from '../../lib/session/authenticator-door'
 import { useOfficeApi } from '../../lib/session/context'
 import { useTheme } from '../../lib/theme/use-theme'
 import { StepUpModal } from '../../lib/i18n/ds-parts'
 import { isStepUpCancelled, useStepUp } from '../finance/_shared/hooks'
 import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, renewRecoveryCodes, setLocale, signOutHere, startTotpReplace, startTotpSetup } from './me-api'
 import { authenticatorAtRest, authenticatorWaits, profileModel, type AuthenticatorCard, type MeProblem, type MyProfileViewModel, type PasswordCard } from './me-model'
+import { keepSetup, keptSetup, setupMemory, setupOwnerOf } from './setup-kept'
 import { MyProfileView, type MeAction } from './view/MyProfileView'
 import { StartPageCard } from '../../shell/scope/start/StartPageCard'
 import { MySessions } from './sessions/MySessions'
@@ -60,6 +62,8 @@ function Profile({ me }: { me: OfficeMe }) {
     authenticatorFirst,
   }
   const required = me.mfa.required
+  const [memory] = useState(setupMemory)
+  const owner = setupOwnerOf(me)
   // gh-b-5: Replace authenticator and New recovery codes ask a fresh code (the shared step-up window).
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const stepT = useT('me')
@@ -96,9 +100,11 @@ function Profile({ me }: { me: OfficeMe }) {
       case 'totp-setup': {
         setAuthenticator({ state: 'off', required, busy: true })
         const answer = await startTotpSetup(api)
+        if (answer.ok) keepSetup(memory, owner, answer.value, Date.now())
         return setAuthenticator(answer.ok ? { state: 'setup', ...answer.value } : { state: 'off', required, problem: answer.problem })
       }
       case 'totp-cancel':
+        memory.remove()
         return setAuthenticator(null)
       case 'totp-replace': {
         const card = atRestOn()
@@ -106,6 +112,7 @@ function Profile({ me }: { me: OfficeMe }) {
         setAuthenticator({ ...card, busy: true })
         const answer = await withCode(() => startTotpReplace(api, guard))
         if (answer === null) return setAuthenticator(null)
+        if (answer.ok) keepSetup(memory, owner, { ...answer.value, replace: true }, Date.now())
         return setAuthenticator(answer.ok ? { state: 'setup', replace: true, ...answer.value } : { ...card, problem: answer.problem })
       }
       case 'codes-renew': {
@@ -123,10 +130,12 @@ function Profile({ me }: { me: OfficeMe }) {
         if (setup.replace) {
           const replaced = await confirmTotpReplace(api, action.code)
           if (!replaced.ok) return setAuthenticator({ ...setup, busy: false, problem: replaced.problem })
+          memory.remove()
           return setAuthenticator({ state: 'codes', recoveryCodes: replaced.value.recoveryCodes, replaced: true })
         }
         const answer = await confirmTotp(api, action.code)
         if (!answer.ok) return setAuthenticator({ ...setup, busy: false, problem: answer.problem })
+        memory.remove()
         setAuthenticator({ state: 'codes', recoveryCodes: answer.value.recoveryCodes })
         // Two-factor is proved on this session now: the office's areas appear.
         return router.refresh()
@@ -148,6 +157,7 @@ function Profile({ me }: { me: OfficeMe }) {
         return router.refresh()
       }
       case 'sign-out': {
+        memory.remove()
         setSignOut({ busy: true })
         const answer = await signOutHere(api)
         // As the top bar's sign-out: the sign-in page (lib/session/server SIGN_IN_PATH, a server-only module).
@@ -156,6 +166,20 @@ function Profile({ me }: { me: OfficeMe }) {
       }
     }
   }
+
+  // A set-up that waits for its code goes on after a reload (the authenticator app took the phone away); a door that says "set it up" begins it.
+  const asked = useSearchParams()?.get(SETUP_PARAM) === '1'
+  const begun = useRef(false)
+  useEffect(() => {
+    const kept = keptSetup(memory, owner, Date.now())
+    if (asked) window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`)
+    if (authenticator !== null || begun.current) return
+    if (kept && (kept.replace === true) === me.mfa.enabled) return setAuthenticator({ state: 'setup', resumed: true, ...kept })
+    if (!asked || me.mfa.enabled) return
+    begun.current = true
+    void onAction({ type: 'totp-setup' })
+    // Once for each arrival: what the person does on the page meanwhile is theirs.
+  }, [asked])
 
   return (
     <>
