@@ -6,7 +6,7 @@ import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
-import { DeviceHurtCard } from './view/DeviceHurtCard'
+import { DeviceHurtCard, saysOf } from './view/DeviceHurtCard'
 
 /** The red button where nobody is signed in, and what it says after the press: never more than is true, and no name of anybody. */
 const draw = (hurt: Partial<DeviceHurt>, locale: 'en' | 'it' | 'ur' = 'en', below = false) =>
@@ -83,6 +83,13 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(card.match(/hurt\.mistake\(/g)).toHaveLength(1)
     expect(card).toMatch(/alone\.askMistake[^]*alone\.noMistake[^]*hurt\.mistake\(call\.id\)[^]*alone\.yesMistake/)
     for (const locale of ['en', 'it', 'ur']) for (const key of ['alone.askMistake', 'alone.noMistake', 'alone.yesMistake', 'alone.change']) expect(messagesFor(locale as 'en', ['floor-calls'])['floor-calls']?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+
+  it('a new state is what somebody who waits must read: who comes, who has it, the place, a call more; never the minutes alone', () => {
+    const one = call({ minutes: 1 })
+    expect(saysOf([call({ minutes: 9 })])).toBe(saysOf([one]))
+    for (const next of [[call({ comers: [{ minutes: 0, here: false }] })], [call({ heard: !one.heard })], [call({ place: 'Packing' })], [one, call({ id: 'd' })], []]) expect(saysOf(next)).not.toBe(saysOf([one]))
+    expect(saysOf([call({ comers: [{ minutes: 0, here: false }] })])).not.toBe(saysOf([call({ comers: [{ minutes: 0, here: true }] })]))
   })
 
   it('another person hurt at the same tablet has a call of their own, and never reads the first one as theirs', () => {

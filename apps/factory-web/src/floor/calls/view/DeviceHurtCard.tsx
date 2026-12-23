@@ -1,19 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BellRing, CircleAlert, MapPin, MapPinCheck, Megaphone, ShieldAlert, Smartphone, Undo2, UserPlus, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { placeFor, readerLocaleOf } from '@nexus/factory-domain/production/calls/place'
 import { deptOf } from '../../basket/model'
+import { windowToTop } from '../../frame/into-view'
+import { restInside } from '../../frame/window-ground'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
-import type { DeviceHurt } from '../use-device-hurt'
+import type { DeviceHurt, DeviceHurtState } from '../use-device-hurt'
 import { ClosedHurt } from './ClosedHurt'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
 import { WhereAreYou } from './WhereAreYou'
 import '../calls.css'
+
+/** What the calls say to who waits, without the minutes: one that is new, who comes or is there, whether anybody has it, its place. */
+export const saysOf = (calls: readonly Pick<DeviceHurtState['calls'][number], 'id' | 'heard' | 'place' | 'comers'>[]): string =>
+  JSON.stringify(calls.map((call) => [call.id, call.heard, call.place, call.comers.map((comer) => comer.here)]))
 
 /**
  * A person is hurt where nobody is signed in (the sign-in page, a tablet's clock): the red button and the number, and after the press how
@@ -31,6 +37,15 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   const asked = (callId: string, what: 'place' | 'mistake') => asks?.callId === callId && asks.what === what
   const calls = hurt.state?.calls ?? []
   const closed = hurt.state?.closed ?? null
+  // Whoever waits for help reads who comes first: a new state begins at the top of the window, also after the place was tapped further down.
+  const card = useRef<HTMLElement>(null)
+  const says = saysOf(calls)
+  const said = useRef(says)
+  useEffect(() => {
+    if (said.current === says) return
+    said.current = says
+    if (windowToTop(card.current)) restInside()
+  }, [says])
   if (hurt.unsent !== null) {
     return (
       <>
@@ -59,7 +74,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
     )
   }
   return (
-    <section className="fw-calls" aria-label={th('hurt')} aria-live="assertive">
+    <section ref={card} className="fw-calls" aria-label={th('hurt')} aria-live="assertive">
       {hurt.failed ? <NotSentYet number={number} ticks="refused" /> : null}
       {/* First, whatever stands under it. */}
       <NumberLine number={number} />
