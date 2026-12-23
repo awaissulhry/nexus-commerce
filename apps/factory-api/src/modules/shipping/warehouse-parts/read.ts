@@ -5,7 +5,7 @@ import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { postalAddressOf } from '@nexus/factory-domain/shipping/ddt'
-import { PART_WORDS, partBackHeld, partHeld, piecesLeft, lineLeft, serialsLeft, type PartRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
+import { PART_WORDS, partBackHeld, partHeld, piecesLeft, lineLeft, serialsLeft, type PartLine, type PartRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { assertMay, mayOn, officeContextOf } from '../access'
@@ -17,6 +17,9 @@ import { orderRefsOfShipment } from '../shipments/orders-of'
 import { readShipment, type ShipmentHeader } from '../store'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
+import { carriageOf } from '../packages/settle'
+import { piecesAskedOf, readPackages, shipToOfPackage, type AskedPiece } from '../packages/store'
+import { askedOfLines, pieceOfLines } from './package'
 import { PART_SELECT, partLinesOf, partNumber } from './store'
 
 /** What the window "Send pieces…" and the shipment's page show of one shipment in our warehouse (./contract.ts). */
@@ -28,9 +31,9 @@ const text = (value: unknown, key: string): string | null => {
 export const addressOf = (value: unknown) => ({ name: text(value, 'name') ?? '', line1: text(value, 'line1') ?? '', line2: text(value, 'line2'), postalCode: text(value, 'postalCode') ?? '', city: text(value, 'city') ?? '', province: text(value, 'province'), country: text(value, 'country') ?? '' })
 const held = (code: PartRefusalCode) => ({ code, words: PART_WORDS[code].en })
 
-/** A customer's package that still stands takes this box whole. */
+/** A customer's package that still stands takes this box whole (one that asks for some pieces of it holds only those: ./package.ts). */
 export const askedWhole = async (db: CommandTx, shipmentId: string): Promise<boolean> =>
-  (await db.packageLine.count({ where: { warehouseShipmentId: shipmentId, takenOutAt: null, package: { state: { in: ['ASKED', 'CHANGED', 'CONFIRMED'] } }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] } })) > 0
+  (await db.packageLine.count({ where: { warehouseShipmentId: shipmentId, boxPieces: false, takenOutAt: null, package: { state: { in: ['ASKED', 'CHANGED', 'CONFIRMED'] } }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] } })) > 0
 
 /** Why nothing of the shipment may be sent on its own now (null: something may), and its lines with what left. */
 export async function partFactsOf(db: CommandTx, shipment: ShipmentHeader) {
@@ -55,6 +58,45 @@ async function addressesOf(db: CommandTx, shipment: ShipmentHeader) {
       const key = [address.name, address.line1, address.postalCode, address.city].join('|').toLowerCase()
       return seen.has(key) ? false : (seen.add(key), true)
     })
+}
+
+/** How many of a line no package asks for: the same piece on two lines is counted once, on the first of them that has room. */
+function freeOf(line: PartLine, lines: readonly PartLine[], names: ReadonlyMap<string, string>, asked: readonly AskedPiece[]): number {
+  const piece = names.get(line.shipmentLineId)
+  let held = askedOfLines(asked).reduce((sum, ask) => sum + (ask.piece === piece ? ask.quantity : 0), 0)
+  for (const other of lines) {
+    if (names.get(other.shipmentLineId) !== piece) continue
+    const takes = Math.min(held, lineLeft(other))
+    held -= takes
+    if (other.shipmentLineId === line.shipmentLineId) return lineLeft(other) - takes
+  }
+  return lineLeft(line)
+}
+
+/** The packages that wait for pieces of this box and were agreed: which pieces, to whom, with whom. */
+async function packagesOf(db: CommandTx, asked: readonly AskedPiece[], lines: readonly PartLine[], names: ReadonlyMap<string, string>) {
+  const agreed = [...new Set(asked.filter((ask) => ask.state === 'CONFIRMED').map((ask) => ask.packageId))]
+  return (await readPackages(db, { id: { in: agreed } }, 50, [{ askedAt: 'asc' }, { id: 'asc' }])).map((pack) => {
+    const wants = new Map<string, number>()
+    for (const ask of askedOfLines(asked)) if (ask.packageId === pack.id) wants.set(ask.piece, (wants.get(ask.piece) ?? 0) + ask.quantity)
+    const pieces = lines.flatMap((line) => {
+      const piece = names.get(line.shipmentLineId) ?? ''
+      const quantity = Math.min(wants.get(piece) ?? 0, lineLeft(line))
+      if (quantity > 0) wants.set(piece, wants.get(piece)! - quantity)
+      return quantity > 0 ? [{ shipmentLineId: line.shipmentLineId, quantity }] : []
+    })
+    const carriage = carriageOf(pack)
+    return {
+      id: pack.id,
+      seq: pack.customerSeq,
+      pieces,
+      to: addressOf(shipToOfPackage(pack)),
+      /** Null: the factory picks. */
+      transportBy: carriage?.transportBy ?? null,
+      carrierName: carriage?.carrierName ?? null,
+      ownLabel: pack.courier === 'OWN_LABEL' ? { came: pack.labelFileId !== null } : null,
+    }
+  })
 }
 
 /** Who usually takes pieces from there: the courier of this customer's last ones, else the usual one of the warehouse, else of the factory. */
@@ -95,7 +137,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const goodOf = new Map(goods.map((row) => [row.id, { name: row.workOrderSize.workOrder.style.name, colour: row.workOrderSize.colourway.name, size: row.size }]))
     const parts = await client.shipmentWarehousePart.findMany({
       where: { shipmentId: shipment!.id },
-      select: { ...PART_SELECT, lines: { select: { shipmentLineId: true, quantity: true, serials: true }, orderBy: { id: 'asc' } }, ddt: { select: { id: true, number: true, cancellations: { select: { id: true }, take: 1 } } } },
+      select: { ...PART_SELECT, lines: { select: { shipmentLineId: true, quantity: true, serials: true }, orderBy: { id: 'asc' } }, ddt: { select: { id: true, number: true, cancellations: { select: { id: true }, take: 1 } } }, packageLines: { select: { package: { select: { id: true, customerSeq: true } } }, take: 1 } },
       orderBy: { seq: 'desc' },
     })
     const site = leg ? await client.site.findUnique({ where: { id: leg.warehouseSiteId }, select: { id: true, name: true, address: true } }) : null
@@ -104,7 +146,11 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const annuls = mayOn(context, SHIPPING_DDT_CANCEL, shipment!)
     const noRight = shipment!.ddtRequired && !mayOn(context, SHIPPING_DDT_ISSUE, shipment!)
     const labels = await client.storedFile.findMany({ where: { recordType: 'Shipment', recordId: shipment!.id, status: 'AVAILABLE', category: 'CUSTOMER_LABEL' }, select: { id: true, originalName: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20 })
+    const asks = refusal === null ? await leavingWarningsOf(client, shipment!, { toOurWarehouse: false }) : []
     const border = await leavingFrom(client, leg?.warehouseSiteId ?? shipment!.siteId)
+    const asked = await piecesAskedOf(client, shipment!.id)
+    const names = await pieceOfLines(client, shipment!.id)
+    const packages = await packagesOf(client, asked, lines, names)
     const customsOf = new Map<string, Awaited<ReturnType<typeof customsOfPart>>>()
     for (const part of parts) if (part.takenBackAt === null) customsOf.set(part.id, await customsOfPart(client, shipment!, { number: partNumber(part), shipTo: part.shipTo, ...border }))
     return {
@@ -117,19 +163,21 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
         const row = goods.find((entry) => entry.id === line.shipmentLineId)
         const order = orders.find((entry) => entry.id === row?.salesOrderLine.orderId)
         return row && lineLeft(line) > 0
-          ? [{ shipmentLineId: line.shipmentLineId, orderId: row.salesOrderLine.orderId, order: order?.number ?? '', styleId: row.workOrderSize.workOrder.style.id, ...goodOf.get(row.id)!, left: lineLeft(line), serials: serialsLeft(line) }]
+          ? [{ shipmentLineId: line.shipmentLineId, orderId: row.salesOrderLine.orderId, order: order?.number ?? '', styleId: row.workOrderSize.workOrder.style.id, ...goodOf.get(row.id)!, left: lineLeft(line), free: freeOf(line, lines, names, asked), serials: serialsLeft(line) }]
           : []
       }),
+      packages,
       note: shipment!.ddtRequired,
       courier: leg ? await usualCourier(client, leg.warehouseSiteId, shipment!) : null,
-      paymentDue: refusal === null && (await leavingWarningsOf(client, shipment!, { toOurWarehouse: false })).length > 0,
+      paymentDue: asks.includes('PAYMENT_DUE_AT_SHIP'),
+      leavingAsks: asks,
       addresses: await addressesOf(client, shipment!),
       boxGrams: boxes.length > 0 && boxes.every((box) => box.grossWeightKg !== null) ? boxes.reduce((sum, box) => sum + Math.round(Number(box.grossWeightKg!.mul(1000).toFixed(0))), 0) : null,
       labelFiles: labels.map((file) => ({ id: file.id, name: file.originalName })),
       customs: { from: border.from, by: border.by, mine: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment!) && seesValuesOf(context), sees: seesValuesOf(context) },
       parts: parts.map((part) => {
         const live = part.ddt !== null && part.ddt.cancellations.length === 0
-        const back = partBackHeld({ takenBack: part.takenBackAt !== null }, shipment!.status) ?? (live && !annuls ? 'NOTE_RIGHT' : null)
+        const back = partBackHeld({ takenBack: part.takenBackAt !== null, arrived: part.arrivedAt !== null }, shipment!.status) ?? (live && !annuls ? 'NOTE_RIGHT' : null)
         return {
           id: part.id,
           seq: part.seq,
@@ -139,8 +187,11 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
           transportBy: part.transportBy,
           carrierName: part.carrierName,
           trackingNumber: part.trackingNumber,
+          collectedByName: part.collectedByName,
           note: part.ddt ? { id: part.ddt.id, number: part.ddt.number, live } : null,
           sentAt: toUtcIso(part.sentAt),
+          arrivedAt: part.arrivedAt ? toUtcIso(part.arrivedAt) : null,
+          package: part.packageLines[0] ? { id: part.packageLines[0].package.id, seq: part.packageLines[0].package.customerSeq } : null,
           takenBackAt: part.takenBackAt ? toUtcIso(part.takenBackAt) : null,
           back: back ? held(back) : null,
           customs: customsOf.get(part.id) ?? null,

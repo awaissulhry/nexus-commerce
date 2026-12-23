@@ -16,7 +16,11 @@ export const partsOf = (rows: readonly ToPayRow[]): Part[] => TO_PAY_PARTS.map((
 export const payable = (row: Pick<ToPayRow, 'state' | 'inList'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true
 /** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole. */
 export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer'>, whole = false): number | undefined => (whole ? row.amount : row.transfer)
-export const creditsWaiting = (rows: readonly Pick<ToPayRow, 'creditNotes'>[]): boolean => rows.some((row) => row.creditNotes.some((credit) => !credit.hasYes))
+/** Why an invoice is not paid less its credit notes just like that: one has no yes yet, or they are more than the invoice. */
+export const creditsAsk = (row: Pick<ToPayRow, 'creditNotes' | 'amount'>): 'CREDIT_NOTE_WAITS' | 'CREDITS_OVER' | null =>
+  row.creditNotes.some((credit) => !credit.hasYes) ? 'CREDIT_NOTE_WAITS' : row.amount !== undefined && row.creditNotes.reduce((sum, credit) => sum + (credit.amount ?? 0), 0) > row.amount ? 'CREDITS_OVER' : null
+/** Asked before the bank's data is copied, and again before they are said paid: "pay them whole". */
+export const creditsWaiting = (rows: readonly Pick<ToPayRow, 'creditNotes' | 'amount'>[]): boolean => rows.some((row) => creditsAsk(row) !== null)
 export const isLate = (row: Pick<ToPayRow, 'dueDate'>, today: string): boolean => row.dueDate !== null && row.dueDate < today
 
 /** The sums of these rows per currency, the biggest first; null: this reader sees no amounts. */
@@ -51,7 +55,7 @@ export const refusedOf = (answer: Pick<PaidAnswer, 'results'> | { readonly resul
     return [{ number: row?.number ?? '—', supplier: row?.supplier.name ?? '—', code: entry.refusals[0]?.code ?? 'OTHER' }]
   })
 /** The codes the page has its own words for. */
-const REFUSED = ['IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

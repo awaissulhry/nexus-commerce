@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import type { Grant } from '@nexus/factory-domain/core/permissions'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_CUT } from '@nexus/factory-domain/production/cutting/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
@@ -36,8 +36,8 @@ export interface AnnouncePhoto {
   readonly sha256: string
 }
 
-/** The hide the photo is of: one the device's site cuts (else not found), with its company. */
-async function hideOf(request: FastifyRequest, hideId: string): Promise<{ id: string; siteId: string; companyId: string }> {
+/** The hide the photo is of: one of the device's site (else not found), with its company; `permission`: the table's cut, or the warehouse's move. */
+export async function hideOfSite(request: FastifyRequest, hideId: string, permission: Permission = PRODUCTION_CUT): Promise<{ id: string; siteId: string; companyId: string }> {
   const context = floorOf(request)
   const found = await request.withClient(async (client) => {
     const hide = isUuid(hideId) ? await readHideById(client, hideId) : null
@@ -46,7 +46,7 @@ async function hideOf(request: FastifyRequest, hideId: string): Promise<{ id: st
     return site ? { id: hide.id, siteId: site.id, companyId: site.companyId } : null
   })
   // A hide names no customer: its site (B-PR-04b).
-  if (!found || !maySite(context, PRODUCTION_CUT, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
+  if (!found || !maySite(context, permission, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
   return found
 }
 
@@ -61,8 +61,8 @@ function siteCaller(request: FastifyRequest, owner: { readonly companyId: string
 }
 
 /** POST …/photos: the photo announced, then the presigned PUT. */
-export async function announceHidePhoto(request: FastifyRequest, hideId: string, body: AnnouncePhoto, idempotencyKey?: string) {
-  const hide = await hideOf(request, hideId)
+export async function announceHidePhoto(request: FastifyRequest, hideId: string, body: AnnouncePhoto, idempotencyKey?: string, permission: Permission = PRODUCTION_CUT) {
+  const hide = await hideOfSite(request, hideId, permission)
   return requestUpload(
     processFiles(),
     siteCaller(request, hide),
@@ -83,8 +83,8 @@ export async function announceHidePhoto(request: FastifyRequest, hideId: string,
 }
 
 /** POST …/photos/:fileId/complete: a photo of this hide announced from the table, confirmed. */
-export async function completeHidePhoto(request: FastifyRequest, hideId: string, fileId: string, idempotencyKey?: string) {
-  const hide = await hideOf(request, hideId)
+export async function completeHidePhoto(request: FastifyRequest, hideId: string, fileId: string, idempotencyKey?: string, permission: Permission = PRODUCTION_CUT) {
+  const hide = await hideOfSite(request, hideId, permission)
   const uploader = siteCaller(request, hide)
   // owr-f1-wall3: the table completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
   // the record — available or pending — is the same not-found as an unknown id, never confirmed. (cut.ts asks the same site.)

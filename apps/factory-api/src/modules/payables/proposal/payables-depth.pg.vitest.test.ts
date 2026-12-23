@@ -99,8 +99,8 @@ const as = async (who: { browser: Browser }, method: 'GET' | 'POST' | 'PUT', url
 const outbox = async (type: string) => admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 ORDER BY id`, [A.tenant, type])
 
 /** One of P2's invoices through the FAKE SDI, picked up, its unmapped lines marked as without an order (a service). */
-async function sdiInvoice(number: string, lines: { description: string; quantity: string; unitPrice: string }[], withoutOrder = true): Promise<Json> {
-  const { xml, fileName } = supplierInvoiceXml({ supplierVat: FAKE_VAT.P2, buyerVat: FAKE_VAT.company, number, date: TODAY, lines, dueDate: TODAY, progressive: String(++serial).padStart(5, '0') })
+async function sdiInvoice(number: string, lines: { description: string; quantity: string; unitPrice: string }[], withoutOrder = true, credits?: Json): Promise<Json> {
+  const { xml, fileName } = supplierInvoiceXml({ supplierVat: FAKE_VAT.P2, buyerVat: FAKE_VAT.company, number, date: TODAY, lines, dueDate: TODAY, progressive: String(++serial).padStart(5, '0'), ...(credits ? { documentType: 'TD04' as const, relatedInvoices: [{ number: credits.number, date: TODAY }] } : {}) })
   fake.deliver({ tenantId: A.tenant, accountId: A.sdi, xml, fileName })
   const pickup = await ok(call('clerk', 'POST', '/payables/sdi/pickup', { companyId: A.company }))
   const recorded = pickup.recorded.find((row: Json) => row.number === number)
@@ -299,6 +299,69 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     expect(mail!.bodyText).toContain('T403-0905')
     expect(mail!.bodyText).toContain('CRO 0000-TEST-404')
     expect(mail!.bodyText).not.toMatch(/IT\d\d[A-Z]\d/)
+  })
+})
+
+describe('credit notes in the payment list of the week', () => {
+  const said = (invoice: Json) => ok(approve('approverA', invoice)).then((answer) => answer.invoice as Json)
+  const bill = async (number: string, net: string): Promise<Json> => said(await sdiInvoice(number, [{ description: 'Pelle di prova', quantity: '1', unitPrice: net }]))
+  const note = (number: string, net: string, of: Json): Promise<Json> => sdiInvoice(number, [{ description: 'Storno di prova', quantity: '1', unitPrice: net }], true, of)
+  const list = async (...invoices: Json[]): Promise<Json> => (await ok(call('clerk', 'POST', '/payables/proposals', { companyId: A.company, lines: invoices.map((invoice) => ({ invoiceId: invoice.id })) }), 201)).proposal
+  const read = async (id: string): Promise<Json> => (await ok(call('clerk', 'GET', `/payables/proposals/${id}`))).proposal
+  const yes = async (proposal: Json, more: Json = {}): Promise<{ status: number; body: Json }> => {
+    await stepUp(h, owner.browser, owner.secret)
+    return as(owner, 'POST', `/payables/proposals/${proposal.id}/approve`, { version: proposal.version, ...more })
+  }
+  const paths = (answer: { body: Json }): string[] => answer.body.error.issues.map((issue: Json) => issue.path)
+  let first: Json
+  let offFirst: Json
+  let later: Json
+  let approved: Json
+
+  it('one without its yes stops the list, unless it is paid whole; its yes changes what the draft pays', async () => {
+    first = await bill('T403-C1', '100.00')
+    offFirst = await note('T403-N1', '20.00', first)
+    expect((await ok(call('clerk', 'GET', `/payables/proposals/candidates?companyId=${A.company}`))).items.find((item: Json) => item.invoiceId === first.id)).toMatchObject({ payable: 12_200, creditsOff: 0, creditsWaiting: ['T403-N1'], covered: false })
+    const draft = await list(first)
+    expect(draft).toMatchObject({ totals: { amount: 12_200 }, lines: [{ amount: 12_200, creditsOff: 0, creditsWaiting: ['T403-N1'], problems: [] }] })
+    const stopped = await yes(draft)
+    expect([stopped.status, paths(stopped)]).toEqual([409, ['refusal/CREDIT_NOTE_WAITS']])
+    offFirst = await said(offFirst)
+    const changed = await read(draft.id)
+    expect(changed).toMatchObject({ version: draft.version + 1, totals: { amount: 9_760 }, lines: [{ amount: 9_760, creditsOff: 2_440, creditsWaiting: [], problems: [] }] })
+    const went = await yes(changed)
+    expect([went.status, went.body.proposal?.status], JSON.stringify(went.body)).toEqual([200, 'APPROVED'])
+    approved = went.body.proposal
+  })
+
+  it('an approved list keeps its sum: a later credit note stays open, and the one it counted keeps its yes', async () => {
+    later = await said(await note('T403-N2', '10.00', first))
+    expect(await read(approved.id)).toMatchObject({ version: approved.version, totals: { amount: 9_760 } })
+    expect(await refusal(call('approverA', 'POST', `/payables/invoices/${offFirst.id}/withdraw-approval`, { version: offFirst.version, reason: 'Not right' }), 409)).toEqual(['refusal/IN_PAYMENT_LIST'])
+    await ok(call('clerk', 'POST', `/payables/proposals/${approved.id}/paid`, { version: approved.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-405' }))
+    expect([await current(first.id), await current(offFirst.id), await current(later.id)].map((row) => row.status)).toEqual(['PAID', 'PAID', 'APPROVED'])
+    const toPay = await ok(call('clerk', 'GET', `/payables/to-pay?companyId=${A.company}`))
+    expect(toPay.paid.find((row: Json) => row.id === first.id)).toMatchObject({ amount: 12_200, wentOut: 9_760 })
+    // Taken back: the invoice and the credit note settled with it are open again.
+    await ok(call('clerk', 'POST', '/payables/invoices/take-back', { items: [{ id: first.id, version: (await current(first.id)).version }], reason: 'The bank sent it back' }))
+    expect([await current(first.id), await current(offFirst.id)].map((row) => row.status)).toEqual(['APPROVED', 'APPROVED'])
+  })
+
+  it('paid whole although one waits: it stays open; credit notes as much as the invoice leave nothing to transfer', async () => {
+    const [whole, covered] = [await bill('T403-C2', '50.00'), await bill('T403-C3', '10.00')]
+    const waiting = await note('T403-N3', '5.00', whole)
+    const all = await note('T403-N4', '10.00', covered)
+    const draft = await list(whole, covered)
+    await said(all)
+    // The one that is covered leaves the draft; made again, it is refused in words.
+    const left = await read(draft.id)
+    expect(left).toMatchObject({ totals: { lines: 1, amount: 6_100 } })
+    expect(await refusal(call('clerk', 'PUT', `/payables/proposals/${draft.id}/lines`, { version: left.version, lines: [{ invoiceId: covered.id }] }), 400)).toEqual(['body/lines/0/invoiceId/CREDITS_COVER'])
+    expect((await ok(call('clerk', 'GET', `/payables/proposals/candidates?companyId=${A.company}`))).items.find((item: Json) => item.invoiceId === covered.id)).toMatchObject({ payable: 0, covered: true })
+    const went = await yes(left, { whole: true })
+    expect(went.status, JSON.stringify(went.body)).toBe(200)
+    await ok(call('clerk', 'POST', `/payables/proposals/${draft.id}/paid`, { version: went.body.proposal.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-406' }))
+    expect([await current(whole.id), await current(waiting.id)].map((row) => row.status)).toEqual(['PAID', 'RECEIVED'])
   })
 })
 

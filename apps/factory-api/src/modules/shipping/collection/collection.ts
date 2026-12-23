@@ -99,6 +99,24 @@ export interface CollectionBody {
   readonly signatureFileId?: string | null | undefined
 }
 
+/** Inside a command that holds the shipment's row: who collected it, the plate and the signed note, kept on it (null clears a part, left out it stays). */
+export async function recordInCommand(tools: CommandTools, shipmentId: string, data: { readonly collectedByName?: string | null; readonly vehiclePlate?: string | null; readonly collectionSignatureFileId?: string | null }): Promise<void> {
+  const current = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { status: true, transportBy: true, number: true, companyId: true, siteId: true, ...COLLECTION_SELECT /* B-SA-004: its partyId */ } })
+  const again = recordRefusal({ status: current.status as ShipmentStatus, transportBy: current.transportBy as TransportBy, collectedByName: current.collectedByName, vehiclePlate: current.vehiclePlate, signatureFileId: current.collectionSignatureFileId }, { collectedByName: data.collectedByName, vehiclePlate: data.vehiclePlate, signatureFileId: data.collectionSignatureFileId })
+  if (again) refused(again.code, again.message)
+  await tools.tx.shipment.update({ where: { id: shipmentId }, data, select: { id: true } })
+  tools.audit({
+    action: 'shipping.recordCollection',
+    recordType: 'Shipment',
+    recordId: shipmentId,
+    companyId: current.companyId,
+    siteId: current.siteId,
+    before: { collectedByName: current.collectedByName !== null, vehiclePlate: current.vehiclePlate, signatureFileId: current.collectionSignatureFileId },
+    after: { collectedByName: (data.collectedByName === undefined ? current.collectedByName : data.collectedByName) !== null, vehiclePlate: data.vehiclePlate === undefined ? current.vehiclePlate : data.vehiclePlate, signatureFileId: data.collectionSignatureFileId === undefined ? current.collectionSignatureFileId : data.collectionSignatureFileId },
+  })
+  tools.emit({ type: 'shipment.packing_changed', subject: shipmentId, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId, number: current.number, status: current.status, change: 'details', partyId: current.partyId /* B-SA-004 */ } })
+}
+
 /** PUT …/collection (see the file's comment). */
 export async function recordCollection(caller: CommandCaller, shipmentId: string, body: CollectionBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
@@ -121,20 +139,7 @@ export async function recordCollection(caller: CommandCaller, shipmentId: string
   if (state) refused(state.code, state.message)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The collection is not valid.', problems)
   await command(caller, { name: 'shipping.recordCollection', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
-    const current = await tools.tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { status: true, transportBy: true, number: true, companyId: true, siteId: true, ...COLLECTION_SELECT /* B-SA-004: its partyId */ } })
-    const again = recordRefusal({ status: current.status as ShipmentStatus, transportBy: current.transportBy as TransportBy, collectedByName: current.collectedByName, vehiclePlate: current.vehiclePlate, signatureFileId: current.collectionSignatureFileId }, asked)
-    if (again) refused(again.code, again.message)
-    await tools.tx.shipment.update({ where: { id: shipment.id }, data, select: { id: true } })
-    tools.audit({
-      action: 'shipping.recordCollection',
-      recordType: 'Shipment',
-      recordId: shipment.id,
-      companyId: current.companyId,
-      siteId: current.siteId,
-      before: { collectedByName: current.collectedByName !== null, vehiclePlate: current.vehiclePlate, signatureFileId: current.collectionSignatureFileId },
-      after: { collectedByName: (data.collectedByName === undefined ? current.collectedByName : data.collectedByName) !== null, vehiclePlate: data.vehiclePlate === undefined ? current.vehiclePlate : data.vehiclePlate, signatureFileId: data.collectionSignatureFileId === undefined ? current.collectionSignatureFileId : data.collectionSignatureFileId },
-    })
-    tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: shipment.id, number: current.number, status: current.status, change: 'details', partyId: current.partyId /* B-SA-004 */ } })
+    await recordInCommand(tools, shipment.id, data)
     return { shipmentId: shipment.id }
   })
   return getCollection(caller, shipment.id)

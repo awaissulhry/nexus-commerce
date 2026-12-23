@@ -113,7 +113,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
             data: { id: newId(), companyId: row.companyId, partyId: row.partyId, requestId: row.id, decision: ask.decision, answer: answerWords(body), heldById: userId, signedAs, requestVersion: ask.version, seesPrices: ground.seesPrices, ipHash: ground.ipHash, userAgent: ground.userAgent, finalAt, createdAt: tools.now, updatedAt: tools.now },
             select: { id: true },
           })
-          tools.audit({ action: 'approvalsOut.hold', recordType: RECORD, recordId: row.id, companyId: row.companyId, after: { holdId: hold.id, finalAt: toUtcIso(finalAt), personId: userId, files /* what stood on the screen; never what was answered: it may be taken back */ }, as: own.as })
+          tools.audit({ action: 'approvalsOut.hold', recordType: RECORD, recordId: row.id, companyId: row.companyId, after: { holdId: hold.id, finalAt: toUtcIso(finalAt), files /* what was on the screen; never what was said, while it can be taken back */ }, as: own.as })
           tools.emit({ type: 'approval_request.answer_held', subject: row.id, companyId: row.companyId, payload: { holdId: hold.id, requestId: row.id, partyId: row.partyId, finalAt: toUtcIso(finalAt) } })
           return { holdId: hold.id, finalAt: toUtcIso(finalAt) }
         },

@@ -8,25 +8,27 @@ import { LEG_FORWARDED_ACTION, PART_SENT_ACTION } from '@nexus/factory-domain/sa
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { postalAddressOf, usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
+import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_SOURCE, partBackHeld, partLabelFits, partPieces, partRemark, piecesLeft, type PartAsk } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
-import { passChecks } from '../../../platform/overrides/overrides'
+import { withGateRecords } from '../../compliance/gates/gate'
 import { mayOn, officeContextOf } from '../access'
 import { cancelSourceDdtInCommand } from '../ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../ddt/sources'
 import { sourceLanguageOf } from '../ddt/sources-store'
 import { closeAsksInCommand } from '../papers-needed/came'
 import { forgetAwaitedInCommand, markAwaitedInCommand } from '../documents/evidence'
-import { lawHoldsAt, lawPapersChecks } from '../documents/law'
+import { lawHoldsAt } from '../documents/law'
+import { askAtTheDoor } from '../leaving/door'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment } from '../store'
-import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { labelFileOf, legOf } from '../warehouse-leg/store'
+import { goesWith, holdPackages } from './package'
 import { partFactsOf, readPart } from './read'
 import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
 
@@ -36,6 +38,7 @@ import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
  *   sendPart      the pieces, to whom, with what courier, and in the same press the delivery note that starts at the warehouse; the last
  *                 piece ends the leg. ONE command on the Shipment; the note is printed after it.
  *   takePartBack  it was a mistake: the note is annulled (its number stays used), the pieces are there again, an ended leg opens.
+ *   partArrived   it came to the one it was for; and it did not, when that was said too early.
  *   setPartNumber the courier and its number, known later.
  *
  * The shipment stays whole for every count, so nothing is shipped, invoiced or valued twice: what is still there is read less its parts
@@ -45,10 +48,14 @@ import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
 export interface SendPartBody {
   readonly version?: number | undefined
   readonly pieces: readonly PartAsk[]
+  /** The customer's package these pieces are for: its address counts, and what it leaves open (a country) comes from `to`. */
+  readonly packageId?: string | null | undefined
   readonly to: { readonly name: string; readonly line1: string; readonly line2?: string | null | undefined; readonly postalCode: string; readonly city: string; readonly province?: string | null | undefined; readonly country: string }
   readonly transportBy: TransportBy
   readonly carrierName?: string | null | undefined
   readonly trackingNumber?: string | null | undefined
+  /** The customer fetches them: who takes them. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string | null | undefined } | undefined
   readonly packages: number
   readonly grossWeightKg: string
   readonly labelFileId?: string | null | undefined
@@ -76,22 +83,35 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const company = await companyLegalOf(caller, shipment.companyId)
-  const { result } = await command(caller, { name: PART_SENT_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
+  const { result } = await withGateRecords(caller, idempotencyKey, () => command(caller, { name: PART_SENT_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     const { leg, lines, refusal } = await partFactsOf(tools.tx, current)
     if (refusal || !leg) partRefused(refusal ?? 'NO_LEG')
     if (current.ddtRequired && !mayOn(context, SHIPPING_DDT_ISSUE, current)) partRefused('NOTE_RIGHT')
     const chosen = partPieces(lines, body.pieces)
     if (chosen.refusal !== null) partRefused(chosen.refusal, chosen)
-    const address = postalAddressOf(body.to)
-    if (!address || !body.to.name.trim()) partRefused('NO_ADDRESS')
+    const goes = await goesWith(tools, current, { lines, pieces: chosen.pieces, packageId: body.packageId ?? null })
+    if (goes.refusal !== null) partRefused(goes.refusal)
+    const to = { ...body.to, ...goes.to }
+    const address = postalAddressOf(to)
+    if (!address || !to.name.trim()) partRefused('NO_ADDRESS')
+    // Goods never go without the name of who took them, as at the factory's own door.
+    const collector = body.transportBy === 'RECIPIENT' ? { collectedByName: body.collectedBy?.name ?? '', vehiclePlate: body.collectedBy?.plate ?? null } : null
+    if (collector && !collector.collectedByName.trim()) partRefused('WHO_TAKES')
+    const wrong = collector ? collectionProblems(collector).map((issue) => ({ ...issue, path: issue.path.endsWith('vehiclePlate') ? 'body/collectedBy/plate' : 'body/collectedBy/name' })) : []
+    if (wrong.length > 0) throw new ValidationError(wrong[0]!.message, wrong)
     const label = body.labelFileId ? await labelFileOf(tools.tx, body.labelFileId) : null
     if (body.labelFileId && !partLabelFits(label, { shipmentId: current.id, partyId: current.partyId })) partRefused('NOT_A_LABEL')
-    // The papers of the law, of the styles that go and of the address THEY go to (../documents/law.ts).
-    const styles = await tools.tx.workOrder.findMany({ where: { id: { in: (await tools.tx.shipmentLine.findMany({ where: { id: { in: chosen.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderId: true } })).map((line) => line.workOrderId) } }, select: { styleId: true } })
-    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current), styleIds: styles.map((entry) => entry.styleId) }), body.override)
-    // The goods leave to the customer now: a payment due is said, and passed on by who sends them.
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
+    // The one question of every door (../leaving/door.ts), about the pieces that go and the address THEY go to.
+    const { warnings: passed } = await askAtTheDoor(tools, current, {
+      toOurWarehouse: false,
+      law: { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current) },
+      pieces: chosen.pieces,
+      boxLabels: false,
+      to: address,
+      override: body.override,
+      overrides: body.overrides,
+    })
 
     const partId = newId()
     const pieces = chosen.pieces.reduce((sum, piece) => sum + piece.quantity, 0)
@@ -110,10 +130,11 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
         warehouseSiteId: leg.warehouseSiteId,
         seq,
         pieces,
-        shipTo: { name: body.to.name.trim(), ...address } as unknown as Prisma.InputJsonValue,
+        shipTo: { name: to.name.trim(), ...address } as unknown as Prisma.InputJsonValue,
         transportBy: body.transportBy,
         carrierName,
         trackingNumber,
+        ...(collector ? { collectedByName: collectorOf(collector.collectedByName), vehiclePlate: collector.vehiclePlate ? plateOf(collector.vehiclePlate) : null } : {}),
         packages: body.packages,
         grossWeightKg: body.grossWeightKg,
         labelFileId: body.labelFileId ?? null,
@@ -123,6 +144,8 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
       select: { id: true },
     })
     await tools.tx.shipmentWarehousePartLine.createMany({ data: chosen.pieces.map((piece) => ({ id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, partId, shipmentLineId: piece.shipmentLineId, quantity: piece.quantity, serials: piece.serials })) })
+
+    if (goes.lineIds.length > 0) await tools.tx.packageLine.updateMany({ where: { id: { in: [...goes.lineIds] } }, data: { warehousePartId: partId } })
 
     let note: { ddtId: string; number: string } | null = null
     if (current.ddtRequired) {
@@ -144,10 +167,10 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))
     // The last piece left: the shipment was sent on, whole, in parts.
     if (left === 0) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: leg.customerLabelFileId === null, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: PART_SENT_ACTION, recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { partId, seq, pieces, left, city: address.city, country: address.country, ddt: note?.number ?? null, carrier: carrierName, trackingNumber, ...(left === 0 ? { forwardedAt: toUtcIso(tools.now) } : {}), ...passedWarningsAfter(passed) } })
+    tools.audit({ action: PART_SENT_ACTION, recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { partId, seq, pieces, left, ...(goes.pack ? { packageId: goes.pack.id } : {}), city: address.city, country: address.country, ddt: note?.number ?? null, carrier: carrierName, trackingNumber, ...(left === 0 ? { forwardedAt: toUtcIso(tools.now) } : {}), ...passedWarningsAfter(passed) } })
     tools.emit({ type: 'shipment.part_sent', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, partId, pieces, left, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
     return { partId, seq, pieces, left, note, version: tools.record!.version }
-  })
+  }))
   const printed = result.note ? (await printSourceDdt(files, caller, result.note.ddtId, onPrintError)).file !== null : false
   return { partId: result.partId, seq: result.seq, pieces: result.pieces, left: result.left, note: result.note?.number ?? null, notePrinted: printed, version: result.version }
 }
@@ -161,14 +184,18 @@ export async function takePartBack(caller: CommandCaller, partId: string, body: 
   const { result } = await command(caller, { name: 'shipping.warehousePart.takenBack', idempotencyKey, input: { partId, ...body }, record: { type: 'Shipment', id: part.shipmentId, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, part.shipmentId))!
     const now = (await tools.tx.shipmentWarehousePart.findUnique({ where: { id: part.id }, select: PART_SELECT }))!
-    const refusal = partBackHeld({ takenBack: now.takenBackAt !== null }, current.status)
+    const refusal = partBackHeld({ takenBack: now.takenBackAt !== null, arrived: now.arrivedAt !== null }, current.status)
     if (refusal) partRefused(refusal)
+    await holdPackages(tools, current.partyId)
     const live = now.ddtId ? await tools.tx.ddt.findFirst({ where: { id: now.ddtId, cancellations: { none: {} } }, select: { id: true, number: true } }) : null
     if (live) {
       if (!mayOn(context, SHIPPING_DDT_CANCEL, current)) partRefused('NOTE_RIGHT')
       await cancelSourceDdtInCommand(tools, live.id, reason) // an issued invoice that bills it refuses here, in its own words
     }
     await tools.tx.shipmentWarehousePart.update({ where: { id: now.id }, data: { takenBackAt: tools.now, takenBackById: actorIdOf(tools), takenBackWhy: reason, version: { increment: 1 } }, select: { id: true } })
+    // The pieces of a customer's package are there again: the package waits for them as before.
+    const asked = await tools.tx.packageLine.findFirst({ where: { warehousePartId: now.id }, select: { packageId: true } })
+    if (asked) await tools.tx.packageLine.updateMany({ where: { warehousePartId: now.id }, data: { warehousePartId: null } })
     await forgetAwaitedInCommand(tools, current, now.id)
     // Nobody makes a customs paper for pieces that did not leave.
     await closeAsksInCommand(tools, { type: 'Shipment', id: current.id }, ['CUSTOMS_INVOICE', 'POSTAL_FORM'], partNumber(now), 'shipping.warehousePart.takenBack')
@@ -176,8 +203,27 @@ export async function takePartBack(caller: CommandCaller, partId: string, body: 
     if (leg.forwardedAt !== null) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: null, forwardedById: null, forwardedWithoutLabel: false, version: { increment: 1 } }, select: { id: true } })
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))
     tools.audit({ action: 'shipping.warehousePart.takenBack', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { partId: now.id, seq: now.seq, ...(leg.forwardedAt ? { [LEG_FORWARDED_ACTION]: toUtcIso(leg.forwardedAt) } : {}) }, after: { partId: now.id, pieces: now.pieces, left, ddt: live?.number ?? null }, reason })
-    tools.emit({ type: 'shipment.part_taken_back', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, partId: now.id, pieces: now.pieces, left, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
+    tools.emit({ type: 'shipment.part_taken_back', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, partId: now.id, pieces: now.pieces, left, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId, packageId: asked?.packageId ?? null } })
     return { shipmentId: current.id, pieces: now.pieces, left, note: live?.number ?? null, version: tools.record!.version }
+  })
+  return result
+}
+
+/** POST /shipping/warehouse-parts/:partId/arrived (shipping.manage): it came to the one it was for, or it was said too early. */
+export async function partArrived(caller: CommandCaller, partId: string, body: { readonly version?: number | undefined; readonly arrived: boolean }, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const part = await readPart(caller, partId)
+  if (!mayOn(context, SHIPPING_MANAGE, part)) throw new ForbiddenError()
+  const { result } = await command(caller, { name: body.arrived ? 'shipping.warehousePart.arrived' : 'shipping.warehousePart.notArrived', idempotencyKey, input: { partId, ...body }, record: { type: 'Shipment', id: part.shipmentId, expectedVersion: body.version } }, async (tools) => {
+    const now = (await tools.tx.shipmentWarehousePart.findUnique({ where: { id: part.id }, select: PART_SELECT }))!
+    if (now.takenBackAt !== null) partRefused('TAKEN_BACK')
+    if ((now.arrivedAt !== null) === body.arrived) partRefused('CAME_ALREADY')
+    await tools.tx.shipmentWarehousePart.update({ where: { id: now.id }, data: { arrivedAt: body.arrived ? tools.now : null, arrivedById: body.arrived ? actorIdOf(tools) : null, version: { increment: 1 } }, select: { id: true } })
+    const on = { recordType: 'Shipment', recordId: now.shipmentId, companyId: now.companyId, siteId: now.siteId } as const
+    tools.audit({ ...on, before: { partId: now.id, seq: now.seq, arrivedAt: now.arrivedAt ? toUtcIso(now.arrivedAt) : null }, after: { partId: now.id, seq: now.seq, arrivedAt: body.arrived ? toUtcIso(tools.now) : null } })
+    const current = (await readShipment(tools.tx, now.shipmentId))!
+    tools.emit({ type: 'shipment.part_arrived', subject: now.shipmentId, companyId: now.companyId, siteId: now.siteId, payload: { shipmentId: now.shipmentId, number: current.number, partId: now.id, arrived: body.arrived, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: now.partyId } })
+    return { shipmentId: now.shipmentId, version: tools.record!.version }
   })
   return result
 }

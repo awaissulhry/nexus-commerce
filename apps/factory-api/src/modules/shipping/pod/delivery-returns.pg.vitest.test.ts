@@ -16,6 +16,7 @@ import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { orderHandlers } from '../../sales/orders/handlers'
 import { followOrder } from '../../sales/orders/moves'
 import { runDeliveryCheck, trackingProblemsHandler } from '../exceptions/check'
 import { createCarrierRuntime, useCarrier, type CarrierRuntime } from '../labels/carrier'
@@ -355,6 +356,37 @@ describe('delivered (LOG-065, LOG-067)', () => {
     // ---- end B-SA-0xxb
     // Nothing more to follow.
     expect((await followOrder(system(), SO2, { what: 'again' })).moved).toEqual([])
+  }, SLOW_TEST_TIMEOUT_MS)
+
+  it('taken back, the order goes back with its goods: no delivery time, no due day; it arrives again and has both again', async () => {
+    const follow = orderHandlers().find((handler) => handler.name === 'sales.ordersFollowShipments')!
+    const state = async () => ({
+      ...(await one<{ status: string; deliveredAt: Date | null }>(`SELECT status::text, "deliveredAt" FROM "SalesOrder" WHERE id = $1`, [SO2])),
+      due: (await one<{ dueDate: Date | null }>(`SELECT "dueDate" FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND kind = 'ON_DELIVERY'`, [SO2])).dueDate !== null,
+    })
+    const first = await one<{ shippedAt: Date; deliveredAt: Date }>(`SELECT "shippedAt", "deliveredAt" FROM "Shipment" WHERE id = $1`, [SH1])
+    const shipmentIs = (status: string) =>
+      asReplica(() => admin(`UPDATE "Shipment" SET status = $2::text::"ShipmentStatus", "shippedAt" = CASE WHEN $2::text = 'PACKED' THEN NULL ELSE $3::timestamptz END, "deliveredAt" = CASE WHEN $2::text = 'DELIVERED' THEN $4::timestamptz END WHERE id = $1`, [SH1, status, first.shippedAt, first.deliveredAt]))
+    const happened = (from: string, to: string) => handle(follow as never, 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from, to })
+
+    // It did not arrive after all: it travels again.
+    await shipmentIs('SHIPPED')
+    await happened('DELIVERED', 'SHIPPED')
+    expect(await state()).toEqual({ status: 'SHIPPED', deliveredAt: null, due: false })
+    // It did not even leave: nothing of the order is out. Goods a customer fetched come back both ways with one press: the first word finds them here.
+    await shipmentIs('PACKED')
+    await happened('SHIPPED', 'PACKED')
+    const here = await state()
+    expect(['READY', 'IN_PRODUCTION']).toContain(here.status)
+    // A box that is only packed moves nothing.
+    await happened('DRAFT', 'PACKED')
+    expect((await state()).status).toBe(here.status)
+
+    await shipmentIs('DELIVERED')
+    await happened('SHIPPED', 'DELIVERED')
+    expect(await state()).toEqual({ status: 'DELIVERED', deliveredAt: expect.any(Date), due: true })
+    // No order leaves "Delivered" by any other way: the database says so too.
+    await expect(admin(`UPDATE "SalesOrder" SET status = 'READY', "deliveredAt" = NULL WHERE id = $1`, [SO2])).rejects.toThrow()
   }, SLOW_TEST_TIMEOUT_MS)
 
   // ---- B-OS-003 (order shipments tab; H3-B1, H3-B9): how each delivery came — from the carrier, or collected by the customer (its
