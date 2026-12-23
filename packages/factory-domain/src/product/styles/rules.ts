@@ -112,6 +112,8 @@ export type ScaleSizes = readonly PlacedSize[]
  * Does it protect its rider? What every safety wall asks (a return, a hold, a repair, an accident, the good garments): a product about which
  * nobody said anything counts as one that does.
  */
+/** The category as a page reads it: NOT_SAID while nobody said if it protects its rider, whatever it is kept as. */
+export const categorySaid = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean }): string => (style.protectionSaid ? style.ppeCategory : 'NOT_SAID')
 export const protects = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean }): boolean => !style.protectionSaid || style.ppeCategory !== 'NOT_PPE'
 
 /** The protection of a new style: as typed; nothing typed: not said yet, kept as Category II so that everything asks for it. A standard says it. */

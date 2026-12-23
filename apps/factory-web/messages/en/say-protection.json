@@ -1,0 +1,46 @@
+{
+  "ask": "Does it protect the rider?",
+  "hint": "Riding jackets, trousers, suits and gloves protect. A T-shirt or a cap does not.",
+  "yes": "Yes, it protects",
+  "no": "No",
+  "busy": "One moment",
+  "who": "Who may edit products answers this.",
+  "more_one": "{names} and {count} more",
+  "more_other": "{names} and {count} more",
+  "said": {
+    "yes_one": "{name} protects the rider.",
+    "yes_other": "{count} products protect the rider.",
+    "no_one": "{name} does not protect the rider.",
+    "no_other": "{count} products do not protect the rider."
+  },
+  "left": {
+    "SAID": "Answered already: {names}.",
+    "ARCHIVED": "Archived, so left as they are: {names}.",
+    "EDIT": "You may not edit: {names}.",
+    "DECLARATIONS": "Pieces are out there already, so who keeps the declarations of conformity answers: {names}."
+  },
+  "undone_one": "The question is open again.",
+  "undone_other": "The {count} questions are open again.",
+  "undoneSome": "Open again, but not for: {names}. Answer there again.",
+  "problem": {
+    "lost": "No answer came. Press again: nothing is done twice.",
+    "failed": "It is not saved. Try again.",
+    "changed": "The product was changed since. Answer again on its page.",
+    "declarations": "Who keeps the declarations of conformity answers this."
+  },
+  "many": {
+    "act_one": "Does it protect?",
+    "act_other": "Do they protect?",
+    "title_one": "Does it protect the rider?",
+    "title_other": "Do these {count} products protect the rider?",
+    "lead": "One answer for all that are ticked. Take the tick away where the answer is another one.",
+    "yes_one": "It protects",
+    "yes_other": "These {count} protect",
+    "no_one": "It does not protect",
+    "no_other": "These {count} do not protect",
+    "tickFirst": "Tick a product first",
+    "work_one": "{count} of them was ordered or made before. If it protects, its pieces wait for a certificate; if it does not, write how you know it.",
+    "work_other": "{count} of them were ordered or made before. If they protect, their pieces wait for a certificate; if they do not, write how you know it.",
+    "began": "ordered or made before"
+  }
+}

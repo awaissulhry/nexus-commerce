@@ -9,7 +9,7 @@ import { mayStayEmpty, type MayStayEmpty } from './rules'
  *   RELEASE   the product stays a draft until it is there
  *   LAW       the first print stops until it is there: nobody passes it
  */
-export const OPEN_CODES = ['SIZES', 'COLOURWAY', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
+export const OPEN_CODES = ['PROTECTION', 'SIZES', 'COLOURWAY', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
 export type OpenCode = (typeof OPEN_CODES)[number]
 export const OPEN_STOPS = ['NOTHING', 'ASKS', 'RELEASE', 'LAW'] as const
 export type OpenStop = (typeof OPEN_STOPS)[number]
@@ -19,6 +19,8 @@ export const OPEN_SOLVERS = ['DRAFT', 'RELEASE', 'CERTIFICATE', 'LABEL', 'PRICE'
 export type OpenSolver = (typeof OPEN_SOLVERS)[number]
 
 const RULES: Readonly<Record<OpenCode, { readonly stops: OpenStop; readonly solver: OpenSolver }>> = Object.freeze({
+  // Nobody said yet if it protects its rider: its first print and its release wait for the answer, and what the law asks follows from it.
+  PROTECTION: { stops: 'LAW', solver: 'DRAFT' },
   SIZES: { stops: 'RELEASE', solver: 'DRAFT' },
   COLOURWAY: { stops: 'RELEASE', solver: 'DRAFT' },
   CLASS: { stops: 'RELEASE', solver: 'DRAFT' },
@@ -59,6 +61,8 @@ export interface OpenFacts {
   readonly blockers: readonly { readonly code: string; readonly message: string }[]
   /** What the version in use (or the draft) has empty (emptyParts). Left out: not read. */
   readonly empty?: readonly OpenCode[] | undefined
+  /** False: nobody said yet if it protects its rider (left out: said). */
+  readonly protectionSaid?: boolean | undefined
   /** The law asks a certificate, and none covers every colour and size today. */
   readonly certificateMissing: boolean
   readonly label: boolean
@@ -90,7 +94,8 @@ export function openThings(facts: OpenFacts): OpenThing[] {
   const thing = (code: OpenCode, words: string | null = null): OpenThing => ({ code, ...RULES[code], words })
   const out: OpenThing[] = []
   const hard = facts.blockers.filter((blocker) => !mayStayEmpty(blocker.code))
-  const seen = new Set<string>()
+  const seen = new Set<string>(['PROTECTION_NOT_SAID'])
+  if (facts.protectionSaid === false) out.push(thing('PROTECTION'))
   for (const [blocker, code] of NAMED) {
     if (!hard.some((one) => one.code === blocker)) continue
     seen.add(blocker)

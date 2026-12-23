@@ -11,6 +11,7 @@ import { takeBackTask } from '../../../production/now/api'
 import { askAbout, readStillOpen, type OpenRow } from './api'
 import { NEW_NS } from './model'
 import { useNewProduct } from './use-new-product'
+import { ProtectionAct } from '../../../../record-panels/protection/Protection'
 import { LabelWindow } from './LabelWindow'
 import { StillOpenCard, type OpenRead } from './view/StillOpenCard'
 
@@ -92,6 +93,11 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
     }
   }
 
+  const said = () => {
+    host.onChanged()
+    again()
+  }
+
   return (
     <>
       <StillOpenCard
@@ -100,7 +106,7 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
         asking={asking}
         hrefOf={(row) => placeOf(row, host.prefix, styleId)}
         styleHref={(id) => `${host.prefix}/products/styles/${encodeURIComponent(id)}`}
-        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: release, onColour: host.onColour, onLabel: () => setLabelling(true) }}
+        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: release, onColour: host.onColour, onLabel: () => setLabelling(true), protection: <ProtectionAct styleId={styleId} asked onSaid={said} /> }}
       />
       {fill.window}
       {labelling ? (

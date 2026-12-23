@@ -90,6 +90,8 @@ export interface PrintStartViewActions {
   readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
   /** "Make the standard label" of a product, drawn beside the problem that names it. */
   readonly labelAct?: (styleId: string) => ReactNode
+  /** "Does it protect the rider?" beside a product nobody spoke about yet: its two answers; absent: not drawn. */
+  readonly protectionAct?: (styleId: string) => ReactNode
 }
 
 const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined, onDrawing: () => undefined })

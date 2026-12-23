@@ -4,6 +4,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { buyerOfParty, caseActions, remediesOf, SERVICE_CASE_RECORD, type CaseAction, type CaseKind, type CaseStatus, type Cover } from '@nexus/factory-domain/sales/service/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -38,7 +39,7 @@ export async function caseView(db: Reader, row: CaseRow, context: OfficeContext,
   const base = rowView(row, facts, today)
   const party = row.partyId ? await db.party.findUnique({ where: { id: row.partyId }, select: { id: true, code: true, legalName: true, kind: true, language: true } }) : null
   const contact = row.contactId ? await db.partyContact.findUnique({ where: { id: row.contactId }, select: { id: true, name: true, email: true, language: true, status: true, erasedAt: true } }) : null
-  const style = row.styleId ? await db.style.findUnique({ where: { id: row.styleId }, select: { id: true, code: true, name: true, ppeCategory: true } }) : null
+  const style = row.styleId ? await db.style.findUnique({ where: { id: row.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true } }) : null
   const colourway = row.colourwayId ? await db.colourway.findUnique({ where: { id: row.colourwayId }, select: { id: true, code: true, name: true } }) : null
   const seen = garmentFor(sight, await garmentOf(db, row.garmentSerial ?? row.serial))
   const seenBatch = batchFor(sight, await batchOf(db, row.garmentBatch, row.partyId))
@@ -73,7 +74,7 @@ export async function caseView(db: Reader, row: CaseRow, context: OfficeContext,
     ...base,
     party: party ? { id: party.id, code: party.code, legalName: party.legalName, kind: party.kind } : null,
     contact: contact ? { id: contact.id, name: contact.name, email: contactEmail, language: contact.language } : null,
-    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory } : null,
+    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style) } : null,
     colourway: colourway ? { id: colourway.id, code: colourway.code, name: colourway.name } : null,
     problem: row.problem,
     garment: garmentSummary({ garment, batch, hidden: { serial: seen.hidden, batch: seenBatch.hidden } }),

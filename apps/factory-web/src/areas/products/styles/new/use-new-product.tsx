@@ -13,7 +13,7 @@ import { createStyle, listBrands, listScales, startRevision, type BrandRow, type
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way } from './model'
+import { coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way, protectionOf } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
@@ -106,7 +106,7 @@ export function useNewProduct(host: {
     if (!isOpen || types !== null) return
     let live = true
     listTypes(api, companyId)
-      .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType }))) : undefined))
+      .then((rows) => (live ? setTypes(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, name: row.name, productType: row.productType, says: row.effective.defaults.defaultPpeCategory?.value ?? null }))) : undefined))
       .catch(() => (live ? setUnread(true) : undefined))
     if (mayBrands)
       listBrands(api)
@@ -160,7 +160,7 @@ export function useNewProduct(host: {
     const sizing = sizingOf(now, scales ?? [])!
     const make = async (attempt: number): Promise<{ id: string }> => {
       try {
-        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null, colourways: coloursOf(now.colours) })
+        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ...protectionOf(now.protects === true, kind), colourways: coloursOf(now.colours) })
       } catch (error) {
         if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
         throw error
@@ -225,7 +225,7 @@ export function useNewProduct(host: {
     open,
     window: form ? (
       <NewProductWindow
-        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
+        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, reading: listsMissing && !unread, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : held === 'held.protects' ? 'PROTECTS' : 'NAME', tried, problem: problem ?? (listsMissing && unread ? t('problem.lists') : null) }}
         actions={{
           onForm: (next) => {
             setForm(next)

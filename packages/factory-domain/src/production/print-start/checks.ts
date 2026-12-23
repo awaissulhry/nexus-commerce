@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO', 'PROTECTION_NOT_SAID'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -68,6 +68,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   BATCH_NUMBER: 'STRUCTURE',
   CERTIFICATE: 'LAW',
   COMPLIANCE_GATE: 'LAW',
+  PROTECTION_NOT_SAID: 'LAW', // nobody said yet if the product protects its rider: one press answers it
   CREDIT_HOLD: 'MONEY',
   HOLDS: 'HOLD',
   MATERIAL: 'WARN',
@@ -265,6 +266,12 @@ export const severalSheetsWords = (seq: number, sheets: number): Words => ({
 export const sheetsOnOrderWords = (count: number): Words => ({
   en: count === 1 ? 'A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.' : `${count} sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.`,
   it: count === 1 ? 'Una scheda misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quella. Mettila sulla riga della sua persona.' : `${count} schede misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelle. Metti ognuna sulla riga della sua persona.`,
+})
+
+/** Nobody said yet if the product protects its rider: asked once, before its first work. */
+export const protectionNotSaidWords = (product: string): Words => ({
+  en: `Nobody said yet if ${product} protects the rider.`,
+  it: `Nessuno ha ancora detto se ${product} protegge chi lo indossa.`,
 })
 
 /** A line that does not start yet hides nothing: what its product lacks by law takes days, so it is said now. */

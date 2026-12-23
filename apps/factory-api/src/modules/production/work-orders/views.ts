@@ -2,6 +2,7 @@ import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { daysLate, nextActions } from '@nexus/factory-domain/production/work-orders/machine'
 import type { PlannedMaterial, PlannedOperation } from '@nexus/factory-domain/production/work-orders/spec'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { cutCountsOf, cutCountsOfMany } from '../cutting/views'
 import { scanProgressOf, scanProgressOfMany } from '../scans/progress'
@@ -236,7 +237,7 @@ export async function workOrderView(db: Reader, workOrder: Header, today: Busine
     companyId: workOrder.companyId,
     siteId: workOrder.siteId,
     site: { id: site.id, code: site.code, name: site.name },
-    style: { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory, sizes: [...style.sizes] },
+    style: { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style), sizes: [...style.sizes] },
     revision: revision ? { id: revision.id, revision: revision.revision, status: revision.status } : null,
     labelTemplate: label ? { id: label.id, code: label.code, revision: label.revision, status: label.status } : null,
     dueDate,

@@ -167,6 +167,7 @@
     "ARCHIVED": "Archiviato"
   },
   "ppe": {
+    "NOT_SAID": "Non ancora detto se protegge",
     "NOT_PPE": "Non DPI",
     "CATEGORY_I": "DPI categoria I",
     "CATEGORY_II": "DPI categoria II",

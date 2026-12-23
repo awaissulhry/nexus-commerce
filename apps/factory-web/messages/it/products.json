@@ -611,6 +611,9 @@
       "archiveHeld_other": "{count} sono già archiviati: toglili dalla selezione.",
       "archiveTitle_one": "Archiviare {count} prodotto?",
       "archiveTitle_other": "Archiviare {count} prodotti?",
+      "protection_one": "Protegge chi lo indossa?",
+      "protection_other": "Questi {count} proteggono chi li indossa?",
+      "protectionMany": "Al massimo {max} spunte",
       "archiveAct": "Archivia"
     },
     "margin": {
@@ -628,7 +631,8 @@
     "mtm": "Su misura",
     "protection": {
       "ce": "CE {class}",
-      "noClass": "Nessuna classe"
+      "noClass": "Nessuna classe",
+      "notSaid": "Non detto"
     },
     "noPicture": "Nessuna immagine ancora",
     "pictureOf": "L'immagine principale di {code}",

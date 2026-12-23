@@ -61,6 +61,7 @@
     "whoDepartment": "{name} department",
     "deptTile": "{no} · {name}",
     "lacks": {
+      "PROTECTION": "{name}: does it protect the rider?",
       "CERTIFICATE": "{name}: the certificate is missing",
       "PRODUCT": "{name}: not released yet",
       "MATERIAL": "{name}: {amount} to order",
@@ -74,6 +75,7 @@
       "needsMore_other": "{orders} and {count} more need this much together. The print may start without it, with a reason",
       "by": {
         "CUSTOMER_ASKS": "{who} answers it.",
+        "PROTECTION": "{who} says it.",
         "CERTIFICATE": "{who} adds it.",
         "PRODUCT": "{who} releases it.",
         "MATERIAL": "{who} orders it."
@@ -128,6 +130,7 @@
       },
       "press": {
         "CUSTOMER_ASKS": "Answer it",
+        "PROTECTION": "Answer it",
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",
         "MATERIAL": "Order it",

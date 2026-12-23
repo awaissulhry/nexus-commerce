@@ -52,4 +52,4 @@ const TITLES = { CONFIRM: 'ahead.confirm', PRINT: 'ahead.print', NOTHING: 'ahead
 
 /** The place where it is solved: the customer's addresses, the certificates or the materials of the product. */
 export const hrefOf = (prefix: string, on: NonNullable<Ahead['on']>, code: Ahead['code']): string =>
-  on.type === 'Party' ? `${prefix}/sales/customers/${encodeURIComponent(on.id)}?tab=people` : code === 'CERTIFICATE' ? `${prefix}/products/styles/${encodeURIComponent(on.id)}?tab=compliance` : code === 'LEATHER' ? `${prefix}/products/styles/${encodeURIComponent(on.id)}?tab=bom` : `${prefix}/products/styles/${encodeURIComponent(on.id)}`
+  on.type === 'Party' ? `${prefix}/sales/customers/${encodeURIComponent(on.id)}?tab=people` : code === 'CERTIFICATE' || code === 'PROTECTION' ? `${prefix}/products/styles/${encodeURIComponent(on.id)}?tab=${code === 'PROTECTION' ? 'overview' : 'compliance'}` : code === 'LEATHER' ? `${prefix}/products/styles/${encodeURIComponent(on.id)}?tab=bom` : `${prefix}/products/styles/${encodeURIComponent(on.id)}`

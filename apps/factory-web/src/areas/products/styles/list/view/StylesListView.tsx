@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { CalendarRange, Download, ImageOff, Lock, Plus, Shirt } from 'lucide-react'
+import { CalendarRange, Download, ImageOff, Lock, Plus, Shirt, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -15,9 +15,10 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
-import { agreedText, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // N33: the filter bar above the table and the phone's cards.
+import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../../list-frame/filters/model'
@@ -88,6 +89,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const recordHref = useCallback((row: StyleRow) => `${model.prefix}/products/styles/${row.id}`, [model.prefix])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archived = picked.filter((row) => row.status === 'ARCHIVED').length
+  const notSaid = picked.filter((row) => !row.protectionSaid && row.status !== 'ARCHIVED')
   // owb-pd4 (S4 settle 6): a new product — product.styles.manage, or the designer's right (product.drafts.edit).
   const mayCreate = model.can.manage || model.can.draftsEdit
   // owr-s4-f11 (walk W15; prototype prod.js `mayProdEdit`: the designer and the owner): who may not make one sees no "New product…" and no key.
@@ -164,7 +166,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       if (!data) return null
       const words = protectionWords(data)
       if (!words) return <span className="fw-st-hint">—</span>
-      return words.key === 'list.protection.noClass' ? <Pill tone="warning">{say(words)}</Pill> : <span className="fw-st-small">{say(words)}</span>
+      return waitsForWord(words) ? <Pill tone="warning">{say(words)}</Pill> : <span className="fw-st-small">{say(words)}</span>
     }
     const OrdersCell = ({ data }: ICellRendererParams<ProductRow>) => (data ? <span className="fw-st-right">{data.orders ? data.orders : '—'}</span> : null)
     const PriceCell = ({ data }: ICellRendererParams<ProductRow>) => {
@@ -239,6 +241,12 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       {model.can.manage && (
         <Button size="sm" aria-label={t('list.bulk.archiveAct')} heldReason={archived > 0 ? t('list.bulk.archiveHeld', { count: archived }) : null} onClick={() => setDialog('archive')}>
           <Lock size={13} aria-hidden /> <SelectionLabel>{t('list.bulk.archiveAct')}</SelectionLabel>
+        </Button>
+      )}
+      {/* "Does it protect the rider?", one answer for the ticked products nobody spoke about yet. */}
+      {notSaid.length > 0 && actions?.onProtection && (
+        <Button size="sm" aria-label={t('list.bulk.protection', { count: notSaid.length })} heldReason={notSaid.length > SAY_PROTECTION_MAX ? t('list.bulk.protectionMany', { max: SAY_PROTECTION_MAX }) : null} onClick={() => actions.onProtection?.(notSaid.map((row) => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE' })))}>
+          <ShieldCheck size={13} aria-hidden /> <SelectionLabel>{t('list.bulk.protection', { count: notSaid.length })}</SelectionLabel>
         </Button>
       )}
       {/* B-W2b-237: Set season (design sec:styles.grid selection row). */}

@@ -167,6 +167,7 @@
     "ARCHIVED": "Archived"
   },
   "ppe": {
+    "NOT_SAID": "Not said yet if it protects",
     "NOT_PPE": "Not PPE",
     "CATEGORY_I": "PPE category I",
     "CATEGORY_II": "PPE category II",

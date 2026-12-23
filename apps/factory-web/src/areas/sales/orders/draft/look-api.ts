@@ -28,7 +28,7 @@ const lookSchema = z.object({
     .optional(),
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
-  ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'LEATHER']), stops: z.enum(['CONFIRM', 'PRINT', 'NOTHING']), words: z.string(), leather: z.object({ ordered: z.string(), listed: z.string() }).optional(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
+  ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'PROTECTION', 'LEATHER']), stops: z.enum(['CONFIRM', 'PRINT', 'NOTHING']), words: z.string(), leather: z.object({ ordered: z.string(), listed: z.string() }).optional(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
 })
 export type Ahead = ConfirmLook['ahead'][number]
 export type ConfirmLook = z.infer<typeof lookSchema> & { /** The look did not come: nothing was checked. */ readonly unread?: true }

@@ -18,6 +18,7 @@ import {
   type SafetyChecklist,
   type SafetyFacts,
 } from '@nexus/factory-domain/sales/repairs/rules'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -171,7 +172,7 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
 }
 
 export async function styleOf(db: Reader, styleId: string | null) {
-  return styleId ? db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true } }) : null
+  return styleId ? db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, ppeStandard: true } }) : null
 }
 
 /** The names of the office people a record names (the owner, who moved a stage, who signed the check). */
@@ -233,7 +234,7 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     problem: repair.problem,
     garment: {
       serial: repair.serial,
-      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory } : null,
+      style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style) } : null,
       colourway,
       size: repair.size,
       /** Our garment with this serial: where and when it was made, and whether it was made for this customer. */

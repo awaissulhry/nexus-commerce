@@ -611,6 +611,9 @@
       "archiveHeld_other": "{count} of them are archived already: take them out of the selection.",
       "archiveTitle_one": "Archive {count} product?",
       "archiveTitle_other": "Archive {count} products?",
+      "protection_one": "Does it protect the rider?",
+      "protection_other": "Do these {count} protect the rider?",
+      "protectionMany": "Tick {max} at most",
       "archiveAct": "Archive"
     },
     "margin": {
@@ -628,7 +631,8 @@
     "mtm": "Made to measure",
     "protection": {
       "ce": "CE {class}",
-      "noClass": "No class"
+      "noClass": "No class",
+      "notSaid": "Not said"
     },
     "noPicture": "No picture yet",
     "pictureOf": "The main picture of {code}",

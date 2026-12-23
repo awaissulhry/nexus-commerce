@@ -30,7 +30,7 @@ export interface NewProductModel {
   readonly busy: boolean
   /** Why "Make it" waits, in words; said when it is pressed, at its own field. */
   readonly held: string | null
-  readonly heldAt: 'NAME' | 'KIND'
+  readonly heldAt: 'NAME' | 'KIND' | 'PROTECTS'
   readonly tried: boolean
   readonly problem: string | null
 }
@@ -287,8 +287,31 @@ function EmptyWay({ model, actions }: { readonly model: NewProductModel; readonl
     <div className="fw-np-side">
       <NameField model={model} actions={actions} />
       <WhoAndKind model={model} actions={actions} />
+      <Protects model={model} actions={actions} />
       <SizesAndColours model={model} actions={actions} />
     </div>
+  )
+}
+
+/** "Does it protect the rider?": the law asks a certificate of what does. No answer stands there before the person gives it. */
+function Protects({ model, actions }: { readonly model: NewProductModel; readonly actions: NewProductActions }) {
+  const t = useT(NEW_NS)
+  const { form } = model
+  const wrong = model.tried && model.heldAt === 'PROTECTS' ? model.held : null
+  return (
+    <fieldset className="fw-np-protects">
+      <legend>{t('protects.ask')}</legend>
+      <div className="fw-np-two">
+        {([true, false] as const).map((answer) => (
+          <RadioCard key={String(answer)} name="fw-np-protects" checked={form.protects === answer} selected={form.protects === answer} markAt="end" title={t(answer ? 'protects.yes' : 'protects.no')} description={t(answer ? 'protects.yesLine' : 'protects.noLine')} onChange={() => actions.onForm({ ...form, protects: answer })} />
+        ))}
+      </div>
+      {wrong ? (
+        <p className="fw-np-wrong" role="alert">
+          {wrong}
+        </p>
+      ) : null}
+    </fieldset>
   )
 }
 

@@ -98,11 +98,19 @@
   "guess": "the app’s guess, same kind",
   "another": "Another…",
   "noGuess": "No product of this kind is made yet. Pick the nearest one.",
+  "protects": {
+    "ask": "Does it protect the rider?",
+    "yes": "Yes, it protects",
+    "yesLine": "Riding jackets, trousers, suits, gloves. It needs a certificate before its first print.",
+    "no": "No",
+    "noLine": "A T-shirt, a cap, other goods."
+  },
   "held": {
     "product": "Pick the product it is like first.",
     "name": "Type its name first.",
     "letters": "Give it a name with letters or numbers.",
     "kind": "Choose its kind first.",
+    "protects": "Say if it protects the rider first.",
     "scale": "There is no size list yet: make one in Sizes first.",
     "design": "Pick the design first.",
     "like": "Pick the product it is like first."
@@ -148,6 +156,7 @@
     "waitsLine": "Take route and materials from a product like it",
     "fill": "Fill it…",
     "thing": {
+      "PROTECTION": "Does it protect the rider?",
       "CLASS": "Protection class",
       "LEATHER": "Main leather",
       "CHECK": "Something does not fit",
@@ -165,6 +174,7 @@
       "COLOURWAY": "Colour"
     },
     "line": {
+      "PROTECTION": "Nobody said it yet. Its first print and its release wait for the answer",
       "CLASS": "Protective clothing needs its class",
       "LEATHER": "Protective clothing needs its main leather",
       "CERTIFICATE": "Protective clothing: no print without it",

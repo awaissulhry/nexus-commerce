@@ -123,6 +123,8 @@ export const REVISIONS: Revision[] = [
 ]
 
 interface StyleOptions {
+  /** False: nobody said yet if it protects its rider. */
+  protectionSaid?: boolean
   status?: StyleView['status']
   /** Cells left without a SKU (`BLK:58`). */
   missing?: string[]
@@ -184,7 +186,7 @@ export function demoStyle(options: StyleOptions = {}): StyleView {
     sizes: [...SIZES],
     baseSize: '52',
     ...ppe,
-    protectionSaid: true,
+    protectionSaid: options.protectionSaid ?? true,
     mtmAllowed: false,
     hsCode: '42031000',
     originCountry: 'IT',

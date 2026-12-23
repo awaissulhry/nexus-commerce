@@ -176,6 +176,9 @@ export const labelStyleOf = (problem: Pick<PrintProblem, 'code' | 'params'>): st
   return typeof styleId === 'string' ? styleId : null
 }
 
+/** The product nobody spoke about yet: "does it protect the rider?" is answered beside the problem; null: another problem. */
+export const protectionStyleOf = (problem: Pick<PrintProblem, 'code' | 'product'>): string | null => (problem.code === 'PROTECTION_NOT_SAID' ? (problem.product?.id ?? null) : null)
+
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */
 const rowKeyOf = (problem: PrintProblem): string => {
   const phrase = problemPhraseOf(problem)
