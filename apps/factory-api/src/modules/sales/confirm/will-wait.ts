@@ -29,17 +29,17 @@ export interface AboutOrder {
 }
 
 /** The price comes later, and a rule asks a second person about the sum: said before the press, the order goes on until then. */
-export async function askedWhenPriced(db: Reader, scope: { readonly companyId: string }, person: { readonly tenantId: string; readonly actorId: string }, now: Date): Promise<{ readonly code: 'YES_WHEN_PRICED'; readonly who: string[] } | null> {
+export async function askedWhenPriced(db: Reader, scope: { readonly companyId: string; readonly partyId: string }, person: { readonly tenantId: string; readonly actorId: string }, now: Date): Promise<{ readonly code: 'YES_WHEN_PRICED'; readonly who: string[] } | null> {
   const approver = await yesWhenPriced(db, scope.companyId, now)
   if (!approver) return null
-  const people = await decidersOf(db, person.tenantId, { approverRoleId: approver.roleId, approverUserId: approver.userId }, { companyId: scope.companyId, siteId: null }, [], now)
+  const people = await decidersOf(db, person.tenantId, { approverRoleId: approver.roleId, approverUserId: approver.userId }, { companyId: scope.companyId, siteId: null }, [], now, { partyId: scope.partyId })
   return { code: 'YES_WHEN_PRICED', who: people.slice(0, NAMES_MAX).map((user) => user.name) }
 }
 
 export async function willWaitFor(db: Reader, order: AboutOrder, person: { readonly tenantId: string; readonly actorId: string }, now: Date): Promise<WillWait[]> {
   const { tenantId, actorId } = person
   const names = async (approver: { readonly roleId: string | null; readonly userId: string | null } | null): Promise<string[]> =>
-    approver ? (await decidersOf(db, tenantId, { approverRoleId: approver.roleId, approverUserId: approver.userId }, { companyId: order.companyId, siteId: null }, [actorId], now)).slice(0, NAMES_MAX).map((user) => user.name) : []
+    approver ? (await decidersOf(db, tenantId, { approverRoleId: approver.roleId, approverUserId: approver.userId }, { companyId: order.companyId, siteId: null }, [actorId], now, { partyId: order.partyId })).slice(0, NAMES_MAX).map((user) => user.name) : []
   const credit = await planCredit(db, { step: 'ORDER', partyId: order.partyId, companyId: order.companyId, subject: { amount: order.gross, currency: order.shape.currency }, exclude: order.orderId ? [order.orderId] : [], now, askers: [actorId] })
   const rule = await orderRuleOf(db, { companyId: order.companyId, shape: order.shape, requesterId: actorId, actorId }, now)
   return [

@@ -78,11 +78,14 @@ export async function readOfficeRow(client: Client, id: string): Promise<OfficeR
   return client.approvalRequest.findUnique({ where: { id }, select: OFFICE_COLUMNS })
 }
 
+/** A request nobody has, and one beyond the reader's customers: the same words, at every door. */
+export const REQUEST_GONE = 'Approval request not found.'
+
 /** The request locked for the command (FOR UPDATE: the partner role may, it updates the row), at the version the page read. */
 export async function lockRequest(tx: CommandTx, id: string, version?: number): Promise<PartnerRow> {
   await tx.$queryRaw`SELECT 1 FROM "ApprovalRequest" WHERE "id" = ${id}::uuid FOR UPDATE`
   const row = await readPartner(tx, id)
-  if (!row) throw new NotFoundError('Approval request not found.')
+  if (!row) throw new NotFoundError(REQUEST_GONE)
   if (version !== undefined && row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
   return row
 }
