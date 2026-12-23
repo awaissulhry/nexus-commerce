@@ -73,7 +73,7 @@ export const printStartPreviewContract = defineContract({
       /** The approved drawing of the whole order, when a product has no page of its own: one press prints it (./drawing.ts). */
       drawing: drawing.nullable(),
       designWaits: z.boolean(),
-      /** The customer said yes to the picture before this one. */
+      /** The customer was asked about the picture before this one, with a yes or without one. */
       designBefore: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
