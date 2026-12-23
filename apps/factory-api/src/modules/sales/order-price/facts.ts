@@ -185,13 +185,18 @@ function bySizeOf(row: { readonly priceToFollow: boolean; readonly quantity: num
   return row.sizes.map((size) => ({ size: size.size, pieces: size.quantity, price: text(size.unitPrice) ?? line }))
 }
 
-async function orderPriceLines(db: Reader, record: PriceRecord): Promise<PriceLine[]> {
+const orderPriceLines = async (db: Reader, record: PriceRecord): Promise<PriceLine[]> => pricedOrderLines(db, [record.id])
+
+/** The goods lines of these orders with their prices as they stand, order by order. */
+export async function pricedOrderLines(db: Reader, orderIds: readonly string[]): Promise<(PriceLine & { readonly orderId: string })[]> {
+  if (orderIds.length === 0) return []
   // A line that is closed whole before it ever had a price (the same pieces in another colour) asks for none.
-  const rows = (await db.salesOrderLine.findMany({ where: { orderId: record.id, takenOut: false }, select: { id: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: { seq: 'asc' } })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
+  const rows = (await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, takenOut: false }, select: { id: true, orderId: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
   const leathers = await orderLineLeathers(db, rows.map((row) => row.id))
   const lines = rows.map((row) => ({ ...row, materialValueId: leathers.get(row.id) ?? null }))
   const names = await namesOf(db, lines)
-  return lines.map((row): PriceLine => ({
+  return lines.map((row) => ({
+    orderId: row.orderId,
     lineId: row.id,
     version: row.version,
     styleId: row.styleId,
