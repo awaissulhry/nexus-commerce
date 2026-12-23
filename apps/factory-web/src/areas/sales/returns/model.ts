@@ -207,7 +207,7 @@ export function returnHeld(action: ReturnAction, rma: Pick<Rma, 'status' | 'line
     case 'issueReturnDdt':
       return received.length === 0 ? { key: 'held.nothingArrived' } : received.some((line) => line.disposition === 'RETURN_UNCHANGED' || line.goodsOutcome === 'BACK_TO_CUSTOMER') ? { key: 'held.notNow' } : { key: 'held.noBack' }
     case 'cancel':
-      return final ? state : { key: 'held.closeInstead' }
+      return final ? state : { key: rma.status === 'REQUESTED' ? 'held.rejectInstead' : 'held.closeInstead' }
     case 'close': {
       if (final) return state
       if (rma.status === 'REQUESTED') return { key: 'held.authoriseFirst' }

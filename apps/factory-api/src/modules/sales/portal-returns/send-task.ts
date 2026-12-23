@@ -4,6 +4,7 @@ import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { closeOne, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord, type TaskRow } from '../../../platform/portal/tasks/store'
+import { goodsHereAlready } from './goods-here'
 import { RETURN_GOODS_SOURCE, returnGoodsKey } from './send-source'
 
 /**
@@ -31,7 +32,7 @@ const sameTime = (a: Date | null, b: Date | null): boolean => (a?.getTime() ?? n
 
 /** What the task needs to follow the return (pure); null: nothing. */
 export function sendMoveOf(
-  rma: { readonly status: string; readonly goodsDueBy: Date | null; readonly comesBack: boolean },
+  rma: { readonly status: string; readonly goodsDueBy: Date | null; /** At least one piece is still with the customer. */ readonly comesBack: boolean },
   task: Pick<TaskRow, 'status' | 'dueAt' | 'doneById'> | null,
 ): SendMove | null {
   const dueAt = endOfDay(rma.goodsDueBy)
@@ -52,7 +53,7 @@ async function factsOf(db: Client, returnId: string) {
   if (!rma) return null
   const lines = await db.returnLine.findMany({ where: { returnId, removedAt: null }, select: { outcomeWanted: true, creditWithoutReturn: true } })
   const [task] = await tasksOfRecord(db, RETURN_RECORD, returnId, { sourceKey: returnGoodsKey(returnId) })
-  return { rma, task: task ?? null, move: sendMoveOf({ status: rma.status, goodsDueBy: rma.goodsDueBy, comesBack: goodsComeBack(lines) }, task ?? null) }
+  return { rma, task: task ?? null, move: sendMoveOf({ status: rma.status, goodsDueBy: rma.goodsDueBy, comesBack: goodsComeBack(lines) && !(await goodsHereAlready(db, [returnId])).has(returnId) }, task ?? null) }
 }
 
 /** Keeps the return's task to its facts. What it did, or null. */

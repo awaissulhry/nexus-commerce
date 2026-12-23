@@ -24,7 +24,7 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { SOURCES } from '../../insights/sources'
 import { decideReturn } from '../returns/decide'
 import { gradeReturn, receiveReturn } from '../returns/dock'
-import { cancelReturn, changeHeader } from '../returns/rma'
+import { cancelReturn, changeHeader, createReturn } from '../returns/rma'
 import { authoriseReturn, rejectReturn } from './office'
 import { returnGoodsHandlers } from './send-task'
 
@@ -271,6 +271,11 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     await admin(`UPDATE "ReturnAuthorisation" SET "requestedAt" = now() - interval '1 day' WHERE id = $1`, [asked.id])
     await admin('SET session_replication_role = DEFAULT')
     await receiveReturn(officeCaller(), asked.id, { version: await versionOf(asked.id), parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: line, quantity: 1 }] } as never)
+    await work()
+    // It is here: told once, after the warehouse's own Undo (hereNoticeWaitMs), as a bell; the mail may wait for their summary.
+    const mailsBefore = mailsTo(people.buyer).length
+    expect((await keysOf(userIds.buyer, asked.id)).at(-1)).toBe('portal.return.here')
+    expect(mailsTo(people.buyer)).toHaveLength(mailsBefore)
     await gradeReturn(officeCaller(), asked.id, { version: await versionOf(asked.id), lines: [{ lineId: line, grade: 'DAMAGED', cause: 'WEAR', conditionNote: 'Inner note: zip torn.' }] } as never)
     await decideReturn(officeCaller(), asked.id, { version: await versionOf(asked.id), lines: [{ lineId: line, disposition: 'REPAIR' }] } as never)
     await work()
@@ -280,7 +285,7 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(mail).toContain(`We checked your return ${number.slice(1)}: we repair it and send it back`)
     expect(mail).not.toMatch(/Inner note|zip torn|DAMAGED|defect/i)
     // The viewer hears the result, in Italian.
-    expect(await keysOf(userIds.viewer, asked.id)).toEqual(['portal.return.answered'])
+    expect(await keysOf(userIds.viewer, asked.id)).toEqual(['portal.return.here', 'portal.return.answered'])
     expect(mailsTo(people.viewer).at(-1)).toContain(`Abbiamo controllato il vostro reso ${number.slice(1)}: lo ripariamo e ve lo rispediamo`)
     expect(await keysOf(userIds.other, asked.id)).toEqual([])
   })
@@ -296,6 +301,8 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(await taskOf(no.id)).toBeUndefined()
 
     const stopped = await ask('REPAIR')
+    // Only asked for: the office says no with its words, it does not cancel silently.
+    await expect(cancelReturn(officeCaller(), stopped.id, { version: await versionOf(stopped.id), reason: 'x' })).rejects.toThrow(/say no with Reject/)
     await authoriseReturn(officeCaller(), stopped.id, { version: await versionOf(stopped.id) })
     await work()
     await cancelReturn(officeCaller(), stopped.id, { version: await versionOf(stopped.id), reason: 'Agreed on the phone.' })
@@ -319,5 +326,26 @@ describe('a return: somebody is told', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     await work()
     expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
     expect(await taskOf(told.id)).toBeUndefined()
+    // Nobody told them to send it: a cancel says nothing about sending.
+    await cancelReturn(officeCaller(), told.id, { version: await versionOf(told.id), reason: 'Agreed on the phone.' })
+    await work()
+    expect(await keysOf(userIds.buyer, told.id)).toEqual(['portal.return.nothing_back'])
+  })
+
+  it('the office makes one: the customer hears it at once; with the parcel at our door already, nobody asks them to send it', async () => {
+    const offer = await ok(browsers.buyer, '/portal/returns/returnable')
+    const item = offer.items.find((entry: Json) => entry.canReturn >= 2) ?? offer.items.find((entry: Json) => entry.canReturn >= 1)
+    const reason = offer.reasons.find((entry: Json) => !entry.needsNote) ?? offer.reasons[0]
+    const body = { companyId: companyA, partyId: P1, lines: [{ ...(item.invoiceLineId ? { invoiceLineId: item.invoiceLineId } : { salesOrderLineId: item.salesOrderLineId, size: item.size }), quantity: 1, reasonCode: reason.code, reasonNote: 'By phone.' }] }
+    const here = (await createReturn(officeCaller(), { ...body, goodsHere: true } as never)).return
+    expect(here).toMatchObject({ status: 'AUTHORISED', goodsDueBy: null })
+    await work()
+    expect(await keysOf(userIds.buyer, here.id)).toEqual([])
+    expect(await taskOf(here.id)).toBeUndefined()
+    expect((await ok(browsers.buyer, `/portal/returns/${here.id}`)).return).toMatchObject({ status: 'RECEIVED', next: { forYou: false, code: 'WE_INSPECT' }, progress: { instructions: false } })
+    expect((await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === here.id)).toMatchObject({ next: { code: 'WE_INSPECT' } })
+    await receiveReturn(officeCaller(), here.id, { version: await versionOf(here.id), parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: here.lines[0]!.id, quantity: 1 }] } as never)
+    await work()
+    expect(await keysOf(userIds.buyer, here.id)).toEqual(['portal.return.here'])
   })
 })

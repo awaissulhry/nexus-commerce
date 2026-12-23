@@ -325,6 +325,8 @@ const createBody = input({
   ownerId: id().nullish(),
   internalNote: text(RETURN_LIMITS.internalNote).nullish(),
   goodsDueBy: businessDate().nullish(),
+  /** The parcel lies here already: the customer is not asked to send anything. */
+  goodsHere: z.boolean().optional(),
   lines: z.array(newLine).max(RETURN_LIMITS.lines),
 })
 

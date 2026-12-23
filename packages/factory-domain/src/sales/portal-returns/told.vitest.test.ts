@@ -28,6 +28,11 @@ describe('what a customer hears of their return', () => {
     expect(said('portal.return.keep_it', {}, 'it')).toBe('Per il vostro reso 4 non dovete rispedire nulla: ricevete una nota di credito')
   })
 
+  it('it is here', () => {
+    expect(said('portal.return.here')).toBe('Your return 4 is here: we look at it now')
+    expect(said('portal.return.here', {}, 'it')).toBe('Il vostro reso 4 è arrivato: ora lo controlliamo')
+  })
+
   it('the answer after the check: each kind once, in customer words; an unknown one is never shown', () => {
     expect(said('portal.return.answered', { outcomes: ['REPAIR', 'CREDIT_ONLY', 'REPAIR'] })).toBe('We checked your return 4: we repair it and send it back; a credit note')
     expect(said('portal.return.answered', { outcomes: ['RETURN_UNCHANGED'] }, 'it')).toBe('Abbiamo controllato il vostro reso 4: vi viene rispedito com’è arrivato')
@@ -45,6 +50,8 @@ describe('what a customer hears of their return', () => {
     // The first visit stores "once a day" for everybody who changes nothing there: our yes with its last day does not wait for the morning.
     for (const chosen of [null, 'DAILY', 'WEEKLY', 'INSTANT'] as const) expect(of('portal.return.authorised', chosen), String(chosen)).toBe('INSTANT')
     expect(of('portal.task.reminded', 'DAILY', 'SEND_GOODS_BACK')).toBe('INSTANT')
+    // That it is here asks nothing of them: it keeps their choice.
+    expect(of('portal.return.here', 'DAILY')).toBe('DAILY')
     // Switched off is off; every other notice keeps the person's choice.
     expect(of('portal.return.authorised', 'OFF')).toBe('OFF')
     expect(of('portal.claim.sent', 'DAILY')).toBe('DAILY')

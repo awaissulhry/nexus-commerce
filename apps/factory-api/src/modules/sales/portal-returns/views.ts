@@ -2,7 +2,7 @@ import { sendToOf } from './send-facts'
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
-import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade } from '@nexus/factory-domain/sales/returns/rules'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import type { CapaStatus, CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import {
@@ -40,6 +40,7 @@ import {
   isoOrNull,
   LINE_RECORD,
   openTasksOn,
+  readStatusOf,
   saidSentKey,
   readComplaints,
   readLines,
@@ -86,7 +87,7 @@ const complaintRef = (row: CaseComplaint) => ({ type: COMPLAINT_RECORD, id: row.
 
 /** A return in the cases list. */
 function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null) {
-  const status = row.status as ReturnStatus
+  const status = readStatusOf(row, tasks)
   const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
   const open = isOpenReturn(status)
   return {
@@ -187,10 +188,10 @@ export async function returnReasons(db: Reader) {
 
 /** One return as the customer reads it: Request and Status (design rec Return). */
 export async function returnRecord(db: Reader, place: Place, row: CaseRma, options: ViewOptions & { readonly mayRequest: boolean; readonly mayUpload: boolean }) {
-  const status = row.status as ReturnStatus
   const lines = await readLines(db, [row.id])
   const reasons = await reasonWords(db, RETURN_REASON_LIST)
   const tasks = await openTasksOn(db, place.partyId, [rmaRef(row)])
+  const status = readStatusOf(row, tasks)
   const files = await sharedFilesOf(db, place.partyId, [rmaRef(row), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])
   const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id, back: null /* not one said by mistake */ }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const credits = options.seesPrices ? await creditNotesOf(db, lines.map((line) => line.id)) : []

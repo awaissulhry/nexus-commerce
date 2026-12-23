@@ -112,6 +112,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
   'portal.return.cancelled': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}: please do not send the goods', it: 'Abbiamo annullato {yours}: non rispedite la merce' },
   'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
+  'portal.return.here': { topic: 'CLAIMS', category: 'FOLLOWING', en: '{Yours} is here: we look at it now', it: '{Yours} è arrivato: ora lo controlliamo' },
   'portal.return.answered': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We checked {yours}: {outcome}', it: 'Abbiamo controllato {yours}: {outcome}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
@@ -194,8 +195,8 @@ export function topicOfNotice(notice: PartnerNotice, kindTopic: (kind: string) =
   return typeof kind === 'string' ? kindTopic(kind) : null
 }
 
-/** What a return says (./messages.ts `portal.return.*`), and the reminder of its goods. */
-const isOfReturn = (notice: PartnerNotice): boolean => notice.messageKey.startsWith('portal.return.') || (notice.messageKey === 'portal.task.reminded' && paramsOf(notice.params).kind === 'SEND_GOODS_BACK')
+/** What a return says (`portal.return.*`), and the reminder of its goods. That it is here asks nothing of them: it may wait for a summary. */
+const isOfReturn = (notice: PartnerNotice): boolean => (notice.messageKey.startsWith('portal.return.') && notice.messageKey !== 'portal.return.here') || (notice.messageKey === 'portal.task.reminded' && paramsOf(notice.params).kind === 'SEND_GOODS_BACK')
 
 /**
  * How often this notice is mailed to a person: its topic's frequency (frequencyOf). What we say of a return goes at once also to who chose a

@@ -1,4 +1,5 @@
 import { can } from '@nexus/factory-domain/core/permissions'
+import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { events as depthEvents } from '@nexus/factory-domain/returns-depth/events'
 import type { PartnerMessageKey } from '@nexus/factory-domain/portal/notifications/messages'
@@ -6,6 +7,7 @@ import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { PORTAL_RETURNS_REQUEST, PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { goodsHereAlready } from '../../../../modules/sales/portal-returns/goods-here'
 import { goodsComeBack } from '../../../../modules/sales/portal-returns/send-task'
 import type { CommandTx } from '../../../../core/command'
 import type { PartnerDraft, PartnerRule } from './types'
@@ -18,6 +20,7 @@ import type { PartnerDraft, PartnerRule } from './types'
  *   our no             with the words the office wrote for the customer
  *   cancelled by us    only when they were told to send the goods
  *   keep it            every piece is credited without the goods
+ *   here               "your return 4 is here: we look at it now", once the minutes of the warehouse's own Undo are over (hereNoticeWaitMs)
  *   after the check    what each piece gets, in customer words: when every piece that came is decided, and again only when the answer changed
  *
  * Read from the return when the notice is made, never from the event alone: what was taken back meanwhile is not told. Never a grade, a cause, a
@@ -67,6 +70,14 @@ const lastTold = (tx: CommandTx, returnId: string, keys?: readonly PartnerMessag
   tx.notification.findFirst({ where: { recordType: RECORD, recordId: returnId, messageKey: { startsWith: 'portal.return.', ...(keys ? { in: [...keys] } : {}) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true, params: true } })
 const TOLD_TO_SEND: readonly PartnerMessageKey[] = ['portal.return.authorised', 'portal.return.new_day']
 
+/** "It is here" waits until the warehouse can no longer take it back (its own Undo, minutes). */
+export function hereNoticeWaitMs(event: { readonly type: string; readonly occurredAt: string }, now: Date): number {
+  if (event.type !== 'return.received') return 0
+  const wait = OWN_UNDO_MINUTES * 60_000 + 1_000
+  const at = Date.parse(event.occurredAt)
+  return Number.isFinite(at) ? Math.min(wait, Math.max(0, at + wait - now.getTime())) : wait
+}
+
 export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
   {
     name: 'portalNews.returnAuthorised',
@@ -74,6 +85,8 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
     async drafts({ tx }, raw) {
       const rma = await returnOf(tx, payload<{ returnId: string }>(salesEvents, 'return.authorised', raw).returnId)
       if (rma?.status !== 'AUTHORISED') return []
+      // The office made it with the parcel at its door: nobody asks them to send it. They hear when it is here (below).
+      if ((await goodsHereAlready(tx, [rma.id])).has(rma.id)) return []
       return goodsComeBack(rma.lines) ? told(rma, 'portal.return.authorised', PORTAL_RETURNS_REQUEST, dueOf(rma)) : told(rma, 'portal.return.nothing_back', PORTAL_RETURNS_REQUEST)
     },
   },
@@ -119,8 +132,21 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['return.credited_without_return'],
     async drafts({ tx }, raw) {
       const rma = await returnOf(tx, payload<{ returnId: string }>(depthEvents, 'return.credited_without_return', raw).returnId)
-      const all = rma !== null && rma.lines.length > 0 && rma.lines.every((line) => line.creditWithoutReturn)
-      return all ? told(rma, 'portal.return.keep_it', PORTAL_RETURNS_VIEW) : []
+      // Nothing comes back any more, and at least one piece for this reason; said once.
+      if (!rma || goodsComeBack(rma.lines) || !rma.lines.some((line) => line.creditWithoutReturn)) return []
+      return (await lastTold(tx, rma.id))?.messageKey === 'portal.return.keep_it' ? [] : told(rma, 'portal.return.keep_it', PORTAL_RETURNS_VIEW)
+    },
+  },
+  {
+    name: 'portalNews.returnHere',
+    events: ['return.received'],
+    async drafts({ tx }, raw) {
+      const event = payload<{ returnId: string; receiptId: string; first: boolean }>(salesEvents, 'return.received', raw)
+      if (!event.first) return []
+      // Said by mistake and taken back, or checked already: then its answer is the news.
+      const receipt = await tx.returnReceipt.findUnique({ where: { id: event.receiptId }, select: { back: { select: { id: true } } } })
+      const rma = await returnOf(tx, event.returnId)
+      return receipt && !receipt.back && rma?.status === 'RECEIVED' ? told(rma, 'portal.return.here', PORTAL_RETURNS_VIEW) : []
     },
   },
   {

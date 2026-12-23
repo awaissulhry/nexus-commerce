@@ -1,4 +1,4 @@
-import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -30,7 +30,6 @@ import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
-import { SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
 // B-W2b-385 (NT1:02): an inquiry waiting for us over a working day.

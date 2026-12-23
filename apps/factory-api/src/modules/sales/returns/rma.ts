@@ -86,6 +86,8 @@ export interface CreateBody {
   readonly internalNote?: string | null | undefined
   /** The last day the goods may arrive; left out: the return policy's days from today. */
   readonly goodsDueBy?: BusinessDate | null | undefined
+  /** The parcel lies here already: nobody asks the customer to send anything (portal-returns/goods-here.ts). */
+  readonly goodsHere?: boolean | undefined
   readonly lines: readonly NewLineBody[]
 }
 
@@ -382,7 +384,7 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
     }
   }
   // s4 (review #10): no deadline for the goods when no row expects goods back (every row "Only tell us").
-  const goodsDueBy = body.goodsDueBy === undefined ? (noGoodsExpected([...planned, ...free]) ? null : goodsDueByOf(today, policy)) : body.goodsDueBy
+  const goodsDueBy = body.goodsHere ? null : body.goodsDueBy === undefined ? (noGoodsExpected([...planned, ...free]) ? null : goodsDueByOf(today, policy)) : body.goodsDueBy
   if (problems.length > 0 || !siteId) return { plan: null, problems, aboveSold }
   return { plan: { siteId, salesOrderId, contactId, ownerId, goodsDueBy, policy, lines: planned, free, warnings }, problems, aboveSold }
 }
@@ -497,7 +499,7 @@ export async function createReturnInCommand(
       recordId: id,
       companyId: rma.companyId,
       siteId: rma.siteId,
-      after: { number: rma.number, partyId: rma.partyId, siteId: rma.siteId, salesOrderId: rma.salesOrderId, status: 'AUTHORISED', goodsDueBy: plan!.goodsDueBy, ownerId: rma.ownerId, contactId: rma.contactId, customerRef: rma.customerRef, lines: lineIds.length, pieces: [...plan!.lines, ...plan!.free].reduce((sum, line) => sum + line.quantity, 0) },
+      after: { number: rma.number, partyId: rma.partyId, siteId: rma.siteId, salesOrderId: rma.salesOrderId, status: 'AUTHORISED', goodsDueBy: plan!.goodsDueBy, ...(body.goodsHere ? { goodsHere: true } : {}), ownerId: rma.ownerId, contactId: rma.contactId, customerRef: rma.customerRef, lines: lineIds.length, pieces: [...plan!.lines, ...plan!.free].reduce((sum, line) => sum + line.quantity, 0) },
     })
     // s4 (review #17): a row whose wish is REMAKE asks the remake as the office's remake door does (once per return).
     await rowRemakeInCommand(tools, id, 'OFFICE')
@@ -871,7 +873,8 @@ export async function cancelReturn(caller: CommandCaller, returnId: string, body
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const reason = reasonOf(body.reason, 'cancelled')
   await command(caller, { name: 'returns.cancel', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
-    const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'it is cancelled (the goods arrived: close it instead)')
+    if (seen.status === 'REQUESTED') throw new InvalidStateError(`Return ${seen.number} waits for your answer: say no with Reject, the customer reads why.`)
+    const rma = await lockReturn(tools, seen.id, body.version, ['AUTHORISED'], 'it is cancelled (the goods arrived: close it instead)')
     await touchReturn(tools, rma, { status: 'CANCELLED', closedAt: tools.now, statusReason: reason })
     tools.audit({ recordType: 'ReturnAuthorisation', recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, before: { status: rma.status }, after: { status: 'CANCELLED', closedAt: toUtcIso(tools.now) }, reason })
     tools.emit({ type: 'return.status_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, from: rma.status as ReturnStatus, to: 'CANCELLED', partyId: rma.partyId /* B-SA-004b */ } })

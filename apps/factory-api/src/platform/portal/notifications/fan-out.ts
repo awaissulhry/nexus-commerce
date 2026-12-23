@@ -22,6 +22,7 @@ import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from 
 import { mailTemplateOf } from '../../templates/active'
 import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
 import { PARTNER_RULES } from './rules'
+import { hereNoticeWaitMs } from './rules/returns'
 import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events' // B-MS-008
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
@@ -287,7 +288,7 @@ export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 
   return defineHandler({
     name: PARTNER_FAN_OUT_HANDLER,
     events: partnerFanOutEvents(),
-    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds
+    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now), hereNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds; the warehouse's Undo of a parcel
     async handle(event, tools) {
       await partnerFanOut(tools.caller, event, { ...rest, bellOnly: true, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
     },
