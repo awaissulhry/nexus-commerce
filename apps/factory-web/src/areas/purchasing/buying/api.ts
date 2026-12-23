@@ -103,7 +103,7 @@ const orderedRow = z.object({
 export type OrderedRow = z.infer<typeof orderedRow>
 const cameRow = z.object({ id: z.string(), number: z.string(), supplier: z.object({ id: z.string(), name: z.string() }), things: z.number(), first: firstThings, cameOn: z.string(), waitsTest: z.boolean(), invoice: z.boolean().nullable() })
 export type CameRow = z.infer<typeof cameRow>
-const orderedSchema = z.object({ asOf: z.string(), today: z.string(), orders: z.array(orderedRow), more: z.boolean(), came: z.array(cameRow) })
+const orderedSchema = z.object({ asOf: z.string(), today: z.string(), orders: z.array(orderedRow), more: z.boolean(), came: z.array(cameRow), /** `came` is only the newest of them. */ cameMore: z.boolean() })
 export type Ordered = z.infer<typeof orderedSchema>
 export const readOrdered = (api: ApiClient, query: { readonly q?: string | undefined }, signal?: AbortSignal): Promise<Ordered> => api.get('/purchasing/ordered', { query: { q: query.q?.trim() || undefined }, schema: orderedSchema, signal })
 
