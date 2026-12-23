@@ -819,6 +819,7 @@ describe('a night shift is one day', () => {
   const hour = new Date().getUTCHours()
   const east = (((1 - hour) % 24) + 24) % 24
   const zone = east <= 12 ? `Etc/GMT-${east}` : `Etc/GMT+${24 - east}`
+  const night = zone
   const ids = { pattern: newId(), calendar: newId() }
   let before = { zone: '' }
 
@@ -892,7 +893,9 @@ describe('a night shift is one day', () => {
     expect((await call('lead', 'POST', `/production/dispatch/assignments/${old.assignment.id}/withdraw`, { version: old.assignment.version })).statusCode).toBe(409)
   })
 
-  it('after midnight at the plant what was promised for yesterday is late, and for today is not, whatever day it is in Italy', async () => {
+  // Fourteen hours before and eleven behind: at every hour the day at one of the two is not the day in Italy.
+  it.each(['Etc/GMT-14', 'Etc/GMT+11'])('at a plant on the clock %s what was promised for yesterday is late, and for today is not, whatever day it is in Italy', async (zone) => {
+    await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, zone])
     const one = await basket()
     const [was] = await admin<{ day: string | null; due: string | null }>('SELECT o."promiseDate"::text AS day, w."dueDate"::text AS due FROM "SalesOrder" o, "WorkOrder" w WHERE o.id = $1 AND w.id = $2', [orderId, A.wo1])
     // The office's page of the teams of the same plant says the same, on the order and in the team's number.
@@ -902,7 +905,7 @@ describe('a night shift is one day', () => {
     }
     // Production now over all plants, and the board's own "late": another plant's day is another one.
     const nowPage = async () => ((await ok('salesOffice', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === orderId)!.late !== null
-    const boardLate = async () => ((await ok('salesOffice', 'GET', '/production/baskets/board?f=due%3Alate')).baskets as Json[]).some((row) => row.bundleId === one.id)
+    const boardLate = async () => ((await ok('salesOffice', 'GET', '/production/baskets/board?f=due%3Alate')).columns as Json[]).flatMap((column) => column.baskets as Json[]).some((row) => row.bundleId === one.id)
     const overviewLate = async () => ((await ok('salesOffice', 'GET', '/production/overview')).mostUrgent.items as Json[]).some((row) => row.id === A.wo1 && row.daysLate > 0)
     const lateWhenPromised = async (daysAgo: number) => {
       await replica(`UPDATE "SalesOrder" SET "promiseDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [orderId, zone, daysAgo])
@@ -917,6 +920,7 @@ describe('a night shift is one day', () => {
         expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true, true, true, true])
       })
     } finally {
+      await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, night])
       await replica('UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1', [orderId, was!.day])
       await replica('UPDATE "WorkOrder" SET "dueDate" = $2::date WHERE id = $1', [A.wo1, was!.due])
     }
