@@ -48,6 +48,15 @@
   min-width: 0;
 }
 
+/* A long sentence with its press below it. */
+.fw-ivf-checks > li.is-long {
+  flex-wrap: wrap;
+}
+
+.fw-ivf-checks > li.is-long > span {
+  flex: 1 1 14rem;
+}
+
 .fw-ivf-checks > li > svg {
   flex: none;
 }

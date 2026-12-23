@@ -164,7 +164,7 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
           {model.checks.map((row) => {
             const link = linkOf(row.fix)
             return (
-              <li key={row.key} className={`is-${row.state}`}>
+              <li key={row.key} className={`is-${row.state}${row.fix === 'late' ? ' is-long' : ''}`}>
                 {row.state === 'ok' ? <Check size={16} aria-hidden /> : row.state === 'warning' ? <AlertTriangle size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}
                 <span>{row.words.from === 'finance' ? f(row.words.key, row.words.params) : t(row.words.key, row.words.params)}</span>
                 {row.state !== 'ok' &&

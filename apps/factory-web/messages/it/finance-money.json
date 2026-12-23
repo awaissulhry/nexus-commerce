@@ -182,6 +182,8 @@
       "SECOND_APPROVER": "Hai già detto di sì: serve un’altra persona.",
       "WAITING_GOODS": "La merce non è ancora arrivata tutta."
     },
+    "who": "{names} può dire sì. Lo vede nella pagina Oggi, e tu saprai la risposta.",
+    "whoNobody": "Nessuno può ancora dire sì: il titolare dà questo diritto a qualcuno in Amministrazione.",
     "why": "Perché no",
     "whyNeed": "Scrivi perché, in poche parole.",
     "yes": "Di’ di sì",
@@ -192,6 +194,22 @@
     "label": "Altro",
     "month": "Chiudi il mese…",
     "week": "Lista dei pagamenti della settimana…"
+  },
+  "new": {
+    "title": "Chi è?",
+    "who": "Non è ancora un nostro fornitore",
+    "noName": "Non si legge chi l’ha mandata",
+    "invoice": "fattura {number} del {day}",
+    "credit": "nota di credito {number} del {day}",
+    "came": "arrivata il {day}",
+    "known": "Lo conosci come {name}: diventa anche fornitore.",
+    "add": "Aggiungilo come fornitore",
+    "addKnown": "Fallo diventare anche fornitore",
+    "ask": "Lo può aggiungere {names}.",
+    "askNobody": "Nessuno può ancora aggiungere un fornitore: il titolare dà questo diritto a qualcuno in Amministrazione.",
+    "unread": "Guarda il file",
+    "added": "{name} è ora un fornitore, e la fattura {number} è entrata.",
+    "addedWaits": "{name} è ora un fornitore. Qualcos’altro trattiene ancora la fattura: guarda in “Tutte le fatture dei fornitori”."
   },
   "paid": {
     "hide": "Nascondi",
@@ -216,6 +234,11 @@
     "emptyNext": "La prossima è il {day}.",
     "emptyNone": "Nessuna fattura di un fornitore è aperta.",
     "no": {
+      "NEW_NOT_WAITING": "qualcuno l’ha già aggiunto",
+      "NEW_CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
+      "NEW_KNOWN_CLOSED": "è bloccato o chiuso da noi: prima riaprilo",
+      "NEW_TAX_NUMBERS": "i numeri fiscali del file non sono giusti: aggiungilo a mano nei Fornitori",
+      "NEW_NO_FILE": "il file non si legge adesso: riprova tra poco",
       "BANK_SAYS_PAID": "la banca ha già un pagamento per questa. Premi \"Sì, è questa\", o spunta che è un altro",
       "BANK_AMOUNT": "la banca ha pagato un altro importo: guarda i due in Banca",
       "BANK_LINE_CHANGED": "il movimento della banca è cambiato nel frattempo: guarda di nuovo",

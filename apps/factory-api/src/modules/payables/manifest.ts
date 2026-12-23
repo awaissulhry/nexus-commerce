@@ -41,6 +41,8 @@ export const manifest = defineManifest({
   // B-W2b-21 (Z8:03, Z8:06): the payables settings (settings.ts) and the SDI inbox of deliveries the pickup could not record (inbox.ts).
   'GET /payables/settings': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'PUT /payables/settings': { audiences: ['office'], permission: 'payables.settings', scope: 'record' },
+  'GET /payables/new-suppliers': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'POST /payables/new-suppliers/:itemId/add': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/sdi/inbox': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/dismiss': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/reopen': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

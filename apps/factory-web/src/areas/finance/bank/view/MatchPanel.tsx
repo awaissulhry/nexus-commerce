@@ -242,9 +242,11 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
             {state.problems && state.problems.length > 0 && <Banner tone="danger" title={state.problems.map(phrase).join(' ')} />}
             {!line.accepted && !line.aside && (
               <div className="fw-bank-actions">
-                <Button size="sm" variant="primary" heldReason={acceptHeldWords} aria-keyshortcuts="Enter" onClick={() => actions?.onAccept?.()}>
-                  <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
-                </Button>
+                {line.suggestions.length > 0 && (
+                  <Button size="sm" variant="primary" heldReason={acceptHeldWords} aria-keyshortcuts="Enter" onClick={() => actions?.onAccept?.()}>
+                    <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
+                  </Button>
+                )}
                 {line.direction === 'IN' && (
                   <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
                     <Scissors size={14} aria-hidden /> {t('panel.choose')}
@@ -252,7 +254,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                 )}
                 {can.match &&
                   asidesOf([line]).map((as) => (
-                    <Button key={as} size="sm" variant="quiet" heldReason={state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(as)}>
+                    <Button key={as} size="sm" variant={line.suggestions.length > 0 ? 'quiet' : 'secondary'} heldReason={state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(as)}>
                       {t(`aside.as.${as}`)}
                     </Button>
                   ))}

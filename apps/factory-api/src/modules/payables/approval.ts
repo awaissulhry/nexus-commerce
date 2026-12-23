@@ -4,8 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
-import { actionProblems, approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
-import type { MatchStatus } from '@nexus/factory-domain/payables/match'
+import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -26,8 +25,9 @@ import { keptByApprovedList, outOfDraftLists, takeCreditsOff, refreshDraftLines 
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
-import { invoiceInCommand, officeInvoice, officeOf, preparationOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
+import { invoiceInCommand, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
 import { bankSaysOf } from './to-pay/bank-says'
+import { approvalFactsOf } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
 
 /**
@@ -42,34 +42,13 @@ import type { DetailView } from './views'
 
 const now = (): Date => serverClock.now()
 
-async function approvalFacts(tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow) {
-  const lines = await readLines(tools.tx, invoice.id)
-  const matches = await readMatches(tools.tx, invoice.id)
-  const { mappedByIds, acceptedByIds } = await preparationOf(tools.tx, invoice.id)
-  return {
-    number: invoice.number,
-    status: invoice.status as InvoiceStatus,
-    source: invoice.source as InvoiceSource,
-    kind: invoice.kind as InvoiceKind,
-    matchStatus: invoice.matchStatus as MatchStatus,
-    createdById: invoice.createdById,
-    mappedByIds,
-    acceptedByIds,
-    xmlFileId: invoice.xmlFileId,
-    unaccepted: matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length,
-    linesNet: isTyped(invoice.source as InvoiceSource) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
-    netTotal: invoice.netTotal,
-    lines: lines.length,
-  }
-}
-
 /** payables.approve: approved for payment, once matched and every difference accepted, never by who prepared it. */
 export async function approveInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly note?: string | null | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView; dualApproval: DualOutcome }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
   const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     // B-W2b-21 (Z8:03): the payables settings' rule for what SDI delivered (LISTED approvers, not the buyer) after the four eyes.
-    const problems = [...approvalProblems(await approvalFacts(tools, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE'))]
+    const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE'))]
     if (problems.length > 0) throw new RefusedError(problems)
     // B-W2b-403 (FIN-142): the first of two yeses leaves the invoice to approve (approve.ts); the second approves it.
     const dualApproval = await dualApprovalInCommand(tools, invoice, context.actorId)

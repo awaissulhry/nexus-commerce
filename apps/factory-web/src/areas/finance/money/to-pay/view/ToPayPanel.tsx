@@ -25,6 +25,9 @@ const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'O
 const asOrdered = (match: InvoiceMatch): boolean => match.withinTolerance
 const number = (value: string | null): string => (value === null ? '—' : String(Number(value)))
 
+/** A few names, and how many more. */
+const namesOf = (names: readonly string[], locale: string): string => new Intl.ListFormat(locale, { type: 'disjunction' }).format(names.length > 3 ? [...names.slice(0, 3), `+${names.length - 3}`] : names)
+
 /** One supplier invoice beside its order: what was ordered, what came, what they ask; take a difference, say no, or say yes. Fetches nothing. */
 export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, actions }: { readonly prefix: string; readonly can: PayablesCan; readonly row: ToPayRow | null; readonly detail: { readonly value: SupplierInvoice | null; readonly problem: string | null }; readonly problem: readonly { readonly key: string; readonly params?: Record<string, string | number> }[] | null; readonly busy: string | null; readonly me: string | null; readonly actions?: ToPayPanelActions }) {
   const t = useT('finance-money')
@@ -125,9 +128,10 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
               <Check size={14} aria-hidden /> {t('look.yes')}
             </Button>
           ) : (
-            <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
+            !invoice.approval.whose && <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
           )}
           {can.approve && wait && !busy && <span className="fw-fin-hint fw-mtp-wait">{wait}</span>}
+          {invoice.approval.whose && (!can.approve || !!first) && <span className="fw-fin-hint fw-mtp-wait">{invoice.approval.whose.length > 0 ? t('look.who', { names: namesOf(invoice.approval.whose, locale) }) : t('look.whoNobody')}</span>}
         </footer>
       )}
     </section>

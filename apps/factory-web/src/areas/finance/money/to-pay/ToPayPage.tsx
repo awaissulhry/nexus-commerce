@@ -14,7 +14,7 @@ import { dayInstant, money, readProblem, romeToday } from '../../_shared/model'
 import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
-import { getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type PaidRow, type ToPay, type ToPayRow } from './api'
+import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow } from './api'
 import { bankAsks, bankWords, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
@@ -50,6 +50,7 @@ function Container() {
   const pick = params?.get('pick') ?? null
 
   const [list, setList] = useState<{ value: ToPay | null; problem: string | null }>({ value: null, problem: null })
+  const [newcomers, setNewcomers] = useState<NewSuppliers | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [day, setDay] = useState(today)
   const [words, setWords] = useState('')
@@ -81,6 +82,18 @@ function Container() {
   useEffect(() => {
     void read()
   }, [read])
+  /** Beside the list: it never holds it up, and a failure keeps what was there. */
+  const readNew = useCallback(async () => {
+    if (!companyId || !can.view) return
+    try {
+      setNewcomers(await getNewSuppliers(api, companyId))
+    } catch {
+      setNewcomers((current) => current)
+    }
+  }, [api, companyId, can.view])
+  useEffect(() => {
+    void readNew()
+  }, [readNew])
   const readDetail = useCallback(
     async (id: string) => {
       setDetail((current) => (current?.id === id ? current : { id, value: null, problem: null }))
@@ -104,6 +117,7 @@ function Container() {
   }, 800)
   useLive((change) => {
     if (change.type.startsWith('supplier_invoice.') || change.type.startsWith('payment_proposal.')) again()
+    if (change.type === 'supplier_invoice.sdi_picked_up' || change.type.startsWith('sdi_inbox_item.')) void readNew()
   }, () => again(), can.view)
 
   const go = (id: string | null) => router.replace(id ? `${pathname}?pick=${encodeURIComponent(id)}` : pathname, { scroll: false })
@@ -116,6 +130,24 @@ function Container() {
   }
   const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole) }))
   const total = (of: readonly ToPayRow[]) => sumsOf(out(of))?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
+
+  /** The sender of a first invoice becomes a supplier, and the invoice comes in with the same press. */
+  const addSupplier = async (row: NewSupplierRow) => {
+    if (busy) return
+    setBusy(`new:${row.itemId}`)
+    setRefused(null)
+    try {
+      const { supplier, invoices, waits } = await addNewSupplier(api, row, newIdempotencyKey())
+      toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      await Promise.all([read(), readNew()])
+      if (invoices[0]) go(invoices[0].id)
+    } catch (error) {
+      setRefused([{ number: row.invoices[0]?.number ?? '—', supplier: row.sender?.name ?? '—', code: `NEW_${refusalCode(error)}` }])
+      await readNew()
+    } finally {
+      setBusy(null)
+    }
+  }
 
   /** The money is not to go twice: what the bank has already is asked before it is copied for the bank, and before it is said paid. */
   const askBank = (): boolean => {
@@ -254,7 +286,7 @@ function Container() {
     }
   }
   const row = pick ? (rows.find((entry) => entry.id === pick) ?? null) : null
-  const model: ToPayModel = { prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, bankOther: picked.some(bankAsks) ? bankOther : null, bankLock, back, stepUp }
+  const model: ToPayModel = { newcomers, prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, bankOther: picked.some(bankAsks) ? bankOther : null, bankLock, back, stepUp }
   return (
     <ToPayView
       model={model}
@@ -285,6 +317,7 @@ function Container() {
       }
       actions={{
         onPick: go,
+        onAddSupplier: (row) => void addSupplier(row),
         onOpen: (id) => router.push(invoiceHref(prefix, id)),
         onTick: (id) => {
           change()

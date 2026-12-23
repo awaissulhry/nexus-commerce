@@ -243,6 +243,8 @@ const insertOverridden = (role: RuntimeRole, code: string, sql: string, row: str
 async function adjustCopy(model: string, copy: Record<string, unknown>): Promise<Record<string, unknown>> {
   // A coming back starts not taken back (the seeded one was): the copy is one that stands.
   if (model === 'EmployeePastStay') return { ...copy, takenBackAt: null, takenBackById: null }
+  // A bank line put away: the same (one stands per line, and it starts standing).
+  if (model === 'BankLineAside') return { ...copy, backAt: null, backById: null }
   // ---- owr-b-1 DB-B (lane owr-, BASE schema wave 1, …_owr_book_prices_guards; seed/brand-book.ts, seed/agreed-prices.ts): what a
   // unique key or a guard keeps once moves in the copy (its text recordType is suffixed, its year moved a million years).
   // An order belongs to ONE customer of its brand (BrandCustomerOrder's unique key): the copy links another order request of the
@@ -1032,6 +1034,17 @@ beforeAll(async () => {
   // copy may repeat.
   await seedBank({ db: factory, namespace: 'iso-a' })
   await seedBank({ db: factory, namespace: 'iso-b' })
+  // A bank line put away and taken back again: no seed puts one away (the lines to match stay as they are), so each tenant gets one here.
+  for (const tenant of [a, b]) {
+    const aside = randomUUID()
+    await db.admin.query(
+      `INSERT INTO "BankLineAside" (id, "tenantId", "companyId", "bankLineId", kind, "putAwayAt", "putAwayById")
+       SELECT $1, l."tenantId", l."companyId", l.id, 'NOT_OURS', now(), $2 FROM "BankLine" l
+       WHERE l."tenantId" = $3 AND NOT EXISTS (SELECT 1 FROM "BankMatch" m WHERE m."bankLineId" = l.id AND m."acceptedAt" IS NOT NULL AND m."reversedAt" IS NULL) ORDER BY l.id LIMIT 1`,
+      [aside, randomUUID(), tenant.tenantId],
+    )
+    await db.admin.query('UPDATE "BankLineAside" SET "backAt" = now(), "backById" = $2 WHERE id = $1', [aside, randomUUID()])
+  }
   // The delivery, returns and customs schema of W2b-6 (wave 51/57): tracking problems (the first resolved), return labels (the
   // first offered by link on the waiting RMA) and customs declarations (the first with its pack merely sent): the plain ones a
   // copy may repeat.

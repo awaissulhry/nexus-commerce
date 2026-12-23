@@ -138,7 +138,7 @@ export const invoiceDetail = output({
   matches: z.array(matchView),
   /** The match's settings as they apply (B-W2b-21: the company's payables settings; none set: the W2a rule, not decided). */
   tolerance: output({ basis: z.enum(MATCH_BASES), quantityTolerancePct: z.string(), priceTolerancePct: notMoney(z.string()), differenceToleranceAmount: money.cost(z.number().int()), decided: z.boolean(), words }),
-  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal) }),
+  approval: output({ approvedAt: instant().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), whose: z.array(z.string()).nullable() }),
   dispute: output({ at: instant(), by: person.nullable(), reason: z.string() }).nullable(),
   payment: output({ dueDate: businessDate().nullable(), paidOn: businessDate().nullable(), paymentRef: z.string().nullable() }),
   voided: output({ at: instant(), reason: z.string() }).nullable(),
@@ -496,3 +496,30 @@ export const listInboxContract = defineContract({
 })
 export const dismissInboxContract = defineContract({ params: inboxParams, body: input({ version: version(), reason: reason() }), response: { 200: output({ item: inboxItem }) } })
 export const reopenInboxContract = defineContract({ params: inboxParams, body: input({ version: version() }), response: { 200: output({ item: inboxItem }) } })
+
+/** The first invoices of suppliers nobody typed in yet, and the press that adds one. `may`: this person may add them; else `who` may, by name. */
+export const newSuppliersContract = defineContract({
+  querystring: input({ companyId: id() }),
+  response: {
+    200: output({
+      rows: z.array(
+        output({
+          itemId: id(),
+          version: z.number().int(),
+          receivedOn: businessDate(),
+          fileName: z.string(),
+          sender: output({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
+          known: output({ id: id(), name: z.string() }).nullable(),
+          invoices: z.array(output({ number: z.string(), day: businessDate(), kind: z.enum(['INVOICE', 'CREDIT_NOTE']), amount: money.cost(z.number().int()), currency: z.string(), dueDate: businessDate().nullable() })),
+        }),
+      ),
+      may: z.boolean(),
+      who: z.array(z.string()),
+    }),
+  },
+})
+export const addNewSupplierContract = defineContract({
+  params: input({ itemId: z.string() }),
+  body: input({ version: z.number().int().min(1) }),
+  response: { 200: output({ supplier: output({ id: id(), name: z.string(), created: z.boolean() }), invoices: z.array(output({ id: id(), number: z.string() })), waits: z.string().nullable() }) },
+})

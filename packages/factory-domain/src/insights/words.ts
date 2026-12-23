@@ -355,6 +355,10 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
+  'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
+  'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
+  'why.SUPPLIER_INVOICE_YES.payables_approve': 'You may say yes to what we pay.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -617,6 +621,12 @@ export function customerRequestWords(facts: {
 export function deliveryAddressWords(facts: { readonly customer: string; readonly address: string }): RowWords {
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
 }
+
+/** A supplier's invoice that waits for the reader's yes; `first`: who said the first of two yeses. */
+export const supplierInvoiceYesWords = (facts: { readonly number: string; readonly supplier: string; readonly first: string | null }): RowWords => ({
+  sentence: facts.first ? phrase('SUPPLIER_INVOICE_YES.SECOND', { number: facts.number, supplier: facts.supplier, first: facts.first }) : phrase('SUPPLIER_INVOICE_YES.WAITING', { number: facts.number, supplier: facts.supplier }),
+  blocks: phrase('SUPPLIER_INVOICE_YES.blocks'),
+})
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
 export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {

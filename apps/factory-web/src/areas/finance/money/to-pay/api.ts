@@ -66,3 +66,30 @@ export const takeBackPaid = (api: ApiClient, body: { readonly items: readonly Pa
 export async function wholeAccount(api: ApiClient, partyId: string, accountId: string): Promise<string> {
   return (await api.post(`/purchasing/suppliers/${encodeURIComponent(partyId)}/bank/${encodeURIComponent(accountId)}/reveal`, { body: {}, schema: z.object({ grouped: z.string() }), idempotencyKey: newIdempotencyKey() })).grouped
 }
+
+const newSuppliersSchema = z.object({
+  rows: z.array(
+    z.object({
+      itemId: z.string(),
+      version: z.number().int(),
+      receivedOn: z.string(),
+      fileName: z.string(),
+      sender: z.object({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
+      known: z.object({ id: z.string(), name: z.string() }).nullable(),
+      invoices: z.array(z.object({ number: z.string(), day: z.string(), kind: z.enum(['INVOICE', 'CREDIT_NOTE']), amount: z.number().int().optional(), currency: z.string(), dueDate: z.string().nullable() })),
+    }),
+  ),
+  may: z.boolean(),
+  who: z.array(z.string()),
+})
+/** The first invoices of suppliers nobody typed in yet; `may`: this person adds them, else `who` may. */
+export type NewSuppliers = z.infer<typeof newSuppliersSchema>
+export type NewSupplierRow = NewSuppliers['rows'][number]
+export const getNewSuppliers = (api: ApiClient, companyId: string): Promise<NewSuppliers> => api.get('/payables/new-suppliers', { query: { companyId }, schema: newSuppliersSchema })
+/** The sender becomes a supplier and the invoice comes in; `waits`: something else still keeps it. */
+export const addNewSupplier = (api: ApiClient, row: Pick<NewSupplierRow, 'itemId' | 'version'>, idempotencyKey: string) =>
+  api.post(`/payables/new-suppliers/${encodeURIComponent(row.itemId)}/add`, {
+    body: { version: row.version },
+    schema: z.object({ supplier: z.object({ id: z.string(), name: z.string(), created: z.boolean() }), invoices: z.array(z.object({ id: z.string(), number: z.string() })), waits: z.string().nullable() }),
+    idempotencyKey,
+  })

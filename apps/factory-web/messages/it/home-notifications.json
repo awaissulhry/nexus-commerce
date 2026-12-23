@@ -379,6 +379,11 @@
         "received": "Pagamento ricevuto da {record}{figure}",
         "depositPaid": "Acconto pagato sull’ordine {record}"
       },
+      "payables": {
+        "yesAsked": "La fattura {record} di {title} aspetta il tuo sì",
+        "yesSaid": "{actor} ha detto sì alla fattura {record} di {title}: si può pagare",
+        "noSaid": "{actor} ha detto no alla fattura {record} di {title}: il motivo è lì"
+      },
       "money": {
         "sdiRejected": "La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data",
         "overdue": "{record}: {count} fatture scadute, un sollecito attende un sì",

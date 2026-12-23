@@ -379,6 +379,11 @@
         "received": "Payment received from {record}{figure}",
         "depositPaid": "Deposit paid on order {record}"
       },
+      "payables": {
+        "yesAsked": "Invoice {record} of {title} waits for your yes",
+        "yesSaid": "{actor} said yes to invoice {record} of {title}: it can be paid",
+        "noSaid": "{actor} said no to invoice {record} of {title}: the reason is on it"
+      },
       "money": {
         "sdiRejected": "Invoice {record} was rejected by SDI: fix it and send it again with the same number and date",
         "overdue": "{record}: {count} overdue invoices, a reminder waits for a yes",

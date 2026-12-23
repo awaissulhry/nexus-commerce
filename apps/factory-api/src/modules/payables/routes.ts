@@ -29,10 +29,10 @@ import {
   namesContract,
   settleClaimContract,
   versionContract,
-  xmlContract,
-} from './contract'
+  xmlContract, addNewSupplierContract, newSuppliersContract } from './contract'
 import { invoiceXml } from './files'
 import { dismissInboxItem, listInbox, reopenInboxItem } from './inbox'
+import { addNewSupplier, newSuppliers } from './to-pay/new-suppliers'
 import { addLine, createInvoice, disputeInvoice, getInvoice, invoiceCounts, listInvoices, mappingCandidates, markWithoutOrder, matchAgain, patchInvoice, patchLine, removeLine, reopenInvoice, voidInvoice } from './invoices'
 import { manifest } from './manifest'
 import { pickUpNow, sdiStatus } from './sdi'
@@ -100,6 +100,9 @@ export default defineRoutes('payables', manifest, async (app) => {
   // B-W2b-21: the payables settings (Z8:03) and the SDI inbox (Z8:06). Literal paths, before nothing that could shadow them.
   app.get('/payables/settings', { schema: getSettingsContract }, async (request) => getPayablesSettings(request, request.query))
   app.put('/payables/settings', { schema: putSettingsContract }, async (request) => putPayablesSettings(request, request.body, { stepUp: () => requireStepUp(officeAuthOf(app), request), idempotencyKey: idempotencyKeyFrom(request) }))
+  // The first invoice of a supplier nobody typed in yet: said in We must pay, added with one press.
+  app.get('/payables/new-suppliers', { schema: newSuppliersContract }, async (request) => newSuppliers(request, request.query))
+  app.post('/payables/new-suppliers/:itemId/add', { schema: addNewSupplierContract }, async (request) => addNewSupplier(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.get('/payables/sdi/inbox', { schema: listInboxContract }, async (request) => listInbox(request, request.query))
   app.post('/payables/sdi/inbox/:itemId/dismiss', { schema: dismissInboxContract }, async (request) => dismissInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/sdi/inbox/:itemId/reopen', { schema: reopenInboxContract }, async (request) => reopenInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))

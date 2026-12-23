@@ -123,6 +123,7 @@
       "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
       "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare",
       "FLOOR_ASK": "Domande della produzione a cui rispondere",
+      "SUPPLIER_INVOICE_YES": "Fatture dei fornitori che aspettano il tuo sì",
       "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
       "FINAL_INSPECTION": "Capi che aspettano il controllo finale",
       "YES_AGAIN": "Tue richieste da rifare"
@@ -713,6 +714,10 @@
       "PAPER_MISSING.box.more": "Capi nel collo: {pieces}. Altri colli imballati in attesa: {more}.",
       "why.PAPER_MISSING.compliance_declarations_manage": "Aggiungi tu le dichiarazioni e i fogli per l’utilizzatore.",
       "why.PAPER_MISSING.compliance_certificates_manage": "Tieni tu i certificati.",
+      "SUPPLIER_INVOICE_YES.WAITING": "La fattura {number} di {supplier} aspetta il tuo sì.",
+      "SUPPLIER_INVOICE_YES.SECOND": "Fattura {number} di {supplier}: {first} ha detto sì, serve un altro sì.",
+      "SUPPLIER_INVOICE_YES.blocks": "Prima di allora nessuno la paga.",
+      "why.SUPPLIER_INVOICE_YES.payables_approve": "Puoi dire sì a quello che paghiamo.",
       "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
       "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
       "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",

@@ -294,6 +294,8 @@ export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   DELIVERY_ADDRESS: '/sales/customers/[id]?tab=people#addresses',
   // Garments that wait for the final inspection of their order (its record: the work order): the Quality check page at that order.
   FINAL_INSPECTION: '/quality/check?open=[id]',
+  // A supplier's invoice that waits for a yes: beside its order, where the yes and the no are.
+  SUPPLIER_INVOICE_YES: '/finance/payables?pick=[id]',
   // What a supplier changed or sent is answered on the supplier's own page, at its Documents: never on its page as a customer.
   SUPPLIER_CHANGE: '/purchasing/suppliers/[id]?tab=documents',
   SUPPLIER_DOCUMENT: '/purchasing/suppliers/[id]?tab=documents',

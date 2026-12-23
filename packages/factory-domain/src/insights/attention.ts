@@ -1,4 +1,5 @@
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
+import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
@@ -152,6 +153,8 @@ export const ATTENTION_KINDS = [
   'LEFT_SIGN_IN_OPEN',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
+  // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
+  'SUPPLIER_INVOICE_YES',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -537,6 +540,15 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   }),
   // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
   // so it is theirs alone (APPROVAL), never an alert for everybody.
+  SUPPLIER_INVOICE_YES: rule({
+    kind: 'SUPPLIER_INVOICE_YES',
+    category: 'APPROVAL',
+    label: "Suppliers' invoices waiting for your yes",
+    view: PAYABLES_VIEW,
+    act: [PAYABLES_APPROVE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
+  }),
   YES_AGAIN: rule({
     kind: 'YES_AGAIN',
     category: 'APPROVAL',

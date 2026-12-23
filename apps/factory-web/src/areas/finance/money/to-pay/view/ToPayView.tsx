@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, X } from 'lucide-react'
+import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, UserPlus, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -15,7 +15,7 @@ import type { StepUpState } from '../../../_shared/hooks'
 import { dayInstant, money } from '../../../_shared/model'
 import type { PayablesCan } from '../../../payables/model'
 import { TakeBackWindow } from '../../came-in/view/TakeBackWindow'
-import type { PaidRow, ToPay, ToPayRow } from '../api'
+import type { NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
 import { actOf, bankAsks, isLate, nothingThisWeek, partsOf, payable, refusedKey, STATE_TONE } from '../model'
 import '../../../_shared/finance.css'
 import '../to-pay.css'
@@ -26,6 +26,8 @@ export interface ToPayModel {
   readonly today: string
   readonly list: { readonly value: ToPay | null; readonly problem: string | null }
   readonly pick: string | null
+  /** The first invoices of suppliers nobody typed in yet. */
+  readonly newcomers?: NewSuppliers | null
   readonly ticked: ReadonlySet<string>
   readonly day: string
   readonly words: string
@@ -45,6 +47,7 @@ export interface ToPayModel {
 }
 export interface ToPayActions {
   onPick?: (id: string | null) => void
+  onAddSupplier?: (row: NewSupplierRow) => void
   onOpen?: (id: string) => void
   onTick?: (id: string) => void
   onTickAll?: (ids: readonly string[], on: boolean) => void
@@ -100,7 +103,8 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
           <Spinner size={14} /> {t('pay.reading')}
         </p>
       )}
-      {list.value && nothingThisWeek(list.value) && (
+      {list.value && (model.newcomers?.rows.length ?? 0) > 0 && <Newcomers of={model.newcomers!} model={model} actions={actions} />}
+      {list.value && nothingThisWeek(list.value) && (model.newcomers?.rows.length ?? 0) === 0 && (
         <EmptyState title={t('pay.empty')} description={list.value.nextDue ? t('pay.emptyNext', { day: formatDate(dayInstant(list.value.nextDue), { locale }) }) : t('pay.emptyNone')} />
       )}
       {parts.map((part) => {
@@ -162,6 +166,53 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
       {model.back && <TakeBackWindow key={model.back.row.id} kind="supplier" title={t('back.titleSupplier', { number: model.back.row.number, supplier: model.back.row.supplier.name })} what={[t('back.whatSupplier'), ...(model.back.row.byBank ? [t('back.whatBank')] : [])]} lock={model.back.lock} busy={model.busy === 'back'} problem={null} onGo={(reason, lockReason) => actions?.onTakeBack?.(model.back!.row, reason, lockReason)} onClose={() => actions?.onBack?.(null)} />}
       <StepUpModal open={model.stepUp.open} title={f('stepUp.title')} sentence={model.stepUp.sentence ? t(model.stepUp.sentence) : ''} busy={model.stepUp.busy} error={model.stepUp.problem ? f(model.stepUp.problem) : null} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onClose={() => actions?.onStepUpCancel?.()} confirmLabel={f('stepUp.confirm')} />
     </div>
+  )
+}
+
+/** Invoices the tax office handed over whose sender is no supplier of ours yet: who is it, and one press that adds them and brings it in. */
+function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly model: ToPayModel; readonly actions?: ToPayActions }) {
+  const t = useT('finance-money')
+  const locale = useLocale()
+  const day = (value: string) => formatDate(dayInstant(value), { locale })
+  return (
+    <section aria-label={t('new.title')}>
+      <div className="fw-mtp-part">
+        <h2>
+          {t('new.title')} · {of.rows.length}
+        </h2>
+      </div>
+      <ul className="fw-mtp-rows">
+        {of.rows.map((row) => (
+          <li key={row.itemId} className="fw-mtp-row is-new">
+            <span className="fw-mtp-tick" />
+            <span className="fw-mtp-who">
+              <span className="fw-mtp-newname">
+                <b>{row.sender?.name ?? t('new.noName')}</b> <Pill tone="warning">{t('new.who')}</Pill>
+              </span>
+              <span className="fw-fin-hint fw-mtp-for">
+                {[...row.invoices.map((invoice) => t(invoice.kind === 'CREDIT_NOTE' ? 'new.credit' : 'new.invoice', { number: invoice.number, day: day(invoice.day) })), row.sender?.taxNumber, t('new.came', { day: day(row.receivedOn) })].filter(Boolean).join(' · ')}
+              </span>
+              {row.known && <span className="fw-fin-hint">{t('new.known', { name: row.known.name })}</span>}
+              {row.sender && !of.may && <span className="fw-fin-hint">{of.who.length > 0 ? t('new.ask', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(of.who.slice(0, 3)) }) : t('new.askNobody')}</span>}
+            </span>
+            {row.invoices.some((invoice) => invoice.amount !== undefined) && <b className="fw-mtp-amount">{row.invoices.map((invoice) => (invoice.amount === undefined ? '—' : money(invoice.amount, invoice.currency, locale))).join(' + ')}</b>}
+            <span className="fw-mtp-act">
+              {!row.sender ? (
+                <Link className="fw-fin-link" href={`${model.prefix}/finance/payables?show=all#fw-sdi-inbox`}>
+                  {t('new.unread')}
+                </Link>
+              ) : (
+                of.may && (
+                  <Button size="sm" heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row)}>
+                    <UserPlus size={14} aria-hidden /> {t(row.known ? 'new.addKnown' : 'new.add')}
+                  </Button>
+                )
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
