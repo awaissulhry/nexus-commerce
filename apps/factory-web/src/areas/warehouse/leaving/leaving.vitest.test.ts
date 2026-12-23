@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { versionNow } from './version-now'
+import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
@@ -206,6 +208,8 @@ describe('a label on the box that is not true any more', () => {
   const line = (...items: DoorItem[]) => doorLines(items, EMPTY_DRAFT)[0]!
   it('nobody may say "it is on the box" of it: only of a new one that this window sent, for every box of the line', () => {
     expect([mayBeOnBox(line(old), []), mayBeOnBox(line(old), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1', 'sh-2'])]).toEqual([false, true, false, true])
+    // Another page sent the new one, and the printer is silent: the server says so, and the word is offered at once.
+    expect(mayBeOnBox(line({ ...old, stops: [{ code: 'BOX_LABEL_OLD_ON', words: 'has not come out', way: 'LABEL' }] }), [])).toBe(true)
     expect(mayBeOnBox(line({ ...old, stops: [{ code: 'BOX_LABEL_NOT_OUT', words: 'did not come out', way: 'WORDS' }] }), [])).toBe(true)
   })
   it('"the new label is on the box" goes as an answer of its own: the server looks whether a new one was sent', () => {
@@ -225,11 +229,18 @@ describe('a label on the box that is not true any more', () => {
     const next = nextDraft({ ...EMPTY_DRAFT, printed: ['sh-1'], said: { [keys[0]!]: { words: 'new one', code: 'BOX_LABEL_NEW_ON' }, [keys[1]!]: { words: 'on it', code: 'BOX_LABEL_NOT_OUT' } } }, true)
     expect([next.said, next.printed]).toEqual([{ [keys[1]!]: { words: 'on it', code: 'BOX_LABEL_NOT_OUT' } }, []])
   })
+  it('the version a press names: read anew only when this window moved the goods; a read that fails leaves the old one', async () => {
+    const calls: string[] = []
+    const api = (answer: () => Promise<unknown>) => ({ get: (path: string) => (calls.push(path), answer()) }) as unknown as ApiClient
+    const now = api(() => Promise.resolve({ shipment: { id: 'sh-1', version: 7 } }))
+    const printed: DoorDraft = { ...EMPTY_DRAFT, printed: ['sh-1'] }
+    expect([await versionNow(now, printed, 'sh-1', 4), await versionNow(now, EMPTY_DRAFT, 'sh-1', 4), await versionNow(now, null, 'sh-1', 4), await versionNow(now, printed, 'sh-2', 4)]).toEqual([7, 4, 4, 4])
+    expect(calls).toHaveLength(1)
+    expect(await versionNow(api(() => Promise.reject(new Error('offline'))), printed, 'sh-1', 4)).toBe(4)
+  })
   it('a label sent to a printer that never answered moved the goods on too: the press names the version they have now', () => {
     expect([movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, solved: ['sh-1.BOX_LABEL_AGAIN'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-2')]).toEqual([true, true, false])
-    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
-    expect(read('./use-leaving.tsx')).toContain('movedByAnswer(draft, row.id) ? (await getShipment(api, row.id)).version')
-    expect(read('./use-door.tsx')).toContain('draft.printed.length > 0')
+    expect(readFileSync(new URL('./use-door.tsx', import.meta.url), 'utf8')).toContain('draft.printed.length > 0')
   })
 })
 

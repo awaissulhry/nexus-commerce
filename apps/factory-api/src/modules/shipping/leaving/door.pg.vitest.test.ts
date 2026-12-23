@@ -66,6 +66,15 @@ const movedTo = async (id: string, line1: string) => {
   expect(moved.status, moved.text).toBe(200)
 }
 
+/** The label of its boxes, sent to the one label printer of these tests; and what the printer said of the last one. */
+const printOn = async (id: string) => {
+  const printer = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
+  const boxes = await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])
+  expect((await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: boxes.map((box) => box.id) })).status).toBe(201)
+}
+const lastPrint = (id: string, status: string) =>
+  w.force(`UPDATE "PrintJob" SET status = $2::"PrintJobStatus", "sentAt" = now() WHERE id = (SELECT j.id FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1 ORDER BY j."createdAt" DESC LIMIT 1)`, [id, status])
+
 /** Packed, with no delivery note (its invoice travels with it), so the app prints nothing by itself. */
 async function packed(way?: { readonly ourWarehouse: true }, line = w.lines.alpha2.BLK): Promise<{ id: string; cellId: string }> {
   const cellId = await w.release(line, '50', 2)
@@ -88,7 +97,7 @@ beforeAll(async () => {
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
-  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 40 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
+  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 80 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
   await w.admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [w.companyId])
   await w.filePapers()
 }, 600_000)
@@ -235,35 +244,75 @@ describe('"It left"', () => {
   })
 
   it('an old label on the box and the new one lost in a dead printer: neither "it is on the box" nor a reason about the garments lets it leave', async () => {
-    const printer = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
-    const print = async (id: string) => expect((await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])).map((box) => box.id) })).status).toBe(201)
-    const last = (id: string, status: string) => w.force(`UPDATE "PrintJob" SET status = $2::"PrintJobStatus", "sentAt" = now() WHERE id = (SELECT j.id FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1 ORDER BY j."createdAt" DESC LIMIT 1)`, [id, status])
     const ship = (id: string, reason?: string, ...codes: string[]) => post(`/shipping/shipments/${id}/ship`, reason ? { override: { reason, codes } } : {})
-    const old = ['override/BOX_LABEL_AGAIN']
+    const [old, lost] = [['override/BOX_LABEL_AGAIN'], ['override/BOX_LABEL_OLD_ON']]
     const [first, second, third] = [(await packed()).id, (await packed()).id, (await packed()).id]
     for (const id of [first, second, third]) {
-      await print(id)
-      await last(id, 'PRINTED')
+      await printOn(id)
+      await lastPrint(id, 'PRINTED')
       await movedTo(id, 'Seed Road 7')
       // No new label yet: a reason for something else passes nothing, nor does a new label nobody sent.
       expect(asks(await ship(id, 'The customer puts the labels on', 'GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'))).toEqual(old)
       expect(asks(await ship(id, 'The new label is on the box', 'BOX_LABEL_NEW_ON'))).toEqual(old)
-      await print(id)
-      await last(id, 'SENT')
+      await printOn(id)
+      await lastPrint(id, 'SENT')
       // At once, not after some seconds: the old one is on the box.
       const asked = await ship(id)
-      expect(asks(asked)).toEqual(old)
+      expect(asks(asked)).toEqual(lost)
       expect(asked.body.error.issues[0].message).toBe('The new label of box 1 has not come out of the printer. What the old one says is not true any more.')
-      expect(asks(await ship(id, 'The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(old)
-      expect(asks(await ship(id, 'The customer puts the labels on', 'GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'))).toEqual(old)
+      expect(asks(await ship(id, 'The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(lost)
+      expect(asks(await ship(id, 'The customer puts the labels on', 'GARMENT_LABELS_OWED', 'BOX_LABEL_OLD_ON'))).toEqual(lost)
     }
     // The printer says so; the person says the new one is on it; somebody put the address right by hand.
-    await last(first, 'PRINTED')
+    await lastPrint(first, 'PRINTED')
     expect((await ship(first)).status).toBe(200)
     expect((await ship(second, 'The new label is on the box', 'BOX_LABEL_NEW_ON', 'BOX_LABEL_NOT_OUT')).status).toBe(200)
-    expect(await lastOf(second, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason: 'The new label is on the box' } })
+    expect(await lastOf(second, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_OLD_ON'], reason: 'The new label is on the box' } })
     expect((await ship(third, 'The address was put right by hand', 'BOX_LABEL_BY_HAND')).status).toBe(200)
-    expect(await lastOf(third, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason: 'The address was put right by hand' } })
+    expect(await lastOf(third, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_OLD_ON'], reason: 'The address was put right by hand' } })
+  })
+
+  it('a press that prints the labels by itself asks about one that was sent before: it is not due, so the press prints nothing for it', async () => {
+    const finish = (id: string, body: Json) => post(`/shipping/packing/${id}/finish`, body)
+    const says = (reason: string, ...codes: string[]) => ({ override: { reason, codes } })
+    const lost = ['override/BOX_LABEL_OLD_ON']
+    const evening = async (): Promise<string> => {
+      const { id } = await packed()
+      await printOn(id)
+      await lastPrint(id, 'PRINTED')
+      await movedTo(id, 'Seed Road 9')
+      await printOn(id)
+      await lastPrint(id, 'SENT')
+      return id
+    }
+    // The note of the evening before, made again with the press of the morning.
+    const noted = await evening()
+    expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${noted}/ddt-required`, { required: true, reason: 'it travels with its note' })).status).toBe(200)
+    const made = await finish(noted, { print: false })
+    expect(made.status, made.text).toBe(200)
+    expect(made.body.note.id).not.toBeNull()
+    await w.force(`UPDATE "Ddt" SET "documentDate" = "documentDate" - 1 WHERE id = $1`, [made.body.note.id])
+    expect(asks(await finish(noted, { leaves: true, newNote: true }))).toEqual(lost)
+    expect(asks(await finish(noted, { leaves: true, newNote: true, ...says('The label is on the box', 'BOX_LABEL_NOT_OUT') }))).toEqual(lost)
+    const gone = await finish(noted, { leaves: true, newNote: true, ...says('The new label is on the box', 'BOX_LABEL_NEW_ON') })
+    expect(gone.status, gone.text).toBe(200)
+    expect(gone.body.left).toBe(true)
+
+    // "Pack… and it leaves now".
+    const now = await evening()
+    expect(asks(await finish(now, { leaves: true }))).toEqual(lost)
+    expect((await finish(now, { leaves: true, ...says('The address was put right by hand', 'BOX_LABEL_BY_HAND') })).body.left).toBe(true)
+
+    // The only label of a box, lost: the press asks too. One that is due it prints by itself, and asks nothing.
+    const only = (await packed()).id
+    await printOn(only)
+    await lastPrint(only, 'FAILED')
+    expect(asks(await finish(only, { leaves: true }))).toEqual(['override/BOX_LABEL_NOT_OUT'])
+    const due = (await packed()).id
+    await printOn(due)
+    await lastPrint(due, 'PRINTED')
+    await movedTo(due, 'Seed Road 10')
+    expect((await finish(due, { leaves: true })).body.left).toBe(true)
   })
 
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {
@@ -273,7 +322,7 @@ describe('"It left"', () => {
     await pdf()
     await movedTo(id, 'Seed Road 8')
     expect((await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer })).status).toBe(201)
-    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_OLD_ON'])
     await pdf()
     expect((await post(`/shipping/shipments/${id}/ship`)).status).toBe(200)
   })

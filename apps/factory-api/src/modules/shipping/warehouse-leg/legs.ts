@@ -35,7 +35,7 @@ import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { printNewLabels } from './print-new-labels'
 import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
-import { customerAddressOf } from './way'
+import { customerAddressOf, sentToOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
 /**
@@ -136,7 +136,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     const { warnings: passed } = await askAtTheDoor(tools, current, {
       toOurWarehouse: false,
       law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
-      boxLabels: body.printsLabels !== true,
+      boxLabels: body.printsLabels === true ? 'PRINTS' : 'ASK',
       more: fetched && !taker?.name ? [{ code: COLLECTION_INCOMPLETE, words: PART_WORDS.WHO_TAKES.en, said: PART_WORDS.WHO_TAKES, overridable: true }] : [],
       to,
       override: body.override,
@@ -255,6 +255,8 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     // Who fetched a whole box there. The office's alone: the shared read of a leg (./store.ts) leaves it out.
     const takers = new Map((await client.shipmentWarehouseLeg.findMany({ where: { shipmentId: { in: shipments.map((shipment) => shipment.id) }, collectedByName: { not: null } }, select: { shipmentId: true, collectedByName: true, vehiclePlate: true } })).map((leg) => [leg.shipmentId, { name: leg.collectedByName!, plate: leg.vehiclePlate }]))
     const printing = await printsLabelsAt(client, [...legs.values()].map((leg) => leg.warehouseSiteId))
+    const sentTo = await sentToOf(client, [...legs.values()].flatMap((leg) => (leg.forwardedAt ? [leg.shipmentId] : [])))
+    const orderTo = new Map((sentTo.size === 0 && ![...legs.values()].some((leg) => leg.forwardedAt) ? [] : await client.salesOrder.findMany({ where: { id: { in: [...new Set(shipments.map((shipment) => shipment.salesOrderId))] } }, select: { id: true, shipTo: true } })).map((row) => [row.id, row.shipTo as unknown]))
     const borders = await bordersOf(client, shipments.flatMap((shipment) => { const leg = legs.get(shipment.id); return leg?.arrivedAt && leg.forwardedAt === null ? [{ shipmentId: shipment.id, warehouseSiteId: leg.warehouseSiteId, salesOrderId: shipment.salesOrderId }] : [] }))
     return {
       legs: shipments.flatMap((shipment) => {
@@ -271,6 +273,8 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             arrivedAt: leg.arrivedAt ? iso(leg.arrivedAt) : null,
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
+            // Sent on before the address was kept with the press: the order's.
+            goesTo: leg.forwardedAt ? addressOf(sentTo.get(shipment.id) ?? orderTo.get(shipment.salesOrderId)) : null,
             takenBy: takers.get(shipment.id) ?? null,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
             paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)
@@ -305,6 +309,12 @@ async function bordersOf(client: CommandTx, here: readonly { readonly shipmentId
 
 /** Pieces that left on their own, or that a package waits for, end "Send on" for the whole. */
 const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, single: number): M => (single > 0 ? { ...may, sendOn: false } : may)
+
+const addressOf = (address: unknown) => {
+  const said = address !== null && typeof address === 'object' ? (address as Record<string, unknown>) : {}
+  const text = (key: string): string => (typeof said[key] === 'string' ? (said[key] as string).trim() : '')
+  return { name: text('name'), line1: text('line1'), line2: text('line2'), postalCode: text('postalCode'), city: text('city'), country: text('country') }
+}
 
 const cityOf = (address: unknown): string | null => {
   if (address === null || typeof address !== 'object') return null

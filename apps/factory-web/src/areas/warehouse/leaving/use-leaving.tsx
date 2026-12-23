@@ -13,14 +13,15 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useMailNow } from '../../../lib/mail-now/context'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
-import { getShipment, readUndo, shipShipment, undoDelivered, undoFetched, undoShipped, type UndoRead } from '../shipments/api'
+import { readUndo, shipShipment, undoDelivered, undoFetched, undoShipped, type UndoRead } from '../shipments/api'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { movedByAnswer, nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
+import { versionNow } from './version-now'
 import '../pack-window/pack-window.css'
 import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
 
@@ -181,7 +182,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       }
       try {
         // A label that was printed moved the shipment on: the press names the version it has now.
-        let version = movedByAnswer(draft, row.id) ? (await getShipment(api, row.id)).version : row.version
+        let version = await versionNow(api, draft, row.id, row.version)
         let whoReason: string | null = null
         if (stops.some((stop) => stop.code === WHO_TOOK)) {
           const plate = plateOf(draft.who.plate)

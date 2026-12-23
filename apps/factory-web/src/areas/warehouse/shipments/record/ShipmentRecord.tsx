@@ -109,6 +109,7 @@ import { PaperBackWindow } from '../../pack-window/PaperBackWindow'
 import { packProblem, PACK_NS } from '../../pack-window/model'
 import { PAGE_NS } from '../page/model'
 import { OnePageView } from '../page/view/OnePageView'
+import { ShipmentWindow } from '../window/ShipmentWindow'
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { SentPieces } from '../../send-pieces/SentPieces'
 import { useLeaving } from '../../leaving/use-leaving'
@@ -455,6 +456,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
 
   const leaving = useLeaving({ onDone: () => void load() })
   const [opening, setOpening] = useState(false)
+  /** "Mark delivered" was pressed: the shipment window does it, and shows itself only when something is asked. */
+  const [arriving, setArriving] = useState(false)
   const readVersion = shipment.status === 'ready' ? shipment.value.version : null
   const loadPapers = useCallback(() => {
     readPapers(api, shipmentId).then(setPapers, () => setPapers((known) => known))
@@ -555,6 +558,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const model: ShipmentRecordModel = {
     prefix,
     can,
+    // Not while it goes to our warehouse, or lies there: from there it is sent on first.
+    arrives: value?.status === 'SHIPPED' && can.manage && legs.legs !== null && (leg === null || leg.state === 'SENT_ON'),
     tab,
     shipment,
     ddts,
@@ -786,6 +791,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               mayChange: can.manage && liveDdt === null && (value.status === 'DRAFT' || value.status === 'PACKED'),
               busy: busy || leaving.busy,
               pictures,
+              sentOn: leg?.state === 'SENT_ON' && leg.goesTo && leg.forwardedAt ? { to: leg.goesTo, from: leg.warehouse.name, at: leg.forwardedAt } : null,
               pieces: leg ? <SentPieces shipmentId={value.id} onChanged={() => void load()} /> : null,
             }}
             actions={{
@@ -846,6 +852,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onPack: () => pack(),
         onPackWindow: () => setPacking(true),
         onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true, noteDay: value.noteDay ?? null, customer: value.party.legalName }]) : undefined),
+        onDelivered: () => setArriving(true),
         onTakeBackPack: () => setOpening(true),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
@@ -950,6 +957,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       }}
     />
     {leaving.windows}
+    {arriving ? <ShipmentWindow open shipmentId={shipmentId} deliverAtOnce onChanged={() => void load()} onClose={() => setArriving(false)} /> : null}
     {opening && value ? (
       <PaperBackWindow
         number={value.number}

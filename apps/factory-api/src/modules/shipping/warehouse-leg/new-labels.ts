@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { neverCame, notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
+import { notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
 import { askedAddressesOf } from '../packages/store'
 import { partsStand } from '../warehouse-parts/store'
 import { addressMark, sentToOf } from './way'
@@ -56,8 +56,6 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     const arrived = legs.find((leg) => leg.shipmentId === shipment.id)!.arrivedAt!
     const to = addressMark(sentTo.get(shipment.id) ?? asked.get(shipment.id) ?? orders.get(shipment.salesOrderId) ?? null)
     const own = ownLabelJobs(jobs, shipment.number)
-    // Before they go the door asks as it asks everywhere; of goods on the road the list only says what nobody tried again.
-    const silent = gone.includes(shipment.id) ? neverCame : notOnPaper
     found.set(
       shipment.id,
       parcels
@@ -65,7 +63,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
         .map(({ shipmentId: _, ...parcel }) => {
           const last = prints.find((row) => row.recordId === shipment.id && row.at >= arrived && ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).some((carton) => carton.parcelId === parcel.id))
           const says = last !== undefined && (last.after as { to?: unknown }).to === to
-          const notOut = says && last.action === 'shipping.printMarks' && silent(own, { id: parcel.id, marksPrintedAt: last.at }, now)
+          const notOut = says && last.action === 'shipping.printMarks' && notOnPaper(own, { id: parcel.id, marksPrintedAt: last.at }, now)
           return { ...parcel, good: says && !notOut, notOut }
         }),
     )

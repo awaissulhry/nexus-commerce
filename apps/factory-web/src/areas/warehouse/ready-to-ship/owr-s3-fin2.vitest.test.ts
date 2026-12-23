@@ -63,6 +63,12 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     const there = buttons(rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE' })))
     expect(there).not.toContain('It arrived at the warehouse')
     expect(there).not.toContain('Mark delivered')
+    // Sent on from there it is on its way to the customer, and arrives like any other.
+    const sentOn = { to: { kind: 'warehouse' as const, name: 'Milan warehouse' }, leg: 'SENT_ON' as const }
+    expect(buttons(rowOf(line(sentOn)))).toContain('Mark delivered')
+    expect(buttons(rowOf(line(sentOn), { send: false }))).not.toContain('Mark delivered')
+    // Its new label comes first; that it arrived then stands behind the dots.
+    expect(buttons(rowOf(line({ ...sentOn, newLabelsMissing: [1] }), { pack: true }))).not.toContain('Mark delivered')
   })
 
   it('what lies in our warehouse has its own tab: On the way does not show it', () => {

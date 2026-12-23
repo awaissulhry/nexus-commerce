@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { DDT_ROW, documents, labels, shipment } from './_demo/fixtures'
-import { abilitiesOf, nextStep, readyChecks } from './model'
+import { abilitiesOf, labelsToBuy, nextStep, readyChecks } from './model'
 
 /**
  * owr-gh-s2-typed-tracking (glitch hunt 2026-12-07, research-S2.md C4 (P1) and C5 (P2)): on the live server there is no Sendcloud
@@ -20,8 +20,9 @@ describe('owr-gh-s2-typed-tracking: a carrier booked by hand needs no label', ()
 
   it('C4: the next step after the DDT is the hand-over, not a label buy', () => {
     expect(nextStep({ shipment: packed, ddt: DDT_ROW, labels: typed, documents: documents('onFile') }, WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
-    // without a number typed, the labels are still bought first (as before)
-    expect(nextStep({ shipment: packed, ddt: DDT_ROW, labels: labels(packed), documents: documents('onFile') }, WAREHOUSE)).toEqual({ kind: 'buyLabels', held: null })
+    // Without a number typed it is the same step: the labels can be bought beside it, only here is nothing to buy.
+    expect(nextStep({ shipment: packed, ddt: DDT_ROW, labels: labels(packed), documents: documents('onFile') }, WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
+    expect([labelsToBuy({ shipment: packed, ddt: DDT_ROW, labels: typed, documents: null }), labelsToBuy({ shipment: packed, ddt: DDT_ROW, labels: labels(packed), documents: null }) > 0]).toEqual([0, true])
   })
 
   it('C5: "Ready to ship" says the carrier is booked by hand — no label needed, no open check', () => {

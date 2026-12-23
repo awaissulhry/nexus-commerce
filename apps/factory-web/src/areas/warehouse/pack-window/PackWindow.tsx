@@ -19,6 +19,7 @@ import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
+import { versionNow } from '../leaving/version-now'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftOf, eachBody, labelsCame, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
@@ -87,6 +88,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
 
   // ── reading ──
   const turn = useRef(0)
+  /** The version it has since a label was printed in the door's question. Null: the one that was read. */
+  const moved = useRef<number | null>(null)
   const read = useCallback(
     async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null) => {
       const mine = ++turn.current
@@ -94,6 +97,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       try {
         const next = target.kind === 'shipment' ? await readPack(api, target.shipmentId) : await readNewPack(api, createsOf(target, { way: way === 'EACH' ? 'EACH' : way, warehouseId })[0]!)
         if (mine !== turn.current) return
+        moved.current = null
         setFacts(next)
         setDraft(keep ? { ...keep, way, warehouseId } : { ...draftOf(next, locale), way })
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
@@ -175,6 +179,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
+      if (shipmentId && facts.shipment) moved.current = await versionNow(api, who, shipmentId, moved.current ?? facts.shipment.version)
       const round = await packRound<Finished>({
         works,
         made: finished.current,
@@ -187,7 +192,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           const name = nameOf(work.item)
           if (keys.current.get(name)?.body !== text) keys.current.set(name, { body: text, key: newIdempotencyKey() })
           const key = keys.current.get(name)!.key
-          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, facts.shipment!.version, body, key)
+          return work.create ? finishNewPack(api, work.create, body, key) : finishPack(api, shipmentId!, moved.current ?? facts.shipment!.version, body, key)
         },
       })
       asked = round.asked

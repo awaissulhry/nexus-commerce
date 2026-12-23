@@ -27,7 +27,8 @@
     "SENDER": "Our own driver",
     "RECIPIENT": "They collect it",
     "noNumber": "no number yet",
-    "track": "Track"
+    "track": "Track",
+    "sentOn": "Sent on from {from} on {day}"
   },
   "papers": {
     "title": "Papers",

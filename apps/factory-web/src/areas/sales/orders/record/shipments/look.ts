@@ -262,12 +262,12 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
 export type NextAct =
   | { readonly kind: 'open'; readonly word: 'pack' | 'plan' }
   | { readonly kind: 'ship' }
-  | { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'labels' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' }
+  | { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' }
   | { readonly kind: 'leg'; readonly act: LegAct }
   | { readonly kind: 'row'; readonly act: RowAct }
   | null
 
-export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'labels' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
+export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
   if (line.held) return null
   if (line.status === 'DRAFT') return input.send ? { kind: 'open', word: 'pack' } : input.plan ? { kind: 'open', word: 'plan' } : null
   if (line.status === 'PACKED') {
