@@ -4,7 +4,7 @@ import { lineDesigns } from '../../modules/sales/configurator/line-designs'
 
 /**
  * A question about a design is about copies of what the order showed that day: its picture and the design of each line. The order can get another one
- * while the question is open, or after the yes: then the answer is for the picture before, and the office asks again. What counts is what is IN the
+ * while the question is open: then nobody says yes to it any more. Or after the yes: then that was for the picture before. Both times the office asks again. What counts is what is IN the
  * file: a new name on the same picture is no new picture, and the same picture chosen again is not either.
  */
 
@@ -97,6 +97,11 @@ async function shownNow(client: Client, asks: readonly AskedRow[]): Promise<Map<
       return [ask.id, draft?.salesOrderId ? ofOrder(draft.salesOrderId) : { shown: pictureOf(draft), own: new Set<string>() }] as const
     }),
   )
+}
+
+/** Of these questions, still open: the ones that take no answer any more, for what they show is not what the order shows. They wait for the office's "Ask again". */
+export async function openAboutBefore(client: Client, asks: readonly (AskedRow & { readonly status: string })[]): Promise<Set<string>> {
+  return askedAboutBefore(client, asks.filter((ask) => ask.status === 'OPEN'))
 }
 
 /** Of these questions, answered yes: the ones whose yes was for the picture before. */

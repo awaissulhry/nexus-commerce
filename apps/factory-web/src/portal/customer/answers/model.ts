@@ -70,6 +70,16 @@ export interface ColleagueAsk {
 export const colleagueAsksOf = (approvals: readonly WaitingApproval[], locale: Locale): ColleagueAsk[] =>
   approvals.flatMap((row) => (row.status === 'OPEN' && row.waitingForBuyer && !row.held ? [{ id: row.id, kind: row.kind, about: row.words[locale], order: row.order ?? null, colleagues: row.colleagues }] : []))
 
+/** A question about a design that is another one by now: nobody answers it, and the reader learns why. */
+export interface ChangedAsk {
+  readonly id: string
+  readonly kind: ApprovalKind
+  readonly about: string
+  readonly order: Ask['order']
+}
+export const changedAsksOf = (approvals: readonly WaitingApproval[], locale: Locale): ChangedAsk[] =>
+  approvals.flatMap((row) => (row.status === 'OPEN' && row.changed === true && !row.held ? [{ id: row.id, kind: row.kind, about: row.words[locale], order: row.order ?? null }] : []))
+
 /** The order's number alone, as the customer reads it ("#14 · line 2" → 14); null: the words name none. */
 export function orderNoOf(about: string): number | null {
   const match = /(?:^|\s)#(\d+)\b/.exec(about)

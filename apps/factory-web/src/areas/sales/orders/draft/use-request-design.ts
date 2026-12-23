@@ -13,7 +13,7 @@ import { confirmationRecipient } from '../depth/model'
 import { romeToday } from '../model'
 import { bringDesignWords, designQuestion, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
-import { designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
+import { designAskBodyOf, designAskOpen, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
 import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
 
 /**
@@ -139,7 +139,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
           setHandedOver(waits)
           if (!next) return setProblem('design.noPicture')
           setShown(next)
-          setReplaces(designStateOf(now) === 'WAITS')
+          setReplaces(designAskOpen(now))
           setLooking(true)
         },
         (error: unknown) => setProblem(flowProblemOf(error, 'design.failed').key),
