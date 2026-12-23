@@ -138,7 +138,7 @@ export function preparersOf(facts: PreparationFacts): { mappedByIds: string[]; a
 }
 
 /** What may be done to the invoice now, in words for the held actions (the record's band). */
-export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
+export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
   const open = OPEN_STATUSES.includes(invoice.status)
   const typed = isTyped(invoice.source)
   const state = invoice.status.toLowerCase()
@@ -148,7 +148,7 @@ export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' |
     dispute: invoice.status === 'RECEIVED' ? null : `It is ${state}: only a received invoice is disputed.`,
     reopen: invoice.status === 'DISPUTED' ? null : 'Only a disputed invoice is reopened.',
     withdraw: invoice.status === 'APPROVED' ? null : 'Only an approved invoice not paid yet has its approval withdrawn.',
-    pay: invoice.status === 'APPROVED' ? null : `It is ${state}: an invoice is paid once approved.`,
+    pay: invoice.kind === 'CREDIT_NOTE' ? 'A credit note is not paid: it comes off what we pay.' : invoice.status === 'APPROVED' ? null : `It is ${state}: an invoice is paid once approved.`,
     void: !typed ? 'It came through SDI: a fiscal document is never voided (the supplier’s credit note answers it).' : open ? null : `It is ${state}: only a received or disputed invoice is voided.`,
   }
 }
