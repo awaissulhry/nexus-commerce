@@ -146,7 +146,7 @@ export default defineStage({
     await flow.step('3 · the designer sends the design to the office: nothing of it goes to the customer before the office looked at it', async () => {
       const { page } = designer
       await designer.go(`/sales/orders/new?draft=${set.id}`)
-      await press(workLine(designer, BW('design.DESIGNER', { name: designerName })).getByRole('button', { name: BW('design.send'), exact: true }), 60_000)
+      await press(workLine(designer, BW('design.DESIGNER_you')).getByRole('button', { name: BW('design.send'), exact: true }), 60_000)
       await seen(page.getByText(F('design.withOffice')).first(), 60_000)
       const asked = (await flow.read(sales.page, `/approvals-out?recordType=PortalOrderRequest&recordId=${set.id}`)).requests as Json[]
       expect(asked.filter((request) => request.status === 'OPEN'), 'the customer is asked nothing yet').toEqual([])
