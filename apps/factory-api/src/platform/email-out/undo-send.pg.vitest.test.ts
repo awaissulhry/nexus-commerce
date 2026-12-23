@@ -1,3 +1,4 @@
+import { storeGeneratedFile } from '../files/files'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -250,5 +251,65 @@ describe('the customer’s news waits for the mail', () => {
     await undo(sales, takenBack.body.email.id)
     expect(await draftsOf('portalNews.messagePosted', { ...posted, messageId: takenBack.body.messageId })).toEqual([])
     expect(await draftsOf('portalNews.mailLeft', { outboundId: takenBack.body.email.id, threadId: thread.id, recordType: 'Quote', recordId: quote, status: 'WITHDRAWN' })).toEqual([])
+  })
+})
+
+describe('a photo of the office goes with a mail as it goes in the chat', () => {
+  beforeAll(async () => {
+    await h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, (client) =>
+      client.integrationAccount.create({ data: { id: newId(), provider: 'R2', code: 'r2-undo', label: 'Files (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 }, select: { id: true } }),
+    )
+  })
+
+  /** A made-up photo of the quote, put there by this person; the office's own. */
+  const photo = async (by: string | null, over: { bytes?: string; hoursOld?: number } = {}): Promise<string> => {
+    const { id } = await storeGeneratedFile(h.files, system(), { companyId: tenant.companies[0]!.id, recordType: 'Quote', recordId: quote, kind: 'PHOTO', originalName: 'Made-up sleeve.jpg', contentType: 'image/jpeg', body: Buffer.from(over.bytes ?? `made-up photo ${newId()}`) })
+    // Who put it there, and when, never change in the app: planted with the database's rules off.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "createdById" = ${by ? `'${by}'` : 'NULL'}, "createdAt" = now() - interval '${over.hoursOld ?? 0} hours' WHERE id = '${id}'; COMMIT`)
+    return id
+  }
+  const seenBy = async (id: string) => first(`SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1`, [id])
+  const OFFICE_ONLY = { visibility: ['OFFICE'], partyId: null }
+  const mail = (attachments: string[], over: Json = {}) => ({ to: ['buyer@customer-a.example.com'], subject: 'Made-up', body: 'Made-up: the sleeve.', attachments, ...over })
+  const codes = (answer: { body: any }): string[] => (answer.body?.error?.issues ?? []).map((issue: Json) => issue.path)
+
+  it('Sales sends their own new photo; taken back, it is the office’s again, and it can go once more', async () => {
+    const own = await photo(salesId)
+    const check = await sales.post(`/threads/Quote/${quote}/emails/check`, { to: ['buyer@customer-a.example.com'], subject: 'Made-up', body: 'Made-up.', attachments: [own] })
+    expect(check.body.warnings.map((warning: Json) => warning.code)).not.toContain('OFFICE_FILE')
+    const answer = await send(sales, mail([own]))
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    expect(await seenBy(own)).toMatchObject({ partyId: party, visibility: expect.arrayContaining(['PARTNER']) })
+    expect((await undo(sales, answer.body.email.id)).status).toBe(200)
+    expect(await seenBy(own)).toEqual(OFFICE_ONLY)
+    const again = await send(sales, mail([own]))
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    expect((await seenBy(own)).partyId).toBe(party)
+  })
+
+  it('a colleague’s photo, or an old one, stays for who may not share files; who may shares it with the mail', async () => {
+    const [theirs, old] = [await photo(null), await photo(salesId, { hoursOld: 48 })]
+    for (const file of [theirs, old]) {
+      const refused = await send(sales, mail([file]))
+      expect([refused.status, codes(refused).filter((path) => path.startsWith('refusal/'))]).toEqual([400, ['refusal/NO_SHARE_RIGHT']])
+      expect(await seenBy(file)).toEqual(OFFICE_ONLY)
+    }
+    const check = await sales.post(`/threads/Quote/${quote}/emails/check`, { to: ['buyer@customer-a.example.com'], subject: 'Made-up', body: 'Made-up.', attachments: [theirs] })
+    expect(check.body.warnings.map((warning: Json) => warning.code)).toContain('OFFICE_FILE')
+    expect((await send(owner, mail([theirs]))).status).toBe(201)
+    expect((await seenBy(theirs)).partyId).toBe(party)
+  })
+
+  it('a picture the factory has already is asked about once; a mail that is not written shows nothing', async () => {
+    const bytes = `made-up, twice ${newId()}`
+    await photo(null, { bytes })
+    const own = await photo(salesId, { bytes })
+    const asked = await send(sales, mail([own]))
+    expect(codes(asked)).toContain('refusal/SAME_FILE_ASK')
+    // The yes is given, but the mail has nobody to go to: nothing of it stands, and the photo is still the office's.
+    expect((await send(sales, mail([own], { sameFileOk: true, to: ['no address'] }))).status).toBe(400)
+    expect(await seenBy(own)).toEqual(OFFICE_ONLY)
+    expect((await send(sales, mail([own], { sameFileOk: true }))).status).toBe(201)
+    expect((await seenBy(own)).partyId).toBe(party)
   })
 })

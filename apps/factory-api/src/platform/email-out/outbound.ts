@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { hideNotSent, hideTakenBack, keepShown, showForMail } from './files-shown'
 import { EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAddress } from '@nexus/factory-domain/email/recipient-party' // B-TH-004
@@ -481,6 +482,8 @@ export interface SendRouteBody {
   readonly correctsMessageId?: string | undefined
   // ---- B-SA-061: what it is about (a sales order's mail only; never a work order).
   readonly about?: About | undefined
+  /** The writer said that a file the factory has already is right for this customer. */
+  readonly sameFileOk?: boolean | undefined
 }
 
 /** POST /threads/<type>/<id>/emails (email.send): the signed-in person sends a mail from the record's thread. */
@@ -501,6 +504,8 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
   const aboutShape = aboutShapeProblems(record.type, body.about, 'PARTNER')
   if (aboutShape.length > 0) throw new ValidationError('The mail is not valid.', aboutShape)
 
+  // Their own new photo goes by mail as it goes in the chat: the customer is shown it with the mail, never before the mail is written.
+  const shown = await showForMail(caller, context, record, scope, body)
   const { result } = await command(caller, { name: 'email.send', idempotencyKey, input: { recordType: record.type, recordId: record.id, ...body } }, async (tools) => {
     // B-CP-023 (end-check fix): a sender who is no person of the tenant is refused in words (as the order confirmation's send is), never a 500.
     const user = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
@@ -512,7 +517,11 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()
     // The company the mail goes from, however it was chosen: the page's, a named sender's, or the mail's it answers.
     await assertMaySendAs(tools.tx, context, sent.outbound.companyId, sent.thread.partyId, tools.now)
+    keepShown(tools, sent.outbound, shown)
     return { thread: threadViewOf(sent.thread), messageId: sent.messageId, email: emailViewOf(sent.outbound, tools.now) }
+  }).catch(async (error: unknown) => {
+    await hideNotSent(caller, shown)
+    throw error
   })
   return result
 }
@@ -586,6 +595,7 @@ export async function takeBackEmail(caller: CommandCaller, record: RecordRef, em
       if (count !== 1) throw undoRefused('LEFT')
       current = await tools.tx.emailOutbound.findUniqueOrThrow({ where: { id: row.id }, select: { ...OUTBOUND_VIEW, messageId: true } })
       emitStatus(tools, { id: row.id, companyId: row.companyId, threadId: thread.id, recordType: thread.recordType, recordId: thread.recordId }, 'WITHDRAWN')
+      await hideTakenBack(tools, record, { id: row.id, messageId: row.messageId, companyId: row.companyId })
     }
     tools.audit({
       action: 'email.takeBack',
