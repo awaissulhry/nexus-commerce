@@ -382,6 +382,7 @@
       },
       "payables": {
         "yesAsked": "Invoice {record} of {title} waits for your yes",
+        "claimSettled": "Claim {record}: the credit note of {title} is here, and the claim is closed",
         "yesSaid": "{actor} said yes to invoice {record} of {title}: it can be paid",
         "noSaid": "{actor} said no to invoice {record} of {title}: the reason is on it"
       },

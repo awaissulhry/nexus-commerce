@@ -58,6 +58,7 @@ import { PAYMENT_NOTICE_RULES } from '../../../modules/receivables/notices/rules
 // B-W2b-403: money notifications (an invoice rejected by SDI, invoices overdue, a reconciliation difference).
 import { MONEY_RULES } from './money'
 import { SUPPLIER_INVOICE_YES_NOTICES } from '../../../modules/payables/to-pay/yes-notices'
+import { CLAIM_SETTLED_NOTICES } from '../../../modules/payables/to-pay/claim-notices'
 // B-W2b-GB29 (G217): a schedule published to the floor, to the leaders of the lines it covers.
 import { SCHEDULE_PUBLISH_RULES } from '../../../modules/planning/schedule/notices'
 // B-W2b-GB29 (G221): a pre-production gate marked done or started before, to its owner.
@@ -144,6 +145,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...MONEY_RULES,
   // A supplier's invoice waits for a yes (APPROVAL to who may say it, once); yes or no said (APPROVAL to who prepared it).
   ...SUPPLIER_INVOICE_YES_NOTICES,
+  ...CLAIM_SETTLED_NOTICES,
   // B-W2b-GB29 (G217): planning.schedule_published with "Notify line leaders" on (SYSTEM to the leads of the lines it covers).
   ...SCHEDULE_PUBLISH_RULES,
   // B-W2b-GB29 (G221): order_gate.changed PASSED (SYSTEM) or STARTED_BEFORE (ALERT) to the gate's owner.

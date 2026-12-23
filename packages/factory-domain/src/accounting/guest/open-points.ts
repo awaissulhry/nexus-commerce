@@ -30,6 +30,7 @@ const WORDS: Readonly<Record<CheckCode, Readonly<Record<PeriodLanguage, Words>>>
   SHIPMENTS_INVOICED: { en: ['# delivery without its invoice', '# deliveries without their invoice'], it: ['# consegna senza la sua fattura', '# consegne senza la loro fattura'] },
   NO_INVOICE_REJECTED: { en: ['# invoice rejected by the SDI', '# invoices rejected by the SDI'], it: ['# fattura scartata dallo SDI', '# fatture scartate dallo SDI'] },
   INVOICES_AT_TAX_OFFICE: { en: ['# invoice did not go to the tax office', '# invoices did not go to the tax office'], it: ['# fattura non inviata all’Agenzia delle Entrate', '# fatture non inviate all’Agenzia delle Entrate'] },
+  INVOICE_NUMBERS_WHOLE: { en: ['# invoice number that nobody used', '# invoice numbers that nobody used'], it: ['# numero di fattura mai usato', '# numeri di fattura mai usati'] },
   SUPPLIER_INVOICES_LOOKED_AT: { en: ['# supplier invoice nobody looked at yet', '# supplier invoices nobody looked at yet'], it: ['# fattura fornitore ancora da guardare', '# fatture fornitori ancora da guardare'] },
   PAYMENTS_PLACED: { en: ['# payment not matched to what it pays', '# payments not matched to what they pay'], it: ['# incasso non abbinato a ciò che paga', '# incassi non abbinati a ciò che pagano'] },
   PLACEMENTS_WITHIN_PAYMENTS: { en: ['# payment matched beyond its amount', '# payments matched beyond their amount'], it: ['# incasso abbinato oltre il suo importo', '# incassi abbinati oltre il loro importo'] },

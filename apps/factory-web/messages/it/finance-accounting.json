@@ -109,6 +109,7 @@
     "RECEIVED": "Incassato",
     "REFUNDED": "Rimborsato",
     "NOT_PLACED": "Non abbinato",
+    "MONEY_BACK": "Merce difettosa già rimborsata (fuori dal totale)",
     "VALUE": "Valore"
   },
   "history": {
@@ -265,6 +266,12 @@
       "fail_one": "{count} fattura di {month} non è andata all’Agenzia delle Entrate. Inviala, o di’ che è partita in un altro modo.",
       "fail_other": "{count} fatture di {month} non sono andate all’Agenzia delle Entrate. Inviale, o di’ che sono partite in un altro modo."
     },
+    "INVOICE_NUMBERS_WHOLE": {
+      "title": "Nessun numero di fattura manca",
+      "pass": "I numeri delle fatture di {month} si seguono senza buchi.",
+      "fail_one": "Manca {count} numero di fattura prima delle fatture di {month}. Spiega perché: lo chiedono il commercialista e l’Agenzia delle Entrate.",
+      "fail_other": "Mancano {count} numeri di fattura prima delle fatture di {month}. Spiega perché: lo chiedono il commercialista e l’Agenzia delle Entrate."
+    },
     "SUPPLIER_INVOICES_LOOKED_AT": {
       "title": "Ogni fattura dei fornitori è stata guardata",
       "pass": "Qualcuno ha detto sì o no a ogni fattura dei fornitori di {month}.",
@@ -345,6 +352,7 @@
     "Party": "Cliente {number}",
     "StockCount": "Inventario {number}",
     "Site": "Sede {number}",
+    "missingNumber": "Manca {number}: apri la fattura dopo",
     "other": "Record {number}"
   },
   "field": {

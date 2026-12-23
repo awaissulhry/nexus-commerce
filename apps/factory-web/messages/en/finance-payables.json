@@ -494,6 +494,27 @@
     "named": "It is for invoice {number}: it comes off what we pay.",
     "namedNone": "It is for no invoice now."
   },
+  "claims": {
+    "withVat": "{amount} with VAT",
+    "withoutVat": "{amount} without VAT",
+    "title": "Broken goods: this invoice asks for all of them",
+    "SENT": "Claim {number} for {amount} is with the supplier. They have not answered yet.",
+    "SENTPlain": "Claim {number} is with the supplier. They have not answered yet.",
+    "ACCEPTED": "The supplier said yes to claim {number}: {amount}. Their credit note comes off when it is here.",
+    "ACCEPTEDPlain": "The supplier said yes to claim {number}. Their credit note comes off when it is here.",
+    "open": "Open {number}",
+    "isIt": "Is this credit note for claim {number}?",
+    "fits": "The sum fits: {amount}.",
+    "differs": "The claim asks {amount}, another sum than this credit note.",
+    "sameOrder": "It is of the same order.",
+    "closes": "With a yes the claim closes, and who bought the goods hears it. It cannot be taken back.",
+    "askWho": "Somebody who looks after claims says it.",
+    "yes": "Yes, for {number}",
+    "which": "Which claim",
+    "done": "Claim {number} is closed with this credit note.",
+    "doneMatched": "This credit note belongs to claim {number}, which was closed before.",
+    "failed": "It did not work. Look again: the claim or the credit note changed meanwhile."
+  },
   "refusal": {
     "NOT_RECEIVED": "Only a received invoice is approved.",
     "OWN_INVOICE": "You entered this invoice, so someone else approves it.",

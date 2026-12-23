@@ -478,6 +478,20 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     expect((answer.items as Json[]).some((item) => item.kind === 'INVOICE_TO_ISSUE')).toBe(true)
   })
 
+  it('a credit note that is written and not issued is said to who issues invoices, once, and is gone with its draft', async () => {
+    const draft = newId()
+    await admin(
+      `INSERT INTO "Invoice" SELECT (jsonb_populate_record(NULL::"Invoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'docType', 'TD04', 'status', 'DRAFT', 'number', NULL, 'numberSeriesId', NULL, 'year', NULL, 'issueDate', NULL, 'issuedAt', NULL, 'issuedById', NULL, 'dueDate', NULL, 'xmlFileId', NULL, 'pdfFileId', NULL, 'seller', NULL, 'partyId', NULL, 'creditOfId', i.id))).* FROM "Invoice" i WHERE i.id = $1`,
+      [ids.rejectedInvoice, draft],
+    )
+    const [credited] = await admin<{ number: string }>('SELECT number FROM "Invoice" WHERE id = $1', [ids.rejectedInvoice])
+    const row = itemOf(await today('finance'), draft)
+    expect(row).toMatchObject({ kind: 'INVOICE_SDI', state: 'CREDIT_DRAFT', severity: 'MEDIUM', due: null, words: { sentence: { key: 'INVOICE_SDI.CREDIT_DRAFT', params: { number: credited!.number } } } })
+    expect(itemOf(await today('sales'), draft)).toBeUndefined()
+    await admin('DELETE FROM "Invoice" WHERE id = $1', [draft])
+    expect(itemOf(await today('finance'), draft)).toBeUndefined()
+  })
+
   it('a company wall: an owner limited to company A never sees company B', async () => {
     const answer = await today('ownerA')
     expect(itemOf(answer, companyB)).toBeUndefined()

@@ -3,7 +3,7 @@ import { fileRows, PAYMENTS_HEADINGS, PURCHASES_JOURNAL_HEADINGS, SALES_JOURNAL_
 import type { ManifestEntry, PackageDifference } from '@nexus/factory-domain/accounting/manifest'
 import { PACKAGE_RULES, type AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import { monthLabel, type Period } from '@nexus/factory-domain/accounting/periods'
-import { VALUATION_HEADINGS, valuationCells } from '@nexus/factory-domain/accounting/year-end'
+import { valuationSheet } from '@nexus/factory-domain/accounting/year-end'
 import { cellText, csvText, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import type { PackageDocuments, PeriodFacts } from './facts'
 import type { CompanyRow } from './store'
@@ -125,8 +125,8 @@ export function planFiles(input: PlanInput): FilePlan {
           if (count.pdfFileId) files.push({ package: pkg, format: 'PDF', rowCount: 0, name: fileName(company, period, pkg, false, 'pdf', suffix), contentType: PDF, body: null, copyOf: count.pdfFileId })
           if (count.sheetFileId) files.push({ package: pkg, format: 'XLSX', rowCount: 0, name: fileName(company, period, pkg, false, 'xlsx', suffix), contentType: XLSX, body: null, copyOf: count.sheetFileId })
         }
-        const rows = yearEnd.valuation.map(valuationCells)
-        files.push({ package: pkg, format: 'CSV', rowCount: rows.length, name: fileName(company, period, pkg, reExport !== null, 'csv', '_valuation'), contentType: CSV, body: csv(language, VALUATION_HEADINGS[language], rows, `${note(pkg)} · ${language === 'it' ? `valori al ${yearEnd.day}, metodo di valutazione da confermare` : `values at the end of ${yearEnd.day}, costing method to confirm`}`), copyOf: null })
+        const { headings, rows } = valuationSheet(yearEnd.valuation, language)
+        files.push({ package: pkg, format: 'CSV', rowCount: rows.length, name: fileName(company, period, pkg, reExport !== null, 'csv', '_valuation'), contentType: CSV, body: csv(language, headings, rows, `${note(pkg)} · ${language === 'it' ? `valori al ${yearEnd.day}, metodo di valutazione da confermare` : `values at the end of ${yearEnd.day}, costing method to confirm`}`), copyOf: null })
         break
       }
     }

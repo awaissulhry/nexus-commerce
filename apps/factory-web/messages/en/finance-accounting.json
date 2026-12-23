@@ -109,6 +109,7 @@
     "RECEIVED": "Received",
     "REFUNDED": "Refunded",
     "NOT_PLACED": "Not placed",
+    "MONEY_BACK": "Broken goods whose money came back (not in the total)",
     "VALUE": "Value"
   },
   "history": {
@@ -265,6 +266,12 @@
       "fail_one": "{count} invoice of {month} did not go to the tax office. Send it, or say that it went another way.",
       "fail_other": "{count} invoices of {month} did not go to the tax office. Send them, or say that they went another way."
     },
+    "INVOICE_NUMBERS_WHOLE": {
+      "title": "No invoice number is missing",
+      "pass": "The invoice numbers of {month} follow each other without a hole.",
+      "fail_one": "{count} invoice number is missing before the invoices of {month}. Say why: the accountant and the tax office ask.",
+      "fail_other": "{count} invoice numbers are missing before the invoices of {month}. Say why: the accountant and the tax office ask."
+    },
     "SUPPLIER_INVOICES_LOOKED_AT": {
       "title": "Every supplier invoice was looked at",
       "pass": "Somebody said yes or no to every supplier invoice of {month}.",
@@ -345,6 +352,7 @@
     "Party": "Customer {number}",
     "StockCount": "Count {number}",
     "Site": "Site {number}",
+    "missingNumber": "{number} is missing: open the invoice after it",
     "other": "Record {number}"
   },
   "field": {
