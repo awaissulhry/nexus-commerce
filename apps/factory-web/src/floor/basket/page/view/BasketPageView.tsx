@@ -346,6 +346,12 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             <div className="fw-bk-needs-text">
               <span className="fw-bk-needs-title">{fw(model.inspection === 'WAITS' ? 'check.waitsInspection' : 'check.notChecked')}</span>
               {tb(model.inspection === 'WAITS' ? 'check.waitsInspectionLine' : 'check.notCheckedLine')}
+              {/* The way back: the Steps window, where Quality is one press. */}
+              {model.inspection === 'NOT_CHECKED' && model.stepsReady && view.can.moveBack ? (
+                <FloorButton size="lg" variant="primary" block icon={<RotateCcw />} onClick={() => onAction({ type: 'dock', action: 'changeStep' })}>
+                  {fw('check.bringBack')}
+                </FloorButton>
+              ) : null}
             </div>
           </div>
         ) : null}

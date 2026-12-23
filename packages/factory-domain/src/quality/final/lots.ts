@@ -104,5 +104,5 @@ const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanR
 /** Done at the quality step of a product with a final inspection, before that inspection passed. */
 export const waitsForInspectionRefusal = (basket: string): ScanRefusal => refused('WAITS_INSPECTION', `Basket ${basket} waits for the final inspection of its order.`, 'Open Final inspection: when it passes, the basket goes on by itself.')
 
-/** Packing a basket whose quality step nobody did. */
-export const notCheckedRefusal = (basket: string): ScanRefusal => refused('NOT_CHECKED', `Basket ${basket} is not checked yet: its product has a final inspection.`, 'Bring it back to Quality. It is packed after the inspection passed.')
+/** Packing a basket whose quality step nobody did, however its product is checked. */
+export const notCheckedRefusal = (basket: string): ScanRefusal => refused('NOT_CHECKED', `Basket ${basket} is not checked yet.`, 'Bring it back to Quality. It is packed after its check.')
