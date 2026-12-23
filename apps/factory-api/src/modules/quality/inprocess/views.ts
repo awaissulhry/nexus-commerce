@@ -8,6 +8,7 @@ import { dhuOf, firstPieceHold, KIND_WORDS, OUTCOME_WORDS, rovingColourOf, STATU
 import type { CommandCaller } from '../../../core/command'
 import { workerGateFor, type WorkerGate, workerGate } from '../../people/privacy/worker-gate'
 import { contentOfCheck, readChecks } from '../plans/store'
+import { assertNamedFor } from '../final/named-only'
 import { checkerOf, mayOnWork, workOrderReachFor, type Checker } from './access'
 import { firstPieceRows, kindOf, outcomeOf, readCheck, readResults, statusOf, type CheckRow, type Reader } from './store'
 
@@ -90,6 +91,7 @@ export async function checkViewOf(caller: CommandCaller, checkId: string) {
     // The writer may hold `record` alone (a floor role holds both; an office custom role may not).
     if (!row || !mayOnWork(context, 'quality.inprocess.record', row, reach)) throw new NotFoundError('Check not found.')
   }
+  await assertNamedFor(caller, context, row.workOrderId)
   const gate = (await gateOf(caller, context, row.siteId)) ?? workerGate(false)
   return caller.withClient(async (db) => {
     const look = await lookupsOf(db, [row])

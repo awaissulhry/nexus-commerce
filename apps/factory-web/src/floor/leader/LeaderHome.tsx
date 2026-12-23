@@ -7,7 +7,7 @@ import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import { fetchTeam, type BasketTeam, type ForYouItem } from '../basket/api'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
-import { basketPath } from '../basket/model'
+import { basketNameOf, basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { problemWordsOf, refusalWordsOf } from '../basket/refusal'
 import type { TaskProblem } from '../tasks/shared/task-api'
@@ -39,7 +39,7 @@ import { TeamAskWindowView } from './view/TeamAskWindowView'
 // owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
 import { HandoverWindow } from './HandoverWindow'
 import { HAND_NS, handoverVoiceUrl, seeHandoverNote } from './handover'
-import { handFactsOf } from './day/model'
+import { DAY_NS, handFactsOf } from './day/model'
 import { undoStore } from '../basket/undo/store'
 import { forYouWordsOf } from '../basket/for-you'
 import { HELP2_NAMESPACE } from '../basket/help/words'
@@ -101,6 +101,7 @@ export function LeaderHome() {
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
   const thelp = useT(HELP2_NAMESPACE)
+  const td = useT(DAY_NS)
   const [allOpen, setAllOpen] = useState(false)
   /** The head's picks when every basket was opened (frame/phone-head: it moves with each pick). */
   const [wholeTeam, setWholeTeam] = useState<number | null>(null)
@@ -434,7 +435,7 @@ export function LeaderHome() {
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
-      {naming && team ? <GiveWindow open namesOnly onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
+      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: basketNameOf(naming.code) }), question: td('toName.who') }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover ? (
         <HandoverWindow

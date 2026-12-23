@@ -7,7 +7,7 @@ import { DAY_NS } from '../model'
 import { TO_NAME_SHOWN, type ToName } from '../to-name'
 import './day.css'
 
-/** One line for each restricted basket that waits for a check nobody may open; the press opens the list of who of Quality is here. View only. */
+/** One line for each restricted order that nobody of Quality is named for; the press opens the list of who of Quality is here. View only. */
 export function ToNameLines({ rows, onName }: { readonly rows: readonly ToName[]; readonly onName: (row: ToName) => void }) {
   const t = useT(DAY_NS)
   if (rows.length === 0) return null
@@ -20,8 +20,8 @@ export function ToNameLines({ rows, onName }: { readonly rows: readonly ToName[]
             <ShieldCheck />
           </span>
           <span className="fw-dy-item-text">
-            <b>{t('toName.title', { code: basketNameOf(row.code) })}</b>
-            <span>{t(row.people.length > 0 ? 'toName.why' : 'toName.nobody')}</span>
+            <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : 'toName.title', { code: basketNameOf(row.code) })}</b>
+            <span>{t(row.people.length === 0 ? 'toName.nobody' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
           </span>
           {row.people.length > 0 ? (
             <FloorButton size="md" variant="secondary" onClick={() => onName(row)}>

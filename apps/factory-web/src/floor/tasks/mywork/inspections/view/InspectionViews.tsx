@@ -9,6 +9,7 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { FloorState } from '../../../../frame/view/FloorState'
+import { OnlyNamed } from '../../../shared/view/OnlyNamed'
 import { ListFooter, TaskLine } from '../../../shared/view/TaskParts'
 import { rowCount, rowTone, wordsIn, type InspectorQueue, type InspectorRow, type OpenHeld } from '../model'
 
@@ -83,7 +84,8 @@ export function InspectionList({ queue, asOf, pending, changed, onShow, onOpen, 
           </span>
         ) : null}
       </p>
-      {queue.rows.length === 0 ? (
+      <OnlyNamed count={queue.onlyNamed} />
+      {queue.rows.length === 0 && queue.onlyNamed ? null : queue.rows.length === 0 ? (
         <FloorState tone="success" icon={<CircleCheckBig />} title={t('empty.title')} text={t('empty.body')} />
       ) : (
         <>

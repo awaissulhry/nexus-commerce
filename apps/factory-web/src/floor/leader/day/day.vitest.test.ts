@@ -155,7 +155,7 @@ const taps = (html: string) => (html.match(/<button/g) ?? []).length
 
 describe('the first screen', () => {
   it('a restricted basket at its check: two rows at most, a button only where somebody can be named; the window gets those people alone', () => {
-    const row = (n: number, people: { key: string; name: string }[] = []) => ({ bundleId: `b-${n}`, code: `BN-DEMO-${n}`, people })
+    const row = (n: number, people: { key: string; name: string }[] = []) => ({ kind: n === 1 ? ('IN_LINE' as const) : ('CHECK' as const), bundleId: `b-${n}`, code: `BN-DEMO-${n}`, operationId: `op-${n}`, people })
     const quinn = { key: 'w-9', name: 'Quinn Demo' }
     for (const locale of LOCALES) {
       const html = draw(createElement(ToNameLines, { rows: [row(1, [quinn]), row(2), row(3, [quinn])], onName: () => undefined }), locale)

@@ -100,7 +100,7 @@ export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promi
   if (!entry.assignment || !entry.bundleId) return 'failed'
   const answer = entry.backTo
     ? await sendHand(api, withKey(reassignRequest(entry.assignment, entry.backTo, entry.passed), entry.actKey))
-    : await sendHand(api, withKey(takeBackRequest({ assignmentId: entry.assignment.id, version: entry.assignment.version, bundleIds: [entry.bundleId] }, entry.passed), entry.actKey))
+    : await sendHand(api, withKey(takeBackRequest({ assignmentId: entry.assignment.id, version: entry.assignment.version, bundleIds: entry.wholeStep ? null : [entry.bundleId] }, entry.passed), entry.actKey))
   if (answer.ok) return 'undone'
   // PR-12: back to who had it is a give to them — the same warnings, the same way on.
   const codes = entry.backTo ? undoAsksOf(answer.problem, entry.passed?.codes ?? []) : null

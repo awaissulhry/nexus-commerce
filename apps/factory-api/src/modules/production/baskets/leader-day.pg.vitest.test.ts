@@ -71,7 +71,8 @@ const OFFICE_RIGHTS: Permission[] = ['workorders.view', 'orders.view', 'producti
 const SESSIONS: Record<string, SessionContext> = {
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
   lead: floorAt(A.leadPhone, A.lead, LEAD_RIGHTS),
-  checker: floorAt(A.phone, A.second, ['floor.work', 'production.scan', 'quality.inspections.view', 'quality.inspections.record', 'quality.garments.release']),
+  checker: floorAt(A.phone, A.second, ['floor.work', 'production.scan', 'quality.inspections.view', 'quality.inspections.record', 'quality.garments.release', 'quality.inprocess.view', 'quality.inprocess.record', 'production.instructions.view']),
+  otherLead: floorAt(A.phone, A.second, ['floor.work', 'floor.lead', 'production.scan', 'quality.inspections.view', 'quality.inspections.record', 'quality.inprocess.view', 'quality.inprocess.record']),
   otherSite: floorAt(A.otherSiteTablet, A.lead, LEAD_RIGHTS, A.siteB1, A.companyB),
   supervisor: office(OFFICE_RIGHTS),
   salesOffice: office(['orders.manage', 'workorders.view']),
@@ -287,7 +288,7 @@ describe('the leader’s day: the read', () => {
         await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamB])
         await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'floor_inspector'`, [role, A.tenant, A.siteA1, A.second, newId()])
         await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, A.leadPhone, A.second, randomBytes(32).toString('hex')])
-        expect(await toName()).toEqual([{ bundleId: one.id, code: one.code, people: [{ key: A.second, name: expect.any(String) }] }])
+        expect(await toName()).toEqual([{ kind: 'CHECK', bundleId: one.id, code: one.code, operationId: qc!.id, people: [{ key: A.second, name: expect.any(String) }] }])
         // The wall: until they are named they read that only a named person opens it.
         expect(await ok('checker', 'GET', `/production/baskets/${one.id}`)).toMatchObject({ restricted: 'RESTRICTED', picture: null })
         // The final check of the whole order asks the same question: no row in the list, not opened, not started, and it says who names them.
@@ -347,6 +348,77 @@ describe('the leader’s day: the read', () => {
         expect(await day('otherSite')).toBeNull()
       } finally {
         await restricted(false)
+        await replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 6 WHERE "workerId" = $1`, [A.second])
+        await replica('DELETE FROM "WorkerRole" WHERE id = $1', [role])
+        await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
+        await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamA])
+      }
+    })
+  })
+
+  it('one name a day: the quality step, given whole, covers the checks on the line and the final one, takes no basket from anybody, and is taken back whole', async () => {
+    const [qc] = await admin<{ id: string }>(`SELECT o.id::text AS id FROM "WorkOrderOperation" o JOIN "WorkCentre" c ON c.id = o."workCentreId" WHERE o."workOrderId" = $1 AND c.kind = 'INSPECTION' ORDER BY o.seq LIMIT 1`, [A.wo1])
+    const one = await basket()
+    const [session, role] = [newId(), newId()]
+    const said = async (who: 'checker' | 'otherLead', method: 'GET' | 'POST', url: string, body?: Json) => {
+      const response = await call(who, method, url, body)
+      return { statusCode: response.statusCode, codes: ((response.json() as Json).error?.issues ?? []).map((issue: Json) => issue.path) }
+    }
+    const closed = { statusCode: 409, codes: ['refusal/NAMED_ONLY', 'fix'] }
+    const name = async (operationId: string, body: Json = {}) => call('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, workOrderOperationId: operationId, ...body })
+    await only([one.id], async () => {
+      try {
+        await replica(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1`, [orderId])
+        await give('lead', A.operator, [one.id])
+        // Nothing waits at the check and nobody of Quality is here: the leader reads nothing.
+        expect((await day()).toName).toEqual([])
+        await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamB])
+        await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'floor_inspector'`, [role, A.tenant, A.siteA1, A.second, newId()])
+        await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, A.leadPhone, A.second, randomBytes(32).toString('hex')])
+        expect((await day()).toName).toEqual([{ kind: 'IN_LINE', bundleId: one.id, code: one.code, operationId: qc!.id, people: [{ key: A.second, name: expect.any(String) }] }])
+        // Not named: no check on the line is opened, in no way, and the lists say a number. Nor by a leader who leads none of its teams.
+        const roving = { kind: 'CUTTING', workOrderId: A.wo1, decision: { outcome: 'PASS', pieces: 1 } }
+        expect(await said('checker', 'POST', '/quality/inprocess/checks', roving)).toEqual(closed)
+        expect(await said('otherLead', 'POST', '/quality/inprocess/checks', roving)).toEqual(closed)
+        expect(await said('otherLead', 'GET', `/quality/final/work-orders/${A.wo1}`)).toEqual(closed)
+        // The work papers ask as the design page does.
+        expect((await said('checker', 'GET', `/production/instructions/floor/spec?bundleId=${one.id}`)).statusCode).toBe(403)
+        expect((await said('checker', 'GET', `/production/baskets/${one.id}/design`)).statusCode).toBe(403)
+
+        // One press: no question about their team, and the basket stays with who has it.
+        const holds = async () => (await admin<{ worker: string }>(`SELECT "workerId"::text AS worker FROM "DispatchAssignment" WHERE $1 = ANY("bundleIds")`, [one.id])).map((row) => row.worker)
+        const first = await name(qc!.id)
+        expect(first.body).not.toContain('PERSON_OTHER_TEAM')
+        const given = first.statusCode === 201 ? first : await name(qc!.id, { overrideReason: 'Made-up: checks it today.' })
+        expect(given.statusCode, given.body).toBe(201)
+        expect(await holds()).toEqual([A.operator])
+        expect((await day()).toName).toEqual([])
+        const check = await call('checker', 'POST', '/quality/inprocess/checks', roving)
+        expect(check.statusCode, check.body).toBe(201)
+        const checkId = (check.json() as Json).check.id as string
+        expect((await ok('checker', 'GET', '/quality/inprocess/checks')).checks.map((row: Json) => row.id)).toContain(checkId)
+        // It comes to the check later in the day: the same name opens it, and the leader is not asked again.
+        await ok('lead', 'POST', '/production/baskets/move', { bundleIds: [one.id], toOperationId: qc!.id, kind: 'TAKEN_HERE', clientEventId: eventId() }, 201)
+        expect((await day()).toName).toEqual([])
+        expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBeNull()
+
+        // Taken back whole: closed again, the check that was made too.
+        const { id, version } = (given.json() as Json).assignment
+        const back = await call('lead', 'POST', `/production/dispatch/assignments/${id}/withdraw`, { version })
+        expect(back.statusCode, back.body).toBeLessThan(300)
+        expect((await day()).toName).toMatchObject([{ kind: 'CHECK', bundleId: one.id }])
+        expect(await said('checker', 'GET', `/quality/inprocess/checks/${checkId}`)).toEqual(closed)
+        const after = await ok('checker', 'GET', '/quality/inprocess/checks')
+        expect(after.onlyNamed).toBe(1)
+        expect(after.checks.map((row: Json) => row.id)).not.toContain(checkId)
+        expect((await ok('checker', 'GET', '/quality/queue')).onlyNamed).toBe(1)
+        // Another team's restricted order: its quality step is given to nobody, also while no basket stands there.
+        const [team] = await admin<{ id: string; teamId: string }>('SELECT id::text AS id, "teamId"::text AS "teamId" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL LIMIT 1', [orderId])
+        await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE id = $1', [team!.id, A.teamB])
+        expect((await name(qc!.id)).body).toContain('RESTRICTED_OTHER_TEAM')
+        await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE id = $1', [team!.id, team!.teamId])
+      } finally {
+        await replica(`UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1`, [orderId])
         await replica('DELETE FROM "WorkerRole" WHERE id = $1', [role])
         await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
         await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamA])

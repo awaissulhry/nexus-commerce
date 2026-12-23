@@ -11,6 +11,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import type { TaskProblem } from '../../shared/task-api'
+import { OnlyNamed } from '../../shared/view/OnlyNamed'
 import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
@@ -362,11 +363,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {step.scanned.why === 'notFound' ? t('pick.notFound', { code: step.scanned.code }) : t('pick.notReady', { code: step.scanned.code, status: statusWord(t, step.scanned.status ?? '') })}
             </TaskLine>
           ) : null}
-          {step.onlyNamed ? (
-            <TaskLine tone="info" icon={<Lock />}>
-              {t('named.list', { count: step.onlyNamed })}
-            </TaskLine>
-          ) : null}
+          <OnlyNamed count={step.onlyNamed} />
           {step.rows.length === 0 && step.onlyNamed ? null : step.rows.length === 0 ? (
             <FloorState tone="info" icon={<ShieldCheck />} title={t('pick.empty.title')} text={t('pick.empty.body')} />
           ) : (

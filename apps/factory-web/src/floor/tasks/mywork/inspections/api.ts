@@ -42,7 +42,7 @@ export const queueRowSchema = z.object({
   start: z.object({ code: z.string(), stage: z.string() }).nullable(),
 })
 
-export const queueSchema = z.object({ asOf: z.string(), rows: z.array(queueRowSchema), capped: z.boolean() }) satisfies z.ZodType<InspectorQueue>
+export const queueSchema = z.object({ asOf: z.string(), rows: z.array(queueRowSchema), capped: z.boolean(), onlyNamed: z.number().optional() }) satisfies z.ZodType<InspectorQueue>
 
 const offlineSchema = z.object({
   asOf: z.string(),
