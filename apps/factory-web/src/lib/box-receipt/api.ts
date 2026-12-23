@@ -51,10 +51,10 @@ const base = (door: BoxDoor, shipmentId: string): string => `${door === 'office'
 
 export const fetchBoxes = (api: ApiClient, shipmentId: string): Promise<Boxes> => api.get(base('office', shipmentId), { schema: boxesSchema })
 
-/** One box received, one taken back, or every box still to come: the answer is the shipment's boxes as they are then. */
-export type BoxAct = { readonly kind: 'receive' | 'undo'; readonly parcelId: string } | { readonly kind: 'all' }
+/** One box received, one scanned (it marks itself; the one that ends the delivery waits for a press), one taken back, or every box still to come: the answer is the shipment's boxes as they are then. */
+export type BoxAct = { readonly kind: 'receive' | 'scan' | 'undo'; readonly parcelId: string } | { readonly kind: 'all' }
 
 export function sendBoxAct(api: ApiClient, door: BoxDoor, shipmentId: string, act: BoxAct, idempotencyKey: string): Promise<Boxes> {
-  const path = act.kind === 'all' ? 'received' : `${encodeURIComponent(act.parcelId)}/received${act.kind === 'undo' ? '/undo' : ''}`
+  const path = act.kind === 'all' ? 'received' : `${encodeURIComponent(act.parcelId)}/${act.kind === 'scan' ? 'scanned' : act.kind === 'undo' ? 'received/undo' : 'received'}`
   return api.post(`${base(door, shipmentId)}/${path}`, { body: {}, schema: boxesSchema, idempotencyKey })
 }

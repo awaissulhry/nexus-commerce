@@ -37,7 +37,10 @@ export async function giveList(db: Reader, context: FloorContext) {
   const itemIds = [...new Set([...needs.values()].flatMap((rows) => rows.filter((row) => row.planned.gt(row.given)).map((row) => row.itemId)))]
   const stock = new Map<string, Decimal>()
   const free = new Set<string>()
+  const waiting = new Set<string>()
   for (const part of itemIds.length === 0 ? [] : await lyingAt(db, context.siteId, { itemId: { in: itemIds } })) {
+    // It came and nobody may take it yet: said, or who put it there himself does not believe the list.
+    if (part.hold && ['TEST_WAITS', 'CHECK', 'HOLD'].includes(part.hold.why) && !part.place.away) waiting.add(materialKey(part.balance.itemId, part.balance.itemColourId, part.lot?.ownerPartyId ?? null))
     if (part.hold !== null || part.place.away || part.place.blocked) continue
     const key = materialKey(part.balance.itemId, part.balance.itemColourId, part.lot?.ownerPartyId ?? null)
     stock.set(key, (stock.get(key) ?? ZERO).plus(part.balance.onHand))
@@ -81,7 +84,7 @@ export async function giveList(db: Reader, context: FloorContext) {
         things: row.things,
         missing: row.short.map((part) => {
           const need = own.find((entry) => materialKey(entry.itemId, entry.itemColourId) === part.key)!
-          return { itemId: need.itemId, name: items.get(need.itemId)?.name ?? '', colour: need.itemColourId ? (colours.get(need.itemColourId) ?? null) : null, quantity: part.missing, uom: items.get(need.itemId)?.baseUom ?? '' }
+          return { itemId: need.itemId, name: items.get(need.itemId)?.name ?? '', colour: need.itemColourId ? (colours.get(need.itemColourId) ?? null) : null, quantity: part.missing, uom: items.get(need.itemId)?.baseUom ?? '', waitsForQuality: waiting.has(part.key) }
         }),
         nothingHere: nothingHere(row),
       }

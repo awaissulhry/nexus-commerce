@@ -135,6 +135,19 @@ describe('the board drawn', () => {
     expect(text).not.toContain('The factory shares the status')
   })
 
+  it('orders in work and every column empty: the board says why; not once a piece stands somewhere, nor for no order at all', () => {
+    const says = 'The work on your pieces has not begun yet.'
+    const waiting = board({ items: board().items.slice(2), lanes: board().lanes.map((lane) => ({ ...lane, cards: [] })), unplaced: ['o3'] })
+    expect(textOf(draw(waiting))).toContain(says)
+    expect(textOf(draw(waiting, 'it'))).toContain('non è ancora iniziato')
+    expect(textOf(draw(board()))).not.toContain(says)
+    expect(textOf(draw({ ...waiting, items: [], unplaced: [] }))).not.toContain(says)
+    // Begun, with no column to show it in: its own line says that.
+    expect(textOf(draw({ ...waiting, items: board().items.slice(0, 1), unplaced: ['o1'] }))).not.toContain(says)
+    // The five plain stages have a column for what is not started.
+    expect(textOf(draw({ ...waiting, level: 'STATUS' }))).not.toContain(says)
+  })
+
   it('what is ready goes on to the packages, where they are switched on', () => {
     const ready = board({ lanes: [{ key: 'READY', stage: { code: 'READY', words: STAGE.READY }, department: null, cards: [{ orderId: 'o1', pieces: 3 }] }] })
     expect(draw(ready, 'en', { packagesHref: '/p/X/packages' })).toMatch(/href="\/p\/X\/packages"[^>]*>.*Send a package/)

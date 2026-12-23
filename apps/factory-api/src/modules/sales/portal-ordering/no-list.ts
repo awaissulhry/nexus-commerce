@@ -38,3 +38,15 @@ export async function ownWithoutList(db: FactoryClient | CommandTx, input: { rea
  */
 export const everHadList = async (db: FactoryClient | CommandTx, companyId: string, day: BusinessDate): Promise<boolean> =>
   (await db.priceListVersion.findFirst({ where: { status: 'ACTIVE', validFrom: { lte: new Date(`${day}T00:00:00.000Z`) }, list: { OR: [{ companyId: null }, { companyId }] } }, select: { id: true } })) !== null
+
+/**
+ * The products the factory ticked "For every customer": each customer finds them and may ask for them, a price only where its list or its agreed
+ * price gives one. Never one made for a brand (the database refuses the tick; asked here too).
+ */
+export async function forEveryCustomer(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly styleIds?: readonly string[] | undefined }): Promise<ReadonlySet<string>> {
+  const rows = await db.style.findMany({
+    where: { forEveryCustomer: true, brandPartyId: null, status: 'ACTIVE', OR: [{ companyId: null }, { companyId: input.companyId }], ...(input.styleIds ? { id: { in: [...input.styleIds] } } : {}) },
+    select: { id: true },
+  })
+  return new Set(rows.map((row) => row.id))
+}

@@ -31,6 +31,19 @@ export function pointCodeOf(name: string): string {
   return (place.length === 1 && Object.hasOwn(SAID, place[0]!) ? SAID[place[0]!] : undefined) ?? whole
 }
 
+/** The measures a certificate's range of bodies stands on: the chest, the bust or the waist; of a glove the hand, of a boot the foot. */
+export const MAIN_POINTS: ReadonlySet<string> = new Set(['chest', 'bust', 'waist', 'hand', 'hand_girth', 'hand_circumference', 'hand_length', 'foot', 'foot_length', 'foot_girth'])
+
+const WORDS: Readonly<Record<string, readonly [string, string]>> = Object.freeze({
+  chest: ['chest', 'petto'], bust: ['bust', 'seno'], waist: ['waist', 'vita'], hip: ['hip', 'fianchi'], height: ['height', 'altezza'], thigh: ['thigh', 'coscia'],
+  calf: ['calf', 'polpaccio'], neck: ['neck', 'collo'], biceps: ['biceps', 'bicipite'], sleeve: ['sleeve', 'manica'], hand: ['hand', 'mano'], foot: ['foot', 'piede'],
+})
+/** The place on the body in words; one that nobody knows as it is written. */
+export const pointWords = (code: string): { readonly en: string; readonly it: string } => {
+  const words = Object.hasOwn(WORDS, code) ? WORDS[code]! : ([code.replaceAll('_', ' '), code.replaceAll('_', ' ')] as const)
+  return { en: words[0], it: words[1] }
+}
+
 const MILLIMETRES: Readonly<Record<string, string>> = Object.freeze({ mm: '1', cm: '10', m: '1000', in: '25.4', inch: '25.4', inches: '25.4', '"': '25.4', '″': '25.4' })
 const unitOf = (unit: string): string => unit.trim().toLowerCase().replace(/\.$/, '')
 

@@ -119,7 +119,7 @@ export const valuesSchema = z.object({
     brandPartyId: z.string().nullable(),
   }),
   colourway: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
-  size: z.object({ code: z.string(), label: z.string().nullable(), scaleId: z.string(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measure).nullable() }).nullable(),
+  size: z.object({ code: z.string(), label: z.string().nullable(), scaleId: z.string(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measure).nullable(), toMeasure: z.boolean().optional() }).nullable(),
   certificate: z
     .object({
       outcome: z.enum(['covered', 'not_required', 'refused']),

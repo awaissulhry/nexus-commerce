@@ -6,7 +6,7 @@ import type { LabelsOwedRead, OwedSubject, OwedWait } from '../../record-panels/
 import { WithMessages } from '../../record-panels/i18n'
 import { floorStepUp } from '../tasks/shared/step-up'
 import type { TaskProblem } from '../tasks/shared/task-api'
-import { printOwed, readOwed, sayElsewhere, undoElsewhere } from './api'
+import { printNotGood, printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
 import { FLOOR_OWED_NS, OwedCard, type OwedCardAction, type OwedCardModel, type OwedSheet } from './view/OwedCard'
 
 /**
@@ -71,11 +71,27 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     const act = signing.current
     if (!act) return
     setSheet({ ...now, busy: true, pinProblem: null })
-    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, quantity: now.quantity, reason: act.reason }, act.key)
+    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: now.quantity, reason: act.reason }, act.key)
     if (!answer.ok && answer.problem.kind === 'stepUp') return setSheet({ ...now, stage: 'pin', busy: false, pinProblem: null })
     signing.current = null
     setSheet(null)
     setSaid(answer.ok ? null : saidOf(answer.problem))
+    await again()
+  }
+
+  /** "Not good": printed again with the reason; it stays to be looked at. Pressed again after a lost answer it is the same act. */
+  const printAgain = async (now: OwedSheet, reason: string) => {
+    const { workOrderSizeId, tracking } = now.line
+    const named = tracking === 'SERIAL' ? now.serialIds : []
+    const act = `${workOrderSizeId}.again.${named.join()}.${now.quantity}.${reason}`
+    const key = keys.current.get(act) ?? newIdempotencyKey()
+    keys.current.set(act, key)
+    setSheet({ ...now, busy: true })
+    const answer = await printNotGood(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: named.length || now.quantity, ...(named.length > 0 ? { serialIds: named } : {}), reason }, key)
+    if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(act)
+    setSheet(null)
+    setWaits(answer.ok ? answer.value.waits : [])
+    setSaid(answer.ok ? (answer.value.problem ? { key: 'printer', count: 0 } : answer.value.printed > 0 ? { key: 'again', count: answer.value.printed } : null) : saidOf(answer.problem))
     await again()
   }
 
@@ -87,7 +103,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       // The key stays until an answer came: pressed again after a lost one, it is the same act, and prints no second set.
       const key = keys.current.get(action.line.workOrderSizeId) ?? newIdempotencyKey()
       keys.current.set(action.line.workOrderSizeId, key)
-      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId }, key)
+      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId, ...(shipmentId ? { shipmentId } : {}) }, key)
       if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(action.line.workOrderSizeId)
       setWaits(answer.ok ? answer.value.waits : [])
       setSaid(answer.ok ? (answer.value.problem ? { key: 'printer', count: 0 } : answer.value.printed > 0 ? { key: 'printed', count: answer.value.printed } : null) : saidOf(answer.problem))
@@ -102,13 +118,24 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       await again()
       return setBusy(null)
     }
-    if (action.type === 'open') return setSheet({ line: action.line, quantity: action.line.owed, stage: 'reason', busy: false, pinProblem: null })
+    if (action.type === 'look' || action.type === 'lookBack') {
+      if (busy) return
+      const { workOrderSizeId } = action.line
+      setBusy(`${workOrderSizeId}.look`)
+      const answer = action.type === 'look' ? await sayLooked(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: action.line.toLook }, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
+      setSaid(answer.ok ? null : saidOf(answer.problem))
+      await again()
+      return setBusy(null)
+    }
+    if (action.type === 'open') return setSheet({ act: action.act, line: action.line, quantity: action.act === 'notGood' ? action.line.toLook : action.line.owed, serialIds: action.line.looks.length === 1 ? action.line.looks.map((look) => look.id) : [], stage: 'reason', busy: false, pinProblem: null })
     if (action.type === 'close') {
       signing.current = null
       return setSheet(null)
     }
     if (!sheet || sheet.busy) return
-    if (action.type === 'quantity') return setSheet({ ...sheet, quantity: Math.min(Math.max(1, action.quantity), sheet.line.owed) })
+    if (action.type === 'quantity') return setSheet({ ...sheet, quantity: Math.min(Math.max(1, action.quantity), sheet.act === 'notGood' ? sheet.line.toLook : sheet.line.owed) })
+    if (action.type === 'garment') return setSheet({ ...sheet, serialIds: sheet.serialIds.includes(action.serialId) ? sheet.serialIds.filter((id) => id !== action.serialId) : [...sheet.serialIds, action.serialId] })
+    if (action.type === 'reason' && sheet.act === 'notGood') return printAgain(sheet, action.reason)
     if (action.type === 'reason') {
       signing.current = { reason: action.reason, key: newIdempotencyKey() }
       return send(sheet)

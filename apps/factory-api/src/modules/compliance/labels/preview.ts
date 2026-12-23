@@ -1,6 +1,7 @@
 import { labelQrOf } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
 import { renderLabel, type CellCertificate, type Identification, type LabelValues, type RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
+import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
 import { hundredthsOf, mmText, type LabelQrTarget } from '@nexus/factory-domain/compliance/labels/rules'
 import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -9,11 +10,13 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
 import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
+import { sizesToMake, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
 import { queueModuleLabel } from '../../../platform/print/jobs'
-import { certificateGateFor, labelMeasuresOf } from '../certificates/gate'
+import { labelMeasuresOf, type GateAnswer } from '../certificates/gate'
+import { certificateOfCell } from '../certificates/of-cell'
 import { classLabelHoldFor } from '../type-changes/reviews'
 import { renderGarmentLabelPdf } from './pdf'
 import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow, type TemplateRow } from './store'
@@ -23,7 +26,7 @@ import { approvedTexts } from '../phrases/store'
 /**
  * The garment label of one cell (B-W1-19; PRD-331; design 02 `lb-builder`, `lb-test`): a template rendered for a style
  * (or one of its revisions), a colourway and a size, with the certificate gate's answer for the cell on the day
- * (B-W1-12's `certificateGateFor`, the same question the work-order release and the floor ask), each value with its
+ * (certificates/of-cell, the same question the work-order release and the floor ask), each value with its
  * source (factory-domain compliance/labels/render).
  *
  *   preview     GET …/preview: the rendered label (a SAMPLE: placeholders for the batch or serial and the date of
@@ -66,16 +69,21 @@ async function revisionFor(client: Reader, styleId: string, templateId: string, 
 }
 
 /** The cell's records, read with this client (a request's, or a command's transaction). The style is given, already checked. */
-async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; date: BusinessDate }): Promise<Cell> {
+async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; date: BusinessDate }): Promise<Cell> {
   const revision = await revisionFor(client, style.id, templateId, ask.revisionId)
   const colourway = ask.colourwayId
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
     : ((await client.colourway.findFirst({ where: { styleId: style.id, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })) ??
       (await client.colourway.findFirst({ where: { styleId: style.id }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })))
   if (ask.colourwayId && !colourway) throw invalid('querystring/colourwayId', `Not a colourway of style ${style.code}.`)
-  const sizeCode = ask.size ?? style.baseSize ?? style.sizes[0] ?? null
+  const sizeCode = ask.size ?? style.baseSize ?? sizesToMake(style)[0] ?? null
   let size: LabelValues['size'] = null
-  if (sizeCode !== null) {
+  if (sizeCode !== null && (ask.person !== undefined || (sizeCode === TO_MEASURE_SIZE && !style.sizes.includes(sizeCode)))) {
+    // Cut to one person's measures, also where its pattern started from a size: that size says nothing of the body it is made for, so the label
+    // says that it is made to measure (factory-domain compliance/labels/person).
+    const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
+    size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
+  } else if (sizeCode !== null) {
     if (!style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
@@ -84,7 +92,7 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {
-    const answer = await certificateGateFor(client, { styleId: style.id, colourwayId: colourway.id, size: size.code }, ask.date)
+    const answer = ask.covered ?? (await certificateOfCell(client, { styleId: style.id, colourwayId: colourway.id, size: size.code, madeToMeasure: ask.person !== undefined || size.code === TO_MEASURE_SIZE, measurementProfileId: ask.person?.[0]?.profileId ?? null }, ask.date))
     // B-W2a-66 (PRD-285, Annex V 7.2): a change to the approved type holds the class label until the notified body's answer.
     const held = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(client, revision?.id ?? null, answer.certificate.id) : null
     certificate = {
@@ -107,14 +115,17 @@ const qrFor = (row: TemplateRow, style: StyleRow, workOrder: { readonly id: stri
 const identificationOf = (style: StyleRow): Identification => ({ kind: style.garmentTracking === 'SERIAL' ? 'SERIAL' : 'BATCH', value: null, recordType: null, recordId: null, reference: null })
 const languagesOf = (value: string | undefined): string[] => (value ? [...new Set(value.split(',').map((language) => language.trim()).filter((language) => language !== ''))] : [])
 
-/** The label as the contract answers it (fresh arrays). */
+/**
+ * The label as the contract answers it (fresh arrays). A garment made to measure says its person's own measures on the paper that is sewn into
+ * it, and on no screen: they are body data, and whoever prints labels needs none of them.
+ */
 export function labelView(label: RenderedLabel) {
   return {
     ...label,
     template: { ...label.template },
     banner: [...label.banner],
     languages: [...label.languages],
-    blocks: label.blocks.map((block) => ({
+    blocks: label.blocks.map((block) => (block.field === 'bodyMeasures' && block.source.kind === 'MEASUREMENTS' ? { ...block, value: null, lines: [{ text: '---', language: null }], placeholder: true } : block)).map((block) => ({
       ...block,
       lines: block.lines.map((line) => ({ ...line })),
       graphic: block.graphic === null ? null : block.graphic.kind === 'CARE' ? { kind: 'CARE' as const, symbols: block.graphic.symbols.map((symbol) => ({ ...symbol })) } : { ...block.graphic },
@@ -186,7 +197,7 @@ async function render(caller: CommandCaller, templateId: string, query: CellQuer
       values: {
         style: { ...values.style },
         colourway: values.colourway ? { ...values.colourway } : null,
-        size: values.size ? { ...values.size, bodyMeasures: values.size.bodyMeasures ? structuredClone(values.size.bodyMeasures) : null } : null,
+        size: values.size ? { code: values.size.code, label: values.size.label, scaleId: values.size.scaleId, scaleCode: values.size.scaleCode, bodyMeasures: values.size.bodyMeasures ? structuredClone(values.size.bodyMeasures) : null, ...(values.size.toMeasure ? { toMeasure: true } : {}) } : null,
         certificate: values.certificate
           ? { ...values.certificate, certificate: values.certificate.certificate ? { ...values.certificate.certificate } : null, reasons: [...values.certificate.reasons] }
           : null,
@@ -275,6 +286,10 @@ export interface GarmentLabelQuestion {
   readonly styleRevisionId: string | null
   readonly colourwayId: string
   readonly size: string
+  /** A garment made to measure: whose measures it is cut to (./cell personsOnLabels), empty where nobody's are named. Left out: made in a size. */
+  readonly person?: readonly PersonMeasures[] | undefined
+  /** What the certificate says of it (certificates/of-cell), where the caller asked before: this client may not read a person's measures. */
+  readonly covered?: GateAnswer | undefined
   /** The work order's batch number, or the garment's serial. */
   readonly identification: Identification
   /** The work order's release day (the batch's date of manufacture). */
@@ -294,7 +309,7 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, question.styleId)
   if (!style) throw new NotFoundError('Style not found.')
-  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, date: question.date })
+  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, date: question.date })
   return renderLabel(factsOf(row), {
     style: labelStyleOf(style),
     colourway: cell.colourway,

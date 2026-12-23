@@ -3,9 +3,9 @@ import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
 import type { CommandTx } from '../../../core/command'
 import { countryOf, shipToPlace } from '../customs/facts'
-import { askedAddressOf } from '../packages/store'
 import type { ShipmentHeader } from '../store'
 import { legOf } from '../warehouse-leg/store'
+import { customerAddressOf } from '../warehouse-leg/way'
 import { shipmentDocumentBlockers } from './read'
 
 /**
@@ -20,8 +20,7 @@ export const lawHoldsAt = (...addresses: readonly unknown[]): boolean => address
 export async function lawHoldsFor(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'shipTo' | 'salesOrderId'>): Promise<boolean> {
   if (lawHoldsAt(shipment.shipTo)) return true
   if (!(await legOf(db, shipment.id))) return false
-  const customer = (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
-  return lawHoldsAt(customer)
+  return lawHoldsAt(await customerAddressOf(db, shipment))
 }
 
 /**

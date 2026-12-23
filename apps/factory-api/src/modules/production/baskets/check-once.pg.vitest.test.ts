@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { labelsAfter } from '../serials/label-log'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -239,7 +240,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused'
+type Orders = 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -273,12 +274,23 @@ async function sewnOrder(name: Orders, line: string, pieces: number, hideKey: st
 // ---- the check -------------------------------------------------------------------------------------------------------------------
 
 const POINTS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED']
+/** The points that stand on the garment label. */
+const LABEL_CODES = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE']
 const PACKING = ['HANGTAGS', 'USER_INFORMATION', 'PACKAGING']
 const basketRead = (browser: Browser, basket: Json) => as(browser, 'GET', `/production/baskets/${basket.id}`)
 const passUrl = (basket: Json) => `/production/baskets/${basket.id}/pass-and-release`
 
 /** The labels still to print of an order, a work order, a shipment, a basket or the company, as the office reads them. */
 const owedOf = async (on: Json): Promise<Json> => as(inspector1.browser, 'GET', `/production/serials/owed?${new URLSearchParams(on as Record<string, string>).toString()}`)
+
+/** The baskets that the first prints of an order's first size are for. */
+const printedFor = async (name: Orders): Promise<string[]> => (await admin<{ b: string }>(`SELECT "bundleId"::text AS b FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf(name)])).map((entry) => entry.b).sort()
+
+/** What the newest check of a basket says of its label, each answer once: good, or not on the garment. */
+const labelPointsOf = async (basket: Json): Promise<unknown[]> => {
+  const [check] = await admin<{ checklist: Json[] }>('SELECT checklist FROM "Inspection" WHERE "bundleId" = $1 ORDER BY "createdAt" DESC LIMIT 1', [basket.id])
+  return [...new Set(check!.checklist.filter((answer) => LABEL_CODES.includes(answer.code)).map((answer) => answer.ok))]
+}
 
 /** As the upgrade leaves the sizes it finds: labels are counted from this moment on. */
 const countedFromNow = async (name: Orders) => {
@@ -408,6 +420,9 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(await inspectionsOf(basket)).toEqual([expect.objectContaining({ status: 'PASSED', worker: benchWorker, user: null, lotSize: 1 })])
     expect(await releasesOf(basket)).toEqual([])
     expect(await labelsOf('papers')).toBe(0)
+    // The printer is there, but nothing prints before the paper is in: nobody could look at the label, whatever was ticked.
+    expect(before.labelToCome).toBe(true)
+    expect(await labelPointsOf(basket)).toEqual([null])
     // Told once, to the people of the office who can clear it.
     expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.release_waits' AND subject = $1`, [answer.inspection.id])).length).toBe(1)
     // It stands at Packing, and says what it waits for.
@@ -470,6 +485,8 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(await inspectionsOf(basket)).toHaveLength(1)
     expect(await reportsOf(basket, 'papers')).toBe(1)
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ worker: benchWorker, quantity: 1, reasons: [] })])
+    // The label came with the release: it is to be looked at now.
+    expect((await owedOf({ workOrderId: WO.papers.id })).lines).toEqual([expect.objectContaining({ owed: 0, toLook: 1 })])
   })
 })
 
@@ -510,8 +527,8 @@ describe('at the bench: tick, tick, passed and released', () => {
     expect(answer).toMatchObject({ released: true, resumed: false, garments: 1, waits: [], labels: { printed: 1, problem: null }, release: { number: expect.stringMatching(/^REL-A-/) }, inspection: { number: expect.stringMatching(/^INS-A-/) } })
     const [inspection] = await inspectionsOf(basket)
     expect(inspection).toMatchObject({ status: 'PASSED', worker: benchWorker, user: null, lotSize: 1, overrideReason: null })
-    // The record holds the nine answers that were given, and no answer about packing.
-    expect((inspection!.checklist as Json[]).map((row) => [row.code, row.ok]).sort()).toEqual(POINTS.map((code) => [code, true]).sort())
+    // The record holds the nine answers, and none about packing. The label was printed by this press: nobody could look at it before.
+    expect((inspection!.checklist as Json[]).map((row) => [row.code, row.ok]).sort()).toEqual(POINTS.map((code) => [code, LABEL_CODES.includes(code) ? null : true]).sort())
     expect(await releasesOf(basket)).toEqual([expect.objectContaining({ worker: benchWorker, user: null, reasons: [] })])
     expect(await labelsOf('floor')).toBe(labels + 1)
     expect(await reportsOf(basket, 'floor')).toBe(1)
@@ -523,6 +540,34 @@ describe('at the bench: tick, tick, passed and released', () => {
     expect([(await inspectionsOf(basket)).length, (await releasesOf(basket)).length, await labelsOf('floor')]).toEqual([1, 1, labels + 1])
     // A released basket is not sent back before its release is taken back, not by the team leader either.
     expect(await leaderMoves('floor', basket, 20, 'BACK')).toMatchObject({ moved: 0, stay: 1, stayWords: [expect.stringMatching(/is released/)] })
+  })
+
+  it('its label is sewn in later: one press says that it is on and good, with who and when; not good, it is printed again and still looked at', async () => {
+    const basket = BASKETS.floor[0]!
+    const on = { workOrderSizeId: cellOf('floor'), bundleId: basket.id }
+    const floorLine = async () => ((await as(bench, 'GET', `/production/serials/owed?bundleId=${basket.id}`)).lines as Json[])[0]
+    expect(await floorLine()).toMatchObject({ owed: 0, toLook: 1, looked: [], may: { look: true, print: true } })
+    const labels = await labelsOf('floor')
+    // Not good: the reason is asked for, at most as many as are to be looked at, and one more comes out of the printer.
+    await as(bench, 'POST', '/production/serials/owed/not-good', { ...on, quantity: 1, reason: '' }, 400, freshKey())
+    await as(bench, 'POST', '/production/serials/owed/not-good', { ...on, quantity: 2, reason: 'It is damaged.' }, 409, freshKey())
+    const key = freshKey()
+    const again = { ...on, quantity: 1, reason: 'It is damaged.' }
+    expect(await as(bench, 'POST', '/production/serials/owed/not-good', again, 200, key)).toEqual({ printed: 1, problem: false, waits: [] })
+    await as(bench, 'POST', '/production/serials/owed/not-good', again, 200, key)
+    const [reprint, ...more] = await admin<Json>(`SELECT reason, quantity, "bundleId"::text AS basket FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'REPRINT'`, [cellOf('floor')])
+    expect([reprint, more]).toEqual([{ reason: 'It is damaged.', quantity: 1, basket: basket.id }, []])
+    expect([await labelsOf('floor'), (await floorLine())!.toLook]).toEqual([labels, 1])
+    // On and good, by the person at the bench; the office reads when, and who where its site may name people.
+    const said = await as(bench, 'POST', '/production/serials/owed/looked', { ...on, quantity: 1 }, 200, freshKey())
+    expect(await floorLine()).toMatchObject({ toLook: 0, looked: [{ at: said.at, quantity: 1, mine: true, by: null }] })
+    expect((await owedOf({ bundleId: basket.id })).lines[0].looked).toEqual([expect.objectContaining({ at: said.at, quantity: 1, mine: false })])
+    // Taken back, it is to be looked at again; and by somebody in the office, whose name stands there.
+    await as(bench, 'POST', '/production/serials/owed/looked/undo', { workOrderSizeId: on.workOrderSizeId, at: said.at }, 200, freshKey())
+    expect((await floorLine())!.toLook).toBe(1)
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...on, quantity: 1 }, 200)
+    expect((await owedOf({ bundleId: basket.id })).lines[0]).toMatchObject({ toLook: 0, looked: [{ quantity: 1, mine: true, by: expect.any(String) }] })
+    expect((await floorLine())!.looked).toEqual([expect.objectContaining({ mine: false, by: null })])
   })
 
   it('the quick undo: from the floor, no reason, no entry in the safety register; the basket waits at the check again and passes again', async () => {
@@ -1246,7 +1291,7 @@ describe('an order that was started without a garment label: every release has a
 
   it('an order from before labels were counted here: nothing of it is still to print, in the house or gone; what is released from then on is', async () => {
     await countedFromNow('bare')
-    expect(await owedOf({ workOrderId: WO.bare.id })).toEqual({ total: 0, lines: [] })
+    expect(await owedOf({ workOrderId: WO.bare.id })).toEqual({ total: 0, toLook: 0, lines: [] })
     expect(((await owedOf({ companyId: A.companyA })).lines as Json[]).filter((line) => line.workOrder.id === WO.bare.id)).toEqual([])
     // An old garment taken back later does not lower what a new one is owed.
     const release = (await releasesOf(fourth)).at(-1)!
@@ -1261,7 +1306,7 @@ describe('a label that cannot print is no dead end: the screen says why before t
   const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
   /** The one wait of a basket, as a screen reads it: why there is no label, with its facts, and the code a reason passes it with. */
   const stuck = (label: string, why: Json | null) => [expect.objectContaining({ code: 'LABELS', pass: 'GARMENT_LABELS_OUTSIDE', label, labelWhy: why })]
-  const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
+  const NOTHING = { size: null, scaleId: null, profileId: null, again: null, lacks: [], open: [], languages: [], printer: null, label: null }
   const measures = (value: Json | null) => admin(`UPDATE "Size" s SET "bodyMeasures" = $2 FROM "Style" y WHERE y.id = $1 AND s."scaleId" = y."sizeScaleId" AND s.code = '50'`, [A.style, value === null ? null : JSON.stringify(value)])
   const printerIs = (set: string) => admin(`UPDATE "Printer" SET ${set} WHERE id = $1`, [A.printer])
   let usual: Json
@@ -1370,9 +1415,254 @@ describe('a change to the approved type that waits for its answer: no reason pas
     const [old] = await admin<{ id: string }>(`SELECT id::text FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf('stuck')])
     await countedFromNow('stuck')
     expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })
-    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "GarmentLabelPrint" SET quantity = 1 WHERE id = '${old!.id}'; COMMIT;`)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = '${cellOf('stuck')}' AND id <> '${old!.id}'; COMMIT;`)
     expect(await pressBench(basket)).toMatchObject({ released: true, labels: { printed: 1, problem: null } })
     expect((await owedOf({ workOrderId: WO.stuck.id })).total).toBe(0)
+  })
+})
+
+describe('a label is on the basket it was printed for', () => {
+  const REASON = 'The label goes on before it leaves.'
+  let bare: Json
+  let ahead: Json
+  const row = (extra: string, bundleId: string, cell: string) =>
+    `INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId"${extra ? ', reason' : ''}) SELECT '${newId()}', w."tenantId", w."companyId", w."siteId", w.id, '${cell}', '${extra ? 'MISSING' : 'PRINT'}', 'BATCH', 1, w."batchNumber", '${bundleId}'${extra ? `, '${extra}'` : ''} FROM "WorkOrder" w WHERE w.id = '${WO.ahead.id}'`
+
+  beforeAll(async () => {
+    await addLot('AHEAD', ['H21'])
+    await sewnOrder('ahead', await salesOrderLine(13, 'SO-AHEAD'), 2, 'H21', { size52: 1 })
+    ;[bare, ahead] = BASKETS.ahead.filter((basket) => basket.size === '50') as [Json, Json]
+    // The label of the second basket was printed ahead; it still waits.
+    await admin(row('', ahead.id, cellOf('ahead')))
+  }, 120_000)
+  afterAll(() => admin(`UPDATE "Printer" SET status = 'ACTIVE' WHERE id = $1`, [A.printer]))
+
+  it('the label of a basket that waits does not hide that another one has none: it is asked for, and owed after the release', async () => {
+    await admin(`UPDATE "Printer" SET status = 'PAUSED' WHERE id = $1`, [A.printer])
+    expect((await basketRead(bench, ahead)).check.rights.waits).toEqual([])
+    expect((await basketRead(bench, bare)).check.rights.waits).toEqual([expect.objectContaining({ code: 'LABELS', label: 'NO_PRINTER' })])
+    await tickAll(bare)
+    expect(await pressBench(bare, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true, labels: { printed: 0 } })
+    expect([(await owedOf({ workOrderId: WO.ahead.id })).total, (await owedOf({ bundleId: bare.id })).total, (await owedOf({ bundleId: ahead.id })).total]).toEqual([1, 1, 0])
+    // The other one has its own label: it waits for nobody else's.
+    expect((await basketRead(bench, ahead)).check.rights.waits).toEqual([])
+  })
+
+  it('the second one is released with its own label, and the same press prints the one that the first is owed', async () => {
+    await admin(`UPDATE "Printer" SET status = 'ACTIVE' WHERE id = $1`, [A.printer])
+    await tickAll(ahead)
+    expect(await pressBench(ahead)).toMatchObject({ released: true, labels: { printed: 1, problem: null } })
+    expect(await printedFor('ahead')).toEqual([bare.id, ahead.id].sort())
+    expect((await owedOf({ workOrderId: WO.ahead.id })).total).toBe(0)
+  })
+
+  it('nobody looked at a label that was not there: its points are "not on this garment", and one press says later that it is on and good', async () => {
+    const pointsOf = async (basket: Json) => {
+      const [check] = await admin<{ checklist: Json }>('SELECT i.checklist FROM "Inspection" i WHERE i."bundleId" = $1 ORDER BY i."createdAt" DESC LIMIT 1', [basket.id])
+      return Object.fromEntries((Array.isArray(check!.checklist) ? check!.checklist : check!.checklist.answers).map((answer: Json) => [answer.code, answer.ok]))
+    }
+    // Every tile was ticked "good" at both; the first one had no label then.
+    expect(await pointsOf(bare)).toMatchObject({ CE_MARK: null, SIZE_LABEL: null, CARE_LABEL: null, ZIPS: true, ARMOUR_FITTED: true })
+    expect(await pointsOf(ahead)).toMatchObject({ CE_MARK: true, SIZE_LABEL: true, ZIPS: true })
+    // Its label is printed now: this one is to be looked at, the other one was.
+    const cell = { workOrderSizeId: cellOf('ahead') }
+    const lineOf = async (on: Json = { workOrderId: WO.ahead.id }) => (await owedOf(on)).lines.find((line: Json) => line.workOrderSizeId === cell.workOrderSizeId) as Json | undefined
+    expect(await lineOf()).toMatchObject({ owed: 0, toLook: 1, looked: [], may: { look: true } })
+    expect([(await lineOf({ bundleId: bare.id }))?.toLook, await lineOf({ bundleId: ahead.id })]).toEqual([1, undefined])
+    // Nobody signs more, or less, than what stood on the card.
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 2 }, 409)
+    const said = await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 1 }, 200)
+    expect(said).toMatchObject({ quantity: 1 })
+    expect(await lineOf()).toMatchObject({ toLook: 0, looked: [{ at: said.at, quantity: 1 }] })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...cell, quantity: 1 }, 409)
+    // Taken back, and said again at the bench: no code is asked for a look.
+    expect(await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { ...cell, at: said.at }, 200)).toEqual({ quantity: 1 })
+    expect(await lineOf()).toMatchObject({ toLook: 1, looked: [] })
+    await as(bench, 'POST', '/production/serials/owed/looked', { ...cell, bundleId: ahead.id, quantity: 1 }, 409, freshKey())
+    expect(await as(bench, 'POST', '/production/serials/owed/looked', { ...cell, bundleId: bare.id, quantity: 1 }, 200, freshKey())).toMatchObject({ quantity: 1 })
+    // While quality holds the order nothing is said of its labels.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'IN_PROGRESS', "holdReason" = 'Seed hold', "heldAt" = now() WHERE id = '${WO.ahead.id}'; COMMIT;`)
+    const [now] = (await lineOf())!.looked as Json[]
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { ...cell, at: now!.at }, 409)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "heldFromStatus" = NULL, "holdReason" = NULL, "heldAt" = NULL WHERE id = '${WO.ahead.id}'; COMMIT;`)
+    // It counts no label: nothing is owed more or less.
+    expect((await owedOf({ workOrderId: WO.ahead.id })).total).toBe(0)
+  })
+
+  it('a garment that goes off into a basket of its own takes its label along', async () => {
+    await addLot('PARTED', ['H24'])
+    await sewnOrder('parted', await salesOrderLine(14, 'SO-PARTED'), 4, 'H24', { bundleSize: 2 })
+    const whole = BASKETS.parted[0]!
+    await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, $2, 'PRINT', 'BATCH', 2, w."batchNumber", $3 FROM "WorkOrder" w WHERE w.id = $4`, [newId(), cellOf('parted'), whole.id, WO.parted.id])
+    const off = await call('sew1', 'POST', `/production/bundles/${whole.id}/split`, { quantity: 1, reason: 'REWORK', printerId: null }, freshKey())
+    expect(off.statusCode, off.body).toBe(201)
+    const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
+    expect([await asks(off.json().bundle.id), await asks(whole.id)]).toEqual([{ lacks: 0, owed: 0 }, { lacks: 0, owed: 0 }])
+    // Two garments were released without saying of which basket: they take both labels in the count of the size. This basket has its
+    // own on it all the same, and is asked for none; what is missing is said of the size.
+    const lot = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "QualityRelease" SELECT (jsonb_populate_record(q, jsonb_build_object('id', '${lot}', 'number', 'T-LOT', 'workOrderId', '${WO.parted.id}', 'workOrderSizeId', '${cellOf('parted')}', 'bundleId', NULL, 'quantity', 2, 'releasedAt', now()))).* FROM "QualityRelease" q LIMIT 1; COMMIT;`)
+    const asked = [await asks(off.json().bundle.id), (await asks(whole.id)).lacks]
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "QualityRelease" WHERE id = '${lot}'; COMMIT;`)
+    expect(asked).toEqual([{ lacks: 0, owed: 1 }, 0])
+  })
+
+  it('a basket with SOME labels: who takes garments off says how many of them have theirs, and only then', async () => {
+    const basket = BASKETS.parted[1]!
+    await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "bundleId") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, $2, 'PRINT', 'BATCH', 1, w."batchNumber", $3 FROM "WorkOrder" w WHERE w.id = $4`, [newId(), cellOf('parted'), basket.id, WO.parted.id])
+    const off = (body: Json) => call('sew1', 'POST', `/production/bundles/${basket.id}/split`, { quantity: 1, reason: 'REWORK', printerId: null, asksLabels: true, ...body }, freshKey())
+    const asked = await off({})
+    expect([asked.statusCode, asked.json().error.issues[0].path]).toEqual([409, 'refusal/LABELS_AT_SPLIT'])
+    const made = await off({ labelled: 1 })
+    expect(made.statusCode, made.body).toBe(201)
+    const asks = (basketId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => labelsAfter(client as never, cellOf('parted'), { basketId, garments: 1 }))
+    // The label went with the garment that has it; the one that stays has none, and is asked for it.
+    expect([(await asks(made.json().bundle.id)).lacks, (await asks(basket.id)).lacks]).toEqual([0, 1])
+  })
+
+  it('the database takes no basket of another size', async () => {
+    const other = BASKETS.ahead.find((basket) => basket.size === '52')!
+    await expect(admin(row('Made up', other.id, cellOf('ahead')))).rejects.toThrow(/of another size/)
+  })
+})
+
+describe('a garment made to one person, at the bench', () => {
+  const replica = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  const allowed = (style: boolean, covers: string) => replica(`UPDATE "Style" SET "mtmAllowed" = ${style} WHERE id = '${A.style}'; UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = ${covers} WHERE "styleId" = '${A.style}'`)
+  let before: { style: boolean; covers: string[] }
+
+  beforeAll(async () => {
+    const [style] = await admin<{ allowed: boolean }>('SELECT "mtmAllowed" AS allowed FROM "Style" WHERE id = $1', [A.style])
+    before = { style: style!.allowed, covers: (await admin<{ id: string }>('SELECT id::text FROM "CertificateCoverage" WHERE "styleId" = $1 AND "allowsMadeToMeasure"', [A.style])).map((row) => row.id) }
+    await addLot('SUIT', ['H28'])
+    await sewnOrder('suit', await salesOrderLine(16, 'SO-SUIT'), 1, 'H28')
+    await allowed(true, 'true')
+  }, 120_000)
+  afterAll(() => allowed(before.style, before.covers.length === 0 ? 'false' : `id IN (${before.covers.map((id) => `'${id}'`).join(', ')})`))
+
+  it('its label prints with the measures it was cut to: they are read before the press, by nobody of the floor', async () => {
+    const [size] = await admin<{ m: Record<string, { min: string; max: string }> }>(`SELECT s."bodyMeasures" AS m FROM "Size" s JOIN "Style" y ON y."sizeScaleId" = s."scaleId" WHERE y.id = $1 AND s.code = '50'`, [A.style])
+    const cm = (point: string, other: string) => ({ value: size!.m[point] ? String((Number(size!.m[point].min) + Number(size!.m[point].max)) / 2) : other, unit: 'cm' })
+    const [record, body] = [newId(), { chest: cm('chest', '100'), waist: cm('waist', '88'), height: cm('height', '179'), sleeve: { value: '64.5', unit: 'cm' } }]
+    await admin(
+      `INSERT INTO "MeasurementProfile" (id, "tenantId", "partyId", "riderName", "garmentType", revision, measurements, "takenAt", "takenBy", "privacyNoticeRef", "privacyNoticeAt") VALUES ($1, $2, $3, 'Seed Rider', 'SUIT', 1, $4::jsonb, now(), 'Seed fitter', 'seed-notice', now())`,
+      [record, A.tenant, A.brand, JSON.stringify(body)],
+    )
+    await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [record, newId()])
+    await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = '${WO.suit.id}'; UPDATE "WorkOrderSize" SET "measurementProfileId" = '${record}' WHERE id = '${cellOf('suit')}'`)
+    // The floor's own login has no right to a person's measures: a label that asked with it would not print.
+    expect(await admin(`SELECT has_table_privilege('factory_floor_runtime', '"MeasurementProfile"', 'SELECT') AS may`)).toEqual([{ may: false }])
+    const basket = BASKETS.suit[0]!
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, labels: { printed: 1, problem: null } })
+    const [job] = await admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE "labelKind" = 'GARMENT' AND "recordId" = $1`, [cellOf('suit')])
+    expect(job!.zpl).toContain('Made to measure')
+    expect(job!.zpl).toContain(`${body.chest.value} cm`)
+    expect(job!.zpl).not.toMatch(/Seed Rider|64\.5 cm/)
+  })
+})
+
+describe('the labels of what leaves: each basket and each shipment answers for its own', () => {
+  const REASON = 'The label goes on before it leaves.'
+  let [good, bare, waits, last] = [{} as Json, {} as Json, {} as Json, {} as Json]
+  const printerIs = (status: 'ACTIVE' | 'PAUSED') => admin(`UPDATE "Printer" SET status = $2::"PrinterStatus" WHERE id = $1`, [A.printer, status])
+  const replica = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  /** A made-up shipment with one box; the box names its baskets, but for `unnamed` garments. */
+  async function box(baskets: readonly (readonly [Json, number])[], unnamed = 0): Promise<string> {
+    const [shipment, parcel] = [newId(), newId()]
+    const [from] = await admin<{ line: string; order: string }>('SELECT c."salesOrderLineId" AS line, l."orderId" AS "order" FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('doors')])
+    const own = `'${A.tenant}', '${A.siteA1}', '${A.brand}', '${shipment}'`
+    await replica(
+      [
+        `INSERT INTO "Shipment" (id, "tenantId", "companyId", "siteId", "partyId", "salesOrderId", number, status, "shipTo", "updatedAt") VALUES ('${shipment}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.brand}', '${from!.order}', 'T-${run}-${shipment.slice(-6)}', 'PACKED', '{}', now())`,
+        `INSERT INTO "Parcel" (id, "tenantId", "siteId", "partyId", "shipmentId", seq, "updatedAt") VALUES ('${parcel}', ${own}, 1, now())`,
+        `INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity, "updatedAt") VALUES ('${newId()}', ${own}, '${parcel}', '${WO.doors.id}', '${cellOf('doors')}', '${from!.line}', '50', ${baskets.reduce((sum, [, quantity]) => sum + quantity, unnamed)}, now())`,
+        ...baskets.map(([basket, quantity]) => `INSERT INTO "ParcelBasket" (id, "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "workOrderId", "bundleId", "workOrderSizeId", quantity) VALUES ('${newId()}', ${own}, '${parcel}', '${WO.doors.id}', '${basket.id}', '${cellOf('doors')}', ${quantity})`),
+      ].join('; '),
+    )
+    return shipment
+  }
+  const goes = (shipment: string) => replica(`UPDATE "Shipment" SET status = 'SHIPPED', "shippedAt" = now() WHERE id = '${shipment}'`)
+  const lacks = async (shipment: string) => (await owedOf({ shipmentId: shipment })).total as number
+  const onBasket = async (basket: Json) => Number((await admin<{ n: string }>(`SELECT coalesce(sum(quantity), 0)::text AS n FROM "GarmentLabelPrint" WHERE "bundleId" = $1 AND kind = 'PRINT'`, [basket.id]))[0]!.n)
+  let [boxes, first] = [{} as Record<'good' | 'bare' | 'waits', string>, '']
+
+  beforeAll(async () => {
+    await addLot('DOORS', ['H26', 'H27'])
+    await sewnOrder('doors', await salesOrderLine(18, 'SO-DOORS'), 8, 'H26', { bundleSize: 2 })
+    ;[good, bare, waits, last] = BASKETS.doors as [Json, Json, Json, Json]
+    await tickAll(good)
+    expect(await pressBench(good)).toMatchObject({ released: true, labels: { printed: 2 } })
+    await printerIs('PAUSED')
+    await tickAll(bare)
+    expect(await pressBench(bare, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true, labels: { printed: 0 } })
+    boxes = { good: await box([[good, 2]]), bare: await box([[bare, 2]]), waits: await box([[waits, 2]]) }
+  }, 120_000)
+  afterAll(() => printerIs('ACTIVE'))
+
+  it('a box is asked for the baskets in it: not for another one of that size, and also where nobody released them yet', async () => {
+    expect([await lacks(boxes.good), await lacks(boxes.bare), await lacks(boxes.waits)]).toEqual([0, 2, 2])
+    // Of a box that names no basket: as many of the size as may be without.
+    first = await box([], 1)
+    expect(await lacks(first)).toBe(1)
+    await replica(`DELETE FROM "ParcelBasket" WHERE "shipmentId" = '${first}'; DELETE FROM "ShipmentLine" WHERE "shipmentId" = '${first}'; DELETE FROM "Parcel" WHERE "shipmentId" = '${first}'; DELETE FROM "Shipment" WHERE id = '${first}'`)
+  })
+
+  it('the bare one leaves with a reason: the good one goes on without a question, also when it is sent on from our own warehouse', async () => {
+    await goes(boxes.bare)
+    expect([await lacks(boxes.good), await lacks(boxes.bare)]).toEqual([0, 2])
+    // Its labels came with the release: whoever lets it go is told that nobody looked at them.
+    expect((await owedOf({ shipmentId: boxes.good })).toLook).toBe(2)
+    await goes(boxes.good)
+    expect([await lacks(boxes.good), await lacks(boxes.bare)]).toEqual([0, 2])
+    expect((await owedOf({ workOrderId: WO.doors.id })).lines).toEqual([expect.objectContaining({ owed: 0, left: 2, toLook: 0 })])
+  })
+
+  it('"Print now" at the door prints what that shipment lacks, for its own baskets, before their release', async () => {
+    // Bare and still here: its labels are not taken by the one that left.
+    await tickAll(last)
+    expect(await pressBench(last, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true })
+    const print = (body: Json) => as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.doors.id, ...body }, 200, freshKey())
+    // The printer is off: nothing prints, so nobody can say of a label that it is on and good, and what is missing is still said.
+    expect(await print({ shipmentId: boxes.waits })).toMatchObject({ printed: 0 })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { workOrderSizeId: cellOf('doors'), shipmentId: boxes.waits, quantity: 2 }, 409)
+    expect(await owedOf({ shipmentId: boxes.waits })).toMatchObject({ total: 2, toLook: 0 })
+    await printerIs('ACTIVE')
+    expect(await print({ shipmentId: boxes.waits })).toMatchObject({ printed: 2 })
+    expect([await onBasket(waits), await onBasket(last), await onBasket(bare)]).toEqual([2, 0, 0])
+    expect(await lacks(boxes.waits)).toBe(0)
+    expect(await print({})).toMatchObject({ printed: 2 })
+    expect([await onBasket(last), await onBasket(bare)]).toEqual([2, 0])
+    // Printed is not on the garment yet: what is still here is looked at, and nothing that left.
+    const own = await box([[last, 2]])
+    expect(await owedOf({ shipmentId: own })).toMatchObject({ total: 0, toLook: 2 })
+    expect(await owedOf({ shipmentId: boxes.bare })).toMatchObject({ total: 2, toLook: 0 })
+    const look = { workOrderSizeId: cellOf('doors'), shipmentId: own, quantity: 2 }
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...look, shipmentId: boxes.waits }, 409)
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', look, 200)
+    expect(await owedOf({ shipmentId: own })).toMatchObject({ total: 0, toLook: 0 })
+  })
+
+  it('the customer puts its own on: no debt any more, and nobody says that they looked at a label; "sewn in before" says it', async () => {
+    await printerIs('PAUSED')
+    await sewnOrder('worded', await salesOrderLine(12, 'SO-WORDED'), 2, 'H27')
+    for (const basket of BASKETS.worded) {
+      await tickAll(basket)
+      expect(await pressBench(basket, { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true })
+    }
+    const line = async () => (await owedOf({ workOrderId: WO.worded.id })).lines[0] as Json
+    const say = async (reason: string) => as(inspector1.browser, 'POST', '/production/serials/owed/elsewhere', { workOrderSizeId: cellOf('worded'), quantity: 2, reason }, 201, freshKey())
+    await stepped(inspector1)
+    const { id } = await say('The customer puts its own on.')
+    expect(await line()).toMatchObject({ owed: 0, toLook: 2, looked: [] })
+    await as(inspector1.browser, 'POST', `/production/serials/owed/elsewhere/${id}/undo`, undefined, 200, freshKey())
+    expect(await line()).toMatchObject({ owed: 2, toLook: 0 })
+    const sewn = await say('It was sewn in before.')
+    expect(await line()).toMatchObject({ owed: 0, toLook: 0, looked: [expect.objectContaining({ quantity: 2 })] })
+    // Taken back, the label is not there: nobody looked at it either.
+    await as(inspector1.browser, 'POST', `/production/serials/owed/elsewhere/${sewn.id}/undo`, undefined, 200, freshKey())
+    expect(await line()).toMatchObject({ owed: 2, toLook: 0, looked: [] })
   })
 })
 
@@ -1415,11 +1705,26 @@ describe('a style with a serial for every garment', () => {
     expect(first).toMatchObject({ released: true, labels: { printed: 1 } })
     const [serial] = await serialsOf(basket)
     expect(serial).toMatchObject({ status: 'RELEASED', release: first.release.id })
+    // Its label came with the press, so it is looked at by its number: not good is printed again; good is one press, and the way back.
+    expect(await labelPointsOf(basket)).toEqual([null])
+    const line = async () => (await owedOf({ bundleId: basket.id })).lines[0] as Json
+    const on = { workOrderSizeId: cellOf('serial'), bundleId: basket.id, quantity: 1 }
+    expect(await line()).toMatchObject({ owed: 0, toLook: 1, looks: [{ id: serial!.id, serial: serial!.serial }] })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/not-good', { ...on, reason: 'It cannot be read.' }, 400, freshKey())
+    expect(await as(inspector1.browser, 'POST', '/production/serials/owed/not-good', { ...on, serialIds: [serial!.id], reason: 'It cannot be read.' }, 200, freshKey())).toMatchObject({ printed: 1, problem: false })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', { ...on, quantity: 2 }, 409)
+    const said = await as(inspector1.browser, 'POST', '/production/serials/owed/looked', on, 200)
+    expect(await line()).toMatchObject({ toLook: 0, looks: [], looked: [{ at: said.at, quantity: 1 }] })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked/undo', { workOrderSizeId: on.workOrderSizeId, at: said.at }, 200)
+    expect(await line()).toMatchObject({ toLook: 1, looked: [] })
+    await as(inspector1.browser, 'POST', '/production/serials/owed/looked', on, 200)
     await as(bench, 'POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: first.release.id }, 201)
     expect(await serialsOf(basket)).toEqual([expect.objectContaining({ id: serial!.id, serial: serial!.serial, status: 'MADE' })])
     const second = await pressBench(basket)
     expect(second.released).toBe(true)
     expect(await serialsOf(basket)).toEqual([expect.objectContaining({ id: serial!.id, serial: serial!.serial, status: 'RELEASED', release: second.release.id })])
+    // The label was there at this check, and its points were answered.
+    expect([await labelPointsOf(basket), (await line())?.toLook ?? 0]).toEqual([[true], 0])
   })
 
   it('an order started before its product had a label: no reason passes it (the label carries the number); one press makes the label, and the piece is released', async () => {
@@ -1553,7 +1858,7 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     expect(kindsOf(made)).toEqual(['MEASURES_TO_CHECK', 'DECLARATION_OF_CONFORMITY it', 'USER_INFORMATION it'])
     // The piece says the same as the plan: the language that is missing, by name.
     const basket = BASKETS.start[1]!
-    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'] }), LOOK])
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'], lacks: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'].map((paper) => ({ paper, languages: ['it'] })) }), LOOK])
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.start.id]))[0]!.r
     await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
     expect(kindsOf(await plan())).toEqual(['MEASURES_TO_CHECK'])
@@ -1578,7 +1883,9 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // And the label of the first piece, which went without one.
     expect(await pressBench(basket)).toMatchObject({ released: true, waits: [], labels: { printed: 2, problem: null } })
     const jobs = await admin<Json>(`SELECT "printerId"::text AS printer, "labelKind"::text AS kind, copies FROM "PrintJob" WHERE "recordId" = $1`, [cellOf('start')])
-    expect(jobs).toEqual([{ printer: printerId, kind: 'GARMENT', copies: 2 }])
+    // Each basket's label is a job of its own, named in the log: its own first, then the one of the first piece.
+    expect(jobs).toEqual([1, 2].map(() => ({ printer: printerId, kind: 'GARMENT', copies: 1 })))
+    expect(await printedFor('start')).toEqual([basket.id, BASKETS.start[0]!.id].sort())
   })
 
   it('the printer goes away: the next piece says so, and is released with a reason', async () => {
@@ -1689,7 +1996,7 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
   })
 
   it('a stranger to the customer reads nothing of it', async () => {
-    expect(await ok('otherParty', 'GET', `/production/serials/owed?orderId=${orderId}`)).toEqual({ total: 0, lines: [] })
+    expect(await ok('otherParty', 'GET', `/production/serials/owed?orderId=${orderId}`)).toEqual({ total: 0, toLook: 0, lines: [] })
   })
 })
 
@@ -1717,7 +2024,11 @@ describe('a product that is checked on a sampling plan', () => {
     await tracedAs('BATCH')
     await sewnOrder('plan', line, 2, 'H19')
   })
-  afterAll(() => tracedAs(traced))
+  // The plan ends with this part: the product is checked at the bench again.
+  afterAll(async () => {
+    await tracedAs(traced)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "InspectionPlanVersion" SET status = 'RETIRED', "retiredAt" = now(), "retiredById" = "approvedById" WHERE "planId" = (SELECT id FROM "InspectionPlan" WHERE code = 'FIN-LOT'); COMMIT;`)
+  })
 
   it('waits for its final inspection also when its basket stands past the quality step: in the list, on Today, on the order', async () => {
     const [packed, waiting] = BASKETS.plan as [Json, Json]

@@ -15,5 +15,6 @@ export const manifest = defineManifest({
   'GET /portal/boxes/by-code': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'POST /portal/shipments/:shipmentId/boxes/received': { audiences: ['partner'], permission: 'portal.boxes.receive', scope: 'party' },
   'POST /portal/shipments/:shipmentId/boxes/:parcelId/received': { audiences: ['partner'], permission: 'portal.boxes.receive', scope: 'party' },
+  'POST /portal/shipments/:shipmentId/boxes/:parcelId/scanned': { audiences: ['partner'], permission: 'portal.boxes.receive', scope: 'party' },
   'POST /portal/shipments/:shipmentId/boxes/:parcelId/received/undo': { audiences: ['partner'], permission: 'portal.boxes.receive', scope: 'party' },
 })

@@ -166,11 +166,13 @@ describe('the deposit of an order and its step: open again with a cancel taken b
     const of = await order('CONFIRMED')
     const asked = await deposit(of, 'PAID', { paidAt: now })
     const step = await stepOf(of, asked, 'PAID', { paidAt: now })
+    // Only the command that says so opens a paid deposit again.
+    expect(await refusalOf(changeOf('DepositRequest')(asked, `status = 'OPEN', "paidAt" = NULL`))).toMatch(/is PAID; it never changes/)
     // Its deposit still says paid: the step stays paid.
     expect(await refusalOf(changeOf('SalesOrderMilestone')(step, `status = 'OPEN', "paidAt" = NULL`))).toMatch(/is PAID; it never changes/)
     for (const [table, id] of [['DepositRequest', asked], ['SalesOrderMilestone', step]] as const) {
       expect(await refusalOf(changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL, amount = amount + 1`)), table).toMatch(/is PAID; it never changes/)
-      expect(await changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL`), table).toBe(1)
+      expect(await changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL`, 'TAKE_BACK_PAID'), table).toBe(1)
     }
   })
 })

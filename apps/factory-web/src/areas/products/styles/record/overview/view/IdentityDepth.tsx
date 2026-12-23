@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -17,6 +17,7 @@ import {
   languageName,
   languageRows,
   sameText,
+  everyCustomerHeld,
   soldHeld,
   textDraftOf,
   textProblems,
@@ -387,6 +388,37 @@ function PrivateLabelCard({ model, actions }: { model: StyleDepthModel; actions?
   )
 }
 
+/** "For every customer", one press: a fact of the product, on top of its page (OverviewTab "Product facts"). A product of one brand has no tick. */
+export function everyCustomerFact(model: StyleDepthModel, actions?: StyleDepthActions): ReactNode {
+  const view = valueOf(model.privateLabel)
+  return view && !view.brand ? <EveryCustomer model={model} view={view} actions={actions} /> : null
+}
+
+function EveryCustomer({ model, view, actions }: { model: StyleDepthModel; view: PrivateLabelView; actions?: StyleDepthActions }) {
+  const t = useDepthT()
+  const held = everyCustomerHeld(model, view)
+  // Who it reaches stands beside the tick before it is pressed.
+  const { count, names } = view.everyCustomer.portals
+  const who = count > 0 ? t('label.every.who', { count, names: `${names.join(', ')}${count > names.length ? ' …' : ''}` }) : null
+  return (
+    <KeyValue
+      className="fw-sdp-every"
+      items={[
+        {
+          label: t('label.every.title'),
+          value: (
+            <span className="fw-st-inline">
+              <Toggle checked={view.everyCustomer.on} disabled={!!held} onChange={(next) => void actions?.onEveryCustomer?.(next)} aria-label={t('label.every.title')} title={held ? t(held) : undefined} />
+              {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
+            </span>
+          ),
+          hint: held && held !== 'hold.busy' ? t(held) : [t('label.every.what'), ...(who ? [who] : [])].join(' '),
+        },
+      ]}
+    />
+  )
+}
+
 function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: PrivateLabelView; actions?: StyleDepthActions }) {
   const t = useDepthT()
   const held = soldHeld(model, view)
@@ -401,7 +433,7 @@ function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: Pri
         dense
         labelCase="sentence"
         items={[
-          { label: t('label.shownToLabel'), value: view.shownTo === 'BRAND_ONLY' && view.brand ? t('label.shown.BRAND_ONLY', { brand: view.brand.name }) : t('label.shown.EVERY_CUSTOMER') },
+          { label: t('label.shownToLabel'), value: view.shownTo === 'BRAND_ONLY' && view.brand ? t('label.shown.BRAND_ONLY', { brand: view.brand.name }) : t(view.shownTo === 'EVERY_CUSTOMER' ? 'label.shown.EVERY_CUSTOMER' : 'label.shown.WHO_HAS_IT') },
           {
             label: t('label.soldUnder'),
             value: (

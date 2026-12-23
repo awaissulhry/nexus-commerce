@@ -6,14 +6,14 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { isCustomer, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
 import type { PriceListKind } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { commercialTermsProblems, depositOf, instalmentsOf, invoiceTypePreset, termsSummary, type InvoiceTiming } from '@nexus/factory-domain/sales/terms/terms'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { givePriceListInCommand } from '../sales/pricelists/assignments'
 import { listCodesOf, listProblemFor } from '../sales/pricelists/lists'
-import { LIST_COLUMNS, mayOnList } from '../sales/pricelists/store'
+import { LIST_COLUMNS, mayOnList, seesPriceList } from '../sales/pricelists/store'
 import { officeContextOf, type Reader } from '../sales/quotes/store'
 import { termsForParty } from '../sales/terms/terms'
 import { assertMayWrite, assertWritable, contextOf, mayWrite, readParty } from './store'
@@ -199,7 +199,7 @@ const auditOf = (fields: Fields) => ({
 async function checkList(tx: CommandTx, context: OfficeContext, listId: string, party: { companyId: string | null; currency: string; code: string }): Promise<Issue | null> {
   const list = isUuid(listId) ? await tx.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS }) : null
   const path = 'body/priceListId'
-  if (!list || !mayOnList(context, PRICE_LISTS_VIEW, list.companyId)) return { path, message: 'Not a price list you may see.' }
+  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, message: 'Not a price list you may see.' }
   if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, message: `You may not give customers ${list.code}: that needs the right to keep price lists.` }
   const problem = listProblemFor(list, party)
   return problem ? { path, message: problem } : null

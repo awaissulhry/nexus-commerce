@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ORDER_WARNING_KINDS } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { FINISH_NOTES, FINISH_TRANSPORTS, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { SHIPMENT_STATUSES } from '@nexus/factory-domain/shipping/shipments'
@@ -30,6 +31,8 @@ export const packSchema = z.object({
   note: z.object({ state: z.enum(FINISH_NOTES), number: z.string().nullable() }),
   invoiceTravels: z.boolean().optional(),
   notPaid: z.array(z.string()),
+  /** All that is asked when it leaves with this press (absent on an older server: the payment only). */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   papers: papersSchema.optional(),
   packer,
   hold: z.string().nullable(),
@@ -54,6 +57,8 @@ export interface FinishInput {
   readonly serials?: readonly string[]
   readonly transport?: { readonly kind: FinishTransport; readonly courierCode?: string | null; readonly courierName?: string | null; readonly trackingNumber?: string | null }
   readonly leaves?: boolean
+  /** The customer fetches it with this press: who took it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string }
   /** Its note says another day than today: annulled and made again with this press. */
   readonly newNote?: boolean
   readonly takeOver?: boolean

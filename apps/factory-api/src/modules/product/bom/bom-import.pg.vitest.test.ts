@@ -62,16 +62,19 @@ const BOM: Permission[] = ['product.styles.view', 'product.bom.view', 'product.b
 interface Person {
   readonly permissions: readonly Permission[]
   readonly companies: ScopeSet
+  readonly parties?: readonly string[]
 }
 const PEOPLE: Record<string, Person> = {
   developer: { permissions: [...BOM, 'product.operations.manage', 'audit.read', ...IMPORTS], companies: 'all' },
   viewer: { permissions: ['product.styles.view', 'product.bom.view'], companies: 'all' },
   companyOne: { permissions: [...BOM, ...IMPORTS], companies: [companyA] },
+  /** Every right a list of materials needs, for one customer. */
+  oneCustomer: { permissions: [...BOM, ...IMPORTS], companies: 'all', parties: [newId()] },
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, person]) => {
-    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: 'all' }
+    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: person.parties ?? 'all' }
     return [key, { audience: 'office', tenantId: tenant, actorId: IDS[key]!, grants: [grant] }]
   }),
 )
@@ -103,8 +106,8 @@ beforeAll(async () => {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [IDS[key], tenant, `${key}@example.com`, key])
     await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, grains) VALUES ($1, $2, $3, $4, $5, '{}')`, [roleId, tenant, `custom.${key.toLowerCase()}`, key, person.permissions])
     await admin(
-      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day')`,
-      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies],
+      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, $7, now() - interval '1 day')`,
+      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies, person.parties ?? []],
     )
   }
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
@@ -232,6 +235,26 @@ describe('the BOM import (PRD-090)', () => {
     expect(changed.slice(-2).map((event) => event.payload.lineIds)).toEqual([[bom.lines[0].id], [bom.lines[3].id]])
     const history: Json[] = (await (await call('developer', 'GET', `/audit/BomLine/${bom.lines[3].id}`)).json()).entries
     expect(history.find((entry) => entry.action === 'product.bom.import')).toMatchObject({ after: { seq: 40, qty: '2', uom: 'PCS' } })
+  })
+
+  it('asks whose style it is: for a person kept to some customers another one’s style is not there, in their own sheet as on its page', async () => {
+    const sheet = csv([HEADER, 'SEED-JKT-01;10;;;;17;;;;;;;', 'SEED-XXX;10;;;;17;;;;;;;'])
+    const told = async (session: string) => (await rowsOf(session, (await upload(session, 'product.bom', sheet)).id)).map((row) => [row.action, row.before, row.errors])
+    const missing = ['ERROR', null, [{ column: 'style', message: 'No style SEED-XXX.' }]]
+    const belongsTo = (party: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "brandPartyId" = ${party === null ? 'NULL' : `'${party}'`} WHERE id = '${jacket}'; END $$`)
+    const known = ['UPDATE', { wastagePct: '15' }, null]
+    const [brand] = await admin<{ id: string }>('SELECT "brandPartyId" AS id FROM "Style" WHERE id = $1', [jacket])
+    try {
+      // One of the factory's own collection is everybody's.
+      await belongsTo(null)
+      expect(await told('oneCustomer')).toEqual([known, missing])
+      await belongsTo(brand!.id)
+      expect((await call('oneCustomer', 'GET', bomUrl)).statusCode).toBe(404)
+      expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'style', message: 'No style SEED-JKT-01.' }]], missing])
+      expect(await told('developer')).toEqual([known, missing])
+    } finally {
+      await belongsTo(brand!.id)
+    }
   })
 
   it('refuses a tenant-wide BOM to a company job and to a person over one company, and a style whose revision is released', async () => {

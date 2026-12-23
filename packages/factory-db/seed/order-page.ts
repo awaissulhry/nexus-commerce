@@ -16,7 +16,7 @@ import {
   TransportMode,
   WorkOrderStatus,
 } from '../src/generated/prisma/enums'
-import { seedAt, seedDay, seedHappened } from '../src/seed-calendar' // owr-b-89: what happened never lands after the run day
+import { LABELS_COUNTED_SINCE, seedAt, seedDay, seedHappened } from '../src/seed-calendar' // owr-b-89: what happened never lands after the run day
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedMoney } from './money' // B-OP-046 (P16): the INVOICE series past the money seed's numbers
 import { seed as seedShipping } from './shipping'
@@ -210,7 +210,7 @@ export async function seed(context: SeedContext): Promise<OrderPageSeed> {
           select,
         })
         await tx.workOrderSize.create({
-          data: { id: plan.cellId, siteId: siteA, workOrderId, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, quantity: plan.quantity, salesOrderLineId: plan.salesOrderLineId ?? cell.salesOrderLineId, partyId: brandId, ...stamp },
+          data: { id: plan.cellId, siteId: siteA, workOrderId, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, quantity: plan.quantity, salesOrderLineId: plan.salesOrderLineId ?? cell.salesOrderLineId, partyId: brandId, labelsCountedFrom: LABELS_COUNTED_SINCE, ...stamp },
           select,
         })
         await tx.workOrderOperation.createMany({
