@@ -36,7 +36,10 @@ export function startSiren(silent: (is: boolean) => void): () => void {
     note(context.currentTime, 960)
     note(context.currentTime + 0.42, 720)
   }
-  const wake = () => void context.resume().then(play).catch(() => undefined)
+  // It only wakes. A browser keeps every ask waiting until the first touch and then settles them all at once: if each of them played, ten silent
+  // minutes would end in hundreds of sirens in one moment. The beat plays, and once the moment the sound begins to run.
+  const wake = () => void context.resume().catch(() => undefined)
+  context.onstatechange = () => (context.state === 'running' ? play() : undefined)
   const beat = () => {
     if (context.state === 'running') return play()
     silent(true)
@@ -48,6 +51,7 @@ export function startSiren(silent: (is: boolean) => void): () => void {
   window.addEventListener('keydown', wake)
   return () => {
     stopped = true
+    context.onstatechange = null
     window.clearInterval(timer)
     window.removeEventListener('pointerdown', wake)
     window.removeEventListener('keydown', wake)
