@@ -76,6 +76,7 @@ const TICK_KEYS: Readonly<Record<string, string>> = {
   INVOICE_ADDRESS_LATER: 'override.comesLater',
   ADDRESSES_LATER: 'override.comesLater',
   OLD_VERSION: 'override.thisVersion',
+  SAME_FILE_KNOWN: 'override.rightForThem',
   ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])),
 }
 export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'

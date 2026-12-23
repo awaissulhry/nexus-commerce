@@ -23,6 +23,8 @@ import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on 
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
+import { gainsCustomer, passKnownContent } from './known-content'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
@@ -504,6 +506,8 @@ export async function checkSite(tx: Pick<FactoryClient, 'site'>, sharing: Sharin
 export const presignedView = (request: PresignedRequest) => ({ method: request.method, url: request.url, headers: { ...request.headers }, expiresAt: toUtcIso(request.expiresAt) })
 
 export interface UploadRequest {
+  /** A person's yes to a file the factory has already (./known-content.ts): asked when the file is born shared with a customer. */
+  readonly override?: OverrideInput | undefined
   readonly companyId?: string | null | undefined
   readonly recordType: string
   readonly recordId: string
@@ -614,12 +618,14 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
   const storeAccountId = await storeAccountOf(caller, sharing.companyId)
 
-  const { result } = await command(caller, { name: 'files.requestUpload', idempotencyKey, input }, async ({ tx, audit, now: at, context }) => {
+  const { result } = await command(caller, { name: 'files.requestUpload', idempotencyKey, input }, async (tools) => {
+    const { tx, audit, now: at, context } = tools
     if (sharing.companyId !== null && !(await tx.company.findUnique({ where: { id: sharing.companyId }, select: { id: true } }))) {
       throw new NotFoundError('Company not found.')
     }
     await checkSite(tx, sharing)
     const id = newId()
+    if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id, sha256: input.sha256, companyId: sharing.companyId }], sharing.partyId, input.override)
     const storageKey = storageKeyFor({ tenantId: tenantOf(context), companyId: sharing.companyId, kind: input.kind, now: at, random: randomUUID() })
     const row = await tx.storedFile.create({
       data: {
@@ -1151,7 +1157,7 @@ export async function retainFilesInCommand(tools: Pick<CommandTools, 'tx' | 'aud
 export async function setVisibility(
   caller: CommandCaller,
   fileId: string,
-  input: { visibility: readonly FileAudience[]; floorSiteId?: string | null | undefined; partyId?: string | null | undefined; version: number },
+  input: { visibility: readonly FileAudience[]; floorSiteId?: string | null | undefined; partyId?: string | null | undefined; version: number; override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ): Promise<FileView> {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
@@ -1165,7 +1171,7 @@ export async function setVisibility(
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
   questionFileOnlyNarrows(before, sharing.visibility)
-  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
+  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey, override: input.override })
 }
 
 /**
@@ -1177,7 +1183,7 @@ export async function writeSharing(
   caller: CommandCaller,
   before: OfficeRow,
   sharing: Sharing,
-  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
+  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined; /** The person's yes to a file the factory has already. */ readonly override?: OverrideInput | undefined },
 ): Promise<FileView> {
   const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
@@ -1196,6 +1202,7 @@ export async function writeSharing(
     async (tools) => {
       const { tx, audit, emit, context } = tools
       await checkSite(tx, sharing)
+      if (gainsCustomer(before, sharing)) await passKnownContent(tools, [before], sharing.partyId, spec.override)
       const row = await tx.storedFile.update({
         where: { id: fileId },
         data: { visibility: sharing.visibility as FileAudience[], floorSiteId: sharing.floorSiteId, partyId: sharing.partyId },

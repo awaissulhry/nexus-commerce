@@ -60,7 +60,7 @@ describe('the writer’s own new file', () => {
     for (const over of never) expect(mayOwnFileGo({ ...file, ...over }, 'me', now), JSON.stringify(over)).toBe(false)
   })
   describe('the same content lies in the factory already', () => {
-    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, walled: false, withThisCustomer: false, byOffice: true, forAMessage: false, ordersPicture: false, deleted: false }
+    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, walled: false, withThisCustomer: false, byOffice: true, forAMessage: false, ordersPicture: false, copyOfOurs: false, slipped: false }
     const word = (...twins: Partial<TwinFile>[]) => contentWord(twins.map((over) => ({ ...twin, ...over })), 'me')
     const onANote = { onAMessage: true, forAMessage: true }
 
@@ -70,12 +70,12 @@ describe('the writer’s own new file', () => {
       expect(word({ createdById: 'me', ...onANote, withThisCustomer: true })).toBe('GOES')
       expect(word({}, { withThisCustomer: true, sourceFileId: 'the first one' })).toBe('GOES')
       // Dropped into another customer's box by mistake and taken out again: it was on no message.
-      expect(word({ createdById: 'me', walled: true, deleted: true })).toBe('GOES')
+      expect(word({ createdById: 'me', walled: true, slipped: true })).toBe('GOES')
       // Said once, it went: this customer has it now, whatever else is alike.
       expect(word({ ...onANote, walled: true }, { ...onANote, withThisCustomer: true })).toBe('GOES')
     })
     it('is asked about: a colleague’s file, one on an internal note, our own people’s photo in another customer’s chat', () => {
-      for (const over of [{}, onANote, { createdById: 'me', ...onANote }, { ...onANote, walled: true }, { createdById: 'me', ...onANote, walled: true }, { createdById: 'me', walled: true }]) expect(word(over), JSON.stringify(over)).toBe('ASK')
+      for (const over of [{}, onANote, { createdById: 'me', ...onANote }, { ...onANote, walled: true }, { createdById: 'me', ...onANote, walled: true }, { createdById: 'me', walled: true }, { walled: true, copyOfOurs: true, sourceFileId: 'our colour card' }]) expect(word(over), JSON.stringify(over)).toBe('ASK')
     })
     it('stays: prices, a body’s measures, a filed paper, and whatever is another customer’s own', () => {
       for (const over of [{ priced: true }, { measures: true }]) expect(word({ createdById: 'me', withThisCustomer: true, ...over }), JSON.stringify(over)).toBe('STAYS')

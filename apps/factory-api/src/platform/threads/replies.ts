@@ -19,6 +19,7 @@ import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
 import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
+import { openedRecord } from './office-record'
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
 import { isPicture, isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
 import { hideFiles, showFiles } from './designer/show-files'
@@ -225,8 +226,8 @@ export async function lookAtFiles(caller: CommandCaller, record: RecordRef, file
   const context = contextOf(caller) as OfficeContext
   const at = (await caller.withClient((client) => threadPlaceOf(client, record))) ?? record
   const issues = await caller.withClient(async (client) => {
-    const { thread, scope } = await officeRecord(client, at)
-    if (!mayOnThread(actorOf(context), THREADS_POST, at.type, scope)) throw new NotFoundError('Record not found.')
+    const { thread, scope } = await openedRecord(client, context, at)
+    if (!mayOnThread(actorOf(context), THREADS_POST, at.type, scope)) throw new ForbiddenError()
     return filesToShowProblems(client as unknown as CommandTx, context, thread ?? { recordType: at.type, recordId: at.id, companyId: scope.companyId ?? null, partyId: scope.partyId ?? null }, scope, fileIds, serverClock.now(), false)
   })
   const said = (index: number): 'GOES' | 'ASK' | 'STAYS' | 'NO' => {

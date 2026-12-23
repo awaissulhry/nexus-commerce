@@ -100,8 +100,10 @@ export interface TwinFile extends OwnFile {
   readonly forAMessage: boolean
   /** It is the picture of an order. */
   readonly ordersPicture: boolean
-  /** It was taken away again. */
-  readonly deleted: boolean
+  /** A copy that went with a question, of a picture that is nobody's but ours. */
+  readonly copyOfOurs: boolean
+  /** It was put into a box by mistake and taken out again at once. */
+  readonly slipped: boolean
 }
 
 /** GOES: nothing to say. ASK: a person says once that it is right for this customer. STAYS: it does not go as a new file. */
@@ -110,10 +112,10 @@ export type ContentWord = 'GOES' | 'ASK' | 'STAYS'
 const isPlain = (twin: TwinFile): boolean => !twin.measures && !twin.ordersPicture && twin.createdById !== null && isOwnNewFile({ ...twin, onAMessage: false }, twin.createdById, twin.createdAt)
 
 /** The writer's own upload that went nowhere: put into this customer's box twice, or into another box by mistake and taken out again. */
-const wentNowhere = (twin: TwinFile, writerId: string): boolean => isPlain(twin) && twin.createdById === writerId && !twin.onAMessage && (!twin.walled || twin.deleted)
+const wentNowhere = (twin: TwinFile, writerId: string): boolean => isPlain(twin) && twin.createdById === writerId && !twin.onAMessage && (!twin.walled || twin.slipped)
 
-/** Our own people's photo or file that another customer's chat holds: it can show their goods, or it is one notice for everybody. Only a person knows. */
-const isOurPhotoThere = (twin: TwinFile, writerId: string): boolean => twin.byOffice && isPlain(twin) && (twin.forAMessage || (twin.createdById === writerId && !twin.onAMessage))
+/** Our own people's photo or file that another customer's chat holds (it can show their goods, or it is one notice for everybody), or our own colour card that another customer was asked about. Only a person knows. */
+const isOurPhotoThere = (twin: TwinFile, writerId: string): boolean => (twin.copyOfOurs && !twin.measures && !twin.ordersPicture) || (twin.byOffice && isPlain(twin) && (twin.forAMessage || (twin.createdById === writerId && !twin.onAMessage)))
 
 /**
  * What another customer's content says about a file that is to go to this one, at every door (a message, a question): what came from them, or stands on

@@ -5,7 +5,7 @@ import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
 import { ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // owr-s1-r5-1
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, sameFileKnownCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
+import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
@@ -24,15 +24,13 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
-import { knownContentOf, wordFor } from '../files/known-content'
+import { passKnownContent } from '../files/known-content'
 import { takeQuestionFilesBack } from '../files/question-files'
-import { CHAT_DOOR_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
-import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
@@ -598,10 +596,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       // The same picture may lie on another customer's record: a copy names its source, a second upload does not (../files/known-content.ts).
-      const known = await knownContentOf(tx, facts.files, { partyId, writerId: context.actorId })
-      const content = [...known.values()].map(({ anothers }) => wordFor(actor, { companyId: record.companyId, partyId }, anothers))
-      if (content.includes('STAYS')) throw new DomainError('conflict', CHAT_DOOR_WORDS.SAME_FILE_HERE.office.en, [{ path: 'refusal/SAME_FILE_HERE', message: CHAT_DOOR_WORDS.SAME_FILE_HERE.office.en, words: CHAT_DOOR_WORDS.SAME_FILE_HERE.office }])
-      await passChecks(tools, [...(waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : []), ...(content.includes('ASK') ? [sameFileKnownCheck(CHAT_DOOR_WORDS.SAME_FILE_ASK.office)] : [])], body.override)
+      await passKnownContent(tools, facts.files, partyId, body.override, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [])
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
       // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.

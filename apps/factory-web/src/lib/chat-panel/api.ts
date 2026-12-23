@@ -1,3 +1,4 @@
+import { withAnyway } from '../window-shell/ask-anyway'
 import { browserAddress } from '../api/browser-address'
 import type { ApiClient } from '../api/client'
 import { designerContactApiOf } from '../designer-contact/api'
@@ -77,7 +78,7 @@ export function chatFloorApiOf(client: ApiClient): ChatFloorApi {
       await client.request('PUT', `${bridge(groupId)}/status`, { body: { status, version } })
     },
     showFile: async (groupId, fileId, to, version) => {
-      await client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/show`, { body: { to, version } })
+      await withAnyway((override) => client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/show`, { body: { to, version, ...(override ? { override } : {}) } }))
     },
     hideFile: async (groupId, fileId, from, version) => {
       await client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/hide`, { body: { from, version } })

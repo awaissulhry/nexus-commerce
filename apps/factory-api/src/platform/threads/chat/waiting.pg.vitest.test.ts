@@ -10,7 +10,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
-import { getFile, listFiles, storeGeneratedFile } from '../../files/files'
+import { getFile, listFiles, storeGeneratedFile, setVisibility } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
 import { fanOut } from '../../notifications/fan-out'
@@ -239,6 +239,34 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       await expect(discardUpload(processFiles(), owner(), wrong.id)).rejects.toMatchObject({ code: 'not_found' }) // a colleague's
       expect(await discardUpload(processFiles(), plain, wrong.id)).toEqual({ discarded: true })
       await goes((await made(plain, dropped)).id)
+      // One that stood on the other customer's record for weeks, and was deleted only today, was no slip of the hand.
+      const stood = `stood there for weeks ${newId()}`
+      const long = await made(plain, stood, { recordId: other!.id })
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdAt" = now() - interval '21 days', status = 'DELETED', "deletedAt" = now() WHERE id = $1`, values: [long.id] }])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, stood)).id])).files[0]!.word).toBe('ASK')
+      // Our own colour card, that went to the other customer with a question: asking this one too is daily work.
+      const card = `our colour card ${newId()}`
+      const [colour] = await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "Colour" LIMIT 1`)
+      const ours = await made(owner(), card)
+      const wentThere = await made(owner(), card, { recordId: other!.id })
+      const theirQuestion = newId()
+      await planted(h, [
+        { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", 'SalesOrder', id, "partyId", 'COLOUR', 'Made-up: this red?', now() + interval '3 days', now(), now() FROM "SalesOrder" WHERE id = $2`, values: [theirQuestion, other!.id] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'Colour', "recordId" = $2 WHERE id = $1`, values: [ours.id, colour!.id] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'ApprovalRequest', "recordId" = $2, "sourceFileId" = $3 WHERE id = $1`, values: [wentThere.id, theirQuestion, ours.id] },
+      ])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('ASK')
+      // The share by hand and "Use on another record" ask the same, inside the write: refused in words, passed by a tick that the history keeps.
+      const shared = `shared by hand ${newId()}`
+      await saysInside(owner(), shared, other!.id)
+      const byHand = await made(owner(), shared)
+      const sharing = { visibility: ['OFFICE', 'PARTNER'] as const, partyId: world.p1, version: 1 }
+      const TICK = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
+      await expect(setVisibility(owner(), byHand.id, sharing)).rejects.toMatchObject({ issues: [expect.objectContaining({ path: 'override/SAME_FILE_KNOWN' })] })
+      expect((await setVisibility(owner(), byHand.id, { ...sharing, override: TICK })).visibility).toEqual(['OFFICE', 'PARTNER'])
+      expect(await adminOf(h)(`SELECT "actorId"::text AS by, after->'overridden'->'ticked' AS ticked FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [byHand.id])).toEqual([{ by: world.office.owner, ticked: ['SAME_FILE_KNOWN'] }])
+      // Taken back it asks nothing.
+      await setVisibility(owner(), byHand.id, { visibility: ['OFFICE'], version: 2 })
       // One that a message carries stays.
       const onANote = await made(plain, `on a note ${newId()}`)
       await postNote(plain, ORDER(), { body: 'Made-up: this one', mentions: [], attachments: [onANote.id], forFloor: false })

@@ -437,7 +437,7 @@ export function switchMode(draft: ComposerDraft, to: ComposerMode, people: reado
  */
 export function heldReason(
   draft: ComposerDraft,
-  context: Pick<ComposerContext, 'offline' | 'prospect' | 'party'> & Partial<Pick<ComposerContext, 'floorHeld' | 'floorWork'>>,
+  context: Pick<ComposerContext, 'offline' | 'prospect' | 'party'> & Partial<Pick<ComposerContext, 'sameFile' | 'floorHeld' | 'floorWork'>>,
   more: { sending?: boolean; hasFiles?: boolean } = {},
 ): { key: string; params?: Record<string, string | number> } | null {
   if (context.offline) return { key: 'held.offline' }
