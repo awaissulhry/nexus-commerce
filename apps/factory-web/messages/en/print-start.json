@@ -195,7 +195,8 @@
       "inCharge": "{name} (in charge)",
       "none": "No team has this order yet: each team can take it."
     },
-    "actStart": "Start the work"
+    "actStart": "Start the work",
+    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared."
   },
   "held": {
     "noRight": "Your role does not print and start the work",

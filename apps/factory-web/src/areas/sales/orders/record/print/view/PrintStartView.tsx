@@ -187,6 +187,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : preview.teams ? (
         <p className="fw-print-mu">{teamsSaid(preview.teams, t)}</p>
       ) : null}
+      {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
       <details className="fw-pwin-look">
