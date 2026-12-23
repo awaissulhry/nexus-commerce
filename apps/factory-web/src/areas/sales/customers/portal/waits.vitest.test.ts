@@ -49,7 +49,7 @@ describe('owr-s2-19 step 1 — the read and its pure helpers', () => {
   })
 
   it('BRAND WALL: only the answer for THIS party is drawn (a late answer for another customer shows nothing); an order with no thing is left out', () => {
-    const answer = { partyId: BRAND_BETA.ids.order, orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
+    const answer = { partyId: BRAND_BETA.ids.order, ownProductsOnly: false, orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
     expect(ordersOfParty(answer, BRAND_BETA.ids.order).map((row) => row.number)).toEqual([BRAND_BETA.numbers.order])
     expect(ordersOfParty({ ...answer, partyId: BRAND_ALPHA.ids.order }, BRAND_BETA.ids.order)).toEqual([])
   })
@@ -78,6 +78,16 @@ describe('owr-s2-19 step 1 — the card as the design (rec.js:252)', () => {
     expect(view).toContain("tone={count ? 'yellow' : 'slate'}")
     // owr-s4-f3 (pin moved; design rec.js:249 `n:(nWaits + offers) || null`): the offers waiting for the customer's yes count too.
     expect(view).toContain('const count = orders ? (waitsCountOf(orders) ?? 0) + offers || null : offers || null')
+  })
+  it('a company without a price list: one line says what the customer sees, with the door to the price lists for who may open them', () => {
+    const waits = { orders: [], problem: null, pictures: null, ownProductsOnly: true }
+    const html = draw(portalModel('customers', { waits: { ...waits, priceListsHref: '/w/DEMO/sales/price-lists' } }))
+    expect(textOf(html)).toContain('No price list yet: they see only their own products.')
+    expect(html).toContain('href="/w/DEMO/sales/price-lists"')
+    const shut = draw(portalModel('customers', { waits: { ...waits, priceListsHref: null } }), 'it')
+    expect(textOf(shut)).toContain('Ancora nessun listino: vedono solo i propri prodotti.')
+    expect(shut).not.toContain('price-lists')
+    expect(textOf(draw(portalModel('customers')))).not.toContain('No price list yet')
   })
   // owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249): "n new prices wait for the customer to accept" — the agreed-price offers, a price
   // holder's count only (null / absent: no row, never 0); counted in the head; the calm line only when nothing waits at all.
@@ -123,8 +133,8 @@ describe('owr-s2-19 step 1 — the container reads it for the design face only',
     const container = readFileSync(new URL('./PortalAccess.tsx', import.meta.url), 'utf8')
     expect(container).toContain("waits: face === 'design' && side === 'customers'")
     expect(container).toContain('if (!readsWaits || !on) return')
-    expect(container).toContain('setWaits({ orders: ordersOfParty(answer, party.id), problem: null })')
-    expect(container).toContain("...(readsWaits ? { waits: { ...waits, pictures }, offers } : {})") // owr-s4-f3 (pin moved): + offers
+    expect(container).toContain('setWaits({ orders: ordersOfParty(answer, party.id), problem: null,')
+    expect(container).toContain('...(readsWaits ? { waits: { ...waits, pictures, ') // owr-s4-f3 (pin moved): + offers
     expect(container.match(/void loadWaits\(\)/g)?.length).toBeGreaterThanOrEqual(4)
   })
 

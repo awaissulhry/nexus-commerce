@@ -119,6 +119,18 @@ export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id'
   return JSON.parse(JSON.stringify(said)) as Prisma.InputJsonObject
 }
 
+/**
+ * The account an invoice's paper says to pay to: as kept, else the company's of today. The account the invoice's own terms name (a correction
+ * makes them again): its bank and its holder are the kept account's, or today's.
+ */
+export async function accountOf(db: Reader, invoice: Pick<InvoiceRow, 'companyId' | 'paymentTerms'>, was: KeptPaper | null): Promise<KeptPaper['bank']> {
+  const today = await companyAccount(db, invoice.companyId)
+  if (!was) return today
+  const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
+  const asked = ((invoice.paymentTerms as { installments?: { iban?: string | null }[] } | null)?.installments ?? []).map((part) => part.iban).find((iban): iban is string => typeof iban === 'string' && iban !== '')
+  return asked ? ([was.bank, today].find((account) => account?.iban && compact(account.iban) === compact(asked)) ?? was.bank) : was.bank
+}
+
 /** The terms in words, the account, the place and the way of the goods: as kept, else as they are now. */
 export async function paperSaid(
   db: Reader,
@@ -127,12 +139,8 @@ export async function paperSaid(
   language: DocumentLanguage,
   now: { readonly deliverTo: DocumentInput['deliverTo']; readonly sent: DocumentInput['sent'] },
 ): Promise<{ readonly termsWords: string | null; readonly bank: KeptPaper['bank']; readonly deliverTo: DocumentInput['deliverTo']; readonly sent: DocumentInput['sent'] }> {
-  const today = await companyAccount(db, invoice.companyId)
-  if (!was) return { termsWords: await termsWordsOf(db, invoice.paymentTerms, language), bank: today, ...now }
-  // The account the invoice's own terms name (a correction makes them again): its bank and its holder are the kept account's, or today's.
-  const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
-  const asked = ((invoice.paymentTerms as { installments?: { iban?: string | null }[] } | null)?.installments ?? []).map((part) => part.iban).find((iban): iban is string => typeof iban === 'string' && iban !== '')
-  const bank = asked ? ([was.bank, today].find((account) => account?.iban && compact(account.iban) === compact(asked)) ?? was.bank) : was.bank
+  const bank = await accountOf(db, invoice, was)
+  if (!was) return { termsWords: await termsWordsOf(db, invoice.paymentTerms, language), bank, ...now }
   return { termsWords: was.terms.source === sourceKey(invoice.paymentTerms) ? was.terms[language] : await termsWordsOf(db, invoice.paymentTerms, language), bank, deliverTo: was.deliverTo, sent: was.sent as DocumentInput['sent'] }
 }
 

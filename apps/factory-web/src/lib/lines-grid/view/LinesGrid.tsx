@@ -38,6 +38,7 @@ import {
   notSavedRowsOf,
   notSavedWords,
   startEmpties,
+  type CellInput,
   type CellMark,
   type GridBand,
   type GridOwnWords,
@@ -56,6 +57,7 @@ import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
 import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
+import { quickStepsOf } from '../quick'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { PriceCellEditor } from './PriceCellEditor'
 import { LineCards, rowMenuOf } from './LineCards'
@@ -86,6 +88,14 @@ export interface LinesGridProps<R> {
   readonly onAddColumn?: () => void
   /** Empty rows to type in (a draft); false: only the lines (a read). Default: with `onWrite`. */
   readonly emptyRows?: boolean
+  /**
+   * The short way (a customer's new order): one press opens a list, and after a choice the next empty cell of the row opens by itself, in
+   * this order of columns. On a phone a line is one small form, and there is one empty card, not six.
+   */
+  readonly quick?: readonly string[]
+  /** The short way on a phone: what the host asks on a card beside its cells, and how it makes "another size" of a line. */
+  readonly quickAside?: (row: GridRow<R>) => ReactNode
+  readonly quickLike?: { readonly words: (row: GridRow<R>) => string; readonly run: (row: GridRow<R>) => void }
   /** The bar: the title, its count words and what stands beside them ("Prices: 2 differ…"). */
   readonly title?: ReactNode
   readonly count?: ReactNode
@@ -114,6 +124,8 @@ export interface LinesGridDoor {
   readonly goTo: (rowKey: string, columnId: string) => void
   /** To the first empty row, where the next line is typed. */
   readonly goToNew: () => void
+  /** The first empty row, with its list open; `first`: with this chosen already, and the next empty cell open. */
+  readonly openNew: (first?: CellInput) => void
   /**
    * Before the host sends, confirms or leaves: the cell being typed ends, every typed cell gets its answer, then what is NOT saved
    * ("2 cells are not saved: line 3 Size · line 5 Pieces"; `show` goes to the first one). null: everything is saved.
@@ -202,6 +214,44 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   useEffect(() => () => writer.flush(), [writer])
   const cellsOf = useCallback((key: string) => writer.unsaved().get(key)?.cells ?? {}, [writer])
 
+  // ---- the short way: what fills itself, and the cell that opens next (lib/lines-grid/quick.ts) --------------------------------------
+  const phoneRef = useRef(false)
+  const openCell = useCallback((key: string, colId: string) => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed() || api.getEditingCells().length > 0) return // a key (Tab) opened a cell itself: that one is meant
+    const rowIndex = api.getRowNode(key)?.rowIndex
+    if (rowIndex == null) return
+    api.ensureIndexVisible(rowIndex)
+    api.ensureColumnVisible(colId)
+    api.setFocusedCell(rowIndex, colId)
+    api.startEditingCell({ rowIndex, colKey: colId })
+  }, [])
+  const followOn = useCallback(
+    (key: string, from: string) => {
+      const order = propsRef.current.quick
+      if (!order?.includes(from)) return
+      // After the cell typed just now is in `unsaved` (the writer takes a tick's cells together), and after the grid closed its editor.
+      setTimeout(() => {
+        const row = rowsRef.current.find((entry) => entry.key === key)
+        if (!row) return
+        const { fills, open } = quickStepsOf(order, byIdRef.current, row.line, cellsOf(key), from)
+        for (const fill of fills) writer.queue(key, fill.colId, fill.input)
+        if (open !== null && !phoneRef.current) openCell(key, open)
+      }, 0)
+    },
+    [cellsOf, openCell, writer],
+  )
+  const onCellClicked = useCallback(
+    (event: { data?: GridRow<R>; column?: { getColId(): string } }) => {
+      const row = event.data
+      const column = event.column ? byIdRef.current.get(event.column.getColId()) : undefined
+      const { quick, onWrite, heldWhy } = propsRef.current
+      if (!quick || !row || column?.edit?.kind !== 'list' || !onWrite || heldWhy || !(column.editable?.(row.line) ?? true)) return
+      openCell(row.key, column.colId)
+    },
+    [openCell],
+  )
+
   const onCellEditRequest = useCallback(
     (event: { data?: GridRow<R>; column?: { getColId(): string }; newValue?: unknown }) => {
       const row = event.data
@@ -210,15 +260,19 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const edit = column.edit
       const take = () => {
         const input = inputOfEdit(event.newValue, edit, edit.kind === 'list' ? choicesOf(edit, row.line, cellsOf(row.key)) : [])
-        if (input.kind !== 'new') return writer.queue(row.key, column.colId, input)
-        if (edit.kind === 'list') void edit.onNew?.(row, input.typed).then((made) => made && writer.queue(row.key, column.colId, made))
+        const put = (value: CellInput) => {
+          writer.queue(row.key, column.colId, value)
+          if (edit.kind === 'list') followOn(row.key, column.colId)
+        }
+        if (input.kind !== 'new') return put(input)
+        if (edit.kind === 'list') void edit.onNew?.(row, input.typed).then((made) => made && put(made))
       }
       // A plain word (the fill handle's) meets the choices once they are read.
       const waits = edit.kind === 'list' && typeof event.newValue === 'string' && !/^(pick|words|new):/.test(event.newValue) ? edit.ready?.(row.line, cellsOf(row.key)) : null
       if (waits) writer.after(() => waits.then(take, take))
       else take()
     },
-    [cellsOf, writer],
+    [cellsOf, writer, followOn],
   )
 
   // ---- paste from Excel: the whole block is ONE write (rows past the end become new rows) -------------------------------------
@@ -285,6 +339,10 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       otherHint: t('list.otherHint'),
       otherWords: (words: string) => t('list.otherWords', { words }),
       none: t('list.none'),
+      ownWords: t('list.ownWords'),
+      takeWords: t('list.takeWords'),
+      backToList: t('list.backToList'),
+      reading: t('list.reading'),
     }),
     [t],
   )
@@ -329,9 +387,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const roomOf = useCallback((width: number) => gridRoomOf(width, need), [need])
   const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
   const phone = room === 'phone'
+  phoneRef.current = phone
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
+      const liveOf = (row: GridRow<R> | undefined) => {
+        const list = () => {
+          const edit = now().edit
+          return edit?.kind === 'list' ? edit : null
+        }
+        return { options: () => list()?.options(row?.line ?? null, row ? cellsOf(row.key) : {}) ?? [], loading: () => list()?.loading?.() ?? false }
+      }
       const edit = column.edit
       const listAtFirst = edit?.kind === 'list' ? edit : null
       const pin = pinIn(column.pinned, room) // next round E5 (D4 = A): a right pin only while the row fits
@@ -368,7 +434,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
                 const edit = newest?.kind === 'list' ? newest : listAtFirst
                 return edit.chips
                   ? { component: ChipsCellEditor, params: { options: edit.options(line, cells), more: edit.chips.more(line), title: edit.chips.title(line, cells), ownWords: edit.chips.ownWords, ownWordsHint: edit.chips.ownWordsHint, foot: edit.chips.foot, label }, popup: true, popupPosition: 'under' as const }
-                  : { component: ListCellEditor, params: { options: edit.options(line, cells), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
+                  : { component: ListCellEditor, params: { options: edit.options(line, cells), ...(edit.loading ? { live: liveOf(params.data) } : {}), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
               },
             }
           : edit?.kind === 'number' && edit.keep
@@ -474,6 +540,22 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     if (apiRef.current || ref.current?.querySelector('.fw-lg-cards')) go()
     else wantsNew.current = go
   }, [ref, goTo, firstChoice])
+  const [cardOpens, setCardOpens] = useState<{ readonly at: number } | null>(null)
+  const openNew = useCallback((first?: CellInput) => {
+    const go = () => {
+      const empty = rowsRef.current.find((row) => row.line === null)
+      if (!empty || !firstChoice) return
+      if (first) {
+        writer.queue(empty.key, firstChoice, first)
+        return followOn(empty.key, firstChoice)
+      }
+      if (phoneRef.current) return setCardOpens({ at: Date.now() })
+      // The window that holds the grid takes the focus as it opens: the list opens after it.
+      setTimeout(() => openCell(empty.key, firstChoice), 0)
+    }
+    if (apiRef.current || ref.current?.querySelector('.fw-lg-cards')) go()
+    else wantsNew.current = go
+  }, [ref, openCell, firstChoice, writer, followOn])
   const settle = useCallback(async (): Promise<NotSavedCells | null> => {
     const api = apiRef.current
     if (api && !api.isDestroyed()) api.stopEditing()
@@ -497,9 +579,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const note = useCallback((words: string) => setSave({ kind: 'note', words }), [])
   const { onDoor } = props
   useEffect(() => {
-    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, goToNew, settle, busy, forget: writer.forget, say, note })
+    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, goToNew, openNew, settle, busy, forget: writer.forget, say, note })
     return () => onDoor?.(null)
-  }, [onDoor, writes, withEmpties, addLines, goTo, goToNew, settle, busy, writer, say, note])
+  }, [onDoor, writes, withEmpties, addLines, goTo, goToNew, openNew, settle, busy, writer, say, note])
 
   // ---- the ticked rows: "Take out 3", "Put back 2" ------------------------------------------------------------------------------------
   const [ticked, setTicked] = useState<readonly string[]>([])
@@ -562,9 +644,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     <div className="fw-lg" ref={ref} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
       {phone ? (
         <>
-          <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => writer.queue(row.key, columnId, input)} onNew={(row, column, typedWords) => {
-            if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && writer.queue(row.key, column.colId, made))
-          }} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
+          <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => {
+            writer.queue(row.key, columnId, input)
+            followOn(row.key, columnId)
+          }} onNew={(row, column, typedWords) => {
+            if (column.edit?.kind !== 'list') return
+            void column.edit.onNew?.(row, typedWords).then((made) => {
+              if (!made) return
+              writer.queue(row.key, column.colId, made)
+              followOn(row.key, column.colId)
+            })
+          }} quick={props.quick ?? null} quickAside={props.quickAside} quickLike={props.quickLike} opens={cardOpens} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />
@@ -618,6 +708,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             emptyState={<EmptyState title={t('empty')} />}
             onGridReady={onGridReady}
             onCellEditRequest={onCellEditRequest}
+            {...(props.quick ? { onCellClicked } : {})}
             onCellKeyDown={onCellKeyDown}
             onSelectionChanged={onSelectionChanged}
             processDataFromClipboard={processDataFromClipboard}

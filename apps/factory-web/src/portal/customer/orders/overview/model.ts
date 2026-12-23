@@ -7,7 +7,7 @@ import type { OrderRecord } from '../api'
 import { askPartsOf } from '../ask-parts'
 import { APPROVAL_STATE_TONE, GATE_STATE_TONE, gatesEmpty, holdsOf, piecesOf, productionOwnsProgress, stageNoteOf } from '../../production/model'
 import type { ProductionOrder } from '../../production/api'
-import { cancelledPartsOf, milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
+import { cancelledPartsOf, milestoneSteps, movesOf, openDeposits, orderRefOf, pricesToComeOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
 import type { OrderWords } from '../words'
 import type { OrderRecordViewModel } from '../view/OrderRecordView'
 
@@ -421,15 +421,18 @@ export function payOf(input: OverviewInput): PayModel | null {
   // deposits' when the read has no figure. A figure the read lacks is said so. Next round 2026-12-18 (A4): the read's own `paid`, never
   // the total less still to pay (that counted cancelled pieces, credit notes and write-offs as paid).
   const paid = paidOfOrder(order) ?? fromDeposits
+  const toCome = pricesToComeOf(record).all
+  /** Never 0 for a price nobody set yet. */
+  const owed = (value: number | null): Pick<OverviewRow, 'value' | 'hint'> => (toCome ? { value: t('look.pay.toFollow') } : figure(value))
   const figure = (value: number | null): Pick<OverviewRow, 'value' | 'hint'> => (value === null ? { value: '—', hint: t('overview.notRead') } : { value: money(value) })
   // pp-fx4 (walk W-16): one fact, one word — the total and what is left to pay say what Lines › Totals says.
   const rows: OverviewRow[] = cancelled
     ? [...deposits, { id: 'still', label: t('totals.toPay'), value: money(0) }]
     : [
-        { id: 'total', label: t(order.vatLater && !order.vatAmount ? 'totals.totalNoVat' : 'totals.gross'), ...figure(gross), ...(order.vatLater && gross !== null ? { hint: t('totals.vatLater') } : {}) },
+        { id: 'total', label: t(order.vatLater && !order.vatAmount ? 'totals.totalNoVat' : 'totals.gross'), ...owed(gross), ...(!toCome && order.vatLater && gross !== null ? { hint: t('totals.vatLater') } : {}) },
         ...deposits,
         { id: 'paid', label: t('overview.paid'), ...figure(paid) },
-        { id: 'still', label: t('totals.toPay'), ...figure(still) },
+        { id: 'still', label: t('totals.toPay'), ...owed(still) },
       ]
   return { title: t('overview.pay'), rows }
 }

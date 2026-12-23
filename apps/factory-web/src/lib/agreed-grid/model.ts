@@ -108,14 +108,18 @@ export function barChipsOf(counts: AgreedSheet['counts'], door: AgreedDoor): Chi
 /** A cell's chips: "✓ agreed" or the offer ("waits for yes" / "new"), then the customer's ask ("price asked" / "asked € n"). */
 export function cellChipsOf(cell: AgreedCell, door: AgreedDoor): Chip[] {
   const chips: Chip[] = []
-  if (cell.state === 'AGREED') chips.push({ id: 'agreed', tone: 'success', key: 'cell.agreed', tip: 'cell.agreedTip' })
+  // The customer's own ask says it all on its cell: its price is agreed, as the lock says.
+  if (cell.state === 'AGREED' && !(door === 'portal' && cell.ask)) chips.push({ id: 'agreed', tone: 'success', key: 'cell.agreed', tip: 'cell.agreedTip' })
+  else if (cell.state === 'OFFER' && cell.yesWaits) chips.push({ id: 'agreed', tone: 'success', key: 'cell.yesWaits', tip: 'cell.yesWaitsTip' })
   else if (cell.state === 'OFFER') chips.push({ id: 'offer', tone: 'info', key: `cell.offer.${door}`, tip: 'cell.offerTip' })
   if (cell.ask) chips.push(cell.ask.wish === null ? { id: 'ask', tone: 'warning', key: 'cell.askNone', tip: 'cell.askTip' } : { id: 'ask', tone: 'warning', key: 'cell.askWish', tip: 'cell.askTip', wish: cell.ask.wish })
   return chips
 }
 
 /** What counts while something waits: the price agreed before beside a new one, or the price of today beside the customer's ask; null: nothing waits. */
-export function countsOf(cell: Pick<AgreedCell, 'price' | 'state' | 'standing' | 'ask'>): { readonly price: string; readonly until: 'yes' | 'answer' } | null {
+export function countsOf(cell: Pick<AgreedCell, 'price' | 'state' | 'standing' | 'ask' | 'yesWaits'>): { readonly price: string; readonly until: 'yes' | 'answer' } | null {
+  // Their yes is given and only waits its seconds: nothing is asked of them any more.
+  if (cell.yesWaits) return null
   if (cell.state === 'OFFER' && cell.standing) return { price: cell.standing, until: 'yes' }
   if (cell.ask && cell.price !== null) return { price: cell.price, until: 'answer' }
   return null
@@ -190,7 +194,7 @@ const refOf = (row: AgreedRow): AgreedRef => ({ styleId: row.styleId, materialVa
 
 /** Every offer of these rows: what "Yes to the new prices" / "Yes to all n new prices" agree to. */
 export function offersOf(rows: readonly AgreedRow[]): CellPick[] {
-  return rows.flatMap((row) => row.cells.filter((cell) => cell.state === 'OFFER').map((cell) => ({ ref: refOf(row), stepId: cell.stepId, version: cell.version ?? 0 })))
+  return rows.flatMap((row) => row.cells.filter((cell) => cell.state === 'OFFER' && !cell.yesWaits).map((cell) => ({ ref: refOf(row), stepId: cell.stepId, version: cell.version ?? 0 })))
 }
 
 /** Every priced cell of these rows with no open ask: what "Ask for a better price" asks for (prototype `plBulkAsk`). */
@@ -284,6 +288,8 @@ export type AgreedAct =
   | { readonly kind: 'percent'; readonly refs: readonly AgreedRef[]; readonly pct: string }
   | { readonly kind: 'accept'; readonly askIds: readonly string[]; readonly bulk: boolean }
   | { readonly kind: 'yes'; readonly cells: readonly CellPick[]; readonly scope: 'one' | 'all' | 'ticked' }
+  /** The customer takes back an ask nobody answered. */
+  | { readonly kind: 'askBack'; readonly askIds: readonly string[] }
   | { readonly kind: 'ask'; readonly cells: ReadonlyArray<{ readonly ref: AgreedRef; readonly stepId: string }>; readonly wish: string | null; readonly bulk: boolean }
 
 export type AgreedActKind = AgreedAct['kind']
@@ -292,7 +298,7 @@ export type AgreedActKind = AgreedAct['kind']
 export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'notOffered' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 /** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
-export type AgreedAnswer = { readonly ok: true; readonly count: number; /** The office's way back of it. */ readonly back?: AgreedAct | null } | { readonly ok: false; readonly why: RefusalWhy }
+export type AgreedAnswer = { readonly ok: true; readonly count: number; /** The office's way back of it. */ readonly back?: AgreedAct | null; /** The door said it itself (its message has the Undo): no toast here. */ readonly said?: boolean } | { readonly ok: false; readonly why: RefusalWhy }
 
 /** What the person typed was refused by the server: the act's own words (the typed value stays). */
 const INVALID_WHY: Partial<Record<AgreedActKind, RefusalWhy>> = { price: 'price', stepUpTo: 'step', ask: 'wish', percent: 'percent' }
@@ -381,6 +387,8 @@ export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor):
       if (act.scope === 'one') return count > 0 ? { key: 'toast.agreed', tone: 'success' } : { key: 'toast.nothingHere', tone: 'info' }
       if (act.scope === 'all') return count > 0 ? { key: 'toast.allAgreed', params: { count }, tone: 'success' } : { key: 'toast.noOffer', tone: 'info' }
       return count > 0 ? { key: 'toast.agreedMany', params: { count }, tone: 'success' } : { key: 'toast.nothingTicked', tone: 'info' }
+    case 'askBack':
+      return { key: 'toast.askBack', tone: 'success' }
     case 'ask':
       if (!act.bulk) return { key: 'toast.asked', tone: 'success' }
       return count > 0 ? { key: 'toast.askedMany', params: { count }, tone: 'success' } : { key: 'toast.nothingToAsk', tone: 'info' }
@@ -408,6 +416,7 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'toast.asked',
   'toast.askedMany',
   'toast.nothingToAsk',
+  'toast.askBack',
   'refused.price',
   'refused.priceStays',
   'refused.step',

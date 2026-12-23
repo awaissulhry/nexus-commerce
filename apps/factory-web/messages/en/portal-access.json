@@ -669,6 +669,8 @@
       "title": "Portal",
       "info": "The customer’s people who can open the portal.",
       "none": "Nobody of this customer has a login yet.",
+      "noList": "No price list yet: they see only their own products.",
+      "priceLists": "Price lists",
       "off": "The portal is off for {name}: nobody can sign in. The switch is under More.",
       "invite": "Invite a person",
       "sub": "{role} · {customer}",

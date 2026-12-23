@@ -10,20 +10,26 @@ export const openableDraftFile = (file: DraftFile): file is DraftFile & { readon
 
 /** What one line of a Draft / Sent order waits for. */
 export interface DraftLineWait {
-  /** No mockup yet: no openable LOGO file of its own and no picture. */
+  /** No mockup yet: no picture and no file on the line that can show the design (a PDF or a picture, whatever box it lies in; never a table). */
   readonly noMockup: boolean
   /** Its sizes come later: its SIZING or PIECES still open, or a person of it measured later. */
   readonly sizesLater: boolean
 }
 
+/** A picture or a PDF: what a design comes as. */
+const showsDesign = (file: Pick<DraftFile, 'contentType'>): boolean => file.contentType.startsWith('image/') || file.contentType === 'application/pdf'
+
 /** Each line that still waits (by its id), with what it waits for; a line that waits for nothing is not in the map. */
 export function draftLineWaitsOf(request: Pick<DraftRecord['request'], 'lines' | 'customLines' | 'files' | 'stillOpen'>): ReadonlyMap<string, DraftLineWait> {
-  const logos = new Set((request.files?.logos ?? []).filter(openableDraftFile).flatMap((file) => (file.lineId ? [file.lineId] : [])))
+  const box = request.files
+  const shown = new Set(
+    [...(box?.logos ?? []).filter(openableDraftFile), ...[...(box?.references ?? []), ...(box?.sheets ?? [])].filter((file) => file.status === 'AVAILABLE' && showsDesign(file))].flatMap((file) => (file.lineId ? [file.lineId] : [])),
+  )
   const later = new Set((request.stillOpen?.items ?? []).filter((item) => (item.kind === 'SIZING' || item.kind === 'PIECES') && item.lineId !== null).map((item) => item.lineId!))
   for (const line of request.customLines ?? []) if (line.people.some((person) => person.measureBy === 'LATER')) later.add(line.id)
   const out = new Map<string, DraftLineWait>()
   for (const line of [...request.lines, ...(request.customLines ?? [])]) {
-    const noMockup = !logos.has(line.id) && !line.picture?.small?.url
+    const noMockup = !shown.has(line.id) && !line.picture?.small?.url
     const sizesLater = later.has(line.id)
     if (noMockup || sizesLater) out.set(line.id, { noMockup, sizesLater })
   }

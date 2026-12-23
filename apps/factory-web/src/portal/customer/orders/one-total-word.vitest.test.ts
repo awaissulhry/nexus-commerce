@@ -46,7 +46,7 @@ describe('R1 l.111 — one word for the order total', () => {
 
   it('the Money tab draws totals.order under the same word, with "VAT comes with the invoice" when it is', () => {
     const money = read('./view/MoneyTab.tsx')
-    expect(money).toContain("{ label: page('money.order'), value: money(read.totals.order), hint: [")
+    expect(money).toContain("{ label: page('money.order'), value: toCome ? page('money.toFollow') : money(read.totals.order), hint: [")
     expect(money).toContain("...(read.vatLater ? [page('money.vatLater')] : [])")
   })
 

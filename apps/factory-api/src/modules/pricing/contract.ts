@@ -37,6 +37,8 @@ import {
   takenAnswer,
   undoAnswer,
   yesAnswer,
+  yesUndoBody,
+  askBackBody,
   yesBody,
 } from '@nexus/factory-domain/pricing/contracts'
 
@@ -61,6 +63,8 @@ export const acceptAsksContract = defineContract({ body: acceptAsksBody, respons
 // ---- owr-s4-2: the portal's agreed prices --------------------------------------------------------------------------------------
 export const portalAgreedContract = defineContract({ querystring: portalAgreedQuery, response: { 200: portalAgreedView } })
 export const yesContract = defineContract({ body: yesBody, response: { 200: yesAnswer } })
+export const yesUndoContract = defineContract({ body: yesUndoBody, response: { 200: sheetAnswer } })
+export const askBackContract = defineContract({ body: askBackBody, response: { 200: sheetAnswer } })
 export const askContract = defineContract({ body: askBody, response: { 200: askAnswer } })
 export const askRowContract = defineContract({ body: askRowBody, response: { 200: sheetAnswer } })
 export const askStepContract = defineContract({ body: askStepBody, response: { 200: sheetAnswer } })

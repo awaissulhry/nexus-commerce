@@ -342,3 +342,21 @@ describe("a customer's production on its live channel (B-PR-16, PW-P07)", () => 
   })
 })
 // ── end B-PR-16 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('a package of the customer that moved reaches its own pages at once', () => {
+  const PACK = '00000000-0000-7000-8000-0000000000c1'
+  const envelope: EventEnvelope = {
+    eventId: U, type: 'package.moved', version: 1, context: EVENT_CATALOGUE.get('package.moved', 1).context, tenantId: T, companyId: C1, siteId: null, subject: PACK, correlationId: 'req-1', causationId: null, source: 'test', occurredAt: '2026-12-22T10:00:00.000Z',
+    payload: { packageId: PACK, stepId: U, kind: 'YES', side: 'OFFICE', from: 'ASKED', to: 'CONFIRMED', partyId: P1 },
+  }
+  const session = (partyId: string, permissions: Permission[] = ['portal.salesOrders.view']): Actor => ({ audience: 'partner', tenantId: T, partyId, grants: [{ permissions, companies: [C1], sites: [], parties: [partyId] }] })
+
+  it("only this customer's, and it says nothing but that something moved", () => {
+    const message = liveMessageFor(envelope, EVENT_CATALOGUE.get('package.moved', 1))!
+    const own = partnerLiveViewFor(message, session(P1), EVENT_CATALOGUE)
+    expect(own?.fields).toEqual({})
+    expect(JSON.stringify(own)).not.toMatch(/YES|OFFICE|CONFIRMED/)
+    expect(partnerLiveViewFor(message, session(P2), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message, session(P1, ['portal.home.view']), EVENT_CATALOGUE)).toBeNull()
+  })
+})

@@ -187,11 +187,11 @@ export function impactLinesOf(lines: readonly { readonly id: string; readonly se
 }
 
 /** What the ask touches, as the impact rules read it (a change's cells that move, its date and address; a date of a rush or a split). */
-export function impactAskOf(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; /** B-SA-046b: a design change's pieces (kept in its impact). */ readonly appliesTo?: DesignAppliesTo | null | undefined }): ImpactAsk {
+export function impactAskOf(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly shipToTyped?: object | null; /** B-SA-046b: a design change's pieces (kept in its impact). */ readonly appliesTo?: DesignAppliesTo | null | undefined }): ImpactAsk {
   if (kind === 'CHANGE') {
     // B-PR-27a: a cell of a line asked in another colourway reads the line's colour freeze (and its size's, when it changes).
     const asked = cells.filter((cell) => (cell.size !== null && cell.quantity !== cell.quantityBefore) || (cell.colourwayId ?? null) !== null)
-    return { kind, cells: asked.map((cell) => ({ lineId: cell.orderLineId, size: cell.quantity !== cell.quantityBefore ? cell.size : null, ...((cell.colourwayId ?? null) !== null ? { colourway: true } : {}) })), requestedDate: header.requestedDate, /* s2-lines-tabs: or a line's own address */ shipTo: header.shipToAddressId !== null || cells.some((cell) => (cell.shipTo ?? null) !== null || cell.shipToAsOrder === true) }
+    return { kind, cells: asked.map((cell) => ({ lineId: cell.orderLineId, size: cell.quantity !== cell.quantityBefore ? cell.size : null, ...((cell.colourwayId ?? null) !== null ? { colourway: true } : {}) })), requestedDate: header.requestedDate, /* s2-lines-tabs: or a line's own address */ shipTo: header.shipToAddressId !== null || (header.shipToTyped ?? null) !== null || cells.some((cell) => (cell.shipTo ?? null) !== null || cell.shipToAsOrder === true) }
   }
   // B-SA-046: a design change names lines (one row each): the impact says per line how far it is made.
   // B-SA-046b: and which pieces it is for (the pieces not started yet, or also the pieces already made).

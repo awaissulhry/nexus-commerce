@@ -10,7 +10,7 @@ import { useDocumentWords } from '../words'
 import { ConformitySection, type ConformityActions, type ConformityModel } from './Conformity'
 import { LibrarySection, type LibraryActions, type LibraryModel } from './Library'
 import { PayDialog, type PayDialogActions, type PayDialogModel } from './PayDialog'
-import { ToPaySection, type ToPayActions, type ToPayModel } from './ToPay'
+import { PayDesk, type PayDeskActions, type PayDeskModel } from '../pay/view/PayDesk'
 import '../documents.css'
 
 /**
@@ -32,7 +32,8 @@ export interface DocumentsViewModel {
   notice: { key: string; params?: Readonly<Record<string, string | number>>; tone: 'info' | 'warning' } | null
   /** Any read takes longer than a second. */
   slow?: boolean
-  toPay: ToPayModel | null
+  /** What is to pay (this side of the page); null: the papers. */
+  toPay: PayDeskModel | null
   library: LibraryModel
   conformity: ConformityModel | null
   preview: DocumentPreviewModel | null
@@ -44,7 +45,7 @@ export interface DocumentsViewModel {
 export interface DocumentsViewActions {
   onChip?: (chip: LibraryChip) => void
   onRetryChips?: () => void
-  toPay?: ToPayActions
+  toPay?: PayDeskActions
   library?: LibraryActions
   conformity?: ConformityActions
   preview?: DocumentPreviewActions
@@ -60,46 +61,50 @@ export function DocumentsView({ model, actions }: { model: DocumentsViewModel; a
       {model.notice ? <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={actions?.onDismissNotice ? <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>{t('state.hide')}</Button> : undefined} /> : null}
       {model.problem ? <Banner tone="warning" title={t(model.problem.key, model.problem.params)} action={actions?.onDismissProblem ? <Button size="sm" variant="quiet" onClick={actions.onDismissProblem}>{t('state.hide')}</Button> : undefined} /> : null}
 
-      <section className="fw-pdoc-kinds" aria-labelledby="fw-pdoc-kinds">
-        <h2 id="fw-pdoc-kinds" className="fw-pdoc-kinds-title">
-          {t('chips.title')}
-        </h2>
-        {model.chips.state === 'loading' ? (
-          <div className="fw-pdoc-chips" role="status" aria-label={model.slow ? t('state.slow') : t('state.loading')}>
-            <Skeleton width={72} height={32} />
-            <Skeleton width={140} height={32} />
-            <Skeleton width={120} height={32} />
-            {model.slow ? <span className="fw-pdoc-sub">{t('state.slow')}</span> : null}
-          </div>
-        ) : model.chips.state === 'error' ? (
-          <div className="fw-pdoc-chips">
-            <span className="fw-pdoc-sub">{t('chips.failed')}</span>
-            <Button size="sm" onClick={() => actions?.onRetryChips?.()}>
-              {t('state.retry')}
-            </Button>
-          </div>
-        ) : (
-          <div className="fw-pdoc-chips" role="group" aria-label={t('chips.label')}>
-            {model.chips.items.map((entry) => {
-              const name = t(`group.${entry.chip}`)
-              return (
-                <FilterChip key={entry.chip} pressed={entry.chip === model.group} count={entry.count} onClick={() => actions?.onChip?.(entry.chip)} aria-label={t('chips.chip', { name, count: entry.count })}>
-                  {name}
-                </FilterChip>
-              )
-            })}
-          </div>
-        )}
-        {model.noPrices ? (
-          <p className="fw-pdoc-noprices">
-            <Lock size={14} aria-hidden /> <span>{t('chips.noPrices')}</span>
-          </p>
-        ) : null}
-      </section>
-
-      {model.toPay ? <ToPaySection model={model.toPay} actions={actions?.toPay} /> : null}
-      <LibrarySection model={model.library} actions={actions?.library} />
-      {model.conformity ? <ConformitySection model={model.conformity} actions={actions?.conformity} /> : null}
+      {model.toPay ? (
+        <PayDesk model={model.toPay} actions={actions?.toPay} />
+      ) : (
+        <>
+          <section className="fw-pdoc-kinds" aria-labelledby="fw-pdoc-kinds">
+            <h2 id="fw-pdoc-kinds" className="fw-pdoc-kinds-title">
+              {t('chips.title')}
+            </h2>
+            {model.chips.state === 'loading' ? (
+              <div className="fw-pdoc-chips" role="status" aria-label={model.slow ? t('state.slow') : t('state.loading')}>
+                <Skeleton width={72} height={32} />
+                <Skeleton width={140} height={32} />
+                <Skeleton width={120} height={32} />
+                {model.slow ? <span className="fw-pdoc-sub">{t('state.slow')}</span> : null}
+              </div>
+            ) : model.chips.state === 'error' ? (
+              <div className="fw-pdoc-chips">
+                <span className="fw-pdoc-sub">{t('chips.failed')}</span>
+                <Button size="sm" onClick={() => actions?.onRetryChips?.()}>
+                  {t('state.retry')}
+                </Button>
+              </div>
+            ) : (
+              <div className="fw-pdoc-chips" role="group" aria-label={t('chips.label')}>
+                {model.chips.items.map((entry) => {
+                  const name = t(`group.${entry.chip}`)
+                  return (
+                    <FilterChip key={entry.chip} pressed={entry.chip === model.group} count={entry.count} onClick={() => actions?.onChip?.(entry.chip)} aria-label={t('chips.chip', { name, count: entry.count })}>
+                      {name}
+                    </FilterChip>
+                  )
+                })}
+              </div>
+            )}
+            {model.noPrices ? (
+              <p className="fw-pdoc-noprices">
+                <Lock size={14} aria-hidden /> <span>{t('chips.noPrices')}</span>
+              </p>
+            ) : null}
+          </section>
+          <LibrarySection model={model.library} actions={actions?.library} />
+          {model.conformity ? <ConformitySection model={model.conformity} actions={actions?.conformity} /> : null}
+        </>
+      )}
 
       {model.preview ? <DocumentPreview model={model.preview} actions={actions?.preview} /> : null}
       {model.pay ? <PayDialog model={model.pay} actions={actions?.pay} /> : null}

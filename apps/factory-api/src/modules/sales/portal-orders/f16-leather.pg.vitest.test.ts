@@ -6,6 +6,7 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
+import { ownWithoutList } from '../portal-ordering/no-list'
 import { seed as seedTwoBrands, type TwoBrandsSeed } from '../../../../../../packages/factory-db/seed/two-brands'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -254,6 +255,105 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     // A described line keeps its words (settle 4: its "Material" choice).
     expect(materialsOf(draft, [A.customLineId])).toEqual(['Kangaroo'])
     for (const answer of [orders, drafts]) for (const valueId of [seeded.leather.cow, seeded.leather.kangaroo]) expect(JSON.stringify(answer)).not.toContain(valueId)
+  })
+
+  it('what the customer may still be asked: a leather only while there is one to choose, nothing once the factory works on the line', async () => {
+    const asked = async (lineIds: readonly string[] = A.orderLines): Promise<unknown[]> => {
+      const row = ((await portalSheet('PO-F16-ORDER')).items as Json[]).find((entry) => entry.id === A.orderId)!
+      return lineIds.map((lineId) => (row.lines as Json[]).find((line) => line.id === lineId)!.toTell)
+    }
+    // Two leathers to choose from: the line without one is asked, the line with one is not.
+    expect(await asked()).toEqual([[], ['leather']])
+    // One leather left: there is no answer to give, so nothing is asked.
+    await withGuardsOff(() => h.db.admin.query(`UPDATE "OptionValue" SET status = 'ARCHIVED' WHERE id = $1`, [seeded.leather.kangaroo]))
+    try {
+      expect(await asked()).toEqual([[], []])
+    } finally {
+      await withGuardsOff(() => h.db.admin.query(`UPDATE "OptionValue" SET status = 'ACTIVE' WHERE id = $1`, [seeded.leather.kangaroo]))
+    }
+    expect(await asked()).toEqual([[], ['leather']])
+    // On a work order: a draft of one still leaves the choice, a released one does not.
+    const workOrderId = newId()
+    await withGuardsOff(async () => {
+      await h.db.admin.query(`INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $2::text, 'number', 'F16-WO-1', 'batchNumber', 'F16-BATCH-1', 'status', 'DRAFT'))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w.kind <> 'REPAIR' ORDER BY w.id LIMIT 1`, [T, workOrderId])
+      await h.db.admin.query(`INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(l) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'salesOrderLineId', $4::text, 'partyId', $5::text))).* FROM "WorkOrderSize" l WHERE l."tenantId" = $1 ORDER BY l.id LIMIT 1`, [T, newId(), workOrderId, A.orderLines[1], P1])
+    })
+    expect(await asked()).toEqual([[], ['leather']])
+    // Started, made and closed (packed, shipped: a shipped piece is always one of a work order): the question is over, and stays over.
+    for (const status of ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED']) {
+      await withGuardsOff(() => h.db.admin.query(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1`, [workOrderId, status]))
+      expect(await asked(), status).toEqual([[], []])
+    }
+    await withGuardsOff(async () => {
+      await h.db.admin.query('DELETE FROM "WorkOrderSize" WHERE "workOrderId" = $1', [workOrderId])
+      await h.db.admin.query('DELETE FROM "WorkOrder" WHERE id = $1', [workOrderId])
+    })
+  })
+
+  it('a company that never had a price list: a customer sees only what is its own, with the price to follow; an old list, a gap day or another\'s list opens nothing', async () => {
+    const list = async (): Promise<Json[]> => (await ok('buyer', 'GET', '/portal/catalogue')).styles as Json[]
+    const offered = (rows: Json[]) => rows.filter((row) => !row.worksOnIt).map((row) => row.id as string)
+    const jacket = async () => offered(await list()).includes(S.jkt01)
+    /** What the other customer would be offered (no person of it signs in here). */
+    const ofTheOther = async () => [...(await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => ownWithoutList(client, { companyId: companyA, partyId: B.partyId })))]
+    const set = (sql: string, values: unknown[]) => withGuardsOff(() => h.db.admin.query(sql, values))
+    const before = offered(await list())
+    const revision = await one<{ id: string; status: string }>(`SELECT id, status::text FROM "StyleRevision" WHERE "styleId" = $1 ORDER BY revision DESC LIMIT 1`, [S.jkt01])
+    const style = await one<{ brand: string | null }>('SELECT "brandPartyId" AS brand FROM "Style" WHERE id = $1', [S.jkt01])
+    const agreed = (await admin<{ id: string }>('SELECT id FROM "AgreedPrice" WHERE "tenantId" = $1 AND "partyId" = $2 AND "styleId" = $3', [T, P1, S.jkt01])).map((row) => row.id)
+    const own = (await admin<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "tenantId" = $1 AND "partyId" = $2 AND "styleId" = $3 AND NOT "takenOut"', [T, P1, S.jkt01])).map((row) => row.id)
+    const theirs = await one<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE id = $1`, [B.orderLineId])
+    const versions = (await admin<{ id: string }>(`SELECT id FROM "PriceListVersion" WHERE "tenantId" = $1 AND status = 'ACTIVE'`, [T])).map((row) => row.id)
+    expect([agreed.length > 0, own.length > 0, versions.length > 0], 'the seed has an agreed price, an order and lists').toEqual([true, true, true])
+    const setLabel = (brand: string | null) => set('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [S.jkt01, brand])
+    const setBought = (bought: boolean) => set('UPDATE "SalesOrderLine" SET "takenOut" = $2 WHERE id = ANY($1::uuid[])', [own, !bought])
+    const setTheirs = (styleId: string) => set('UPDATE "SalesOrderLine" SET "styleId" = $2 WHERE id = $1', [B.orderLineId, styleId])
+    // A list drafted, never in force. An agreed price is a sale of its own, list or no list: here this customer has none for the jacket.
+    await set(`UPDATE "PriceListVersion" SET status = 'DRAFT' WHERE id = ANY($1::uuid[])`, [versions])
+    await set(`UPDATE "StyleRevision" SET status = 'RELEASED' WHERE id = $1`, [revision.id])
+    await set('UPDATE "AgreedPrice" SET "styleId" = $2 WHERE id = ANY($1::uuid[])', [agreed, newId()])
+    const [listId, versionId] = [newId(), newId()]
+    try {
+      await setBought(false)
+      await setLabel(null)
+      expect(await jacket(), 'no label, nobody has to do with it: offered to nobody by itself').toBe(false)
+      await setTheirs(S.jkt01)
+      expect(await jacket(), 'no label, another customer ordered it').toBe(false)
+      expect(await ofTheOther(), 'they keep what they ordered').toContain(S.jkt01)
+      // Bought before and without a label: it stays, for both of two customers who have it.
+      await setBought(true)
+      expect(await jacket()).toBe(true)
+      expect(await ofTheOther()).toContain(S.jkt01)
+      await setTheirs(theirs.styleId)
+      expect(await ofTheOther()).not.toContain(S.jkt01)
+      // Made for this customer: offered, and ordered like any other, its price to follow. Never what was made for another.
+      await setBought(false)
+      await setLabel(P1)
+      const rows = await list()
+      expect(offered(rows)).toContain(S.jkt01)
+      expect(rows.find((row) => row.id === S.jkt01)).toMatchObject({ agreed: null, ownLabel: true })
+      expect(JSON.stringify(rows)).not.toContain(brands.styleId)
+      const draft = await draftWith('Made-up order without prices', 'PO-F16-NOPRICE', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+      expect((((await ok('buyer', 'GET', base(draft.id))).request.lines as Json[])[0]!).style.id).toBe(S.jkt01)
+      // Any list that was in force, here another customer's: the lists say what is sold, also on a day between two lists and when it is archived.
+      await set(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind) VALUES ($1, $2, 'F16-THEIRS', 'Made-up list of the other customer', 'CUSTOMER')`, [listId, T])
+      await set(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision, status, "validFrom") VALUES ($1, $2, $3, 1, 'ACTIVE', '2020-01-01')`, [versionId, T, listId])
+      expect(await jacket()).toBe(false)
+      await set(`UPDATE "PriceListVersion" SET "validTo" = '2020-12-31' WHERE id = $1`, [versionId])
+      expect(await jacket(), 'a gap day opens nothing').toBe(false)
+      await set(`UPDATE "PriceList" SET status = 'ARCHIVED' WHERE id = $1`, [listId])
+      expect(await jacket()).toBe(false)
+    } finally {
+      await set('DELETE FROM "PriceListVersion" WHERE id = $1', [versionId])
+      await set('DELETE FROM "PriceList" WHERE id = $1', [listId])
+      await set('UPDATE "AgreedPrice" SET "styleId" = $2 WHERE id = ANY($1::uuid[])', [agreed, S.jkt01])
+      await setTheirs(theirs.styleId)
+      await setBought(true)
+      await setLabel(style.brand)
+      await set(`UPDATE "StyleRevision" SET status = $2::"StyleRevisionStatus" WHERE id = $1`, [revision.id, revision.status])
+      await set(`UPDATE "PriceListVersion" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [versions])
+    }
+    expect(offered(await list())).toEqual(before)
   })
 
   it('S6: the portal order page\'s lines carry `material: { name }` or null — the name only, never its id', async () => {

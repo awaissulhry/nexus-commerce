@@ -13,17 +13,20 @@ export interface AnswerWords {
   readonly nameOf: (ask: Ask) => string
   /** "Your order 14", else the record's own words. */
   readonly aboutOf: (ask: Ask) => string
+  readonly aboutWords: (about: string) => string
 }
 
 export function answerWordsOf(t: AnswerWords['t'], locale: Locale): AnswerWords {
+  const aboutWords = (about: string): string => {
+    const no = orderNoOf(about)
+    return no !== null ? t('order', { n: no }) : about.replace(/^—\s*·?\s*/, '')
+  }
   return {
     t,
     locale,
     nameOf: (ask) => ask.name ?? t(`kind.${ask.kind}`),
-    aboutOf: (ask) => {
-      const no = orderNoOf(ask.about)
-      return no !== null ? t('order', { n: no }) : ask.about.replace(/^—\s*·?\s*/, '')
-    },
+    aboutOf: (ask) => aboutWords(ask.about),
+    aboutWords,
   }
 }
 

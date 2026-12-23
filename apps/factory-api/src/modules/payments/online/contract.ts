@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { INTENT_METHODS, INTENT_STATUSES, INTENT_TARGETS } from '@nexus/factory-domain/payments/online/rules'
+import { PAID_MAX } from '@nexus/factory-domain/payments/online/paid-notices'
 import { FAKE_SCENARIOS } from '../../../adapters/payment-fake/fake'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
@@ -109,6 +110,20 @@ export const linkIntentContract = defineContract({ params: input({ intentId: id(
 
 // ---- the portal --------------------------------------------------------------------------------------------------------
 
+/** Where to pay one open paper, and what the customer said of it. */
+const payOut = {
+  /** The customer's own orders it is of, by its own numbers (empty: of none, or a reader who does not see orders). */
+  orders: z.array(output({ id: id(), words })),
+  /** The account the paper itself says; null: the factory has none on record. */
+  bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+  /** What to write in the transfer. */
+  reference: z.string(),
+  /** "I paid it", told and not refused; `mayTakeBack` while nobody answered. */
+  told: output({ noticeId: id(), paidOn: businessDate(), mayTakeBack: z.boolean() }).nullable(),
+  /** This person may tell now that it paid it. */
+  mayTell: z.boolean(),
+} as const
+
 const openInvoiceOut = output({
   invoiceId: id(),
   number: z.string(),
@@ -128,6 +143,7 @@ const openInvoiceOut = output({
   /** The latest online payment of it, when one was started. */
   payment: intentOut.nullable(),
   canPay: z.boolean(),
+  ...payOut,
 })
 
 const openDepositOut = output({
@@ -147,6 +163,7 @@ const openDepositOut = output({
   currency: z.string(),
   payment: intentOut.nullable(),
   canPay: z.boolean(),
+  ...payOut,
 })
 
 export const portalOpenItemsContract = defineContract({
@@ -167,6 +184,18 @@ export const portalOpenItemsContract = defineContract({
     }),
   },
 })
+
+// ---- "I paid it": told and taken back -------------------------------------------------------------------------------------
+export const portalPaidContract = defineContract({
+  body: input({
+    /** The papers paid, each with everything still open on it: told together, or none of them. */
+    items: z.array(z.union([input({ invoiceId: id() }), input({ depositRequestId: id() })])).min(1).max(PAID_MAX),
+    /** The day it was paid; today when it is not said. */
+    paidOn: businessDate().optional(),
+  }),
+  response: { 201: output({ noticeIds: z.array(id()), paidOn: businessDate() }) },
+})
+export const portalPaidBackContract = defineContract({ body: input({ noticeIds: z.array(id()).min(1).max(PAID_MAX) }), response: { 200: output({ takenBack: z.array(id()) }) } })
 
 const statementQuery = input({ from: businessDate().optional(), to: businessDate().optional(), currency: z.string().length(3).optional(), language: z.enum(['it', 'en']).optional() })
 

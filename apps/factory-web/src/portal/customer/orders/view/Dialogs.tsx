@@ -38,6 +38,8 @@ export interface CancelDialogModel {
 }
 
 export interface CancelDialogActions {
+  /** Back to every ask of the order. */
+  onWhat?: () => void
   onDraft?: (draft: CancelDraft) => void
   onSend?: () => void
   onClose?: () => void
@@ -84,7 +86,7 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
           </>
         ) : (
           <>
-            <Button onClick={() => actions?.onClose?.()}>{t('dialog.cancel')}</Button>
+            <Button onClick={() => (actions?.onWhat ?? actions?.onClose)?.()}>{t('change.back')}</Button>
             <Button variant="primary" heldReason={sendHeld} onClick={() => (actions?.onReview ? actions.onReview() : actions?.onSend?.())}>
               {model.busy ? <Spinner size={14} /> : null} {t('cancel.send')}
             </Button>

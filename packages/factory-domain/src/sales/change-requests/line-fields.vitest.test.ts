@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cellsAsNow, changeOfCells, joinedNote, lineFieldCell, lineFieldsLeft, lineFieldsOf, lineHasOpenAskWords, mergedChange, NO_LINE_FIELDS, sameAddress, type LineFieldAsk, type LineFieldsNow } from './line-fields'
+import { isEmptyChange, cellsAsNow, changeOfCells, joinedNote, lineFieldCell, lineFieldsLeft, lineFieldsOf, lineHasOpenAskWords, mergedChange, NO_LINE_FIELDS, sameAddress, type LineFieldAsk, type LineFieldsNow } from './line-fields'
 import { amendmentLinesOf, askedChange, changeCellsOf, changeProblems, colourKeepsTotal, NO_CUTOFFS, rulesOf, type ChangeAsk, type ChangeFacts, type RuleLine, type RuleOrder } from './rules'
 
 // s2-lines-tabs (session 2 PR 3, plan item 8; reviews 8 and 17).
@@ -77,7 +77,7 @@ describe('a change added to one that waits (review 8)', () => {
       colourways: [],
       lines: [{ lineId: 'l1', note: 'Newer words', materialText: 'Kangaroo' }, { lineId: 'l2', shipTo: { copy: TORINO, addressId: 'a1' } }],
       requestedDate: '2027-01-10',
-      shipToAddressId: null,
+      shipToTyped: null, shipToAddressId: null,
       note: 'Our season starts earlier.\nAnd one more.',
     })
   })
@@ -106,9 +106,20 @@ describe('a change added to one that waits (review 8)', () => {
     expect(askedChange(own, coloured).colourways).toEqual([])
     expect(changeProblems(own, facts({ colourways }))[0]).toMatchObject({ path: 'body/colourways/0/colourwayId' })
   })
+  it('an address of the whole order: the newer one is the one, typed or picked; it alone is a change', () => {
+    const typed = { line1: 'Seed road 9', postalCode: '00000', city: 'Seedville', country: 'DE' }
+    const now = { order: order(), requestedDate: null, lines: new Map() }
+    const picked = ask({ shipToAddressId: 'a1' })
+    expect(mergedChange(picked, ask({ shipToTyped: typed }), now)).toMatchObject({ shipToAddressId: null, shipToTyped: typed })
+    expect(mergedChange(ask({ shipToTyped: typed }), picked, now)).toMatchObject({ shipToAddressId: 'a1', shipToTyped: null })
+    expect(mergedChange(ask({ shipToTyped: typed }), ask({ requestedDate: '2027-02-01' }), now)).toMatchObject({ shipToTyped: typed, requestedDate: '2027-02-01' })
+    expect(isEmptyChange(ask({ shipToTyped: typed }))).toBe(false)
+    expect(changeOfCells([], { requestedDate: null, shipToAddressId: null, shipToTyped: typed, note: null })).toMatchObject({ shipToTyped: typed })
+  })
+
   it('a stored change reads back as the ask it was', () => {
     const cells = changeCellsOf(waiting, order())
-    expect(changeOfCells(cells, { requestedDate: '2027-01-10', shipToAddressId: null, note: 'Our season starts earlier.' })).toEqual({ ...waiting, colourways: [], shipToAddressId: null })
+    expect(changeOfCells(cells, { requestedDate: '2027-01-10', shipToAddressId: null, note: 'Our season starts earlier.' })).toEqual({ ...waiting, colourways: [], shipToAddressId: null, shipToTyped: null })
   })
   it('the same merge whatever order the lines are named in', () => {
     const one = mergedChange(waiting, ask({ lines: [{ lineId: 'l1', materialText: 'Cowhide' }] }), { order: order(), requestedDate: null, lines: now() })

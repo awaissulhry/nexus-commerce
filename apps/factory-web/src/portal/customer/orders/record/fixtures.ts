@@ -129,7 +129,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
     return {
       // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
       // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
-      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
+      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onAsk: () => undefined, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
       body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */ },
     }
   }
@@ -190,7 +190,7 @@ function askWindow(over: Partial<AskChangeWindowModel> = {}, waits = false): Ask
     subtitle: own(RECORD),
     linesHref: recordHref(PREFIX, RECORD.order.id, 'lines'),
     state: 'ready',
-    doors: askDoorsOf({ choices: askChoicesOf(asked, []), mayAsk: true, mayReport: true, mayChat: true }),
+    doors: askDoorsOf({ choices: askChoicesOf(asked, []), whole: { day: true, address: true }, mayAsk: true, mayReport: true, mayChat: true }),
     takingBack: null,
     ...over,
   }
@@ -453,7 +453,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
       model: recordCase({ tab: 'lines', model: () => ({ lines: createElement(PortalLines, linesHostOf(RECORD, { typed: typedPieces(RECORD) })) }) }),
       note: 'Nothing changes before the factory answers.',
     },
-    { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid: tell the factory…" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
+    { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid it: tell the factory" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },
     { id: 'lm4-money-settled', label: 'owb-po-lm4 · Money: settled — the deposit and the rest paid, the invoice paid', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: SETTLED_MONEY } }) }) },
     { id: 'lm4-money-empty', label: 'owb-po-lm4 · Money: no price yet (no plan, no invoice)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, totals: { order: 0, invoiced: 0, paid: 0, stillToPay: 0 }, addsUp: [], plan: [] } } }) }) },

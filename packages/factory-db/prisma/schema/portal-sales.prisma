@@ -488,6 +488,9 @@ model OrderChangeRequest {
   /// SPLIT_SHIPMENT (the first part's date); the address a change only.
   requestedDate   DateTime?                @db.Date
   shipToAddressId String?                  @db.Uuid
+  /// A change: an address typed for the WHOLE order (the shape of SalesOrder.shipTo), in place of one of their addresses; it joins no
+  /// address book. Accepting writes it on the order. Written with the request, never changed.
+  shipToTyped     Json?                    @db.JsonB
   status          OrderChangeRequestStatus @default(OPEN)
   /// The office's answer: its words (required to refuse), when and by whom; set exactly when ACCEPTED or REFUSED.
   answer          String?

@@ -85,7 +85,7 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const ready = (read.rows as Json[]).find((row) => row.salesOrderLineId === world.lines.so2.BLK && row.sizeKey === '52')!
     expect(ready).toMatchObject({ state: 'READY' })
     expect(read.couriers).toEqual(['Seed Express'])
-    expect(await portal('post', '/portal/packages/price', { lines: [world.lines.so2.BLK], courier: 'FACTORY_PICKS' })).toEqual({ payer: 'CUSTOMER', price: 2400, currency: 'EUR' })
+    expect(await portal('post', '/portal/packages/price', { lines: [world.lines.so2.BLK], courier: 'FACTORY_PICKS' })).toEqual({ payer: 'CUSTOMER', decided: true, price: 2400, currency: 'EUR' })
   })
 
   it('sent: its own number 1; the pieces are in it and in no second package', async () => {

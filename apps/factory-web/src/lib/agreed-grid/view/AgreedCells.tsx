@@ -2,7 +2,7 @@
 
 import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Check, Hourglass, Lock, MessageSquare, Plus, Send, X } from 'lucide-react'
+import { Check, Hourglass, Lock, MessageSquare, Plus, Send, Undo2, X } from 'lucide-react'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -38,6 +38,7 @@ export interface AgreedContext {
   readonly onTakeBack: (row: AgreedRow, cell: AgreedCell) => void
   readonly onYes: (row: AgreedRow, cell: AgreedCell) => void
   readonly onAskOpen: (key: string | null) => void
+  readonly onAskBack: (row: AgreedRow, cell: AgreedCell) => void
   readonly onAskSend: (row: AgreedRow, cell: AgreedCell, text: string) => Promise<boolean>
   readonly onPick: (styleId: string, materialValueId: string | null) => void
   readonly onAdd: () => void
@@ -86,7 +87,7 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
  * owr-s4-ns-16b (no-stops 16-b): the title says the code before the name, as the saved row's; two products of one name say their code
  * in the option too (productChoicesOf).
  */
-function AddPickers({ ctx }: { ctx: AgreedContext }) {
+export function AddPickers({ ctx }: { ctx: AgreedContext }) {
   const { t, sheet, pick } = ctx
   const products = productChoicesOf(sheet.choices)
   const picked = products.find((choice) => choice.styleId === pick?.styleId) ?? products[0] ?? null
@@ -151,7 +152,7 @@ export const PriceCell = memo(function PriceCell(params: CellParams & { readonly
   const cell = row?.cells.find((entry) => entry.stepId === params.stepId)
   const step = ctx.sheet.steps.find((entry) => entry.id === params.stepId)
   if (!row || !cell || !step) return null
-  return ctx.door === 'office' ? <OfficeCell ctx={ctx} row={row} cell={cell} step={step} /> : <PortalCell ctx={ctx} row={row} cell={cell} step={step} />
+  return ctx.door === 'office' ? <OfficeCell ctx={ctx} row={row} cell={cell} step={step} /> : <PortalCell ctx={ctx} row={row} cell={cell} />
 })
 
 interface CellProps {
@@ -215,7 +216,7 @@ function OfficeCell({ ctx, row, cell, step }: CellProps) {
 }
 
 /** The portal: chips; lock and the price (or "—"), "Yes" on an offer, "Ask"; while asking, "€" + "your wish" + "Ask" (send). */
-function PortalCell({ ctx, row, cell }: CellProps) {
+export function PortalCell({ ctx, row, cell, wide = false }: Omit<CellProps, 'step'> & { /** There is room for the words of every button (a phone's card). */ readonly wide?: boolean }) {
   const { t, locale } = ctx
   const chips = cellChipsOf(cell, 'portal')
   const key = cellKey(row, cell.stepId)
@@ -240,17 +241,22 @@ function PortalCell({ ctx, row, cell }: CellProps) {
                 <b>{euroWords(cell.price, locale)}</b>
               </span>
             )}
-            {cell.state === 'OFFER' && ctx.may.yes && (
+            {cell.state === 'OFFER' && !cell.yesWaits && ctx.may.yes && (
               <Button size="xs" variant="primary" heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onYes(row, cell)}>
                 <Check size={12} aria-hidden />
                 {t('cell.yes')}
               </Button>
             )}
-            {ctx.may.ask && (
+            {ctx.may.ask && cell.ask ? (
+              <Button size="xs" variant="ghost" {...(wide ? {} : { 'aria-label': t('cell.askBack'), title: t('cell.askBack') })} heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onAskBack(row, cell)}>
+                <Undo2 size={12} aria-hidden />
+                {wide ? t('cell.askBack') : null}
+              </Button>
+            ) : ctx.may.ask && !cell.yesWaits ? (
               <Button size="xs" variant="ghost" onClick={() => ctx.onAskOpen(key)}>
                 {t('cell.ask')}
               </Button>
-            )}
+            ) : null}
           </span>
         )}
       </span>
@@ -368,7 +374,7 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
  * owr-s4-20a (look S4 K9): the design's `btn sm` — 30 px tall, 12.5 px words, 11 px sides (css/base.css:136) — is the DS `sm` button
  * (12.5 px, 0 11 px) at the DS's 30 px control height (agreed-grid.css `.fw-agr-addrow .nds-btn.sm`); never the 23 px `xs` (11.5 px).
  */
-function AddButton({ ctx }: { ctx: AgreedContext }) {
+export function AddButton({ ctx }: { ctx: AgreedContext }) {
   const { t, door } = ctx
   return (
     <span className="fw-agr-addrow">

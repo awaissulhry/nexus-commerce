@@ -33,7 +33,7 @@ import {
 import { HistoryList, ownTake, whyHeld } from './view/AmountsWindow'
 import { ReturnsCards } from './view/ReturnsCards'
 import { CaseCell, SameValue, ValueCell, actColumnOf, caseNameOf, cellSaysOf, columnChangesOf, columnChoicesOf, mayType, preferencesOf, rowItemsOf, typedOf, wishWordsOf, type CellContext, type RowHands } from './view/ReturnsGridCells'
-import { ReturnsGridView, TakenOutList, momentWords, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
+import { ReturnsGridView, TakenOutList, momentWords, portalRoomOf, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { returnsWordsFor } from './words'
 
 /** s4 (N28) — the returns sheet's view, both doors and both languages, on the made-up cases of ./fixtures.ts: no network, no browser. */
@@ -393,6 +393,8 @@ describe('s4 N28 — the page and its states', () => {
     expect(html).not.toContain('aria-label="Change Factory amount of row 1"')
     expect(text).toMatch(/Take the factory’s amount \(€\s?440\.00\)/)
     expect(roomOf(639)).toBe('cards')
+    // The customer's sheet: on a laptop the money lies over no column; the office's keeps it beside the row.
+    expect([portalRoomOf(639), portalRoomOf(1190), portalRoomOf(2200), roomOf(1190)]).toEqual(['cards', 'narrow', 'wide', 'wide'])
     expect(roomOf(640)).not.toBe('cards')
   })
 

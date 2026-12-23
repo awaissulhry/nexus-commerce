@@ -293,7 +293,9 @@
       "firstPart": "Data della prima parte",
       "date": "Voluto entro",
       "shipTo": "Spedire a",
-      "sample": "Giro di campioni"
+      "sample": "Giro di campioni",
+      "leftAlready_one": "{count} pezzo è già partito, al vecchio indirizzo",
+      "leftAlready_other": "{count} pezzi sono già partiti, al vecchio indirizzo"
     },
     "sample": {
       "PRE_PRODUCTION": "Campione di pre-produzione",

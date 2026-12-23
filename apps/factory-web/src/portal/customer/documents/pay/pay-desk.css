@@ -1,0 +1,282 @@
+/* "To pay" (view/PayDesk.tsx): the figures, the papers with their ticks, and beside them (on a phone: over the page) where to pay. */
+.fw-pay {
+  display: grid;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+.fw-pay-figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-12);
+}
+.fw-pay-fig {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--nds-space-12);
+  flex: 1 1 0;
+  min-width: min-content;
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-left: 3px solid var(--fw-pay-tone, var(--nds-border));
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-pay-fig > svg {
+  grid-row: span 2;
+  color: var(--fw-pay-tone, var(--nds-text-2));
+}
+.fw-pay-fig > b {
+  font-size: var(--nds-font-size-xl);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fw-pay-fig > small,
+.fw-pay-name > small,
+.fw-pay-sum > small,
+.fw-pay-hint,
+.fw-pay-foot small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pay-fig[data-tone='orange'] {
+  --fw-pay-tone: var(--nds-grid-tone-orange-solid);
+}
+.fw-pay-fig[data-tone='red'] {
+  --fw-pay-tone: var(--nds-grid-tone-red-solid);
+}
+.fw-pay-fig[data-tone='blue'] {
+  --fw-pay-tone: var(--nds-grid-tone-blue-solid);
+}
+.fw-pay-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  align-items: start;
+  gap: var(--nds-space-16);
+}
+.fw-pay-desk:not(:has(> .fw-pay-side)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fw-pay-lists {
+  display: grid;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+.fw-pay-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.6fr) minmax(0, 1fr) auto auto;
+  column-gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  list-style: none;
+}
+.fw-pay-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+  padding: var(--nds-space-12) var(--nds-space-14);
+}
+.fw-pay-row + .fw-pay-row {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-pay-row.is-on {
+  background: var(--nds-primary-soft);
+}
+.fw-pay-name,
+.fw-pay-sum {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-pay-sum {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fw-pay-sum > small {
+  font-weight: var(--nds-font-weight-regular);
+}
+.fw-pay-due.is-late {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pay-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+.fw-pay-told {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-pay-told > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+}
+.fw-pay-told > h3 > small {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-regular);
+}
+.fw-pay-told .fw-pay-list {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto;
+}
+.fw-pay-side {
+  position: sticky;
+  top: var(--nds-space-16);
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-pay-panel {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-pay-panel .nds-btn:not(.sm) {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+.fw-pay-transfer > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  margin: 0 0 var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-pay-transfer > h3 > b {
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+.fw-pay-facts {
+  display: grid;
+  gap: var(--nds-space-10);
+  margin: 0;
+}
+.fw-pay-fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--nds-space-8);
+}
+.fw-pay-fact > dt {
+  grid-column: 1;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pay-fact > dd {
+  grid-column: 1;
+  margin: 0;
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.fw-pay-fact > .nds-btn {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.fw-pay-hint {
+  margin: 0;
+}
+.fw-pay-calm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+}
+.fw-pay-foot {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .fw-pay-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  .fw-pay-figs {
+    gap: var(--nds-space-8);
+  }
+  .fw-pay-fig {
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 100%;
+    padding: var(--nds-space-8) var(--nds-space-10);
+  }
+  .fw-pay-fig > svg {
+    display: none;
+  }
+  .fw-pay-fig > b {
+    font-size: var(--nds-font-size-md);
+  }
+  .fw-pay-side {
+    display: none;
+  }
+  .fw-pay-list {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .fw-pay-row {
+    row-gap: var(--nds-space-4);
+  }
+  .fw-pay-row > .fw-pay-name {
+    grid-column: 2;
+  }
+  .fw-pay-row > .fw-pay-sum {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .fw-pay-row > .fw-pay-due {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .fw-pay-row > .fw-pay-acts {
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .fw-pay-told .fw-pay-list {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+  }
+  .fw-pay-row .nds-btn,
+  .fw-pay-fact .nds-btn {
+    min-height: 44px;
+  }
+  /* The sum and "Pay…" above the bar of the pages. */
+  .fw-pay-foot {
+    position: sticky;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nds-space-12);
+    margin-inline: calc(-1 * var(--nds-space-16));
+    padding: var(--nds-space-10) var(--nds-space-16);
+    border-top: 1px solid var(--nds-border);
+    background: var(--nds-surface);
+  }
+  .fw-pay-foot > span {
+    display: grid;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .fw-pay-foot > .nds-btn {
+    min-height: 44px;
+  }
+}

@@ -364,7 +364,7 @@ export function cardInputOf(request: BrandRequest, impact: Pick<RequestImpactRea
   }))
   if (request.kind === 'CANCEL' && request.wholeOrder) changes.push({ id: 'whole', label: say(`${CR}.change.wholeOrder`), from: say(`${CR}.change.open`), to: say(`${CR}.change.cancelled`) })
   if (request.requestedDate) changes.push({ id: 'date', label: say(request.kind === 'RUSH' ? `${CR}.change.neededBy` : request.kind === 'SPLIT_SHIPMENT' ? `${CR}.change.firstPart` : `${CR}.change.date`), from: '—', to: day(request.requestedDate) })
-  if (request.shipTo) changes.push({ id: 'shipTo', label: say(`${CR}.change.shipTo`), from: '—', to: request.shipTo.label })
+  if (request.shipTo) changes.push({ id: 'shipTo', label: say(`${CR}.change.shipTo`), from: '—', to: request.leftAlready ? `${request.shipTo.label} · ${say(`${CR}.change.leftAlready`, { count: request.leftAlready })}` : request.shipTo.label })
   if (request.sampleKind) changes.push({ id: 'sample', label: say(`${CR}.change.sample`), from: '—', to: say(`${CR}.sample.${request.sampleKind}`) })
   const read = impact?.now ?? request.impact
   const fee = impact?.cancelFee ?? request.cancelFee

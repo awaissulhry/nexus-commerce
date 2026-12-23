@@ -273,14 +273,14 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
           {initialOf(name)}
         </span>
       )}
-      {/* The logo is decoration beside the name in text: the theme is the `.dark` class, the dark logo a second image. */}
+      {/* The logo says the name, so no text repeats it. The theme is the `.dark` class, the dark logo a second image. */}
       {brand?.logoUrl && (
         <>
-          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
-          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt="" />}
+          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt={name ?? ''} />
+          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt={name ?? ''} />}
         </>
       )}
-      <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>
+      {!brand?.logoUrl && <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>}
     </div>
   )
 }

@@ -271,6 +271,8 @@ export const portalListContract = defineContract({
           waitingFor: z.string().nullable(),
           /** F-PR-14: an open priced counter-offer the reader may not answer (no prices): "Waiting for your buyer" (B-PR-26's rule). */
           waitingForBuyer: notMoney(z.boolean()),
+          /** The own colleagues who may answer it instead (they see prices): "Ask Bianca". */
+          colleagues: z.array(z.string()),
           version: z.number().int(),
           /** How the customer names it: the product, or its order's subject; null: the kind says it. */
           name: z.string().nullable(),
@@ -311,9 +313,14 @@ export const holdContract = defineContract({
       /** Requests that are not its own: only counted. */
       notFound: z.number().int(),
       /** Until when the page shows Undo for this press; null: nothing waits. */
-      undoUntil: instant().nullable(),
+      undoSeconds: z.number().int().nullable(),
     }),
   },
+})
+
+export const askColleagueContract = defineContract({
+  params: requestParams,
+  response: { 200: output({ /** Whose bell says it. */ names: z.array(z.string()), /** They were asked today already: nobody is told twice. */ again: z.boolean() }) },
 })
 
 export const holdUndoContract = defineContract({
@@ -323,7 +330,7 @@ export const holdUndoContract = defineContract({
 
 export const holdListContract = defineContract({
   response: {
-    200: output({ asOf: instant(), items: z.array(output({ holdId: id(), requestId: id(), decision: z.enum(APPROVAL_DECISIONS), mine: z.boolean(), undoUntil: instant().nullable() })) }),
+    200: output({ asOf: instant(), items: z.array(output({ holdId: id(), requestId: id(), decision: z.enum(APPROVAL_DECISIONS), mine: z.boolean(), finalAt: instant(), undoSeconds: z.number().int().nullable() })) }),
   },
 })
 

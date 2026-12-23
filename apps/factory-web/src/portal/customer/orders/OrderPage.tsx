@@ -47,15 +47,21 @@ import {
 } from './api'
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
+import { waitActOf } from '../../../lib/order-waits/model'
+import { ArrowLeftRight } from 'lucide-react'
 import { useToast } from '@nexus/ui/components'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { withdrawAsk as withdrawLineAsk } from './lines/api'
+import { takePaidBack } from '../documents/api'
+import { NS as DOCUMENTS_NS } from '../documents/model'
 import type { ActId, ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
 import { actMenuItems } from './acts/view/RowActs'
 import { askDoorsOf, type DoorId } from './ask-doors'
-import { asksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
+import { asksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
+import { NS as HOME_NS } from '../home/model'
 import { useAnswers } from '../answers/use-answers'
+import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { useAnswerWords } from '../answers/words'
 import { useWork } from './use-work'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
@@ -108,8 +114,10 @@ import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, im
 // ---- end F-PR-13
 // ---- F-SA-246 (R6): the design change — its lines, words and files (from the device through the order's conversation, or already on it)
 import { fetchOrderFiles, type PortalOrderFiles } from './api'
-import { availableIdsOf, designAskRefusal, designBodyOf, designFilesOf, designProblem, scanningUploadsOf, sentUploadsOf } from './ask-model'
+import { availableIdsOf, designAskRefusal, designBodyOf, designFilesOf, designProblem, goingUploadsOf, scanningUploadsOf, sentUploadsOf } from './ask-model'
 import { useDesignUploads } from './hooks'
+import { useWholeAsk } from './use-whole-ask'
+import { mayAskAddress, mayAskDay } from './whole-ask'
 import { uploading } from '../../../lib/request-compose/files'
 import { COMPOSE_NS } from '../../../lib/request-compose/model'
 import { useT } from '../../../lib/i18n/provider'
@@ -151,7 +159,7 @@ import { orderTasksOf } from './order-tasks'
 // ---- owr-s2-6 (P7): "Report a complaint or a return" — the order's window on the Returns page's commands
 import { fetchReturnable, reportComplaint, requestReturn, type ComplaintBody, type ReturnableItem, type ReturnableRead, type ReturnRequestBody } from '../returns/api'
 import type { ClaimKind, ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33 (W-14f): the ONE window of both doors
-import { ComposeFiles } from '../../../lib/request-compose/view/ComposeFiles'
+import { PhotoAdd } from './view/PhotoAdd'
 import { useClaimPhotos } from './claim-photos'
 import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its words ("size 52")
 // ---- end owr-s2-6
@@ -189,7 +197,7 @@ import { useProductionPageWords } from '../production/words'
  */
 export function CustomerOrderPage({ id }: { id: string }) {
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS /* the boxes of a shipment */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, ACTS_NS, ANSWERS_NS, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS /* the boxes of a shipment */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, ACTS_NS, ANSWERS_NS, HOME_NS, DOCUMENTS_NS /* where to pay */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
       <Suspense fallback={null}>
         <OrderRoute id={id} />
       </Suspense>
@@ -726,7 +734,7 @@ function OrderContainer({ id }: { id: string }) {
     const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy))
     if (held || !rules.read) return held
     // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading; then what it means.
-    if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: sentUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
+    if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: goingUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
     return askProblem(state.ask, rules.read, state.draft, today) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
   }
   // ---- F-SA-246: a design change's body (the uploads as they are now: a clean one of ours goes, one held for the scan stays on the order)
@@ -754,7 +762,11 @@ function OrderContainer({ id }: { id: string }) {
     if (dialog?.kind !== 'ask' || dialog.busy || askNextHeld(dialog)) return
     const { ask } = dialog
     setDialog({ ...dialog, busy: true, problem: null })
-    if (ask === 'DESIGN') await loadDesignFiles()
+    if (ask === 'DESIGN') {
+      // The files of the device go up now, not before: one taken off again was never stored.
+      if (!(await designUploads.goUp())) return setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false } : current))
+      await loadDesignFiles()
+    }
     const body = askBody(dialog)
     if (!body) return
     const view = await readImpact(ask, body)
@@ -1105,10 +1117,48 @@ function OrderContainer({ id }: { id: string }) {
     if ((tab === 'money' || tab === 'overview') && seesMoney) void loadMoney()
   }, [tab, seesMoney, loadMoney])
   const [noticeWindow, setNoticeWindow] = useState<NoticeWindowModel | null>(null)
+  /** "I paid" went: said with its Undo, which takes it back while the factory did not answer. */
+  const paidSaid = (noticeId: string) => {
+    doneWithUndo({ message: pageT('money.toldSaid'), undone: pageT('money.backSaid'), undo: async (key) => void (await takePaidBack(api, [noticeId], key)), onAnswer: () => void loadMoney() })
+    void loadMoney()
+  }
+  const telling = useRef(false)
+  /** The step that is due, paid whole today: one press. */
+  const tellStep = (stepId: string) => {
+    const step = money.read?.plan.find((entry) => entry.id === stepId)
+    if (!step || telling.current) return
+    telling.current = true
+    const body = noticeBodyOf({ amount: (stepOpen(step) / 100).toFixed(2), paidOn: today, method: pageT('money.how.BANK'), note: '' }, step.id)
+    sendPaymentNotice(api, id, body, keyFor(body))
+      .then((notice) => paidSaid(notice.id))
+      .catch(() => {
+        setNotice({ tone: 'danger', key: 'money.notSent' })
+        void loadMoney()
+      })
+      .finally(() => {
+        telling.current = false
+        writeKey.current = null
+      })
+  }
+  const takeNoticeBack = (noticeId: string) =>
+    void takePaidBack(api, [noticeId]).then(
+      () => {
+        toast(pageT('money.backSaid'), 'success')
+        void loadMoney()
+      },
+      (error: unknown) => {
+        toast(isApiError(error) && error.message ? error.message : t('money.notSent'), 'danger')
+        void loadMoney()
+      },
+    )
+  const copyText = async (text: string) => {
+    const outcome = await tryCopy(text, browserClipboard())
+    toast(pageT(outcome === 'copied' ? 'money.copied' : 'money.notCopied'), outcome === 'copied' ? 'success' : 'danger')
+  }
+  /** Another amount, another day or another way: the window. */
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
-    // owr-s2-6 (walk 53): the step first ("You paid this step."), paid by bank transfer (the design's first "How").
-    setNoticeWindow({ step, mode: step ? 'step' : 'part', draft: { amount: step ? (stepOpen(step) / 100).toFixed(2) : '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
+    setNoticeWindow({ step, mode: 'part', draft: { amount: '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
   }
   const sendNotice = () => {
     const open = noticeWindow
@@ -1119,10 +1169,9 @@ function OrderContainer({ id }: { id: string }) {
     // owr-s2-17 (look M-53): the design's window sends the notice alone (no proof file).
     const body = noticeBodyOf(open.draft, open.step?.id ?? null)
     sendPaymentNotice(api, id, body, keyFor(body))
-      .then(() => {
+      .then((notice) => {
         setNoticeWindow(null)
-        setNotice({ tone: 'success', key: 'money.sent' })
-        void loadMoney()
+        paidSaid(notice.id)
       })
       .catch(() => setNoticeWindow((current) => (current ? { ...current, busy: false, failed: pageT('money.sendFailed') } : current)))
   }
@@ -1252,11 +1301,11 @@ function OrderContainer({ id }: { id: string }) {
           reasons: (claim.read.read?.reasons ?? []).map((reason) => ({ code: reason.code, words: reason.words[locale] })),
           reasonCode: claim.reasonCode,
           text: claim.text,
-          photos: mayUpload ? (
-            <ComposeFiles
-              title={false}
-              model={{ open: claim.read.read?.mayUpload ?? true, closedWords: null, held: claimPhotos.held, leftOut: claimPhotos.leftOut, when: 'hold', readOnly: preview || offline || claim.busy, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : null }}
-              actions={{ onDrop: claimPhotos.add, onRemove: claimPhotos.remove }}
+          photos: mayUpload && claim.read.read?.mayUpload !== false ? (
+            <PhotoAdd
+              model={{ held: claimPhotos.held, leftOut: claimPhotos.leftOut, closed: null, heldReason: preview ? t('held.preview') : offline ? t('held.offline') : claim.busy ? t('held.busy') : null }}
+              onAdd={claimPhotos.add}
+              onRemove={claimPhotos.remove}
             />
           ) : null,
           held: claimHeld(claim),
@@ -1306,6 +1355,7 @@ function OrderContainer({ id }: { id: string }) {
     },
   })
   const yesAsks = useMemo(() => asksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
+  const colleagueAsks = useMemo(() => colleagueAsksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
   const yesTo = (approvalId: string | null | undefined): (() => void) | null => {
     const ask = yesAsks.find((one) => one.id === approvalId)
     return ask ? () => answers.open([ask]) : null
@@ -1344,9 +1394,20 @@ function OrderContainer({ id }: { id: string }) {
     }),
     chat: can('threads.read') ? openChat : null,
     together,
+    colleagues: colleagueAsks.length > 0 ? <ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /> : null,
     onAllChanges: () => setChangesOpen(true),
   })
   const mt = useMessageWords()
+
+  /** What waits for the customer: one thing opens itself, some approvals alone their one window; else the list of them. */
+  const openWaits = () => {
+    const mine = page.waits.rows?.forYou ?? []
+    if (together && mine.every((row) => together.ids.has(row.door.id))) return together.onOpen()
+    const act = mine.length === 1 ? waitActOf(page.waits.doors, mine[0]!) : null
+    if (!act) return page.waits.onShow()
+    if ('run' in act) act.run()
+    else router.push(act.href)
+  }
 
   // ── what can be done with this order: the same list as on its card and its row ──────────────────────────────────────────────────────────
   const orderActs = useOrderActs({
@@ -1381,10 +1442,25 @@ function OrderContainer({ id }: { id: string }) {
     if (door === 'LINE') return // a link: the lines of this order open
     if (door === 'WRONG') tellWrong()
     else if (door === 'CHAT') openChat()
-    else if (door === 'RUSH' && target && acts.some((act) => act.id === 'SOONER' && act.why === null)) orderActs.run('SOONER', target)
+    else if (door === 'DAY' || door === 'ADDRESS') wholeAsk.open(door)
     else if (door === 'CANCEL') openAsk('CANCEL')
     else openAsk(door)
   }
+  const wholeAsk = useWholeAsk({
+    api,
+    orderId: id,
+    number: record?.order.yourNumber?.words[locale] ?? record?.order.customerRef ?? '',
+    rules,
+    choices,
+    lines: record?.lines ?? [],
+    promise: record?.order.promiseDate ?? null,
+    today,
+    seesPrices,
+    currency: record?.order.currency ?? null,
+    onSent: sent,
+    onBack: () => setAskChangeOpen(true),
+    onReread: readAsks,
+  })
   const openAskWindow = () => {
     setAskChangeOpen(true)
     if (mayAsk) {
@@ -1433,14 +1509,19 @@ function OrderContainer({ id }: { id: string }) {
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
           },
-          onAsk: openAskWindow,
+          ...(mayAsk || mayTell || preview ? { onAsk: openAskWindow } : {}),
           ...(mayTell ? { onWrong: tellWrong } : {}),
           ...(acts.some((act) => act.id === 'AGAIN') ? { onAgain: () => onAct('AGAIN') } : {}),
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
-          lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={page.waits.onShow} />,
-          more: [...actMenuItems(tActs, acts, onAct), ...(page.mark && !page.message.model ? [markMenuItem(page, mt)] : [])],
+          lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={openWaits} />,
+          more: [
+            // On a phone what waits for the customer takes the place of "Ask…": every ask is one press away here.
+            ...(mayAskChangeOf(record.order.status) && (page.waits.rows?.forYou.length ?? 0) > 0 && !preview && !offline ? [{ id: 'ASK', label: pageT('askFactory.menu'), icon: <ArrowLeftRight size={16} aria-hidden />, onSelect: openAskWindow }] : []),
+            ...actMenuItems(tActs, acts, onAct),
+            ...(page.mark && !page.message.model ? [markMenuItem(page, mt)] : []),
+          ],
         })
       : { title: state === 'missing' ? t('record.missing') : t('list.title'), back: { href: `${frame.prefix}/orders`, label: t('list.title') } },
   )
@@ -1488,7 +1569,7 @@ function OrderContainer({ id }: { id: string }) {
                           readOnly: preview || offline || !mayUpload,
                           heldReason: preview ? t('held.preview') : !mayUpload ? t('ask.design.deviceHeld') : offline ? t('held.offline') : null,
                         },
-                        uploaded: sentUploadsOf(designUploads.held),
+                        uploaded: goingUploadsOf(designUploads.held),
                         scanning: scanningUploadsOf(designUploads.held),
                       }
                     : null,
@@ -1618,7 +1699,7 @@ function OrderContainer({ id }: { id: string }) {
                 subtitle: orderTitleOf(record.order, locale, t),
                 linesHref: recordHref(frame.prefix, record.order.id, 'lines'),
                 state: !mayAsk || rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
-                doors: askDoorsOf({ choices, mayAsk, mayReport: mayTell, mayChat: can('threads.read') }),
+                doors: askDoorsOf({ choices, whole: { day: rules.read !== null && mayAskDay(rules.read, choices), address: rules.read !== null && mayAskAddress(rules.read, choices) }, mayAsk, mayReport: mayTell, mayChat: can('threads.read') }),
                 takingBack,
               }
             : null,
@@ -1680,7 +1761,10 @@ function OrderContainer({ id }: { id: string }) {
         onChanges: () => setChangesOpen(true), // owb-po5.3: Asks & changes › All changes
         // ---- owb-po6.2
         onRetryMoney: () => void loadMoney(),
-        onNotify: openNotice,
+        onNotify: tellStep,
+        onNotifyPart: openNotice,
+        onNoticeBack: takeNoticeBack,
+        onCopyText: (text) => void copyText(text),
         onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
         onNoticeSend: sendNotice,
         // owr-s2-6 (walk 53): this step = its open amount; another amount = typed.
@@ -1753,6 +1837,11 @@ function OrderContainer({ id }: { id: string }) {
             onDraft: (draft) => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft, problem: null } : current)),
             onSend: sendCancel,
             onReview: () => void cancelNow(),
+            onWhat: () => {
+              if (dialog?.kind !== 'cancel' || dialog.busy) return
+              setDialog(null)
+              openAskWindow()
+            },
             onBack: () => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft: { ...current.draft, step: 'edit' } } : current)),
             onRetryImpact: () => (dialog?.kind === 'cancel' && rules.read ? void readImpact('CANCEL', cancelBodyOf(rules.read, dialog.draft)) : undefined),
             // ---- end F-PR-13
@@ -1879,6 +1968,7 @@ function OrderContainer({ id }: { id: string }) {
     ) : null}
     {orderActs.windows}
     {answers.window}
+    {wholeAsk.window}
     </>
   )
 }

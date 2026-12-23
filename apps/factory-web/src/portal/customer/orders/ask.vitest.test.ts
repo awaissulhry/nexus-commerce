@@ -365,7 +365,7 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     expect(textOf(html)).not.toContain('Ask for a change')
     expect(html).not.toContain('fw-prf-door')
     expect(readFileSync(new URL('../../shell/record/PortalRecordFrame.tsx', import.meta.url), 'utf8')).not.toMatch(/\bdoor\??:/)
-    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } } })
+    const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } }, onAsk: () => undefined })
     expect(band.actions?.map((action) => [action.id, action.label])).toEqual([['ask', 'Ask…']])
   })
 
@@ -477,7 +477,7 @@ describe('B-SA-046d: the design change names each line with its picture', () => 
 describe('F-OP-317: the portal line picture address goes through /api', () => {
   it('a local-store path gets the /api prefix; an absolute address and no picture stay as they are', async () => {
     const { rulesSchema } = await import('./api')
-    const picture = rulesSchema.shape.lines.element.shape.picture
+    const picture = rulesSchema.shape.lines.in.element.shape.picture
     const at = '2026-11-20T10:00:00.000Z'
     expect(picture.parse({ small: { url: '/local-files?token=abc.def', expiresAt: at } })?.small?.url).toBe('/api/local-files?token=abc.def')
     expect(picture.parse({ small: { url: 'https://store.example.com/k?sig=1', expiresAt: at } })?.small?.url).toBe('https://store.example.com/k?sig=1')

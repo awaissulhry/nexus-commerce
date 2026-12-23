@@ -16,8 +16,7 @@ const FORBIDDEN: ReadonlyArray<{ readonly what: string; readonly pattern: RegExp
 const TRUE_LATER = new Set([
   'file-asks:waits.sizesLater', 'portal-order-page:filesTab.waiting.sizesLater', 'office-packages:way.WITHOUT_text', 'orders-sheet:part.comeLater',
   'floor-issue:pad.onHandOnly', 'order-draft:review.open_one', 'order-draft:review.open_other', 'order-record-flow:mockup.noneSub', 'portal-orders:look.mock.noneHint',
-  'planning-exceptions:s.MOVE_LATER', 'portal-packages:page.invoice', 'office-packages:portal.invoice',
-  'leaving:took.reason',
+  'planning-exceptions:s.MOVE_LATER', 'leaving:took.reason', 'portal-packages:page.invoice', 'office-packages:portal.invoice',
 ])
 
 describe('the words of the app', () => {

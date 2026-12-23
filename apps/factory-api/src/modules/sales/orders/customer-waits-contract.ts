@@ -33,6 +33,8 @@ export const customerWaitsContract = defineContract({
   response: {
     200: output({
       partyId: id(),
+      /** The company never had a price list in force: the customer sees only its own products in its portal, with the price to follow. */
+      ownProductsOnly: z.boolean(),
       orders: z.array(
         output({
           orderId: id(),

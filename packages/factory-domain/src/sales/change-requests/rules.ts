@@ -396,6 +396,8 @@ export interface ChangeAsk {
   readonly requestedDate?: BusinessDate | null | undefined
   /** One of their own delivery addresses (null or absent: unchanged). */
   readonly shipToAddressId?: string | null | undefined
+  /** An address typed for the whole order, not one of their addresses (null or absent: none). It takes the place of `shipToAddressId`. */
+  readonly shipToTyped?: LineShipTo | null | undefined
   readonly note?: string | null | undefined
   /** B-PR-27a: a line in another colourway of its style (its sizes as the cells ask, else as they are). */
   readonly colourways?: readonly ColourAsk[] | undefined
@@ -488,6 +490,7 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     if (date < facts.today) issues.push({ path: 'body/requestedDate', message: 'A date from today on.' })
     else if (date === facts.requestedDate && !waiting?.requestedDate /* s2-lines-tabs: asked back */) issues.push({ path: 'body/requestedDate', message: 'The order already asks for this date.' })
   }
+  if ((ask.shipToTyped ?? null) !== null && (ask.shipToAddressId ?? null) !== null) issues.push({ path: 'body/shipTo', message: 'Pick an address or type one, not both.' })
   if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', message: 'One of your delivery addresses, still in use.' })
   const note = noteProblem(ask.note) ?? joinedNoteProblem(all.note)
   if (note) issues.push(note)
@@ -705,12 +708,12 @@ export function amendmentLinesOf(cells: readonly AskedCell[], lines: readonly Pi
 
 /** What a request asks, counted (Today's sentence and the office list). */
 // B-PR-23: any kind of request (a production ask says no sizes and is never a whole-order cancel).
-export function askedSummary(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null }) {
+export function askedSummary(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly shipToTyped?: LineShipTo | null }) {
   return {
     sizes: kind === 'CHANGE' ? cells.filter((cell) => cell.size !== null).length : 0,
     lines: new Set(cells.map((cell) => cell.orderLineId)).size,
     date: header.requestedDate !== null,
-    address: header.shipToAddressId !== null,
+    address: header.shipToAddressId !== null || (header.shipToTyped ?? null) !== null,
     wholeOrder: kind === 'CANCEL' && cells.length === 0,
   }
 }

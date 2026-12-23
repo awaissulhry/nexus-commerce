@@ -7,12 +7,15 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
+import { orderReference, PAID_WORDS } from '@nexus/factory-domain/payments/online/paid-notices'
+import { companyBankDetails } from '../deposits/deposits'
 import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
+import { lockPaidNotices } from '../../payments/online/paid-notices'
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
@@ -203,7 +206,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const order = await partnerOrder(request, reader, orderId)
   const today = businessDate(now)
   const money = await moneyFactsOf(request, reader, order, today)
-  const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
+  const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id, state: { not: 'TAKEN_BACK' } }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
   // End check (walk T10): a RECORDED notice keeps its step "told" while the step is not paid (recording books no payment; the office
   // records the payment itself), as the order's waits read it (sales/orders/waits.ts): Money does not offer "I paid" for it again.
   const unpaid = new Set(money.plan.filter((step) => step.state !== 'PAID' && step.id !== REST_STEP_ID).map((step) => step.id))
@@ -218,6 +221,8 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),
     notices: notices.map(noticeView),
     may: { notify },
+    // Where to pay by bank transfer: the company's account (the partner role reads none) and the customer's own words for the transfer.
+    pay: money.totals.stillToPay > 0 ? { bank: await reader.inTenant((client) => companyBankDetails(client, order.companyId)), reference: orderReference(order, partnerLocaleOf(reader.session.person.locale)) } : null,
   }
 }
 
@@ -255,14 +260,17 @@ export async function sendPaymentNotice(app: FastifyInstance, request: FastifyRe
   }
   const id = newId()
   const { result } = await commandOn(app, request, { name: 'portalOrders.paymentNotice', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
+    // Told once: the same step, or the rest, that waits for the factory's answer already (from here or from the page "To pay") is not told again.
+    await lockPaidNotices(tools.tx, reader.session.partyId)
+    const target = { depositRequestId: step?.source.depositRequestId ?? null, milestoneId: step?.source.milestoneId ?? null }
+    if (await tools.tx.paymentNotice.findFirst({ where: { partyId: reader.session.partyId, salesOrderId: order.id, invoiceId: null, ...target, state: 'OPEN' }, select: { id: true } })) throw new DomainError('conflict', PAID_WORDS.TOLD[locale], [{ path: 'refusal/TOLD', message: PAID_WORDS.TOLD[locale] }])
     const row = await tools.tx.paymentNotice.create({
       data: {
         id,
         companyId: order.companyId,
         partyId: reader.session.partyId,
         salesOrderId: order.id,
-        depositRequestId: step?.source.depositRequestId ?? null,
-        milestoneId: step?.source.milestoneId ?? null,
+        ...target,
         amount,
         currency: order.currency,
         paidOn: new Date(`${body.paidOn}T00:00:00.000Z`),

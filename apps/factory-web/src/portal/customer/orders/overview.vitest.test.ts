@@ -440,3 +440,26 @@ describe('Lines › Totals PIECES = the list row\'s pieces (kept); "N ordered" o
     expect(totalsOf(withoutPrices(short))).toContain('40 pieces')
   })
 })
+
+describe('an order whose price is still to come', () => {
+  const priced = (toFollow: readonly boolean[]) => {
+    const record = orderRecord({ netAmount: 0, vatAmount: 0, grossAmount: 0, stillToPay: 0 } as never)
+    const [line] = record.lines.filter((entry) => entry.kind !== 'FEE')
+    return { ...record, lines: toFollow.map((priceToFollow, index) => ({ ...line!, id: `line-${index}`, seq: index + 1, priceToFollow, takenOut: false })) } as OrderRecord
+  }
+  it('says "Price to follow" where the total stands, never 0, on Overview and Lines, in both languages', () => {
+    for (const [locale, words] of [['en', 'Price to follow'], ['it', 'Il prezzo seguirà']] as const) {
+      const overview = textOf(draw(priced([true, true]), {}, locale))
+      expect(overview, locale).toContain(words)
+      expect(paySentenceOf(priced([true, true]), orderWords(locale))).toMatchObject({ toCome: true })
+      const lines = textOf(render(createElement(LinesTab, { model: modelOf(priced([true, true])), record: priced([true, true]) }), locale))
+      expect(lines, locale).toContain(words)
+    }
+    expect(textOf(draw(priced([true, true])))).not.toMatch(/still to pay\s*€\s?0/)
+  })
+  it('one line of two waits: the total so far, and that one still waits; an order free of charge is no price to come', () => {
+    expect(paySentenceOf(priced([true, false]), orderWords('en'))).toMatchObject({ toCome: false, waiting: 1 })
+    expect(textOf(draw(priced([true, false])))).toContain('1 line still waits for its price.')
+    expect(paySentenceOf(priced([false, false]), orderWords('en'))).toMatchObject({ toCome: false, waiting: 0 })
+  })
+})

@@ -37,6 +37,7 @@ import { linePairsFor, type LinePair } from './line-pictures'
 import { remakesOf, type RemakeOf } from './remakes'
 import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
 import { portalSeenReader, rowNewsFor } from '../orders/seen' // s3-page (N15)
+import { leatherChoicesOf, linesInWork, toTellOf, type ToTell } from './to-tell'
 import { orderWaitsOf, portalWaitsReader, waitCountsView, waitsOfKind } from '../orders/waits' // s3-page (N14); next round B3: waitsOfKind
 
 /**
@@ -70,6 +71,7 @@ export interface SheetLine {
   /** Session 2 PR 2 (N13): the product it names (the brand wall's own list); null: none, or none this customer may see. */
   readonly product: { readonly code: string; readonly name: string; readonly productType: ProductType } | null
   readonly material: string | null
+  readonly toTell: ToTell[]
   readonly sizes: string | null
   readonly pieces: number
   readonly ownValues: Record<string, OwnValueView>
@@ -284,7 +286,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id))
     const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)))
     const leathers = new Map([...orderLeathers, ...requestLeathers].map(([lineId, leather]): [string, string] => [lineId, leather.name]))
-    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }
+    const told = { choices: await leatherChoicesOf(client, allowed), inWork: await linesInWork(client, own.orderLines.map((line) => line.id)) }
+    return { told, styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }
   })
   const unread = new Map(
     (
@@ -353,6 +356,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           product: productOf(line.styleId),
           material: tenant.leathers.get(line.id) ?? null, // owr-b-83 (F16, S5): the line's leather; none: not decided yet
           sizes: sizesText(line.sizes) ?? line.baseSize,
+          toTell: toTellOf({ id: line.id, styleId: line.styleId, material: tenant.leathers.get(line.id) ?? null, sizes: sizesText(line.sizes) ?? line.baseSize }, tenant.told),
           pieces: line.quantity,
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
@@ -366,20 +370,26 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     } else {
       lines = own.requestLines
         .filter((line) => line.requestId === item.id)
-        .map((line) => ({
+        .map((line) => {
+          // owr-b-83 (F16, S5): a CATALOGUE line's leather (none: not decided yet); a described or made-to-measure line keeps its words
+          const material = line.kind === 'CATALOGUE' ? (tenant.leathers.get(line.id) ?? null) : materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null })
+          const sizes = line.byPerson ? null : sizesText(line.sizes)
+          return {
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: line.styleId && tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: line.styleId ? (tenant.styles.get(line.styleId)?.brandPartyId ?? null) : null, styleWords: styleWords(line.styleId), description: line.description, garmentType: line.garmentType }, partyId),
           product: productOf(line.styleId),
-          // owr-b-83 (F16, S5): a CATALOGUE line's leather (none: not decided yet); a described or made-to-measure line keeps its words
-          material: line.kind === 'CATALOGUE' ? (tenant.leathers.get(line.id) ?? null) : materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null }),
-          sizes: line.byPerson ? null : sizesText(line.sizes),
+          material,
+          sizes,
+          // A line of people says its sizes with its people.
+          toTell: toTellOf({ id: line.id, styleId: line.styleId, words: line.description, garmentType: line.garmentType, material, sizes: line.byPerson ? '' : sizes }, tenant.told),
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
           pictures: pairs.get(line.id) ?? null, // owr-s2-1 P11 c
           asks: [], // owr-s2-1 P14: a Draft or Sent line is typed, not asked
-        }))
+          }
+        })
       const draft = item.kind === 'DRAFT' ? drafts.get(item.id) : undefined
       // PR-16: a withdrawn or refused request (asked with withdrawn=true) is WITHDRAWN, and nothing but open is done with it.
       const { closed, ...life } = requestRowLife(item.kind === 'DRAFT' ? 'DRAFT' : 'REQUEST', requestStatus.get(item.id))
