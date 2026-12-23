@@ -1,14 +1,15 @@
 import { expect } from '@playwright/test'
 import { CERTIFICATE } from './03-certificate'
 import { STYLE } from './02-style'
-import { quiet, scan, scanUntil, signIn, signWithPin, tablet, tile, worker, WORKERS } from './_harness/floor'
+import { quiet, scanUntil, signIn, signWithPin, tablet, tile, worker, WORKERS } from './_harness/floor'
 import { seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { answerOf, chooseFromMenu, dialog, pickDate, press } from './_harness/ui'
+import { words } from './_harness/words'
 
 /**
  * The final inspection of the whole lot, by one who made none of it. The sewn baskets wait for it at quality; passed, it writes their Done there itself,
- * so their garments count as made and get their labels. The batch number it asks for is read off the page: the labels come after it.
+ * so their garments count as made and get their labels only then.
  */
 async function inspectTheLot(flow: Flow): Promise<void> {
   const workOrder = flow.state.workOrder as { id: string; number: string }
@@ -23,7 +24,7 @@ async function inspectTheLot(flow: Flow): Promise<void> {
     await flow.shot(page, 'bench-gate')
   })
 
-  await flow.step('the inspection on its plan (FIN-JACKET): the whole AQL sample, every check group passes, the measure, the batch label; signed PASS', async () => {
+  await flow.step('the inspection on its plan (FIN-JACKET): the whole AQL sample, every check group passes, the measure; no label is asked for; signed PASS', async () => {
     await signIn(flow, device, await worker(flow, 'bench'))
     await tile(page, 'Final inspection')
     await scanUntil(page, workOrder.number, page.getByText('You made none of these garments.'), { field: "Scan the work order's traveller" })
@@ -63,9 +64,10 @@ async function inspectTheLot(flow: Flow): Promise<void> {
       await press(page.getByRole('button', { name: 'Back', exact: true }))
       await expect(section('Measurements')).toBeVisible()
     }
-    // The batch label, once for the lot: its number is the work order's batch.
+    // No garment has a label yet, so no number is asked for: the page says that the labels come after this inspection.
     await section('Serial or batch').click()
-    await record(() => scan(page, flow.state.workOrder.batch as string, { field: `Scan the batch label (${flow.state.workOrder.batch})` }))
+    await expect(page.getByText(words('floor-final-plan')('serial.later')).first()).toBeVisible()
+    await expect(page.getByRole('textbox', { name: /^Scan the batch label/ })).toHaveCount(0)
     for (const name of ['AQL sample', 'Checks', 'Measurements', 'Serial or batch']) await expect(section(name)).toHaveAccessibleName(new RegExp(`^${name} Done$`))
     await expect(page.getByText('The result as it stands: PASS.').first()).toBeVisible()
     await answerOf(page, 'POST', /\/decide$/, async () => {
