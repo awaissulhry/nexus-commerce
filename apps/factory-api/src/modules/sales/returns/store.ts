@@ -26,6 +26,7 @@ import {
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
@@ -469,6 +470,7 @@ export function returnView(facts: RecordFacts, now: Date) {
   return {
     id: rma.id,
     number: rma.number,
+    customerNumber: customerRefOf('RETURN', rma.customerSeq),
     companyId: rma.companyId,
     company: facts.company,
     siteId: rma.siteId,

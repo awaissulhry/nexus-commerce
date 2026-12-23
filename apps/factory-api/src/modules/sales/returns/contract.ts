@@ -115,6 +115,8 @@ export const lineView = output({
 export const returnView = output({
   id: id(),
   number: z.string(),
+  /** The customer's own number ("#4"): what stands on the parcel. */
+  customerNumber: z.string().nullable(),
   companyId: id(),
   company: ref.nullable(),
   siteId: id(),

@@ -31,6 +31,11 @@ describe('the look at each garment', () => {
     expect(text).toContain('The customer does not read it.')
   })
 
+  it('the head says the number that stands on the parcel, beside the customer', () => {
+    const screen = modelOf('rma-inspection')
+    expect(textOf(renderView(view, { ...screen, model: { ...screen.model, rma: { ...screen.model.rma, customerNumber: '#4' } } }, 'en'))).toContain(' · #4')
+  })
+
   it('the inspection shows their words on each card, and “Change the grade…” until the line is decided', () => {
     const open = textOf(draw('rma-inspection', { grade: 'LIKE_NEW', disposition: null, reasonNote: 'Too small.', wanted: null }))
     expect(open).toContain('“Too small.”')

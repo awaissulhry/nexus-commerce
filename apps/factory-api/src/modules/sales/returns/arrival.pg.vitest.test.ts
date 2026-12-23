@@ -19,6 +19,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { rebuildIndex } from '../../../platform/search/indexing'
+import { returnLabelsUsedHandler } from '../../shipping/return-labels/used'
 import { loadIndexers } from '../../../platform/search/registry'
 
 /**
@@ -227,6 +228,32 @@ describe('"The goods are here"', () => {
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: here.receiptId })
     await hear((await eventsOf('return.received', id))[0]!)
     expect(await heard(id)).toEqual([])
+  })
+
+  it('a return label is used by the arrival, and may be used again when that was a mistake; never while the goods are here', async () => {
+    const id = await aReturn(P1, 12)
+    const label = newId()
+    await admin('BEGIN')
+    await admin(`SET LOCAL session_replication_role = 'replica'`)
+    await admin(
+      `INSERT INTO "ReturnLabel" (id, "tenantId", "companyId", "siteId", "partyId", "returnId", "carrierCode", status, "bookingReference", "labelFileId", "createdAt", "updatedAt", "createdById")
+       SELECT $1, "tenantId", "companyId", "siteId", "partyId", id, 'DEMO', 'BOOKED', 'DEMO-TRACK-1', $3, now() - interval '1 day', now() - interval '1 day', $4 FROM "ReturnAuthorisation" WHERE id = $2`,
+      [label, id, newId(), owner],
+    )
+    await admin('COMMIT')
+    const work = (event: EventEnvelope) => returnLabelsUsedHandler().handle(event, { caller: callerFor(h.database, systemContext(T, `label-${event.eventId}`)) } as never)
+    const labelNow = async () => (await admin(`SELECT status::text AS status, "usedAt" FROM "ReturnLabel" WHERE id = $1`, [label]))[0]!
+    const here = await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
+    await work((await eventsOf('return.received', id))[0]!)
+    expect((await labelNow()).status).toBe('USED')
+    await expect(admin(`UPDATE "ReturnLabel" SET status = 'BOOKED', "usedAt" = NULL WHERE id = $1`, [label])).rejects.toThrow(/never changes/)
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: here.receiptId })
+    await work((await eventsOf('return.received_back', id))[0]!)
+    expect(await labelNow()).toEqual({ status: 'BOOKED', usedAt: null })
+    // The older news comes late: it changes nothing.
+    await work((await eventsOf('return.received', id))[0]!)
+    expect((await labelNow()).status).toBe('BOOKED')
+    expect((await ok('sales', 'GET', `/sales/returns/${id}`)).return.customerNumber).toBe('#12')
   })
 
   it('nobody owns the return: whoever keeps returns hears it', async () => {
