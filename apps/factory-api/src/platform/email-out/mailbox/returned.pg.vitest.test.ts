@@ -146,6 +146,34 @@ describe('a mail that came back', () => {
     expect(again.status).toBeGreaterThanOrEqual(400)
   })
 
+  it('goes to the new address with three presses: the contact corrected, the same words sent there once, and the task is done', async () => {
+    const contact = newId()
+    await rows(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email) VALUES ($1, $2, $3, 'Ella Example', 'ella.old@customer.example')`, [contact, a.id, partyA])
+    const mail = await sent(['ella.old@customer.example', 'good@customer.example'])
+    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: mail.emailMessageId, address: 'ella.old@customer.example' }))])
+    await look()
+    await tasksOf(mail.id)
+    const inList = async () => (await sales.get('/email/delivery?notGone=true')).body.mails?.find((entry: Json) => entry.id === mail.id) ?? (await owner.get('/email/delivery?notGone=true')).body.mails.find((entry: Json) => entry.id === mail.id)
+    // Nothing to press while the address is still the wrong one.
+    expect(await inList()).toMatchObject({ back: 'WRONG_ADDRESS', again: null, moved: [] })
+    await rows(`UPDATE "PartyContact" SET email = 'ella.new@customer.example' WHERE id = $1`, [contact])
+    expect(await inList()).toMatchObject({ again: 'SEND', moved: [{ from: 'ella.old@customer.example', to: 'ella.new@customer.example' }], subject: 'Your quote' })
+
+    const press = (body: Json) => owner.post(`/email/delivery/${mail.id}/again`, body)
+    expect((await press({})).body.error.issues[0].path).toBe('refusal/ADDRESS_CHANGED') // nobody saw where it goes
+    const again = await press({ newAddresses: ['ella.new@customer.example'], twice: true })
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(again.body).toMatchObject({ from: ADDRESS })
+    // Only to her: the other one had it already. The one that came back stays as it was.
+    expect(await mailOf(again.body.id)).toMatchObject({ status: 'QUEUED', to: ['ella.new@customer.example'], cc: [], subject: 'Your quote', createdById: expect.any(String) })
+    expect((await mailOf(mail.id)).status).toBe('BOUNCED')
+    expect((await one(`SELECT m."bodyText" AS text FROM "Message" m JOIN "EmailOutbound" e ON e."messageId" = m.id WHERE e.id = $1`, [again.body.id])).text).toBe('Hello from the thread.')
+    expect((await rows(`SELECT status FROM "Task" WHERE id IN (SELECT "recordId" FROM "AuditLog" WHERE action = 'tasks.create' AND after->>'outboundId' = $1)`, [mail.id])).map((task) => task.status)).toEqual(['DONE'])
+    // Once: it is not offered again, and a second press is refused.
+    expect(await inList()).toMatchObject({ again: null })
+    expect((await press({ newAddresses: ['ella.new@customer.example'], twice: true })).status).toBe(409)
+  })
+
   it('from a full mailbox blocks nothing: the sender hears it, and the paper no longer says "sent"', async () => {
     const mail = await sent(['ada@customer.example'])
     mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: mail.emailMessageId, address: 'ada@customer.example', code: '5.0.0', diagnostic: '552 5.2.2 The mailbox is full' }))])

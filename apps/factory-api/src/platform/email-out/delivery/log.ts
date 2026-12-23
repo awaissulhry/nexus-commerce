@@ -30,7 +30,7 @@ import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/where'
 import { recordLabelOf } from '../../threads/labels'
 import { suppressedAmong } from '../outbound'
-import { canGoAgain } from './again'
+import { canGoAgain, movedAfterReturn } from './again'
 import { movedOf, sentAnew, withMoved } from '../mailbox/still-true'
 import type { BlockedView, DeliveryView } from './contract'
 
@@ -287,14 +287,16 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     // Somebody of these has another address now: a person sends it there, so the old one is not asked about any more.
     const movedIn = new Map<string, Awaited<ReturnType<typeof movedOf>>>()
     for (const row of shown) if (canGoAgain(row) && can(actor, EMAIL_SEND, { companyId: row.companyId })) movedIn.set(row.id, await movedOf(client, row))
+    // It came back, and the person's address was corrected since: the same words can go there.
+    for (const row of shown) if (row.status === 'BOUNCED' && can(actor, EMAIL_SEND, { companyId: row.companyId })) movedIn.set(row.id, await movedAfterReturn(client, row))
     const goesTo = (row: OutboundRow) => recipientsOf(withMoved(row, movedIn.get(row.id) ?? [])).map((address) => address.toLowerCase())
     const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap(goesTo))
     const mails: DeliveryView[] = []
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
-      const offered = againOf(actor, row, goesTo(row), blockedOf, now)
+      const offered = row.status === 'BOUNCED' ? ((movedIn.get(row.id)?.length ?? 0) > 0 && now.getTime() - row.queuedAt.getTime() <= MAX_AGAIN_AGE_MS ? 'SEND' : null) : againOf(actor, row, goesTo(row), blockedOf, now)
       // Somebody sent the same anew: this one would arrive a second time. (A new link went to this person: no other one is asked for.)
-      const anew = offered === 'SEND' ? await sentAnew(client, row) : offered === 'NEW_LINK' && (await linkWentLater(client, row))
+      const anew = row.status === 'BOUNCED' ? false : offered === 'SEND' ? await sentAnew(client, row) : offered === 'NEW_LINK' && (await linkWentLater(client, row))
       const again = anew ? null : offered
       const mayStop = row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId })
       const visible = [...row.to, ...row.cc]
