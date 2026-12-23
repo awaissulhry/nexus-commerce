@@ -229,7 +229,7 @@ export function closeHeld(call: Pick<Call, 'open'>, state: StepState): string | 
  */
 export function isMoved(call: Pick<Call, 'outcome' | 'aliveAt' | 'onTheWayAt' | 'cancelledAt'>): boolean {
   if (call.outcome?.recordType !== 'HelpCall') return false
-  const time = (at: string | null): Date | null => (at ? new Date(at) : null)
+  const time = (at: string | null | undefined): Date | null => (at ? new Date(at) : null)
   return wasAliveAtItsEnd({ aliveAt: time(call.aliveAt), onTheWayAt: time(call.onTheWayAt), closedAt: time(call.cancelledAt) })
 }
 
