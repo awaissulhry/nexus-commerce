@@ -616,7 +616,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
     }
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
     // Its steps are asked as at the first Done: at packing the hang tag, the paper for the user and the bag of a basket that came again.
-    await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: doneAt!, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, inspected: work.inspected })
+    await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: doneAt!, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, good: work.counts.good, inspected: work.inspected })
     if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
     const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId, userId: work.officeCheck ? context.actorId : null }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
     // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
@@ -662,7 +662,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   // owb-fl2: the guards read the basket's route; a basket moved INTO this step by hand is capped by its own garments.
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
-  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, inspected: work.inspected })
+  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, good: work.counts.good, inspected: work.inspected })
   // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
   if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).

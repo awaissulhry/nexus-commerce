@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick, firstLookCheck, firstLookOpen, firstLookTiles } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -206,5 +206,23 @@ describe('the first look at a garment', () => {
     // Another person looked at the armour: two people may share the first look.
     expect(firstLookOpen(tiles, [zips, tick('ARMOUR', ['ARMOUR_FITTED'], { workerId: 'w2' })])).toBeNull()
     expect(firstLookCheck('Not looked at yet: Zips.')).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips.') })
+  })
+
+  it('what a refusal names is what the screen shows, whatever is ticked: a Done is stopped exactly while a tile shown is open', () => {
+    const photo = { code: 'ZIPS', words: 'Zips by photo', required: true, photo: true }
+    for (const steps of [tiles, withTiles([{ code: 'ZIPS', words: 'Pull each zip', required: true }], CHECK_TILES, 'en'), withTiles([photo], CHECK_TILES, 'en')] as TileStep[][]) {
+      const shown = firstLookTiles(steps, [])
+      expect(shown.map((tile) => tile.points.length > 0 && !tile.done)).toEqual([true, true])
+      // Every mix of: not ticked, ticked without its first point, ticked whole.
+      for (let mix = 0; mix < 3 ** shown.length; mix++) {
+        const ticks = shown.flatMap((tile, index) => {
+          const how = Math.floor(mix / 3 ** index) % 3
+          return how === 0 ? [] : [tick(tile.code, how === 1 ? tile.points.slice(1) : tile.points)]
+        })
+        expect(firstLookOpen(steps, ticks) === null).toBe(firstLookTiles(steps, ticks).every((tile) => tile.done))
+      }
+      // One press ticks what is shown, and nothing holds the Done any more.
+      expect(firstLookOpen(steps, shown.map((tile) => tick(tile.code, tile.points)))).toBeNull()
+    }
   })
 })

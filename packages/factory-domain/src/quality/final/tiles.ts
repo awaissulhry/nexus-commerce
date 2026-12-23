@@ -208,6 +208,19 @@ export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTi
   return answers.ok ? null : { message: answers.message, fix: answers.fix }
 }
 
+/** A tile of the first look as a screen draws it: its points, and whether somebody answered them all. */
+export interface LookTile {
+  readonly code: string
+  readonly words: string
+  readonly points: ChecklistCode[]
+  readonly done: boolean
+}
+/** The same question for a screen: the tiles whose points `firstLookOpen` asks. All of them done: it is null, and only then. */
+export function firstLookTiles(tiles: readonly TileStep[], ticks: readonly TileTick[]): LookTile[] {
+  const answered = labelStillToCome(pointsTicked(tiles, ticks, null))
+  return tiles.flatMap((tile) => (tile.points?.some((point) => !LABEL_POINTS.includes(point)) ? [{ code: tile.code, words: tile.words, points: [...tile.points], done: tileDone(tile, answered) }] : []))
+}
+
 /** The code of a Done at the quality step entered for a person, over points nobody ticked: a warning, passed with a reason. */
 export const CHECK_POINTS_NOT_TICKED = 'CHECK_POINTS_NOT_TICKED'
 export const firstLookCheck = (open: string): CheckResult => ({ code: CHECK_POINTS_NOT_TICKED, words: `${open} Look at the garment, or say why it goes on without.`, overridable: true })

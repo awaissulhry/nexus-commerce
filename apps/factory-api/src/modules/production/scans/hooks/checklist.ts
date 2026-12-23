@@ -4,7 +4,7 @@ import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { notCheckedRefusal, signAgainRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
 import type { ScanOperation, ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
-import { firstLookCheck, firstLookOpen, packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
+import { firstLookCheck, packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import { pointsOpenRefusal } from '@nexus/factory-domain/quality/release/basket'
 import type { CommandTools } from '../../../../core/command'
 import { passChecks } from '../../../../platform/overrides/overrides'
@@ -13,7 +13,7 @@ import { inspectionStateOf } from '../../../quality/final/waits-inspection'
 import { refuse } from '../access'
 import type { OperationRow, Reader, ScanHeader } from '../store'
 import { readTicks } from '../../checklists/store'
-import { basketStepsAt, ticksThatCount } from '../../checklists/tiles'
+import { basketStepsAt, firstLookAt, ticksThatCount } from '../../checklists/tiles'
 
 /**
  * B-W2b-47 hook of the scans' report (modules/production/checklists; MES-102; design floor.operation "Steps in this
@@ -37,6 +37,8 @@ export async function checklistHoldInCommand(
     readonly moves: readonly MoveFact[]
     /** Entered for a person by a team leader or the office: the kit's reason, when one was given. */
     readonly hand: { readonly override: OverrideInput | undefined } | null
+    /** The garments that go on as good. None: nobody has to say that they are. */
+    readonly good: number
     /** The final inspection itself writes this Done (baskets/passed-lot.ts), or the check signed in the same press (baskets/check-once.ts). */
     readonly inspected?: boolean | undefined
   },
@@ -50,7 +52,7 @@ export async function checklistHoldInCommand(
   if (held) refuse(held)
   if (at.way !== null) {
     // Somebody looked at the garment, and their ticks say so. A check signed in the same press has its own answers.
-    const open = report.inspected || at.way.way !== 'TILES' ? null : firstLookOpen(at.steps, ticks)
+    const open = report.inspected || report.good === 0 ? null : firstLookAt(at, ticks)?.open
     if (!open) return
     if (report.hand) await passChecks(tools, [firstLookCheck(open.message)], report.hand.override)
     else refuse(pointsOpenRefusal(report.bundleCode, open.message, open.fix))
@@ -85,6 +87,6 @@ export async function inspectionRefusalAt(db: Reader, at: AtStep & Pick<Paramete
   const here = await basketStepsAt(db, at)
   const refused = await inspectionRefusal(db, at, here.way)
   if (refused || here.way?.way !== 'TILES') return refused
-  const open = firstLookOpen(here.steps, ticksThatCount(here, await readTicks(db, at.bundleId, at.operationId)))
+  const open = firstLookAt(here, ticksThatCount(here, await readTicks(db, at.bundleId, at.operationId)))?.open
   return open ? pointsOpenRefusal(at.bundleCode, open.message, open.fix) : null
 }

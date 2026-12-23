@@ -51,6 +51,7 @@
     "CHECK_POINTS": {
       "message": "Nessuno ha ancora guardato {code}.",
       "fix": "Apri la sua pagina: guarda il capo, poi tocca Tutto bene.",
+      "again": "Guardalo adesso",
       "open": "Apri il cesto"
     },
     "NOT_CHECKED": {
@@ -266,6 +267,7 @@
       "unknown": "Niente è ancora arrivato a questa operazione"
     },
     "work": {
+      "look": "Prima guarda il capo",
       "steps_one": "Resta {count} passo da spuntare",
       "steps_other": "Restano {count} passi da spuntare",
       "component": "Scansiona il lotto di {code}: coperti {covered} di {garments}",
@@ -427,6 +429,9 @@
     "most": "Al massimo {count}: l'ultimo lotto prende il resto",
     "drop": "Togli {code}",
     "unchecked": "Salvato su questo dispositivo: l'ufficio controlla il lotto quando arriva la segnalazione."
+  },
+  "look": {
+    "title": "Prima guarda il capo"
   },
   "steps": {
     "title": "Passi di questa operazione",

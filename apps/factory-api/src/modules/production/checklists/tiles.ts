@@ -1,7 +1,7 @@
 import type { MarkedStep } from '@nexus/factory-domain/production/instructions/rules'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
-import { CHECK_TILES, checkedBasketOf, freshTicks, PACKING_TILES, passStepOf, sentBackAt, withTiles, type PointTile, type TileStep } from '@nexus/factory-domain/quality/final/tiles'
+import { CHECK_TILES, checkedBasketOf, firstLookOpen, firstLookTiles, freshTicks, PACKING_TILES, passStepOf, sentBackAt, withTiles, type LookTile, type PointTile, type TileStep } from '@nexus/factory-domain/quality/final/tiles'
 import { checkWayOf, lotLeavesPackaging, standingChecksOf, type CheckWay } from '../../quality/final/basket-check'
 import type { OperationRow, Reader } from '../scans/store'
 import { stepsOfOperation, type TickRow } from './store'
@@ -61,6 +61,15 @@ export async function basketStepsAt(db: Reader, place: BasketStepsPlace, languag
 
 /** The ticks that count at a step with tiles: those made since the basket was last sent back. A step with none: every tick, as before. */
 export const ticksThatCount = <Tick extends TickRow>(steps: Pick<BasketSteps, 'tiles' | 'since'>, ticks: readonly Tick[]): Tick[] => (steps.tiles.length > 0 ? freshTicks(ticks, steps.since) : [...ticks])
+
+/**
+ * What somebody must have looked at before a Done is taken at the step where a basket is passed: the words of the refusal, and the tiles with
+ * their points. ONE answer for who refuses (scans/hooks/checklist.ts) and for who shows it (./views.ts), so that whoever is refused can always
+ * answer it there, wherever the basket stands. Null: this step asks nothing of it.
+ */
+export function firstLookAt(at: Pick<BasketSteps, 'steps' | 'way'>, ticks: readonly TickRow[]): { readonly tiles: LookTile[]; readonly open: { readonly message: string; readonly fix: string } | null } | null {
+  return at.way?.way === 'TILES' ? { tiles: firstLookTiles(at.steps, ticks), open: firstLookOpen(at.steps, ticks) } : null
+}
 
 /** The tile a tick names by its code (one beside a photo step carries `_POINTS`: tiles.ts withTiles); undefined: a step of the routing. */
 export const tileOfCode = (code: string): PointTile | undefined => [...CHECK_TILES, ...PACKING_TILES].find((tile) => tile.code === code || `${tile.code}_POINTS` === code)

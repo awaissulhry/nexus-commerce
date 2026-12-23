@@ -118,6 +118,18 @@ async function reported(session: string, body: Json, status = 201): Promise<Json
   expect(response.statusCode, response.body).toBe(status)
   return response.json().scan
 }
+/** "All good" on the ticket: a refused Done names the step and what nobody looked at, and one press there ticks exactly that. */
+async function allGood(session: string, code: string): Promise<void> {
+  const card = () => ok(session, 'GET', `/production/scans/card?code=${code}`)
+  const { look, next, hint } = await card()
+  expect([next, hint?.code]).toEqual([null, 'CHECK_POINTS'])
+  const tiles = async () => (await ok(session, 'GET', `/production/checklists/state?code=${code}&workOrderOperationId=${look}`)).look as Json[]
+  const open = await tiles()
+  expect(open.map((tile) => [tile.code, tile.done])).toEqual([['ZIPS', false], ['ARMOUR', false]])
+  for (const tile of open) await ok(session, 'POST', '/production/checklists/tick', { clientEventId: clientId(), code, workOrderOperationId: look, stepCode: tile.code, points: tile.points }, 201)
+  expect((await tiles()).every((tile) => tile.done)).toBe(true)
+  expect(await card()).toMatchObject({ next: look, hint: null, look: null })
+}
 async function refused(session: string, body: Json, status = 409): Promise<Json> {
   const response = await call(session, 'POST', '/production/scans', body)
   expect(response.statusCode, response.body).toBe(status)
@@ -283,6 +295,10 @@ describe('MES-098 a skipped operation: WARN (the default) counts and tells the t
   })
 
   it('takes the final inspection with sewing skipped, keeps the finding on the scan and tells the team leaders (no person)', async () => {
+    // The basket stands at sewing, and somebody at the Quality table says it is done: what is asked first is answered right there.
+    const early = await refused('qc', scanBody(BN.skip[0]!, 5))
+    expect(refusalOf(early)).toBe('refusal/CHECK_POINTS')
+    await allGood('qc', BN.skip[0]!.code)
     const scan = await reported('qc', scanBody(BN.skip[0]!, 5))
     expect(scan.operation.seq).toBe(30)
     const [row] = await flagRows(scan.id, 'production.scanGuardFlagged')
@@ -314,6 +330,10 @@ describe('MES-098 a skipped operation: WARN (the default) counts and tells the t
     await setRules({ skippedOperationRule: 'FREE' })
     try {
       await reported('cutter', scanBody(BN.skip[1]!, 5))
+      // No good garment goes on: nobody has to say that one is good.
+      const none = await reported('qc', scanBody(BN.skip[1]!, 0, { rework: [{ reason: 'RESTITCH', quantity: 5 }] }))
+      await ok('qc', 'POST', `/production/scans/${none.id}/undo`, { clientScanId: clientId() }, 201)
+      await allGood('qc', BN.skip[1]!.code)
       const scan = await reported('qc', scanBody(BN.skip[1]!, 5))
       expect(await flagRows(scan.id, 'production.scanGuardFlagged')).toEqual([])
     } finally {
@@ -362,6 +382,10 @@ describe("STRICT holds in W1's words; a team leader overrides with their PIN and
   })
 
   it('the team leader signs with the right PIN and a reason tile: the report counts, the override is kept (one record) and told', async () => {
+    // Not even the team leader's PIN says that somebody looked at the garment: that is one press on the same ticket, before it.
+    const unseen = await override('qc', held, { workerId: A.leadA1, pin: LEAD_PIN }, 'EARLIER_LATE')
+    expect([unseen.statusCode, refusalOf(unseen.json().error)]).toEqual([409, 'refusal/CHECK_POINTS'])
+    await looked(BN.strict[0]!)
     const response = await override('qc', held, { workerId: A.leadA1, pin: LEAD_PIN }, 'EARLIER_LATE')
     expect(response.statusCode, response.body).toBe(201)
     const body = response.json()
@@ -620,6 +644,8 @@ describe('B-W2b-88 parallel operations and components per operation, through a r
     expect(check.components.asked).toEqual([{ itemId: A.protector, code: 'SEED-PRO-300', name: 'Seed shoulder protector level 2' }])
     const missing = await refused('qc', scanBody(bundle, 5))
     expect(refusalOf(missing)).toBe('refusal/COMPONENTS_MISSING')
+    // The basket stands at sewing, its sibling: what the Done asks is on the ticket all the same.
+    await looked(bundle)
     const scan = await reported('qc', scanBody(bundle, 5, { components: [{ code: lots.protectorA, garments: 5 }] }))
     expect(scan.operation.seq).toBe(30)
     expect(await flagRows(scan.id, 'production.scanGuardFlagged')).toEqual([])

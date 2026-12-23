@@ -78,6 +78,8 @@ export interface BundleCard {
   readonly next: string | null
   readonly choose: readonly string[]
   readonly hint: { readonly code: string; readonly message: string; readonly fix: string } | null
+  /** The operation of the hint CHECK_POINTS: it opens like any other, and its points hold the Finish (./checks lookOpen). */
+  readonly look?: string | null | undefined
   readonly reasons: readonly CardReason[]
   /** B-W2b-105 (QHS-039): the work order's first piece at this bundle's operations (null: none asked; absent: an older card kept on the tablet). */
   readonly firstPiece?: FirstPieceFlag | null
@@ -119,8 +121,9 @@ export function openingOf(card: BundleCard, picked: string | null = null): Openi
     const operation = byId(picked)
     if (operation) return { kind: 'counts', operation }
   }
-  if (card.next) {
-    const operation = byId(card.next)
+  const opens = card.next ?? card.look ?? null
+  if (opens) {
+    const operation = byId(opens)
     if (operation) return { kind: 'counts', operation }
   }
   if (card.choose.length >= 2) {

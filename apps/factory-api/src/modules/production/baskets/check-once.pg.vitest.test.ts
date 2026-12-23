@@ -1270,11 +1270,14 @@ describe('a basket that came back to Quality', () => {
     expect(await ticket()).toMatchObject({ next: null, hint: { code: 'CHECK_POINTS' } })
     const early = await done()
     expect([early.status, pathsOf(early.body.error)[0], early.body.error.message]).toEqual([409, 'refusal/CHECK_POINTS', expect.stringMatching(/Not looked at yet: .*Zips/)])
+    // Every point but one: the refusal names that one, and so does what the ticket shows for its "All good".
     await tickAll(six, ['ZIPS'])
-    const half = (await done()).body.error.message
-    expect(half).toMatch(/Not looked at yet: /)
-    expect(half).not.toMatch(/Zips/)
+    expect((await done()).body.error.message).toMatch(/Not looked at yet: Zips\./)
+    const { look } = await ticket()
+    const shown = async () => ((await as(bench, 'GET', `/production/checklists/state?code=${six.code}&workOrderOperationId=${look}`)).look as Json[]).map((tile) => [tile.code, tile.done])
+    expect([look, await shown()]).toEqual([opOf('quick', 30), [['ZIPS', false], ['ARMOUR', true]]])
     await tickAll(six)
+    expect(await shown()).toEqual([['ZIPS', true], ['ARMOUR', true]])
     expect((await ticket()).hint).toBeNull()
     const first = await done()
     expect(first.status, JSON.stringify(first.body)).toBe(201)

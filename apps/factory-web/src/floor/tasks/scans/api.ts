@@ -88,6 +88,7 @@ export const cardSchema = z.object({
   next: z.string().nullable(),
   choose: z.array(z.string()),
   hint: z.object({ code: z.string(), message: z.string(), fix: z.string() }).nullable(),
+  look: z.string().nullable().optional(),
   reasons: z.array(reason),
   firstPiece: firstPieceSchema.nullable().optional(),
 }) satisfies z.ZodType<BundleCard>
@@ -218,6 +219,7 @@ const stepsSchema = z.object({
   // B-W2b-232 (FI9:01): each step's icon and critical point (B-W2b-214's WI1:02; optional: typed lines have none).
   steps: z.array(z.object({ code: z.string(), words: z.string(), required: z.boolean(), tick: z.object({ outcome: z.enum(['DONE', 'NOT_APPLICABLE']), at: z.string(), mine: z.boolean(), by: z.string().nullable() }).nullable(), icon: z.string().nullable().optional(), critical: z.boolean().optional() })),
   open: z.number(),
+  look: z.array(z.object({ code: z.string(), words: z.string(), points: z.array(z.string()), done: z.boolean() })).nullable().optional(),
 }) satisfies z.ZodType<OperationSteps>
 
 export function fetchSteps(api: ApiClient, code: string, operationId: string): Promise<TaskOutcome<OperationSteps>> {

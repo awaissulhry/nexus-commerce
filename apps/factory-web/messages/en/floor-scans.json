@@ -51,6 +51,7 @@
     "CHECK_POINTS": {
       "message": "Nobody looked at {code} yet.",
       "fix": "Open its page: look at the garment, then press All good.",
+      "again": "Look at it now",
       "open": "Open the basket"
     },
     "NOT_CHECKED": {
@@ -266,6 +267,7 @@
       "unknown": "Nothing passed to this operation yet"
     },
     "work": {
+      "look": "Look at the garment first",
       "steps_one": "{count} step left to tick",
       "steps_other": "{count} steps left to tick",
       "component": "Scan the lot of {code}: {covered} of {garments} covered",
@@ -427,6 +429,9 @@
     "most": "At most {count}: the last lot takes the rest",
     "drop": "Take {code} off",
     "unchecked": "Saved on this device: the office checks the lot when the report arrives."
+  },
+  "look": {
+    "title": "Look at the garment first"
   },
   "steps": {
     "title": "Steps in this operation",

@@ -154,6 +154,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
         }
       }),
       next: next.ok && !done && !inspected ? next.operation.id : null,
+      look: next.ok && inspected?.code === 'CHECK_POINTS' ? next.operation.id : null,
       choose: !next.ok && next.refusal.code === 'CHOOSE_OPERATION' ? scannedOperations(operations).filter((operation) => !standing.has(standingKey(bundle.id, operation.id)) && operation.workCentreKind === station?.kind).map((operation) => operation.id) : [],
       hint: !next.ok
         ? { code: next.refusal.code, message: next.refusal.message, fix: next.refusal.fix }
@@ -181,6 +182,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     next: card.next,
     choose: card.choose,
     hint: card.hint,
+    look: card.look,
     reasons: (await caller.withClient((client) => readReasons(client))).map(reasonView),
     // B-W2b-99 (QHS-039): the first-piece flag of the operation screen (BundleFacts), null when none was asked.
     firstPiece: await caller.withClient((client) => firstPieceCardOf(client, { id: card.bundle.id, workOrderId: card.workOrder.id, code: card.bundle.code }, card.operations.map((operation) => operation.id), card.workOrder.number)),
