@@ -1,7 +1,7 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { choiceFor, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
+import { choiceOfNotice, isAlwaysTold, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { notificationPage, pushMessageOf } from '@nexus/factory-domain/notifications/preferences/push'
 import { paramsFor, peopleOf, sentenceOf, type DigestLocale } from '@nexus/factory-domain/notifications/rules'
 import { notSentWordsOf } from '@nexus/factory-domain/production/calls/phone-ring'
@@ -14,7 +14,7 @@ import { companyCodeOf, pushToPerson } from '../push/subscriptions'
 import { processPush } from '../push/service'
 import type { PushUrgency } from '../push/web-push'
 import { logDeliveries, NOTIFICATION_COLUMNS } from '../store'
-import { sendInstantMail } from './mail'
+import { alwaysSubject, sendInstantMail } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): the instant mail quotes the message it is about, cut for its reader.
 import { officeQuotes } from '../../email-out/digest/message-text'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
@@ -38,6 +38,9 @@ import { matrixOf } from './store'
 const RINGS: ReadonlySet<string> = new Set(['raised', 'raisedNear', 'raisedBasket', 'raisedTeam', 'raisedUnknown', 'raisedLate', 'raisedLateNear', 'raisedLateBasket', 'raisedLateUnknown', 'escalated', 'escalatedNear', 'escalatedBasket', 'escalatedUnknown'].map((key) => `notifications.calls.${key}`))
 const URGENT: ReadonlySet<EventKind> = new Set(['APPROVAL_WAITING', 'AREA_ALERT'])
 const urgencyOf = (kind: EventKind): PushUrgency => (URGENT.has(kind) ? 'high' : 'normal')
+
+/** Where its link leads: the notification's page; the factory's own bank account at once to the page where it is put right. */
+const pageOf = (row: { readonly id: string; readonly messageKey: string }, companyCode: string): string => (isAlwaysTold(row.messageKey) ? `/w/${encodeURIComponent(companyCode)}/finance/settings` : notificationPage(companyCode, row.id))
 
 /** Which ways are delivered now: a mail may take long (a slow mail service), and a push must not wait for it. */
 export type InstantWay = 'EMAIL' | 'PUSH'
@@ -65,7 +68,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
       const kind = kindOf(row)
       if (kind === null) continue
       if (!matrices.has(row.userId)) matrices.set(row.userId, await matrixOf(client, row.userId, now))
-      const choice = choiceFor(matrices.get(row.userId)!.cells, kind)
+      const choice = choiceOfNotice(matrices.get(row.userId)!.cells, row)
       const email = ways.includes('EMAIL') && choice.emailNow && !done.has(`${row.id}:EMAIL`)
       const pushes = ways.includes('PUSH') && choice.pushNow
       if (pushes && !devices.has(row.userId)) devices.set(row.userId, (await client.pushSubscription.count({ where: { userId: row.userId, revokedAt: null } })) > 0)
@@ -117,7 +120,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
   for (const { row, kind, push: byPush } of rows) {
     const person = people.get(row.userId)
     if (!person) continue
-    const page = notificationPage(codes.get(row.companyId ?? '') ?? 'all', row.id)
+    const page = pageOf(row, codes.get(row.companyId ?? '') ?? 'all')
     // At night and on a day off the phone stays quiet: the bell has it.
     if (byPush && push && push.unavailable === null && !(await push.quiet(caller, row.companyId, now))) {
       // The words of a call that did not go out name who pressed: a lock screen says only what happened.
@@ -132,12 +135,12 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
   for (const { row, email: byMail } of rows) {
     const person = people.get(row.userId)
     if (!person) continue
-    const page = notificationPage(codes.get(row.companyId ?? '') ?? 'all', row.id)
+    const page = pageOf(row, codes.get(row.companyId ?? '') ?? 'all')
     if (byMail && email) {
       const sentence = sentenceOf({ ...row, params: paramsFor(row.params, person.grains) }, names, person.locale)
       let outcome: { outcome: 'SENT' | 'FAILED'; outboundId: string | null; detail: string | null }
       try {
-        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: `${row.recordLabel}: ${sentence}`.slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null })
+        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: (isAlwaysTold(row.messageKey) ? alwaysSubject(person.locale, row.recordLabel) : `${row.recordLabel}: ${sentence}`).slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null, always: isAlwaysTold(row.messageKey) })
       } catch {
         outcome = { outcome: 'FAILED', outboundId: null, detail: 'the mail could not be made' }
       }
