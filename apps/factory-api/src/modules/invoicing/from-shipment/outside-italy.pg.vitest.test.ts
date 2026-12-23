@@ -525,9 +525,8 @@ describe('one press', () => {
     const [message] = await admin(`SELECT m."bodyText" AS text FROM "Message" m JOIN "EmailOutbound" o ON o."messageId" = m.id WHERE o.id = $1`, [sent.emailId])
     const text = message!.text as string
     expect(text).toMatch(/Deposit paid on .*: €200\.00\./)
-    // The later 50 are in the one sum too: 840 less 250.
-    expect(text).toMatch(/€590\.00/)
-    expect(text).not.toContain('€640.00')
+    // The 200.00 of its paper, 50.00 since, and 100.00 that goes onto it in some minutes.
+    expect(text).toContain('In all you paid €350.00, the deposit included. Still to pay: €490.00.')
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {
@@ -612,9 +611,10 @@ describe('two invoices of one order before the first took its deposit', () => {
     for (const amount of [20_222, 20_333]) await as('POST', '/payments/deposit-received', { depositRequestId: await depositOf(amount), amount, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
     const [first, second] = [await draft(), await draft()]
     const facts = (invoice: Json, grossTotal: number) => ({ id: invoice.id as string, companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', currency: 'EUR', grossTotal, salesOrderId: line!.orderId as string })
-    const said = async (invoice: Json, gross: number) => (await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => paidBeforeOf(client, facts(invoice, gross), []))).filter((paid) => paid.amountMinor > 20_000).map((paid) => [paid.amountMinor, paid.takenOff])
-    expect(await said(first!, 30_000)).toEqual([[20_222, true], [20_333, false]])
+    const said = async (invoice: Json, gross: number) => (await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => paidBeforeOf(client, facts(invoice, gross), []))).map((paid) => [paid.amountMinor, paid.takenOff])
+    // 100.00 was paid before both. The first invoice takes what it asks for, the rest stays for the second.
+    expect(await said(first!, 30_000)).toEqual([[10_000, true], [20_000, true], [222, false], [20_333, false]])
     await force(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-10', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", "grossTotal" = 30000, "salesOrderId" = $2 WHERE id = $1`, [first!.id, line!.orderId])
-    expect(await said(second!, 50_000)).toEqual([[20_333, true]])
+    expect(await said(second!, 50_000)).toEqual([[222, true], [20_333, true]])
   })
 })

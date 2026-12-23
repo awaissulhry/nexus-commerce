@@ -174,7 +174,7 @@ async function creditedOf(db: Reader, companyId: string, partyId: string, docume
   if (document.kind !== 'CREDIT_NOTE') return null
   for (const related of document.related) {
     if (!related.document) continue
-    const found = await db.supplierInvoice.findFirst({ where: { companyId, partyId, kind: 'INVOICE', number: related.document, ...(related.date ? { issueDate: dayDate(related.date) } : {}) }, select: { id: true }, orderBy: { issueDate: 'desc' } })
+    const found = await db.supplierInvoice.findFirst({ where: { companyId, partyId, kind: 'INVOICE', currency: document.currency, number: related.document, ...(related.date ? { issueDate: dayDate(related.date) } : {}) }, select: { id: true }, orderBy: { issueDate: 'desc' } })
     if (found) return found.id
   }
   return null

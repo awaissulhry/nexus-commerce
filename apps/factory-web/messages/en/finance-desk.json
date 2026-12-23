@@ -305,6 +305,7 @@
     "credit": "Credit note for {customer}",
     "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",
     "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
+    "depositKept": "{amount} of their deposit stays for the next invoice. The mail says so.",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
     "importVat": "The customer pays the import VAT at the customs in {country}. It is not on this invoice.",
