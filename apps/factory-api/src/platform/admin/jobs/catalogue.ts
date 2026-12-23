@@ -54,6 +54,7 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('roles.twoFactorSince', '20 3 * * *', 'check'),
   job('email.liftCatchUp', '25 3 * * *', 'check'),
   job('email.mailboxQueue', '*/5 * * * *', 'check'),
+  job('email.returnedMails', '*/5 * * * *', 'check'),
   job('imports.firstLoadCatchUp', '30 3 * * *', 'check'),
   job('costing.catchUp', '20 3 * * *', 'check'),
   job('accounting.integrityNightly', '10 4 * * *', 'check'),

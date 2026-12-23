@@ -209,6 +209,8 @@
     "whereLine": "Three pictures, one minute",
     "show": "Show me",
     "hide": "Hide",
+    "returned": "Look for mails that came back",
+    "returnedLine": "The app looks here only for letters that say “this mail did not arrive”. It reads no other letter. One press switches it off.",
     "practice": {
       "FAKE": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
       "SANDBOX": "This is a test server: mails go only to this mailbox itself, never to a customer."
@@ -361,6 +363,17 @@
     "title": "Pause mail?",
     "body": "No mail leaves until somebody presses “Go on”. A mail waits at most 3 days."
   },
+  "returned": {
+    "title": "Let the app look for mails that came back?",
+    "go": "Switch on",
+    "only": "It looks only for letters of a mail server that say “this mail did not arrive”.",
+    "takes": "It takes from them: which of our mails, which address, and why. Nothing else is kept.",
+    "never": "It reads no other letter. It never deletes, moves or answers one, and never marks one as read.",
+    "then": "A wrong address is blocked, and who sent the mail gets a task.",
+    "key": "Google has no smaller key: the app password could open the whole mailbox. The app asks for these letters only, and one press switches it off.",
+    "on": "The app looks for mails that came back.",
+    "off": "The app looks no more."
+  },
   "stop": {
     "title": "Do not send this mail?",
     "body": "It never leaves. You can write a new one at any time.",
@@ -421,7 +434,21 @@
     },
     "answers": "Answers come to the same mailbox",
     "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it.",
-    "cameBackLine": "We cannot see mails that come back; look into this mailbox."
+    "cameBackLine": "We cannot see mails that come back; look into this mailbox.",
+    "returned": {
+      "on": "The app looks for mails that came back",
+      "looked": "Last look {at}. Came back in 30 days: {count}",
+      "notYet": "It looks when a mail has gone",
+      "only": "Only letters that say “this mail did not arrive”. It reads no other letter.",
+      "practice": "Practice: a mail to an address that begins with “wrong” or “full” comes back.",
+      "onAct": "Switch off",
+      "off": "Nobody sees mails that come back",
+      "offLine": "Look into this mailbox yourself, or let the app look.",
+      "offAct": "Let the app look…",
+      "stopped": "The app cannot look for mails that came back",
+      "stoppedLine": "The mail service does not let it read with this password. Mails still leave. Look into this mailbox yourself, or try again.",
+      "stoppedAct": "Try again…"
+    }
   },
   "waited": {
     "title": "Made while there was no mail",
@@ -473,7 +500,11 @@
     "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox."
   },
   "why": {
-    "cameBack": "It came back: the address does not work. It is blocked now.",
+    "back": {
+      "WRONG_ADDRESS": "It came back: the address does not work. It is blocked now.",
+      "FULL": "It came back: the mailbox there is full. Send it again later, or call them.",
+      "REFUSED": "It came back: their mail server did not take it. Reach them another way."
+    },
     "complained": "The person said it is spam. The address is blocked now.",
     "unknown": "The mail service did not take it.",
     "waits": {
@@ -528,7 +559,7 @@
     "since": "Since",
     "let": "Let mail go…",
     "empty": "No address is blocked",
-    "emptyLine": "No mail goes to an address that stands here. We cannot see mails that come back; look into your mailbox.",
+    "emptyLine": "No mail goes to an address that stands here: a mail came back from it, or somebody of us stopped it.",
     "reason": {
       "BOUNCE": "A mail came back: the address did not work",
       "COMPLAINT": "The person said our mail is spam",
@@ -587,7 +618,8 @@
     "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",
     "SENT_ANEW": "The same was sent anew meanwhile. This one would arrive a second time.",
     "RECORD_OVER": "The order was cancelled meanwhile. Nothing was sent.",
-    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
+    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped.",
+    "CANNOT_LOOK": "The app can look for mails that came back only in a Google mailbox."
   },
   "refused": "This did not work: {why}",
   "failed": "This did not work. Try again.",

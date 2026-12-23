@@ -322,6 +322,7 @@ export const MAIL_REFUSALS = {
   OLD_PAPER: 'A newer version of this paper was made: send that one from its own page.',
   SENT_ANEW: 'The same was sent anew meanwhile: this one would arrive a second time.',
   RECORD_OVER: 'What this mail is about was cancelled.',
+  CANNOT_LOOK: 'The app can look for mails that came back only in a Google mailbox.',
 } as const
 export type MailRefusal = keyof typeof MAIL_REFUSALS
 
