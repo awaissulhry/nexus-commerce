@@ -6,7 +6,7 @@ import { fitsDecimal } from '@nexus/factory-domain/core/money'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { addDays, OPEN_BEFORE_SEND, STATUS_WORDS, validityProblem, versionTaxModeOf, type DepositKind, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
+import { addDays, OPEN_BEFORE_SEND, STATUS_WORDS, validityProblem, type DepositKind, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -19,7 +19,7 @@ import { chainForQuote } from './list-price'
 import { usableTerms } from '../terms/store'
 import { termsForParty } from '../terms/terms'
 import { depositOf, quoteDefaultsOf, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
-import { assertMay, day, dayValue, decimal, grainsOf, officeContextOf, officeQuote, quotePartyOf, readCurrentVersion, readQuote, type QuoteParty, type QuoteRow, type VersionRow } from './store'
+import { assertMay, day, dayValue, decimal, grainsOf, officeContextOf, officeQuote, quotePartyOf, saleTaxModeOf, readCurrentVersion, readQuote, type QuoteParty, type QuoteRow, type VersionRow } from './store'
 import { forCaller, quoteDetail, quoteSourcesOf, type QuoteDetail } from './views'
 // TH-6 part B (B-TH-257 follow-up): each row's picture (files.read only), as the Orders sheet's.
 import { quoteRowExtras } from './row-picture'
@@ -147,7 +147,7 @@ export async function createQuote(caller: CommandCaller, body: CreateQuoteInput,
     const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
     // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now), company.id)
+    const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, today, now, company.id), company.id)
     if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     assertQuotable(party)
     decideTreatment(party)
@@ -192,7 +192,7 @@ export async function createQuote(caller: CommandCaller, body: CreateQuoteInput,
         revision: 1,
         currency: company.currency,
         language,
-        taxMode: versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid),
+        taxMode: saleTaxModeOf(party),
         taxIdentityId: party.identityId,
         billToAddressId,
         shipToAddressId,

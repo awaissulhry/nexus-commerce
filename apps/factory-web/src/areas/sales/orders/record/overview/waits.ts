@@ -148,7 +148,7 @@ type WaitingWordsNested = Extract<WaitingWords, { kind: 'phrase' }>['nested']
  */
 export type WaitIcon = 'swap' | 'pause' | 'image' | 'pencil' | 'usercheck' | 'file' | 'bank' | 'alert' | 'undo' | 'hourglass' | 'printer' | 'truck' | 'package' | 'tag' | 'check'
 const ICON_OF_KIND: Readonly<Record<string, WaitIcon>> = {
-  HELD: 'pause', DESIGN_HELP: 'image', DESIGN_CHANGE: 'image', FILE_ARRIVED: 'file', FILE_ASKED: 'file', CUSTOMER_ASKS_FILE: 'file', PAID_NOTICE: 'bank',
+  HELD: 'pause', DESIGN_HELP: 'image', DESIGN_CHANGE: 'image', DESIGN_BEFORE: 'image', FILE_ARRIVED: 'file', FILE_ASKED: 'file', CUSTOMER_ASKS_FILE: 'file', PAID_NOTICE: 'bank',
   COMPLAINT: 'alert', RETURN: 'undo', LABEL: 'file', LINES_WAIT: 'hourglass', CUSTOMER_CHECKS_FILE: 'file', NOT_PRINTED: 'printer', PAGE_LOST: 'printer',
   CHOOSE_SHIP: 'truck', SHIPMENT: 'package', NO_PRICE: 'tag', YES: 'check',
 }
@@ -243,6 +243,7 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
   const send: WaitingDoor = may.sendDesign ? { kind: 'act', act: 'sendDesign' } : NONE
   if (design === 'HELP') add({ p: 3, kind: 'DESIGN_HELP', id: 'design', on: 'US', since: null, words: words('waits.row.designHelp'), door: send, mine: may.sendDesign })
   if (design === 'CHANGE') add({ p: 4, kind: 'DESIGN_CHANGE', id: 'design', on: 'US', since: null, words: words('waits.row.designChange'), door: send, mine: may.sendDesign })
+  if (design === 'BEFORE') add({ p: 4, kind: 'DESIGN_BEFORE', id: 'design', on: 'US', since: null, words: words('waits.row.designBefore'), door: send, mine: may.sendDesign })
   // 5 — each open floor ask: the designer's has "Done — tell the worker…" (production.calls.answer); a team leader's none.
   for (const ask of facts.floorAsks ?? []) {
     const designer = ask.to === 'DESIGNER'

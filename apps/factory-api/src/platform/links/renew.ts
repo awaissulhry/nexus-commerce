@@ -18,6 +18,7 @@ import { payProblemOf } from './pay'
 import { linkLiveCheck } from './records'
 import { linkCommand } from './use'
 import { admitted } from '../auth/token-gate'
+import { shownNamesIn } from '../files/shown-names'
 
 /**
  * "Ask for a new link" for every purpose (B-W2b-163; factory-domain links/renew; design links.frame): public `POST
@@ -220,7 +221,8 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
   const token = mintLinkToken({ tenantId: (system.factoryContext as { tenantId: string }).tenantId, partyId: link.partyId, linkId: newLinkId })
   const locale = localeOf(facts.onFile[0]?.language ?? facts.party?.language)
   const companyName = facts.company ? (facts.company.tradeName ?? facts.company.legalName) : ''
-  const names = facts.available.map((entry) => entry.file.originalName)
+  const shown = await system.withClient((client) => shownNamesIn(client, facts.available.map((entry) => entry.fileId), { partyId: link.partyId, locale }))
+  const names = facts.available.map((entry) => shown.get(entry.fileId)?.shown ?? entry.file.originalName)
   const secure = link.purpose === 'SECURE_FILE'
 
   let queued: { outboundId: string; expiresAt: string; maxUses: number }

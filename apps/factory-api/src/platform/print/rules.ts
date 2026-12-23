@@ -31,6 +31,8 @@ export type ModuleLabelKind = (typeof MODULE_LABEL_KINDS)[number]
 export const MAX_PRINT_ATTEMPTS = 5
 /** A printer's code: 1 to 24 capital letters, digits or hyphens. */
 export const PRINTER_CODE = /^[A-Z0-9][A-Z0-9-]{0,23}$/
+/** What a job says that was taken back before a printer had it (take-back.ts): it is never sent again. */
+export const TAKEN_BACK = 'Taken back: a new label was printed, or its box was opened again.'
 /** The longest relay message kept on a job. */
 const ERROR_MAX = 300
 

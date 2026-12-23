@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
-import { personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
-import { Tag } from '@nexus/ui/primitives'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { ReadOrderLog } from '../../change-log/api'
@@ -25,6 +25,7 @@ import { askPriceActs, type PriceAsk } from '../price-ask'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
+import { QuickField } from '../view/QuickField'
 import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
 import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
@@ -65,14 +66,34 @@ export interface DraftGridHost {
   readonly onDoor?: (door: DraftGridDoor | null) => void
   /** The host's foot draws "Add lines" on a phone (the New order window); else it stands under the cards. */
   readonly addLinesInFoot?: boolean
+  /** The products are being read now (the list says so); absent: they are there. */
+  readonly readingProducts?: boolean
+  /** The product list of the first empty row opens by itself, once: a new order starts with it. */
+  readonly startsOpen?: boolean
+  /** A product chosen on another page: it stands on the first line, and the next question opens (once). */
+  readonly startsWith?: string | null
   /** Keys the host answers itself, for the foot's ⓘ. */
   readonly moreKeys?: readonly { readonly keys: readonly string[]; readonly does: string }[]
 }
 
-export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew' | 'settle' | 'busy'> {
+export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew' | 'openNew' | 'settle' | 'busy'> {
   readonly goTo: (lineId: string, field: StillOpenField | null) => void
 }
 
+/** The short way of a customer's order: what is said after the product, in this order. */
+const QUICK: readonly string[] = ['product', 'material', 'colour', 'size', 'pieces', 'files']
+/** One garment for one person. */
+const isToMeasure = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE'
+/** The product's own leathers, when it has any: nothing else is offered for it. */
+const ownLeathers = (names: readonly string[] | null): readonly string[] | null => (names && names.length > 0 ? names : null)
+/** The materials in the order they are offered, so a button never moves when it is pressed; "Other" is the way to one's own words, no material. */
+const inTheirOrder = (names: readonly string[], offered: readonly string[], other: string): readonly string[] => {
+  const place = (name: string) => {
+    const at = offered.findIndex((entry) => entry.toLowerCase() === name.toLowerCase())
+    return at < 0 ? offered.length : at
+  }
+  return names.filter((name) => name !== other).sort((a, b) => place(a) - place(b))
+}
 // Made to measure: how many people, typed in its one row ("3" = Person 1 to 3, named later). In rows of their own, they change in their window.
 const countsPeople = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE' && line.rowsOfLine === 1
 const lineIdOf = (line: DraftGridLine): string => line.id
@@ -140,6 +161,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   now.current = { lines, request, grid, actions, own, chosen, offeredMaterials, styles }
   // The office changes a SENT order's lines as a draft's: each cell saves at once, the customer sees it.
   const mayWrite = model.mode === 'draft' || model.sentAdds === true
+  // The customer's own draft is typed the short way; the office's grid stays as it is.
+  const quick = door === 'portal' && model.mode === 'draft' && model.writeHeld === null
   const typesFactoryPrice = mayWrite && door === 'office' && !!grid.saveFactoryPrice
   const save = useCallback<SaveGridRows>(async (rows, lineLayout) => {
     const waits = now.current.request === null && now.current.chosen !== null && lineLayout === undefined
@@ -156,10 +179,12 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   const gridDoor = useRef<LinesGridDoor | null>(null)
   const onDoor = useCallback((door: LinesGridDoor | null) => {
     gridDoor.current = door
+    setReady(door !== null)
     now.current.grid.onDoor?.(
       door && {
         addLines: door.addLines,
         goToNew: door.goToNew,
+        openNew: door.openNew,
         settle: door.settle,
         busy: door.busy,
         goTo: (lineId, field) => {
@@ -169,6 +194,21 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       },
     )
   }, [])
+
+  // A new order starts with its product list open: once, when the list is here and the row is there to take it.
+  const [ready, setReady] = useState(false)
+  const started = useRef(false)
+  useEffect(() => {
+    // The list opens at once and fills itself; a product chosen elsewhere waits for its name.
+    if (!(grid.startsOpen || grid.startsWith) || started.current || !ready || (grid.startsWith && grid.readingProducts)) return
+    started.current = true
+    const product = grid.startsWith ? styles.find((style) => style.id === grid.startsWith) : undefined
+    if (product) return gridDoor.current?.openNew({ kind: 'pick', value: product.id, label: product.name })
+    // Whoever types already (a subject, a message) is not interrupted.
+    const field = document.activeElement
+    if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== '') return
+    gridDoor.current?.openNew()
+  }, [grid.startsOpen, grid.startsWith, grid.readingProducts, ready, styles])
 
   // The product in a row now (its line's, or the one just picked or pasted): its colours and offered sizes (row-product.ts).
   const [products] = useState(() => createRowProducts({ styles: () => now.current.styles, read: () => now.current.grid.readColours }))
@@ -204,7 +244,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         alwaysShown: true,
         text: (line) => line?.product?.name ?? line?.words ?? '',
         renderer: ({ row }) => <ProductCell face={productFaceOfLine(row.line)} owner={grid.customer} />,
-        edit: { kind: 'list', options: () => productOptions, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
+        edit: { kind: 'list', options: () => productOptions, loading: () => now.current.grid.readingProducts === true, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
         aliases: ['model', 'style', 'article', 'item', 'modello', 'articolo', 'prodotto'],
       },
       {
@@ -216,7 +256,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         text: (line) => line?.material ?? '',
         ownWords: (line) => !!line?.material && offeredMaterials.length > 0 && !offeredMaterials.some((name) => name.toLowerCase() === line.material!.toLowerCase()),
         nothing: '—',
-        edit: { kind: 'list', options: (line) => materialOptionsOf(line, offeredMaterials, now.current.lines).map((name) => ({ value: name, label: name })), words: true },
+        edit: { kind: 'list', options: (line, cells) => (ownLeathers(products.leathers(line, cells)) ?? inTheirOrder(materialOptionsOf(line, offeredMaterials, now.current.lines), offeredMaterials, t('draft.otherMaterial'))).map((name) => ({ value: name, label: name })), words: true },
         aliases: ['leather', 'fabric', 'materiale', 'pelle', 'tessuto'],
       },
       {
@@ -271,7 +311,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         text: (line) => (line?.pieces ? String(line.pieces) : ''),
         editable: (line) => !line?.byPerson || countsPeople(line),
         heldWhy: byPersonWhy,
-        edit: { kind: 'number', whole: true },
+        // One suit for one person, until somebody says more.
+        edit: { kind: 'number', whole: true, first: (_line, cells) => (cells.size?.kind === 'pick' && cells.size.value === MTM_VALUE ? 1 : null) },
         ...people,
         aliases: ['qty', 'quantity', 'pcs', 'pezzi', 'quantità', 'q.tà'],
       },
@@ -302,6 +343,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         width: 100,
         cardAt: 20,
         cardWide: true,
+        // The picture of a suit is what the factory makes: it is asked at once.
+        quickWhen: isToMeasure,
         text: (line) => (line ? String(liveFiles(cellFilesOf(line, false)).length || '') : ''),
         renderer: ({ row, column }) => <FilesCell files={withPictures(cellFilesOf(row.line, false))} mayAdd={hasFiles && mayWrite && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
@@ -422,6 +465,43 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       : {}),
   }
 
+  // ---- the short way on a phone: for whom a suit is, and one more like the last line --------------------------------------------------------
+  const quickAside = ({ line }: GridRow<DraftGridLine>): ReactNode => {
+    if (!line || !isToMeasure(line)) return null
+    const { lineId } = line
+    // One person is asked here. Of several nobody named, the row becomes one row each with the first name: their window asks them all.
+    const one = line.person ?? (line.unnamed.length === 1 ? { id: line.unnamed[0]!, name: '', place: 1 } : null)
+    if (!one && line.unnamed.length === 0) return null
+    const label = line.person && line.rowsOfLine > 1 ? t('quick.whoOf', { place: line.person.place, count: line.rowsOfLine }) : t(one ? 'quick.who' : 'quick.whoAll')
+    return (
+      <div className="fw-lg-quickrow" data-col="who">
+        <span className="fw-lg-quicklabel">{label}</span>
+        {one && actions?.onPersonName ? (
+          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name) => (name.trim() === '' ? undefined : now.current.actions?.onPersonName?.(lineId, one.id, name.trim()))} />
+        ) : one ? (
+          <span>{one.name.trim() || personPlaceWords(one.place)[locale]}</span>
+        ) : null}
+        <span className="fw-lg-quickwho">
+          <span className="fw-lg-quiet">{t('quick.whoWhy')}</span>
+          {opensPeople ? (
+            <Button size="sm" variant="secondary" onClick={() => now.current.actions?.onSizes?.(lineId)}>
+              {t(one ? 'quick.measures' : 'row.people')}
+            </Button>
+          ) : null}
+        </span>
+      </div>
+    )
+  }
+  const quickLike = {
+    words: ({ line }: GridRow<DraftGridLine>) => t(isToMeasure(line) ? 'quick.anotherLike' : 'quick.anotherSize'),
+    // The same product, material and colour as a line of its own: its size and its pieces are asked, never repeated.
+    run: ({ line }: GridRow<DraftGridLine>) => {
+      if (!line) return
+      const { size: _size, pieces: _pieces, ...same } = copyOfRow(line, newRowKey(), { door, price: priceOf(line) })
+      void act([isToMeasure(line) ? { ...same, pieces: 1 } : same])
+    },
+  }
+
   // ---- the bar and the foot ---------------------------------------------------------------------------------------------------------------
   const pieces = lines.reduce((sum, line) => sum + (line.pieces ?? 0), 0)
   const totals = prices ? lines.map((line) => lineTotalOf(prices.byLine[line.lineId]?.list ?? null, line.pieces)).filter((total): total is number => total !== null) : []
@@ -468,6 +548,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         {...(mayWrite && !model.writeHeld ? { onLayout } : {})}
         {...(actions?.onColumns ? { onAddColumn: actions.onColumns } : {})}
         emptyRows={mayWrite}
+        {...(quick ? { quick: QUICK, quickAside, quickLike } : {})}
         {...(grid.saved !== undefined ? { saved: grid.saved } : {})}
         foot={foot}
         footAside={footAside}

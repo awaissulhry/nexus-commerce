@@ -402,7 +402,6 @@
     "sendFirst": "Type a subject first. One word is enough.",
     "openOrder": "Open the order",
     "another": "Write another order",
-    "deleteAsk": "Delete this draft? It was not sent: the factory does not work on it.",
     "deleteGo": "Delete",
     "deleteOther": "Delete “{title}”? It was not sent.",
     "deleteThis": "Delete the draft “{title}”",
@@ -446,7 +445,6 @@
     "forCustomer": "For your customer",
     "forCustomerAria": "For which of your customers",
     "forCustomerRead": "Only a colleague who keeps your customers changes it.",
-    "onlyRest": "Only a subject is needed. Nothing else is required.",
     "holdLine": "Line {seq}: {words}",
     "holdMore": "+{count} more",
     "holdShow": "Show me",
@@ -454,7 +452,13 @@
     "deleteDraft": "Delete draft",
     "savedTag": "Saved",
     "makeSmall": "Make it small",
-    "addLines": "Add lines"
+    "addLines": "Add lines",
+    "deleted": "The draft is deleted.",
+    "broughtBack": "The draft is back.",
+    "subjectFrom": "From the first product. Type another name if you want.",
+    "topMore": "Day, reference, message, files (if you want)",
+    "topLess": "Close day, reference, message, files",
+    "readyToSend": "Ready to send. You can take it back until the factory confirms."
   },
   "review": {
     "title": "Review and send to the factory",
@@ -489,8 +493,8 @@
     "ctrlEnter": "Ctrl + Enter sends"
   },
   "remake": {
-    "card": "Remake of {order}",
-    "cardSubject": "Remake of {order} · {subject}",
+    "card": "The same as {order}",
+    "cardSubject": "The same as {order} · {subject}",
     "linked": "It is linked. Your lines below are used.",
     "from": "The products, the sizes and the mockup come from that order.",
     "done": "Remake of your order {n}: its lines are on this order now.",

@@ -95,5 +95,5 @@ export function reasonWordsOf(reasons: ReadonlyMap<string, ReasonRow>, code: str
 
 /** The line's handover notes of a day (who wrote them is not read). */
 export async function notesOf(db: Reader, lineId: string, day: BusinessDate) {
-  return db.handoverNote.findMany({ where: { lineId, shiftDate: dayColumn(day) }, select: { shiftLabel: true, topics: true, text: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
+  return db.handoverNote.findMany({ where: { lineId, takenBackAt: null, shiftDate: dayColumn(day) }, select: { shiftLabel: true, topics: true, text: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
 }

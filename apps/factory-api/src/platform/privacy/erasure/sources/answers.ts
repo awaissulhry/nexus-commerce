@@ -1,14 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ERASED_NAME } from '@nexus/factory-domain/privacy/retention/erasure'
-import { kept, ROWS, section, type PersonFacts, type PersonSource, type PlannedRecord, type Reader } from './type'
+import { kept, ROWS, section, type PersonFacts, type PersonSource, type Reader } from './type'
 
 /**
  * What a person of a customer or a supplier answered, in the portal or through a link (GDPR arts. 15, 17):
  *
  *   ApprovalRequest      the answers they signed: listed, and KEPT (ANSWER_PROOF): the answer and its proof belong to the paper it decided
  *   LinkEvidence         what they did with the links sent to them: listed, and KEPT (ANSWER_PROOF)
- *   ApprovalAnswerHold   the answers that waited some seconds in the portal: listed; the name and the words go (an answer that stands is on its
- *                        request; one that was taken back or refused proves nothing)
+ *   ApprovalAnswerHold   the answers that waited some seconds in the portal: listed. An ended one has no name, no words and no proof any more (the
+ *                        database's rule), so nothing of it is left to erase; one that waits this second is KEPT, and ends by itself
  *
  * The person is the contact (the links made for them or sent to their address, and the portal sign-ins of that address at their company), or the
  * account itself (kind USER).
@@ -71,7 +70,7 @@ export const signedAnswers: PersonSource = {
     const who = await idsOf(db, person)
     const [signed, waited, done] = await Promise.all([
       db.approvalRequest.findMany({ where: signedBy(who), select: { id: true, answer: true, typedName: true, answerIpHash: true, answerUserAgent: true }, orderBy: [{ answeredAt: 'asc' }, { id: 'asc' }] }),
-      db.approvalAnswerHold.findMany({ where: { heldById: { in: [...who.users] }, NOT: { signedAs: ERASED_NAME } }, select: { id: true, answer: true, state: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
+      db.approvalAnswerHold.findMany({ where: { heldById: { in: [...who.users] }, state: 'WAITING' }, select: { id: true, answer: true, signedAs: true, ipHash: true, userAgent: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
       who.links
         ? db.linkEvidence.findMany({
             where: { link: who.links, OR: [{ typedName: { not: null } }, { ipHash: { not: null } }, { userAgent: { not: null } }] },
@@ -84,23 +83,8 @@ export const signedAnswers: PersonSource = {
     return [
       ...signed.map((row) => kept('ApprovalRequest', row.id, 'ANSWER_PROOF', filled(row, ['typedName', 'answer', 'answerIpHash', 'answerUserAgent']))),
       ...done.map((row) => kept('LinkEvidence', row.id, 'ANSWER_PROOF', filled(row, ['typedName', 'ipHash', 'userAgent']))),
-      ...waited.map((row): PlannedRecord =>
-        // It becomes the answer, or is taken back, within seconds: until then nothing of it changes.
-        row.state === 'WAITING'
-          ? kept('ApprovalAnswerHold', row.id, 'ANSWER_PROOF', filled(row, ['answer']).concat('signedAs'))
-          : {
-              recordType: 'ApprovalAnswerHold',
-              recordId: row.id,
-              method: 'ANONYMISED',
-              erasedFields: ['signedAs', ...filled(row, ['answer'])],
-              keptFields: [],
-              why: null,
-              async apply({ tx }) {
-                // Only the two columns (no updatedAt, no version): the database lets them go with the erasure's own record, and nothing else.
-                await tx.$executeRaw`UPDATE "ApprovalAnswerHold" SET "signedAs" = ${ERASED_NAME}, "answer" = CASE WHEN "answer" IS NULL THEN NULL ELSE ${ERASED_NAME} END WHERE "id" = ${row.id}::uuid`
-              },
-            },
-      ),
+      // It becomes the answer, or is taken back, within seconds: until then nothing of it changes.
+      ...waited.map((row) => kept('ApprovalAnswerHold', row.id, 'ANSWER_PROOF', filled(row, ['answer', 'signedAs', 'ipHash', 'userAgent']))),
     ]
   },
 }

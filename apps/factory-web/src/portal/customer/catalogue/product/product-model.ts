@@ -10,21 +10,40 @@ import { rowTitleOf } from '../../orders/sheet/model'
 // owr-s2-fl3 (plan row 8): a draft row opens the draft (New order's own address).
 import { newOrderHref } from '../../neworder/model'
 import type { PortalChangeAsks, PortalOrderRow, PortalProductSizes, PortalTechPackRow } from './api'
+import type { RoundRead } from '../../samples/api'
 
 /**
  * owb-pd4 step 4.5 (design § 5q "Customer", § 5r "Customer"; gap G9; prototype prod.js prodTabs / prodBody / prodSizesTab, door
- * portal) — the customer's product page, pure: two tabs, Overview (facts, Your price — only with the price grain —, Your orders with
- * it, Ask for a change) and Sizes (the range and its base size, the sizes each colour offers; nothing to type). Built only from the
+ * portal) — the customer's product page, pure: one head (the picture, the sizes, the
+ * colours, Your price — only with the price grain —, "Order again") and small tabs under it: Orders · Sizes & measurements · Tech pack ·
+ * Samples · Ask for a change. Built only from the
  * customer's own reads: the catalogue's style read (its own designs and the range priced for it — another customer's product
  * answers 404) and its own orders. Never a cost, a revision, a route or the factory's product code.
  */
 
-export type ProductTab = 'overview' | 'sizes'
-export const PRODUCT_TABS: readonly ProductTab[] = ['overview', 'sizes']
-export const productTabOf = (value: string | null | undefined): ProductTab => (value === 'sizes' ? 'sizes' : 'overview')
+export type ProductTab = 'orders' | 'sizes' | 'papers' | 'samples' | 'change'
+/** The tabs a reader gets, in this order: the orders and the samples only for who reads them. */
+export const productTabsFor = (may: { readonly orders: boolean; readonly samples: boolean }): ProductTab[] => [...(may.orders ? (['orders'] as const) : []), 'sizes', 'papers', ...(may.samples ? (['samples'] as const) : []), 'change']
+/** The tab an address asks for, when this reader has it; else the first one (an older address says "overview"). */
+export const productTabOf = (value: string | null | undefined, tabs: readonly ProductTab[]): ProductTab => tabs.find((tab) => tab === value) ?? tabs[0]!
 
-/** `/p/<party>/catalogue/<styleId>` (the Overview) or `?tab=sizes`. */
-export const productHref = (prefix: string, styleId: string, tab: ProductTab = 'overview'): string => `${prefix}/catalogue/${encodeURIComponent(styleId)}${tab === 'sizes' ? '?tab=sizes' : ''}`
+/** `/p/<party>/catalogue/<styleId>`, with `?tab=` for one of its tabs. */
+export const productHref = (prefix: string, styleId: string, tab: ProductTab | null = null): string => `${prefix}/catalogue/${encodeURIComponent(styleId)}${tab ? `?tab=${tab}` : ''}`
+
+/** A sample round of this product, for its Samples tab. */
+export interface ProductRound {
+  readonly id: string
+  readonly kind: string
+  readonly roundNo: number
+  readonly status: RoundRead['status']
+  readonly day: string | null
+  /** Where it is decided or looked at. */
+  readonly href: string
+}
+export const roundsOf = (rounds: readonly RoundRead[], styleId: string, prefix: string): ProductRound[] =>
+  rounds
+    .filter((round) => round.style.id === styleId)
+    .map((round) => ({ id: round.id, kind: round.kind, roundNo: round.roundNo, status: round.status, day: round.dueDate, href: `${prefix}/samples?style=${encodeURIComponent(styleId)}${round.waitingRequestId ? `&decide=${encodeURIComponent(round.waitingRequestId)}` : ''}` }))
 
 export interface PortalProductPage {
   name: string
@@ -40,6 +59,12 @@ export interface PortalProductPage {
   /** owr-s4-14b (item 10; design prod.js:81 "Materials"): the material names of the Sizes read (as the sheet PDF prints them); null: that read
    *  is not there (the row is not drawn — never a "Not chosen yet" the page does not know). */
   materials: string[] | null
+  /** Its colours by name; the customer chooses one on the order. */
+  colours: readonly string[]
+  /** The leathers it is offered in; empty: none to choose, or an older answer. */
+  leathers: readonly string[]
+  /** The last order with it ("Order again" copies its lines); null: none, or not this reader's to read. */
+  last: { readonly orderId: string; readonly href: string; readonly number: string | null; readonly day: string; readonly pieces: number } | null
   /** Your price — only for a person with the price grain; null otherwise (never a 0). owr-s4-14b (item 10; design prod.js:82): no table per
    *  colour any more (the design draws one sentence and the "Agreed prices" button; that page shows the agreed price of each). */
   price: { currency: string; agreed: { low: string; high: string } | null } | null
@@ -259,6 +284,9 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     protective: (PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category),
     sizes: { range: style.range, list: [...style.sizes], base: style.baseSize },
     materials: sizes ? (sizes.materials ?? null) : null,
+    colours: style.colours.map((colour) => colour.name),
+    leathers: style.leathers ?? [],
+    last: style.last ? { orderId: style.last.orderId, href: `${prefix}/orders/${encodeURIComponent(style.last.orderId)}`, number: style.last.yourNumber?.words[locale] ?? null, day: style.last.day, pieces: style.last.pieces } : null,
     // owr-s4-33 (plan row 13, 4A): the customer's AGREED prices only (design prod.js:82 "Your price"); none agreed: "No agreed price yet."
     price: detail.seesPrices ? { currency: detail.currency, agreed: style.agreed ?? null } : null,
     orders:

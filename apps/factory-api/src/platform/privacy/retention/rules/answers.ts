@@ -10,7 +10,7 @@ import type { RetentionType, SweepScope } from './type'
  *   LinkEvidence      what was done with a link: opened, accepted, signed for (ipHash, userAgent), counted from that moment. Append-only: the
  *                     database empties the two columns through its one door, and only inside an APPLY sweep of a switched-on rule
  *
- * An answer that waited some seconds in the portal (ApprovalAnswerHold) needs no rule: its proof goes with the end of the wait.
+ * An answer that waited some seconds in the portal (ApprovalAnswerHold) needs no rule: it keeps nothing after its end.
  *
  * GATE-PRIVACY: the period is a suggestion (SUGGESTED_KEEP_MONTHS: c.c. art. 2220, ten years, as the papers themselves) until the privacy
  * consultant confirms it; a rule only reports until a person switches it on.

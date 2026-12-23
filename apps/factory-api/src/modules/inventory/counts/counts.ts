@@ -678,10 +678,17 @@ export async function submitInCommand(tools: CommandTools, row: CountRow, actorI
 }
 
 /** inventory.counts.approve: the differences approved; over the limit never by a person who counted one of them. */
-export async function approveCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly note?: string | undefined }, idempotencyKey?: string): Promise<CountRecordView> {
+export async function approveCount(
+  caller: CommandCaller,
+  countId: string,
+  body: { readonly version: number; readonly note?: string | undefined; /** The same person writes the differences in the stock, in the same command. */ readonly write?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined },
+  idempotencyKey?: string,
+): Promise<{ count: CountRecordView; moves: AppliedMove[] }> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_APPROVE)
-  must(context, INVENTORY_COUNTS_APPROVE, await visibleCount(caller, countId))
-  await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
+  const seen = await visibleCount(caller, countId)
+  must(context, INVENTORY_COUNTS_APPROVE, seen)
+  if (body.write) must(context, INVENTORY_ADJUST, seen, "Posting a count's differences needs the right to adjust stock.")
+  const { result } = await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
     if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is approved.')
     const lines = await readLines(tools.tx, countId)
@@ -691,9 +698,9 @@ export async function approveCount(caller: CommandCaller, countId: string, body:
     if (own.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, own)
     const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: body.note ?? null })
     changed(tools, written, 'APPROVED', row.status, lines.length)
-    return { countId }
-  })
-  return countRecord(caller, countId)
+    return { countId, moves: body.write ? (await applyInCommand(tools, written, context.actorId, body.periodLockOverride, 'inventory.counts.apply')).moves : [] }
+  }, body.write === true)
+  return { count: await countRecord(caller, countId), moves: result.moves }
 }
 
 /** inventory.counts.sendBack: back to COUNTING with the reason (the submission cleared), lines to recount asked at once. */
@@ -773,7 +780,7 @@ export async function applyCount(caller: CommandCaller, countId: string, body: {
 }
 
 /** The apply inside the caller's command, on a locked count (also "Count…" of the page Stock). */
-export async function applyInCommand(tools: CommandTools, count: CountRow, actorId: string, periodLockOverride?: PeriodLockOverride): Promise<{ readonly row: CountRow; readonly moves: AppliedMove[] }> {
+export async function applyInCommand(tools: CommandTools, count: CountRow, actorId: string, periodLockOverride?: PeriodLockOverride, action?: string): Promise<{ readonly row: CountRow; readonly moves: AppliedMove[] }> {
   let row = count
   // B-W2b-299 (SCM-229): while a yes is asked in Approvals, the differences wait for it.
   await refuseWhileInApprovals(tools, row)
@@ -826,7 +833,7 @@ export async function applyInCommand(tools: CommandTools, count: CountRow, actor
     await updateLine(tools, line, { moveId: move.id }, undefined, { action: 'inventory.counts.apply' })
     moves.push({ id: move.id, lineId: line.id, seq: line.seq, direction: move.fromLocationId ? 'OUT' : 'IN', baseQuantity: move.baseQuantity })
   }
-  const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: actorId })
+  const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: actorId }, action ? { action } : undefined)
   // B-W2b-299 (SCM-227): the schedules this count covered move on (their next date, their open COUNT task done).
   await closeSchedulesInCommand(tools, written)
   tools.emit({

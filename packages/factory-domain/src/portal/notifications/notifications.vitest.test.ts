@@ -87,6 +87,9 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     const order = { recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
     expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'en', 'Factory Spa')).toBe('Your order 12 is confirmed')
     expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'it', 'Factory Spa')).toBe('Il vostro ordine 12 è confermato')
+    // A price the customer had not read when it sent the order: it hears that it is there, never how much.
+    const told = (prices: string) => partnerSentence({ messageKey: 'portal.order.confirmed', ...order, params: { ...order.params, prices } }, 'en', 'Factory Spa')
+    expect([told('NOW'), told('LATER'), told('other')]).toEqual(['Your order 12 is confirmed. Its price is on the order now', 'Your order 12 is confirmed. Its price follows', 'Your order 12 is confirmed'])
     expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'en', 'Factory Spa')).toBe('We received your order 12: it is waiting for our approval')
     expect(partnerSentence({ messageKey: 'portal.order.dates_changed', recordLabel: '#12', params: { ...order.params, dueAt: '2026-12-12T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe('Nuova data di consegna per il vostro ordine 12 (entro il 12 dic)')
     const request = { recordLabel: '#7', params: { yourKind: 'REQUEST', yourSeq: 7 } }
@@ -342,3 +345,21 @@ describe("a customer's production on its live channel (B-PR-16, PW-P07)", () => 
   })
 })
 // ── end B-PR-16 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('a package of the customer that moved reaches its own pages at once', () => {
+  const PACK = '00000000-0000-7000-8000-0000000000c1'
+  const envelope: EventEnvelope = {
+    eventId: U, type: 'package.moved', version: 1, context: EVENT_CATALOGUE.get('package.moved', 1).context, tenantId: T, companyId: C1, siteId: null, subject: PACK, correlationId: 'req-1', causationId: null, source: 'test', occurredAt: '2026-12-22T10:00:00.000Z',
+    payload: { packageId: PACK, stepId: U, kind: 'YES', side: 'OFFICE', from: 'ASKED', to: 'CONFIRMED', partyId: P1 },
+  }
+  const session = (partyId: string, permissions: Permission[] = ['portal.salesOrders.view']): Actor => ({ audience: 'partner', tenantId: T, partyId, grants: [{ permissions, companies: [C1], sites: [], parties: [partyId] }] })
+
+  it("only this customer's, and it says nothing but that something moved", () => {
+    const message = liveMessageFor(envelope, EVENT_CATALOGUE.get('package.moved', 1))!
+    const own = partnerLiveViewFor(message, session(P1), EVENT_CATALOGUE)
+    expect(own?.fields).toEqual({})
+    expect(JSON.stringify(own)).not.toMatch(/YES|OFFICE|CONFIRMED/)
+    expect(partnerLiveViewFor(message, session(P2), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message, session(P1, ['portal.home.view']), EVENT_CATALOGUE)).toBeNull()
+  })
+})

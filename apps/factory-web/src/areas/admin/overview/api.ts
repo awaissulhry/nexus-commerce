@@ -29,7 +29,7 @@ const setupSchema = z.object({
       ),
     })
     .nullable(),
-  sizes: z.object({ may: z.boolean(), lists: z.number(), missing: z.array(z.object({ code: z.string(), name: z.string() })) }).nullable(),
+  sizes: z.object({ may: z.boolean(), lists: z.number(), missing: z.array(z.object({ code: z.string(), name: z.string() })), look: z.array(z.object({ id: z.string(), name: z.string() })).default([]) }).nullable(),
   departments: z
     .object({
       may: z.boolean(),

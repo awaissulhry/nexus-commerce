@@ -7,6 +7,8 @@ import type { Log } from '../../core/queue'
 import { serverClock, type Clock } from '../../core/time'
 import { activeTenants, systemContext } from '../outbox/system'
 import { partnerCallers } from '../outbox/dispatch'
+import { giveLateYeses } from '../../modules/pricing/held-yes'
+import { finishLateDiscards } from '../../modules/sales/portal-ordering/discard-held'
 import { giveHeld } from './hold-give'
 import { SETTLE_ACTION, settleRequest } from './settle'
 import { RECORD } from './store'
@@ -18,6 +20,8 @@ import { RECORD } from './store'
  *   partner task live, and its answer is taken late. A request expired before stays EXPIRED: the database never changes it.)
  *   settle   every request answered in the last 7 days whose settle never committed (no `approvalsOut.settle` audit row:
  *            the answer's own settle failed after the partner's command): settled now (./settle.ts, idempotent)
+ *   prices   every yes to a new price whose seconds are long over and that no job gave (modules/pricing/held-yes.ts)
+ *   deleted  every draft order a customer deleted whose seconds are long over and that no job deleted (portal-ordering/discard-held.ts)
  *   given    every answer a customer could take back whose seconds are long over and that nobody gave: given now
  */
 
@@ -61,6 +65,14 @@ export async function sweepApprovals(options: SweepOptions): Promise<{ readonly 
           options.log.error({ err: error, tenantId, holdId: id }, 'a kept answer of a customer could not be given')
         }
       }
+      await giveLateYeses({ system: caller, asPartner: partnerCallers(options.database, { tenantId, correlationId: `approvals-sweep-${newId()}` }) }, clock, (error, partyId) => {
+        result.failed += 1
+        options.log.error({ err: error, tenantId, partyId }, 'a waiting yes of a customer to a price could not be given')
+      })
+      await finishLateDiscards(caller, clock, (error, draftId) => {
+        result.failed += 1
+        options.log.error({ err: error, tenantId, requestId: draftId }, 'a deleted draft of a customer could not be finished')
+      })
     } catch (error) {
       result.failed += 1
       options.log.error({ err: error, tenantId }, 'the approval requests of a tenant could not be swept')

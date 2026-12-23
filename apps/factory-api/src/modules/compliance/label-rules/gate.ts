@@ -32,6 +32,8 @@ export interface EvaluateQuestion {
   readonly revisionId: string | null
   readonly colourwayId?: string | null | undefined
   readonly size?: string | null | undefined
+  readonly madeToMeasure?: boolean | undefined
+  readonly measurementProfileId?: string | null | undefined
   readonly workOrder: RuleWorkOrder | null
   /** The markets to check; empty: the label alone (its own languages, no market's markings). */
   readonly markets: readonly MarketRow[]
@@ -65,6 +67,9 @@ export interface LabelRulesQuestion {
   /** The cell printed (its certificate's class and levels); left out: the style's first active colourway in its base size. */
   readonly colourwayId?: string | null | undefined
   readonly size?: string | null | undefined
+  /** Made to one person's measures: the certificate is asked for that, not for the size. */
+  readonly madeToMeasure?: boolean | undefined
+  readonly measurementProfileId?: string | null | undefined
   /** The work order whose batch the QR names. */
   readonly workOrderId?: string | null | undefined
   /** The market the goods are for (MarketProfile.code); null: the label alone. */
@@ -96,6 +101,8 @@ export async function labelRulesFor(db: Reader, question: LabelRulesQuestion): P
     revisionId: question.styleRevisionId,
     colourwayId: question.colourwayId,
     size: question.size,
+    madeToMeasure: question.madeToMeasure,
+    measurementProfileId: question.measurementProfileId,
     workOrder: order ? { id: order.id, reference: order.number, released: order.batchNumber !== null && order.releasedAt !== null, companyId: order.companyId } : null,
     markets: market ? [market] : [],
     day: question.day,

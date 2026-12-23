@@ -65,7 +65,7 @@ export async function seedBasketsPressesAnswers(context: SeedContext): Promise<B
       await tx.approvalRequest.createMany({ data: [asked(requests.p1, P1, 'Style', styleId), asked(requests.p2, P2, 'Style', styleId)] })
       const answer = { companyId, decision: 'APPROVED' as const, requestVersion: 1, finalAt: at(20), createdAt: at(10), updatedAt: at(10) }
       await tx.approvalAnswerHold.create({ data: { id: ids.answer, ...answer, partyId: P1, requestId: requests.p1, heldById: people.userIds.p1Buyer, signedAs: 'Seed Portal Buyer' }, select: { id: true } })
-      await tx.approvalAnswerHold.update({ where: { id: ids.answer }, data: { state: 'TAKEN_BACK', endedAt: at(15), version: 2, updatedAt: at(15) }, select: { id: true } })
+      await tx.approvalAnswerHold.update({ where: { id: ids.answer }, data: { state: 'TAKEN_BACK', endedAt: at(15), endedById: people.userIds.p1Buyer, signedAs: '—', version: 2, updatedAt: at(15) }, select: { id: true } })
       await tx.approvalAnswerHold.create({ data: { id: ids.answerOfP2, ...answer, partyId: P2, requestId: requests.p2, heldById: people.userIds.p2Orders, signedAs: 'Seed Portal Order Desk' }, select: { id: true } })
     })
   })

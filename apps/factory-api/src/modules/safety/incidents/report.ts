@@ -1,5 +1,5 @@
 import type { BodyPart, BodySide, IncidentKind, InjuryNature, Involvement, PersonInput, Where } from '@nexus/factory-domain/safety/incidents/rules'
-import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
+import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, UNNAMED_COLLEAGUE, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
 import { SAFETY_INCIDENTS_REPORT } from '@nexus/factory-domain/safety/incidents/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -7,6 +7,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import type { FloorContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { takeCallInCommand } from './hurt-calls'
+import { isOwnPhone } from './store'
 import { actorIdOf, anonymousCaller, anonymousKey, assertMayWrite, floorOf, officeOf, problemsError, refuse } from './access'
 
 /**
@@ -61,7 +62,7 @@ export interface OfficeReportBody {
 
 export interface FloorPersonBody {
   /** ME: the worker signed in; WORKER: another worker of the site (a badge scanned); OUTSIDE: someone from outside by name. */
-  readonly who: 'ME' | 'WORKER' | 'OUTSIDE'
+  readonly who: 'ME' | 'WORKER' | 'OUTSIDE' | 'COLLEAGUE'
   readonly workerId?: string | undefined
   readonly outsideName?: string | undefined
   readonly involvement: Involvement
@@ -99,6 +100,7 @@ interface PersonRow {
   readonly involvement: Involvement
   readonly employeeId: string | null
   readonly outsideName: string | null
+  readonly colleague: boolean
   readonly bodyParts: BodyPart[]
   readonly bodySide: BodySide | null
   readonly nature: InjuryNature | null
@@ -121,6 +123,7 @@ interface Draft {
   readonly reportedByWorkerId: string | null
   readonly reportedById: string | null
   readonly deviceId: string | null
+  readonly fromOwnPhone?: boolean
   readonly createdById: string | null
   readonly people: readonly PersonRow[]
   readonly helpCallId?: string | null
@@ -167,6 +170,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
         reporterAnonymous: draft.anonymous,
         reportedByWorkerId: draft.reportedByWorkerId,
         deviceId: draft.deviceId,
+        fromOwnPhone: draft.fromOwnPhone ?? false,
         status: 'OPEN',
         createdAt: now,
         updatedAt: now,
@@ -184,6 +188,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
         involvement: person.involvement,
         employeeId: person.employeeId,
         outsideName: person.outsideName,
+        colleague: person.colleague,
         bodyParts: person.bodyParts,
         bodySide: person.bodySide,
         nature: person.nature,
@@ -231,6 +236,7 @@ const personRow = (person: PersonInput): PersonRow => ({
   involvement: person.involvement,
   employeeId: person.employeeId ?? null,
   outsideName: text(person.outsideName, INCIDENT_LIMITS.outsideName),
+  colleague: !person.employeeId && person.colleague === true,
   bodyParts: [...(person.bodyParts ?? [])],
   bodySide: person.bodySide ?? null,
   nature: person.nature ?? null,
@@ -255,7 +261,7 @@ async function callerOf(tools: CommandTools, call: { readonly workerId: string |
   const worker = call.workerId ? await tools.tx.worker.findUnique({ where: { id: call.workerId }, select: { displayName: true, employeeId: true } }) : null
   const employeeId = call.employeeId ?? worker?.employeeId ?? null
   if (!employeeId && !worker) throw new ValidationError('The call does not say who called.', [{ path: 'body/callerHurt', message: 'The call does not say who called: name the person.' }])
-  return { involvement: 'INJURED', ...(employeeId ? { employeeId } : { outsideName: worker!.displayName }) }
+  return { involvement: 'INJURED', ...(employeeId ? { employeeId } : { outsideName: worker!.displayName, colleague: true }) }
 }
 
 /** POST /safety/incidents (office). */
@@ -317,10 +323,14 @@ async function floorPeople(tools: CommandTools, context: FloorContext, people: r
       rows.push(personRow({ ...injury, outsideName: person.outsideName }))
       continue
     }
+    if (person.who === 'COLLEAGUE') {
+      rows.push(personRow({ ...injury, outsideName: (person.outsideName ?? '').trim() || UNNAMED_COLLEAGUE, colleague: true }))
+      continue
+    }
     const workerId = person.who === 'ME' ? context.actorId : person.workerId
     const worker = workerId && isUuid(workerId) ? await tools.tx.worker.findFirst({ where: { id: workerId, siteId: context.siteId, status: 'ACTIVE' }, select: { employeeId: true, displayName: true } }) : null
     if (!worker) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, message: 'A worker of this site.' }])
-    rows.push(personRow(worker.employeeId ? { ...injury, employeeId: worker.employeeId } : { ...injury, outsideName: worker.displayName }))
+    rows.push(personRow(worker.employeeId ? { ...injury, employeeId: worker.employeeId } : { ...injury, outsideName: worker.displayName, colleague: true }))
   }
   return rows
 }
@@ -332,7 +342,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
   const floorPeopleBodies = body.people ?? []
   for (const [index, person] of floorPeopleBodies.entries()) {
     if (person.who === 'WORKER' && !person.workerId) throw new ValidationError('Name the worker.', [{ path: `body/people/${index}/workerId`, message: 'Required for a worker.' }])
-    if (person.who !== 'OUTSIDE' && person.outsideName) throw new ValidationError('Someone from outside is named by name only.', [{ path: `body/people/${index}/outsideName`, message: 'Only for someone from outside.' }])
+    if (person.who !== 'OUTSIDE' && person.who !== 'COLLEAGUE' && person.outsideName) throw new ValidationError('Someone from outside is named by name only.', [{ path: `body/people/${index}/outsideName`, message: 'Only for someone from outside.' }])
     if (person.who === 'OUTSIDE' && !(person.outsideName ?? '').trim()) throw new ValidationError('Name someone from outside.', [{ path: `body/people/${index}/outsideName`, message: 'Required for someone from outside.' }])
     if ((person.outsideName ?? '').trim().length > INCIDENT_LIMITS.outsideName) throw new ValidationError(`At most ${INCIDENT_LIMITS.outsideName} characters.`, [{ path: `body/people/${index}/outsideName`, message: `At most ${INCIDENT_LIMITS.outsideName} characters.` }])
   }
@@ -353,10 +363,8 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
     if (!site) throw new ValidationError('The tablet’s site is not found.', [{ path: 'site', message: 'Not found.' }])
     let stationId = body.stationId
-    if (body.here) {
-      const device = await tx.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })
-      stationId = device?.stationId ?? stationId
-    }
+    const device = await tx.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true, mode: true, personalWorkerId: true } })
+    if (body.here) stationId = device?.stationId ?? stationId
     const where: Where = { areaId: body.areaId, stationId, machineId: body.machineId, place: body.place }
     const occurredAt = tapped && tapped.getTime() <= now.getTime() ? tapped : now
     refuse(reportRefusal({ kind: body.kind, anonymous, via: 'FLOOR', people: floorPeopleBodies, where, occurredAt, now }))
@@ -377,6 +385,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
       reportedByWorkerId: anonymous ? null : context.actorId,
       reportedById: null,
       deviceId: anonymous ? null : context.deviceId,
+      fromOwnPhone: !anonymous && isOwnPhone(device),
       createdById: null,
       people,
     })

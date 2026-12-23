@@ -51,6 +51,7 @@
   "callAgain": "Call again: it rings once more",
   "alone": {
     "called": "Help is called.",
+    "nobody": "Nobody has it yet",
     "place": "They read: near {name}.",
     "change": "Not there? Change",
     "mistake": "By mistake: stop this call",

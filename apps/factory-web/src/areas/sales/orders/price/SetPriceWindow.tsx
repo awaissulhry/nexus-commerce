@@ -68,7 +68,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
       (made) => {
         onClose()
         onDone()
-        const message = p(asks ? 'done.asked' : 'done.saved', { number })
+        const message = p(made.view.state.second === 'WAITS' ? (asks ? 'done.asksAfter' : 'done.second') : asks ? 'done.asked' : 'done.saved', { number })
         const { givenId } = made
         if (made.undo && givenId) {
           doneWithUndo({
@@ -143,6 +143,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
             {view.state.words ? `“${view.state.words}”` : null}
           </Banner>
         ) : null}
+        {view?.state.second ? <Banner tone={view.state.second === 'NO' ? 'warning' : 'info'} title={p(`second.${view.state.second}`, { customer: view.customer })} /> : null}
         {view?.state.state === 'WAITS' ? <Banner tone="info" title={p('waits', { customer: view.customer })} /> : null}
         {view === null ? (
           problem ? null : <Skeleton height={96} />
@@ -161,7 +162,7 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
                   cells: [
                     <span key="what">
                       <b>{line.what}</b>
-                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${size.size} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
+                      <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : line.from === 'LIST' ? p('fromList') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${size.size} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
                     </span>,
                     String(line.pieces),
                     <Input key="each" className="fw-sp-field" inputMode="decimal" autoFocus={index === 0} disabled={!line.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />,

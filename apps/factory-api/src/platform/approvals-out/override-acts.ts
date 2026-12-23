@@ -1,3 +1,5 @@
+import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
+import { waitingHoldOf } from './hold'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 import { decideForChecks, decideForPartyProblems, decideForRefusal, reversedWords, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
@@ -85,6 +87,8 @@ export async function decideForPartyInCommand(
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   const problems = decideForPartyProblems({ kind, status, askedById: null }, { decision: order.decision, answer: order.answer, typedName: order.typedName, reason: order.reason }, input.deciderId)
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
+  // The customer pressed an answer some seconds ago and may still take it back: the own word goes first.
+  if (await waitingHoldOf(tx, current.id)) refuse({ code: 'HELD', message: HOLD_REFUSALS.ANSWERING.en })
   const adapter = adapterFor(current)
   // The record moved on (a newer revision, decided meanwhile): nothing is decided for the party.
   const held = adapter.answerHeld ? await adapter.answerHeld(tx, refOf(current), 'en') : null

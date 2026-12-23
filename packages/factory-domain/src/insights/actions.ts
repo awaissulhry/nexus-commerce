@@ -1,6 +1,6 @@
 import type { Issue } from '../core/errors'
 import type { Actor, Permission } from '../core/permissions'
-import { ATTENTION_KINDS, type AttentionItem, type AttentionKind, type AttentionScope } from './attention'
+import { ATTENTION_KINDS, FIRST_KINDS, type AttentionItem, type AttentionKind, type AttentionScope } from './attention'
 import { FLOW_LENSES, type FlowLens } from './flow'
 
 /**
@@ -20,6 +20,9 @@ import { FLOW_LENSES, type FlowLens } from './flow'
  *                date · Until something changes on the record"): the row leaves Today for everyone until that time, or
  *                (no time) until its condition changes; like an acknowledgement it is the row's, not one person's. It is
  *                not a decision: "Handled today" does not count it.
+ *
+ * Where a person was hurt (attention FIRST_KINDS) nobody takes the row away by hand: no RESOLVE and no SNOOZE. It leaves when the thing itself is
+ * done; else one press would hide an accident, or a report to INAIL that is late, from everybody.
  *
  * Only alerts take these verbs: an approval or a mail is decided in its own review (Approve · Reject, Sort), never closed
  * from Today. Who may act is never stored: the API asks actingPermission at every action, for the person
@@ -88,22 +91,26 @@ export interface RowActions {
 /** Whether a row takes the alert verbs (an approval or a mail is decided in its own review; B-W2a-33: a rule's stored alert in itself). */
 export const takesActions = (item: Pick<AttentionItem, 'category'> & { readonly kind?: string }): boolean => item.category === 'ALERT' && item.kind !== 'RULE_ALERT'
 
+/** Whether a person may take the row off Today by hand (resolve, snooze). One of FIRST_KINDS never leaves so, also not by what was stored before. */
+export const leavesByHand = (item: Pick<AttentionItem, 'category'> & { readonly kind?: string }): boolean => takesActions(item) && !(FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
+const stays = (item: { readonly kind?: string }): boolean => (FIRST_KINDS as ReadonlySet<string>).has(item.kind ?? '')
+
 /** Resolved in the row's present condition: it is not on Today. */
-export const isResolved = (item: Pick<AttentionItem, 'condition'>, stored: StoredAction | undefined): boolean => stored?.resolvedCondition === item.condition
+export const isResolved = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string }, stored: StoredAction | undefined): boolean => !stays(item) && stored?.resolvedCondition === item.condition
 
 /**
  * Snoozed now: snoozed in the row's present condition, until a time not yet come or until the condition changes (no
  * time). A row whose condition moved comes back at once.
  */
-export const isSnoozed = (item: Pick<AttentionItem, 'condition'>, stored: StoredAction | undefined, now: Date): boolean =>
-  !!stored?.snoozedAt && stored.snoozedCondition === item.condition && (stored.snoozedUntil == null || stored.snoozedUntil.getTime() > now.getTime())
+export const isSnoozed = (item: Pick<AttentionItem, 'condition'> & { readonly kind?: string }, stored: StoredAction | undefined, now: Date): boolean =>
+  !stays(item) && !!stored?.snoozedAt && stored.snoozedCondition === item.condition && (stored.snoozedUntil == null || stored.snoozedUntil.getTime() > now.getTime())
 
 /** The row's actions for its reader (every row on Today is one its reader may act on). */
-export function rowActionsOf(item: Pick<AttentionItem, 'condition' | 'category'>, stored: StoredAction | undefined): RowActions {
+export function rowActionsOf(item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string }, stored: StoredAction | undefined): RowActions {
   const acknowledged = stored && stored.acknowledgedCondition === item.condition && stored.acknowledgedById && stored.acknowledgedAt ? { byId: stored.acknowledgedById, at: stored.acknowledgedAt } : null
   const assigned = stored && stored.assignedToId && stored.assignedById && stored.assignedAt ? { toId: stored.assignedToId, byId: stored.assignedById, at: stored.assignedAt } : null
-  const verbs: ActionVerb[] = takesActions(item) ? ['ASSIGN', 'RESOLVE', ...(acknowledged ? [] : (['ACKNOWLEDGE'] as const))] : []
-  return { condition: item.condition, version: stored?.version ?? 0, verbs, assigned, acknowledged, snoozable: takesActions(item) }
+  const verbs: ActionVerb[] = takesActions(item) ? ['ASSIGN', ...(leavesByHand(item) ? (['RESOLVE'] as const) : []), ...(acknowledged ? [] : (['ACKNOWLEDGE'] as const))] : []
+  return { condition: item.condition, version: stored?.version ?? 0, verbs, assigned, acknowledged, snoozable: leavesByHand(item) }
 }
 
 /**
@@ -135,8 +142,9 @@ export function withActions<Item extends AttentionItem>(items: readonly Item[], 
 export const SNOOZE_MAX_DAYS = 90
 
 /** Why the row cannot be snoozed as it is now (null: it can); the time is checked apart (snoozeTimeProblem). */
-export function snoozeRefusal(item: Pick<AttentionItem, 'condition' | 'category'>, stored: StoredAction | undefined, sent: { readonly condition: string }): ActionRefusal | null {
+export function snoozeRefusal(item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string }, stored: StoredAction | undefined, sent: { readonly condition: string }): ActionRefusal | null {
   if (!takesActions(item)) return 'NOT_AN_ALERT'
+  if (!leavesByHand(item)) return 'STAYS_UNTIL_DONE'
   if (sent.condition !== item.condition) return 'CHANGED'
   if (isResolved(item, stored)) return 'ALREADY_RESOLVED'
   return null
@@ -153,6 +161,7 @@ export function snoozeTimeProblem(until: Date | null, now: Date): string | null 
 /** The refusal codes of an action, in words for the person (the API answers 409 with them). */
 export const ACTION_REFUSALS = {
   NOT_AN_ALERT: 'This row is an approval, a mail or an exception rule\'s alert: decide it in its review or in the alert, not here.',
+  STAYS_UNTIL_DONE: 'A person was hurt: this row stays on Today until the thing itself is done.',
   ALREADY_RESOLVED: 'Someone resolved this row meanwhile: it is off Today until its condition changes.',
   CHANGED: 'This row changed since you read it. Read Today again and decide on what it says now.',
   ALREADY_ACKNOWLEDGED: 'This row is acknowledged already.',
@@ -164,11 +173,12 @@ export type ActionRefusal = keyof typeof ACTION_REFUSALS
 /** Why this action cannot be done to the row as it is now (null: it can). The note and the assignee are checked apart. */
 export function actionRefusal(
   verb: ActionVerb,
-  item: Pick<AttentionItem, 'condition' | 'category'>,
+  item: Pick<AttentionItem, 'condition' | 'category'> & { readonly kind?: string },
   stored: StoredAction | undefined,
   sent: { readonly condition: string; readonly assigneeId?: string | null },
 ): ActionRefusal | null {
   if (!takesActions(item)) return 'NOT_AN_ALERT'
+  if (verb === 'RESOLVE' && !leavesByHand(item)) return 'STAYS_UNTIL_DONE'
   if (sent.condition !== item.condition) return 'CHANGED'
   if (isResolved(item, stored)) return 'ALREADY_RESOLVED'
   if (verb === 'ACKNOWLEDGE' && stored?.acknowledgedCondition === item.condition) return 'ALREADY_ACKNOWLEDGED'

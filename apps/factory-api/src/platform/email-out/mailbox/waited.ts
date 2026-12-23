@@ -2,6 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -9,6 +11,7 @@ import { QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
+import { invoiceContacts } from '../../../modules/invoicing/presses/mail'
 import { orderWall } from '../../../modules/purchasing/orders'
 import { suppressedAmong } from '../outbound'
 import type { WaitedView } from './contract'
@@ -23,7 +26,9 @@ import type { WaitedView } from './contract'
  *   papers    order confirmations made and never sent, of orders still open (orders.manage, and who sees prices); quotes marked sent
  *             with no mail, whose offer still stands (quotes.send, and who sees prices); purchase orders marked sent with no mail, whose
  *             supplier has not answered (purchasing.send). They may have been given by hand, so the page never ticks them by itself; a
- *             quote or a purchase order goes with a NEW link. An invoice is not listed yet: it has no command of its own that mails it.
+ *             quote or a purchase order goes with a NEW link. Invoices (email.send, and who sees prices): the ones whose mail was asked for and
+ *             did not go, and the ones with a number from before the first mail that ever left from their company. One a person chose to
+ *             send no mail with, while mail worked, is not here.
  *   blocked   no mail goes to that address: it stands in the list with its reason, and is not sent.
  */
 
@@ -102,7 +107,7 @@ async function contactsOf(client: Client, ids: readonly (string | null)[]): Prom
  * One source for each kind of paper, in the page's order; each asks its own right and reads only what its own command would send. A new
  * kind is one line here (and in WAITED_PAPERS); the page has its door and its words by kind.
  */
-const PAPER_SOURCES: readonly ((client: Client, actor: Actor, now: Date) => Promise<Paper[]>)[] = [quotesOf, confirmationsOf, purchaseOrdersOf]
+const PAPER_SOURCES: readonly ((client: Client, actor: Actor, now: Date) => Promise<Paper[]>)[] = [quotesOf, confirmationsOf, invoicesOf, purchaseOrdersOf]
 
 async function papersOf(client: Client, actor: Actor, now: Date): Promise<Paper[]> {
   const papers: Paper[] = []
@@ -143,6 +148,38 @@ async function purchaseOrdersOf(client: Client, actor: Actor, now: Date): Promis
   if (sent.length === 0) return []
   const [waits, contacts] = [await neverMailed(client, 'PurchaseOrder', sent), await contactsOf(client, sent.map((order) => order.contactId))]
   return sent.filter((order) => waits.has(order.id)).map((order) => ({ kind: 'PURCHASE_ORDER', id: order.id, version: order.version, number: order.number, party: nameOf(order.party), to: order.contactId ? (contacts.get(order.contactId) ?? null) : null, since: toUtcIso(order.sentAt), newLink: true }))
+}
+
+/** Invoices and credit notes with their number that no mail left with: email.send and invoices.view over the customer, and who sees prices. */
+async function invoicesOf(client: Client, actor: Actor, now: Date): Promise<Paper[]> {
+  if (!holds(actor, EMAIL_SEND) || !holds(actor, INVOICES_VIEW) || !seesPrices(actor)) return []
+  const mine = (permission: Permission) => scopeWhere(actor, permission, { company: 'companyId', party: 'buyerPartyId' }) as Prisma.InvoiceWhereInput
+  const rows = await client.invoice.findMany({
+    where: { AND: [mine(EMAIL_SEND), mine(INVOICES_VIEW), { status: { notIn: ['DRAFT', 'REJECTED'] }, number: { not: null }, pdfFileId: { not: null }, issuedAt: { gte: new Date(now.getTime() - PAPERS_SINCE_MS) } }] },
+    orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+    take: MOST,
+    select: { id: true, version: true, number: true, companyId: true, buyerPartyId: true, issuedAt: true, buyer: PARTY },
+  })
+  if (rows.length === 0) return []
+  const invoices = rows.map((row) => ({ ...row, sentAt: row.issuedAt! }))
+  const waits = await neverMailed(client, 'Invoice', invoices)
+  // What a person asked for when they made it: the newest press speaks. One that still waits goes by itself.
+  const presses = await client.moneyPress.findMany({ where: { kind: 'INVOICE_SEND', recordId: { in: [...waits] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordId: true, status: true, asked: true } })
+  const began = new Map<string, Date | null>()
+  for (const { companyId } of invoices) if (!began.has(companyId)) began.set(companyId, (await client.emailOutbound.findFirst({ where: { companyId, sentAt: { not: null } }, orderBy: { sentAt: 'asc' }, select: { sentAt: true } }))?.sentAt ?? null)
+  const people = new Map<string, string | null>()
+  const papers: Paper[] = []
+  for (const invoice of invoices) {
+    if (!waits.has(invoice.id)) continue
+    const press = presses.find((row) => row.recordId === invoice.id)
+    if (press?.status === 'WAITING' || press?.status === 'ACTED') continue
+    const asked = (press?.asked as { readonly mail?: boolean } | undefined)?.mail === true
+    const first = began.get(invoice.companyId)
+    if (!asked && first && first < invoice.sentAt) continue
+    if (!people.has(invoice.buyerPartyId)) people.set(invoice.buyerPartyId, (await invoiceContacts(client, invoice.buyerPartyId))[0]?.email ?? null)
+    papers.push({ kind: 'INVOICE', id: invoice.id, version: invoice.version, number: invoice.number!, party: nameOf(invoice.buyer), to: people.get(invoice.buyerPartyId) ?? null, since: toUtcIso(invoice.sentAt), newLink: false })
+  }
+  return papers
 }
 
 /** Confirmations made and never sent, of orders still open: orders.manage, and who sees prices. */

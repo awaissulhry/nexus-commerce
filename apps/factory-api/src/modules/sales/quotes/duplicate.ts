@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { usableForOrders } from '@nexus/factory-domain/parties/address-approval'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { addDays, piecesOf, priceBasisOf, priceText, versionTaxModeOf, type DepositKind, type SalesLineKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { addDays, piecesOf, priceBasisOf, priceText, type DepositKind, type SalesLineKind, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -15,7 +15,7 @@ import { chainForQuote, listPriceOf } from './list-price'
 import { decideTreatment, refreshVersion } from './pricing'
 import { assertQuotable, detailInCommand } from './quotes'
 import { quoteRulesFor } from './rules'
-import { assertMay, decimal, dayValue, grainsOf, officeContextOf, officeQuote, quotePartyOf, readCurrentVersion, readQuote, type Reader } from './store'
+import { assertMay, decimal, dayValue, grainsOf, officeContextOf, officeQuote, quotePartyOf, saleTaxModeOf, readCurrentVersion, readQuote, type Reader } from './store'
 import { forCaller, type QuoteDetail } from './views'
 // B-W2b-303 (SAL-277): the season a copy keeps.
 import { seasonOfCopySource } from '../seasons/store'
@@ -132,11 +132,11 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   const same = targetPartyId === source.partyId
   const company = await tx.company.findUnique({ where: { id: source.companyId }, select: { id: true, currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
-  const party = await quotePartyOf(tx, targetPartyId, today, now)
+  const party = await quotePartyOf(tx, targetPartyId, today, now, company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   assertQuotable(party)
   decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
+  const taxMode = saleTaxModeOf(party)
   const rules = await quoteRulesFor(tx, company.id)
 
   const defaultContact = async () => (await tx.partyContact.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, select: { id: true }, orderBy: { createdAt: 'asc' } }))?.id ?? null

@@ -176,6 +176,7 @@ function Container() {
   const sayLink = (name: string, answer: LinkAnswer) => {
     if (answer.delivery === 'link' || answer.delivery === 'link_given') return setDialog({ kind: 'link', name, link: answer.link ?? null })
     if (answer.code) return setDialog({ kind: 'phoneCode', name, code: answer.code })
+    if (answer.codeGone) return toast(t('said.codeGone', { name }), 'warning')
     toast(t(answer.delivery === 'not_sent' ? 'said.notSent' : 'said.sent', { name }), answer.delivery === 'not_sent' ? 'danger' : 'success')
   }
   const undoOf = (message: string, undo: (key: string) => Promise<unknown>) =>
@@ -282,7 +283,11 @@ function Container() {
           setDialog(null)
           print(made.badges, made.pins, draft.locale, () => {
             tell(made.pins)
-            undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made.people, false, undoKey))
+            undoOf(t('said.added', { count: made.people.length }), async (undoKey) => {
+              await takeBackAdded(api, made.people, false, undoKey)
+              // The PINs that are told go with the people: a window that still showed them would tell a dead one.
+              setDialogState((open) => (open?.kind === 'officePin' ? null : open))
+            })
           })
         })
       }

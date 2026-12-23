@@ -131,8 +131,8 @@ describe('the menu of a person', () => {
   })
   it('how many rows each role reads: what a person opens, not what exists', () => {
     expect(Object.fromEntries(OFFICE_ROLES.map((role) => [role.key, rows(menuFor(role).menu).length]))).toEqual({
-      owner: 28, admin: 6, finance: 14, sales: 13, planner: 14, buyer: 10, warehouse: 16, production_manager: 22, quality_inspector: 15, floor_supervisor: 13, maintenance: 4, hr: 4, safety_officer: 2, company_doctor: 2, read_only: 24, designer: 2,
-      extra_allow_production: 2, extra_pack_and_send: 0, extra_print_and_start: 0,
+      owner: 28, admin: 6, finance: 14, sales: 13, planner: 13, buyer: 10, warehouse: 15, production_manager: 22, quality_inspector: 14, floor_supervisor: 12, maintenance: 4, hr: 4, safety_officer: 2, company_doctor: 2, read_only: 23, designer: 2,
+      extra_allow_production: 1, extra_pack_and_send: 0, extra_print_and_start: 0,
     })
     expect(rows(menuFor(roleOf('hr'), (part) => part === 'clock').menu).find((row) => row.id === 'short-reports')?.href).toBe('/people/reports')
     expect(rows(menuFor(roleOf('maintenance')).menu).find((row) => row.id === 'short-production')?.href).toBe('/production/calls')

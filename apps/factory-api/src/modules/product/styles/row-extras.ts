@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import type { GateCover, PpeCategory, SizeGateRequest } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -111,7 +112,7 @@ export function coverageOf(style: { readonly ppeCategory: string; readonly sizes
     covered: counts.covered,
     notCovered: notCovered.length,
     expiringSoon: counts.expiringSoon,
-    sizesNotCovered: style.sizes.filter((size) => gapSizes.has(size)),
+    sizesNotCovered: [...style.sizes].filter((size) => gapSizes.has(size)),
   }
 }
 
@@ -175,7 +176,7 @@ async function coverages(client: Reader, rows: readonly StyleRowData[], date: Bu
     })
     // Rows = every colourway (archived ones too, as the Compliance tab), columns = the range.
     const cells = own.flatMap((colourway) =>
-      row.sizes.map((size) => coverageCell(base(colourway.id, size), { colourwayId: colourway.id, colourwayCode: colourway.code, size, offered: offered.has(`${colourway.id}|${size}`) })),
+      sizesToMake(row).map((size) => coverageCell(base(colourway.id, size), { colourwayId: colourway.id, colourwayCode: colourway.code, size, offered: offered.has(`${colourway.id}|${size}`) })),
     )
     out.set(row.id, coverageOf(row, cells))
   }

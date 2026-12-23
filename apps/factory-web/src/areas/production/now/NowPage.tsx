@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { MoveReason, RouteReason } from '@nexus/factory-domain/production/baskets/moves'
@@ -30,9 +30,9 @@ import { useGiveWindow } from '../teams/use-give'
 import { GiveTeamsWindow } from '../teams/view/GiveTeamsWindow'
 import { ORDER_TEAMS_NS } from '../teams/model'
 import { answerFirst } from '../one-first/api'
-import { stopsSaid } from '../one-first/model'
+import { refusalSaid } from '../one-first/model'
 import { useOneFirst } from '../one-first/use-one-first'
-import { answerCall, answerLate, askSales, changeRoute, giveMany, holdBaskets, holdWork, liftHolds, markFirst, moveMany, normalRoute, readNow, reopenCall, takeBackTask, undoGive, undoMove, undoRoute, type Now, type NowBasket, type NowCall, type NowLate, type NowRow, type NowTeam } from './api'
+import { answerCall, answerLate, askSales, changeRoute, giveMany, holdBaskets, holdWork, liftHolds, markFirst, moveMany, normalRoute, readNow, reopenCall, takeBackTask, undoGive, undoMove, undoRoute, type Now, type NowFirst, type NowBasket, type NowCall, type NowLate, type NowRow, type NowTeam } from './api'
 import { actFor, basketNames, departmentsOf, editsOf, firstPane, firstTicks, liftable, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, NOW_NS, nowRights, openRowOf, rowsShown, SHOW_ALL, siteOf, tickedOf, type Pane, type PlaceChoice, type RouteDraft, type Show, workOf } from './model'
 import { PrintPart } from './parts/PrintPart'
 import { NowView, type HoldDraft } from './view/NowView'
@@ -88,6 +88,8 @@ function Container() {
   const [now, setNow] = useState<Now | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [show, setShow] = useState<Show>(SHOW_ALL)
+  // A link opens the row of its order (a notice of the bell).
+  const asked = useSearchParams()?.get('open') ?? null
   const [open, setOpen] = useState<string | null>(null)
   const [side, setSide] = useState(false)
   const [ticks, setTicks] = useState<readonly string[]>([])
@@ -136,7 +138,7 @@ function Container() {
   // ---- the row that is open, and what is ticked on it ----
   const departments = useMemo(() => (now ? departmentsOf(now, locale) : new Map()), [now, locale])
   const shown = useMemo(() => rowsShown(now?.rows ?? [], show), [now, show])
-  const row = openRowOf(shown, open)
+  const row = openRowOf(shown, open ?? (asked ? (shown.find((one) => one.orderId === asked)?.key ?? null) : null))
   const rowKey = row?.key ?? null
   const ticked = row ? tickedOf(row, ticks) : []
   // Another row: its own ticks and its own pane; the same row read again keeps what the person ticked.
@@ -197,7 +199,7 @@ function Container() {
         toast(t('said.undonePart', { count: stayed }), 'warning')
         return 'said'
       },
-      refusal: (error) => stopsSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
+      refusal: (error) => refusalSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
       onAnswer: () => void load(),
     })
   const named = (baskets: readonly NowBasket[]): string => {
@@ -329,17 +331,16 @@ function Container() {
 
   // ---- one piece first, the customer's answer, the rest ----
   const oneFirst = useOneFirst({ onChanged: () => void load(rowKey) })
-  const firstAnswer = (answer: FirstAnswer, note: string | null) => {
-    if (!row?.first) return
-    const piece = row.first
+  const firstAnswer = (piece: NowFirst, answer: FirstAnswer, note: string | null, changed?: boolean) => {
+    if (!row) return
     const before = { answer: piece.step === 'YES' ? ('SAID_YES' as const) : piece.step === 'CHANGE' ? ('CHANGE' as const) : ('MAKING' as const), note: piece.note }
     const order = row.number ?? ''
     void act(row, {
       name: 'firstAnswer',
-      body: { id: piece.id, version: piece.version, answer, note },
+      body: { id: piece.id, version: piece.version, answer, note, changed: changed ?? null },
       words: t('first.save'),
-      send: (key) => answerFirst(api, piece, answer, note, key),
-      done: (said) => undoable(t(answer === 'SAID_YES' ? 'said.firstYes' : answer === 'CHANGE' ? 'said.firstChange' : 'said.firstAgain', { order }), (key) => answerFirst(api, said.piece, before.answer, before.note, key)),
+      send: (key) => answerFirst(api, piece, answer, note, key, changed),
+      done: (said) => undoable(t(answer === 'SAID_YES' ? 'said.firstYes' : answer === 'CHANGE' ? 'said.firstChange' : 'said.firstAgain', { order }), (key) => answerFirst(api, said.piece, before.answer, before.note, key, before.answer === 'SAID_YES' ? piece.other === null : undefined)),
     })
   }
 
@@ -416,8 +417,9 @@ function Container() {
           onPromise: (late) => void openPromise(late),
           onStart: () => (row?.orderId ? setStarting(row.orderId) : undefined),
           onOneFirst: () => (row?.orderId ? oneFirst.open(row.orderId) : undefined),
+          onAnotherFirst: (piece) => (row?.orderId ? oneFirst.open(row.orderId, piece.id) : undefined),
           onFirstAnswer: firstAnswer,
-          onMakeRest: () => (row?.orderId ? oneFirst.makeRest({ id: row.orderId, number: row.number ?? '' }) : undefined),
+          onMakeRest: (withoutYes) => (row?.orderId ? oneFirst.makeRest({ id: row.orderId, number: row.number ?? '' }, withoutYes) : undefined),
           onChat: () => (row?.orderId ? chat?.open({ type: 'SalesOrder', id: row.orderId, label: row.number ?? '' }) : undefined),
           onAskText: setAskText,
           onAskSales: sendAsk,

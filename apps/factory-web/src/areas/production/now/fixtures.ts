@@ -65,7 +65,8 @@ export const row = (key: string, extra: Partial<NowRow> = {}): NowRow => ({
   calls: [],
   lates: [],
   holds: [],
-  first: null,
+  firsts: [],
+  others: 0,
   teams: [{ id: 'team-1', name: 'Team One' }],
   workOrders: [{ id: 'wo-1', number: 'WO-1', version: 3, held: false, shared: false }],
   ...extra,
@@ -122,7 +123,7 @@ export const now = (rows: readonly NowRow[], extra: Partial<Now> = {}): Now => (
 const rightsOf = (role: string): NowRights => nowRights(ROLE_TEMPLATES.find((one) => one.key === role)!.permissions)
 const nothing = (): void => undefined
 const noActions = new Proxy({}, { get: () => nothing }) as NowActions
-const FIRST_ROW = row('0120', { reason: 'FIRST_YES', act: 'REST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step: 'YES', note: 'Very nice.', other: null } })
+const FIRST_ROW = row('0120', { reason: 'FIRST_YES', act: 'REST', group: 'DO', filters: [], firsts: [{ id: 'piece-1', version: 2, step: 'YES', note: 'Very nice.', other: null, ask: null, lost: false, label: 'Race suit · Black', size: '50' }] })
 /** The page as a person sees it: the first row open, as it opens by itself. */
 function pageOf(rows: readonly NowRow[], role = 'production_manager', open: NowRow | null = openRowOf(rows, null)): NowModel {
   const answer = now(rows)
@@ -134,12 +135,15 @@ const ALL_ROWS = [LATE_ROW, CALL_ROW, START_ROW, HELD_ROW, FIRST_ROW, READY_ROW]
 export const designScreen = defineDesignScreen<NowModel>({
   screen: 'SCR-080-now',
   title: 'Production › Now',
-  view: ({ model }) => createElement(WithMessages, { namespaces: [...NOW_NAMESPACES, 'department', 'print-start', 'record-picture'] }, createElement(NowView, { model, actions: noActions })),
+  view: ({ model }) => createElement(WithMessages, { namespaces: NOW_NAMESPACES }, createElement(NowView, { model, actions: noActions })),
   cases: [
     { id: 'manager', label: 'The production manager: the late order is open', model: pageOf(ALL_ROWS) },
     { id: 'start', label: 'An order to start', model: pageOf(ALL_ROWS, 'production_manager', START_ROW) },
     { id: 'first', label: 'One piece was made first: the customer said yes', model: pageOf(ALL_ROWS, 'production_manager', FIRST_ROW) },
-    { id: 'first-other', label: 'The yes was for another version', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, first: { ...FIRST_ROW.first!, other: { en: 'The customer said yes to version 3. This is version 4. What changed: Made-up lining.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4. Che cosa è cambiato: Fodera di prova.' } } }) },
+    { id: 'first-ask', label: 'After a change: is this piece changed too?', model: pageOf(ALL_ROWS, 'owner', { ...FIRST_ROW, reason: 'FIRST_CHANGE', act: 'FIRST', firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'CHANGE', note: 'Another zip.', ask: { en: 'The order takes version 4 now. What is different: Made-up zip. Is this piece changed too?', it: 'L’ordine ora prende la versione 4. Che cosa è diverso: Made-up zip. È cambiato anche questo pezzo?' } }] }) },
+    { id: 'first-lost', label: 'The first piece was cancelled', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, reason: 'TO_START', act: 'START', firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'MAKING', note: null, lost: true }] }) },
+    { id: 'first-other', label: 'The yes was for another version', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, firsts: [{ ...FIRST_ROW.firsts[0]!, other: { en: 'The customer said yes to version 3. This is version 4. What changed: Made-up lining.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4. Che cosa è cambiato: Fodera di prova.' }, ask: null, lost: false }] }) },
+    { id: 'first-two', label: 'Two pieces were made first, and trousers that wait for none', model: pageOf(ALL_ROWS, 'owner', { ...FIRST_ROW, reason: 'FIRST_WAITS', act: 'FIRST', others: 10, firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'WAITS', note: null }, { ...FIRST_ROW.firsts[0]!, id: 'piece-2', label: 'Race suit · Red', size: '52' }] }) },
     { id: 'sales', label: 'Sales', model: pageOf(ALL_ROWS, 'sales') },
     { id: 'calm', label: 'Nothing to do', model: pageOf([], 'production_manager', null) },
   ],

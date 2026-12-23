@@ -894,6 +894,7 @@ model StyleRevision {
   styleRoutes               StyleRoute[]
   // owr-b-1 techpack.prisma (lane owr-, BASE schema wave 1): the logo rows that belong to it.
   artworks                  StyleArtwork[]     @relation("StyleArtworkRevision")
+  firstPieces               FirstPiece[]       @relation("FirstPieceVersion")
 
   @@unique([tenantId, styleId, revision])
   // The target of the references from the revision's parts: a revision of the same style.

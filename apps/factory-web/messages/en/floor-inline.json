@@ -164,7 +164,7 @@
     "sendBackOnline": "Sending back needs the network: it opens a rework order at once.",
     "pass_one": "Pass · {count}",
     "pass_other": "Pass · {count}",
-    "offline": "Offline: a pass is saved on this tablet and sent later.",
+    "offline": "Offline: a pass is saved on this device and sent later.",
     "next": "Next",
     "held": {
       "defect": "Pick the defect",

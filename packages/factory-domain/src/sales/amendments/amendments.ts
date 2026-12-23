@@ -66,6 +66,8 @@ export interface SnapshotLine {
   readonly note: string | null
   readonly quantity: number
   readonly unitPrice: string
+  /** Its price was still to come: its 0 is no price. */
+  readonly priceToFollow?: true | undefined
   readonly netAmount: MinorUnits
   /** Null while the order's VAT is undecided. */
   readonly vatRatePct: string | null
@@ -264,6 +266,11 @@ export interface AmendLineInput {
    * body names it.
    */
   readonly madeToMeasure?: boolean | undefined
+  /**
+   * A NEW line that takes the place of a line of this order (the same pieces in another colour): it keeps that line's price as it stands — still to
+   * come, agreed, or typed — and what the customer said to it. Internal: no HTTP body names it.
+   */
+  readonly comesFrom?: string | undefined
 }
 
 /** A line of the order now, with what its work orders already make per size (cells not cancelled). B-OP-014: one left out is closed short. */

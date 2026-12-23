@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DELIVERY_NOT_GOOD } from '../receipts/record'
 import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { OPEN_COUNT_STATUSES } from '@nexus/factory-domain/inventory/counts/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -143,7 +144,8 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
     const all = open.filter((row) => row.orderId === orderId)
     const waits = all.filter((row) => !row.saidAllAt)
     const own = waits.length > 0 ? waits : all
-    const said = waits.length > 0 ? null : own.reduce((latest, row) => (row.saidAllAt! > latest.saidAllAt! ? row : latest))
+    const ended = all.filter((row) => row.saidAllAt)
+    const said = ended.length === 0 ? null : ended.reduce((latest, row) => (row.saidAllAt! > latest.saidAllAt! ? row : latest))
     const { companyId, partyId, order } = own[0]!
     const party = names.get(partyId)
     return {
@@ -155,6 +157,7 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
       first: own.slice(0, FIRST).map((row) => ({ name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(row.expectedQuantity.minus(row.receivedQuantity).toString()), uom: row.uom, hides: null })),
       wantedBy: dayOf(order.promiseDate),
       saidAll: said ? { at: toUtcIso(said.saidAllAt!), by: said.saidAllById ? (people.get(said.saidAllById)?.displayName ?? null) : null } : null,
+      waits: waits.length > 0,
       mayReceive: own.some((row) => mayAtPlantOf(INVENTORY_RECEIVE, row)),
     }
   })
@@ -241,7 +244,8 @@ export async function stockTabCounts(caller: CommandCaller, query: { readonly si
     const lines = orders.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: orders.map((order) => order.id) } }], today, now)).lines
     const due = new Set(lines.filter((line) => line.expectedDate <= today).map((line) => line.purchaseOrderId)).size
     const loose = await client.goodsReceipt.count({ where: { AND: [receiptsOf(actor), site, { kind: 'UNPLANNED', status: 'OPEN' }] } })
-    const counts = await client.stockCount.count({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput, site, { status: { in: [...OPEN_COUNT_STATUSES] } }] } })
+    // As the list of the counts itself: for who reaches every customer.
+    const counts = !reachesEveryParty(actor, INVENTORY_COUNTS_VIEW) ? 0 : await client.stockCount.count({ where: { AND: [scopeWhere(actor, INVENTORY_COUNTS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput, site, { status: { in: [...OPEN_COUNT_STATUSES] } }] } })
     return { deliveries: due + loose, counts }
   })
 }

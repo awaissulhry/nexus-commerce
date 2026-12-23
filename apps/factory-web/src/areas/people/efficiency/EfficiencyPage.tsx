@@ -257,6 +257,7 @@ export function EfficiencyPage() {
         person: person.state,
       }}
       actions={{
+        onSite: (id) => scope.setSite(id),
         onAddress: go,
         onRetrySight: () => void readSight(),
         onRetry: () => void readFigures(),

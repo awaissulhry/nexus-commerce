@@ -127,6 +127,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
         ppe: style ? ppeWords(style, language) : null,
         quantity: line.quantity,
         unitPrice: priceText(line.unitPrice.toString()),
+        ...(line.priceToFollow ? { priceToFollow: true as const } : {}),
         listUnitPrice: showDiscount && list?.kind === 'LIST' && typeof list.unitPrice === 'string' ? priceText(list.unitPrice) : null,
         netAmount: line.netAmount,
         vatAmount: line.vatAmount,

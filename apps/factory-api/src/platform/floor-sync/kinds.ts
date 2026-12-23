@@ -53,6 +53,8 @@ import { startFor } from '../../modules/production/onbehalf/start'
 import { DispatchRefusedError } from '../../modules/production/dispatch/access'
 import { writeHandoverBody } from '../../modules/production/dispatch/contract'
 import { writeHandover } from '../../modules/production/dispatch/handover'
+import { seeHandover } from '../../modules/production/baskets/handovers'
+import { applyShareOut } from '../../modules/production/dispatch/give-queued'
 // B-W2b-96: a machine request's progress from the floor's queue.
 import { queuedProgressBody } from '../../modules/plant/requests/contract-depth'
 import { stepRequest } from '../../modules/plant/requests/depth'
@@ -345,6 +347,14 @@ async function applyHandover(caller: CommandCaller, event: QueuedEvent, key: str
   const body = parsed(writeHandoverBody, { ...event.payload, ...(event.occurredAt ? { at: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
   const result = await writeHandover(caller, body.value, key)
+  return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HandoverNote', id: result.note.id } }
+}
+
+/** The next leader read a note while the network was gone. */
+async function applyHandoverSeen(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+  const body = parsed(z.strictObject({ noteId: z.uuid(), version: z.number().int().positive().optional() }), event.payload)
+  if (!body.ok) return refusedBy(body.refusal)
+  const result = await seeHandover(caller, body.value.noteId, body.value.version, key)
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HandoverNote', id: result.note.id } }
 }
 
@@ -705,6 +715,11 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.baskets.move':
       case 'production.baskets.moveUndo':
         return await applyBasketMove(caller, event, context.key)
+      case 'andon.handover.seen':
+        return await applyHandoverSeen(caller, event, context.key)
+      // The team leader's share-out.
+      case 'production.dispatch.give':
+        return await applyShareOut(caller, event, context.key)
     }
   } catch (error) {
     const refusal = refusalOfError(error)

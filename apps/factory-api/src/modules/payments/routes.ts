@@ -41,11 +41,12 @@ import { takeBackPayment } from './take-back'
 import { undoDepositPayment } from './undo' // B-OM-017
 import { cancelRefund, changeRefund, getRefund, listRefunds, openRefunds, payRefund, recordRefund, voidRefund } from './refunds'
 // B-W2b-185: paying online (card and SEPA through the payment provider; ./online).
-import { fakeConfirmContract, linkIntentContract, linkPayPageContract, linkStartContract, officeIntentsContract, portalIntentContract, portalOpenItemsContract, portalStartContract, portalStatementContract, portalStatementPdfContract, sendPayLinkContract } from './online/contract'
+import { fakeConfirmContract, linkIntentContract, linkPayPageContract, linkStartContract, officeIntentsContract, portalIntentContract, portalOpenItemsContract, portalPaidBackContract, portalPaidContract, portalStartContract, portalStatementContract, portalStatementPdfContract, sendPayLinkContract } from './online/contract'
 import { fakeConfirm } from './online/fake-provider'
 import { inlineDisposition } from '../receivables/pdf'
 import { linkIntent, linkPayPage, linkStart } from './online/link'
 import { officeIntents, sendPayLink } from './online/office'
+import { takePaidBack, tellPaid } from './online/paid-notices'
 import { portalIntent, portalOpenItems, portalStart, portalStatement, portalStatementPdf } from './online/portal'
 // B-W2b-393: bank statements, matching, the unapplied cash queue, write-offs (./bank, ./matching, ./write-offs).
 import { announceStatementContract, dryRunStatementContract, getLineContract, getStatementContract, importStatementContract, lineCountsContract, listAccountsContract, listLinesContract, listStatementsContract, paymentBankLineContract } from './bank/contract'
@@ -137,6 +138,9 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   // The customer portal (Finance and Admin): open items, the statement, pay.
   app.get('/portal/payments/open-items', { schema: portalOpenItemsContract }, async (request) => portalOpenItems(request, officeAuthOf(app).clock.now(), request.query.f))
+
+  app.post('/portal/payments/notices', { schema: portalPaidContract }, async (request, reply) => reply.code(201).send(await tellPaid(app, request, request.body, idempotencyKeyFrom(request))))
+  app.post('/portal/payments/notices/take-back', { schema: portalPaidBackContract }, async (request) => takePaidBack(app, request, request.body.noticeIds, idempotencyKeyFrom(request)))
 
   app.get('/portal/payments/statement', { schema: portalStatementContract }, async (request) => portalStatement(request, request.query))
 

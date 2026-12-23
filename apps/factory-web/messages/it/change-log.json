@@ -25,6 +25,8 @@
   "action": {
     "DRAFT_STARTED": "Bozza iniziata",
     "DRAFT_CHANGED": "Bozza modificata",
+    "DRAFT_DELETED": "Bozza eliminata",
+    "DRAFT_BROUGHT_BACK": "Bozza ripristinata",
     "LINES_ADDED": "Righe aggiunte",
     "LINE_CHANGED": "Riga modificata",
     "LINE_TAKEN_OUT": "Riga tolta",
@@ -99,6 +101,8 @@
   "what": {
     "DRAFT_STARTED": "Ordine in bozza",
     "DRAFT_CHANGED": "Ordine in bozza",
+    "DRAFT_DELETED": "Ordine in bozza",
+    "DRAFT_BROUGHT_BACK": "Ordine in bozza",
     "LINES_ADDED": "Riga aggiunta",
     "LINE_CHANGED": "Riga",
     "LINE_TAKEN_OUT": "Riga tolta",

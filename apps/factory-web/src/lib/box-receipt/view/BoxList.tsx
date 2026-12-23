@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, Undo2 } from 'lucide-react'
 import { Banner, ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../i18n/provider'
 import type { Box, BoxAct, BoxDoor, Boxes } from '../api'
 import { useKeptFocus } from '../keep-focus'
-import { allButton, BOX_NS, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
+import { allButton, BOX_NS, boxWords, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
 import '../box-receipt.css'
 
 export interface BoxListProps {
@@ -27,7 +27,8 @@ export interface BoxListProps {
  * tab and the office's shipment record draw the same list. The page brings the words (`box-receipt`).
  */
 export function BoxList({ boxes, door, busy = null, failure = null, held = null, onAct }: BoxListProps) {
-  const t = useT(BOX_NS)
+  const words = useT(BOX_NS)
+  const t = useMemo(() => boxWords(words, door), [words, door])
   const all = allButton(boxes, t)
   const why = heldWords(boxes, door, t)
   const total = boxes.boxes.length
@@ -63,7 +64,8 @@ export function BoxList({ boxes, door, busy = null, failure = null, held = null,
 }
 
 function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: BoxAct | null; door: BoxDoor; saving: boolean; waiting: string | null; onAct: (act: BoxAct) => void }) {
-  const t = useT(BOX_NS)
+  const words = useT(BOX_NS)
+  const t = useMemo(() => boxWords(words, door), [words, door])
   const locale = useLocale()
   const [open, setOpen] = useState(false)
   const lines = contentLines(box, t)

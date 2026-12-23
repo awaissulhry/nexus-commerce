@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { OPEN_CODES, OPEN_STOPS } from '@nexus/factory-domain/product/new-product/open'
-import type { NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
+import { COVER_WAITS, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 
 /**
@@ -60,6 +60,7 @@ const madeSchema = z.object({
   released: z.boolean(),
   stops: z.array(z.object({ code: z.string(), words: z.string() })),
   copied: z.object({ steps: z.number(), materials: z.number(), colours: z.number(), label: z.boolean(), pictures: z.number(), certificates: z.array(z.string()) }),
+  certificateWaits: z.enum(COVER_WAITS).nullable(),
   notes: z.array(z.string()),
   asked: z.array(z.object({ what: z.enum(ASKS), name: z.string().nullable() })),
   askFailed: z.boolean(),

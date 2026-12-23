@@ -490,10 +490,12 @@ function leatherGapOf(price: { readonly unitPrice: string } | null, line: Pick<O
 /**
  * gh-s4 (glitch hunt AP-1b): the line's price source once its leather moved — the "agreed" tag stays only when the line's price IS
  * the new leather's agreed price; a kept price that is not becomes HAND ("Back to the agreed price" then takes the NEW leather's
- * agreed price, or offers none). A list line with no agreed price for the new leather stays as it is (undefined: nothing to write).
+ * agreed price, or offers none). Our offer for that leather is a price of ours (HAND), agreed only once they say yes. A list line with no
+ * agreed price for the new leather stays as it is (undefined: nothing to write).
  */
-function movedPriceSource(line: Pick<OrderLine, 'unitPrice' | 'priceSource' | 'agreedUnitPrice'>, price: { readonly unitPrice: string } | null): { priceSource: 'AGREED' | 'HAND'; agreedUnitPrice: string | null } | undefined {
-  const agreed = price?.unitPrice ?? null
+function movedPriceSource(line: Pick<OrderLine, 'unitPrice' | 'priceSource' | 'agreedUnitPrice'>, price: { readonly unitPrice: string; readonly source: string } | null): { priceSource: 'AGREED' | 'HAND'; agreedUnitPrice: string | null } | undefined {
+  if (price?.source === 'OFFER' && samePrice(price.unitPrice, line.unitPrice.toString())) return { priceSource: 'HAND', agreedUnitPrice: null }
+  const agreed = price && price.source !== 'OFFER' ? price.unitPrice : null
   if (agreed !== null && samePrice(agreed, line.unitPrice.toString())) return { priceSource: 'AGREED', agreedUnitPrice: agreed }
   if (line.priceSource === null && agreed === null) return undefined
   return { priceSource: 'HAND', agreedUnitPrice: agreed }

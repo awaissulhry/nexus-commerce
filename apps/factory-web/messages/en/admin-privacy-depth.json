@@ -751,6 +751,11 @@
           "what": "Photos packers took of closed boxes (the label shows the receiver)",
           "when": "12 months after they were made (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open and 30 days after)",
           "why": "GDPR art. 5(1)(e): kept as long as somebody may say what was in the box"
+        },
+        "keptAnswers": {
+          "what": "What a screen was answered after a press (so that a press that comes twice is done once)",
+          "when": "30 days after the press, every night; the answers to the system itself stay",
+          "why": "GDPR art. 5(1)(e): the answer holds names and addresses"
         }
       },
       "kept": {

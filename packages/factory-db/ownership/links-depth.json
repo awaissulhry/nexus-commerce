@@ -48,7 +48,7 @@
       "personal": { "subject": "answeredByUserId", "columns": { "answerIpHash": ["ANSWER_PROOF"], "answerUserAgent": ["ANSWER_PROOF"] } }
     },
     "ApprovalAnswerHold": {
-      "about": "An answer a person of the party gave in the portal, waiting some seconds before it becomes the request's answer; they may take it back until then. The API writes it in the tenant's scope as the person, after the partner read found the request. A portal session reads its own party's, never the evidence. The hashed address and the browser are personal data and go with the end of the wait, whatever it is (the guard); an erasure takes the name and the words of an ended one. The name is not marked personal: the party reads who of its own people answered.",
+      "about": "An answer a person of the party gave in the portal, waiting some seconds before it becomes the request's answer; they may take it back until then. The API writes it in the tenant's scope as the person, after the partner read found the request. A portal session reads its own party's, never the evidence. The hashed address and the browser are personal data; with the end of the wait they go, and the name and the words with them (the guard). The name is not marked personal: the party reads who of its own people answered.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

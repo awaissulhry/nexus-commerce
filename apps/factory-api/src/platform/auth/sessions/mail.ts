@@ -47,4 +47,9 @@ export interface AuthMailer {
   deliver(message: AuthMessage): Promise<void>
   /** owr-b-95: whether a sign-in mail of this tenant can go now (a ready sending identity) and, with `to`, reach that address (not blocked). Absent: it always can. */
   canDeliver?(tenantId: string, to?: string): Promise<boolean>
+  /**
+   * Does a sign-in mail leave a copy in a mailbox that people of the factory open (its own Gmail: "Sent")? Then an invitation asks a code
+   * too, told by voice. Absent: it leaves none.
+   */
+  leavesCopy?(tenantId: string): Promise<boolean>
 }

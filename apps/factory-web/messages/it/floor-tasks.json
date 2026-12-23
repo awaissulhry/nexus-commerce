@@ -1,6 +1,8 @@
 {
   "ticks": {
-    "saved": "Salvato su questo tablet",
+    "saved": "Salvato su questo dispositivo",
+    "savedPhone": "Salvato su questo telefono",
+    "savedTablet": "Salvato su questo tablet",
     "sending": "Invio all'ufficio…",
     "recorded": "Inviato e salvato",
     "refused": "Rifiutato: vedi In attesa di invio"
@@ -41,7 +43,7 @@
     },
     "signedOut": {
       "title": "Sei uscito",
-      "body": "La sessione è finita. Accedi di nuovo: nulla di salvato su questo tablet va perso."
+      "body": "La sessione è finita. Accedi di nuovo: nulla di salvato su questo dispositivo va perso."
     },
     "rateLimited": {
       "title": "Troppi tentativi",

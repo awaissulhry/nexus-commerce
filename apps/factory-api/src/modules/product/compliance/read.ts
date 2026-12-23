@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import type { GateCover } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { daysToExpiry } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -342,12 +343,13 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const offered = new Set(variants.map((variant) => `${variant.colourwayId}|${variant.size}`))
     let covers: readonly GateCover[] = []
     let cells: CoverageCell[] = []
-    if (colourways.length > 0 && style.sizes.length > 0) {
-      const { request } = await gateRequestFor(client, { styleId, colourwayId: colourways[0]!.id, size: style.sizes[0]! }, date)
+    const sizes = sizesToMake(style)
+    if (colourways.length > 0 && sizes.length > 0) {
+      const { request } = await gateRequestFor(client, { styleId, colourwayId: colourways[0]!.id, size: sizes[0]! }, date)
       if (!('size' in request)) throw new Error('unreachable: a size gate request')
       covers = request.covers.filter((cover) => cover.colourwayIds.length === 0 || cover.colourwayIds.some((id) => !others.has(id)))
       cells = colourways.flatMap((colourway) =>
-        style.sizes.map((size) => coverageCell(request, { colourwayId: colourway.id, colourwayCode: colourway.code, size, offered: offered.has(`${colourway.id}|${size}`) })),
+        sizes.map((size) => coverageCell(request, { colourwayId: colourway.id, colourwayCode: colourway.code, size, offered: offered.has(`${colourway.id}|${size}`) })),
       )
     }
 

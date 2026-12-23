@@ -236,6 +236,7 @@ describe('a new phone opens no door to money', () => {
     const wrong = third.body.code === '000001' ? '000002' : '000001'
     for (let turn = 0; turn < 5; turn++) expect((await confirm({ token: last, password, code: wrong })).status).toBeGreaterThanOrEqual(400)
     expect((await confirm({ token: last, password, code: third.body.code })).status).toBe(404)
+    expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'user.code_tries_ended'`)).map((row: any) => [row.payload.userId, row.payload.link])).toEqual([[mia.id, 'PASSWORD']])
     // The code stands nowhere: not in the audit, a receipt or an event.
     for (const table of ['IdempotencyReceipt', 'AuditLog', 'OutboxEvent', 'PasswordReset']) {
       const [row] = await admin(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE '%"' || $1 || '"%'`, [third.body.code])

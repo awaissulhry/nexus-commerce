@@ -7,9 +7,9 @@ import { QuoteAcceptView } from './view/QuoteAcceptView'
 
 /**
  * A quote for a customer without tax details, as the customer opens it: the API's undecided VAT (null) parses, the total is called
- * "without VAT", the page says that VAT is added later, and nothing reads as 0 % or exempt. Made-up data only.
+ * "without VAT", the page says that VAT comes with the invoice, and nothing reads as 0 % or exempt. Made-up data only.
  */
-const LATER = { en: 'VAT is added later', it: 'L’IVA sarà aggiunta in seguito' } as const
+const LATER = { en: 'VAT comes with the invoice', it: 'L’IVA arriva con la fattura' } as const
 const NO_VAT = { en: 'Total without VAT', it: 'Totale senza IVA' } as const
 const modelOf = (id: string) => designScreen.cases.find((item) => item.id === id)!.model
 
@@ -20,7 +20,7 @@ describe('the quote link of a customer without tax details', () => {
     expect(read.quote.totals).toEqual({ net: 624000, vat: [], gross: 624000 })
   })
 
-  it('says the total is without VAT and that VAT is added later, in both languages', () => {
+  it('says the total is without VAT and that VAT comes with the invoice, in both languages', () => {
     for (const locale of LOCALES) {
       const words = textOf(renderView(QuoteAcceptView, modelOf('no-tax'), locale))
       expect(words, locale).toContain(NO_VAT[locale])

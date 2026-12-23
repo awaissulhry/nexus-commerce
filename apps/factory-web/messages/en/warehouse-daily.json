@@ -129,7 +129,7 @@
     "title": "Write off",
     "titleHides_one": "Scrap {count} hide",
     "titleHides_other": "Scrap {count} hides",
-    "intro": "The stock leaves the site for good, with its reason. The ledger keeps the move; a lot or untracked material can be put back by reversing the move in Movements.",
+    "intro": "The stock leaves the site for good, with its reason. The ledger keeps the move; a lot or untracked material can be put back by reversing the move in History.",
     "introHides": "Each hide leaves the stock whole and becomes scrapped: that is final, a scrapped hide is never reversed.",
     "what": "{material} · {place}: {quantity} {unit} on hand",
     "quantity": "Quantity ({unit})",
@@ -190,7 +190,7 @@
       "note": "This reason needs a note: say what happened.",
       "long": "The note is longer than 500 characters.",
       "noRight": "Your role may not write off stock.",
-      "noKey": "Open Movements from a stock figure (a material at a place) to write it off here.",
+      "noKey": "Open History from a stock figure (a material at a place) to write it off here.",
       "pastDate": "Stock as of a past date cannot be changed.",
       "consumed": "A hide that is used up or scrapped has nothing left to scrap.",
       "severity": "Say how serious the problem is: the NCR needs it."

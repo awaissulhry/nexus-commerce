@@ -46,7 +46,7 @@ import { acceptedWithCounter, counterAnswerHeld, counterAnswerOf, counteredWords
 // B-PR-26: the office's answers, the counter's state and page; every kind in Today's words.
 import { ASKED_ONLY_FROM_COUNTER, counterAnswererHeld, counterFactsOf, counterGoneWords, counterStateOf, COUNTER_STATE_WORDS, COUNTER_STATES, officeAnswerProblem, officeAnswersOf } from './counter'
 import { customerRequestWords } from '../../insights/words'
-import { blockedProblems, earliestWords, IMPACT_NOTES, impactKeepable, impactNamesOnly, impactOf, PRICED_WORDS, type ImpactLine } from './impact'
+import { fixedWords, blockedProblems, earliestWords, IMPACT_NOTES, impactKeepable, impactNamesOnly, impactOf, PRICED_WORDS, type ImpactLine } from './impact'
 import { acceptWayProblems, ASK_RULES, askLineVerdict, askVerdict, changeAcceptWays, FLOOR_TASK_WORDS, productionAskProblems, productionCellsOf, productionColumnsOf, type ProductionAskFacts } from './rules'
 import { colourCutWords, colourKeepsTotal, colourLinesOf, sizesAfter } from './rules' // B-PR-27a; B-SA-042: colourCutWords
 
@@ -419,13 +419,21 @@ describe('B-PR-24: the impact before Send — what is frozen, priced or not, the
   it('lists what the ask touches that is frozen (per size, line or order), priced yes or no, never an amount', () => {
     const change = impactOf({ kind: 'CHANGE', cells: [{ lineId: L1, size: '50' }, { lineId: L1, size: '52' }, { lineId: L2, size: '50' }] }, facts())
     expect(change.frozen).toEqual([
-      { field: 'SIZE_QUANTITY', lineId: L1, line: '10', size: '50', state: 'CHANGE_REQUEST', words: { it: 'Riga 10, taglia 50: Taglio iniziato — taglia bloccata: una modifica è una richiesta di modifica con prezzo che il cliente accetta', en: 'Line 10, size 50: Cutting started — size frozen: a change is a priced change request the customer accepts' } },
+      { field: 'SIZE_QUANTITY', lineId: L1, line: '10', size: '50', state: 'CHANGE_REQUEST', words: { it: 'La riga 10, taglia 50 si può cambiare, ma può avere un costo: il taglio è iniziato', en: 'Line 10, size 50 can change, but a price may apply: cutting started' } },
     ])
     expect(change).toMatchObject({ priced: true, blocked: false, pricedWords: PRICED_WORDS, notes: [], words: { en: 'Part of what you ask is frozen: it becomes a priced change' } })
     expect(PRICED_WORDS.en).toBe('A price may apply: we will tell you')
     const rush = impactOf({ kind: 'RUSH', requestedDate: '2026-12-01' }, facts({ orderStage: 'SEWING' }))
     expect(rush).toMatchObject({ priced: false, blocked: true, pricedWords: null, notes: [IMPACT_NOTES.RUSH] })
-    expect(blockedProblems(rush)).toEqual([{ path: 'body/DELIVERY_DATE', message: 'Sewing started — delivery date frozen: it cannot change any more.' }])
+    expect(blockedProblems(rush)).toEqual([{ path: 'body/DELIVERY_DATE', message: 'The delivery day cannot change any more: sewing started.' }])
+    // Which part, and why: of a size, of a colour, by itself; the factory's own note as it is written; an open part says nothing.
+    const verdict = (over: Partial<FreezeRuleFacts>) => ({ rules: [{ ...RULES[0]!, action: 'BLOCKED' as const, ...over }], of: { field: over.field ?? ('SIZE_QUANTITY' as const), state: over.action ?? ('BLOCKED' as const), ruleId: RULES[0]!.id, frozenFrom: 'CUT' as const } })
+    const said = (over: Partial<FreezeRuleFacts>, at?: Parameters<typeof fixedWords>[2]) => fixedWords(verdict(over).rules, verdict(over).of, at)?.en
+    expect(said({}, { line: '10', size: '50' })).toBe('Line 10, size 50 cannot change any more: cutting started')
+    expect(said({ field: 'COLOURWAY' }, { line: '10', size: null })).toBe('The colour of line 10 cannot change any more: cutting started')
+    expect(said({})).toBe('This size cannot change any more: cutting started')
+    expect(said({ note: 'Cut on the table' })).toBe('This size: Cut on the table')
+    expect(fixedWords(RULES, { field: 'SHIP_TO', state: 'OPEN', ruleId: null, frozenFrom: null })).toBeNull()
     expect(impactOf({ kind: 'CANCEL' }, facts({ cancelFeePct: '15' })).priced).toBe(true)
     expect(impactOf({ kind: 'CANCEL' }, facts({ cancelFeePct: '0' })).priced).toBe(false)
     expect(impactOf({ kind: 'CANCEL' }, facts()).priced).toBe(false)

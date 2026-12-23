@@ -751,6 +751,11 @@
           "what": "Le foto dei colli chiusi fatte da chi imballa (l'etichetta mostra il destinatario)",
           "when": "12 mesi dopo che sono state fatte (non quelle che l'ufficio ha condiviso con il cliente, né finché un reclamo, un reso o un problema del corriere è aperto e per 30 giorni dopo)",
           "why": "Art. 5(1)(e) GDPR: conservate finché qualcuno può dire che cosa c'era nel collo"
+        },
+        "keptAnswers": {
+          "what": "La risposta data a uno schermo dopo un tocco (così un tocco arrivato due volte vale una volta sola)",
+          "when": "30 giorni dopo il tocco, ogni notte; restano le risposte date al sistema stesso",
+          "why": "Art. 5(1)(e) GDPR: la risposta contiene nomi e indirizzi"
         }
       },
       "kept": {

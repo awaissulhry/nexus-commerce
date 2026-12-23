@@ -71,7 +71,7 @@
   },
   "rule": {
     "FREE": "Edit freely",
-    "NEW_REVISION": "Needs a new revision",
+    "NEW_REVISION": "Needs a new version",
     "CHANGE_ORDER": "Needs a change order",
     "BLOCKED": "Blocked"
   },
@@ -95,7 +95,7 @@
     "defaultOf": "{state}: the default ({rule})",
     "followUnknown": "{state}: follow every company",
     "companyHint": "A state set to “Follow every company” takes every company’s rule, and the default where that says nothing.",
-    "allHint": "A state set to “Default” takes the product module’s own rule: free until approved, a new revision from approved to phase-out, blocked when discontinued.",
+    "allHint": "A state set to “Default” takes the product module’s own rule: free until approved, a new version from approved to phase-out, blocked when discontinued.",
     "loosens_one": "1 state lets more through than today: you will be asked why before it is saved.",
     "loosens_other": "{count} states let more through than today: you will be asked why before they are saved.",
     "apply": "Save edit rules",
@@ -103,28 +103,28 @@
   },
   "lets": {
     "title": "What each rule lets through",
-    "intro": "The same check every product write runs. A released revision never changes: a change goes out with a new one.",
+    "intro": "The same check every product write runs. A released version never changes: a change goes out with a new one.",
     "col": {
       "write": "What changes"
     },
     "yes": "Yes",
-    "withDraft": "Yes, while a new revision is open",
+    "withDraft": "Yes, while a new version is open",
     "changeOrder": "Only from an approved change order",
     "no": "No"
   },
   "kind": {
     "DETAILS": "Its words",
     "SPEC": "Its spec",
-    "NEW_REVISION": "A new revision",
-    "DRAFT": "Its draft revision",
+    "NEW_REVISION": "A new version",
+    "DRAFT": "Its draft version",
     "RELEASE": "A release"
   },
   "kindHint": {
     "DETAILS": "Name, names in other languages, description, season",
     "SPEC": "Every other field of the product, its colourways and its type",
-    "NEW_REVISION": "Start a revision or copy one into a new draft",
+    "NEW_REVISION": "Start a version or copy one into a new draft",
     "DRAFT": "The BOM, routing and pieces of an open draft",
-    "RELEASE": "Release a draft revision"
+    "RELEASE": "Release a draft version"
   },
   "tolerance": {
     "title": "Material used against the plan",
@@ -342,7 +342,7 @@
     "scale": "Size scale",
     "label": "Garment label template",
     "labelNoRight": "Picking a label template needs the right to read certificates and labels.",
-    "labelOption": "{code} · {name} (rev. {revision})",
+    "labelOption": "{code} · {name} (version {revision})",
     "template": "Measurement template",
     "ppeCategory": "PPE category",
     "standard": "PPE standard",

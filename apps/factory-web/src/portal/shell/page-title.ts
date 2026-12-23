@@ -17,6 +17,11 @@ import { loadPortalTitleFacts } from './server'
  * supplier): the first kind written that the person reads as, else `other` — the order the page itself picks its screen in.
  */
 export type PortalTitleKeys = Partial<Record<PortalKind, TitleKey>> & { other: TitleKey }
+/** A customer without this right reads the page under another name, as its menu row says it (Papers, where Money & papers is not theirs). */
+export interface PortalTitleWithout {
+  readonly permission: string
+  readonly key: TitleKey
+}
 
 export function portalTitleKey(keys: TitleKey | PortalTitleKeys, kinds: readonly PortalKind[]): TitleKey {
   if (typeof keys === 'string') return keys
@@ -25,10 +30,11 @@ export function portalTitleKey(keys: TitleKey | PortalTitleKeys, kinds: readonly
 }
 
 /** A portal page's `generateMetadata`: `export const generateMetadata = portalTitle('portal:nav.documents')`. */
-export function portalTitle(keys: TitleKey | PortalTitleKeys): () => Promise<Metadata> {
+export function portalTitle(keys: TitleKey | PortalTitleKeys, without?: PortalTitleWithout): () => Promise<Metadata> {
   return async () => {
     const facts = await loadPortalTitleFacts()
     const locale: Locale = await requestLocale(facts?.locale ?? null)
-    return { title: pageTitleText(locale, portalTitleKey(keys, facts?.kinds ?? [])) }
+    const less = without && facts?.kinds.includes('CUSTOMER') && !facts.permissions.includes(without.permission) ? without.key : null
+    return { title: pageTitleText(locale, less ?? portalTitleKey(keys, facts?.kinds ?? [])) }
   }
 }

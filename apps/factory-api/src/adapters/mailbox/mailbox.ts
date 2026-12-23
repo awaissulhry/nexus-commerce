@@ -88,7 +88,8 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
       return mail ? { sesMessageId: `smtp-${mail.outboundId}` } : null
     } catch (error) {
       if (!(error instanceof SmtpError)) throw error
-      throw refusal(problemOf(error), error.message, error.answer !== null, { smtp: error.answer?.code ?? null, enhanced: error.answer?.enhanced ?? null, step: error.step, network: error.network })
+      // A mailbox that is only tried says nothing about the one that is connected: its account's circuit does not count it.
+      throw refusal(problemOf(error), error.message, key !== null || error.answer !== null, { smtp: error.answer?.code ?? null, enhanced: error.answer?.enhanced ?? null, step: error.step, network: error.network })
     }
   }
 

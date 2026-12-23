@@ -10,6 +10,15 @@ import type { MailboxState, NotGoneMail, Waited } from './api'
 
 export const NS = 'connections-home'
 
+/**
+ * Doors that name a part of the page by its anchor. `#mail` ("Your mail address", "Mail is not connected") is this page, where the mailbox is
+ * connected in plain words. The capture address stands on the technician's page only; a door that means a mail DOMAIN and its records says
+ * `?view=technician#mail` itself (TECHNICIAN_MAIL).
+ */
+export const opensTechnician = (view: View, hash: string): boolean => view === 'connections' && hash === '#capture'
+/** The records of a mail domain (SPF, DKIM), for who looks after the web address. */
+export const TECHNICIAN_MAIL = '/admin/connections?view=technician#mail'
+
 /** The tabs, in the address (`?view=`). TECHNICIAN is the page of before: every service with its mode, calls, region and history. */
 export const VIEWS = ['connections', 'not-sent', 'blocked', 'technician'] as const
 export type View = (typeof VIEWS)[number]

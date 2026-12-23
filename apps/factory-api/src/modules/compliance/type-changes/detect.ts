@@ -5,7 +5,8 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 
 /**
  * Finding changes to an approved type (B-W2a-66; PRD-285; Reg. (EU) 2016/425 Annex V 7.2): the BOM of a revision read as
- * factory-domain compliance/type-changes compares it (each line's material: kind, PPE component, thickness), the
+ * factory-domain compliance/type-changes compares it (each line's material: kind, PPE component, thickness; the protectors with their
+ * number and places; what is sewn and assembled), the
  * certificates that cover a style (VALID or SUSPENDED, an ACTIVE coverage of the style), and THE hook the BOM's release
  * calls inside its own command (modules/product/bom/revisions.ts releaseRevision, one line):
  *
@@ -20,13 +21,24 @@ type Reader = FactoryClient | CommandTx
 
 /** A revision's BOM as the comparison reads it. */
 export async function snapshotOf(db: Reader, revisionId: string): Promise<TypeSnapshot> {
-  const lines = await db.bomLine.findMany({ where: { revisionId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, itemId: true, placement: true } })
-  const ids = [...new Set(lines.map((line) => line.itemId))]
+  const lines = await db.bomLine.findMany({ where: { revisionId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, itemId: true, placement: true, qty: true, uom: true, sizeDependent: true, sizes: { select: { size: true, qty: true } } } })
+  const protectors = await db.protectorPlacement.findMany({ where: { revisionId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { protectorItemId: true, pocket: true, standard: true, level: true, sizes: true } })
+  const steps = await db.routingOperation.findMany({ where: { revisionId, workCentreKind: { in: ['SEWING', 'ASSEMBLY'] } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })
+  const settings = steps.length === 0 ? [] : await db.operationMachineSetting.findMany({ where: { routingOperationId: { in: steps.map((step) => step.id) } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { routingOperationId: true, stitchType: true, needle: true, thread: true, stitchesPerCm: true } })
+  const ids = [...new Set([...lines.map((line) => line.itemId), ...protectors.map((row) => row.protectorItemId)])]
   const items = ids.length
     ? await db.item.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, kind: true, isPpeComponent: true, thicknessMinMm: true, thicknessMaxMm: true } })
     : []
+  const amountOf = (line: (typeof lines)[number]): string =>
+    `${line.sizeDependent ? line.sizes.map((cell) => `${cell.size}=${Number(cell.qty)}`).sort().join(', ') : Number(line.qty)} ${line.uom}`
   return {
-    lines,
+    lines: lines.map((line) => ({ id: line.id, itemId: line.itemId, placement: line.placement, amount: amountOf(line) })),
+    protectors: protectors.map((row) => ({ itemId: row.protectorItemId, pocket: row.pocket, standard: row.standard, level: row.level, sizes: row.sizes })),
+    seams: steps.map((step) => ({
+      code: step.code,
+      name: step.name,
+      how: settings.filter((row) => row.routingOperationId === step.id).map((row) => [row.stitchType, row.needle, row.thread, row.stitchesPerCm === null ? null : `${Number(row.stitchesPerCm)}/cm`].filter(Boolean).join(' ')).filter(Boolean),
+    })),
     materials: Object.fromEntries(
       items.map((item) => [item.id, { id: item.id, code: item.code, name: item.name, kind: item.kind, isPpeComponent: item.isPpeComponent, thicknessMinMm: item.thicknessMinMm?.toString() ?? null, thicknessMaxMm: item.thicknessMaxMm?.toString() ?? null }]),
     ),

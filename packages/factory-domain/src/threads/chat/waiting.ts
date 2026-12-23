@@ -20,6 +20,9 @@ export const undoLeftMs = (goesAt: Date, now: Date): number => Math.max(0, goesA
 /** A GOING one nobody finished in this time is taken up again (the one who had it is gone). */
 export const CHAT_WAIT_STUCK_MS = 60_000
 
+/** One that still fails this long after its time will not go any more: its writer is told, and has the words back. (A database away for a while fails before it: nothing is given up while nobody can say so.) */
+export const CHAT_WAIT_GIVE_UP_MS = 10 * 60_000
+
 export const CHAT_WAIT_STATES = ['WAITS', 'GOING', 'SENT', 'UNDONE', 'FAILED'] as const
 export type ChatWaitState = (typeof CHAT_WAIT_STATES)[number]
 

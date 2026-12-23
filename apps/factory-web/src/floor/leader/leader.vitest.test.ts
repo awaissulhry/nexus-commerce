@@ -165,7 +165,7 @@ describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', ()
   it('Team: the team card, people missing today, Done today, Who has what (a free person says Free), the handover note; no old tablet links', () => {
     const html = draw(model({ part: 'team' }), 'en')
     expect(html).toContain('Team Noor')
-    expect(html).toContain('People missing today')
+    expect(html).toContain('People not here today')
     expect(html).toContain('Done today')
     expect(html).toContain('Who has what')
     expect(html).toContain('Free')
@@ -178,7 +178,7 @@ describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', ()
   })
 })
 
-// ---- owb-fl-lm4: the team card's writes (People missing today − / +, Ask the office for help) ----------------------------------------
+// ---- owb-fl-lm4: the team card's writes (People not here today − / +, Ask the office for help) ----------------------------------------
 
 const QUIET = { missing: null, askKept: false, busy: false, ticks: null, said: null } as const
 

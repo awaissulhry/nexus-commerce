@@ -157,6 +157,7 @@ export const REQUEST_COLUMNS = {
   reason: true,
   requestedDate: true,
   shipToAddressId: true,
+  shipToTyped: true,
   status: true,
   answer: true,
   answeredAt: true,
@@ -291,7 +292,7 @@ export interface AddressRow {
 }
 
 /** "Warehouse Nord, Via Roma 1, 20100 Milano (IT)". */
-export const addressLabel = (row: AddressRow): string => `${row.name ? `${row.name}, ` : ''}${row.line1}, ${row.postalCode} ${row.city} (${row.country})`
+export const addressLabel = (row: Pick<AddressRow, 'name' | 'line1' | 'postalCode' | 'city' | 'country'>): string => `${row.name ? `${row.name}, ` : ''}${row.line1}, ${row.postalCode} ${row.city} (${row.country})`
 
 const ADDRESS_COLUMNS = { id: true, name: true, line1: true, postalCode: true, city: true, country: true, line2: true, province: true, contactName: true, phone: true } as const satisfies Prisma.PartyAddressSelect
 
@@ -341,7 +342,8 @@ export interface ViewFacts {
 export function requestView(row: RequestRow, cells: readonly AskedCell[], facts: ViewFacts) {
   const kind = row.kind as OrderRequestKind
   const status = row.status as RequestStatus
-  const summary = askedSummary(kind, cells, { requestedDate: dayOrNull(row.requestedDate), shipToAddressId: row.shipToAddressId })
+  const summary = askedSummary(kind, cells, { requestedDate: dayOrNull(row.requestedDate), shipToAddressId: row.shipToAddressId, shipToTyped: row.shipToTyped as unknown as LineShipTo | null })
+  const typed = row.shipToTyped as unknown as LineShipTo | null
   const shipTo = row.shipToAddressId ? (facts.addresses.get(row.shipToAddressId) ?? null) : null
   return {
     id: row.id,
@@ -388,7 +390,8 @@ export function requestView(row: RequestRow, cells: readonly AskedCell[], facts:
     addedTo: row.addedBy[0] ? { requestId: row.addedBy[0].id, words: ADDED_TO_WORDS } : null,
     wholeOrder: summary.wholeOrder,
     requestedDate: dayOrNull(row.requestedDate),
-    shipTo: row.shipToAddressId ? { id: row.shipToAddressId, label: shipTo ? addressLabel(shipTo) : row.shipToAddressId } : null,
+    // An address typed for the whole order is no address of the book: it has no id.
+    shipTo: row.shipToAddressId ? { id: row.shipToAddressId, label: shipTo ? addressLabel(shipTo) : row.shipToAddressId } : typed ? { id: null, label: addressLabel({ ...typed, name: typed.name ?? null }) } : null,
     reasonCode: row.reasonCode,
     reasonWords: row.reasonCode ? (facts.reasons.get(row.reasonCode) ?? { it: row.reasonCode, en: row.reasonCode }) : null,
     note: row.reason,

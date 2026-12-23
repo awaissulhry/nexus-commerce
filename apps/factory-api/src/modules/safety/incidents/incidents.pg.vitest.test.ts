@@ -293,7 +293,7 @@ describe('the record, anonymised, and the protected people (QHS-270)', () => {
     const record = (await ok('viewer', 'GET', `/safety/incidents/${named.id}`)).incident
     expect(record).toMatchObject({ number: named.number, kind: 'INJURY', people: { count: 1, injured: 1, canOpen: false }, canManage: false, canPeople: false, reporter: { kind: 'WORKER', name: null, hidden: true } })
     expect(JSON.stringify(record)).not.toContain(E1)
-    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, device: null })
+    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null })
     expect(await no('viewer', 'POST', `/safety/incidents/${named.id}/people/open`, undefined, 403)).toEqual([])
     expect((await call('sales', 'GET', '/safety/incidents')).statusCode).toBe(403)
     expect((await ok('companyB', 'GET', '/safety/incidents')).incidents.every((row: Json) => row.companyId === T.companyB)).toBe(true)
@@ -431,6 +431,47 @@ describe('the INAIL deadline (QHS-268; D.Lgs. 81/2008 art. 18 c.1 r)', () => {
     const filed = await ok('hr', 'POST', `/safety/incidents/${injury.id}/filings/${fatal.id}/file`, { version: moved!.version, filedAt: hoursAgo(5), protocolNumber: 'MADE-UP-FATAL-1' })
     expect(filed.filing).toMatchObject({ status: 'FILED' })
     expect((await admin(`SELECT status::text AS status FROM "DueTimer" WHERE "recordId" = $1`, [fatal.id])).every((row) => row.status === 'CANCELLED')).toBe(true)
+  })
+})
+
+describe('the worst severity starts the 24 hours by itself', () => {
+  const injury = async (people: Json[]) => (await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(2), what: 'Made-up fall from a ladder.', place: 'Made-up yard', people }, 201)).incident as Json
+  const setTo = async (id: string, severity: string) => {
+    const { incident } = await ok('officer', 'GET', `/safety/incidents/${id}`)
+    await ok('officer', 'PATCH', `/safety/incidents/${id}`, { version: incident.version, severity })
+  }
+  const reports = (id: string) => admin(`SELECT id, type::text, status::text, "dueAt" FROM "InailFiling" WHERE "incidentId" = $1 ORDER BY "createdAt"`, [id])
+  const bells = async (id: string) => (await admin(`SELECT t."timerKey" FROM "DueTimer" t JOIN "InailFiling" f ON f.id = t."recordId" WHERE f."incidentId" = $1 AND t.status = 'PENDING'`, [id])).length
+
+  it('the one hurt person has the report at once, with its bells; corrected, it is not needed; said again, it runs again', async () => {
+    const row = await injury([{ involvement: 'INJURED', employeeId: E1 }])
+    await setTo(row.id, 'FATAL')
+    const [report, ...others] = await reports(row.id)
+    expect([report!.type, report!.status, others.length]).toEqual(['FATAL', 'DUE', 0])
+    const [{ at }] = (await admin(`SELECT "occurredAt" AS at FROM "Incident" WHERE id = $1`, [row.id])) as [{ at: string }]
+    expect(new Date(report!.dueAt).getTime()).toBe(new Date(at).getTime() + 24 * 3_600_000)
+    expect(await bells(row.id)).toBeGreaterThan(0)
+    await setTo(row.id, 'LOST_DAYS')
+    expect((await reports(row.id)).map((filing) => filing.status)).toEqual(['NOT_NEEDED'])
+    expect(await bells(row.id)).toBe(0)
+    await setTo(row.id, 'FATAL')
+    expect((await reports(row.id)).map((filing) => [filing.id, filing.status])).toEqual([[report!.id, 'DUE']])
+    // Who only sees the accidents reads the severity, never whose report it is.
+    expect(JSON.stringify(await ok('viewer', 'GET', `/safety/incidents/${row.id}`))).not.toContain(E1)
+  })
+
+  it('nobody is written down yet: the report starts with the person; of two nobody is guessed; a near miss cannot be fatal', async () => {
+    const row = await injury([])
+    await setTo(row.id, 'FATAL')
+    expect(await reports(row.id)).toEqual([])
+    await ok('hr', 'POST', `/safety/incidents/${row.id}/people`, { involvement: 'INJURED', employeeId: E1 }, 201)
+    expect((await reports(row.id)).map((filing) => [filing.type, filing.status])).toEqual([['FATAL', 'DUE']])
+    const two = await injury([{ involvement: 'INJURED', employeeId: E1 }, { involvement: 'INJURED', employeeId: E2 }])
+    await setTo(two.id, 'FATAL')
+    expect(await reports(two.id)).toEqual([])
+    const near = (await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'NEAR_MISS', occurredAt: hoursAgo(2), what: 'Made-up near miss.', place: 'Made-up yard', people: [] }, 201)).incident as Json
+    const { incident } = await ok('officer', 'GET', `/safety/incidents/${near.id}`)
+    expect(await no('officer', 'PATCH', `/safety/incidents/${near.id}`, { version: incident.version, severity: 'FATAL' }, 409)).toContain('refusal/FATAL_IS_INJURY')
   })
 })
 

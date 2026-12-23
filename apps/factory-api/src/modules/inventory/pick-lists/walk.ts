@@ -188,7 +188,8 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
     const view = views.find((entry) => entry.id === row.id)
     const lying = stock.filter((balance) => balance.itemId === row.toItemId && balance.itemColourId === row.toItemColourId && (row.toLotId ? balance.lotId === row.toLotId : true))
     const usable = lying.filter((balance) => row.toLotId !== null || qualityFor(balance, lots, holds.holds(balance), bins.get(balance.locationId)).issuable)
-    let left = dec(row.baseQuantity)
+    // A part of it may be given already: the rest.
+    let left = dec(view?.left)
     const lineKey = sheet.lines.find((line) => line.rows.some((entry) => entry.bomLineId === row.bomLineId))
     for (const balance of [...usable].sort((a, b) => (bins.get(a.locationId)?.rank ?? Number.MAX_SAFE_INTEGER) - (bins.get(b.locationId)?.rank ?? Number.MAX_SAFE_INTEGER))) {
       if (left.lte(ZERO)) break

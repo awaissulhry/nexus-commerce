@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { MessageCardActions, MessageCardModel } from '../../../lib/order-message/model'
 import type { By, OrderMessage } from '../../../lib/order-message/schema'
 import { useOrderMessage } from '../../../lib/order-message/use-order-message'
@@ -42,6 +43,8 @@ export interface PortalOrderPageModel {
     readonly doors: WaitDoors
     /** More than one yes of this person waits here: one row and one window for all of them. */
     readonly together?: YesTogether | null
+    /** What a colleague who sees prices answers ("Ask …"), drawn. */
+    readonly colleagues?: ReactNode
     /** "All changes": the window "Asks & changes". */
     readonly onAllChanges: () => void
   }
@@ -128,6 +131,7 @@ export function usePortalOrderPage(input: {
   /** The order's chat; null: the reader has none (no Reply). */
   readonly chat: (() => void) | null
   readonly together?: YesTogether | null
+  readonly colleagues?: ReactNode
   readonly onAllChanges: () => void
 }): PortalOrderPageModel {
   const api = usePortalApi()
@@ -147,6 +151,6 @@ export function usePortalOrderPage(input: {
     message,
     mark: seen.mark,
     unread: seen.unread,
-    waits: { rows: facts?.waits ?? null, open: shown.open, onShow: shown.show, onClose: shown.close, doors: input.doors, together: input.together ?? null, onAllChanges: input.onAllChanges },
+    waits: { rows: facts?.waits ?? null, open: shown.open, onShow: shown.show, onClose: shown.close, doors: input.doors, together: input.together ?? null, colleagues: input.colleagues ?? null, onAllChanges: input.onAllChanges },
   }
 }

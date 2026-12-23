@@ -153,7 +153,8 @@ describe('an invitation (PLT-015)', () => {
   it('shows what the link opens, or one answer for used, expired, withdrawn or unknown', async () => {
     const preview = { tenant: { name: 'Officina Demo' }, email: 'new.person@example.com', displayName: 'New Person', expiresAt: '2026-11-04T09:00:00.000Z' }
     const { api, calls } = scripted({ 'POST /auth/invitations/preview': { status: 200, body: preview } })
-    expect(await previewInvitation(api, TOKEN)).toEqual({ kind: 'invitation', invitation: preview })
+    expect(await previewInvitation(api, TOKEN)).toEqual({ kind: 'invitation', invitation: { ...preview, asksCode: false } })
+    expect(await previewInvitation(scripted({ 'POST /auth/invitations/preview': { status: 200, body: { ...preview, asksCode: true } } }).api, TOKEN)).toMatchObject({ invitation: { asksCode: true } })
     expect(calls[0]).toMatchObject({ url: '/api/auth/invitations/preview', body: { token: TOKEN } })
     expect(await previewInvitation(scripted({ 'POST /auth/invitations/preview': refused(404, 'not_found') }).api, TOKEN)).toEqual({ kind: 'link-invalid' })
   })

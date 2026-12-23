@@ -136,7 +136,7 @@ export function Approve({ api }: { api: ApiClient }) {
             return
           }
           setModel((now) => ({ ...now, answer: 'busy', problem: null, field: null }))
-          answerLinkApproval(api, { decision: current.decision!, answer: current.comment.trim() || null, typedName, markup: markupBodyOf(current.markup) }, locale)
+          answerLinkApproval(api, { decision: current.decision!, answer: current.comment.trim() || null, typedName, markup: markupBodyOf(current.markup), files: current.page.files.map((file) => file.id) }, locale)
             .then((page) => {
               answered.current = true
               setModel((now) => ({ ...now, page, answer: 'done', problem: null, field: null, marking: null, open: null }))

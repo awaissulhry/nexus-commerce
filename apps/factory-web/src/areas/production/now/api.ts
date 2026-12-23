@@ -85,12 +85,15 @@ const rowSchema = z.object({
   calls: z.array(callSchema),
   lates: z.array(lateWarning),
   holds: z.array(holdSchema),
-  /** The one piece that is made first, while the rest waits for the customer's yes; null: none. */
-  first: z.object({ id: z.string(), version: z.number(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable(), other: z.object({ en: z.string(), it: z.string() }).nullable() }).nullable(),
+  /** The pieces that are made first, while the rest of each waits for the customer's yes; what needs a person comes first. */
+  firsts: z.array(z.object({ id: z.string(), version: z.number(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable(), other: z.object({ en: z.string(), it: z.string() }).nullable(), ask: z.object({ en: z.string(), it: z.string() }).nullable(), lost: z.boolean(), label: z.string(), size: z.string() })),
+  /** The pieces of the order that wait for none of them and are not started. */
+  others: z.number(),
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
   workOrders: z.array(z.object({ id: z.string(), number: z.string(), version: z.number(), held: z.boolean(), shared: z.boolean() })),
 })
 export type NowRow = z.infer<typeof rowSchema>
+export type NowFirst = NowRow['firsts'][number]
 
 const personSchema = z.object({ workerId: z.string(), siteId: z.string(), name: z.string(), departmentIds: z.array(z.string()), teams: z.array(z.string()), works: z.array(z.string()), given: z.array(z.string()), elsewhere: z.boolean(), signedIn: z.boolean() })
 export type NowPerson = z.infer<typeof personSchema>

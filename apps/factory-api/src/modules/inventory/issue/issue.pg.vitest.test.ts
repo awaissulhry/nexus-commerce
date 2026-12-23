@@ -501,6 +501,25 @@ describe('issue (SCM-215): a scanned released hide leaves stock against the work
     expect(lineOf(await pickList(WO.race1.id, 'warehouse'), A.lining, A.liningGRY).over).toBe('2.0000')
   })
 
+  it('a lot on several shelves: the first OPEN one gives it; a closed one is asked only for what the open ones do not hold, and says why', async () => {
+    await admin(
+      `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt")
+       SELECT $1, "tenantId", "companyId", "siteId", 'OPENING', "itemId", "itemColourId", id, $3, 2, 'M', 2, $4, now() FROM "Lot" WHERE id = $2`,
+      [newId(), lots.LIN!.id, A.store, `closed-shelf-${run}`],
+    )
+    const close = (on: boolean) => admin(`UPDATE "Location" SET "blockedAt" = ${on ? 'now()' : 'NULL'}, "blockReason" = ${on ? `'DAMAGE'` : 'NULL'}, "blockedById" = ${on ? '$2::uuid' : 'NULLIF($2::uuid, $2::uuid)'} WHERE id = $1`, [A.store, A.actor])
+    await close(true)
+    const over = { lotId: lots.LIN!.id, uom: 'M', overIssueReason: 'Made-up: a second one' }
+    const { issue } = await ok('warehouse', 'POST', `/inventory/picking/work-orders/${WO.race1.id}/issue`, { ...over, quantity: '1' }, 201)
+    expect((issue.moves as Json[]).map((move) => [move.fromLocationId, move.quantity])).toEqual([[A.bin, '1.0000']])
+    const [open] = await admin<{ left: string }>(`SELECT sum(CASE WHEN "toLocationId" = $2 THEN "baseQuantity" WHEN "fromLocationId" = $2 THEN -"baseQuantity" ELSE 0 END)::text AS left FROM "StockMove" WHERE "lotId" = $1`, [lots.LIN!.id, A.bin])
+    const no = await refused('warehouse', 'POST', `/inventory/picking/work-orders/${WO.race1.id}/issue`, { ...over, quantity: new Dec(open!.left).plus(1).toFixed(4) }, 409)
+    expect(JSON.stringify(no)).toMatch(/is blocked \(damage\)/)
+    await close(false)
+    await ok('warehouse', 'POST', `/inventory/picking/moves/${issue.moves[0].id}/reverse`, { note: 'Made-up.' }, 201)
+    await admin(`INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "fromLocationId", quantity, uom, "baseQuantity", note, "idempotencyKey", "occurredAt") SELECT $1, "tenantId", "companyId", "siteId", 'ADJUSTMENT', "itemId", "itemColourId", id, $3, 2, 'M', 2, 'Made-up: away again', $4, now() FROM "Lot" WHERE id = $2`, [newId(), lots.LIN!.id, A.store, `closed-shelf-back-${run}`])
+  })
+
   it('issues a hide scanned at once on two tablets once: one wins, the other is told who has it, and nobody waits forever (SCM-194)', async () => {
     const hide = hides.H02!
     const answers = await Promise.all([issueTo(WO.race1.id, { hideId: hide.id }, 'floor'), issueTo(WO.race2.id, { hideId: hide.id }, 'warehouse')])

@@ -932,11 +932,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
-   `…_kept_answers_guards` (the proof of an answer is not kept for ever, 2026-12-22, no schema folder: the hashed address and the browser of an
-   ApprovalAnswerHold go in the act that ends it (the guard empties them itself; `ApprovalAnswerHold_proof_check`), those of an answered
-   ApprovalRequest and of a LinkEvidence row only inside the APPLY sweep of a switched-on keeping rule (`factory_privacy_ops_proof_swept_ok`);
-   LinkEvidence stays append-only, the sweep goes through the one door `factory_link_proof_emptied(ids)`; it redefines
-   `factory_approval_answer_hold_guard`, `factory_approval_request_guard` and `factory_refuse_audit_change` whole),
+   `…_answer_proof_guards` (the proof of an answer is not kept for ever, 2026-12-23, no schema folder: the hashed address and the browser of an
+   answered ApprovalRequest and of a LinkEvidence row go only inside the APPLY sweep of a switched-on keeping rule
+   (`factory_privacy_ops_proof_swept_ok`); LinkEvidence stays append-only, the sweep goes through the one door `factory_link_proof_emptied(ids)`;
+   it redefines `factory_approval_request_guard` and `factory_refuse_audit_change` whole),
    `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
    or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
    UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
@@ -962,7 +961,19 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_rules_together_again_guards` (a folder that ran is never changed: the deposit's function once more, whole, with the newer rule of
    `…_deposit_right_part_stays_guards`),
    `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
-   department and no station, so a call for help never names the table they stood at before)):
+   department and no station, so a call for help never names the table they stood at before),
+   `…_refused_hurt_calls_over_guards` (redefines `factory_refused_hurt_call_over`: since when a refused one is over), `…_people_rules_guards`
+   (redefines it once more, whole: a refused report of an accident that says who was hurt goes after the same term; and `factory_incident_person_guard`:
+   the mark of a colleague changes with the name and never stands beside a staff record),
+   `…_kept_answers_expiry_guards` (after its generated index: NEW `factory_kept_answers_away(at_most)`, SECURITY DEFINER: the one door that deletes an
+   `IdempotencyReceipt` past its day, only of the tenant that calls, only of people),
+   `…_invoice_outside_italy_guards` (a company outside Italy: NEW `factory_company_outside_italy`, a line of its invoice carries a rate and
+   a reason and no Natura, its invoice no Italian state after the issue; a home rate from 0 to 100; it redefines `factory_invoice_line_guard`
+   and `factory_company_bank_details_guard`: an IBAN or an account number with its bank),
+   `…_invoice_outside_italy_no_italian_seller` (`factory_invoice_outside_italy_check` again: at the issue such a company has no Italian regime
+   and no Italian VAT number),
+   `…_company_outside_italy_number_and_moment` (NEW `factory_is_italian_vat`; the same check again: the number also without its IT, in both
+   number fields)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

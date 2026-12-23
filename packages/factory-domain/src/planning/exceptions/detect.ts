@@ -378,7 +378,9 @@ export function detectExceptions(input: DetectInput): ExceptionCondition[] {
       facts: { laneKind: lane.laneKind, laneCode: lane.laneCode, bucket: lane.bucketKey, from: lane.from, to: lane.to, loadPct: lane.loadPct, availableMinutes: lane.availableMinutes, bookedMinutes: lane.bookedMinutes },
       ordersAffected: 0,
       daysLate: null,
-      sentence: `${lane.laneCode} is booked ${lane.loadPct} % in ${lane.bucketKey} (${lane.bookedMinutes} of ${lane.availableMinutes} minutes).`,
+      sentence: Number(lane.availableMinutes) > 0
+        ? `${lane.laneCode} is booked ${lane.loadPct} % in ${lane.bucketKey} (${lane.bookedMinutes} of ${lane.availableMinutes} minutes).`
+        : `${lane.laneCode} has no working hours in ${lane.bucketKey}, and ${lane.bookedMinutes} minutes of work are booked on it.`,
     })
   }
 

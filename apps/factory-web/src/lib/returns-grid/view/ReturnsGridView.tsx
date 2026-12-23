@@ -160,6 +160,16 @@ const MONEY_PINNED: Partial<Record<ColumnId, ColDef<SheetRow>>> = {
   factory: { colId: 'factory', pinned: 'right', lockPinned: true },
 }
 
+/**
+ * The customer's sheet pins its money only where every column has its room beside it: it says where a case is and what comes next, and pinned
+ * money would lie over just that. In a smaller room the money is the last part of the row, as in a narrow sheet.
+ */
+const PORTAL_WHOLE = Object.entries(WIDTH.portal).reduce((sum, [id, width]) => sum + (id === 'customer' ? 0 : width), 0)
+export const portalRoomOf = (width: number): Room => {
+  const room = roomOf(width)
+  return room === 'wide' && width > 0 && width < PORTAL_WHOLE ? 'narrow' : room
+}
+
 /** The chip tone of a tab's count: the two that ask for something. */
 const TAB_TONE: Partial<Record<Tab, 'yellow'>> = { WAITING: 'yellow', ASKED: 'yellow', NOT_EQUAL: 'yellow' }
 
@@ -201,7 +211,7 @@ function Sheet(props: ReturnsGridViewProps) {
   const { door, read, tab, q } = props
   const { t, locale } = useReturnsWords()
   const { toast } = useToast()
-  const { ref, value: room } = useRoomWidth(roomOf, 'wide')
+  const { ref, value: room } = useRoomWidth(door === 'portal' ? portalRoomOf : roomOf, 'wide')
   const propsRef = useRef(props)
   propsRef.current = props
   const apiRef = useRef<GridApi<SheetRow> | null>(null)

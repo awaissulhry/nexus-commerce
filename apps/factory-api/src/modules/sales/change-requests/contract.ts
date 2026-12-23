@@ -6,6 +6,7 @@ import { MAX_SIZE_QUANTITY, SALES_LINE_KINDS } from '@nexus/factory-domain/sales
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 // s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole.
 import { LINE_ASK_LIMITS } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { addressesRead, addressShown } from '../portal-ordering/contract'
 import { lineShipToInput, lineShipToView } from '../portal-ordering/grid-schemas'
 import { diffView, extraPiecesView, impactView, workOrderPlanView } from '../orders/daily-contract'
 // B-OP-012: what Accept's work orders did in its command, and what waits.
@@ -39,7 +40,7 @@ const issue = output({ path: z.string(), message: z.string() })
 const live = output({ events: z.array(z.string()) })
 const version = z.number().int().min(1)
 const verdict = output({ possible: z.boolean(), code: z.enum(VERDICT_CODES), day: day.nullable(), words })
-const address = output({ id: id(), label: z.string() })
+const address = output({ /** null: typed for this order, in no address book. */ id: id().nullable(), label: z.string() })
 
 const cell = output({
   lineId: id(),
@@ -280,6 +281,8 @@ const askBody = input({
   requestedDate: day.nullable().optional(),
   /** A change: one of their delivery addresses. */
   shipToAddressId: id().nullable().optional(),
+  /** A change: an address typed for the whole order (not added to their addresses): the lines without an own address go there. */
+  shipTo: lineShipToInput.nullable().optional(),
   /** A cancel: the lines (none: the whole order). B-SA-046: a design change: the lines it is for (at least one). */
   lineIds: z.array(id()).max(200).optional(),
   /** A cancel: a code of the reasons offered (a pause: one of its list, when one is offered). */
@@ -342,10 +345,14 @@ export const withdrawContract = defineContract({ params: requestParams, body: in
 
 const officeRequest = output({
   ...requestFields,
+  /** Another address for the order: the pieces that have left already, to the old one. */
+  leftAlready: z.number().int().optional(),
   companyId: id(),
   party: output({ id: id(), code: z.string(), name: z.string() }),
   /** The customer's person who asked. */
   askedBy: z.string().nullable(),
+  /** The delivery addresses the customer added that an Accept is the yes to: the window shows each, and names it with its version. */
+  newAddresses: z.array(addressShown),
   answeredBy: z.string().nullable(),
   /** The amendment an accepted change made. */
   amendment: output({ id: id(), revision: z.number().int() }).nullable(),
@@ -416,6 +423,8 @@ export const acceptContract = defineContract({
     /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (COLOUR_CUT); a whole-order cancel
      * whose draft work orders go with it (CANCEL_DRAFT_WORK_ORDERS). */
     override: overrideField().optional(),
+    /** The new delivery addresses the window showed, each at the version it showed. One that waits and is not named, or changed since: 409 `address/<id>/<version>` with its words. */
+    addressesRead: addressesRead.optional(),
   }),
   response: {
     200: output({

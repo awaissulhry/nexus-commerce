@@ -20,6 +20,8 @@ export interface ChipsCellEditorProps {
   readonly ownWordsHint: string
   readonly foot: string
   readonly label?: string
+  /** The button that ends a phone's sheet. */
+  readonly done?: string
   /** In a phone's bottom sheet (no grid ends the edit there: Enter itself leaves). */
   readonly inSheet?: boolean
 }
@@ -30,7 +32,7 @@ export interface ChipsCellEditorProps {
  * goes into the own words; typing a size of the list picks it. Arrows move over the choices, Enter takes the one they are on (else the
  * typed words), Esc leaves the cell as it was.
  */
-export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, options, more, title, ownWords, ownWordsHint, foot, label, inSheet }: ChipsCellEditorProps): ReactElement {
+export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, options, more, title, ownWords, ownWordsHint, foot, label, done, inSheet }: ChipsCellEditorProps): ReactElement {
   const current = typeof value === 'string' ? value : ''
   const all = [...options, ...more]
   const known = all.some((option) => option.label === current)
@@ -39,8 +41,8 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
   const [active, setActive] = useState(() => (typedStart === null ? all.findIndex((option) => option.label === current) : -1))
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    input.current?.focus()
-  }, [])
+    if (!inSheet) input.current?.focus()
+  }, [inSheet])
   const words = typed.trim()
   const match = matchChoice(words, all)
 
@@ -106,6 +108,19 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
             onKeyDownCapture={onKeyDownCapture}
           />
         </label>
+        {inSheet ? (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              const said = words === '' ? null : report()
+              if (said !== null) onValueChange?.(said)
+              stopEditing?.()
+            }}
+          >
+            {done}
+          </Button>
+        ) : null}
       </div>
       <p className="fw-lg-quiet">{foot}</p>
     </div>

@@ -120,6 +120,22 @@ export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts
 
 /** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
 export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
+/** What the side says before the press: every stop, and what would leave the customer without a way to pay. */
+export const saidBefore = (problems: readonly PressProblem[]): PressProblem[] => problems.filter((problem) => isStop(problem) || ['BANK_MISSING', 'GOODS_START'].includes(problem.code))
+
+/** An invoice of a company outside Italy (no tax office) with no day to pay by: said before the press, it stops nobody. */
+export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType'>): boolean => look.taxOffice === null && look.dueDate === null && look.docType !== 'TD04'
+
+/** The place that repairs a problem, and the word of its link; null: not this person's to open. */
+export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
+  if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
+  if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
+  if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
+  if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }
+  return to.draft ? { href: to.draft, key: 'fix.draft' } : null
+}
+
 /** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
 
@@ -167,6 +183,8 @@ export interface PanelModel {
   readonly look: Look | null
   readonly frame: PaperFrame | null
   readonly problem: string | null
+  /** The goods make no invoice yet: the fields that are missing, by name. */
+  readonly missing?: readonly PressProblem[]
   readonly before: Before | null
 }
 export interface UnsentModel {

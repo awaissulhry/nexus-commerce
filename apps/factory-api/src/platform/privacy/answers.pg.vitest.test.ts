@@ -14,13 +14,13 @@ import { runRetentionSweeps } from './retention/sweep'
 
 /**
  * The proof of an answer is not kept for ever: the hashed address and the browser beside the name a customer signed with (ApprovalRequest,
- * LinkEvidence, ApprovalAnswerHold). On a PostgreSQL 17 from the migrations, with the real guards, through the app's own routes. Two people of
+ * LinkEvidence). On a PostgreSQL 17 from the migrations, with the real guards, through the app's own routes. Two people of
  * one customer; every person, address and word is made up.
  *
  *   the keeping rule   reports until a person switches it on; then it empties the two columns of what is older than its time, and nothing else
  *   the database       lets them go in no other way: no hand, no call of the door outside such a sweep, never another column
  *   the data package   what this person signed, could take back, and did with their links; nothing of their colleague
- *   the erasure        the answers that stand are kept with their reason; of the ones that waited, the name and the words go
+ *   the erasure        the answers that stand are kept with their reason; one that waited holds nothing any more, one that waits is kept too
  */
 let h: Harness
 const NS = 'kept-answers'
@@ -96,9 +96,11 @@ beforeAll(async () => {
   id.usedNow = await row('LinkEvidence', did('veraLink', YESTERDAY, { typedName: NAME }))
   id.theyUsed = await row('LinkEvidence', did('colleagueLink', YESTERDAY, { typedName: 'Ugo Collega' }))
   const waited = { companyId: companyA, partyId, requestId: id.open, requestVersion: 1, finalAt: new Date(Date.parse(YESTERDAY) + 10_000).toISOString(), createdAt: YESTERDAY, updatedAt: YESTERDAY, version: 2, endedAt: new Date(Date.parse(YESTERDAY) + 4_000).toISOString() }
-  id.takenBack = await row('ApprovalAnswerHold', { ...waited, decision: 'REFUSED', answer: 'Made-up: too dark.', heldById: id.veraUser, signedAs: NAME, state: 'TAKEN_BACK' })
-  id.given = await row('ApprovalAnswerHold', { ...waited, decision: 'APPROVED', heldById: id.veraUser, signedAs: NAME, state: 'GIVEN' })
-  id.theyTookBack = await row('ApprovalAnswerHold', { ...waited, decision: 'APPROVED', heldById: id.colleagueUser, signedAs: 'Ugo Collega', state: 'TAKEN_BACK' })
+  // An ended one is empty (the portal's own rule); one waits this second.
+  id.takenBack = await row('ApprovalAnswerHold', { ...waited, decision: 'REFUSED', heldById: id.veraUser, signedAs: ERASED_NAME, state: 'TAKEN_BACK', endedById: id.veraUser })
+  id.given = await row('ApprovalAnswerHold', { ...waited, decision: 'APPROVED', heldById: id.veraUser, signedAs: ERASED_NAME, state: 'GIVEN' })
+  id.waits = await row('ApprovalAnswerHold', { ...waited, version: 1, endedAt: null, decision: 'REFUSED', answer: 'Made-up: too dark.', heldById: id.veraUser, signedAs: NAME, ipHash: HASH, userAgent: BROWSER, state: 'WAITING' })
+  id.theyTookBack = await row('ApprovalAnswerHold', { ...waited, decision: 'APPROVED', heldById: id.colleagueUser, signedAs: ERASED_NAME, state: 'TAKEN_BACK', endedById: id.colleagueUser })
 }, 600_000)
 afterAll(async () => {
   await h?.close()
@@ -165,31 +167,31 @@ describe('the person', () => {
     })
     expect(sections.answersSigned!.map((entry) => entry.id).sort()).toEqual([id.old, id.young, id.byLink].sort())
     expect(sections.answersSigned!.find((entry) => entry.id === id.young)).toMatchObject({ typedName: NAME, answer: 'Made-up: a little darker.', addressHash: HASH, browser: BROWSER })
-    expect(sections.answersThatWaited!.map((entry) => entry.id).sort()).toEqual([id.takenBack, id.given].sort())
+    expect(sections.answersThatWaited!.map((entry) => entry.id).sort()).toEqual([id.takenBack, id.given, id.waits].sort())
+    expect(sections.answersThatWaited!.find((entry) => entry.id === id.waits)).toMatchObject({ signedAs: NAME, answer: 'Made-up: too dark.', addressHash: HASH, browser: BROWSER })
     expect(sections.linksUsed!.map((entry) => entry.id).sort()).toEqual([id.usedLongAgo, id.usedNow].sort())
     expect(sections.linksUsed!.find((entry) => entry.id === id.usedNow)).toMatchObject({ action: 'APPROVED', link: 'APPROVAL', typedName: NAME, browser: BROWSER })
     expect(JSON.stringify(sections)).not.toContain('Ugo')
   })
 
-  it('is erased: the answers that stand and the proof of the links stay, with why; of the ones that waited the name and the words go', async () => {
-    const before = { young: await rowOf('ApprovalRequest', id.young!), used: await rowOf('LinkEvidence', id.usedNow!), takenBack: await rowOf('ApprovalAnswerHold', id.takenBack!), given: await rowOf('ApprovalAnswerHold', id.given!), colleague: await rowOf('ApprovalAnswerHold', id.theyTookBack!) }
+  it('is erased: the answers that stand and the proof of the links stay, with why; an answer that waited has nothing left to erase', async () => {
+    const before = { young: await rowOf('ApprovalRequest', id.young!), used: await rowOf('LinkEvidence', id.usedNow!), waits: await rowOf('ApprovalAnswerHold', id.waits!), takenBack: await rowOf('ApprovalAnswerHold', id.takenBack!) }
     let request = (await ok('POST', '/privacy/requests', { companyId: companyA, personKind: 'CONTACT', personRecordId: id.veraContact, kind: 'ERASURE' }, 201)).request
     request = (await ok('POST', `/privacy/requests/${request.id}/identity`, { version: request.version, how: 'Called back on the number we hold (made up).' })).request
     const preview = await ok('GET', `/privacy/requests/${request.id}/erasure`)
     expect(preview.blocked).toBeNull()
     const why = { code: 'ANSWER_PROOF', words: KEPT_WHY_WORDS.ANSWER_PROOF }
-    expect(preview.anonymised).toContainEqual(expect.objectContaining({ recordType: 'ApprovalAnswerHold', count: 2 }))
+    expect(preview.kept).toContainEqual(expect.objectContaining({ recordType: 'ApprovalAnswerHold', count: 1, why }))
+    expect(JSON.stringify(preview.anonymised)).not.toContain('ApprovalAnswerHold')
     expect(preview.kept).toContainEqual(expect.objectContaining({ recordType: 'ApprovalRequest', count: 3, why }))
     expect(preview.kept).toContainEqual(expect.objectContaining({ recordType: 'LinkEvidence', count: 2, why }))
     await stepUp(h, desk.browser, desk.secret)
     await ok('POST', `/privacy/requests/${request.id}/erase`, { version: request.version, reason: 'Asked by letter (made up).', confirmName: NAME })
     expect(await rowOf('ApprovalRequest', id.young!)).toEqual(before.young)
     expect(await rowOf('LinkEvidence', id.usedNow!)).toEqual(before.used)
-    expect(await rowOf('ApprovalAnswerHold', id.takenBack!)).toEqual({ ...before.takenBack, signedAs: ERASED_NAME, answer: ERASED_NAME })
-    expect(await rowOf('ApprovalAnswerHold', id.given!)).toEqual({ ...before.given, signedAs: ERASED_NAME })
-    expect(await rowOf('ApprovalAnswerHold', id.theyTookBack!)).toEqual(before.colleague)
+    expect(await rowOf('ApprovalAnswerHold', id.waits!)).toEqual(before.waits)
+    expect(await rowOf('ApprovalAnswerHold', id.takenBack!)).toEqual(before.takenBack)
+    expect(JSON.stringify(before.takenBack)).not.toMatch(new RegExp(`${NAME}|${HASH}|${BROWSER}`))
     expect(await admin(`SELECT "recordType", method::text AS method, "keptWhy" FROM "ErasureRecord" WHERE "dataRequestId" = $1 AND "recordId" = $2`, [request.id, id.young])).toEqual([{ recordType: 'ApprovalRequest', method: 'KEPT', keptWhy: KEPT_WHY_WORDS.ANSWER_PROOF }])
-    // Without an erasure's own record the database lets nobody do the same to the colleague's.
-    await expect(admin(`UPDATE "ApprovalAnswerHold" SET "signedAs" = '—' WHERE id = $1`, [id.theyTookBack])).rejects.toThrow(/never changes again/)
   })
 })

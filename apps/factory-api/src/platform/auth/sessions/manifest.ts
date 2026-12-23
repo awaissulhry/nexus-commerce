@@ -7,7 +7,8 @@ import { defineManifest, PUBLIC, SIGNED_IN } from '../../../core/manifest'
  * security.settings.manage; a wider change asks for a fresh code in the handler).
  */
 export const manifest = defineManifest({
-  'GET /auth/csrf': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  // Urgent: every write asks for it first, an injury report and a call for help too.
+  'GET /auth/csrf': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'POST /auth/sessions/refresh': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'GET /auth/sessions': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/sessions/:sessionId/end': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },

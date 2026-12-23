@@ -69,6 +69,8 @@ export const connectMailboxContract = defineContract({
     /** OTHER only: the mail server's public name, and 465 (default) or 587. */
     host: z.string().max(253).optional(),
     port: z.number().int().optional(),
+    /** The address of the mailbox the window was opened for (null: none). Another one is connected meanwhile: refused as changed. */
+    was: z.string().max(MAX_ADDRESS_LENGTH + 2).nullable().optional(),
   }),
   response: { 200: tried },
 })

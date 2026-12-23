@@ -91,6 +91,8 @@ export interface AnswerBody {
   answer: string | null
   typedName: string
   markup: MarkupBody | null
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  files: readonly string[]
 }
 
 /** `GET /link/approval?language=` — the page in the reader's language. */
@@ -105,9 +107,9 @@ export function readLinkApproval(api: ApiClient, language: 'it' | 'en', signal?:
 export function answerLinkApproval(api: ApiClient, body: AnswerBody, language: 'it' | 'en'): Promise<ApprovalPage> {
   const markup = body.markup ? { fileId: body.markup.fileId, page: body.markup.page, shapes: body.markup.shapes.map((shape) => ({ ...shape })), note: body.markup.note } : null
   if (body.decision === 'REFUSED') {
-    return api.post('/link/approval/refuse', { query: { language }, body: { answer: body.answer, typedName: body.typedName, markup }, schema: approvalPageSchema, idempotencyKey: newIdempotencyKey() })
+    return api.post('/link/approval/refuse', { query: { language }, body: { answer: body.answer, typedName: body.typedName, markup, files: [...body.files] }, schema: approvalPageSchema, idempotencyKey: newIdempotencyKey() })
   }
-  return api.post('/link/approval/approve', { query: { language }, body: { decision: body.decision, answer: body.answer, typedName: body.typedName, markup }, schema: approvalPageSchema, idempotencyKey: newIdempotencyKey() })
+  return api.post('/link/approval/approve', { query: { language }, body: { decision: body.decision, answer: body.answer, typedName: body.typedName, markup, files: [...body.files] }, schema: approvalPageSchema, idempotencyKey: newIdempotencyKey() })
 }
 
 /** One of the request's files as the link may read it (the generic files route, presigned for 60 s, read once). */

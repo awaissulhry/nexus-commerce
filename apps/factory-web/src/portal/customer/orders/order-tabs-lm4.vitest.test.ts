@@ -63,19 +63,19 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
   it('the tab in the design\'s order: answer · Totals (four tiles, How it adds up) · Payments (I paid on the due step) · Invoices', () => {
     const en = draw('po6-money')
     expect(en).toMatch(/Deposit .*324.* open, due now · the rest .*756.* due on the invoice\./)
-    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'One plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid: tell the factory…', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
+    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'One plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid it: tell the factory', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
     expect(en.indexOf('Totals')).toBeLessThan(en.indexOf('Payments'))
     expect(en.indexOf('Payments')).toBeLessThan(en.indexOf('Invoices & credit notes'))
     expect(en).not.toMatch(NO_RAW_KEY)
     const it = draw('po6-money', 'it')
-    for (const words of ['Totali', 'Pagamenti', 'Ho pagato: avvisate la fabbrica…', 'Fatture e note di credito', 'Acconto']) expect(it, words).toContain(words)
+    for (const words of ['Totali', 'Pagamenti', 'Abbiamo pagato: ditelo alla fabbrica', 'Fatture e note di credito', 'Acconto']) expect(it, words).toContain(words)
     expect(it).not.toMatch(NO_RAW_KEY)
   })
 
   it('settled, no price yet, two-up with the price check, reading, failed', () => {
     expect(draw('lm4-money-settled')).toContain('Settled. Everything is paid.')
     expect(draw('lm4-money-settled')).toContain('2 payments')
-    expect(draw('lm4-money-settled')).not.toContain('I paid: tell the factory…')
+    expect(draw('lm4-money-settled')).not.toContain('I paid it: tell the factory')
     const empty = draw('lm4-money-empty')
     expect(empty).toContain('The factory did not set its price yet.')
     expect(empty).toContain('The plan starts when the price is set.')

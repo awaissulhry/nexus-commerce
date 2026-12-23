@@ -38,7 +38,7 @@
     "PAUSED": "In pausa {count}",
     "NOBODY": "Ancora nessuno {count}",
     "OTHERS": "Fornitori e laboratori {count}",
-    "DOOR_CLOSED": "Porta chiusa {count}"
+    "DOOR_CLOSED": "Non può accedere {count}"
   },
   "state": {
     "ASKS": "Chiede un nuovo link",
@@ -51,7 +51,7 @@
     "PAUSED": "In pausa",
     "endsIn_one": "Finisce tra {count} giorno",
     "endsIn_other": "Finisce tra {count} giorni",
-    "DOOR_CLOSED": "Porta chiusa"
+    "DOOR_CLOSED": "Non può accedere"
   },
   "when": {
     "today": "Oggi {time}",
@@ -67,7 +67,7 @@
     "paused": "Dal {date}",
     "ended": "Dal {date}",
     "lastFrom": "{when} · {place}",
-    "doorOff": "Il portale è spento per tutti.",
+    "doorOff": "Nessuno di loro può accedere.",
     "blocked": "Il cliente è bloccato o archiviato.",
     "askedMail": "{when}. La posta funziona: basta premere «Ho dimenticato la password» nella pagina di accesso.",
     "askedMailCode": "{when}. La posta funziona: basta chiedere un codice via e-mail nella pagina di accesso."
@@ -95,15 +95,15 @@
     "giveName": "Dai un accesso a {name}…",
     "add": "Aggiungi una persona…",
     "preview": "Vedi il loro portale",
-    "openDoor": "Apri la porta"
+    "openDoor": "Fai accedere"
   },
   "brand": {
     "nobody": "nessuno può entrare",
     "blocked": "bloccato: nessuno può entrare",
-    "on_one": "portale acceso · {count} persona",
-    "on_other": "portale acceso · {count} persone",
-    "off_one": "portale spento · {count} persona",
-    "off_other": "portale spento · {count} persone"
+    "on_one": "può accedere · {count} persona",
+    "on_other": "può accedere · {count} persone",
+    "off_one": "non può accedere · {count} persona",
+    "off_other": "non può accedere · {count} persone"
   },
   "mailOff": {
     "title": "L’e-mail non è collegata.",
@@ -120,7 +120,7 @@
     "mayNotEnter": "{brand} non può entrare",
     "nobody": "Nessuno di {brand} può ancora entrare",
     "nobodyHint": "Con un accesso mandano ordini e vedono i loro modelli. Il link va con WhatsApp o si copia.",
-    "shut": "La porta di {brand} è chiusa: nessuno può entrare.",
+    "shut": "{brand} non può accedere.",
     "blocked": "{brand} è bloccato o archiviato: nessuno può entrare."
   },
   "field": {
@@ -150,9 +150,9 @@
     "untilNeeded": "Questo accesso deve finire in un giorno."
   },
   "fact": {
-    "opens": "Con questo si apre il portale di {brand}.",
-    "opensBack_one": "La porta di {brand} è chiusa. Con questo si apre: rientra {count} persona.",
-    "opensBack_other": "La porta di {brand} è chiusa. Con questo si apre: rientrano {count} persone."
+    "opens": "Con questo {brand} può accedere.",
+    "opensBack_one": "Ora {brand} non può accedere. Con questo può: rientra {count} persona.",
+    "opensBack_other": "Ora {brand} non può accedere. Con questo può: rientrano {count} persone."
   },
   "invite": {
     "title": "Un accesso per una persona di {brand}",
@@ -212,19 +212,19 @@
     "better": "Solo per un po’? Allora premi Metti in pausa."
   },
   "closeDoor": {
-    "title": "Chiudere la porta a tutti di {brand}?",
+    "title": "Fermare l’accesso a tutti di {brand}?",
     "sub_one": "{count} persona. Viene scollegata ora.",
     "sub_other": "{count} persone. Vengono scollegate tutte ora.",
-    "go": "Chiudi la porta",
+    "go": "Ferma l’accesso",
     "orders": "I loro ordini vanno avanti. Non si cancella nulla.",
     "papers": "I link per un solo documento (una fattura, un pacco) valgono ancora.",
-    "back": "Riaccendi: tutti accedono di nuovo, con gli stessi diritti."
+    "back": "«Fai accedere» riporta tutti, con gli stessi diritti."
   },
   "openDoor": {
-    "title": "Riaprire la porta a {brand}?",
+    "title": "Far accedere di nuovo {brand}?",
     "sub_one": "{count} persona può accedere di nuovo, con gli stessi diritti.",
     "sub_other": "{count} persone possono accedere di nuovo, con gli stessi diritti.",
-    "go": "Apri la porta"
+    "go": "Fai accedere"
   },
   "said": {
     "linkStopped": "Il link per {name} è fermo.",

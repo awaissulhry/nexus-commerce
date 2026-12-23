@@ -20,6 +20,7 @@
     "off": "off"
   },
   "act": {
+    "look": "Look at the usual measures",
     "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
@@ -97,6 +98,8 @@
       "open_one": "None yet. “Fill in” makes 1 list",
       "open_other": "None yet. “Fill in” makes {count} lists",
       "none": "No list is in use",
+      "look": "{names}: the body measures are the usual ones for men, and nobody looked at them yet. No label prints with them",
+      "lookNotMine": "{names}: nobody looked at the usual body measures yet. Who keeps the products does it",
       "notMine": "None yet. Who keeps the products makes them",
       "done_one": "1 list",
       "done_other": "{count} lists"
@@ -140,6 +143,7 @@
     "mail": {
       "none": "So that mails come from you",
       "waiting": "{domain}: the records at your mail provider are not found yet",
+      "mailbox": "{address}: no mail leaves from it now",
       "done": "{domain}"
     },
     "baskets": {

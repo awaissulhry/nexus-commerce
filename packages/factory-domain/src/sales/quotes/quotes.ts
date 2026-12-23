@@ -109,7 +109,7 @@ export const MAX_TEXT = { description: 1000, note: 2000, paymentTerms: 500, term
 
 /**
  * The VAT treatment of a sale as a version or an order stores it. Null: the customer has no tax details yet, so the VAT is
- * UNDECIDED — prices are net, the VAT is neither 0 % nor exempt, and every reader says "VAT is added later".
+ * UNDECIDED — prices are net, the VAT is neither 0 % nor exempt, and every reader says "VAT comes with the invoice".
  */
 export type SaleTaxMode = PartyTaxMode | null
 
@@ -571,7 +571,7 @@ export const QUOTE_ISSUE_CODES = [
   'COST_ESTIMATE',
   'CERTIFICATE',
   'VIES_NOT_PROVEN',
-  // The customer has no tax details yet: the quote goes on without VAT ("VAT is added later"); the invoice asks for them.
+  // The customer has no tax details yet: the quote goes on without VAT ("VAT comes with the invoice"); the invoice asks for them.
   'VAT_UNDECIDED',
   'APPROVAL_NEEDED',
   'NO_VALIDITY',
@@ -654,7 +654,7 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
     }
   })
   if (party.taxMode === 'EU_B2B' && !party.viesValid) add('VIES_NOT_PROVEN', 'WARNING', 'party/vies', `VAT is charged at 22 % until VIES confirms the VAT number. ${party.viesMessage ?? ''}`.trim())
-  if (party.taxMode === null) add('VAT_UNDECIDED', 'WARNING', 'party/taxIdentity', 'No tax details yet: the quote shows prices without VAT and says that VAT is added later. Add the tax details on the customer before the invoice.')
+  if (party.taxMode === null) add('VAT_UNDECIDED', 'WARNING', 'party/taxIdentity', 'No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.')
   const broken = facts.rules.filter((rule) => rule.broken)
   if (broken.length > 0) add('APPROVAL_NEEDED', 'INFO', 'approval', `Needs approval: ${broken.map((rule) => rule.message).join(' ')}`)
   if (version.validUntil === null) add('NO_VALIDITY', 'BLOCKS_SEND', 'validUntil', 'Set the last day the offer can be accepted.')

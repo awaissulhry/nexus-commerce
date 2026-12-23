@@ -1,6 +1,6 @@
 import { givenRowsOf } from '@nexus/factory-domain/production/dispatch/hand'
 import type { BasketFact } from '../baskets/board-store'
-import { givesToday, todayAt } from '../dispatch/gives'
+import { giveDaysOf, givesToday } from '../dispatch/gives'
 import type { AssignmentRow } from '../dispatch/store'
 import type { Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -28,7 +28,7 @@ export async function handsNow(db: Reader, siteIds: readonly string[], facts: re
   for (const siteId of new Set(siteIds)) {
     if ((await scanSubjectFor(db, siteId)) !== 'WORKER') continue
     naming.add(siteId)
-    const rows = await givesToday(db, siteId, await todayAt(db, siteId, now))
+    const rows = await givesToday(db, siteId, await giveDaysOf(db, siteId, now))
     gives.push(...rows)
     const placed = facts.filter((fact) => fact.siteId === siteId).map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId }))
     for (const [bundleId, row] of givenRowsOf(rows, placed)) givenOf.set(bundleId, row)

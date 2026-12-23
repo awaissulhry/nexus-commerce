@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { brandBoardOf, type BoardLane } from '@nexus/factory-domain/production-brand/board'
+import { brandBoardOf, placeForCustomer, type BoardLane } from '@nexus/factory-domain/production-brand/board'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { STAGE_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { hasLeft, readShipments, shippedPieces } from '../../sales/portal-orders/store'
+import { customerPieces } from '../../shipping/packages/pieces'
+import { packagesOn } from '../../shipping/packages/rule'
 import { basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
 import { wordsOf } from './departments'
 import { goodsOf, levelOf, listRows, LIVE, readProduction, type ListQuery, type ProductionRead } from './read'
@@ -40,9 +42,21 @@ export async function productionBoard(app: FastifyInstance, request: FastifyRequ
     level: read.settings.level,
     always: always.map((department) => department.id),
     orders: items.map((row) => ({ id: row.id, stage: row.stage?.code ?? null, pieces: row.pieces, shipped: shipped.get(row.id) ?? 0 })),
-    baskets: baskets.facts.map((basket) => ({ orderId: basket.salesOrderId!, departmentId: basket.department?.id ?? null, ready: basket.ready, route: basket.routeDepartmentIds, pieces: basket.quantity })),
+    baskets: baskets.facts.map((basket) => ({ orderId: basket.salesOrderId!, ...placeForCustomer({ ...basket, departmentId: basket.department?.id ?? null, route: basket.routeDepartmentIds }), route: basket.routeDepartmentIds, pieces: basket.quantity })),
   })
-  return { asOf: toUtcIso(now), ...levelOf(read), chip: query.chip, chips, count: items.length, items, lanes: board.lanes.map((lane) => laneOf(lane, departments)), unplaced: [...board.unplaced], more: baskets.more, live: LIVE }
+  return { asOf: toUtcIso(now), ...levelOf(read), chip: query.chip, chips, count: items.length, items, lanes: board.lanes.map((lane) => laneOf(lane, departments)), unplaced: [...board.unplaced], sendable: await sendableOf(read, ids), more: baskets.more, live: LIVE }
+}
+
+/** How many pieces of each order can go into a new package now: the number the page "Send a package" offers (shipping/packages/pieces.ts). */
+async function sendableOf(read: ProductionRead, orderIds: readonly string[]): Promise<{ orderId: string; pieces: number }[]> {
+  if (orderIds.length === 0) return []
+  const companyId = read.reader.session.company.id
+  return read.reader.inTenant(async (client) => {
+    if (!(await packagesOn(client, companyId))) return []
+    const free = new Map<string, number>()
+    for (const row of (await customerPieces(client, { companyId, partyId: read.partyId })).rows) if (row.ready > 0 && orderIds.includes(row.orderId)) free.set(row.orderId, (free.get(row.orderId) ?? 0) + row.ready)
+    return [...free].map(([orderId, pieces]) => ({ orderId, pieces }))
+  })
 }
 
 /** A lane as the customer reads it: the department's words, tone and icon (never its number or id), or the plain stage's words. */

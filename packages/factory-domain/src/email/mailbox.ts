@@ -79,7 +79,7 @@ export const looksLikeAppPassword = (typed: string): boolean => /^[a-z]{16}$/i.t
  *   wait      TOO_MANY_TRIES · DAILY_LIMIT
  *   road      NO_SUCH_SERVER · NOT_REACHED (the port is closed on the way, or nobody answers) · NOT_SAFE (its certificate is not
  *             good, or it does not encrypt: nothing was said to it)
- *   the mail  NOT_NOW (it does not take THIS mail now, by its own word "later": only this one waits) · ADDRESS_REFUSED · TOO_BIG · MAIL_REFUSED · NOT_SURE (the whole mail was given and no answer came: it may have gone)
+ *   the mail  TOO_FAST (it closed the line in the middle of a mail: too many at once, so the whole mailbox rests some minutes) · NOT_NOW (it does not take THIS mail now, by its own word "later": only this one waits) · ADDRESS_REFUSED · TOO_BIG · MAIL_REFUSED · NOT_SURE (the whole mail was given and no answer came: it may have gone)
  */
 export const MAILBOX_PROBLEMS = [
   'KEY_LOST',
@@ -92,6 +92,7 @@ export const MAILBOX_PROBLEMS = [
   'NO_SUCH_SERVER',
   'NOT_REACHED',
   'NOT_SAFE',
+  'TOO_FAST',
   'NOT_NOW',
   'ADDRESS_REFUSED',
   'TOO_BIG',
@@ -111,11 +112,11 @@ export const isSignInProblem = (problem: string | null | undefined): boolean => 
 const NO_ANSWER: ReadonlySet<string> = new Set<MailboxProblem>(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER', 'NOT_SAFE'])
 export const isNoAnswerProblem = (problem: string | null | undefined): boolean => NO_ANSWER.has(problem ?? '')
 /** The service let us in and did not take the mail (for good, or not now). One such mail says little; several in a row, and none taken, that it takes none. */
-export const isNotTakenProblem = (problem: string | null | undefined): boolean => problem === 'MAIL_REFUSED' || problem === 'OTHER' || problem === 'NOT_NOW'
+export const isNotTakenProblem = (problem: string | null | undefined): boolean => problem === 'MAIL_REFUSED' || problem === 'OTHER' || problem === 'NOT_NOW' || problem === 'TOO_FAST'
 /** After so many different mails it did not take, it is said. */
 export const NOT_TAKEN_SAID = 3
 /** The same mail may be tried again a little later, by itself. */
-export const isPassingProblem = (problem: string | null | undefined): boolean => problem === 'NOT_NOW' || (NO_ANSWER.has(problem ?? '') && problem !== 'NOT_SAFE')
+export const isPassingProblem = (problem: string | null | undefined): boolean => problem === 'NOT_NOW' || problem === 'TOO_FAST' || (NO_ANSWER.has(problem ?? '') && problem !== 'NOT_SAFE')
 /** A mail its service would not take now is tried again after this long (a server that greets a stranger with "later" wants some minutes). */
 export const NOT_NOW_REST_MS = 15 * 60_000
 /** How long after a try without an answer nothing else is tried (every mail would wait for the same silence). */
@@ -139,7 +140,9 @@ export function mailboxProblemOf(answer: { readonly phase: SmtpPhase; readonly c
     if (code === 535 || code === 534 || code === 530) return 'WRONG_PASSWORD'
     return code >= 500 ? 'WRONG_PASSWORD' : 'TOO_MANY_TRIES'
   }
-  // "Later", before a mail was begun: the mailbox is not served now. About one address or one mail: only that one waits.
+  // "Later", before a mail was begun: the mailbox is not served now. About one address or one mail: only that one waits. 421 closes the line
+  // (RFC 5321): in the middle of a mail it is about how fast the mailbox sends, so the others rest a little too.
+  if (code === 421 && phase !== 'greeting') return 'TOO_FAST'
   if (code === 421 || code === 450 || code === 451 || code === 454) return phase === 'greeting' ? 'TOO_MANY_TRIES' : 'NOT_NOW'
   if (code === 552 || enhanced === '5.3.4' || enhanced === '5.2.3') return 'TOO_BIG'
   if (phase === 'address') return code >= 500 || code === 452 ? 'ADDRESS_REFUSED' : 'OTHER'

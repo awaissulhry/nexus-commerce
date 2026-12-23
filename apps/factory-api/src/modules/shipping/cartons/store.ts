@@ -3,10 +3,12 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { benchProblems, labelCurrent, labelPrintable, marksCurrent, openCarton, renumbered, sizeGrid, type CartonLine, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
 import { bestDefault, netWeightKg, PARCEL_PACKAGING_KINDS, type LiveDefault } from '@nexus/factory-domain/shipping/packaging/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import type { MarkContent } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import { allReleased, tenantOf, type PackCallers } from '../cells'
 import type { ShipmentHeader } from '../store'
+import { mayComeOut, ownLabelJobs } from './label-jobs'
 
 /**
  * The packing bench's reads (B-W2b-384; LOG-007, LOG-003, LOG-010): a shipment's lines with what is scanned of each, its
@@ -122,6 +124,15 @@ export const cartonLinesOf = (bench: Bench): CartonLine[] =>
     serialsInCarton: line.serials.filter((serial) => serial.parcelId !== null && serial.parcelId === line.parcelId).length,
     serialTracked: line.workOrderSize.workOrder.style.garmentTracking === 'SERIAL',
   }))
+
+/**
+ * The same lines as the office counts them: a garment that lies in a box is packed. A box the bench has begun to scan keeps the bench's count,
+ * until each of its garments is scanned.
+ */
+export function placedLines(lines: readonly CartonLine[]): CartonLine[] {
+  const begun = new Set(lines.flatMap((line) => (line.scanned > 0 && line.parcelId !== null ? [line.parcelId] : [])))
+  return lines.map((line) => (line.parcelId === null || begun.has(line.parcelId) ? line : { ...line, scanned: line.quantity, serialsInCarton: line.serialIds.length }))
+}
 
 export const cartonParcelsOf = (bench: Bench): CartonParcel[] =>
   bench.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, closed: parcel.cartonNumber !== null, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null }))
@@ -285,27 +296,34 @@ const decimal = (value: Prisma.Decimal | null, places: number): string | null =>
 export function contentsOf(bench: Bench, parcelId: string) {
   return bench.contents
     .filter((content) => content.parcelId === parcelId)
-    .map((content) => {
-      const line = bench.lines.find((entry) => entry.id === content.shipmentLineId)!
-      const style = line.workOrderSize.workOrder.style
-      return {
-        id: content.id,
-        shipmentLineId: line.id,
-        cellId: line.workOrderSizeId,
-        styleId: style.id,
-        styleCode: style.code,
-        styleName: style.name,
-        colourwayId: line.workOrderSize.colourway.id,
-        colourwayCode: line.workOrderSize.colourway.code,
-        colourwayName: line.workOrderSize.colourway.name,
-        size: content.size,
-        quantity: content.quantity,
-        workOrderNumber: line.workOrderSize.workOrder.number,
-        batchNumber: line.workOrderSize.workOrder.batchNumber,
-        originCountry: style.originCountry,
-        serials: line.serials.filter((serial) => serial.parcelId === parcelId).map((serial) => ({ id: serial.id, serial: serial.serial, packedAt: serial.packedAt ? toUtcIso(serial.packedAt) : null })),
-      }
-    })
+    .map((content) => contentOf(bench.lines.find((entry) => entry.id === content.shipmentLineId)!, { id: content.id, size: content.size, quantity: content.quantity }, (serial) => serial.parcelId === parcelId))
+}
+
+/** What the office put into a box, without the bench: the garments placed in it (its label says the same). */
+export function placedIn(bench: Bench, parcelId: string) {
+  return bench.lines.filter((line) => line.parcelId === parcelId).map((line) => contentOf(line, { id: line.id, size: line.size, quantity: line.quantity }, (serial) => serial.parcelId === null || serial.parcelId === parcelId))
+}
+
+function contentOf(line: BenchLine, own: { readonly id: string; readonly size: string; readonly quantity: number }, here: (serial: BenchLine['serials'][number]) => boolean) {
+  const { style, number, batchNumber } = line.workOrderSize.workOrder
+  const { colourway } = line.workOrderSize
+  return {
+    id: own.id,
+    shipmentLineId: line.id,
+    cellId: line.workOrderSizeId,
+    styleId: style.id,
+    styleCode: style.code,
+    styleName: style.name,
+    colourwayId: colourway.id,
+    colourwayCode: colourway.code,
+    colourwayName: colourway.name,
+    size: own.size,
+    quantity: own.quantity,
+    workOrderNumber: number,
+    batchNumber,
+    originCountry: style.originCountry,
+    serials: line.serials.filter(here).map((serial) => ({ id: serial.id, serial: serial.serial, packedAt: serial.packedAt ? toUtcIso(serial.packedAt) : null })),
+  }
 }
 
 /**
@@ -321,11 +339,12 @@ export async function pdfPrintedBoxes({ caller, system }: PackCallers, shipmentI
 /**
  * What the bench and the office's Cartons read of a shipment: the size grid (ordered against packed), the cartons with
  * their contents, the open carton, the packaging to choose from (no cost) and the suggested one, the hold in force (its
- * reason), what packing still needs.
+ * reason), what packing still needs. The bench counts what was scanned; `placed` (the office): what lies in a box, whoever put it there.
  */
-export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrinted: ReadonlySet<string>) {
+export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrinted: ReadonlySet<string>, options: { readonly placed?: boolean } = {}) {
   const bench = await readBench(db, shipment.id)
-  const lines = cartonLinesOf(bench)
+  const scanned = cartonLinesOf(bench)
+  const lines = options.placed ? placedLines(scanned) : scanned
   const parcels = cartonParcelsOf(bench)
   const hold = await holdInForce(db, shipment.id)
   const types = await db.packagingType.findMany({ where: { companyId: shipment.companyId, kind: { in: [...PARCEL_PACKAGING_KINDS] } }, select: TYPE_SELECT, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
@@ -334,15 +353,23 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
   const forSuggestion = open ? bench.lines.find((line) => line.parcelId === open.id) : bench.lines.find((line) => line.quantity > scannedOf(bench, line.id))
   const count = bench.parcels.length
   // marksPrintedAt goes when a label is out of date; its print job stays, and the PDF's audit row (pdfPrinted).
-  const unprinted = bench.parcels.filter((parcel) => parcel.marksPrintedAt === null).map((parcel) => parcel.id)
-  const printedBefore = new Set(unprinted.length === 0 ? [] : (await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: unprinted }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true } })).map((job) => job.recordId))
+  const jobs = ownLabelJobs(
+    await db.printJob.findMany({
+      where: { recordType: 'Parcel', recordId: { in: bench.parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON' },
+      select: { id: true, recordId: true, status: true, createdAt: true, scanId: true, labelKind: true, lastError: true, sentAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }),
+    shipment.number,
+  )
+  const now = serverClock.now().getTime()
+  // A label that came out, or may: not one that failed or was taken back in time.
+  const goodJobs = (parcel: BenchParcel) => jobs.filter((job) => job.recordId === parcel.id && (job.status !== 'FAILED' || mayComeOut(job)))
   // The job that prints the label that is good now: made with it or after it (a reprint). A PDF has none.
-  const printed = bench.parcels.filter((parcel) => parcel.marksPrintedAt !== null)
-  const jobs = printed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: printed.map((parcel) => parcel.id) }, labelKind: 'CARTON' }, select: { id: true, recordId: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
   const jobOf = (parcel: BenchParcel) => {
     const job = parcel.marksPrintedAt === null ? undefined : jobs.find((entry) => entry.recordId === parcel.id && entry.createdAt >= parcel.marksPrintedAt!)
-    return job ? { id: job.id, status: job.status, at: toUtcIso(job.createdAt) } : null
+    return job ? { id: job.id, status: job.status, ageMs: Math.max(0, now - job.createdAt.getTime()) } : null
   }
+  const twoMayCome = await olderLabelsOf(db, bench.parcels, jobs, now)
   const nameOf = (line: CartonLine) => bench.lines.find((entry) => entry.id === line.id)!
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, companyId: shipment.companyId, siteId: shipment.siteId },
@@ -355,7 +382,8 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
     }),
     cartons: bench.parcels.map((parcel) => {
       const type = typeOf(parcel.packagingTypeId)
-      const contents = contentsOf(bench, parcel.id)
+      const scans = contentsOf(bench, parcel.id)
+      const contents = options.placed && scans.length === 0 ? placedIn(bench, parcel.id) : scans
       const gross = decimal(parcel.grossWeightKg, 4)
       return {
         id: parcel.id,
@@ -366,8 +394,9 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
         cartonCount: parcel.cartonCount,
         marksPrintedAt: parcel.marksPrintedAt ? toUtcIso(parcel.marksPrintedAt) : null,
         marksCurrent: marksCurrent(numberedOf(parcel), count),
-        marksPrintedBefore: parcel.marksPrintedAt !== null || printedBefore.has(parcel.id) || pdfPrinted.has(parcel.id),
+        marksPrintedBefore: parcel.marksPrintedAt !== null || goodJobs(parcel).length > 0 || pdfPrinted.has(parcel.id),
         marksJob: jobOf(parcel),
+        oldLabelMayCome: parcel.marksPrintedAt === null ? goodJobs(parcel).slice(0, 1).some(mayComeOut) : twoMayCome.has(parcel.id),
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,
@@ -401,6 +430,26 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
       shipment.status,
     ),
   }
+}
+
+/** How long an older label is said to be on its way: a relay that never answers must not say it for ever. */
+const OLDER_LABEL_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The boxes whose good label is made while an older one is at the printer with no answer, and says something else (another weight): two come out,
+ * the old one first.
+ */
+async function olderLabelsOf(db: CommandTx, parcels: readonly BenchParcel[], jobs: readonly { readonly id: string; readonly recordId: string; readonly status: string; readonly lastError: string | null; readonly sentAt: Date | null; readonly createdAt: Date }[], now: number): Promise<ReadonlySet<string>> {
+  const pairs = parcels.flatMap((parcel) => {
+    if (parcel.marksPrintedAt === null) return []
+    const own = jobs.filter((job) => job.recordId === parcel.id)
+    const older = own.filter((job) => job.createdAt < parcel.marksPrintedAt! && mayComeOut(job) && now - job.sentAt!.getTime() < OLDER_LABEL_MS)
+    return older.length === 0 ? [] : [{ parcelId: parcel.id, good: own.find((job) => job.createdAt >= parcel.marksPrintedAt!)?.id ?? null, older: older.map((job) => job.id) }]
+  })
+  if (pairs.length === 0) return new Set()
+  const ids = pairs.flatMap((pair) => [...pair.older, ...(pair.good ? [pair.good] : [])])
+  const printed = new Map((await db.printJob.findMany({ where: { id: { in: ids } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl]))
+  return new Set(pairs.filter((pair) => pair.good === null || pair.older.some((id) => printed.get(id) !== printed.get(pair.good!))).map((pair) => pair.parcelId))
 }
 
 export type BenchView = Awaited<ReturnType<typeof benchView>>

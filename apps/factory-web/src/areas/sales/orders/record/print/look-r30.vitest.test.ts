@@ -30,6 +30,10 @@ describe('owr-s3-24 — the two notes are the design\'s note (office.js:160, :16
     expect(html).toContain('<b class="fw-print-note-b">The customer did not approve the design yet. You can print now.</b><span class="fw-print-why">The history keeps that you went on.</span>')
     expect(body(modelOf('design-waits'), 'it')).toContain('<span class="fw-print-why">Lo storico tiene che sei andato avanti.</span>')
     expect(body(modelOf('ready'))).not.toContain('is-warn')
+    // The yes was for the picture before: said the same way, and it stops nothing either.
+    const before = body(modelOf('design-before'))
+    expect(before).toContain('The customer said yes to the picture before this one.')
+    expect(before).not.toContain('did not approve the design yet')
   })
 
   it('the scan code note: an info note — the bold first sentence, then the rest in one paragraph; no DS Banner for either note', () => {

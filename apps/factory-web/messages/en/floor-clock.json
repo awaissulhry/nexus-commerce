@@ -60,7 +60,7 @@
     "BREAK_IN": "Back from the break at {time}.",
     "repeated": "Already recorded at {time}.",
     "named": "{name}: {done}",
-    "saved": "Saved on this tablet at {time} (tablet time).",
+    "saved": "Saved on this device at {time} (device time).",
     "wrong": "This badge or PIN does not open this tablet. Ask your team leader.",
     "notBadge": "That is not a badge. Scan your badge.",
     "rateLimited": "Too many tries. Wait a minute, then scan again.",
@@ -151,8 +151,8 @@
     "asOf": "Read on this tablet on {day} at {time}."
   },
   "kept": {
-    "waiting_one": "{count} clocking is saved on this tablet and goes when the network is back.",
-    "waiting_other": "{count} clockings are saved on this tablet and go when the network is back.",
+    "waiting_one": "{count} clocking is saved on this device and goes when the network is back.",
+    "waiting_other": "{count} clockings are saved on this device and go when the network is back.",
     "refused": "{what} at {time} was not recorded.",
     "refusedFix": "Tell your team leader: they enter it by hand.",
     "dismiss": "Done"

@@ -16,6 +16,8 @@ export interface ModelStyle {
   readonly productType?: string | null
   readonly kindName?: string | null
   readonly picture?: string | null
+  /** The leathers it is offered in; absent: not known. */
+  readonly leathers?: readonly string[]
 }
 
 /** The host's money for the Your price column; null = the reader has no price grain: no column, no key, nothing. */

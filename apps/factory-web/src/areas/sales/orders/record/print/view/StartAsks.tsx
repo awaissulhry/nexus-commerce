@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { AlertTriangle, CircleAlert } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
+import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import { withUnit } from '../../../../../_shared/stock/model'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
-import { saysNoList, solverHrefOf, solverOfProblem } from '../../before-print/model'
+import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
@@ -48,9 +49,11 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const asks = startAsksOf(preview)
   const good = goodToKnowOf(preview)
   const open = openAsks(asks, answers)
-  const named = materials !== null && materials.missing.length > 0
-  // One sentence about the material: "nobody can say" is not said beside a check that says some is not here.
-  const noList = saysNoList(preview.problems, materials)
+  // One sentence about the material, the same as the order's page: which are short, that something is, or that there is no list.
+  const material = materialSaidOf({ codes: preview.problems.map((problem) => problem.code), missing: materials?.missing.length ?? null, planned: materials?.planned ?? null })
+  const named = materials !== null && material?.kind === 'SHORT'
+  const onlyNamed = named && !preview.problems.some((problem) => problem.code === 'MATERIAL')
+  const noList = material?.kind === 'NO_LIST'
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
     // Words the server has in both languages win.
@@ -102,7 +105,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           <ul className="fw-print-problems">
             {left.map((entry) => (
               <li key={`${entry.why}-${entry.line ?? entry.label}`}>
-                {t(entry.why === 'SIZE' ? 'start.left.size' : 'start.left.nothing', { piece: [entry.line === null ? null : t('start.left.line', { line: entry.line }), entry.label || null].filter(Boolean).join(' · '), count: entry.count ?? 1 })}
+                {t(entry.why === 'SIZE' ? 'start.left.size' : entry.why === 'YES' ? 'start.left.yes' : 'start.left.nothing', { piece: [entry.line === null ? null : t('start.left.line', { line: entry.line }), entry.label || null].filter(Boolean).join(' · '), count: entry.count ?? 1 })}
               </li>
             ))}
           </ul>
@@ -126,10 +129,10 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>
       ) : null}
-      {good.length > 0 || noList ? (
+      {good.length > 0 || noList || onlyNamed ? (
         <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
           {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}
-          {named && good.some((problem) => problem.code === 'MATERIAL') ? <Materials rows={materials.missing} /> : null}
+          {named && (onlyNamed || good.some((problem) => problem.code === 'MATERIAL')) ? <Materials rows={materials.missing} /> : null}
           {noList ? <p>{f('bp.noList')}</p> : null}
         </Banner>
       ) : null}

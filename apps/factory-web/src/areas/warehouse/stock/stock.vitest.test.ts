@@ -275,6 +275,8 @@ describe('Movements: the address, the query, the running balance, the reversal',
     expect(reverseProblemKey('conflict', 'invalid_state', false)).toBe('rev.problem.notNow')
     // The work order's own reversal says why: a hide cut already, reversed meanwhile.
     expect(reverseProblemKey('conflict', 'conflict', true, 'ALREADY_CUT')).toBe('rev.problem.cut')
+    expect(reverseProblemKey('conflict', 'conflict', true, 'MORE_THAN_AT_WORK_ORDER')).toBe('rev.problem.partBack')
+    expect(reverseProblemKey('conflict', 'conflict', true, 'PART_OF_SUBSTITUTE')).toBe('rev.problem.substitute')
     expect(reverseProblemKey('conflict', 'conflict', true, 'REVERSED_ALREADY')).toBe('rev.problem.changed')
     expect(adjustKeyOf(movesAddressOf(params('site=s&item=i&lot=l')), null)).toMatchObject({ siteId: 's', itemId: 'i', lotId: 'l' })
     expect(adjustKeyOf(movesAddressOf(null), move)).toMatchObject({ siteId: SITE.id, itemId: ITEMS.leather.id, locationId: LOCATIONS.cutting.id })

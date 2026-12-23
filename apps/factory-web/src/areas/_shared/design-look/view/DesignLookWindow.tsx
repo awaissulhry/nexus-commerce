@@ -34,6 +34,8 @@ export interface DesignLookModel {
   readonly problem: string | null
   /** An older design still waits for the customer's answer: this one takes its place. */
   readonly replaces: boolean
+  readonly leftOut?: number
+  readonly saidYesOn?: string | null
 }
 
 /** Why the design does not go yet, as a key of the window's words; null: it may go. */
@@ -80,6 +82,8 @@ export function DesignLookWindow({ model, onSend, onClose, onOpenFile }: { reado
         </ul>
       )}
       <p className="fw-look-says">{t('look.says', { ...words, count: files.length || 1 })}</p>
+      {model.saidYesOn ? <p className="fw-look-says">{t('look.again', { ...words, day: model.saidYesOn })}</p> : null}
+      {model.leftOut ? <Banner tone="warning" title={t('look.leftOut', { count: model.leftOut, max: files.length })} /> : null}
       {model.replaces ? <Banner tone="warning" title={t('look.replaces', words)} /> : null}
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
     </WindowShell>

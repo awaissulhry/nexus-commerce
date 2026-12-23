@@ -1,0 +1,5 @@
+{
+  "row": "Spedito, non fatturato: {order} · {amount}",
+  "left": "{customer} · partito il {day}",
+  "draft": "{customer} · partito il {day} · una bozza aspetta"
+}

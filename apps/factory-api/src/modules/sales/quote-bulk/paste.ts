@@ -87,7 +87,7 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
   const codes = [...new Set(rows.map((row) => row.style).filter(Boolean))]
   const styles = codes.length === 0 ? [] : await db.style.findMany({ where: { code: { in: codes } }, select: { id: true, code: true, name: true, companyId: true, status: true } })
   const colourways = styles.length === 0 ? [] : await db.colourway.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { id: true, styleId: true, code: true, name: true, status: true } })
-  const party = await quotePartyOf(db, current.partyId, businessDate(now), now)
+  const party = await quotePartyOf(db, current.partyId, businessDate(now), now, current.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const chain = await chainForQuote(db, current, version, party, now, styles.map((style) => style.id))

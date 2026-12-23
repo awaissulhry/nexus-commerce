@@ -67,7 +67,7 @@ export function partyWarnings(facts: WarningFacts): PartyWarning[] {
   const add = (code: PartyWarningCode, message: string, blocksInvoice = false) => warnings.push({ code, message, blocksInvoice })
 
   if (identity === null) {
-    if (trades) add('NO_TAX_IDENTITY', customer ? 'No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice.' : 'No tax details yet: add them when you have them, a purchase order names the tax ids of the party.', customer)
+    if (trades) add('NO_TAX_IDENTITY', customer ? 'No tax details yet: quotes and orders work without them, and VAT comes with the invoice. Add them before the first invoice.' : 'No tax details yet: add them when you have them, a purchase order names the tax ids of the party.', customer)
   } else {
     if (identity.country !== party.country) add('TAX_COUNTRY_DIFFERS', `The tax identity is of ${identity.country}, the party of ${party.country}: check which is right.`)
     if (customer && identity.taxMode === 'IT_B2B' && (identity.sdiRecipientCode === null || identity.sdiRecipientCode === NO_SDI_CODE) && identity.pec === null) {

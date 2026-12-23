@@ -71,7 +71,7 @@
       "failed": "L'ufficio non risponde, quindi da qui non si può chiamare nessuno: chiedi al capo squadra.",
       "noType": "Questo stabilimento non ha ancora una chiamata per il materiale: la imposta l'ufficio (Produzione › Regole di reparto).",
       "open": "C'è già una chiamata per il materiale aperta a questa postazione: qualcuno è stato avvisato.",
-      "waiting": "La tua chiamata per il materiale è salvata su questo tablet: parte quando torna la rete."
+      "waiting": "La tua chiamata per il materiale è salvata su questo dispositivo: parte quando torna la rete."
     }
   },
   "putLast": {

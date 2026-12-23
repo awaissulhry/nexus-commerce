@@ -5,7 +5,8 @@ import { Button, Input } from '@nexus/ui/primitives'
 import { ActionConfirm, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { isPeopleDialog, PeopleDialogs, type PeopleDialog, type PeopleDialogActions } from '../../../shared/account/view/PeopleDialogs'
-import type { AddressDraft } from '../model'
+import { inItaly, type AddressDraft } from '../model'
+import { CountryField } from './CountryField'
 
 /**
  * SCR-188's pop-ups (design portal.customer.account pop:invite, pop:deactivate, pop:role-raise, pop:address, and the
@@ -79,12 +80,10 @@ export function AccountDialogs({ dialog, actions }: { dialog: AccountDialog | nu
             <Field label={t('address.city')} required error={field('city')}>
               {input('city', { autoComplete: 'address-level2' })}
             </Field>
-            <Field label={t('address.province')} error={field('province')}>
+            <Field label={t('address.province')} required={inItaly(dialog.draft)} error={field('province')}>
               {input('province', { autoComplete: 'address-level1', maxLength: 50 })}
             </Field>
-            <Field label={t('address.country')} required hint={t('address.countryHint')} error={field('country')}>
-              {input('country', { autoComplete: 'country', maxLength: 2 })}
-            </Field>
+            <CountryField value={dialog.draft.country} error={field('country')} onChange={(country) => actions?.onAddressField?.('country', country)} />
           </div>
           <div className="fw-pacc-pair">
             <Field label={t('address.contactName')} error={field('contactName')}>

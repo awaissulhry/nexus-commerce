@@ -9,7 +9,7 @@ import { Button, Checkbox, Input, SegmentedControl, Select } from '@nexus/ui/pri
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
-import type { Problems } from '../../../../parties/_shared/model'
+import { plainNumberOf, type Problems } from '../../../../parties/_shared/model'
 import { CountrySelect, IdentityFields } from '../../../../parties/_shared/view/dialogs'
 import type { Look, Ready } from '../api'
 import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, missingOf, NS, TYPES, type NewBrandDraft, type RulesMissing } from '../model'
@@ -38,6 +38,8 @@ export interface NewBrandModel {
   readonly codeProblem: string | null
   readonly busy: boolean
   readonly companies: ReadonlyArray<{ readonly id: string; readonly name: string }>
+  /** A company outside Italy sells: the customer has a tax number, and none of the Italian tax kinds. */
+  readonly plainTax?: boolean
   /** The portal rules of the company are missing: said first, with the button that solves it; null: they are there (or not the person's to give a login). */
   readonly rules: RulesMissing | null
   readonly hrefOf: (partyId: string, customer: boolean) => string
@@ -271,10 +273,12 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
               draft={{ ...draft.identity, country: draft.country }}
               prefix="identity."
               withCountry={false}
-              undecided={{ on: !draft.withTax, onChange: (none) => set({ withTax: !none }) }}
+              // The one number says it itself (onChange below).
+              undecided={{ on: !draft.withTax, onChange: (none) => (model.plainTax === true ? undefined : set({ withTax: !none })) }}
               shown={shared}
               leave={leave}
-              onChange={(identity) => set({ identity, withTax: true })}
+              plain={model.plainTax === true}
+              onChange={(identity) => set({ identity, withTax: model.plainTax === true ? plainNumberOf(identity).trim() !== '' : true })}
             />
             <fieldset className="fw-nb-part">
               <legend>{t('address.title')}</legend>

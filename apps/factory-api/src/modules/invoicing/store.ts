@@ -4,12 +4,14 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { draftDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
 import type { VatSummaryEntry } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { sellerAbroadOf } from './abroad'
 // B-W2b-401 (FIN-095): a self-invoice holds a purchase's amounts (cost) and asks the supplier for no payment.
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 
@@ -163,7 +165,8 @@ export const lineView = (line: LineRow) => ({
 })
 
 /** An issued invoice whose XML or PDF is not stored yet (the worker makes them, or POST …/files). */
-export const filesPending = (invoice: Pick<InvoiceRow, 'status' | 'xmlFileId' | 'pdfFileId'>): boolean => invoice.status !== 'DRAFT' && (invoice.xmlFileId === null || invoice.pdfFileId === null)
+export const filesPending = (invoice: Pick<InvoiceRow, 'status' | 'xmlFileId' | 'pdfFileId' | 'seller'>): boolean =>
+  invoice.status !== 'DRAFT' && ((invoice.xmlFileId === null && !isAbroadSeller(invoice.seller)) || invoice.pdfFileId === null)
 
 /** The header as JSON (dates as strings), money marked. */
 export function headerView(invoice: InvoiceRow) {
@@ -222,10 +225,11 @@ export function balanceOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'gros
  * A DRAFT TD01/TD24 of shipped goods: its legal deadline (B-W2a-54, FIN-065; the record's countdown), from the DDTs its
  * lines name. Null for an issued invoice, another type, or a draft without a DDT.
  */
-async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 'docType'>, lines: readonly LineRow[]) {
+async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 'docType' | 'companyId'>, lines: readonly LineRow[]) {
   if (invoice.status !== 'DRAFT' || (invoice.docType !== 'TD01' && invoice.docType !== 'TD24')) return null
   const ids = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
-  if (ids.length === 0) return null
+  // The last day to invoice is Italian law: a company outside Italy has none here.
+  if (ids.length === 0 || (await sellerAbroadOf(db, invoice.companyId))) return null
   const ddts = await db.ddt.findMany({ where: { id: { in: ids } }, select: { number: true, documentDate: true } })
   return draftDeadline(invoice.docType, ddts.map((ddt) => ({ number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) })), businessDate(serverClock.now()))
 }

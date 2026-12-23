@@ -31,6 +31,7 @@
     "pill": "Line totals · individual figures private",
     "failed": "We couldn't read what this site lets you see",
     "failedBody": "Nothing else is read until it is said. Try again.",
+    "which": "Which site?",
     "pickSite": "Choose a site in the top bar",
     "pickSiteBody": "The privacy rules and the legal basis are the site's: nothing is read for all sites at once.",
     "gateOff": "Nobody sees one person's figures at this site: no legal basis is recorded",

@@ -4,3 +4,6 @@
 .fw-new-address > p > span { min-width: 0; overflow-wrap: anywhere; }
 .fw-new-address > p > svg { flex: none; margin-top: 2px; }
 .fw-new-address > .fw-new-address-yes { color: var(--nds-text-2); }
+/* In a window whose foot holds only buttons: its own row over them. */
+.nds-modal-f:has(> .fw-new-address) { flex-wrap: wrap; }
+.nds-modal-f > .fw-new-address { flex: 1 0 100%; max-height: 40vh; overflow-y: auto; }

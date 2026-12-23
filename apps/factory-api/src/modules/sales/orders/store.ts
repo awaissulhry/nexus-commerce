@@ -414,7 +414,7 @@ async function readMergedInto(db: Reader, cancelledIds: readonly string[]): Prom
 // ── end B-OS-001 ──
 
 /**
- * The detail of the order's shipments (read by `Shipment.salesOrderId`, as the chain is today; set C reads the orders of its lines):
+ * The detail of the order's shipments (those it is the first order of and those that carry its garments: shipmentsOfOrderWhere):
  * its version, site, how it travels, the carrier, the typed tracking number, the expected delivery, its parcels' labels and its live
  * DDT. The view decides what each reader may see of it.
  */

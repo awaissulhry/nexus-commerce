@@ -11,14 +11,14 @@ import { useProductWords } from '../product-words'
  * owb-pd-lm2 (look match A4 + A5, prototype prodBody / prodSizesTab "How it is sized"): two chips — Made to measure │ In sizes. They set
  * the product's made-to-measure flag (the facts' own save); held for a person who does not change the facts (the chips still say which).
  */
-export function SizedChips({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+export function SizedChips({ style, model, actions, unsaved = false }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; /** Sizes are ticked and not saved: this press would lose them. */ unsaved?: boolean }) {
   const { t } = useProductWords()
   // owr-s4-f10 (W4): frozen once the newest revision is released; the person who keeps the facts changes it anyway, with a reason —
   // owr-s4-eb: the server's answer opens the record's "Do it anyway…" window (the override kit).
   const frozen = sizesFrozenFor(style, model.can)
-  const may = (mayEditSizes(style, model.can) || frozen) && !model.busy
+  const may = (mayEditSizes(style, model.can) || frozen) && !model.busy && !unsaved
   // a held chip says why (hover and the section's answer): busy, or the facts are not this person's to change
-  const held = model.busy ? t('sizes.sized.busy') : t('sizes.readOnly')
+  const held = model.busy ? t('sizes.sized.busy') : unsaved ? t('sizes.sized.unsaved') : t('sizes.readOnly')
   const set = (mtmAllowed: boolean) => {
     if (!may || mtmAllowed === style.mtmAllowed) return
     void actions?.onSaveIdentity?.({ mtmAllowed })

@@ -33,6 +33,9 @@ import { notSentOf } from './tax-office'
  * the draft of one is not a draft that waits. Read only.
  */
 
+/** Goods of a company outside Italy have no last day: after those that have one. */
+const NO_LAST_DAY = Number.MAX_SAFE_INTEGER
+
 const page = <T>(rows: readonly T[]): { count: number; rows: T[] } => ({ count: rows.length, rows: rows.slice(0, MAX_WORK_ROWS) })
 const nameOf = (party: { readonly legalName: string; readonly tradeName: string | null } | undefined): string => party?.tradeName?.trim() || party?.legalName || '—'
 const day = (value: Date): string => value.toISOString().slice(0, 10)
@@ -64,18 +67,18 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
     return [
       ...customer.ddts.flatMap((ddt) => {
         const lines = free(ddt.lines)
-        return lines.length === 0 ? [] : [{ key: `ddt|${ddt.ddtId}`, ddtId: ddt.ddtId, shipmentId: null, salesOrderId: null, companyId: ddt.companyId, party, orders: ddt.orders, ...about(lines), leftOn: ddt.date, until: ddt.deadline.dueBy, daysLeft: ddt.deadline.daysLeft, monthly }]
+        return lines.length === 0 ? [] : [{ key: `ddt|${ddt.ddtId}`, ddtId: ddt.ddtId, shipmentId: null, salesOrderId: null, companyId: ddt.companyId, party, orders: ddt.orders, ...about(lines), leftOn: ddt.date, until: ddt.deadline?.dueBy ?? null, daysLeft: ddt.deadline?.daysLeft ?? null, monthly }]
       }),
       // A shipment without a delivery note is invoiced order by order.
       ...customer.shipments.flatMap((shipment) =>
         shipment.orders.flatMap((order) => {
           const lines = free(shipment.lines).filter((line) => (line.orderId ?? shipment.orders[0]!.id) === order.id)
-          return lines.length === 0 ? [] : [{ key: `shipment|${shipment.shipmentId}|${order.id}`, ddtId: null, shipmentId: shipment.shipmentId, salesOrderId: order.id, companyId: shipment.companyId, party, orders: [order], ...about(lines), leftOn: shipment.shippedOn, until: shipment.deadline.dueBy, daysLeft: shipment.deadline.daysLeft, monthly: false }]
+          return lines.length === 0 ? [] : [{ key: `shipment|${shipment.shipmentId}|${order.id}`, ddtId: null, shipmentId: shipment.shipmentId, salesOrderId: order.id, companyId: shipment.companyId, party, orders: [order], ...about(lines), leftOn: shipment.shippedOn, until: shipment.deadline?.dueBy ?? null, daysLeft: shipment.deadline?.daysLeft ?? null, monthly: false }]
         }),
       ),
     ]
   })
-  const shown = page(rows.sort((a, b) => a.daysLeft - b.daysLeft || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
+  const shown = page(rows.sort((a, b) => (a.daysLeft ?? NO_LAST_DAY) - (b.daysLeft ?? NO_LAST_DAY) || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
   // The rule the invoice itself asks (no price yet, or the customer did not agree to it), so no row looks ready that the press would refuse.
   // Asked for the rows that are shown only: it reads each order's history.
   const holds = await caller.withClient((db) => priceHoldsInvoice(db, shown.rows.flatMap((row) => row.lineIds)))

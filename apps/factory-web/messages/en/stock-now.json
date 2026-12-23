@@ -97,6 +97,7 @@
     "moreRows": "More orders are open than one page shows. Type a supplier or a number to find one.",
     "saidAll": "That is all, said on {day}",
     "saidAllBy": "That is all, said {name} on {day}",
+    "saidOfRest": "For the rest: {said}",
     "nothingMore": "nothing more comes",
     "moreComes": "More comes after all"
   },
@@ -265,6 +266,7 @@
     "press": "Take back",
     "what": "The goods leave the stock and order {number} waits for them again.",
     "whatNoOrder": "The goods leave the stock.",
+    "others": "What came for their other orders stays with those orders.",
     "badGoes": "The bad delivery nobody told them about goes too.",
     "told": "{from} knows about {number} already.",
     "toldOpen": "It stays. Close it on its page.",
@@ -319,11 +321,16 @@
     "done": "In stock for {customer}: {number}.",
     "problem": "It could not be put in stock. Look at the numbers and the place and try again.",
     "thatIsAll": "That is all: nothing more comes for this order",
+    "over": "More came than this order needs. What is over goes to the order of {customer} that waits longest.",
     "sayAll": "That is all, go on",
     "saidAll": "{customer} sends nothing more for order {number}. Nobody waits for it now.",
     "doneAll": "In stock for {customer}: {number}. Nothing more comes for this order.",
     "moreComes": "It is still to come for order {number}.",
-    "moreProblem": "It could not be changed. Look at the list and try again."
+    "moreProblem": "It could not be changed. Look at the list and try again.",
+    "stillAsked": "Nothing of this came: {things}. It is still asked from the customer.",
+    "nothingCame": "Nothing of it came yet, so it stays asked. If the customer never sends it, change who gives it on the order’s list of materials.",
+    "saidAllBut": "It is noted for order {number}. Still to come: {things}.",
+    "doneAllBut": "In stock for {customer}: {number}. Still to come: {things}."
   },
   "uom": {
     "PCS": "pcs",
@@ -664,7 +671,9 @@
     "LEFT": "left with a box",
     "FROM_CUSTOMER": "back from a customer",
     "BETWEEN_PLANTS": "between two plants",
-    "START": "there from the start"
+    "START": "there from the start",
+    "countedAndWritten": "counted by {counted}, written by {by}",
+    "countedBy": "counted by {counted}"
   },
   "history": {
     "find": "Material, place, lot, note…",

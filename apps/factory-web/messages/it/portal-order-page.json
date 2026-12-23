@@ -143,6 +143,7 @@
     "saveFailed": "La riga non è stata salvata. Riprovate tra un momento.",
     "strip": {
       "asks": "Confermato. Potete ancora aggiungere righe e cambiarle. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
+      "asksSome": "Confermato. Potete ancora aggiungere righe e cambiare ciò che non è ancora fissato: una cella bloccata dice il perché. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
       "ownPrice": "Il vostro prezzo si salva subito.",
       "reads": "Potete leggere queste righe. Prezzi e modifiche sono per i compratori di {customer}.",
       "readsPrices": "Potete leggere queste righe. Le modifiche sono per i compratori di {customer}.",
@@ -157,7 +158,7 @@
   "money": {
     "totals": "Totali",
     "order": "Totale dell'ordine",
-    "vatLater": "L’IVA sarà aggiunta in seguito",
+    "vatLater": "L’IVA arriva con la fattura",
     "invoiced": "Fatturato",
     "paid": "Pagato",
     "stillToPay": "Ancora da pagare",
@@ -182,7 +183,7 @@
       "LATE": "In ritardo",
       "LATER": "Non ancora dovuto"
     },
-    "notify": "Ho pagato: avvisate la fabbrica…",
+    "notify": "Abbiamo pagato: ditelo alla fabbrica",
     "invoices": "Fatture e note di credito",
     "noInvoices": "Ancora nessuna fattura. La fattura arriva quando l'ordine parte.",
     "invoice": {
@@ -324,7 +325,17 @@
       "OTHER": "Altro"
     },
     "windowNote": "Questo è un avviso. La fabbrica controlla la sua banca e registra il pagamento. Fino ad allora l'importo resta aperto.",
-    "compareNone": "Ancora niente da confrontare."
+    "compareNone": "Ancora niente da confrontare.",
+    "notifyPart": "Un altro importo o un altro giorno…",
+    "takeBack": "Ritiratelo",
+    "where": "Dove pagare: con bonifico",
+    "noAccount": "Qui la fabbrica non ha un conto registrato. Chiedete nella chat.",
+    "toldSaid": "La fabbrica sa che avete pagato.",
+    "backSaid": "Ritirato.",
+    "copied": "Copiato.",
+    "notCopied": "Il browser non l’ha copiato. Selezionate il testo e copiatelo.",
+    "toFollow": "Il prezzo seguirà",
+    "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare."
   },
   "shipments": {
     "report": "Segnalate un reclamo o un reso…"
@@ -566,6 +577,7 @@
   },
   "askFactory": {
     "title": "Chiedere alla fabbrica",
+    "menu": "Chiedere alla fabbrica…",
     "lead": "Questo ordine è confermato. La fabbrica dice sì o no. Prima non cambia nulla.",
     "reading": "Leggiamo che cosa potete chiedere…",
     "failed": "Non siamo riusciti a leggere che cosa potete chiedere.",
@@ -584,9 +596,13 @@
       "title": "Cambiare il disegno",
       "hint": "Dite che cosa cambia. Una foto aiuta."
     },
-    "RUSH": {
-      "title": "Mi serve prima",
-      "hint": "Date il giorno in cui vi serve."
+    "DAY": {
+      "title": "Un altro giorno",
+      "hint": "Prima o dopo: dite il giorno."
+    },
+    "ADDRESS": {
+      "title": "Un altro indirizzo",
+      "hint": "Per tutto l’ordine."
     },
     "HOLD": {
       "title": "Fermare questo ordine",
@@ -626,5 +642,38 @@
     "look_one": "Vedetela",
     "look_other": "Vedetele",
     "ask": "Chiedete alla fabbrica"
+  },
+  "photos": {
+    "add": "Aggiungete foto",
+    "label": "Le vostre foto",
+    "checking": "Controlliamo che non abbia virus.",
+    "again": "Inviate di nuovo"
+  },
+  "wholeAsk": {
+    "day": "Che giorno?",
+    "promise": "La fabbrica ha promesso il {day}.",
+    "sooner_one": "{count} giorno prima del {day}.",
+    "sooner_other": "{count} giorni prima del {day}.",
+    "later_one": "{count} giorno dopo il {day}.",
+    "later_other": "{count} giorni dopo il {day}.",
+    "noPromise": "La fabbrica non ha ancora promesso un giorno.",
+    "where": "Dove va?",
+    "type": "Un nuovo indirizzo…",
+    "typeAgain": "Un altro nuovo indirizzo…",
+    "only": "Solo per questo ordine. Non si aggiunge ai vostri indirizzi.",
+    "ownLines": "Queste righe tengono il loro indirizzo: {lines}.",
+    "note": "Una parola alla fabbrica (potete lasciarlo vuoto)",
+    "missing": {
+      "day": "Scegliete il giorno.",
+      "past": "Scegliete un giorno dopo oggi.",
+      "same": "È già quel giorno.",
+      "address": "Scegliete un indirizzo.",
+      "onlySooner": "Ora potete chiedere solo un giorno prima.",
+      "closed": "Il giorno non si può più cambiare."
+    },
+    "left_one": "{count} pezzo è già partito, al vecchio indirizzo.",
+    "left_other": "{count} pezzi sono già partiti, al vecchio indirizzo.",
+    "typeTitle": "Consegnare questo ordine a…",
+    "use": "Usa questo indirizzo"
   }
 }

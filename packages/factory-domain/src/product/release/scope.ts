@@ -35,6 +35,8 @@ export interface ScopeColourway {
 export interface ScopeStyle {
   readonly colourways: readonly ScopeColourway[]
   readonly sizes: readonly string[]
+  /** Only made to measure: it has no range, and an active colourway is enough to make. Left out: it is made in sizes. */
+  readonly toMeasure?: boolean | undefined
 }
 
 export const SCOPE_PROBLEMS = ['SCOPE_REPEATED', 'SCOPE_COLOURWAY_UNKNOWN', 'SCOPE_COLOURWAY_ARCHIVED', 'SCOPE_SIZE_OUTSIDE', 'SCOPE_EMPTY', 'SCOPE_NARROWS', 'SCOPE_NOT_WIDER'] as const
@@ -136,8 +138,8 @@ export function scopeProblems(scope: ReleaseScope, style: ScopeStyle): ScopeProb
     seenSizes.add(size)
   })
   const cells = scopeCells(scope, style)
-  if (problems.length === 0 && (cells.colourwayIds.length === 0 || cells.sizes.length === 0)) {
-    problems.push(problem('SCOPE_EMPTY', 'scope', 'The release leaves nothing to make: release at least one active colourway in one size of the range.'))
+  if (problems.length === 0 && (cells.colourwayIds.length === 0 || (cells.sizes.length === 0 && !style.toMeasure))) {
+    problems.push(problem('SCOPE_EMPTY', 'scope', style.toMeasure ? 'The release leaves nothing to make: release at least one active colourway.' : 'The release leaves nothing to make: release at least one active colourway in one size of the range.'))
   }
   return problems
 }

@@ -68,7 +68,7 @@ const actSchema = z.object({
   to: z.array(z.string()),
   orders: z.array(z.object({ id: z.string(), number: z.string() })),
   workOrders: z.array(z.string()),
-  count: z.object({ id: z.string(), number: z.string(), place: z.string().nullable() }).nullable(),
+  count: z.object({ id: z.string(), number: z.string(), place: z.string().nullable(), countedBy: z.array(z.string()) }).nullable(),
   receipt: z.object({ id: z.string(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
   back: z.discriminatedUnion('way', [z.object({ way: z.literal('PRESS'), second: z.literal(true).optional() }), z.object({ way: z.literal('DELIVERY') }), z.object({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),

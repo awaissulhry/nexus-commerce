@@ -1,14 +1,14 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
+import { Undo2, Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
 import type { OrderRecord } from '../api'
-import { countedLinesOf, orderTitleOf } from '../model'
+import { countedLinesOf, orderTitleOf, pricesToComeOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -17,6 +17,7 @@ import { Loading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
+import { PayFacts } from '../../documents/pay/view/PayFacts'
 import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
 
 /**
@@ -131,6 +132,7 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
 function Totals({ read, record, stand, money }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string }) {
   const page = usePageWords()
   const [adds, setAdds] = useState(false)
+  const toCome = pricesToComeOf(record).all
   const notFinal = countedLinesOf(record.lines).filter((line) => line.unitPrice === null).length
   const left = stepsLeftOf(read.plan)
   const answer =
@@ -152,7 +154,7 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
-    { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
+    { label: page('money.order'), value: toCome ? page('money.toFollow') : money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
     { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
@@ -161,8 +163,8 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
     },
     {
       label: page('money.stillToPay'),
-      value: <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
-      hint: dueNow > 0 ? page('money.tile.dueNow', { amount: money(dueNow) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
+      value: toCome ? <span className="fw-pord-fig">{page('money.toFollow')}</span> : <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
+      hint: toCome ? page('money.toFollowWhy') : dueNow > 0 ? page('money.tile.dueNow', { amount: money(dueNow) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
     },
   ]
   return (
@@ -255,7 +257,7 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                         </Pill>
                       ) : (
                         <Button size="sm" variant="secondary" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions?.onNotify?.(step.id)}>
-                          <Send size={14} aria-hidden /> {page('money.notify')}
+                          <Check size={14} aria-hidden /> {page('money.notify')}
                         </Button>
                       )
                     ) : null}
@@ -268,15 +270,25 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                   {page(`money.dueWords.${when.key}`, { date: day(when.date) })}
                   {step.state === 'PART_PAID' ? ` · ${page('money.dueWords.partly', { paid: money(step.paid), open: money(stepOpen(step)) })}` : ''}
                 </small>
+                {isDue && !step.noticeOpen && actions?.onNotifyPart ? (
+                  <button type="button" className="fw-pdoc-linkbtn" onClick={() => actions.onNotifyPart?.(step.id)}>
+                    {page('money.notifyPart')}
+                  </button>
+                ) : null}
               </Row>
             )
           })}
         </RowGroup>
       ) : null}
+      {read.pay && read.totals.stillToPay > 0 ? (
+        <RowGroup title={page('money.where')}>
+          {read.pay.bank ? <PayFacts bank={read.pay.bank} reference={read.pay.reference} onCopy={actions?.onCopyText} /> : <p className="is-muted">{page('money.noAccount')}</p>}
+        </RowGroup>
+      ) : null}
       {read.notices.length > 0 ? (
         <RowGroup title={page('money.noticesTitle')} count={read.notices.length}>
           {read.notices.map((notice) => (
-            <Row key={notice.id} icon={<Send aria-hidden />} end={<Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>}>
+            <Row key={notice.id} icon={<Send aria-hidden />} end={<><Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>{notice.state === 'OPEN' && read.may.notify && actions?.onNoticeBack ? <Button size="sm" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions.onNoticeBack?.(notice.id)}><Undo2 size={14} aria-hidden /> {page('money.takeBack')}</Button> : null}</>}>
               {rich(page('money.notice', { amount: legal(notice.amount), date: day(notice.paidOn) }))}
               {notice.state !== 'DISMISSED' ? <small>{page(`money.noticeLine.${notice.state}`)}</small> : null}
             </Row>

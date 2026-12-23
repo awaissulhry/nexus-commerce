@@ -170,5 +170,5 @@ function RecordBody({ model, actions }: { model: IncidentRecordModel; actions?: 
 }
 
 // owr-b-22b (B2): the incident band's two STATE flags — an injury (first aid │ lost days) and an open report safety has not seen yet.
-const injured = (severity: string | null): boolean => severity === 'FIRST_AID' || severity === 'LOST_DAYS'
+const injured = (severity: string | null): boolean => severity === 'FIRST_AID' || severity === 'LOST_DAYS' || severity === 'FATAL'
 const notSeen = (incident: { readonly seen: unknown; readonly status: string }): boolean => !incident.seen && incident.status === 'OPEN'

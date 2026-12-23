@@ -14,6 +14,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 export interface Notice {
   tone: 'success' | 'info' | 'warning' | 'danger'
   words: Phrase
+  /** The act this notice tells of can be undone at once: any of its moves. */
+  undo?: string | null
 }
 
 export interface SiteChoice {
@@ -153,7 +155,7 @@ export type RecordDialog =
   | { kind: 'approve'; note: string }
   | { kind: 'sendBack'; reason: string; recount: boolean }
   /** gh-s4 (glitch hunt SK-4): `lockReason` once the API said the snapshot's month is soft-locked (null/absent: not asked). */
-  | { kind: 'apply'; lockReason?: string | null }
+  | { kind: 'apply'; lockReason?: string | null; /** The yes goes with it. */ yes?: boolean }
   | { kind: 'signOff'; phrase: string; language: 'it' | 'en' }
   | { kind: 'reason'; lineIds: string[]; reasonCode: string | null; reasonNote: string }
   | { kind: 'found'; found: FoundModel }
@@ -201,6 +203,9 @@ export interface CountRecordActions {
   onReload?: () => void
   onStart?: () => void
   onSubmit?: () => void
+  /** The yes and the differences in the stock, in one press. */
+  onYes?: () => void
+  onUndoWritten?: (moveId: string) => void
   onDialog?: (dialog: RecordDialog | null) => void
   onConfirm?: () => void
   onSheets?: (expected: boolean) => void

@@ -10,7 +10,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { PERIOD_LOCK_OVERRIDE_REASON } from '@nexus/factory-domain/accounting/periods'
 import type { CountRecord } from '../../api'
-import { readCount } from '../../model'
+import { readCount, reasonsFor } from '../../model'
 import { Money, say, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel, FoundModel, RecordDialog } from '../../view-model'
 import { lineWords } from './LinesTab'
@@ -156,7 +156,7 @@ function FormDialog({ value, model, dialog, actions }: { value: CountRecord; mod
           <Field label={t('diff.col.reason')} required>
             <Select autoFocus value={dialog.reasonCode ?? ''} onChange={(event) => set({ ...dialog, reasonCode: event.target.value || null })}>
               <option value="">{t('diff.pickReason')}</option>
-              {reasons.map((reason) => (
+              {reasonsFor(reasons, dialog.lineIds.map((id) => [...(model.diffs.items ?? []), ...(model.lines.items ?? [])].find((line) => line.id === id)?.difference ?? null)).map((reason) => (
                 <option key={reason.code} value={reason.code}>
                   {locale === 'en' ? reason.labelEn : reason.labelIt}
                 </option>
@@ -182,7 +182,7 @@ function ApplyDialog({ value, model, actions }: { value: CountRecord; model: Cou
   // gh-s4 (glitch hunt SK-4): asked once the API said the snapshot's month is soft-locked; Apply waits for 3 characters or more.
   const asked = typeof dialog?.lockReason === 'string'
   const held =
-    say(t, value.actions.apply.allowed ? null : { key: value.status === 'SUBMITTED' && value.approvalRequired ? 'held.approveFirst' : model.can.apply ? 'held.notApproved' : 'held.noAdjust' }) ??
+    say(t, dialog?.yes || value.actions.apply.allowed ? null : { key: value.status === 'SUBMITTED' && value.approvalRequired ? 'held.approveFirst' : model.can.apply ? 'held.notApproved' : 'held.noAdjust' }) ??
     (asked && dialog!.lockReason!.trim().length < PERIOD_LOCK_OVERRIDE_REASON.min ? t('held.reasonFirst') : null)
   const rows = (lines ?? []).map((line) => {
     const words = lineWords(t, line)
@@ -368,7 +368,7 @@ function FoundDialog({ value, model, found, actions }: { value: CountRecord; mod
         <Field label={t('diff.col.reason')}>
           <Select value={draft.reasonCode ?? ''} onChange={(event) => actions?.onFound?.({ reasonCode: event.target.value || null })}>
             <option value="">{t('diff.pickReason')}</option>
-            {reasons.map((reason) => (
+            {reasonsFor(reasons, []).map((reason) => (
               <option key={reason.code} value={reason.code}>
                 {locale === 'en' ? reason.labelEn : reason.labelIt}
               </option>

@@ -117,7 +117,7 @@ describe('the style on RecordFrame', () => {
     expect(textOf(band)).not.toMatch(/\bLive\b/)
     expect(textOf(band).indexOf('Product sheet (PDF)')).toBeLessThan(textOf(band).indexOf('Use version 3'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
-    expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
+    expect(textOf(band)).toMatch(/Version \d+ (released|draft)/)
     expect(textOf(band)).not.toContain('Viewing')
     expect(textOf(band)).not.toMatch(/\bChat\b/) // owr-s4-24 (B-6): no Chat in the product band (pin moved from toContain('Chat'))
     expect(band).not.toContain('aria-keyshortcuts="Meta+J Control+J"') // neither the dock's door nor the panel's

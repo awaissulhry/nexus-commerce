@@ -5,7 +5,7 @@ import { Button } from '@nexus/ui/primitives'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ReviewChangesModal } from '../../../../../lib/i18n/ds-parts'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B19)
-import { useScopedT, useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { previewCounts } from '@nexus/factory-domain/views/bulk/rules'
 import type { ReleasePreviewRow } from '../api'
 import { refusedWords, SHIFT_NAMESPACE, type BulkReleaseModel } from '../model'
@@ -35,6 +35,7 @@ export function ReleaseReview({
   onReleaseAsIsClose?: () => void
 }) {
   const t = useT(SHIFT_NAMESPACE)
+  const locale = useLocale()
   const tp = useT('production')
   const scoped = useScopedT('production')
   const preview = model.preview ?? []
@@ -48,7 +49,7 @@ export function ReleaseReview({
   const stateWord = (value: string | number | null) => (value === null ? '—' : tp(`status.${value}`))
   const blocker = (row: ReleasePreviewRow): string => {
     const words = refusedWords(row.refusal!)
-    if (words.checks.length > 0) return t(words.key, { checks: words.checks.map((code) => tp(`check.name.${code}`)).join(', ') })
+    if (words.key === 'release.heldBy') return t(words.key, { checks: [...words.checks.map((code) => tp(`check.name.${code}`)), ...words.said.map((one) => one[locale])].join(', ') })
     return t(words.key, { status: row.refusal!.status ? tp(`status.${row.refusal!.status}`) : '—' })
   }
   const state = model.state
