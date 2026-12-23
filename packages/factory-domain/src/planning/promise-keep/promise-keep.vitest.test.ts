@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { StoredPromise } from '../promise/rules'
 import { lineHistoryOf, namedReasonCode, sizeHistoryOf, sizeTimeline, slippedBetween, typedChangeRowsOf } from './history'
-import { customerMessageOf, lineDateFollows, proposalStateOf, repromiseProblems } from './repromise'
+import { customerMessageOf, forCustomer, lineDateFollows, proposalStateOf, repromiseProblems } from './repromise'
 import { businessDate } from '../../core/time' // owr-s4-f7b
 import { finishWithMaterial, monthOf, riskOf, slackDays, worstRisk } from './risk'
 
@@ -107,17 +107,30 @@ describe('the re-promise workflow (PLN-175)', () => {
   })
 
   it("writes the customer's message in their language, the reason in its curated words, sorry only when later", () => {
-    const base = { orderNumber: 'SO-0042', customerRef: 'PO-77', lineSeq: 10, style: { code: 'JKT-1', name: 'Touring jacket' }, colourway: { code: 'BLK', name: 'Black' }, reasonCode: 'MATERIAL_LATE' }
+    const base = { customerSeq: 14, customerRef: 'PO-77', product: 'Touring jacket', colour: 'Black', reasonCode: 'MATERIAL_LATE' }
     const it = customerMessageOf({ ...base, language: 'it', sizes: [{ size: '52', from: '2026-12-04', to: '2026-12-11' }] })
-    expect(it.subject).toBe('Ordine SO-0042: nuova data di consegna')
+    expect(it.subject).toBe('Il vostro ordine 14: nuova data di consegna')
+    expect(it.body).toContain('cambia la data di consegna del vostro ordine 14 (vostro riferimento PO-77), Touring jacket, colore Black:')
     expect(it.body).toContain('- taglia 52: 4 dicembre 2026 → 11 dicembre 2026')
     expect(it.body).toContain('Motivo: Consegna dei materiali in ritardo.')
     expect(it.body).toContain('Ci scusiamo per il disagio.')
-    expect(it.body).toContain('(vostro riferimento PO-77)')
     const en = customerMessageOf({ ...base, language: 'en', reasonCode: 'EARLIER', sizes: [{ size: '52', from: '2026-12-11', to: '2026-12-04' }] })
     expect(en.body).toContain('- size 52: 11 December 2026 → 4 December 2026')
     expect(en.body).toContain('Reason: Ready earlier than planned.')
     expect(en.body).not.toContain('sorry')
+    expect(en.subject).toBe('Your order 14: new delivery date')
+    // An order without a number of its own is named by their reference, once; without both, by nothing.
+    const sizes = [{ size: null, from: null, to: '2026-12-11' }] as const
+    const byRef = customerMessageOf({ ...base, customerSeq: null, language: 'en', sizes })
+    expect([byRef.subject, byRef.body.match(/PO-77/g)?.length]).toEqual(['Your order PO-77: new delivery date', 1])
+    expect(customerMessageOf({ ...base, customerSeq: null, customerRef: null, language: 'it', sizes }).subject).toBe('Il vostro ordine: nuova data di consegna')
+  })
+
+  it("says the customer's own number where a text still holds the factory's", () => {
+    const order = { customerSeq: 14, customerRef: 'PO-77' }
+    expect(forCustomer("Ordine SO-0042: nuova data; l'ordine SO-0042 (vostro riferimento PO-77)", 'SO-0042', order)).toBe("Ordine 14: nuova data; l'ordine 14 (vostro riferimento PO-77)")
+    expect(forCustomer('Order SO-0042: new date', 'SO-0042', { customerSeq: null, customerRef: null })).toBe('Order: new date')
+    expect(forCustomer('Nothing of it here.', 'SO-0042', order)).toBe('Nothing of it here.')
   })
 })
 
