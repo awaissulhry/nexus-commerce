@@ -696,7 +696,7 @@ describe('import orders from a sheet (SAL-215)', () => {
     const rows = await rowsOf('sales', job.id)
     expect(rows.map((row) => row.action)).toEqual(['CREATE', 'CREATE', 'ERROR', 'CREATE'])
     expect(rows[0]!.errors).toBeNull()
-    expect(rows[0]!.warnings).toEqual([{ column: 'customerPo', code: 'ORDER_PO_USED', overridable: true, message: expect.stringMatching(/^SEED-C1's order PO-303-IMP is SO-\S+ already: the sheet was imported before, or the PO number is another order's\.$/) }])
+    expect(rows[0]!.warnings).toEqual([{ column: 'customerPo', code: 'ORDER_PO_USED', overridable: true, message: expect.stringMatching(/^SEED-C1's order PO-303-IMP is SO-\S+ already: the sheet was imported before, or the customer's order number is another order's\.$/) }])
     // the KEEP neighbour: a closed season still refuses (ERROR), never a warning
     expect(rows[2]!.errors[0].message).toBe('Season FW26 is closed: name an open season.')
     expect(rows[2]!.warnings).toBeNull()
