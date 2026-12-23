@@ -167,6 +167,18 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const asking = useRef<string | null>(null)
   asking.current = goodsKey
   useEffect(() => void look(), [look])
+  // An invoice went out and took its number: the open one gets the next, and what a person typed beside it stays.
+  const going = presses.filter((press) => press.kind === 'INVOICE_SEND' && press.status === 'WAITING').length
+  const wereGoing = useRef(0)
+  useEffect(() => {
+    const went = going < wereGoing.current
+    wereGoing.current = going
+    if (!went || !goodsKey) return
+    const { version: _seen, ...goods } = JSON.parse(goodsKey) as Goods
+    lookBefore(api, goods)
+      .then((seen) => asking.current === goodsKey && setPanel((now) => (now.look ? { ...now, look: seen } : now)))
+      .catch(() => undefined)
+  }, [api, going, goodsKey])
 
   const sideKey = picked && (picked.kind === 'late' || picked.kind === 'unsent') ? picked.key : null
   const reminderId = picked?.kind === 'late' ? (picked.row.reminder?.id ?? null) : null

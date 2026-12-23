@@ -5,11 +5,12 @@ import type { BusinessDate } from '../../core/time'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentPayment, DocumentReference, PostalAddress, ProformaFacts, ProformaPurpose, VatSummary } from '../../documents/model'
 import { customerOrderRefOf } from '../../sales/customer-numbers'
 import { customerPaperNumber } from '../../sales/quotes/document'
+import { ABROAD_REASONS } from '../../tax/abroad'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { isNaturaCode } from '../../tax/natura'
 import { ITALIAN_VAT_RATES } from '../../tax/vat-rates'
 import { computeVat, lineAmount, type PriceBasis } from '../../tax/vat-summary'
-import { nonTaxable, taxable, type VatTreatment } from '../../tax/vat-treatment'
+import { nonTaxable, taxable, taxedAbroad, type VatTreatment } from '../../tax/vat-treatment'
 
 /**
  * The proforma invoice (B-W2b-391; LOG-058 "Pro-forma for customs and samples; the W1 deposit request is FIN-066"; SAL-197
@@ -100,10 +101,12 @@ export function proformaSourceProblems(source: Pick<ProformaSource, 'purpose' | 
 }
 
 /** The treatment of a line's stored VAT (rate "22.00", or "0.00" with its Natura); null: one a proforma cannot print. */
-export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: string | null): VatTreatment | null {
+export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: string | null, abroad = false): VatTreatment | null {
   const rate = vatRatePct === null ? null : parseDecimal(vatRatePct)
   if (rate === null) return null
   if (vatNature !== null) return rate.isZero() && isNaturaCode(vatNature) ? nonTaxable(vatNature, vatNature) : null
+  // A sale inside the country of a company outside Italy: the rate it typed, whatever it is.
+  if (abroad) return taxedAbroad(rate.toFixed(), ABROAD_REASONS.TAX.en)
   const whole = ITALIAN_VAT_RATES.find((candidate) => new Dec(candidate).toFixed(2) === rate.toFixed(2))
   return whole === undefined ? null : taxable(whole)
 }
