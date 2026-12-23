@@ -187,7 +187,9 @@ describe('the row carries the picture, the label, Invoiced and the ids its doors
     const sales = (await rowOf('sales', 'SEED-SO-0001'))!
     expect(sales.doors).toEqual({ quote: null, depositInvoice: null, deliveryNotes: null, invoices: null })
     expect(sales.quote.number).toEqual(expect.any(String))
-    expect(sales.deposit.state).toEqual(expect.any(String))
+    // The word of the deposit is for who hears that an order waits for money (sales/orders/money-waits): with the price grain it stands there.
+    expect(sales.deposit).toBeNull()
+    expect((await rowOf('all', 'SEED-SO-0001'))!.deposit.state).toEqual(expect.any(String))
     // No price grain: the state and the pieces, never the amount.
     expect(sales.invoiced).toEqual({ state: 'NONE', pieces: '0', toInvoice: 12 })
     expect(sales.picture.fileId).not.toBeNull()
