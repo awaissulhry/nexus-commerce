@@ -13,7 +13,7 @@ import { doneCount, type PackagesOf, type Point, type PointState, type ReadyList
 
 /**
  * "Get the factory ready" (Admin › All settings): the progress, "Fill in the usual things" while something can be made, and two short
- * lists of points. A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
+ * lists of points; what nobody of the office can do stands apart, uncounted ("Done at going live"). A point's state is a real check, said by its icon and in words for a reader of the page; its name opens the page
  * where it lives. Draws its model; fetches nothing.
  */
 
@@ -49,6 +49,7 @@ export function ReadyCard({ lists, plan, onFill, ...actions }: { lists: ReadyLis
       <div className="fw-setup-lists">
         <PointList id="order" title={t('lists.order')} points={lists.order} {...actions} />
         <PointList id="floor" title={t('lists.floor')} points={lists.floor} {...actions} />
+        {lists.later.length > 0 && <PointList id="later" title={t('lists.later')} points={lists.later} {...actions} />}
       </div>
     </Section>
   )
