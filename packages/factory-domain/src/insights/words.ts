@@ -302,6 +302,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'GARMENT_ON_HOLD.WAITS_other': '{garment}: {count} pieces in quarantine at {place}.',
   'GARMENT_ON_HOLD.RETURNED_one': '{garment}: {count} piece in quarantine at {place} (return {returns}).',
   'GARMENT_ON_HOLD.RETURNED_other': '{garment}: {count} pieces in quarantine at {place} (return {returns}).',
+  'GARMENT_ON_HOLD.MAYBE_one': '{garment}: {count} piece in quarantine at {place}. It may be of return {returns}: look at the garment.',
+  'GARMENT_ON_HOLD.MAYBE_other': '{garment}: {count} pieces in quarantine at {place}. They may be of return {returns}: look at the garments.',
   'GARMENT_ON_HOLD.blocks': 'Nobody can sell it. You say what comes next: it is good and goes to its shelf, with your reason, or it is scrapped.',
   'FINAL_INSPECTION.NOT_STARTED_one': '{number}: {count} piece waits for its final inspection ({style}).',
   'FINAL_INSPECTION.NOT_STARTED_other': '{number}: {count} pieces wait for their final inspection ({style}).',
@@ -785,10 +787,10 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
 /** Returned goods that arrived and that nobody looked at yet; `number`: the customer's own ("#4"). */
 export const returnToInspectWords = (facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase('RETURN_TO_INSPECT.HERE', facts), blocks: phrase('RETURN_TO_INSPECT.blocks') })
 
-/** Finished garments of one size on a hold place; `returns`: the returns that brought them, null when none did (or the reader sees no returns). */
-export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null }): RowWords {
-  const { returns, ...base } = facts
-  return { sentence: returns ? phrase('GARMENT_ON_HOLD.RETURNED', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
+/** Finished garments of one size on a hold place; `returns`: the returns that may have brought them, null when none did (or the reader sees no returns); `sure`: it is they. */
+export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null; readonly sure: boolean }): RowWords {
+  const { returns, sure, ...base } = facts
+  return { sentence: returns ? phrase(sure ? 'GARMENT_ON_HOLD.RETURNED' : 'GARMENT_ON_HOLD.MAYBE', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
 }
 
 /** Finished garments whose order has its final inspection still to come (`open`: it was started). */

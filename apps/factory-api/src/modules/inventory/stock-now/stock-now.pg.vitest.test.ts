@@ -500,6 +500,13 @@ describe('a finished garment on a hold place', { timeout: 120_000 }, () => {
     await adjust(SHELF, '1', { itemId: JACKET })
     const given = await call('warehouse', 'POST', pick, { itemId: JACKET, quantity: '1', fromLocationId: A.hold, overIssueReason: 'Made-up.' })
     expect([given.statusCode, given.body]).toEqual([409, expect.stringContaining('warehouse/HOLD_PLACE')])
+    // Given from the shelf, and brought back from the work to the hold place: that way back asks too.
+    await ok('warehouse', 'POST', pick, { itemId: JACKET, quantity: '1', fromLocationId: SHELF, overIssueReason: 'Made-up.' })
+    const brought = await ok('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/return`, { itemId: JACKET, quantity: '1', toLocationId: A.hold })
+    const [came] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "itemId" = $1 AND reason = 'RETURN' ORDER BY "createdAt" DESC LIMIT 1`, [JACKET])
+    expect(brought).toBeTruthy()
+    expect((await refused('second', 'POST', `/inventory/picking/moves/${came!.id}/reverse`, { note: 'Made-up.' }, 409)).paths).toContain('warehouse/HOLD_PLACE')
+    await ok('quality', 'POST', '/inventory/transfers', { ...move(A.hold, SHELF), override: { reason: 'It is good (made-up).', codes: ['HOLD_PLACE'] } })
     await past(`DELETE FROM "WorkOrderMaterial" WHERE id = $1`, [needed])
     await adjust(SHELF, '1', { itemId: JACKET, direction: 'OUT' })
     // Wherever the hold place stands: inside the finished goods it is no finished-goods place, nor is what stands inside it.

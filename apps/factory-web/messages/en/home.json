@@ -819,6 +819,8 @@
       "GARMENT_ON_HOLD.WAITS_other": "{garment}: {count} pieces in quarantine at {place}.",
       "GARMENT_ON_HOLD.RETURNED_one": "{garment}: {count} piece in quarantine at {place} (return {returns}).",
       "GARMENT_ON_HOLD.RETURNED_other": "{garment}: {count} pieces in quarantine at {place} (return {returns}).",
+      "GARMENT_ON_HOLD.MAYBE_one": "{garment}: {count} piece in quarantine at {place}. It may be of return {returns}: look at the garment.",
+      "GARMENT_ON_HOLD.MAYBE_other": "{garment}: {count} pieces in quarantine at {place}. They may be of return {returns}: look at the garments.",
       "GARMENT_ON_HOLD.blocks": "Nobody can sell it. You say what comes next: it is good and goes to its shelf, with your reason, or it is scrapped.",
       "why.GARMENT_ON_HOLD.quality_lots_release": "You say at this site when goods on hold are good.",
       "why.RETURN_TO_INSPECT.sales_returns_inspect": "You look at returned goods at this site, for this customer.",
