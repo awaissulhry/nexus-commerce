@@ -98,9 +98,11 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
         <Button size="sm" onClick={() => actions?.onClose?.()}>
           {t('common.cancel')}
         </Button>
-        <Button size="sm" variant="primary" heldReason={importWords ? phrase(importWords) : null} onClick={() => actions?.onImport?.()}>
-          {model.step === 'importing' ? t('common.working') : t(plan?.asks ? 'import.goOurs' : 'import.go', { count: plan?.counts.new ?? 0 })}
-        </Button>
+        {plan?.asks?.mayAdd !== false && (
+          <Button size="sm" variant="primary" heldReason={importWords ? phrase(importWords) : null} onClick={() => actions?.onImport?.()}>
+            {model.step === 'importing' ? t('common.working') : t(plan?.asks ? 'import.goOurs' : 'import.go', { count: plan?.counts.new ?? 0 })}
+          </Button>
+        )}
       </>
     ) : (
       <>
@@ -221,8 +223,13 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
                   <span>{plan.asks.holder}</span>
                   <b>{plan.asks.iban.replace(/(.{4})(?=.)/g, '$1 ')}</b>
                 </p>
-                <p>{t('import.ours.body')}</p>
-                {!plan.asks.mayAdd && <p>{t('import.ours.waits')}</p>}
+                {plan.asks.mayAdd ? (
+                  <p>{t('import.ours.body')}</p>
+                ) : (
+                  <p>
+                    <b>{plan.asks.who.length > 0 ? t('import.ours.ask', { who: plan.asks.who.join(', ') }) : t('import.ours.askOwner')}</b> {t('import.ours.waits')}
+                  </p>
+                )}
               </Banner>
             )}
             <KeyValue

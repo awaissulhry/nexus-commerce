@@ -259,6 +259,18 @@
       "fail_one": "{count} invoice of {month} is rejected by SDI: it counts as never issued until it is sent again.",
       "fail_other": "{count} invoices of {month} are rejected by SDI: they count as never issued until they are sent again."
     },
+    "INVOICES_AT_TAX_OFFICE": {
+      "title": "Every invoice went to the tax office",
+      "pass": "Every invoice of {month} went to the tax office.",
+      "fail_one": "{count} invoice of {month} did not go to the tax office. Send it, or say that it went another way.",
+      "fail_other": "{count} invoices of {month} did not go to the tax office. Send them, or say that they went another way."
+    },
+    "SUPPLIER_INVOICES_LOOKED_AT": {
+      "title": "Every supplier invoice was looked at",
+      "pass": "Somebody said yes or no to every supplier invoice of {month}.",
+      "fail_one": "{count} supplier invoice of {month} still waits for a yes or a no.",
+      "fail_other": "{count} supplier invoices of {month} still wait for a yes or a no."
+    },
     "PAYMENTS_PLACED": {
       "title": "Payments placed",
       "pass": "Every payment received in {month} is placed on what it pays.",

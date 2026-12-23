@@ -1369,8 +1369,14 @@
       },
       "waiveTitle": "Waive “{step}”",
       "waiveBody": {
-        "DEPOSIT": "The customer need not pay the deposit. Nothing paid is on it.",
-        "BEFORE_SHIPPING": "The customer need not pay this before shipping: the goods may leave, and the amount is billed on the goods’ invoice. Nothing paid is on it."
+        "DEPOSIT": "The customer need not pay the deposit first: the work may start. They still owe the money. Nothing paid is on it.",
+        "BEFORE_SHIPPING": "The customer need not pay this before shipping: the goods may leave. They still owe the money. Nothing paid is on it."
+      },
+      "waiveGoes": {
+        "title": "Who asks this money now?",
+        "STEPS": "The next step of the plan, before the goods leave",
+        "INVOICE": "The invoice, after the goods",
+        "only": "The money is asked on the invoice."
       },
       "waiveReason": "Why",
       "waiveHint": "It stays on the step and its payment request. After Waive you confirm with a fresh code from your authenticator app.",
@@ -3185,7 +3191,9 @@
       "invoicesOpen": "the invoices are not paid in full",
       "allPaid": "everything invoiced is paid",
       "nothing": "nothing to collect yet. The customer pays on the invoice",
-      "nothingTerms": "nothing to collect yet. The customer pays on the invoice: {terms}",
+      "nothingTerms": "nothing to collect yet. The customer pays: {terms}",
+      "priceFirst": "nothing to collect yet: the price is still missing",
+      "priceFirstTerms": "nothing to collect yet: the price is still missing. After that the customer pays: {terms}",
       "restOnInvoice": "the rest is paid on the invoice",
       "partFailed": "Part of the money could not be read: see the section below and try it again there.",
       "stillToPayOnWords": "still to pay on {number}"

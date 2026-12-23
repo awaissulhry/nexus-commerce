@@ -781,6 +781,7 @@
         "all": "One plan: all with the order.",
         "none": "One plan: all {when}. No deposit.",
         "split": "One plan: {pct} % with the order, the rest {when}.",
+        "waits": "One plan: it comes with the price.",
         "when": {
           "BEFORE_SHIPPING": "before it ships",
           "ON_DELIVERY": "on delivery",
@@ -810,6 +811,7 @@
         "paid": "Paid",
         "still": "Still to pay",
         "set": "Set",
+        "priceMissing": "Not set yet",
         "issued": "Issued",
         "notYet": "Not yet",
         "paidIs": {

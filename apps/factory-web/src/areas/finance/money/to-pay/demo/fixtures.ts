@@ -54,9 +54,18 @@ const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
 function ToPayDesign({ model: item }: { model: Case }) {
   const row = item.panel ? ROWS[item.panel.row]! : null
   const side = item.panel && row
-    ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
+    ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables', 'stock'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
     : null
   return inShell('/finance/payables', createElement(ToPayView, { model: modelOf({ ...item.model, pick: row?.id ?? null }), top: PAGE_TOP('pay'), side }))
+}
+const BANK_SAYS = { matchId: uid('7171', 1), lineId: uid('7272', 1), day: '2026-10-27', amount: 41000, accepted: false, fits: true, may: true }
+const NEWCOMERS = {
+  may: true,
+  who: [],
+  rows: [
+    { itemId: uid('7373', 1), version: 1, receivedOn: '2026-10-26', fileName: 'demo-1.xml', sender: { name: 'Demo Needles S.r.l.', taxNumber: 'IT00000006064' }, known: null, invoices: [{ number: '2026/88', day: '2026-10-24', kind: 'INVOICE' as const, amount: 6100, currency: 'EUR', dueDate: null }] },
+    { itemId: uid('7373', 2), version: 1, receivedOn: '2026-10-27', fileName: 'demo-2.xml', sender: { name: 'Demo Leather Goods S.r.l.', taxNumber: 'IT00000007070' }, known: { id: uid('7474', 1), name: 'Demo Leather Goods' }, invoices: [{ number: '14', day: '2026-10-27', kind: 'INVOICE' as const, amount: 1464, currency: 'EUR', dueDate: null }] },
+  ],
 }
 const two = new Set([ROWS[0]!.id, ROWS[1]!.id])
 
@@ -67,11 +76,17 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'list', label: 'Finance · What waits', model: { model: {} } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
+    { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
+    { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },
+    { id: 'newcomer', label: 'Finance · The first invoice of a supplier nobody typed in yet: who is this?', model: { model: { newcomers: NEWCOMERS } } },
+    { id: 'newcomer-ask', label: 'A person who may not add a supplier reads whom to ask', model: { model: { newcomers: { ...NEWCOMERS, may: false, who: ['Lucia Demo', 'Olga Demo'] } } } },
     { id: 'lock', label: 'Finance · The month is closed: why it goes in anyway', model: { model: { ticked: two, lock: { asked: true, reason: '' } } } },
     { id: 'refused', label: 'Finance · One of them did not go, with why', model: { model: { refused: [{ number: '771', supplier: 'Demo Zips S.n.c.', code: 'NOT_APPROVED' }] } } },
     { id: 'look', label: 'Finance · A difference beside its order', model: { model: {}, panel: { row: 2, detail: {} } } },
     { id: 'yes', label: 'Finance · Say yes', model: { model: {}, panel: { row: 3, detail: { matches: [match({ invoicedUnitPrice: '8.40', differenceAmount: 0, withinTolerance: true, verdict: 'WITHIN' })], approval: { approvedAt: null, approvedBy: null, note: null, ready: true, problems: [] } } } } },
-    { id: 'mine', label: 'Finance · You typed it in: somebody else says yes', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_INVOICE', message: '' }] } } } } },
+    { id: 'mine', label: 'Finance · You typed it in: somebody else says yes', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_INVOICE', message: '' }], whose: ['Lucia Demo', 'Olga Demo'] } } } } },
+    { id: 'new-supplier-other', label: 'Finance · You added this supplier: somebody else says yes to the first invoice', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_SUPPLIER', message: '' }], whose: ['Lucia Demo', 'Olga Demo'] } } } } },
+    { id: 'new-supplier-me', label: 'Finance · You added this supplier, and nobody else may say yes: say that you know them', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'KNOW_SUPPLIER', message: '' }], whose: ['Franco Demo'] } } } } },
     { id: 'reading', label: 'Finance · The invoice is read', model: { model: {}, panel: { row: 3, detail: null } } },
     { id: 'moved', label: 'Finance · It changed meanwhile', model: { model: {}, panel: { row: 2, detail: {}, problem: true } } },
     { id: 'empty', label: 'Finance · Nothing to pay this week', model: { model: { list: { value: { ...LIST, rows: ROWS.slice(5), credits: 0 }, problem: null } } } },

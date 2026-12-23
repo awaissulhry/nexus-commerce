@@ -47,6 +47,24 @@ export function toPayPartOf(state: ToPayState, dueDate: BusinessDate | null, wee
   return dueDate === null || dueDate <= weekEnds ? 'WEEK' : 'LATER'
 }
 
+/** What the bank paid beside what the invoice asks: the same (whole, or with its credit notes off), more, or less. */
+export const LINE_BESIDE = ['FITS', 'MORE', 'LESS'] as const
+export type LineBeside = (typeof LINE_BESIDE)[number]
+export const lineBeside = (paid: number, asks: { readonly transfer: number; readonly whole: number }): LineBeside => (bankFits(paid, asks) ? 'FITS' : paid > asks.whole ? 'MORE' : 'LESS')
+
+/**
+ * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was paid already); WAITS_YES
+ * (nobody said yes to it yet); AMOUNT (the bank moved another amount); NO_RIGHT (this person matches lines and does not pay suppliers).
+ */
+export const LINE_PAYS = ['PAID', 'PAID_BEFORE', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT'] as const
+export type LinePays = (typeof LINE_PAYS)[number]
+
+/**
+ * How a movement of the bank fits an open invoice it seems to have paid: what is transferred for it (its credit notes off), the whole invoice
+ * (they stay open), or neither (null: a person looks at the two).
+ */
+export const bankFits = (paid: number, invoice: { readonly transfer: number; readonly whole: number }): 'TRANSFER' | 'WHOLE' | null => (paid === invoice.transfer ? 'TRANSFER' : paid === invoice.whole ? 'WHOLE' : null)
+
 /** The order of a part: the day it is to pay first, one without a day last, then its number. */
 export const byDueDay = (a: { readonly dueDate: string | null; readonly number: string }, b: { readonly dueDate: string | null; readonly number: string }): number =>
   a.dueDate === b.dueDate ? a.number.localeCompare(b.number, 'en') : a.dueDate === null ? 1 : b.dueDate === null ? -1 : a.dueDate < b.dueDate ? -1 : 1

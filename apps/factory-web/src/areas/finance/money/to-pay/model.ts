@@ -1,5 +1,6 @@
 import type { ToPayPart, ToPayState } from '@nexus/factory-domain/payables/to-pay/rules'
 import { TO_PAY_PARTS } from '@nexus/factory-domain/payables/to-pay/rules'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { PaidAnswer, PaidRow, ToPay, ToPayRow } from './api'
 
 /** What we must pay (pure): the parts of the list, what may be ticked, the sums of what is ticked, the words for the bank's page. */
@@ -21,6 +22,8 @@ export const creditsAsk = (row: Pick<ToPayRow, 'creditNotes' | 'amount'>): 'CRED
   row.creditNotes.some((credit) => !credit.hasYes) ? 'CREDIT_NOTE_WAITS' : row.amount !== undefined && row.creditNotes.reduce((sum, credit) => sum + (credit.amount ?? 0), 0) > row.amount ? 'CREDITS_OVER' : null
 /** Asked before the bank's data is copied, and again before they are said paid: "pay them whole". */
 export const creditsWaiting = (rows: readonly Pick<ToPayRow, 'creditNotes' | 'amount'>[]): boolean => rows.some((row) => creditsAsk(row) !== null)
+/** The bank has a payment for it already: ticked with the others only by a person's own hand. */
+export const bankAsks = (row: Pick<ToPayRow, 'bankSays'>): boolean => !!row.bankSays
 export const isLate = (row: Pick<ToPayRow, 'dueDate'>, today: string): boolean => row.dueDate !== null && row.dueDate < today
 
 /** The sums of these rows per currency, the biggest first; null: this reader sees no amounts. */
@@ -54,8 +57,15 @@ export const refusedOf = (answer: Pick<PaidAnswer, 'results'> | { readonly resul
     const row = rows.find((candidate) => candidate.id === entry.id)
     return [{ number: row?.number ?? '—', supplier: row?.supplier.name ?? '—', code: entry.refusals[0]?.code ?? 'OTHER' }]
   })
+/** Why one press was refused, by its code: the last word of its issue ("refusal/BANK_AMOUNT", "period/SOFT_LOCKED"). */
+export function refusalCode(error: unknown): string {
+  if (!isApiError(error)) return 'OTHER'
+  const named = error.issues.map((issue) => issuePath(issue).split('/').pop() ?? '').find((code) => /^[A-Z][A-Z_]+$/.test(code))
+  return named ?? (error.kind === 'conflict' ? 'CONFLICT' : error.kind === 'forbidden' ? 'FORBIDDEN' : 'OTHER')
+}
+
 /** The codes the page has its own words for. */
-const REFUSED = ['IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

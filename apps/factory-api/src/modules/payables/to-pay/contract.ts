@@ -50,10 +50,12 @@ export const toPayContract = defineContract({
           creditNotes: z.array(output({ id: id(), number: z.string(), amount: money.cost(z.number().int()), /** Another one than the invoice's: it comes off nothing. */ currency: z.string(), hasYes: z.boolean(), /** false: it comes off no open invoice; it stands beside each one of its supplier until a person says which. */ named: z.boolean() })),
           /** What is transferred now: `amount` less those with a yes. */
           transfer: money.cost(z.number().int()),
+          /** The bank has a payment for it already: nobody pays it again without a word. `fits`: the same amount; `may`: this person says "it is this one". */
+          bankSays: output({ matchId: id(), lineId: id(), day: businessDate(), amount: money.cost(z.number().int()), accepted: z.boolean(), fits: z.boolean(), may: z.boolean() }).nullable(),
         }),
       ),
       /** The last ones said paid, newest first: a wrong one is taken back from here. */
-      paid: z.array(output({ ...base, /** What left the bank: less the credit notes settled with it, or the sum of its payment list. */ wentOut: money.cost(z.number().int()), paidOn: businessDate(), /** The bank's words; null: none given. */ words: z.string().nullable() })),
+      paid: z.array(output({ ...base, /** What left the bank: less the credit notes settled with it, or the sum of its payment list. */ wentOut: money.cost(z.number().int()), paidOn: businessDate(), /** A line of the bank says so: it goes back with it. */ byBank: z.boolean(), /** The bank's words; null: none given. */ words: z.string().nullable() })),
       /** Credit notes of suppliers that wait (they are not paid: they stand in the list of all invoices). */
       credits: z.number().int(),
       weekEnds: businessDate(),
@@ -71,11 +73,11 @@ const refusal = output({ code: z.string(), message: z.string() })
 const row = { id: id(), status: z.enum(INVOICE_STATUSES).nullable(), version: z.number().int().nullable(), refusals: z.array(refusal) }
 
 export const payManyContract = defineContract({
-  body: input({ items, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), /** Paid as they are although a credit note for one is open. */ whole: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
+  body: input({ items, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), /** Paid as they are although a credit note for one is open. */ whole: z.boolean().optional(), /** The bank has a payment for one already, and this is another one. */ bankOther: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
   response: { 200: output({ results: z.array(output({ ...row, paid: z.boolean() })), paid: z.number().int(), refused: z.number().int() }) },
 })
 
 export const takeBackPaidContract = defineContract({
-  body: input({ items, reason: z.string().trim().min(3).max(PAYABLES_LIMITS.reason), periodLockOverride: periodLockOverride.optional() }),
+  body: input({ items, reason: z.string().trim().min(3).max(PAYABLES_LIMITS.reason), /** The line of the bank that says so goes back too. */ bankLine: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
   response: { 200: output({ results: z.array(output({ ...row, takenBack: z.boolean() })), takenBack: z.number().int(), refused: z.number().int() }) },
 })

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Field } from '@nexus/ui/components'
+import { Radio } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
@@ -18,7 +19,12 @@ export interface Waiving {
   /** The step's words ("Deposit 30 %"), for the title and the notice. */
   label: string
   stepKind: 'DEPOSIT' | 'BEFORE_SHIPPING'
+  /** Another step before the goods leave is still open: the money can go there, or on the invoice (the person says which). */
+  stepLeft?: boolean
 }
+
+/** Who asks the waived money now. */
+export type WaivedGoes = 'STEPS' | 'INVOICE'
 
 /** The schedule's verbs' view model (OrderRecord holds it; F-OM-103: Money's plan rows draw the verbs, MoneyDialogs the windows). */
 export interface ScheduleStepsModel {
@@ -36,7 +42,7 @@ export interface ScheduleStepsActions {
   onConfirmOpen?: (step: Milestone, dueDate: string | null) => void
   onInvoice?: (step: Milestone) => void
   onWaive?: (waiving: Waiving | null) => void
-  onConfirmWaive?: (waiving: Waiving, reason: string) => void
+  onConfirmWaive?: (waiving: Waiving, reason: string, goes: WaivedGoes) => void
 }
 
 /** "Open for payment" of a step that has no day: the day its request falls due (today or later). */
@@ -72,13 +78,14 @@ export function OpenStepDialog({ step, model, today, actions }: { step: Mileston
 export function WaiveDialog({ waiving, model, actions }: { waiving: Waiving; model: ScheduleStepsModel; actions?: ScheduleStepsActions }) {
   const t = useT('orders')
   const [reason, setReason] = useState('')
+  const [goes, setGoes] = useState<WaivedGoes>('STEPS')
   const problem = waiveReasonProblem(reason)
   const held = model.busy ? t('schedule.verbs.held.busy') : problem ? t(problem) : null
   return (
     <Frame
       title={t('schedule.verbs.waiveTitle', { step: waiving.label })}
       held={held}
-      go={() => actions?.onConfirmWaive?.(waiving, reason)}
+      go={() => actions?.onConfirmWaive?.(waiving, reason, goes)}
       goLabel={model.busy ? t('common.working') : t('schedule.verbs.waiveGo')}
       tone="danger"
       onClose={() => actions?.onWaive?.(null)}
@@ -86,6 +93,16 @@ export function WaiveDialog({ waiving, model, actions }: { waiving: Waiving; mod
       size="sm"
     >
       <p className="fw-so-hint">{t(`schedule.verbs.waiveBody.${waiving.stepKind}`)}</p>
+      {waiving.stepLeft ? (
+        <div role="radiogroup" className="fw-so-stack" aria-label={t('schedule.verbs.waiveGoes.title')}>
+          <b>{t('schedule.verbs.waiveGoes.title')}</b>
+          {(['STEPS', 'INVOICE'] as const).map((choice) => (
+            <Radio key={choice} name="waived-goes" checked={goes === choice} onChange={() => setGoes(choice)} label={t(`schedule.verbs.waiveGoes.${choice}`)} />
+          ))}
+        </div>
+      ) : (
+        <p className="fw-so-hint">{t('schedule.verbs.waiveGoes.only')}</p>
+      )}
       <Field label={t('schedule.verbs.waiveReason')} hint={t('schedule.verbs.waiveHint')} required>
         <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={500} />
       </Field>

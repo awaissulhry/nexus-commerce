@@ -46,6 +46,7 @@ export const PROPOSAL_REFUSALS = [
   'CREDIT_NOTE_WAITS',
   'CREDITS_COVER',
   'CREDITS_CHANGED',
+  'BANK_SAYS_PAID',
 ] as const
 export type ProposalRefusal = (typeof PROPOSAL_REFUSALS)[number]
 
@@ -66,6 +67,7 @@ export const PROPOSAL_WORDS: Readonly<Record<ProposalRefusal, { readonly en: str
   CREDIT_NOTE_WAITS: { en: 'A credit note for one of these invoices has no yes yet: say yes to it first, or pay the invoice whole.', it: "Una nota di credito per una di queste fatture non ha ancora il sì: prima dalle il sì, oppure paga la fattura per intero." },
   CREDITS_COVER: { en: 'Its credit notes are as much as the invoice, or more: nothing is transferred for it. Settle it by hand under We must pay.', it: 'Le sue note di credito valgono quanto la fattura, o di più: non si bonifica niente. Chiudila a mano in Dobbiamo pagare.' },
   CREDITS_CHANGED: { en: 'A credit note changed what is to be paid: save the lines again.', it: "Una nota di credito ha cambiato l'importo da pagare: salva di nuovo le righe." },
+  BANK_SAYS_PAID: { en: 'The bank has a payment for one of these invoices already: take it out, or say that this is another payment.', it: 'La banca ha già un pagamento per una di queste fatture: toglila, oppure di’ che questo è un altro pagamento.' },
   NOT_PAID_YET: { en: 'Record the payment once the transfers left the bank.', it: 'Registra il pagamento quando i bonifici sono partiti dalla banca.' },
 })
 

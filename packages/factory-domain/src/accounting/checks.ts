@@ -18,6 +18,8 @@ import type { YearEndCountFacts } from './year-end'
  *                               re-export brings it)
  *   SHIPMENTS_INVOICED          every DDT of the month's shipped goods is billed by an issued invoice
  *   NO_INVOICE_REJECTED         no invoice of the month is REJECTED by SDI (it counts as never issued until sent again)
+ *   INVOICES_AT_TAX_OFFICE      every invoice of the month went to the tax office (from here, or another way: a person or the accountant said so)
+ *   SUPPLIER_INVOICES_LOOKED_AT (purchases journal) somebody said yes or no to every supplier invoice of the month
  *   PAYMENTS_PLACED             every payment received in the month is placed on what it pays (or refunded)
  *   PLACEMENTS_WITHIN_PAYMENTS  no payment is placed (or refunded) beyond its amount
  *   TOTALS_EQUAL_ROWS           every invoice's totals are the sums of its VAT summary
@@ -36,6 +38,8 @@ export const CHECK_CODES = [
   'PERIOD_ENDED',
   'SHIPMENTS_INVOICED',
   'NO_INVOICE_REJECTED',
+  'INVOICES_AT_TAX_OFFICE',
+  'SUPPLIER_INVOICES_LOOKED_AT',
   'PAYMENTS_PLACED',
   'PLACEMENTS_WITHIN_PAYMENTS',
   'TOTALS_EQUAL_ROWS',
@@ -53,6 +57,8 @@ export const CHECK_TITLES: Readonly<Record<CheckCode, { readonly en: string; rea
   PERIOD_ENDED: { en: 'The month is over', it: 'Il mese è chiuso' },
   SHIPMENTS_INVOICED: { en: 'Every shipment invoiced', it: 'Ogni spedizione fatturata' },
   NO_INVOICE_REJECTED: { en: 'No invoice rejected at SDI', it: 'Nessuna fattura scartata dallo SDI' },
+  INVOICES_AT_TAX_OFFICE: { en: 'Every invoice went to the tax office', it: 'Ogni fattura inviata all’Agenzia delle Entrate' },
+  SUPPLIER_INVOICES_LOOKED_AT: { en: 'Every supplier invoice was looked at', it: 'Ogni fattura dei fornitori è stata guardata' },
   PAYMENTS_PLACED: { en: 'Payments placed', it: 'Incassi abbinati' },
   PLACEMENTS_WITHIN_PAYMENTS: { en: 'Placements never exceed payments', it: 'Abbinamenti entro gli incassi' },
   TOTALS_EQUAL_ROWS: { en: 'Totals equal row sums', it: 'Totali uguali alla somma delle righe' },
@@ -91,6 +97,7 @@ export function checksFor(packages: readonly AccountingPackage[], journalsOn = f
   const wanted = new Set(packages)
   return CHECK_CODES.filter((code) => {
     if (code === 'INTRASTAT_COMPLETE') return wanted.has('INTRASTAT')
+    if (code === 'SUPPLIER_INVOICES_LOOKED_AT') return wanted.has('PURCHASES_JOURNAL')
     if (code === 'YEAR_END_SIGNED_OFF' || code === 'STOCK_VALUED') return wanted.has('YEAR_END_STOCK')
     if (code === 'WORK_ORDERS_CLOSED') return wanted.has('COST_OF_SALES')
     if (code === 'MAPPING_COMPLETE' || code === 'ENTRIES_BALANCE') return journalsOn && ENTRY_PACKAGES.some((pkg) => wanted.has(pkg))
@@ -135,6 +142,26 @@ export function rejectedCheck(rejected: readonly { readonly id: string; readonly
     rejected.map((invoice) => ({ recordType: 'Invoice', recordId: invoice.id, number: invoice.number, field: null })),
     'No invoice of the month is rejected by SDI.',
     (count, names) => `${count} invoice(s) of the month are rejected by SDI and count as never issued until sent again (corrected, same number and date): ${names}.`,
+  )
+}
+
+/** Issued, with a number, and nobody gave it to the tax office: for the law it is late, or it is no invoice yet. */
+export function atTaxOfficeCheck(unsent: readonly { readonly id: string; readonly number: string | null }[]): CheckResult {
+  return result(
+    'INVOICES_AT_TAX_OFFICE',
+    unsent.map((invoice) => ({ recordType: 'Invoice', recordId: invoice.id, number: invoice.number, field: null })),
+    'Every invoice of the month went to the tax office.',
+    (count, names) => `${count} invoice(s) of the month did not go to the tax office: ${names}.`,
+  )
+}
+
+/** Nobody said yes or no to it: its order, its goods and its price are not checked. */
+export function supplierInvoicesLookedAtCheck(waiting: readonly { readonly id: string; readonly number: string }[]): CheckResult {
+  return result(
+    'SUPPLIER_INVOICES_LOOKED_AT',
+    waiting.map((invoice) => ({ recordType: 'SupplierInvoice', recordId: invoice.id, number: invoice.number, field: null })),
+    'Somebody said yes or no to every supplier invoice of the month.',
+    (count, names) => `${count} supplier invoice(s) of the month wait for a yes or a no: ${names}.`,
   )
 }
 

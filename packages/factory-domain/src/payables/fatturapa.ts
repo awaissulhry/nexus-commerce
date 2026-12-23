@@ -37,6 +37,8 @@ export interface ReceivedParty {
   readonly vatNumber: string | null
   readonly fiscalCode: string | null
   readonly name: string | null
+  /** Their seat (Sede), when the file has one whole. */
+  readonly address: { readonly line1: string; readonly postalCode: string; readonly city: string; readonly province: string | null; readonly country: string } | null
 }
 
 export interface ReceivedLine {
@@ -171,7 +173,13 @@ function partyOf(node: XmlNode | null): ReceivedParty {
     vatNumber: country && vatCode ? `${country}${vatCode}` : null,
     fiscalCode: textAt(data, 'CodiceFiscale')?.toUpperCase() ?? null,
     name: denominazione ?? (person === '' ? null : person),
+    address: seatOf(child(node, 'Sede')),
   }
+}
+
+function seatOf(seat: XmlNode | null): ReceivedParty['address'] {
+  const [street, number, postalCode, city, province, country] = ['Indirizzo', 'NumeroCivico', 'CAP', 'Comune', 'Provincia', 'Nazione'].map((name) => textAt(seat, name)?.trim() || null)
+  return street && postalCode && city ? { line1: number ? `${street} ${number}` : street, postalCode, city, province: province?.toUpperCase() ?? null, country: country?.toUpperCase() ?? 'IT' } : null
 }
 
 const lineNumbers = (node: XmlNode): number[] =>

@@ -259,6 +259,18 @@
       "fail_one": "{count} fattura di {month} è scartata dallo SDI: conta come mai emessa finché non è inviata di nuovo.",
       "fail_other": "{count} fatture di {month} sono scartate dallo SDI: contano come mai emesse finché non sono inviate di nuovo."
     },
+    "INVOICES_AT_TAX_OFFICE": {
+      "title": "Ogni fattura inviata all’Agenzia delle Entrate",
+      "pass": "Ogni fattura di {month} è andata all’Agenzia delle Entrate.",
+      "fail_one": "{count} fattura di {month} non è andata all’Agenzia delle Entrate. Inviala, o di’ che è partita in un altro modo.",
+      "fail_other": "{count} fatture di {month} non sono andate all’Agenzia delle Entrate. Inviale, o di’ che sono partite in un altro modo."
+    },
+    "SUPPLIER_INVOICES_LOOKED_AT": {
+      "title": "Ogni fattura dei fornitori è stata guardata",
+      "pass": "Qualcuno ha detto sì o no a ogni fattura dei fornitori di {month}.",
+      "fail_one": "{count} fattura di un fornitore di {month} aspetta ancora un sì o un no.",
+      "fail_other": "{count} fatture dei fornitori di {month} aspettano ancora un sì o un no."
+    },
     "PAYMENTS_PLACED": {
       "title": "Incassi abbinati",
       "pass": "Ogni incasso di {month} è abbinato a ciò che paga.",

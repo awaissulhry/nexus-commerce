@@ -4,17 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
+import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { money, readProblem, romeToday } from '../../_shared/model'
-import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, withdrawApproval, type SupplierInvoice } from '../../payables/api'
+import { dayInstant, money, readProblem, romeToday } from '../../_shared/model'
+import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, pickUpNow, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
-import { getToPay, sayPaid, takeBackPaid, wholeAccount, type PaidRow, type ToPay, type ToPayRow } from './api'
-import { creditsAsk, creditsWaiting, goesOut, bankWords, payable, refusedOf, sumsOf } from './model'
+import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow } from './api'
+import { bankAsks, bankWords, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
@@ -25,7 +26,7 @@ import { ToPayView, type ToPayModel } from './view/ToPayView'
  */
 export function ToPayPage() {
   return (
-    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables']}>
+    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables', 'stock']}>
       <Container />
     </WithMessages>
   )
@@ -38,6 +39,7 @@ function Container() {
   const pathname = usePathname()
   const params = useSearchParams()
   const t = useT('finance-money')
+  const p = useT('finance-payables')
   const locale = useLocale()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -49,11 +51,16 @@ function Container() {
   const pick = params?.get('pick') ?? null
 
   const [list, setList] = useState<{ value: ToPay | null; problem: string | null }>({ value: null, problem: null })
+  const [newcomers, setNewcomers] = useState<NewSuppliers | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [day, setDay] = useState(today)
   const [words, setWords] = useState('')
   // Paid as they are although a credit note is still open: the person's own word, asked again for every press.
   const [whole, setWhole] = useState(false)
+  // The bank has a payment for one of the picked already, and this is another one.
+  const [bankOther, setBankOther] = useState(false)
+  // "It is this one" in a month that is closed: it goes in with a reason.
+  const [bankLock, setBankLock] = useState<{ id: string; reason: string } | null>(null)
   const [lock, setLock] = useState<{ asked: boolean; reason: string }>({ asked: false, reason: '' })
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<ToPayModel['refused']>(null)
@@ -76,6 +83,18 @@ function Container() {
   useEffect(() => {
     void read()
   }, [read])
+  /** Beside the list: it never holds it up, and a failure keeps what was there. */
+  const readNew = useCallback(async () => {
+    if (!companyId || !can.view) return
+    try {
+      setNewcomers(await getNewSuppliers(api, companyId))
+    } catch {
+      setNewcomers((current) => current)
+    }
+  }, [api, companyId, can.view])
+  useEffect(() => {
+    void readNew()
+  }, [readNew])
   const readDetail = useCallback(
     async (id: string) => {
       setDetail((current) => (current?.id === id ? current : { id, value: null, problem: null }))
@@ -99,6 +118,7 @@ function Container() {
   }, 800)
   useLive((change) => {
     if (change.type.startsWith('supplier_invoice.') || change.type.startsWith('payment_proposal.')) again()
+    if (change.type === 'supplier_invoice.sdi_picked_up' || change.type.startsWith('sdi_inbox_item.')) void readNew()
   }, () => again(), can.view)
 
   const go = (id: string | null) => router.replace(id ? `${pathname}?pick=${encodeURIComponent(id)}` : pathname, { scroll: false })
@@ -112,12 +132,53 @@ function Container() {
   const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole) }))
   const total = (of: readonly ToPayRow[]) => sumsOf(out(of))?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
 
+  /** What suppliers sent us through the tax office comes in now, and the page says how many. */
+  const fetchNew = async () => {
+    if (busy || !companyId) return
+    setBusy('fetch')
+    try {
+      const { recorded, waiting } = await pickUpNow(api, companyId)
+      await Promise.all([read(), readNew()])
+      const others = waiting.length
+      toast([t(recorded.length > 0 ? 'add.got' : 'add.nothing', { count: recorded.length }), ...(others > 0 ? [t('add.wait', { count: others })] : [])].join(' '), recorded.length > 0 ? 'success' : 'info')
+    } catch (error) {
+      const phrase = writeProblem(error).phrases[0]
+      toast(phrase ? p(phrase.key, phrase.params) : t('add.failed'), 'danger')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** The sender of a first invoice becomes a supplier, and the invoice comes in with the same press. */
+  const addSupplier = async (row: NewSupplierRow) => {
+    if (busy) return
+    setBusy(`new:${row.itemId}`)
+    setRefused(null)
+    try {
+      const { supplier, invoices, waits } = await addNewSupplier(api, row, newIdempotencyKey())
+      toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      await Promise.all([read(), readNew()])
+      if (invoices[0]) go(invoices[0].id)
+    } catch (error) {
+      setRefused([{ number: row.invoices[0]?.number ?? '—', supplier: row.sender?.name ?? '—', code: `NEW_${refusalCode(error)}` }])
+      await readNew()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** The money is not to go twice: what the bank has already is asked before it is copied for the bank, and before it is said paid. */
+  const askBank = (): boolean => {
+    const twice = bankOther ? [] : picked.filter(bankAsks)
+    if (twice.length > 0) setRefused(twice.map((row) => ({ number: row.number, supplier: row.supplier.name, code: 'BANK_SAYS_PAID' })))
+    return twice.length > 0
+  }
   const pay = async () => {
-    if (busy || picked.length === 0) return
+    if (busy || picked.length === 0 || askBank()) return
     setBusy('pay')
     setRefused(null)
     try {
-      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(whole ? { whole } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
+      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(whole ? { whole } : {}), ...(bankOther ? { bankOther } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
       const no = refusedOf(answer, picked)
       const went = answer.results.filter((entry) => entry.paid)
       const softly = no.length > 0 && no.every((entry) => entry.code === 'SOFT_LOCKED')
@@ -127,6 +188,7 @@ function Container() {
       if (went.length > 0) {
         setWords('')
         setWhole(false)
+        setBankOther(false)
         setTicked(new Set(answer.results.filter((entry) => !entry.paid).map((entry) => entry.id)))
         const paidRows = picked.filter((row) => went.some((entry) => entry.id === row.id))
         doneWithUndo({
@@ -152,10 +214,42 @@ function Container() {
     }
   }
 
+  /** "Yes, it is this one": the bank's line and the invoice in one press. */
+  const fromBank = async (row: ToPayRow, lockReason = '') => {
+    if (busy || !row.bankSays) return
+    setBusy(`bank:${row.id}`)
+    setRefused(null)
+    try {
+      const paid = await payFromBank(api, { id: row.id, version: row.version }, row.bankSays.matchId, lockReason, newIdempotencyKey())
+      setBankLock(null)
+      doneWithUndo({
+        message: t('bank.done', { number: row.number, day: formatDate(dayInstant(row.bankSays.day), { locale }) }),
+        undo: async (undoKey) => {
+          const undone = await takeBackPaid(api, { items: [{ id: paid.id, version: paid.version }], reason: t('back.undone'), bankLine: true }, undoKey)
+          if (undone.takenBack === 0) throw new Error('refused')
+        },
+        undone: t('pay.undone'),
+        refusal: () => t('pay.no.OTHER'),
+        onAnswer: () => void read(),
+      })
+      await read()
+    } catch (error) {
+      const code = refusalCode(error)
+      if (code === 'SOFT_LOCKED' && !lockReason) setBankLock({ id: row.id, reason: '' })
+      else {
+        setRefused([{ number: row.number, supplier: row.supplier.name, code }])
+        await read()
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const copy = async () => {
     // The money goes at the bank, before anybody says "paid" here: what would be refused then is asked now.
     const ask = whole ? [] : picked.flatMap((row) => (creditsAsk(row) ? [{ number: row.number, supplier: row.supplier.name, code: creditsAsk(row)! }] : []))
     if (ask.length > 0) return setRefused(ask)
+    if (askBank()) return
     setRefused(null)
     setBusy('copy')
     try {
@@ -174,7 +268,7 @@ function Container() {
   const takeBack = async (row: PaidRow, reason: string, lockReason: string) => {
     setBusy('back')
     try {
-      const answer = await takeBackPaid(api, { items: [{ id: row.id, version: row.version }], reason, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) })
+      const answer = await takeBackPaid(api, { items: [{ id: row.id, version: row.version }], reason, ...(row.byBank ? { bankLine: true } : {}), ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) })
       const [no] = refusedOf(answer, [row])
       if (no?.code === 'SOFT_LOCKED' && !lockReason) setBack({ row, lock: true })
       else {
@@ -210,7 +304,7 @@ function Container() {
     }
   }
   const row = pick ? (rows.find((entry) => entry.id === pick) ?? null) : null
-  const model: ToPayModel = { prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, back, stepUp }
+  const model: ToPayModel = { newcomers, prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, bankOther: picked.some(bankAsks) ? bankOther : null, bankLock, back, stepUp }
   return (
     <ToPayView
       model={model}
@@ -228,8 +322,8 @@ function Container() {
             actions={{
               onClose: () => go(null),
               onRetry: () => void readDetail(pick),
-              onYes: () =>
-                void write('yes', (invoice, writeKey) => approveInvoice(api, invoice.id, invoice.version, null, writeKey), (next) => {
+              onYes: (knows) =>
+                void write('yes', (invoice, writeKey) => approveInvoice(api, invoice.id, invoice.version, null, writeKey, knows), (next) => {
                   if (next.status !== 'APPROVED') return void toast(t('yes.first', { number: next.number }), 'success')
                   doneWithUndo({ message: t('yes.done', { number: next.number }), undo: async (undoKey) => void (await withdrawApproval(api, next.id, next.version, t('back.undone'), undoKey)), onAnswer: () => { void read(); void readDetail(next.id) } })
                 }),
@@ -241,6 +335,8 @@ function Container() {
       }
       actions={{
         onPick: go,
+        onAddSupplier: (row) => void addSupplier(row),
+        onFetch: () => void fetchNew(),
         onOpen: (id) => router.push(invoiceHref(prefix, id)),
         onTick: (id) => {
           change()
@@ -266,6 +362,12 @@ function Container() {
           change()
           setWhole(value)
         },
+        onBankOther: (value) => {
+          change()
+          setBankOther(value)
+        },
+        onFromBank: (row, reason) => void fromBank(row, reason),
+        onBankLock: (next) => setBankLock(next),
         onWords: (value) => {
           key.current = newIdempotencyKey()
           setWords(value)

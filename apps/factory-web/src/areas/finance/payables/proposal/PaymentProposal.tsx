@@ -185,13 +185,13 @@ export function PaymentProposal({ prefix }: { prefix: string }) {
               setProblem(null)
               setStage(next)
             },
-            onApprove: (whole) => {
+            onApprove: (whole, bankOther) => {
               if (current.kind !== 'proposal' || !current.proposal) return
               const proposal = current.proposal
               const key = newIdempotencyKey()
               void write(async () => {
                 await ensureFresh(scoped('stepUp.proposal'))
-                const answer = await guard(scoped('stepUp.proposal'), () => approveProposal(api, proposal, null, key, whole))
+                const answer = await guard(scoped('stepUp.proposal'), () => approveProposal(api, proposal, null, key, whole, bankOther))
                 setStage({ kind: 'proposal', proposal: answer.proposal, problem: null })
                 setNotice({ key: scoped(`proposal.notice.approved.${answer.step}`) })
               })

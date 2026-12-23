@@ -4,11 +4,12 @@ import { CSV_ENCODINGS } from '@nexus/factory-domain/imports/job'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS } from '@nexus/factory-domain/payments/bank-formats/statement'
-import { LINE_VERDICTS } from '@nexus/factory-domain/payments/bank/import'
+import { BANK_LINE_ASIDES, LINE_VERDICTS } from '@nexus/factory-domain/payments/bank/import'
 import { MATCH_CONFIDENCES, MATCH_REASONS } from '@nexus/factory-domain/payments/matching/match'
 import { WRITE_OFF_KINDS, WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LINE_VIEWS } from './reads'
+import { LINE_BESIDE } from '@nexus/factory-domain/payables/to-pay/rules'
 
 /**
  * The bank routes' contracts (B-W2b-393; FIN-130, FIN-132; design finance.bank). Every amount is marked money.price;
@@ -31,7 +32,8 @@ export const matchViewSchema = output({
   paymentId: id().nullable(),
   payment: output({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: id().nullable(),
-  supplierInvoice: output({ number: z.string(), status: z.string() }).nullable(),
+  /** `beside`: what the bank paid beside what the invoice asks. */
+  supplierInvoice: output({ number: z.string(), status: z.string(), beside: z.enum(LINE_BESIDE) }).nullable(),
   /** What accepting this suggestion now leaves: the leftover (OVERPAYMENT) or the invoice left short (UNDERPAYMENT). */
   difference: output({ kind: z.enum(WRITE_OFF_KINDS), amount: money.price(z.number().int()), writable: z.boolean(), refusal: output({ code: z.enum(WRITE_OFF_REFUSALS), words: z.string() }).nullable() }).nullable(),
   /** An item it names has nothing left to pay (paid meanwhile): it cannot be accepted; the next look removes it. */
@@ -57,7 +59,8 @@ export const lineViewSchema = output({
   referenceText: z.string().nullable(),
   counterpartyName: z.string().nullable(),
   counterpartyIban: z.string().nullable(),
-  state: z.enum(['TO_MATCH', 'MATCHED']),
+  state: z.enum(['TO_MATCH', 'MATCHED', 'ASIDE']),
+  aside: output({ as: z.enum(BANK_LINE_ASIDES), at: instant(), by: z.string().nullable() }).nullable(),
   ageDays: z.number().int(),
   accepted: matchViewSchema.nullable(),
   suggestions: z.array(matchViewSchema),
@@ -65,6 +68,12 @@ export const lineViewSchema = output({
 })
 
 const companyQuery = input({ companyId: id() })
+
+/** Lines that match nothing of ours are put away; `as` null: they are to match again. All or none. */
+export const putAwayContract = defineContract({
+  body: input({ companyId: id(), lineIds: z.array(id()).min(1).max(50), as: z.enum(BANK_LINE_ASIDES).nullable() }),
+  response: { 200: output({ companyId: id(), lineIds: z.array(id()), as: z.enum(BANK_LINE_ASIDES).nullable() }) },
+})
 
 export const listAccountsContract = defineContract({
   querystring: companyQuery,
