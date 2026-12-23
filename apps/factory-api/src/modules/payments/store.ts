@@ -5,6 +5,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { overpaymentWrittenOff } from './write-offs/sums'
@@ -134,10 +135,19 @@ export function placedOn(rows: readonly Pick<AllocationRow, 'invoiceId' | 'depos
   return [...sums.values()].filter((entry) => entry.amount > 0).map((entry) => ({ target: entry.target, targetId: entry.targetId, amount: asMoney('price', entry.amount), ...(labels.get(entry.targetId) ?? { number: null, docType: null, orderNumber: null }) }))
 }
 
+export interface PartyRef {
+  readonly code: string
+  /** The name everybody knows it by (its trade name, else its legal one). */
+  readonly name: string
+  readonly legalName: string
+}
+/** A customer or a supplier as the pages of the money name it; the papers and the mails keep the legal name. */
+export const partyRef = (party: { readonly code: string; readonly legalName: string; readonly tradeName: string | null } | null | undefined): PartyRef => (party ? { code: party.code, name: partyNameOf(party), legalName: party.legalName } : { code: '', name: '', legalName: '' })
+
 /** The payment record: its facts, its allocations (with which ones are reversed) and what it has left. */
 export async function paymentDetail(db: Reader, payment: PaymentRow) {
   const allocations = await db.paymentAllocation.findMany({ where: { paymentId: payment.id }, select: ALLOCATION_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  const party = await db.party.findUnique({ where: { id: payment.partyId }, select: { code: true, legalName: true } })
+  const party = await db.party.findUnique({ where: { id: payment.partyId }, select: { code: true, legalName: true, tradeName: true } })
   const reversed = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
   const allocated = allocations.reduce((sum, row) => sum + row.amount, 0)
   // B-W2a-61: the refunds of its unplaced part (receivables.prisma Refund); DUE and PAID hold their money.
@@ -153,7 +163,7 @@ export async function paymentDetail(db: Reader, payment: PaymentRow) {
     version: payment.version,
     companyId: payment.companyId,
     partyId: payment.partyId,
-    party: party ?? { code: '', legalName: '' },
+    party: partyRef(party),
     method: payment.method,
     amount: asMoney('price', payment.amount),
     currency: payment.currency,

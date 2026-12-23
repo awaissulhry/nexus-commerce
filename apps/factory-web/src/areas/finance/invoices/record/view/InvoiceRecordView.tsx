@@ -12,7 +12,7 @@ import { hasRecordPage, recordAddress } from '../../../../../lib/records/record-
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { Invoice } from '../../../_shared/api'
-import { creditHeld, dayInstant, nextStepOf, ofItaly, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
+import { creditHeld, dayInstant, knownName, nextStepOf, ofItaly, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
 import { refundHref, xmlHref } from '../../daily/model'
 import { RECORD_TABS, type InvoiceDepthSlots, type InvoiceRecordActions, type InvoiceRecordModel, type RecordTab } from '../record-model'
 import { DEPTH } from '../../test-mode/depth'
@@ -203,10 +203,10 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           ref:
             hasRecordPage('Party', OFFICE_PAGES) && model.can.viewParties ? (
               <Link className="fw-fin-link" href={`${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}`}>
-                {invoice.party.legalName}
+                {knownName(invoice.party)}
               </Link>
             ) : (
-              invoice.party.legalName
+              knownName(invoice.party)
             ),
           // ONE pill: a draft's state, else where it is at SDI.
           status: draft || (noTaxOffice && invoice.status === 'ISSUED') ? <Pill tone={draft ? STATUS_TONE[invoice.status] : 'success'}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,

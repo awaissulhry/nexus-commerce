@@ -7,7 +7,7 @@ import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { dayInstant, money, type Phrase } from '../../../_shared/model'
+import { dayInstant, knownName, money, type Phrase } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import type { Refund } from '../api'
 import { emptyRefund, moveHeld, moveProblems, refundGoWords, refundHeld, refundProblems, settlesWords, type RefundAbilities, type RefundDraft, type RefundMove, type RefundTarget } from '../model'
@@ -152,7 +152,7 @@ export function RefundMoveDialog({ refund, move, can, today, busy, problem, onMo
         dense
         labelCase="sentence"
         items={[
-          { label: d('refund.customer'), value: refund.party.legalName },
+          { label: d('refund.customer'), value: knownName(refund.party) },
           { label: d('refund.settles'), value: d(settles.key, settles.params) },
           ...(refund.dueDate ? [{ label: d('refund.dueDate'), value: formatDate(dayInstant(refund.dueDate), { locale }) }] : []),
         ]}

@@ -9,6 +9,7 @@ import { monthOf } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -67,7 +68,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
       if (ddts.length < BATCH) break
     }
     const prices = await orderPrices(client, open.map((row) => row.salesOrderLineId))
-    const parties = await client.party.findMany({ where: { id: { in: [...new Set(openDdts.map((ddt) => ddt.partyId))] } }, select: { id: true, code: true, legalName: true } })
+    const parties = await client.party.findMany({ where: { id: { in: [...new Set(openDdts.map((ddt) => ddt.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
     const orderIds = [...new Set([...prices.values()].map((price) => price.orderId))]
     const paid = orderIds.length > 0 ? await client.paymentAllocation.findMany({ where: { depositRequest: { orderId: { in: orderIds } } }, select: { amount: true, depositRequest: { select: { orderId: true } } } }) : []
     const presets = await presetsOf(client, openDdts.map((ddt) => ddt.partyId))
@@ -121,7 +122,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
     const withoutDdt = await queueWithoutDdt(client, shipmentWhere, today)
     const keyOf = (view: { partyId: string; companyId: string }) => `${view.partyId}|${view.companyId}`
     const missing = [...new Set(withoutDdt.map((view) => view.partyId))].filter((id) => !parties.some((entry) => entry.id === id))
-    if (missing.length > 0) parties.push(...(await client.party.findMany({ where: { id: { in: missing } }, select: { id: true, code: true, legalName: true } })))
+    if (missing.length > 0) parties.push(...(await client.party.findMany({ where: { id: { in: missing } }, select: { id: true, code: true, legalName: true, tradeName: true } })))
     for (const [id, preset] of await presetsOf(client, missing)) presets.set(id, preset)
     // ---- end B-W2b-GB02
     const groups = new Map<string, typeof ddtViews>()
@@ -146,6 +147,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
         partyId: groupParty,
         companyId: groupCompany,
         code: party?.code ?? '',
+        name: party ? partyNameOf(party) : '',
         legalName: party?.legalName ?? '',
         invoiceTiming: preset.timing,
         preset: preset.preset,
@@ -157,7 +159,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
         shipments,
       }
     })
-    customers.sort((a, b) => a.oldestDate.localeCompare(b.oldestDate) || a.legalName.localeCompare(b.legalName))
+    customers.sort((a, b) => a.oldestDate.localeCompare(b.oldestDate) || a.name.localeCompare(b.name))
     return { asOf: today, customers }
   })
 }

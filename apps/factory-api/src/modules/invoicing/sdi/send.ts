@@ -1,5 +1,5 @@
 import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
-import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { failureOf, failureReasonOf, maySend, sendFileName, sendProgressive } from '@nexus/factory-domain/invoicing/sdi/states'
@@ -10,6 +10,7 @@ import { reviewIssue } from '../facts'
 import { refusal } from '../issue'
 import { makeInvoiceFiles } from '../invoice-files'
 import { filesPending, officeInvoice, readInvoice, readLines, type InvoiceRow, type Reader } from '../store'
+import { depositsUnsentOf } from '../tax-office'
 import { correctInCommand, resendProblems } from './correct'
 import { prepareCorrectedFiles, readXml, type PreparedSendFiles } from './files'
 import { recordPoll } from './poll'
@@ -29,6 +30,7 @@ import { sdiView, type SdiView } from './view'
  *      nothing is sent twice (409); a REJECTED invoice is brought up to date (the correction command with no change:
  *      seller and buyer data as they are now) and its corrected XML and PDF are made and put in the store; an issued
  *      invoice whose files are pending gets them (makeInvoiceFiles);
+ *      the deposits' invoices this one takes off go first, whatever way it is sent (depositsUnsentOf);
  *   1. the START command `invoices.sdiSend` on the invoice (its version bump locks the row; the request's
  *      Idempotency-Key makes a repeat answer from its receipt): the checks again; for a REJECTED invoice the issue's
  *      checks again and the corrected files named on it; the send row SENDING (attempt n, its own file name, the
@@ -55,6 +57,17 @@ async function checkUnanswered(sdi: SdiRuntime, caller: CommandCaller, invoice: 
   if (!answer.known) return
   await command(caller, { name: 'invoices.sdiPollResult', input: { submissionId: latest.id } }, (tools) => recordPoll(tools, latest.id, answer, { staleSending: false }))
   throw new ConflictError('The SDI intermediary has the last file: it was not sent twice. SDI’s answer is recorded when it comes.')
+}
+
+const depositRefusal = (code: 'DEPOSIT_REFUSED' | 'DEPOSIT_NOT_SENT', message: string): DomainError => new DomainError('conflict', message, [{ path: `sdi/${code}`, message }])
+
+/** The invoices of the deposits this one takes off, each sent before it. One that cannot go keeps this one here too, where a person finds both. */
+async function sendDepositsFirst(files: FilesRuntime, sdi: SdiRuntime, caller: CommandCaller, invoice: InvoiceRow, idempotencyKey: string | undefined): Promise<void> {
+  for (const deposit of await caller.withClient((client) => depositsUnsentOf(client, invoice.id))) {
+    if (deposit.refused) throw depositRefusal('DEPOSIT_REFUSED', `The tax office refused deposit invoice ${deposit.number}, which this invoice takes off: repair it and send it first.`)
+    const { sdi: sent } = await sendToSdi(files, sdi, caller, deposit.id, {}, idempotencyKey ? `${idempotencyKey}.${deposit.id}` : undefined, () => undefined)
+    if (sent.sends.at(-1)?.status === 'FAILED') throw depositRefusal('DEPOSIT_NOT_SENT', `Deposit invoice ${deposit.number}, which this invoice takes off, did not reach the tax office: send it first.`)
+  }
 }
 
 /** The progressive of the next send whose file name is free in the tenant (SDI refuses a name it has seen: 00002). */
@@ -192,6 +205,7 @@ export async function sendToSdi(
     }
     await caller.withClient((client) => sdiAccountOf(client, invoice.companyId))
     if ((await caller.withClient((client) => readSends(client, invoice.id))).at(-1)?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way already.')
+    await sendDepositsFirst(files, sdi, caller, invoice, idempotencyKey)
     await checkUnanswered(sdi, caller, invoice)
     if (invoice.status === 'REJECTED') {
       // The invoice as it is now (seller and buyer data refreshed), then its corrected files for the next send's name.

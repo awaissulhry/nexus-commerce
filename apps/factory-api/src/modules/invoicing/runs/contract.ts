@@ -28,6 +28,7 @@ export const runView = output({
     output({
       partyId: id(),
       code: z.string(),
+      name: z.string(),
       legalName: z.string(),
       invoice: output({
         id: id(),
@@ -73,6 +74,7 @@ export const runCandidatesContract = defineContract({
         output({
           partyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           invoiceTiming: z.enum(INVOICE_TIMINGS),
           ddts: z.number().int(),

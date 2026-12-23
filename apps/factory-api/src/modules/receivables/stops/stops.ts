@@ -10,6 +10,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { AddStopBody, ChangeStopBody, LiftStopBody } from '@nexus/factory-domain/receivables/stops/contracts'
 import { STOP_REASON_WORDS, STOP_REFUSALS, stopProblems, stopState, type StopReason, type StopRefusal, type StopState } from '@nexus/factory-domain/receivables/stops/stops'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { assertMay, lockCustomer, mayOn, officeContextOf, peopleOf, receivablesCommand, tenantIdOf, today, type Reader } from '../store'
@@ -37,7 +38,7 @@ async function stopViews(db: Reader, context: RequestContext, rows: readonly Sto
   if (rows.length === 0) return []
   const onDay = today()
   const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
-  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
+  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row]))
   const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.invoiceId))] } }, select: { id: true, number: true } })).map((row) => [row.id, row]))
   const reminders = await db.paymentReminder.findMany({ where: { status: { in: ['PREPARED', 'APPROVED'] }, invoiceIds: { hasSome: [...new Set(rows.map((row) => row.invoiceId))] } }, select: { id: true, invoiceIds: true } })
   const people = await peopleOf(db, rows.flatMap((row) => [row.createdById, row.liftedById]))
@@ -49,7 +50,7 @@ async function stopViews(db: Reader, context: RequestContext, rows: readonly Sto
     return {
       id: row.id,
       company: { id: row.companyId, code: companies.get(row.companyId)?.code ?? '', name: companies.get(row.companyId)?.legalName ?? '' },
-      customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.get(row.partyId)?.legalName ?? '' },
+      customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.has(row.partyId) ? partyNameOf(parties.get(row.partyId)!) : '' },
       invoice: { id: row.invoiceId, number: invoices.get(row.invoiceId)?.number ?? null },
       reason: row.reason as StopReason,
       reasonWords: STOP_REASON_WORDS[row.reason as StopReason],

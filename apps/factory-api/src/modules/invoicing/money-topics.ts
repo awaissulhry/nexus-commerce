@@ -18,6 +18,7 @@ import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { settingsRowOf, settingsRows } from '../receivables/store'
 import { toleranceOf } from '../payments/write-offs/sums'
+import { quoteRulesFor } from '../sales/quotes/rules'
 import { officeContextOf } from './store'
 
 /**
@@ -49,9 +50,8 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
 
     let deposits = null
     if (may(QUOTES_VIEW)) {
-      const rows = await db.salesSettings.findMany({ where: ofCompany, select: { companyId: true, defaultDepositPct: true } })
-      const row = rows.find((entry) => entry.companyId === company.id) ?? rows.find((entry) => entry.companyId === null) ?? null
-      deposits = { defaultPct: row?.defaultDepositPct == null ? null : row.defaultDepositPct.toString() }
+      // The rules in force, as every new quote and order asks them: without a row of the company they are the app's own.
+      deposits = { defaultPct: (await quoteRulesFor(db, company.id)).defaultDepositPct }
     }
 
     const codes = await db.taxCode.findMany({ where: { companyId: company.id, status: 'ACTIVE' }, select: { natura: true, verification: true } })

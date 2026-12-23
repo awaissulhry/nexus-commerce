@@ -1146,6 +1146,8 @@ export function writeProblem(error: unknown): WriteProblem {
     // never "the order moved on meanwhile".
     if (paths.includes('period/SOFT_LOCKED')) return { key: 'problem.write.softLocked', reload: false }
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
+    if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     // (I3) an invoice the write issues (the TD02 with a payment) cannot be issued yet: its reason, and nothing was written.
     if (paths.includes('numbering')) return { key: 'problem.write.issue.numbering', reload: false }

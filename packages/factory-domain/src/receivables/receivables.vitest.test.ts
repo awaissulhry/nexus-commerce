@@ -116,6 +116,18 @@ describe('the reminder ladder', () => {
     expect([coveredLevel('a', reminders), coveredLevel('b', reminders), coveredLevel('c', reminders)]).toEqual([1, 2, 0])
   })
 
+  it('waits for the mail of the step before: not yet left, nothing; left late, the days between are kept; never heard, the same step again', () => {
+    const passOn = (today: string, mail: Partial<KnownReminder>) => planLadder({ ladder: LADDER, today, invoices: [invoice('a', '2026-10-01', 400)], reminders: [{ ...reminder('r1', 2, 'SENT', ['a'], 400), ...mail }], minimumAmount: null, interest: NONE, prepare: true })
+    const said = (plan: ReturnType<typeof planLadder>) => [plan.prepare.map((entry) => entry.level), plan.waiting.map((entry) => entry.reason)]
+    // Level 2 is 7 days late, level 3 is 30 days late (31 Oct).
+    expect(said(passOn('2026-10-31', {}))).toEqual([[3], []])
+    expect(said(passOn('2026-10-31', { mail: 'WAITS' }))).toEqual([[], ['MAIL_WAITS']])
+    expect(said(passOn('2026-10-31', { leftOn: '2026-10-20' }))).toEqual([[], ['MAIL_LATE']])
+    expect(said(passOn('2026-11-12', { leftOn: '2026-10-20' }))).toEqual([[3], []])
+    expect(said(passOn('2026-10-20', { mail: 'NOT_HEARD' }))).toEqual([[2], []])
+    expect(coveredLevel('a', [{ ...reminder('r1', 2, 'SENT', ['a'], 400), mail: 'NOT_HEARD' }])).toBe(0)
+  })
+
   it('prepares one reminder per level due when a timer fires, jumping the levels passed; timers for what comes next', () => {
     const plan = planLadder({
       ladder: LADDER,
@@ -301,6 +313,18 @@ describe('the wording (placeholders to confirm with the accountant)', () => {
     recoveryChargeAmount: 4000,
     iban: 'IT60X0542811101000000123456',
   }
+  it('an invoice that names no day to pay: the reminder names none, calls nothing late and claims nothing for being late', () => {
+    const undated = { ...facts, offsetDays: 7, lines: [{ ...facts.lines[0]!, dueDateKnown: false }] }
+    const en = reminderText('LATE_7', { ...undated, language: 'en' })
+    expect(en.subject).toBe('Payment reminder: invoice FT-2026-00001 is still to pay')
+    expect(en.body).toContain('- Invoice FT-2026-00001 of 1 Oct 2026: €410.00')
+    expect(`${en.subject} ${en.body}`).not.toMatch(/due|late|20 Oct|interest|compensation/i)
+    const it_ = reminderText('LATE_7', { ...undated, language: 'it' })
+    expect(it_.subject).toBe('Sollecito di pagamento: fattura FT-2026-00001 ancora da pagare')
+    expect(`${it_.subject} ${it_.body}`).not.toMatch(/scad|interessi|risarcimento/i)
+    // With one that names its day, that one is said as before.
+    expect(reminderText('LATE_7', { ...undated, language: 'en', lines: [...undated.lines, facts.lines[0]!] }).body).toContain('due 20 Oct 2026: €410.00 (10 days late)')
+  })
   it('writes the customer language, the invoices, the total, interest and the recovery charge when late', () => {
     const it_ = reminderText('LATE_7', { ...facts, language: 'it', offsetDays: 7 })
     expect(it_.subject).toBe('Sollecito di pagamento: fattura FT-2026-00001 scaduta il 20/10/2026')

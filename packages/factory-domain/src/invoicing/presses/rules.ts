@@ -209,7 +209,9 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const pay = parts.length === 0 ? null : `${by} ${it ? 'Il conto è sulla fattura.' : 'The account stands on the invoice.'}`
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
-  const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
+  // The person, then the company; one line when both have the same name.
+  const person = facts.senderName?.trim() || null
+  const sign = person !== null && person.toLowerCase() !== facts.companyName.trim().toLowerCase() ? `${person}\n${facts.companyName}` : facts.companyName
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
     body: [hello, '', what, ...(paid.length + stays.length > 0 ? ['', ...paid, ...stays] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),

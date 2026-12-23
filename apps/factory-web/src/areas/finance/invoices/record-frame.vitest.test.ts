@@ -78,7 +78,7 @@ describe('B-TH-268: the invoice on RecordFrame — Lines & VAT · Deposits & pay
     }
     const container = readFileSync(new URL('./record/InvoiceRecord.tsx', import.meta.url), 'utf8')
     expect(container).toMatch(/<OfficeRecordThread\s+docked/)
-    expect(container).toContain('party={{ id: value.buyerPartyId, name: value.party.legalName }} partyRole="customer"')
+    expect(container).toContain('party={{ id: value.buyerPartyId, name: knownName(value.party) }} partyRole="customer"')
     expect(container).toContain("session.permissions.includes('threads.read')")
     expect(container).not.toContain('useThreadDock')
     const view = readFileSync(new URL('./record/view/InvoiceRecordView.tsx', import.meta.url), 'utf8')

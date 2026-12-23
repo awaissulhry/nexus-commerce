@@ -67,6 +67,10 @@ export interface KnownReminder {
   readonly byHand: boolean
   /** The oldest day it asks for: one by hand from before that day was a friendly note, and asks for all that was open. */
   readonly oldestDueDate?: BusinessDate | undefined
+  /** SENT by mail: WAITS, it has not left yet; NOT_HEARD, it never reached them (it failed, came back or was taken back). Absent: it went. */
+  readonly mail?: 'WAITS' | 'NOT_HEARD' | undefined
+  /** The day its mail left, when that was later than the day it was sent: the next step keeps its distance from this day. */
+  readonly leftOn?: BusinessDate | undefined
 }
 
 export interface InterestRule {
@@ -112,6 +116,8 @@ export const WAIT_REASONS = {
   OPEN_REMINDER: "A reminder of this level is already waiting for the customer: it goes out (or is skipped) first.",
   UNDER_MINIMUM: "What is due is below the company's minimum amount for a reminder.",
   DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice waits to be placed on this invoice (Payments › carry the deposit): until then the customer may owe less than it shows.',
+  MAIL_WAITS: 'The mail of the last reminder has not left yet: the next one comes after it.',
+  MAIL_LATE: 'The mail of the last reminder left later than the day it was sent: the customer keeps the same number of days before the next one.',
 } as const
 export type WaitReason = keyof typeof WAIT_REASONS
 
@@ -146,10 +152,13 @@ export function reachedStep(ladder: readonly LadderStep[], dueDate: BusinessDate
   return reached
 }
 
+/** A reminder that counts: not cancelled, and its mail did not fail to reach the customer. */
+const heard = (reminder: KnownReminder): boolean => reminder.status !== 'CANCELLED' && reminder.mail !== 'NOT_HEARD'
+
 /** The highest level of a reminder (not CANCELLED) that names the invoice; 0: none (a reminder by hand's next level). */
 export function coveredLevel(invoiceId: string, reminders: readonly KnownReminder[]): number {
   let level = 0
-  for (const reminder of reminders) if (reminder.status !== 'CANCELLED' && reminder.invoiceIds.includes(invoiceId) && reminder.level > level) level = reminder.level
+  for (const reminder of reminders) if (heard(reminder) && reminder.invoiceIds.includes(invoiceId) && reminder.level > level) level = reminder.level
   return level
 }
 
@@ -160,7 +169,7 @@ const claims = (step: ClaimStep, ladder: readonly LadderStep[], dueDate: Busines
 
 /** Whether a reminder claimed (so covers) the instalment due on `dueDate` of an invoice it names (see the file's comment). */
 export function coversInstalment(reminder: KnownReminder, invoiceId: string, dueDate: BusinessDate, ladder: readonly LadderStep[]): boolean {
-  if (reminder.status === 'CANCELLED' || !reminder.invoiceIds.includes(invoiceId)) return false
+  if (!heard(reminder) || !reminder.invoiceIds.includes(invoiceId)) return false
   return claims(claimStepOf(reminder, ladder), ladder, dueDate, reminder.preparedOn)
 }
 
@@ -201,7 +210,8 @@ export function claimLine(invoice: OpenInvoice, step: ClaimStep, ladder: readonl
   const claimed = claimedInstalments(invoice, step, ladder, today)
   if (claimed.length === 0) return null
   const dueDate = claimed[0]!.dueDate
-  const charged = interestOn(claimed, today, interest)
+  // No day to pay stands on it: nothing says from when it is late.
+  const charged = invoice.dueDateKnown ? interestOn(claimed, today, interest) : { amount: null, missing: [] }
   return {
     invoiceId: invoice.id,
     number: invoice.number,
@@ -308,6 +318,13 @@ export function planLadder(input: LadderPlanInput): LadderPlan {
     const levels = new Map<number, LadderStep>()
     for (const entry of state.get(invoice.id)!) if (entry.reached && entry.reached.level > entry.covered) levels.set(entry.reached.level, entry.reached)
     for (const step of [...levels.values()].sort((a, b) => a.level - b.level)) {
+      // The customer hears one step after the other, with the days of the ladder between them, whenever the mail really left.
+      const last = live.filter((reminder) => reminder.status === 'SENT' && reminder.level < step.level && reminder.invoiceIds.includes(invoice.id))
+      const early = last.some((reminder) => reminder.mail === 'WAITS') ? ('MAIL_WAITS' as const) : last.some((reminder) => reminder.leftOn !== undefined && input.today < addDays(reminder.leftOn, step.offsetDays - (input.ladder.find((entry) => entry.level === reminder.level)?.offsetDays ?? step.offsetDays))) ? ('MAIL_LATE' as const) : null
+      if (early) {
+        waiting.push({ invoiceId: invoice.id, level: step.level, reason: early })
+        continue
+      }
       // B-W2a-61: a deposit paid without a deposit invoice is not placed on it yet: what it shows open may not be owed.
       if (invoice.depositToCarry) {
         waiting.push({ invoiceId: invoice.id, level: step.level, reason: 'DEPOSIT_TO_CARRY' })
