@@ -632,12 +632,17 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     const supplier = (await admin<{ id: string }>(`SELECT id::text AS id FROM "Party" WHERE "tenantId" = $1 AND 'SUPPLIER' = ANY(roles::text[]) AND NOT 'CUSTOMER' = ANY(roles::text[]) ORDER BY id LIMIT 1`, [world.tenantId]))[0]!.id
     const theirs = newId()
     const lot = newId()
+    const ownBrands = newId()
+    const ownLot = newId()
     await planted(h, [
       { sql: `UPDATE "Party" SET "legalName" = 'WALLSUPPLIER Conceria', "tradeName" = 'WALLSUPPLIER', code = 'WALLSUPPLIER-1' WHERE id = $1`, values: [supplier] },
       { sql: `UPDATE "Item" SET "defaultSupplierId" = $2, "supplierArticleCode" = 'WALLARTICLE-7', "standardCost" = 98.765432, "leadTimeDays" = 4321, "minOrderQty" = 54321 WHERE id = $1`, values: [item, supplier] },
       { sql: `UPDATE "BomLine" SET "supplierId" = $2 WHERE id = $1`, values: [line, supplier] },
       { sql: `INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', 'WALLOTHER-1', 'name', 'WALLOTHER zip pull'))).* FROM "Item" i WHERE i.id = $1`, values: [item, theirs] },
       { sql: `INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'code', 'WALL-LOT-1', 'ownerPartyId', $3::text))).* FROM "Lot" l WHERE l."tenantId" = $4 ORDER BY l.id LIMIT 1`, values: [lot, theirs, other, world.tenantId] },
+      // What the product's own brand sends is no secret of another one.
+      { sql: `INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', 'WALLMINE-1', 'name', 'Made-up lining of the brand itself'))).* FROM "Item" i WHERE i.id = $1`, values: [item, ownBrands] },
+      { sql: `INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'code', 'OWN-LOT-1', 'ownerPartyId', $3::text))).* FROM "Lot" l WHERE l."tenantId" = $4 ORDER BY l.id LIMIT 1`, values: [ownLot, ownBrands, world.p1, world.tenantId] },
     ])
     const NEVER: readonly (readonly [string, RegExp])[] = [
       ['a supplier', /wallsupplier|wallarticle/],
@@ -658,20 +663,25 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     expect((await designer.get(`/product/styles/${newId()}/material-choices`)).status).toBe(404)
     // The library itself stays closed, whole and one by one.
     for (const url of ['/product/materials', `/product/materials/${item}`]) expect((await designer.get(url)).status, url).toBe(403)
-    // Another brand's own is as unknown as a wrong id when a line names it.
-    const draft = (await admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT'`, [style]))[0]
-    if (draft) {
-      const add = (id: string) => designer.post(`/product/styles/${style}/revisions/${draft.id}/bom/lines`, { version: draft.version, itemId: id, qty: '1' }, key())
-      const [no, unknown] = [await add(theirs), await add(newId())]
-      expect([no.status, said((no.body as Json).error.issues)]).toEqual([unknown.status, said((unknown.body as Json).error.issues)])
-      expect(no.status).toBe(400)
-    }
-
-    // A paper of the office that was made and stays: the factory's own copy names the supplier, so it stays shut; the workshop's names none.
     const manager = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `mara.manager.${NS}@seed-a.example.com`, role: 'production_manager' })
     const office = new Browser(h.app)
     expect((await office.signIn(NS, manager.email, manager.password)).status).toBe(200)
     await enrolTotp(h, office)
+
+    // Another brand's own is as unknown as a wrong id when a line names it; the product's own brand's is found and taken, and the answer names no supplier.
+    const drafts = () => admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT'`, [style])
+    if ((await drafts()).length === 0) expect((await office.post(`/product/styles/${style}/revisions/${revision}/copy`, {}, key())).status).toBe(201)
+    const [draft] = await drafts()
+    const add = (id: string) => designer.post(`/product/styles/${style}/revisions/${draft!.id}/bom/lines`, { version: draft!.version, itemId: id, qty: '1' }, key())
+    const [no, unknown] = [await add(theirs), await add(newId())]
+    expect([no.status, said((no.body as Json).error.issues)]).toEqual([unknown.status, said((unknown.body as Json).error.issues)])
+    expect(no.status).toBe(400)
+    expect(((await designer.get(`${door}?q=WALLMINE`)).body as Json).materials.map((material: Json) => material.id)).toEqual([ownBrands])
+    const taken = await add(ownBrands)
+    expect(taken.status, said(taken.body)).toBe(201)
+    expect(said(taken.body)).not.toMatch(NEVER[0]![1])
+
+    // A paper of the office that was made and stays: the factory's own copy names the supplier, so it stays shut; the workshop's names none.
     const packs = `/product/styles/${style}/revisions/${revision}/tech-pack`
     const copy = async (audience: string): Promise<string> => {
       const made = await office.post(`${packs}/pdf`, { audience, companyId: world.companyA }, key())

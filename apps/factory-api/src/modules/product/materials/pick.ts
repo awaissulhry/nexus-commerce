@@ -86,8 +86,10 @@ export const readsLibrary = (context: RequestContext, companyId: string | null):
   can(actorOf(context), PRODUCT_MATERIALS_VIEW, { companyId }) || can(actorOf(context), PRODUCT_BOM_MANAGE, { companyId })
 
 /** A line names a material: who does not read the library takes only what the search would find for this product, else it is as unknown as a wrong id. */
-export async function mayTake({ tx, context }: Pick<CommandTools, 'tx' | 'context'>, product: Product, materialId: string): Promise<boolean> {
+export async function mayTake({ tx, context }: Pick<CommandTools, 'tx' | 'context'>, product: Pick<Product, 'id' | 'companyId'>, materialId: string): Promise<boolean> {
   if (context.audience !== 'office' || readsLibrary(context, product.companyId)) return true
   const material = await tx.item.findUnique({ where: { id: materialId }, select: COLUMNS })
-  return material !== null && !(await othersMaterials(tx, product, [material])).has(material.id)
+  if (material === null) return false
+  const { brandPartyId } = await tx.style.findUniqueOrThrow({ where: { id: product.id }, select: { brandPartyId: true } })
+  return !(await othersMaterials(tx, { brandPartyId }, [material])).has(material.id)
 }

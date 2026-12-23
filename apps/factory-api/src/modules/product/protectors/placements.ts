@@ -14,7 +14,7 @@ import {
   type ProtectorLevel,
   type ProtectorPocket,
 } from '@nexus/factory-domain/product/protectors/rules'
-import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { lockMaterials, readRevisionFor, readRevisionForSizes } from '../bom/store'
 import { contextOf, mayWrite } from '../materials/store'
@@ -89,7 +89,7 @@ export async function getPlacements(caller: CommandCaller, styleId: string, revi
 }
 
 /** The protector a pocket takes, checked (and locked FOR SHARE): an active PROTECTOR of the style's company or every company, not blocked. */
-async function protectorFor(tools: CommandTools, itemId: string, style: { readonly id: string; readonly companyId: string | null; readonly brandPartyId: string | null }): Promise<ReturnType<typeof protectorFactsOf>> {
+async function protectorFor(tools: CommandTools, itemId: string, style: { readonly id: string; readonly companyId: string | null }): Promise<ReturnType<typeof protectorFactsOf>> {
   const { tx } = tools
   const { companyId } = style
   if (!isUuid(itemId)) throw invalid(prefixed(protectorProblems(null)))
