@@ -1307,8 +1307,8 @@ describe('a basket that came back to Quality', () => {
 })
 
 describe('garments that Quality sent to rework, and that came back good', () => {
-  const quality = (basket: Json, good: number, rework: number) =>
-    as(bench, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('reworked', 30), good, rework: [{ reason: 'RESTITCH', quantity: rework }] }, 201)
+  const quality = async (basket: Json, good: number, rework: number): Promise<Json> =>
+    ((await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('reworked', 30), good, rework: [{ reason: 'RESTITCH', quantity: rework }] }, 201)) as Json).scan
   /** Opened from Quality's count, mended, all of them good again: ended by the team leader, or scanned in and out at the repair station. Answers the basket. */
   const mended = async (scan: Json, quantity: number, by: 'leader' | 'station'): Promise<Json> => {
     const { rework } = await ok('leader', 'POST', '/production/rework', { clientEventId: press(), sourceScanId: scan.id, reworkAtOperationId: opOf('reworked', 20), quantity }, 201)
@@ -1353,7 +1353,6 @@ describe('garments that Quality sent to rework, and that came back good', () => 
     await tickAll(basket)
     const carrier = await mended(await quality(basket, 3, 2), 2, 'station')
     expect(carrier.id).not.toBe(basket.id)
-    await packTicks('reworked', basket)
     const packed = await packs(basket, 3)
     expect(packed.statusCode, packed.body).toBe(201)
     await lookedAtAgain(carrier)
