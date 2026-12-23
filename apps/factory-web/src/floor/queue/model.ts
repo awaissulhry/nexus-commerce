@@ -116,6 +116,16 @@ export function applyAnswers(items: readonly QueueItem[], answers: readonly Even
   })
 }
 
+/**
+ * The refused calls that went out after all: the same person called with the same kind for the same basket (or place) later, and the office has
+ * that call. They say nothing any more and leave the list by themselves. Never the call for a person hurt: its person reads what to do.
+ */
+export function overtakenCalls(items: readonly QueueItem[], went: readonly Pick<QueueItem, 'kind' | 'payload' | 'workerId' | 'occurredAt'>[]): QueueItem[] {
+  const about = (item: Pick<QueueItem, 'payload' | 'workerId'>) => [item.workerId, item.payload.typeId ?? '', item.payload.code ?? '', item.payload.bundleId ?? ''].join('|')
+  const calls = went.filter((item) => isCall(item) && !isHurt(item))
+  return items.filter((item) => item.state === 'refused' && item.refusal?.final === true && isCall(item) && !isHurt(item) && calls.some((call) => call.occurredAt > item.occurredAt && about(call) === about(item)))
+}
+
 /** The server's word on a refused action: discarded (by the office, or here), or recorded after all. */
 export function applyClosed(items: readonly QueueItem[], closed: ReadonlyMap<string, 'DISCARDED' | 'RESOLVED'>): QueueItem[] {
   return items.map((item) => {

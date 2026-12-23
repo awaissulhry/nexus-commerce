@@ -80,7 +80,9 @@ const action = output({ allowed: z.boolean(), reason: z.string().nullable() })
 
 export const countRecordView = countView.extend({
   /** Who did what, by name, inside this one record only (never in the list, a filter or a figure per person). */
-  people: output({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person }),
+  people: output({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person, takenBackBy: person }),
+  /** Its differences were written and taken back again: the stock is as before it. */
+  takenBackAt: instant().nullable(),
   summary: output({
     lines: z.number().int(),
     counted: z.number().int(),

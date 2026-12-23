@@ -1,4 +1,3 @@
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { ANONYMOUS_KINDS, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
 import { answersNextPress, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
@@ -23,8 +22,6 @@ import { callWords, isOld } from '../help/model'
  */
 
 export const KINDS: readonly IncidentKind[] = INCIDENT_KINDS
-/** Before the device ever said its site's own number. */
-export const EMERGENCY = COMMON_EMERGENCY_NUMBER
 export const QUEUED_KIND = 'safety.incident.report' as const
 
 /** The most photos a tablet adds to its report, and the minutes after the report it may (the office adds more later). */

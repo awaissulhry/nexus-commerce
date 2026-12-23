@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { Camera, Check, CircleAlert, CircleCheckBig, CircleDashed, CircleHelp, CircleMinus, ClipboardCheck, CloudOff, Hash, ImageOff, Minus, Plus, Ruler, ScanBarcode, ShieldAlert, Undo2, X } from 'lucide-react'
+import type { LotPick } from '../../model'
+import { LotPicks } from '../../view/LotPicks'
 import { AqlCounter, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { FloorChecklist, type FloorChecklistAnswer, type FloorChecklistGroup } from '@nexus/ui/floor/FloorChecklist/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
@@ -729,18 +731,23 @@ export interface PlanOpenModel {
   sample: { readonly size: number; readonly letter: string | null; readonly level: string | null; readonly classes: readonly { defectClass: 'CRITICAL' | 'MAJOR' | 'MINOR'; aql: string; accept: number; reject: number }[] } | null
   /** The lot's pad is open. */
   editing: boolean
+  /** The baskets that wait, and the ones this inspection looks at (none known: the lot is a number). */
+  picks?: readonly LotPick[]
+  picked?: ReadonlySet<string>
 }
 
 /** "FIN-JACKET v1 · Final jacket": the lot, its sample and the accept / reject numbers as the API gives them. */
-export function PlanOpenBody({ open, onLot, onEdit }: { open: PlanOpenModel; onLot: (value: number) => void; onEdit: (editing: boolean) => void }) {
+export function PlanOpenBody({ open, onLot, onEdit, onPick }: { open: PlanOpenModel; onLot: (value: number) => void; onEdit: (editing: boolean) => void; onPick?: (id: string) => void }) {
   const t = useT('floor-final-plan')
   const locale = useLocale()
   const number = (value: number) => formatNumber(value, locale)
+  const picks = open.picks ?? []
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-fp-open">
       <h2 id="fw-fp-open" className="fw-floor-section-title">
         {t('open.title')}
       </h2>
+      {open.picks ? <LotPicks picks={picks} picked={open.picked ?? new Set()} onPick={(id) => onPick?.(id)} /> : null}
       <TaskCard
         icon={<ClipboardCheck />}
         type={t('open.plan')}
@@ -762,11 +769,15 @@ export function PlanOpenBody({ open, onLot, onEdit }: { open: PlanOpenModel; onL
       ) : (
         <p className="fw-floor-muted">{t('open.reading')}</p>
       )}
-      <p className="fw-floor-lead">{t('open.lead')}</p>
-      <FloorButton size="lg" variant={open.editing ? 'primary' : 'secondary'} icon={<Hash />} aria-pressed={open.editing} onClick={() => onEdit(!open.editing)}>
-        {t('open.lotButton', { count: open.lotSize })}
-      </FloorButton>
-      {open.editing ? <QuantityPad label={t('open.lot')} value={open.lotSize} onChange={(value) => (value === null ? undefined : onLot(value))} min={1} max={Math.max(1, open.maxLot)} onConfirm={() => onEdit(false)} confirmLabel={t('open.done')} autoFocus {...padWords(t, locale)} /> : null}
+      {picks.length > 0 ? null : (
+        <>
+          <p className="fw-floor-lead">{t('open.lead')}</p>
+          <FloorButton size="lg" variant={open.editing ? 'primary' : 'secondary'} icon={<Hash />} aria-pressed={open.editing} onClick={() => onEdit(!open.editing)}>
+            {t('open.lotButton', { count: open.lotSize })}
+          </FloorButton>
+          {open.editing ? <QuantityPad label={t('open.lot')} value={open.lotSize} onChange={(value) => (value === null ? undefined : onLot(value))} min={1} max={Math.max(1, open.maxLot)} onConfirm={() => onEdit(false)} confirmLabel={t('open.done')} autoFocus {...padWords(t, locale)} /> : null}
+        </>
+      )}
     </section>
   )
 }

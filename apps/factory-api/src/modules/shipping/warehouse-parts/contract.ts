@@ -80,6 +80,8 @@ export const partsContract = defineContract({
       addresses: z.array(addressView),
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */
       boxGrams: z.number().int().nullable(),
+      /** How many boxes it lies in: all that is there goes in as many. */
+      boxes: z.number().int(),
       labelFiles: z.array(output({ id: id(), name: z.string() })),
       /** `mine`: the reader makes our customs papers and sees what goods cost; `sees`: opens them. */
       customs: output({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY), mine: z.boolean(), sees: z.boolean() }),

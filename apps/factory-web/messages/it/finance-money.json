@@ -203,7 +203,7 @@
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
       "CREDITS_OVER": "le sue note di credito superano la fattura: pagala per intero, oppure fatti restituire i soldi dal fornitore",
-      "CREDIT_NOTE_WAITS": "una sua nota di credito non ha ancora il sì: approvala prima, o paga la fattura intera",
+      "CREDIT_NOTE_WAITS": "una nota di credito non ha ancora il sì, o non dice per quale fattura è: prima sistema questo, o paga la fattura intera",
       "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",
       "HARD_LOCKED": "il mese è chiuso per sempre",
       "IN_PAYMENT_LIST": "è nella lista dei pagamenti della settimana, già approvata: segnala lì come pagata",
@@ -223,6 +223,7 @@
   },
   "row": {
     "credit": "{whole} meno la nota di credito {number} ({amount})",
+    "creditNameless": "la nota di credito {number} di questo fornitore è aperta e non si toglie da nessuna fattura: aprila e scegli per quale è",
     "creditOther": "la nota di credito {number} è in {currency}: non si toglie da questa fattura",
     "creditPlain": "si toglie la nota di credito {number}",
     "creditWaits": "la nota di credito {number} non ha ancora il sì",

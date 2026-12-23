@@ -71,6 +71,8 @@ export const cardSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** Sent back to be worked again, and not checked again yet. */
+  sentBack: z.boolean().optional(),
   team: teamSchema.nullable().optional(),
   /** owr-s5-f4 (look18 N11): every team the basket is with (two teams together: both). Absent: an older answer (its one `team`). */
   teams: z.array(teamSchema).optional(),

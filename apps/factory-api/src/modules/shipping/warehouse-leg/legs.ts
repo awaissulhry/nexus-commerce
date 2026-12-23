@@ -34,7 +34,7 @@ import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { printNewLabels } from './print-new-labels'
 import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
-import { addressMark, customerAddressOf } from './way'
+import { customerAddressOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
 /**
@@ -141,7 +141,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     const withoutLabel = leg.customerLabelFileId === null
     await tools.tx.shipmentWarehouseLeg.update({
       where: { id: leg.id },
-      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, version: { increment: 1 } },
+      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, ...(to !== null && typeof to === 'object' ? { sentTo: to as Prisma.InputJsonObject } : {}), version: { increment: 1 } },
       select: { id: true },
     })
     tools.audit({
@@ -156,8 +156,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
         forwardedWithoutLabel: withoutLabel,
         customerLabelFileId: leg.customerLabelFileId,
         ddt: live?.number ?? null,
-        // Which address, as a mark only: the new label is measured against it (./new-labels.ts). Who took it stands on the leg, here only that a name was kept.
-        to: addressMark(to),
+        // Who took it stands on the leg, here only that a name was kept.
         ...(taker?.name ? { collectedByName: true, vehiclePlate: taker.plate !== null } : {}),
         carrier,
         trackingNumber,

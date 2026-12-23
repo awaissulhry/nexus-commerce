@@ -58,6 +58,12 @@ interface OrderLike {
   readonly partyId: string
 }
 
+/**
+ * One at a time over what a customer gave: a delivery, its way back, goods sent back and a count of them share the same goods among all of the
+ * customer's orders, so two in the same second must see each other. Taken after an order's row and before any stock.
+ */
+export const lockGoodsOf = (tx: Pick<CommandTools['tx'], '$executeRaw'>, partyId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.customer-goods', ${partyId}::uuid), 0))`
+
 /** What the order's goods lines need of the materials its customer supplies (one row per line, BOM line and colour). */
 export async function expectedOfOrder(db: Reader, order: OrderLike, lineIds?: readonly string[]) {
   const all = await db.salesOrderLine.findMany({
@@ -214,6 +220,7 @@ export async function recountInCommand(
   named?: { readonly orderId: string; readonly brings: readonly { readonly itemId: string; readonly itemColourId: string | null; readonly baseQuantity: string }[] },
 ): Promise<{ changed: number; orders: { id: string; number: string; companyId: string; partyId: string; rows: number }[] }> {
   const { tx, now } = tools
+  await lockGoodsOf(tx, partyId)
   const itemIds = materials ? [...new Set(materials.map((entry) => entry.itemId))] : undefined
   const rows = await tx.customerMaterial.findMany({
     where: { partyId, ...(itemIds ? { itemId: { in: itemIds } } : {}) },

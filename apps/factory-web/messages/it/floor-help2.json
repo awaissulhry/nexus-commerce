@@ -17,7 +17,8 @@
       "DAMAGED": "Pezzo danneggiato",
       "UNCLEAR": "Disegno non chiaro",
       "MACHINE": "Problema alla macchina",
-      "PAPER": "Pagina persa o rovinata"
+      "PAPER": "Pagina persa o rovinata",
+      "SAFETY": "Qualcuno si è fatto male"
     },
     "told": "Inviato. Qui vedi chi arriva.",
     "toldOffice": "Inviato all’ufficio."

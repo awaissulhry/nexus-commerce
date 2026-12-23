@@ -1,15 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { comeToCall, listCalls, type Call } from '../api'
-import { wouldLose } from './leaving'
-import { callKeyOf, elapsedOf, hurtAlarmOf, nextTurn, type Turn } from './model'
+import { watchMade, wouldLose } from './leaving'
+import { callKeyOf, elapsedOf, hurtAlarmOf, nextTurn, stillOpen, type Turn } from './model'
 import { startSiren } from './siren'
 import { useOnTop } from './use-on-top'
 import { ComingView, type ComingCall } from './view/ComingView'
@@ -29,6 +29,7 @@ export function HurtScreen() {
 }
 
 const placeOf = (call: Call) => (call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`)
+const numberOf = (call: Call) => call.emergency ?? COMMON_EMERGENCY_NUMBER
 
 function Watch({ prefix }: { prefix: string }) {
   const api = useOfficeApi()
@@ -44,6 +45,13 @@ function Watch({ prefix }: { prefix: string }) {
   /** This tab was opened for this call: its own window has the same buttons, so the page does not lie over it at once. */
   const openedFor = useRef(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('open'))
   const reads = useRef(0)
+  /** What this person made on the page they are on: a move would take it away. */
+  const made = useRef(false)
+  const path = usePathname()
+  useEffect(() => {
+    made.current = false
+    return watchMade(window, () => void (made.current = true))
+  }, [path])
 
   const read = useCallback(async () => {
     const own = ++reads.current
@@ -55,6 +63,7 @@ function Watch({ prefix }: { prefix: string }) {
       openedFor.current = null
       if (its) setClosed((before) => new Set([...before, callKeyOf(its)]))
       setCalls(answer.calls)
+      setComing((before) => stillOpen(before, answer.calls))
       setNow(Date.now())
     } catch {
       // The next beat asks again; what is shown stays.
@@ -90,7 +99,7 @@ function Watch({ prefix }: { prefix: string }) {
       await comeToCall(api, call)
       close()
       // Words that are typed, or a window that is open: the page stays, and says where to go.
-      if (wouldLose()) setComing((before) => [...before.filter((one) => one.id !== call.id), { id: call.id, place: placeOf(call), who: call.calledBy ?? null, href: hrefOf(call) }])
+      if (wouldLose(made.current)) setComing((before) => [...before.filter((one) => one.id !== call.id), { id: call.id, place: placeOf(call), who: call.calledBy ?? null, number: numberOf(call), href: hrefOf(call) }])
       else router.push(hrefOf(call))
     } catch {
       setFailed(true)
@@ -101,7 +110,7 @@ function Watch({ prefix }: { prefix: string }) {
   }
   const openCall = (call: Call) => {
     // Straight from the press, or the browser opens no tab; the page stays here until somebody comes.
-    if (wouldLose()) return void window.open(hrefOf(call), '_blank', 'noopener')
+    if (wouldLose(made.current)) return void window.open(hrefOf(call), '_blank', 'noopener')
     close()
     router.push(hrefOf(call))
   }
@@ -116,7 +125,7 @@ function Watch({ prefix }: { prefix: string }) {
             place: placeOf(alarm.call),
             who: alarm.call.calledBy ?? null,
             elapsed: elapsedOf(alarm.call.sentAt, now),
-            number: alarm.call.emergency ?? COMMON_EMERGENCY_NUMBER,
+            number: numberOf(alarm.call),
             another: turn.current?.another ?? false,
             nobodyThere: alarm.nobodyThere,
             mayCome: !alarm.nobodyThere,

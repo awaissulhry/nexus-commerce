@@ -317,7 +317,7 @@
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
     "place": "Va in",
-    "noLot": "Questo materiale non è gestito a lotti: quello di un cliente non si può distinguere. Chiedi al responsabile di produzione.",
+    "noLot": "Questa pelle è gestita pelle per pelle: le pelli di un cliente non si prendono in carico qui. Chiedi al responsabile di produzione.",
     "done": "A magazzino per {customer}: {number}.",
     "problem": "Non è stato possibile mettere a magazzino. Controlla i numeri e il posto e riprova.",
     "thatIsAll": "È tutto: per questo ordine non arriva altro",

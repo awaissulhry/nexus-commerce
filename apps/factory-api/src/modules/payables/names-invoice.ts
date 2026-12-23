@@ -1,0 +1,29 @@
+import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
+import { command, type CommandCaller } from '../../core/command'
+import { creditedOf, detailInCommand, RefusedError } from './invoices'
+import { keptByApprovedList, refreshDraftLines } from './pay-with'
+import { invoiceInCommand, officeInvoice, RECORD } from './store'
+import type { DetailView } from './views'
+
+/**
+ * payables.manage: which invoice an open credit note is for, said by a person (null: none), also of an approved one and of one from SDI: what the
+ * supplier's file says stays in the file. Not while an approved payment list counts it. The lists that are still drafts follow.
+ */
+export async function nameInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly creditOfId: string | null }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
+  await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
+  const { result } = await command(caller, { name: 'payables.nameInvoice', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+    const { tx } = tools
+    const before = await invoiceInCommand(tx, invoiceId)
+    if (before.kind !== 'CREDIT_NOTE') throw new ValidationError('Only a credit note names the invoice it credits.', [{ path: 'body/creditOfId', message: 'Only a credit note names the invoice it credits.' }])
+    if (before.status === 'PAID' || before.status === 'VOIDED') throw new RefusedError([{ code: 'NOT_OPEN', message: `Credit note ${before.number} is ${before.status === 'PAID' ? 'settled' : 'voided'}: it stays as it is.` }])
+    await keptByApprovedList(tx, before)
+    const creditOfId = input.creditOfId ? await creditedOf(tx, input.creditOfId, before) : null
+    await tx.supplierInvoice.update({ where: { id: invoiceId }, data: { creditOfId }, select: { id: true } })
+    if (before.status === 'APPROVED') for (const id of new Set([before.creditOfId, creditOfId])) if (id) await refreshDraftLines(tools, { id, companyId: before.companyId })
+    tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: invoiceId, companyId: before.companyId, before: { creditOfId: before.creditOfId }, after: { creditOfId } })
+    tools.emit({ type: 'supplier_invoice.changed', subject: invoiceId, companyId: before.companyId, payload: { supplierInvoiceId: invoiceId, partyId: before.partyId, status: before.status, matchStatus: before.matchStatus, fields: ['creditOfId'] } })
+    return { invoice: await detailInCommand(tools, invoiceId) }
+  })
+  return result
+}

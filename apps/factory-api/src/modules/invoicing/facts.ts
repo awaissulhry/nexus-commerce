@@ -1,7 +1,7 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueProblems, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
-import { billToOf, fatturaPaInputOf, isAbroadSeller, sellerOf, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
+import { billToOf, fatturaPaInputOf, isAbroadSeller, NO_TAX_NUMBER, sellerOf, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
 import { checkFatturaPaInput } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
@@ -98,7 +98,7 @@ function factsAbroad(seller: SellerAbroad, facts: Pick<PartyFacts, 'party' | 'id
 }
 
 /** The buyer snapshot of these facts (FatturaPA's buyer and the VIES proof), or its problems. */
-export const billToFrom = (facts: PartyFacts): { readonly billTo: BillTo | null; readonly issues: readonly { path: string; message: string }[] } =>
+export const billToFrom = (facts: PartyFacts): ReturnType<typeof billToOf> =>
   billToOf({ legalName: facts.party.legalName, identity: facts.identity, address: facts.address, vies: facts.viesProof, abroad: facts.abroad })
 
 /** The company's seller data (Company row). */
@@ -174,7 +174,7 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   const abroad = party?.abroad !== undefined
   const company = await companyFacts(db, invoice.companyId)
   const seller = company ? sellerOf(company) : { seller: null, issues: [{ path: 'company', message: 'The company is not found.' }] }
-  const buyer = party ? billToFrom(party) : { billTo: null, issues: [{ path: 'party', message: 'The customer is not found.' }] }
+  const buyer: ReturnType<typeof billToOf> = party ? billToFrom(party) : { billTo: null, issues: [{ path: 'party', message: 'The customer is not found.' }] }
   const { computed, lineIssues } = linesTotals(invoice, lines, abroad)
   let deposit: { status: string; currency: string; amount: number; invoicedGross: number } | null = null
   if (invoice.docType === 'TD02' && invoice.depositRequestId) {
@@ -246,10 +246,17 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   // The account typed on it, when it is not the company's (any more): the library's terms take the company's again at the issue.
   ...(await accountProblems(db, invoice)),
   ...(await goodsStartProblems(db, invoice, lines, abroad)),
+  ...(buyer.noNumber ? await noNumberProblems(db, invoice) : []),
   ...(abroad ? [...(await homeRateProblems(db, invoice, lines)), ...(await bankProblems(db, invoice))] : []),
   // owr-s2-ov3 (BLOCKS A17): an order made without the PO number its customer's terms want — a warning (passed with a reason).
   ...(await poToFollowProblems(db, invoice, lines))]
   return { problems, seller: seller.seller, billTo: buyer.billTo, party }
+}
+
+/** A business without a tax number, asked once: an invoice that went to it without one says that it has none. */
+async function noNumberProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
+  const before = await db.invoice.findMany({ where: { companyId: invoice.companyId, buyerPartyId: invoice.buyerPartyId, status: { not: 'DRAFT' }, billTo: { path: ['kind'], equals: 'PLAIN' } }, select: { billTo: true }, orderBy: { issuedAt: 'desc' }, take: 50 })
+  return before.some((row) => (row.billTo as { taxNumber?: string | null }).taxNumber === null) ? [] : [{ code: 'NO_TAX_NUMBER', path: 'party/taxIdentity/vatNumber', message: NO_TAX_NUMBER }]
 }
 
 /**

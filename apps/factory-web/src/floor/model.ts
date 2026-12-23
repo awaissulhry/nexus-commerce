@@ -101,7 +101,7 @@ export const TILE_RULES: readonly TileRule[] = [
   // before Final inspection so it stays on Home's first page of an inspection tablet, B-W2b-73); its writes ask
   // quality.incoming.record (floor_inspector). Its scans read a lot's label, a hide tag or an inspection number.
   { key: 'incoming', permission: 'quality.incoming.record', modes: ['inspection'], built: true, takesScans: true },
-  { key: 'final', permission: 'quality.inspections.view', modes: ['inspection'], built: true, takesScans: true },
+  { key: 'final', permission: 'quality.inspections.view', modes: ['inspection'], devices: ['PHONE'], built: true, takesScans: true },
   // SCR-176 (B-W2b-105): In-line inspection at the inspection bench and on a team leader's line tablet (design floor.inline Modes:
   // inspection, supervisor); its writes ask quality.inprocess.record (floor_inspector, team_leader). Its scans read a bundle's ticket.
   { key: 'inline', permission: 'quality.inprocess.record', modes: ['inspection'], devices: ['LINE'], built: true, takesScans: true },

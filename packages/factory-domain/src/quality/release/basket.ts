@@ -1,7 +1,8 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
 import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
-import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
+import { garmentsAt } from '../../production/baskets/garments'
+import type { ScanFact, ScanOperation, ScanRefusal } from '../../production/scans/rules'
 import { OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
 import { LABELS_OUTSIDE, openChecks, releaseChecks, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
@@ -132,17 +133,10 @@ export const pointsOpenRefusal = (basket: string, message: string, fix: string):
  * The garments of ONE basket that its check signs: what the step before passed on to the quality step, and never more than its own standing
  * reports from the quality step on call good. A garment that was found bad there (scrap, or rework that is not finished) is no good garment
  * because the rest of the basket came back; back from a finished rework it is one again, and a corrected count counts as corrected.
- * `flow` is the basket's flow (production/bundles/split bundleFlow), `route` its own route.
+ * `flow` is the basket's flow (production/bundles/split bundleFlow), `route` its own route. The count itself is production/baskets/garments.
  */
 export function garmentsAtCheck(basket: { readonly id: string; readonly code: string }, route: readonly ScanOperation[], passStepId: string, flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }): number {
-  const step = route.find((operation) => operation.id === passStepId)
-  if (!step) return flow.quantity
-  const cap = capAt(route, step, { code: basket.code, quantity: flow.quantity }, flow.standing, basket.id)
-  const good = scannedOperations(route).flatMap((operation) => {
-    const report = operation.seq >= step.seq ? flow.standing.get(standingKey(basket.id, operation.id)) : undefined
-    return report ? [report.goodQuantity] : []
-  })
-  return Math.max(0, Math.min(flow.quantity, ...(cap.ok ? [cap.cap] : []), ...good))
+  return garmentsAt(basket, route, passStepId, flow)
 }
 
 /** Every garment of the basket is counted as scrap or waits in a rework: there is none to sign for. */

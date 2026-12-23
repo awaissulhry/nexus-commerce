@@ -13,7 +13,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, decimal, money, unitPrice } from '../../../_shared/model'
 import type { InvoiceLine, SupplierInvoice } from '../../api'
 import { actionHeld, mappingOptions, mappingValue, orderHref, PAYABLES_NAMESPACE, refusalPhrase, unmappedLines, type Phrase } from '../../model'
-import type { SupplierInvoiceActions, SupplierInvoiceModel } from '../record-model'
+import { mayName, type SupplierInvoiceActions, type SupplierInvoiceModel } from '../record-model'
 import { MatchPanel } from './MatchPanel'
 
 /** B-W2b-425: the leather area check (Match), dual approval (Approval) and the payment batch (Payment), each its own container or a design case's view. */
@@ -154,7 +154,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
   const unmapped = unmappedLines(invoice)
   return (
     <div className="fw-fpy-stack">
-      <InvoiceFacts invoice={invoice} model={model} />
+      <InvoiceFacts invoice={invoice} model={model} actions={actions} />
       <span id="fw-fpy-map-label" className="fw-fpy-file">
         {t('lines.col.map')}
       </span>
@@ -230,7 +230,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
  * there) — where it came from, its match in words (Matched and No PO too), its kind (+ the SDI document type and the invoice it credits),
  * its dates and its company — at the head of the first tab.
  */
-function InvoiceFacts({ invoice, model }: { invoice: SupplierInvoice; model: SupplierInvoiceModel }) {
+function InvoiceFacts({ invoice, model, actions }: { invoice: SupplierInvoice; model: SupplierInvoiceModel; actions?: SupplierInvoiceActions | undefined }) {
   const t = useT(PAYABLES_NAMESPACE)
   const locale = useLocale()
   const day = (value: string) => formatDate(dayInstant(value), { locale })
@@ -254,6 +254,14 @@ function InvoiceFacts({ invoice, model }: { invoice: SupplierInvoice; model: Sup
                     <Link className="fw-fpy-link" href={`${model.prefix}/finance/payables/${invoice.creditOf.id}`}>
                       {t('record.creditOf', { number: invoice.creditOf.number })}
                     </Link>
+                  </>
+                ) : null}
+                {mayName(invoice) && model.can.manage ? (
+                  <>
+                    {' '}
+                    <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'names', creditOfId: invoice.creditOf?.id ?? '' })}>
+                      {t(invoice.creditOf ? 'record.namesOther' : 'record.names')}
+                    </Button>
                   </>
                 ) : null}
               </>

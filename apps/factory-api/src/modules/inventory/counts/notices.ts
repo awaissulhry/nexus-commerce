@@ -7,6 +7,7 @@ import { openNoticesOn } from '../../../platform/notifications/store'
 import { ownVarianceRefusals, varianceRequestOf } from '../counts-depth/reads'
 import { reachesWholeWarehouse } from '../ledger/access'
 import { readCount, readLines, type CountRow } from './store'
+import { takenBackOf } from './views'
 
 /**
  * Who is told that a count waits for them (inventory.count_changed, submitted): the people who may say the second yes at its site, never who
@@ -22,6 +23,7 @@ const said = (raw: unknown) => raw as { readonly countId: string; readonly chang
 const SECOND = 'notifications.counts.second'
 const APPLY = 'notifications.counts.apply'
 const APPROVED = 'notifications.counts.approved'
+const BACK = 'notifications.counts.takenBack'
 
 /** What was counted, in a name every language reads: its place, its material, its lot, or the site. */
 async function nameOf(context: RuleContext, count: CountRow): Promise<string> {
@@ -46,6 +48,22 @@ async function toWrite(context: RuleContext, countId: string): Promise<Draft[]> 
   return drafts
 }
 
+/** Written and taken back again: who counted it and who said yes believe that it is in the stock. */
+async function wentBack(context: RuleContext, countId: string): Promise<Draft[]> {
+  const count = await readCount(context.tx, countId)
+  const back = count ? await takenBackOf(context.tx, count) : null
+  if (!count || !back?.byId) return []
+  const place = { companyId: count.companyId, siteId: count.siteId }
+  const title = await nameOf(context, count)
+  const drafts: Draft[] = []
+  for (const userId of new Set([count.submittedById, count.approvedById])) {
+    const reader = userId && userId !== back.byId ? await context.reader(userId) : null
+    if (!userId || !reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, INVENTORY_COUNTS_VIEW, place) || !reachesWholeWarehouse(reader.actor, INVENTORY_COUNTS_VIEW, place)) continue
+    drafts.push({ userId, category: 'APPROVAL', record: { type: 'StockCount', id: count.id, label: count.number }, companyId: count.companyId, anchor: null, messageKey: BACK, params: { title }, actorId: back.byId })
+  }
+  return drafts
+}
+
 export const COUNT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'inventory.countWaits',
@@ -53,6 +71,7 @@ export const COUNT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = said(raw)
       if (payload.change === 'APPROVED') return toWrite(context, payload.countId)
+      if (payload.change === 'TAKEN_BACK') return wentBack(context, payload.countId)
       if (payload.change !== 'SUBMITTED') return []
       const count = await readCount(context.tx, payload.countId)
       // Written in the same press, or answered meanwhile: nobody is waited for.
