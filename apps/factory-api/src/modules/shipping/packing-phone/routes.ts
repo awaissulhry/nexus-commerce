@@ -3,6 +3,7 @@ import { defineRoutes } from '../../../core/manifest'
 import { ApiError } from '../../../core/errors'
 import { systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { boxesForNamedPeople } from '../named-box'
 import { closeBox, openBoxAgain } from './close'
 import { announceBoxPhotoContract, closeBoxContract, completeBoxPhotoContract, courierNumberContract, openAgainContract, phoneBoxContract, phoneHomeContract, takeBackBoxPhotoContract } from './contract'
 import { scanCourierNumber } from './courier'
@@ -19,6 +20,7 @@ function keyOf(request: Parameters<typeof idempotencyKeyFrom>[0]): string {
 
 /** Packing on the phone (./manifest.ts says who; ./close.ts what one press does). */
 export default defineRoutes('shipping.packingPhone', manifest, async (app) => {
+  boxesForNamedPeople(app)
   app.get('/floor/packing', { schema: phoneHomeContract }, async (request) => phoneHome(request, request.query))
 
   app.get('/floor/packing/:shipmentId', { schema: phoneBoxContract }, async (request) => phoneBox({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))

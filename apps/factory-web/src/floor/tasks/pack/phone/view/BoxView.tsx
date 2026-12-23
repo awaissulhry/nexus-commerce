@@ -19,7 +19,7 @@ import { BoxesPart } from './BoxesPart'
 import { DonePart, type DoneAction, type DoneModel } from './DonePart'
 import { OtherSheet, type OtherPick } from './OtherSheet'
 import { PackCamera, type CameraSaid } from './PackCamera'
-import { BOX_NS, BoxHead, PieceLine, shortDay, WaitingLine } from './parts'
+import { BOX_NS, BoxHead, PieceLine, pieceName, shortDay, WaitingLine } from './parts'
 import { WeightSheet, type WeightModel } from './WeightSheet'
 import './box.css'
 
@@ -323,7 +323,7 @@ function Pieces({ model, t, onAction }: { readonly model: BoxViewModel; readonly
           <PieceLine key={row.cellId} row={row} t={t} now={model.now} choose={model.choose} onOpen={() => onAction({ type: 'row', row })} />
         ))}
         {pack.flatMap((entry) =>
-          entry.kind === 'waits' ? [<WaitingLine key={entry.line.id} name={entry.line.piece.name} size={entry.line.piece.size} where={entry.line.where ? (model.locale === 'it' ? entry.line.where.it : entry.line.where.en) : null} until={entry.line.readyOn ? shortDay(entry.line.readyOn) : null} t={t} />] : [],
+          entry.kind === 'waits' ? [<WaitingLine key={entry.line.id} name={pieceName(t, entry.line.piece.name)} size={entry.line.piece.size} where={entry.line.where ? (model.locale === 'it' ? entry.line.where.it : entry.line.where.en) : null} until={entry.line.readyOn ? shortDay(entry.line.readyOn) : null} t={t} />] : [],
         )}
       </ul>
       {asked ? (
@@ -339,7 +339,7 @@ function Pieces({ model, t, onAction }: { readonly model: BoxViewModel; readonly
           entry.kind === 'other'
             ? [
                 <FloorButton key={entry.line.id} size="md" variant="secondary" block icon={<Repeat2 />} onClick={() => onAction({ type: 'other', line: entry.line })}>
-                  {pack.filter((row) => row.kind === 'other').length > 1 ? `${t('other.button')} ${entry.line.piece.name}${entry.line.piece.size ? ` ${entry.line.piece.size}` : ''}` : t('other.button')}
+                  {pack.filter((row) => row.kind === 'other').length > 1 ? `${t('other.button')} ${pieceName(t, entry.line.piece.name)}${entry.line.piece.size ? ` ${entry.line.piece.size}` : ''}` : t('other.button')}
                 </FloorButton>,
               ]
             : [],
@@ -461,7 +461,7 @@ function Windows({ model, t, camera, onAction }: { readonly model: BoxViewModel;
       <Modal
         open={model.takeOut !== null}
         onClose={() => onAction({ type: 'takeOutClose' })}
-        title={piece ? (piece.packed > 0 && piece.put.length === 0 ? t('out.title', { name: piece.name }) : piece.size ? t('put.title', { name: piece.name, size: piece.size }) : piece.name) : ''}
+        title={piece ? (piece.packed > 0 && piece.put.length === 0 ? t('out.title', { name: pieceName(t, piece.name) }) : piece.size ? t('put.title', { name: pieceName(t, piece.name), size: piece.size }) : pieceName(t, piece.name)) : ''}
         size="md"
         sheet
         className="fw-floor-dialog fw-px-dialog"

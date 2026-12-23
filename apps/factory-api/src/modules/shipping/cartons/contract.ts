@@ -35,6 +35,8 @@ const contentSchema = output({
 })
 
 export const benchSchema = output({
+  /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose is left out (../named-box.ts). */
+  onlyNamed: z.boolean().optional(),
   shipment: output({ id: id(), number: z.string(), status: statusSchema, version: z.number().int(), companyId: id(), siteId: id() }),
   /** The hold in force (its reason; the floor never reads the words), or null. */
   hold: output({ reason: z.string(), placedAt: instant() }).nullable(),
