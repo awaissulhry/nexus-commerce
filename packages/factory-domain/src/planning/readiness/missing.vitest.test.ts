@@ -117,6 +117,8 @@ describe('what stands behind a missing thing', () => {
     // What stands on an order that did not go comes next; the rest is to buy for who is last.
     expect(turn('4', [line({ status: 'DRAFT', quantity: '6' })])).toEqual([['so-1', '0.0000', '0.0000'], ['so-2', '6.0000', '2.5000']])
     expect(turn('2', [line({ status: 'DRAFT', quantity: '3' })])).toEqual([['so-1', '1.5000', '0.0000'], ['so-2', '1.5000', '7.5000']])
+    // What waits here is said for each: the print window names it.
+    expect(coverShares(parts, cover('12.5', [], '4')!).map((entry) => [entry.orderId, entry.waits])).toEqual([['so-1', '3.5000'], ['so-2', '0.5000']])
     // The shares are the whole answer, whatever covers it.
     for (const waits of ['0', '2', '4', '20']) expect(turn(waits).reduce((sum, [, , toBuy]) => sum + Number(toBuy), 0), waits).toBe(Number(cover('12.5', [], waits)!.toBuy))
   })

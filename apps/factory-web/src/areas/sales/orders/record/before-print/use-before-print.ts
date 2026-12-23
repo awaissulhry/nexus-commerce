@@ -5,6 +5,7 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import type { Order } from '../../api'
 import { printStartPreview, readPrintMaterials, type MaterialsRead, type PrintPreview } from '../print/api'
 import { missingRowsOf, saysWhatIsMissing, type BeforePrint } from './model'
+import { materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
 
 /**
  * What the first print of an order still waits for, read ONCE for its page: the list on top, the next step, the band's button and what waits
@@ -41,7 +42,7 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   }, [asks, mayPrint])
   return useMemo(() => {
     if (!asks || order === null) return null
-    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, { ...(materials ? { planned: materials.planned, short: materials.missing.length } : {}), hearsWaits })
+    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, { ...(materials ? { planned: materials.planned, short: materials.missing.length, materialSolver: materialSolverOf(materials.missing) } : {}), hearsWaits })
     return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length }
   }, [asks, order, preview, materials, checks, mayPrint, hearsWaits])
 }

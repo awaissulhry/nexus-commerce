@@ -287,6 +287,8 @@ export function shortPartsOf(pegging: MaterialPegging, purchaseOf: (purchaseOrde
 
 /** Whose turn it is: of what one demand misses, what an order that did not go yet brings, and what is still to buy. The rest waits here for its check. */
 export interface CoverShare extends ShortPart {
+  /** Here already, waiting for its check. */
+  readonly waits: string
   readonly written: string
   readonly toBuy: string
 }
@@ -311,7 +313,7 @@ export function coverShares(parts: readonly ShortPart[], cover: Pick<MissingCove
       open = open.minus(waits)
       const draft = take(written, open)
       written = written.minus(draft)
-      return { ...part, written: q(draft), toBuy: q(open.minus(draft)) }
+      return { ...part, waits: q(waits), written: q(draft), toBuy: q(open.minus(draft)) }
     })
 }
 

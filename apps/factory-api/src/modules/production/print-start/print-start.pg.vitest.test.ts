@@ -1581,9 +1581,18 @@ describe('Today asks the buyer for a material only while it is still to buy', ()
     }
     expect(now?.orders.map((order: Json) => order.id)).toEqual([last])
     expect(Number(now!.amount.quantity)).toBeGreaterThan(0)
+    // The print window says the same: what an earlier order misses is here, in this lot, and nothing of it is to order; the last one still waits for more.
+    const first = before.orders.find((order: Json) => order.id !== last)!.id as string
+    const atPrint = async (order: string) => ((await ok('sales', 'GET', `/production/orders/${order}/print-start/materials`)).missing as Json[]).find((entry) => entry.itemId === lining && entry.itemColourId === grey)!
+    const early = await atPrint(first)
+    expect(early).toMatchObject({ waits: early.missing, waitsIn: [{ id: lot, code: 'T-PRINT-TURN' }], comesOn: null })
+    const late = await atPrint(last)
+    expect(Number(late.waits)).toBeLessThan(Number(late.missing))
     expect(await waits('100000')).toBeUndefined()
+    expect(await atPrint(last)).toMatchObject({ waits: late.missing, comesOn: null })
     // Found bad, it helps nobody: every order is named again.
     await force(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
     expect(await row()).toMatchObject({ amount: before.amount, count: before.count })
+    expect(await atPrint(first)).toMatchObject({ waits: '0.0000', waitsIn: [] })
   })
 })

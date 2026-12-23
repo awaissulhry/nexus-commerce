@@ -1,5 +1,5 @@
 import { stopsThePrint } from '@nexus/factory-domain/production/print-start/checks'
-import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
+import { materialSaidOf, materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Order } from '../../api'
 import type { MaterialsRead, PrintPreview } from '../print/api'
 import { isMeasured } from '../print/model'
@@ -49,6 +49,8 @@ export interface MissingNames {
   readonly hearsWaits?: boolean
   /** How many materials the read of the stock names as short. */
   readonly short?: number
+  /** Who solves them, once that read says it (goods that lie here and wait for their check are Quality's). */
+  readonly materialSolver?: 'QUALITY' | 'WAREHOUSE'
 }
 
 export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> | null, lines: Pick<Order, 'lines'>['lines'], names: MissingNames = {}): MissingRow[] {
@@ -61,11 +63,11 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
     const named = problem.code === 'MATERIAL' ? names.materials : problem.code === 'CERTIFICATE' ? names.certificates : undefined
     const product = problem.code === 'MATERIAL' ? undefined : problem.product
     const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
-    byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: stopsThePrint(problem), problem, names: named ?? [], count: 1, products })
+    byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: problem.code === 'MATERIAL' ? (names.materialSolver ?? solverOfProblem(problem)) : solverOfProblem(problem), stops: stopsThePrint(problem), problem, names: named ?? [], count: 1, products })
   }
   // One sentence about the material (factory-domain print-start/material): what is short by name, that something is, or that there is no list.
   const material = materialSaidOf({ codes: problems.map((problem) => problem.code), missing: names.short ?? null, planned: names.planned ?? null })
-  if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
+  if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: names.materialSolver ?? 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
   if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = names.hearsWaits !== false && open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
@@ -90,6 +92,12 @@ export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boole
 
 /** Where the solver works, under the company's prefix; null: on this page. */
 export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', SALES: null, QUALITY: '/quality/holds', DECIDER: '/home/approvals', OFFICE: null }
+
+/** Where goods that wait are checked: their lot, the list of the lots that wait when they are several, the checks when they have no lot. */
+export const checkHrefOf = (rows: readonly { readonly waitsIn: readonly { readonly id: string }[] }[]): string => {
+  const lots = [...new Set(rows.flatMap((row) => row.waitsIn.map((lot) => lot.id)))]
+  return lots.length === 0 ? '/quality/inspections' : lots.length === 1 ? `/compliance/tests/${encodeURIComponent(lots[0]!)}` : '/compliance/tests?view=waiting'
+}
 
 /** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
 export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {

@@ -95,7 +95,9 @@ export const materialsAtPrintContract = defineContract({
       orderId: id(),
       planned: z.boolean(),
       missing: z.array(
-        output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
+        output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()),
+          /** Of what is missing: it lies here for this order and waits for its check, in these lots (the first came first). */
+          waits: z.string(), waitsIn: z.array(output({ id: id(), code: z.string() })) }),
       ),
       /** On its list and not counted for orders (planning/counted). */
       notCounted: z.array(output({ id: id(), name: z.string() })),

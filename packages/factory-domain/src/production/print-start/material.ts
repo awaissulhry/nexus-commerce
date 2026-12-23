@@ -1,3 +1,5 @@
+import { Dec } from '../../tax/decimal'
+
 /**
  * What an order says about its material before it is printed: ONE answer for every place that says it (the order's page, the print window). The
  * print's checks know THAT something is short, a second read knows WHICH and how much, and a product may have no list at all: said side by side
@@ -9,6 +11,15 @@
  *   null      nothing to say here (also when the product's own point says that its list is missing)
  */
 export type MaterialSaid = { readonly kind: 'SHORT'; readonly count: number } | { readonly kind: 'SOME' } | { readonly kind: 'NO_LIST' } | null
+
+/**
+ * Who solves the missing material: Quality, once all that is short lies here and only its check is missing; else the warehouse, as before.
+ * One rule for the order's page and the print window.
+ */
+export const materialSolverOf = (missing: readonly { readonly missing: string; readonly waits: string }[]): 'QUALITY' | 'WAREHOUSE' =>
+  missing.length > 0 && missing.every(onlyItsCheck) ? 'QUALITY' : 'WAREHOUSE'
+/** All that is short of this material is here and waits for its check: nothing of it is to order or to wait for. */
+export const onlyItsCheck = (row: { readonly missing: string; readonly waits: string }): boolean => new Dec(row.waits).gt(0) && new Dec(row.waits).gte(row.missing)
 
 /** The checks that say it of a product themselves: it has no list, or its list does not cover the order. */
 const LIST_POINTS: readonly string[] = ['NO_LINES', 'BOM', 'BOM_GAP']
