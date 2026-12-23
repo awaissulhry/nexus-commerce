@@ -12,6 +12,7 @@ export const manifest = defineManifest({
   'GET /auth/office/me': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/step-up': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/setup': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  'POST /auth/office/totp/cancel': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/confirm': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/disable': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/replace': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
