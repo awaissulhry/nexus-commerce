@@ -1,5 +1,6 @@
+import type { Prisma } from '@nexus/factory-db'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
-import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, type Actor, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { isRowWarning, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-domain/sales/order-import/importer'
 import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -101,8 +102,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     // Each line: the style by code, the colourway by code or name (as the office picks them). The customer's own and its team's are the order's to
     // take (the rule PRIVATE_LABEL), also for who reaches the customer and not its team; any other customer's is one nobody has.
     const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
-    const brand = styleBrandWhere(actor, ORDERS_VIEW)
-    const reached = Object.keys(brand).length === 0 ? {} : { OR: [brand, { brandPartyId: { in: own } }] }
+    const reached = anyOf([styleBrandWhere(actor, ORDERS_VIEW) as WhereClause, { brandPartyId: { in: own } }]) as Prisma.StyleWhereInput
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
