@@ -15,7 +15,7 @@ import {
   type FinishFacts,
   type SendBackLine,
 } from '@nexus/factory-domain/sales/returns-outcomes/rules'
-import { isSafetyReturn, type GoodsOutcome, type ReturnCause, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { isSafetyReturn, treatedAsProtective, type GoodsOutcome, type ReturnCause, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
@@ -73,7 +73,7 @@ export async function outcomeFactsOf(db: Reader, rma: RmaRow): Promise<OutcomeFa
 
 /** The send-back facts of a line (W2a's safety rule: a protective garment returned for a defect never goes back as it came). */
 export function sendBackLineOf(line: LineRow, sold: SoldFacts | undefined, onDdt: string | null): SendBackLine {
-  const ppe = sold?.style?.ppe ?? false
+  const ppe = treatedAsProtective(line, sold?.style)
   return {
     id: line.id,
     seq: line.seq,

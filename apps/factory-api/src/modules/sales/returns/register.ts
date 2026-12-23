@@ -1,5 +1,5 @@
 import { REGISTER_LIMITS } from '@nexus/factory-domain/compliance/register/rules'
-import { isSafetyReturn, type ReturnCause } from '@nexus/factory-domain/sales/returns/rules'
+import { isSafetyReturn, treatedAsProtective, type ReturnCause } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandTools } from '../../../core/command'
 import { addToRegisterEntryFor, openRegisterEntryFor } from '../../compliance/register/hook'
 import { readEntryBySource } from '../../compliance/register/store'
@@ -53,7 +53,10 @@ export async function openSafetyEntries(tools: CommandTools, rma: Pick<RmaRow, '
   const safety: SafetyLine[] = []
   for (const line of lines) {
     const facts = sold.get(lineKeyOf(line))
-    const ppe = facts?.style?.ppe ?? false
+    // A free row names no product: somebody said it is a protective garment, or (once it is decided) nobody was asked.
+    const free = line.kind === 'FREE'
+    if (free && line.protective === null && line.disposition === null) continue
+    const ppe = treatedAsProtective(line, facts?.style)
     if (!isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null })) continue
     const orderLineId = facts?.orderLine?.id ?? null
     const shipment = orderLineId
@@ -64,7 +67,7 @@ export async function openSafetyEntries(tools: CommandTools, rma: Pick<RmaRow, '
         })
       : null
     if (!shipment || !facts?.style) {
-      answers.set(line.id, { lineId: line.id, seq: line.seq, entryId: null, reference: null, opened: false, words: `Line ${line.seq} names no shipment: ${byHand(line.seq)}` })
+      answers.set(line.id, { lineId: line.id, seq: line.seq, entryId: null, reference: null, opened: false, words: free && line.protective === null ? `Nobody said if line ${line.seq} is a protective garment: if it is, ${byHand(line.seq)}` : `Line ${line.seq} names no shipment: ${byHand(line.seq)}` })
       continue
     }
     const why = line.cause ? `found ${line.cause.toLowerCase().replace('_', ' ')} at the inspection` : `returned for ${line.reasonCode.toLowerCase().replace(/_/g, ' ')}`

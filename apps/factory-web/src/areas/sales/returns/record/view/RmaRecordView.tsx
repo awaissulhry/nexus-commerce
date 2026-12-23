@@ -26,6 +26,7 @@ import {
   outcomesFor,
   ownerName,
   PICKABLE_DISPOSITIONS,
+  previewProblemsOf,
   receiptDraftOf,
   repairHref,
   requestedStep, // owr-buildc-ns8
@@ -47,6 +48,7 @@ import { AddLinesModal } from './AddLinesModal'
 // F-CP-160: the money wall's words (a credit-only line is a price holder's decision).
 import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
 import { RmaDialogs } from './RmaDialogs'
+import { RestockWhy, WhichGarment, WhichGarments } from './WhichGarment'
 
 /**
  * A return's record (SCR-112, design sales.returns › Return (RMA), `?tab=lines|inspection|credit|shipments`; B-TH-259: on RecordFrame,
@@ -364,6 +366,7 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
   return (
     <div className="fw-q-stack">
       {!editable && editHeld && <Banner tone="info" title={t('lines.readOnly', { why: say(t, editHeld) })} />}
+      <WhichGarments model={model} actions={actions} />
       {/* B-W2b-16: more lines on an open return, picked from what the customer may still send back. */}
       <div className="fw-rr-lines-head">
         {editable && <p className="fw-q-hint">{t('lines.editHint')}</p>}
@@ -395,7 +398,7 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
   const inspectHeld = returnStep('inspect', rma, can, model.offline)
   const drafted = received.filter((line) => line.disposition === null && model.decisions[line.id]?.disposition)
   const draftProblems = decisionDraftProblems(model.decisions, received, can.price)
-  const previewProblems = model.decisionPreview?.lines.flatMap((line) => line.problems.map(() => ({ key: 'decide.problem.line', params: { seq: line.seq } }))) ?? []
+  const previewProblems = previewProblemsOf(model.decisionPreview, received)
   const allHeld = decideHeld ? say(t, decideHeld) : drafted.length === 0 ? t('decide.pickFirst') : model.dialogBusy ? t('quality:common.working') : draftProblems[0] ? say(t, draftProblems[0]) : previewProblems[0] ? say(t, previewProblems[0]) : null
   const ungraded = received.filter((line) => line.grade === null && line.disposition === null)
 
@@ -460,7 +463,8 @@ function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine
       }
     >
       <div className="fw-q-stack">
-        {line.safety && <Banner tone="warning" title={t('inspect.safety')} />}
+        {line.safety && !line.asksWhich && <Banner tone="warning" title={t('inspect.safety')} />}
+        <WhichGarment line={line} model={model} actions={actions} />
         <KeyValue
           columns={3}
           items={[
@@ -542,6 +546,7 @@ function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine
             )}
           </div>
         )}
+        <RestockWhy line={line} model={model} actions={actions} />
         {!decided && draft.disposition && (
           <p className="fw-q-hint" aria-live="polite">
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}

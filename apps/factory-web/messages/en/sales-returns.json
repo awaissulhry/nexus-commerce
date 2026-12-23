@@ -178,7 +178,8 @@
       "place": "The site has no such place.",
       "ppeRestock": "A used protective garment is never restocked as new.",
       "restock": "Only a new or like-new garment goes back into stock as new.",
-      "safety": "A protective garment returned for a defect: repair, quarantine or scrap only."
+      "safety": "A protective garment returned for a defect: repair, quarantine or scrap only.",
+      "which": "Say which garment it is first."
     },
     "hint": "Decide this line:",
     "outcome": "Where the goods go",
@@ -188,9 +189,14 @@
     "problem": {
       "creditNumber": "Line {seq}: the credit is not an amount.",
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
-      "line": "Line {seq} cannot be decided so: check it."
+      "line": "Line {seq} cannot be decided so: check it.",
+      "why": "Line {seq}: a fault was named. Say why it goes back into stock all the same.",
+      "which": "Line {seq}: say first which garment it is. Then it can go into stock or be credited."
     },
-    "repairNext": "After the decision, make the repair order from this line."
+    "repairNext": "After the decision, make the repair order from this line.",
+    "why": "Why does it go back into stock all the same?",
+    "whyHint": "A fault was named. Your words are kept with the decision.",
+    "whyKept": "Back into stock all the same: {why}"
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -1002,7 +1008,7 @@
     "sub": "Pick more of what the customer sends back from its invoiced and shipped lines: never more than is left.",
     "submit_one": "Add {count} line",
     "submit_other": "Add {count} lines",
-    "taken": "Already line {seq} of this return: change its pieces on the Lines tab.",
+    "taken": "Line {seq} of this return has some of it already: add one more here when it has another fault.",
     "done_one": "{count} line added.",
     "done_other": "{count} lines added."
   },
@@ -1036,6 +1042,34 @@
       "OFFICE": "The office",
       "PORTAL": "The customer’s portal",
       "LINK": "A claim link"
+    }
+  },
+  "which": {
+    "title": "Line {seq}: which garment is it?",
+    "why": "The customer wrote: “{words}”. Until somebody says it, it counts as a protective garment.",
+    "garment": "What this customer got",
+    "reading": "Reading what the customer got…",
+    "pick": "Pick the garment…",
+    "pickFirst": "Pick the garment first.",
+    "this": "It is this one",
+    "order": "order {number}",
+    "none": "Nothing this customer got has enough pieces left to come back.",
+    "failed": "What the customer got could not be read.",
+    "again": "Try again",
+    "notThere": "Not in the list? Is it a protective garment?",
+    "yes": "Yes, protective",
+    "no": "No",
+    "saidYes": "Line {seq} is a protective garment.",
+    "saidNo": "Line {seq} is not a protective garment.",
+    "change": "Change",
+    "changeOf": "Change the answer of line {seq}",
+    "held": "Your role can’t open or change returns (sales).",
+    "done": {
+      "linked": "Line {seq} is {garment}.",
+      "yes": "Line {seq} is a protective garment.",
+      "yesRegister": "Line {seq} is a protective garment with a defect: write it in the PPE register by hand (Compliance).",
+      "no": "Line {seq} is not a protective garment.",
+      "back": "Line {seq}: the answer is taken back."
     }
   }
 }

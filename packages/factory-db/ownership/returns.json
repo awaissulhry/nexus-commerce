@@ -17,8 +17,8 @@
       "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
-        "factory_floor_runtime": { "privileges": ["select", "update"], "scopedBy": ["site"], "hiddenColumns": ["unitPrice", "discountPct", "creditAmount", "feeAmount", "removedById", "removeReason"] },
-        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["inspectedById", "decidedById", "createdById", "removedById", "removeReason"] }
+        "factory_floor_runtime": { "privileges": ["select", "update"], "scopedBy": ["site"], "hiddenColumns": ["unitPrice", "discountPct", "creditAmount", "feeAmount", "removedById", "removeReason", "protective", "outcomeReason"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["inspectedById", "decidedById", "createdById", "removedById", "removeReason", "protective", "outcomeReason"] }
       }
     },
     "ReturnPriceProposal": {

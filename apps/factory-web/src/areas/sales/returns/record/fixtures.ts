@@ -164,6 +164,12 @@ const SALES_PRICED = { ...canFor('sales'), price: true }
 const decided: Record<string, DecisionDraft> = { [RMA_RECEIVED.lines[1]!.id]: { disposition: 'CREDIT_ONLY', outcome: 'RESTOCK', credit: '' } }
 const filledChecklist = { seams: 'PASS' as const, abrasionZones: 'PASS' as const, closures: 'NOT_APPLICABLE' as const, protectors: 'PASS' as const, replaced: true, lot: 'PRT-DEMO-07', level: '2' as const, certificateCovers: true, note: '' }
 
+// A row in the customer's own words, arrived and graded; and a jacket with an open seam.
+const FREE_LINE: Rma['lines'][number] = { ...RMA_RECEIVED.lines[1]!, seq: 30, kind: 'FREE', protective: null, asksWhich: true, restockAsksWhy: false, outcomeReason: null, invoiceLineId: null, salesOrderLineId: null, size: null, order: null, invoice: null, style: null, colourway: null, ppe: true, safety: true, description: 'a jacket, size 52, broken seam', reasonCode: 'DEFECT', reasonNote: null, unitPrice: null, receivedValue: null, currency: null, receivedQuantity: 1, quantity: 1, grade: 'LIKE_NEW', cause: null, suggestedOutcome: 'REPAIR', restockHeld: null }
+const RMA_FREE: Rma = { ...RMA_RECEIVED, lines: [FREE_LINE] }
+const WHICH = { returnable: RETURNABLE.map((line) => ({ ...line, left: Math.max(1, line.left) })), problem: null, busy: null, refused: null }
+const SEAM_LINE: Rma['lines'][number] = { ...RMA_RECEIVED.lines[1]!, ppe: false, safety: false, reasonNote: 'Too small. A seam is open too.', grade: 'LIKE_NEW', cause: null, suggestedOutcome: 'REPAIR', restockHeld: null, restockAsksWhy: true }
+
 export const designScreen = defineDesignScreen<DesignModel>({
   screen: 'SCR-112',
   title: 'Return or repair record (RMA: lines, inspection, credit, shipments; repair: intake, work, safety check, return)',
@@ -209,6 +215,13 @@ export const designScreen = defineDesignScreen<DesignModel>({
       model: { kind: 'rma', role: 'sales', model: rmaModel('sales', { can: SALES_NO_PRICE, rma: { ...RMA_RECEIVED, lines: [RMA_RECEIVED.lines[0]!, { ...RMA_RECEIVED.lines[1]!, grade: 'LIKE_NEW', cause: 'NO_FAULT', suggestedOutcome: 'RESTOCK' }] }, tab: 'inspection', decisions: { [RMA_RECEIVED.lines[1]!.id]: { disposition: 'REPLACE', outcome: 'RESTOCK', credit: '' } } }) },
     },
     { id: 'rma-grade', label: 'Grade 1 line (office inspection)', model: { kind: 'rma', role: 'inspector', model: rmaModel('inspector', { rma: RMA_RECEIVED, tab: 'inspection', dialog: { kind: 'grade', lineIds: [RMA_RECEIVED.lines[1]!.id], grade: '', cause: '', note: '' } }) } },
+    // ---- which garment a free row is, and why goods with a named fault go back into stock ----
+    { id: 'rma-which', label: 'A row in the customer’s own words: which garment is it? Picked from what they got, or protective yes / no', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_FREE, tab: 'inspection', which: WHICH }) }, note: 'Until somebody says it, it counts as a protective garment. The answer can be changed until the row is decided; a garment picked stays.' },
+    { id: 'rma-which-lines', label: 'The same question on Lines, before the goods arrive', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: { ...RMA_AUTHORISED, lines: [RMA_AUTHORISED.lines[0]!, { ...FREE_LINE, receivedQuantity: 0, receivedAt: null, grade: null, suggestedOutcome: null }] }, which: { ...WHICH, busy: FREE_LINE.id } }) } },
+    { id: 'rma-which-said', label: 'Said: not a protective garment (Change takes it back); a refused answer in words', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: { ...RMA_FREE, lines: [{ ...FREE_LINE, ppe: false, safety: false, protective: false, asksWhich: false }] }, tab: 'inspection', which: { ...WHICH, refused: { lineId: FREE_LINE.id, words: { key: 'refusal.stale' } } } }) } },
+    { id: 'rma-which-unread', label: 'What the customer got could not be read: try again; yes / no still work', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_FREE, tab: 'inspection', which: { ...WHICH, returnable: null, problem: 'which.failed' } }) } },
+    { id: 'rma-restock-why', label: 'An open seam, back into stock all the same: Decide waits for the reason', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: { ...RMA_RECEIVED, lines: [SEAM_LINE] }, tab: 'inspection', decisions: { [SEAM_LINE.id]: { disposition: 'REPLACE', outcome: 'RESTOCK', credit: '', why: '' } } }) } },
+    { id: 'rma-restock-kept', label: 'Decided: back into stock all the same, with its reason', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: { ...RMA_INSPECTED, lines: [{ ...SEAM_LINE, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'A loose thread: cut off, looked at twice.', followUp: 'REPLACEMENT_ORDER' }] }, tab: 'inspection' }) } },
     { id: 'rma-decided', label: 'Inspected: decided lines with their stock moves; Make replacement order', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_INSPECTED, tab: 'inspection' }) } },
     { id: 'rma-credit', label: 'Replacement & credit: the credit note draft and its SDI state, the repairs; nothing left to credit (Make it in Finance held)', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_INSPECTED, tab: 'credit' }) } },
     {

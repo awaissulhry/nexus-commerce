@@ -373,7 +373,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
             icon={<Shirt />}
             type={t('grade.garment', { seq: line.seq })}
             code={lineName(line)}
-            status={line.ppe ? t('line.ppe') : null}
+            status={line.ppeKnown === false ? t('line.ppeUnknown') : line.ppe ? t('line.ppe') : null}
             statusTone="warning"
             big={{ value: String(line.receivedQuantity), label: t('grade.pieces', { count: line.receivedQuantity }) }}
             facts={[
@@ -387,7 +387,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
           {suggestion ? (
             <div className="fw-floor-stack" aria-live="polite">
               <TaskLine tone="info" icon={<ClipboardList />}>
-                {t('grade.suggested', { outcome: t(`outcome.${suggestion.outcome}`) })}
+                {suggestion.outcome ? t('grade.suggested', { outcome: t(`outcome.${suggestion.outcome}`) }) : t('grade.suggestNone')}
               </TaskLine>
               {suggestion.held ? (
                 <TaskLine tone="warning" icon={<ShieldAlert />}>

@@ -111,6 +111,7 @@ export const RETURN_LIMITS = Object.freeze({
   internalNote: 2000,
   statusReason: 500,
   conditionNote: 1000,
+  outcomeReason: 500,
   carrierName: 120,
   trackingNumber: 80,
   ddtNumber: 40,
@@ -216,15 +217,17 @@ export interface SoldLine {
   readonly taken: number
   /** A second bound: what shipped of the order line and size, less what every RMA takes back of it. */
   readonly shippedLeft?: number | null
+  /** Pieces the other rows of the SAME return take back (two garments of one size, each with its own fault, are two rows). */
+  readonly here?: number
 }
 
-export const leftOf = (line: SoldLine): number => Math.max(0, Math.min(line.sold - line.taken, line.shippedLeft ?? Number.POSITIVE_INFINITY))
+export const leftOf = (line: SoldLine): number => Math.max(0, Math.min(line.sold - line.taken, line.shippedLeft ?? Number.POSITIVE_INFINITY) - (line.here ?? 0))
 
 /** The words of a quantity above what may come back (the cell's refusal: "with the sold number"). */
 export function aboveSoldWords(wanted: number, line: SoldLine): string | null {
   const left = leftOf(line)
   if (wanted <= left) return null
-  const taken = line.taken > 0 ? `, ${line.taken} already on other returns` : ''
+  const taken = `${line.taken > 0 ? `, ${line.taken} already on other returns` : ''}${line.here ? `, ${line.here} on other rows of this return` : ''}`
   return left === 0 ? `Nothing of it can come back: ${line.sold} sold${taken}.` : `At most ${left} can come back: ${line.sold} sold${taken}.`
 }
 
@@ -241,26 +244,76 @@ export const SAFETY_REASON_CODES: readonly string[] = Object.freeze(['DEFECT'])
 export const isSafetyReturn = (line: { readonly ppe: boolean; readonly reasonCode: string; readonly cause?: ReturnCause | null }): boolean =>
   line.ppe && (SAFETY_REASON_CODES.includes(line.reasonCode) || line.cause === 'OUR_DEFECT' || line.cause === 'MISUSE')
 
+/**
+ * Whether a returned garment is treated as a protective one. A line that names what was sold: its product says it. A free row (the
+ * customer's own words) names no product: what the office said of it once, and "not known" counts as protective, so nothing is taken
+ * for harmless because nobody asked (the repairs treat it the same way).
+ */
+export const treatedAsProtective = (line: { readonly kind: ReturnLineKind; readonly protective?: boolean | null | undefined }, product: { readonly ppe: boolean } | null | undefined): boolean =>
+  product ? product.ppe : line.kind === 'FREE' && line.protective !== false
+
+// ---- a named fault --------------------------------------------------------------------------------------------------
+
+/** The customer's reasons that name a fault of the garment itself (the RETURN list's standard codes). */
+export const FAULT_REASON_CODES: readonly string[] = Object.freeze(['DEFECT', 'DAMAGED_IN_TRANSIT'])
+
+/** The causes an inspection finds that are a fault of the garment. */
+const FAULT_CAUSES: readonly ReturnCause[] = ['OUR_DEFECT', 'TRANSIT', 'MISUSE']
+
+/** An open seam, a tear or a hole in somebody's own words (English and Italian): a hint, it only ever takes a suggestion away. */
+const FAULT_WORDS =
+  /(?<!\p{L})(?:seams?|stitch(?:es|ing)?|unstitched|torn|tears?|ripped|rips?|holes?|frayed|broken|cucitur[ae]|scucit[aoei]|scuciture|strapp[oi]|strappat[aoei]|buc(?:o|hi)|bucat[aoei]|lacerat[aoei]|lacerazion[ei]|rott[aoei])(?!\p{L})/iu
+
+/**
+ * What a row's description says beside its product's own names: a free row's whole text, also once it was linked to what was sold; a
+ * picked garment's is its product's name and says nothing ("Double-stitch jacket" is no fault).
+ */
+export function wordsBeside(description: string | null | undefined, names: readonly (string | null | undefined)[]): string {
+  let words = (description ?? '').toLowerCase()
+  for (const name of names) if (name) words = words.replaceAll(name.toLowerCase(), ' ')
+  return words
+}
+
+/**
+ * Whether anybody named a fault: what the inspection found (its cause, its words), else what the customer said (the reason, their
+ * words, and a description of their own). "No fault found" ends what the customer said; the inspector's own words still count.
+ */
+export function namesFault(line: Pick<GradedLine, 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'ownWords'>): boolean {
+  if (line.cause !== null && FAULT_CAUSES.includes(line.cause)) return true
+  if (FAULT_WORDS.test(line.conditionNote ?? '')) return true
+  if (line.cause === 'NO_FAULT') return false
+  return FAULT_REASON_CODES.includes(line.reasonCode) || FAULT_WORDS.test(line.reasonNote ?? '') || FAULT_WORDS.test(line.ownWords ?? '')
+}
+
 // ---- grading --------------------------------------------------------------------------------------------------------
 
 export interface GradedLine {
   readonly grade: ReturnGrade
   readonly cause: ReturnCause | null
+  /** Treated as a protective garment (treatedAsProtective: a free row nobody asked about counts as one). */
   readonly ppe: boolean
   readonly reasonCode: string
+  /** The customer's words about it, and the inspector's. */
+  readonly reasonNote?: string | null | undefined
+  readonly conditionNote?: string | null | undefined
+  /** What the description says beside the product's names (wordsBeside). */
+  readonly ownWords?: string | null | undefined
 }
+
+/** A protective garment that was worn or misused: used, whatever its grade says. */
+const usedProtective = (line: GradedLine): boolean => line.ppe && (line.grade !== 'NEW' || line.cause === 'WEAR' || line.cause === 'MISUSE')
 
 /**
  * Where the goods should go after their grade (floor.returnsin "the suggested outcome from the return policy: restock,
- * repair, second quality, scrap"; a used protective garment is held from "restock as new").
+ * repair, second quality, scrap"; a used protective garment is held from "restock as new"). A garment with a named fault (an open
+ * seam, a tear) is never suggested for the stock: a protective one waits in quarantine, any other goes to repair.
  */
 export function suggestedOutcome(line: GradedLine): GoodsOutcome {
-  const safety = isSafetyReturn(line)
+  const safety = isSafetyReturn(line) || (line.ppe && namesFault(line))
   switch (line.grade) {
     case 'NEW':
-      return safety ? 'QUARANTINE' : 'RESTOCK'
     case 'LIKE_NEW':
-      return safety ? 'QUARANTINE' : line.ppe ? 'SECOND_QUALITY' : 'RESTOCK'
+      return safety ? 'QUARANTINE' : namesFault(line) ? 'REPAIR' : usedProtective(line) ? 'SECOND_QUALITY' : 'RESTOCK'
     case 'GOOD':
       return safety ? 'QUARANTINE' : 'SECOND_QUALITY'
     case 'DAMAGED':
@@ -273,9 +326,18 @@ export function suggestedOutcome(line: GradedLine): GoodsOutcome {
 /** Why the suggested outcome is held from RESTOCK, in words (null: nothing held). */
 export function restockHeldWords(line: GradedLine): string | null {
   if (isSafetyReturn(line)) return 'A protective garment returned for a defect goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
-  if (line.grade === 'NEW' || (line.grade === 'LIKE_NEW' && !line.ppe)) return null
+  if (!usedProtective(line) && (line.grade === 'NEW' || line.grade === 'LIKE_NEW')) return null
   return line.ppe ? 'A used protective garment is never restocked as new: second quality, quarantine or scrap.' : 'Only a new or like-new garment goes back into stock as new.'
 }
+
+/** Back into stock is allowed, but a fault was named: whoever decides it all the same says why, and it is kept. */
+export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(line) === null && namesFault(line)
+
+/** What Decide asks then. */
+export const RESTOCK_WHY_WORDS: Words = Object.freeze({
+  en: 'A fault was named: say why it goes back into stock all the same.',
+  it: 'È stato indicato un difetto: dire perché torna comunque a magazzino.',
+})
 
 // ---- deciding -------------------------------------------------------------------------------------------------------
 
@@ -295,6 +357,17 @@ export const OUTCOMES_BY_DISPOSITION: Readonly<Record<ReturnDisposition, readonl
 /** The outcomes that put the goods into stock (a stock move into a place of the site). */
 export const STOCK_OUTCOMES: readonly GoodsOutcome[] = Object.freeze(['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE'])
 
+/**
+ * The suggestion for a line of either kind: a free row names no style, colour and size, so nothing of it can go into any place of the
+ * stock. With a named fault it goes to repair (which checks a protective garment); else nothing is suggested until somebody says which
+ * garment it is.
+ */
+export function suggestionFor(kind: ReturnLineKind, line: GradedLine): GoodsOutcome | null {
+  const outcome = suggestedOutcome(line)
+  if (kind === 'SOLD' || !STOCK_OUTCOMES.includes(outcome)) return outcome
+  return isSafetyReturn(line) || namesFault(line) ? 'REPAIR' : null
+}
+
 /** What a decision starts next (the work part of its effect). */
 export const RETURN_FOLLOW_UPS = ['REPAIR_ORDER', 'REPLACEMENT_ORDER', 'CREDIT_NOTE', 'RETURN_DDT'] as const
 export type ReturnFollowUp = (typeof RETURN_FOLLOW_UPS)[number]
@@ -311,6 +384,8 @@ export interface DecisionDraft {
   readonly goodsOutcome: GoodsOutcome
   /** Minor units; undefined: the default for the disposition. */
   readonly creditAmount?: number | undefined
+  /** Why goods with a named fault go back into stock all the same (restockAsksWhy). */
+  readonly outcomeReason?: string | null | undefined
 }
 
 export interface DecisionFacts extends Partial<GradedLine> {
@@ -373,10 +448,13 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
   // made-to-measure is on is the API's check (sales/fittings/remake.ts remakeDecisionFor).
   const allowed = OUTCOMES_BY_DISPOSITION[draft.disposition]
   if (!allowed.includes(draft.goodsOutcome)) problems.push({ path: 'goodsOutcome', message: `${dispositionWords(draft.disposition)}: the goods ${allowed.map(outcomeWords).join(', or ')}.` })
-  const line: GradedLine = { grade: facts.grade, cause: facts.cause ?? null, ppe: facts.ppe ?? false, reasonCode: facts.reasonCode ?? '' }
+  const line: GradedLine = { grade: facts.grade, cause: facts.cause ?? null, ppe: facts.ppe ?? false, reasonCode: facts.reasonCode ?? '', reasonNote: facts.reasonNote, conditionNote: facts.conditionNote, ownWords: facts.ownWords }
   if (draft.goodsOutcome === 'RESTOCK') {
     const held = restockHeldWords(line)
+    const why = (draft.outcomeReason ?? '').trim()
     if (held) problems.push({ path: 'goodsOutcome', message: held })
+    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: RESTOCK_WHY_WORDS.en })
+    else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', message: `At most ${RETURN_LIMITS.outcomeReason} characters.` })
   } else if ((draft.goodsOutcome === 'SECOND_QUALITY' || draft.goodsOutcome === 'BACK_TO_CUSTOMER') && isSafetyReturn(line)) {
     problems.push({ path: 'goodsOutcome', message: 'A protective garment returned for a defect goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.' })
   }

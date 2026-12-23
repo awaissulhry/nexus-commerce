@@ -369,19 +369,50 @@ describe('ReturnPriceProposal (N28: the two amounts)', () => {
   })
 })
 
+describe('which garment a free row is, and why goods with a fault go back into stock', () => {
+  it('said of a free row only, also once the goods arrived, until it is decided; never by the dock', async () => {
+    const rma = await newReturn()
+    const free = await newLine(rma, { kind: 'FREE' })
+    const sold = await newLine(rma)
+    await expect(update(office(), 'ReturnLine', sold, 'protective = false')).rejects.toThrow(/its product says if it is a protective garment/)
+    await receive(rma, [[free, 1], [sold, 1]])
+    expect(await update(office(), 'ReturnLine', free, 'protective = true, version = version + 1')).toBe(1)
+    expect(await update(office(), 'ReturnLine', free, 'protective = NULL, version = version + 1')).toBe(1)
+    expect(await update(office(), 'ReturnLine', free, 'protective = false, version = version + 1')).toBe(1)
+    await expect(run(floor(), `UPDATE "ReturnLine" SET protective = true WHERE id = $1::uuid`, free)).rejects.toThrow(DENIED)
+    // What was said stays on the row once it is linked; the product counts from then on.
+    const linked = await newLine(rma, { kind: 'FREE' }).catch(() => null)
+    expect(linked).toBeNull() // what comes back is fixed once goods arrived
+    expect(await decide(free)).toBe(1)
+    await expect(update(office(), 'ReturnLine', free, 'protective = true')).rejects.toThrow(/whether it is a protective garment was said before/)
+  })
+
+  it('the reason stands only beside "back into stock", in 1 to 500 characters', async () => {
+    const rma = await newReturn()
+    const line = await newLine(rma)
+    await receive(rma, [[line, 1]])
+    await expect(update(office(), 'ReturnLine', line, `"outcomeReason" = 'Looked at twice'`)).rejects.toThrow(/ReturnLine_outcomeReason_check/)
+    await run(office(), `UPDATE "ReturnLine" SET grade = 'NEW', "inspectedAt" = now(), "inspectedById" = $2::uuid, version = version + 1 WHERE id = $1::uuid`, line, a.actorId)
+    const back = (why: string) => update(office(), 'ReturnLine', line, `disposition = 'REPLACE', "goodsOutcome" = 'RESTOCK', "decidedAt" = now(), "decidedById" = $2::uuid, "outcomeReason" = $3, version = version + 1`, a.actorId, why)
+    await expect(back('  ')).rejects.toThrow(/ReturnLine_outcomeReason_check/)
+    await expect(back('x'.repeat(501))).rejects.toThrow(/ReturnLine_outcomeReason_check/)
+    expect(await back('Looked at twice: a loose thread.')).toBe(1)
+  })
+})
+
 describe('the grants', () => {
   it('grants: the floor reads kind, wish, removedAt, never removedById/removeReason, no proposal, no StoredFile.seq; the partner reads no proposal, no removedById, no seq', async () => {
     const row = gridA.freeLineIds.noticeOnly
     // The floor of A1 reads the row's kind, the wish and whether it is out (its reads leave taken-out rows out).
     expect(await sql(floor(), `SELECT kind::text AS kind, "outcomeWanted"::text AS wish, "removedAt" FROM "ReturnLine" WHERE id = $1::uuid`, row)).toEqual([{ kind: 'FREE', wish: 'NOTICE_ONLY', removedAt: null }])
-    for (const column of ['removedById', 'removeReason']) await expect(sql(floor(), `SELECT "${column}" FROM "ReturnLine" LIMIT 1`)).rejects.toThrow(DENIED)
+    for (const column of ['removedById', 'removeReason', 'protective', 'outcomeReason']) await expect(sql(floor(), `SELECT "${column}" FROM "ReturnLine" LIMIT 1`)).rejects.toThrow(DENIED)
     // … and never takes a row out (it may write what it sees: the guard keeps it to what arrived).
     await expect(run(floor(), `UPDATE "ReturnLine" SET "removedAt" = now() WHERE id = $1::uuid`, row)).rejects.toThrow(/the dock writes only what arrived/)
     await expect(sql(floor(), `SELECT id FROM "ReturnPriceProposal" LIMIT 1`)).rejects.toThrow(DENIED)
     await expect(sql(floor(), `SELECT seq FROM "StoredFile" LIMIT 1`)).rejects.toThrow(DENIED)
     // The partner (P1's own rows) reads the same, never who took a row out or why, no amount, no photo's place.
     expect(await sql(partner(), `SELECT kind::text AS kind, "outcomeWanted"::text AS wish FROM "ReturnLine" WHERE id = $1::uuid`, row)).toEqual([{ kind: 'FREE', wish: 'NOTICE_ONLY' }])
-    for (const column of ['removedById', 'removeReason']) await expect(sql(partner(), `SELECT "${column}" FROM "ReturnLine" LIMIT 1`)).rejects.toThrow(DENIED)
+    for (const column of ['removedById', 'removeReason', 'protective', 'outcomeReason']) await expect(sql(partner(), `SELECT "${column}" FROM "ReturnLine" LIMIT 1`)).rejects.toThrow(DENIED)
     await expect(sql(partner(), `SELECT id FROM "ReturnPriceProposal" LIMIT 1`)).rejects.toThrow(DENIED)
     await expect(sql(partner(), `SELECT seq FROM "StoredFile" LIMIT 1`)).rejects.toThrow(DENIED)
     // The office reads its tenant's amounts only, and deletes none.

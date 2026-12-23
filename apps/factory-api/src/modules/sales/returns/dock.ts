@@ -14,7 +14,8 @@ import {
   restockHeldWords,
   RETURN_LIMITS,
   RETURN_REASON_LIST,
-  suggestedOutcome,
+  suggestionFor,
+  treatedAsProtective,
   type ParcelCondition,
   type ReturnCause,
   type ReturnGrade,
@@ -30,7 +31,7 @@ import { hiddenLinksOf, wallLinks, type HiddenLinks, type Sight } from '../servi
 import { actorIdOf, dockReturn, dockSight } from './access'
 import { scanCodeWhere } from '../returns-depth/scan'
 import { lockReturn, touchReturn } from './rma'
-import { asDay, FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS, lineKeyOf, lineMoves, LINE_RECORD, photoCounts, RECEIPT_COLUMNS, RECEIPT_RECORD, soldFactsOf, w2aDispositionOf, type FloorRmaRow, type Reader } from './store'
+import { asDay, FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS, gradedOf, lineKeyOf, lineMoves, LINE_RECORD, photoCounts, RECEIPT_COLUMNS, RECEIPT_RECORD, soldFactsOf, w2aDispositionOf, type FloorRmaRow, type Reader } from './store'
 
 /**
  * The dock (B-W2a-43; LOG-114 "Receive a return at the dock", QHS-117 "Return inspection and grading"; design
@@ -77,15 +78,15 @@ async function placesOf(db: Reader, siteId: string) {
 }
 
 /** What the dock shows of the garments each line names: style, colourway, whether it is PPE (never a price). */
-type Garments = Map<string, { readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly code: string; readonly name: string } | null; readonly ppe: boolean }>
+type Garments = Map<string, { readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly code: string; readonly name: string } | null; readonly ppe: boolean; readonly ppeKnown: boolean }>
 
 async function garmentsOf(db: Reader, returnId: string): Promise<Garments> {
-  const lines = await db.returnLine.findMany({ where: { returnId, removedAt: null /* s4: taken-out rows are not expected */ }, select: { id: true, salesOrderLineId: true, invoiceLineId: true } })
+  const lines = await db.returnLine.findMany({ where: { returnId, removedAt: null /* s4: taken-out rows are not expected */ }, select: { id: true, salesOrderLineId: true, invoiceLineId: true, kind: true, protective: true } })
   const sold = await soldFactsOf(db, lines)
   return new Map(
     lines.map((line) => {
       const facts = sold.get(lineKeyOf(line))
-      return [line.id, { style: facts?.style ? { code: facts.style.code, name: facts.style.name } : null, colourway: facts?.colourway ? { code: facts.colourway.code, name: facts.colourway.name } : null, ppe: facts?.style?.ppe ?? false }] as const
+      return [line.id, { style: facts?.style ? { code: facts.style.code, name: facts.style.name } : null, colourway: facts?.colourway ? { code: facts.colourway.code, name: facts.colourway.name } : null, ppe: treatedAsProtective(line, facts?.style), ppeKnown: !!facts?.style || line.kind !== 'FREE' || line.protective !== null }] as const
     }),
   )
 }
@@ -135,7 +136,7 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments, hidden
       const garment = garments.get(line.id)
       const ppe = garment?.ppe ?? false
       const reason = reasons.get(line.reasonCode)
-      const graded = line.grade ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe, reasonCode: line.reasonCode } : null
+      const graded = gradedOf(line, ppe, garment)
       const stock = moves.get(line.id) ?? []
       return {
         id: line.id,
@@ -162,13 +163,16 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments, hidden
         cause: line.cause,
         conditionNote: line.conditionNote,
         photos: linePhotos.get(line.id) ?? 0,
-        suggestedOutcome: graded ? suggestedOutcome(graded) : null,
+        suggestedOutcome: graded ? suggestionFor(line.kind, graded) : null,
         restockHeld: graded ? restockHeldWords(graded) : null,
         disposition: w2aDispositionOf(line.disposition),
         goodsOutcome: line.goodsOutcome,
         /** Where the goods go: the decided outcome's place, else (received) the inspection place. */
         place: stock[0]?.locationCode ?? (line.receivedQuantity > 0 && line.disposition === null ? (places.inspection?.code ?? null) : null),
         version: line.version,
+        /** A free row nobody named yet: whether it is a protective garment is not known, so it is treated as one. */
+        ppeKnown: garment?.ppeKnown ?? true,
+        kind: line.kind,
       }
     }),
     receipts: receipts.map((receipt) => ({ id: receipt.id, receivedAt: toUtcIso(receipt.receivedAt), parcels: receipt.parcels, parcelCondition: receipt.parcelCondition, customerDdtNumber: receipt.customerDdtNumber, photos: receiptPhotos.get(receipt.id) ?? 0 })),

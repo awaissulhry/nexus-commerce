@@ -22,16 +22,22 @@ import {
   OUTCOMES_BY_DISPOSITION,
   policyInForce,
   policyProblems,
+  namesFault,
+  restockAsksWhy,
   restockHeldWords,
   returnActions,
   RETURN_MOVES,
   RETURN_STATUSES,
   statusWords,
   suggestedOutcome,
+  suggestionFor,
+  treatedAsProtective,
   takenOutTwinWords,
   trackingOf,
   valueOf,
   windowWarning,
+  wordsBeside,
+  type GradedLine,
 } from './rules'
 
 describe('the RMA moves (the …_sales_w2a_guards trigger’s)', () => {
@@ -81,6 +87,10 @@ describe('never above what was sold (SAL-335)', () => {
     expect(aboveSoldWords(1, { sold: 2, taken: 1 })).toBeNull()
     expect(aboveSoldWords(2, { sold: 2, taken: 1 })).toBe('At most 1 can come back: 2 sold, 1 already on other returns.')
     expect(aboveSoldWords(1, { sold: 1, taken: 1 })).toBe('Nothing of it can come back: 1 sold, 1 already on other returns.')
+    // Two rows of one item on the same return count together.
+    expect(aboveSoldWords(1, { sold: 2, taken: 0, here: 1 })).toBeNull()
+    expect(aboveSoldWords(2, { sold: 2, taken: 0, here: 1 })).toBe('At most 1 can come back: 2 sold, 1 on other rows of this return.')
+    expect(aboveSoldWords(1, { sold: 5, taken: 0, shippedLeft: 1, here: 1 })).toBe('Nothing of it can come back: 5 sold, 1 on other rows of this return.')
   })
 })
 
@@ -101,6 +111,43 @@ describe('grading and the suggested outcome (QHS-117)', () => {
     expect(restockHeldWords({ ...protective, grade: 'LIKE_NEW' })).toBe('A used protective garment is never restocked as new: second quality, quarantine or scrap.')
     expect(restockHeldWords({ ...jacket, grade: 'NEW' })).toBeNull()
   })
+  it('never suggests the stock for a garment with a named fault: an open seam, a tear, whoever said it', () => {
+    const says = (over: Partial<GradedLine>) => ({ ...jacket, grade: 'NEW', ...over }) as GradedLine
+    for (const line of [
+      says({ reasonCode: 'DEFECT' }), says({ reasonCode: 'DAMAGED_IN_TRANSIT', grade: 'LIKE_NEW' }), says({ cause: 'OUR_DEFECT' }), says({ cause: 'TRANSIT' }), says({ cause: 'MISUSE' }),
+      says({ reasonNote: 'A seam is open under the arm' }), says({ reasonNote: 'La cucitura è aperta' }), says({ reasonNote: 'uno strappo sulla manica' }), says({ conditionNote: 'Torn lining' }), says({ ownWords: 'jacket, broken seam' }),
+    ]) {
+      expect(suggestedOutcome(line), JSON.stringify(line)).toBe('REPAIR')
+      expect(restockAsksWhy(line), JSON.stringify(line)).toBe(true)
+      // A protective one waits in quarantine.
+      expect(suggestedOutcome({ ...line, ppe: true }), JSON.stringify(line)).toBe('QUARANTINE')
+    }
+    // Words that only look like one, and an inspector who found nothing.
+    for (const line of [says({}), says({ reasonNote: 'Too tight at the shoulders, nothing else' }), says({ reasonNote: 'A tearoff label, a seamless vest' }), says({ reasonCode: 'DEFECT', cause: 'NO_FAULT' })]) {
+      expect(suggestedOutcome(line), JSON.stringify(line)).toBe('RESTOCK')
+      expect(restockAsksWhy(line)).toBe(false)
+    }
+    expect(suggestedOutcome(says({ cause: 'NO_FAULT', conditionNote: 'a small hole' }))).toBe('REPAIR')
+    // A worn protective garment is used, also when it still looks new.
+    expect(suggestedOutcome(says({ ppe: true, cause: 'WEAR' }))).toBe('SECOND_QUALITY')
+    expect(restockHeldWords(says({ ppe: true, cause: 'WEAR' }))).toMatch(/never restocked as new/)
+    expect(restockHeldWords(says({ ppe: true }))).toBeNull()
+    // What the product is called says nothing; the customer's own words stay, also once the row names its garment.
+    expect(wordsBeside('Double-stitch jacket, black', ['Double-stitch jacket', 'black']).trim()).toBe(',')
+    expect(namesFault({ ...jacket, ownWords: wordsBeside('Double-stitch jacket with a tear', ['Double-stitch jacket']) })).toBe(true)
+  })
+  it('a row nobody named counts as a protective garment until somebody says it is none, and gets no place in the stock', () => {
+    expect(treatedAsProtective({ kind: 'FREE', protective: null }, null)).toBe(true)
+    expect(treatedAsProtective({ kind: 'FREE', protective: true }, null)).toBe(true)
+    expect(treatedAsProtective({ kind: 'FREE', protective: false }, null)).toBe(false)
+    expect(treatedAsProtective({ kind: 'SOLD', protective: null }, { ppe: false })).toBe(false)
+    expect(treatedAsProtective({ kind: 'SOLD', protective: false }, { ppe: true })).toBe(true) // the product says it, whatever was said before
+    expect(treatedAsProtective({ kind: 'SOLD' }, null)).toBe(false)
+    expect(suggestionFor('FREE', { ...protective, grade: 'NEW', reasonCode: 'DEFECT' })).toBe('REPAIR')
+    expect(suggestionFor('FREE', { ...jacket, grade: 'NEW' })).toBeNull()
+    expect(suggestionFor('FREE', { ...jacket, grade: 'UNUSABLE' })).toBe('SCRAP')
+    expect(suggestionFor('SOLD', { ...jacket, grade: 'NEW' })).toBe('RESTOCK')
+  })
 })
 
 describe('the decision (SAL-341)', () => {
@@ -112,6 +159,18 @@ describe('the decision (SAL-341)', () => {
     expect(decisionProblems({ disposition: 'REMAKE', goodsOutcome: 'SCRAP' }, facts)).toEqual([])
     expect(decisionProblems({ disposition: 'REMAKE', goodsOutcome: 'RESTOCK' }, facts).map((problem) => problem.message)).toEqual(['Remake: the goods are scrapped, or are held in quarantine.'])
     expect(OUTCOMES_BY_DISPOSITION.SCRAP).toEqual(['SCRAP'])
+  })
+  it('back into stock with a named fault asks why; a protective garment with a defect goes there with no reason at all', () => {
+    const faulty = { ...facts, cause: null, reasonCode: 'DEFECT' } as const
+    const back = { disposition: 'REPLACE', goodsOutcome: 'RESTOCK' } as const
+    expect(decisionProblems(back, faulty)).toEqual([{ path: 'outcomeReason', message: 'A fault was named: say why it goes back into stock all the same.' }])
+    expect(decisionProblems({ ...back, outcomeReason: '  ' }, faulty)).toHaveLength(1)
+    expect(decisionProblems({ ...back, outcomeReason: 'Looked at twice: a loose thread, cut off.' }, faulty)).toEqual([])
+    expect(decisionProblems({ ...back, outcomeReason: 'x'.repeat(501) }, faulty).map((problem) => problem.path)).toEqual(['outcomeReason'])
+    expect(decisionProblems({ ...back, goodsOutcome: 'REPAIR' }, faulty)).toEqual([])
+    // The law's gate stays: no words open it.
+    expect(decisionProblems({ ...back, outcomeReason: 'It looks fine to me.' }, { ...faulty, ppe: true }).map((problem) => problem.path)).toEqual(['goodsOutcome'])
+    expect(decisionProblems({ ...back, outcomeReason: 'Hardly worn.' }, { ...facts, cause: null, ppe: true, grade: 'LIKE_NEW' }).map((problem) => problem.path)).toEqual(['goodsOutcome'])
   })
   it('never credits more than what came back is worth, and a credit only needs one', () => {
     expect(decisionProblems({ disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK', creditAmount: 42_001 }, facts).map((problem) => problem.message)).toEqual(['Never more than what came back is worth.'])

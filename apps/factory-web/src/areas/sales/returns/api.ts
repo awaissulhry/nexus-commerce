@@ -205,6 +205,13 @@ export const returnLineSchema = z.object({
   stock: z.array(z.object({ moveId: z.string(), locationId: z.string().nullable(), locationCode: z.string().nullable(), quantity: z.string() })),
   replacementLineId: z.string().nullable(),
   version: z.number(),
+  /** A free row (the customer's own words): what the office said of it, and whether it is still to be asked which garment it is. */
+  kind: z.enum(['SOLD', 'FREE']).optional(),
+  protective: z.boolean().nullable().optional(),
+  asksWhich: z.boolean().optional(),
+  /** A fault was named: back into stock only with a reason; the reason it was decided with. */
+  restockAsksWhy: z.boolean().optional(),
+  outcomeReason: z.string().nullable().optional(),
 })
 export type ReturnLine = z.infer<typeof returnLineSchema>
 
@@ -366,6 +373,24 @@ export const changeReturnLine = (api: ApiClient, rma: Versioned, lineId: string,
 export const removeReturnLine = (api: ApiClient, rma: Versioned, lineId: string) =>
   api.request('DELETE', `/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}`, { query: { version: rma.version }, schema: oneReturn, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.return)
 
+/** A free row linked to what was sold: its product says from then on what it is. Once, never back. */
+export const linkReturnLine = (api: ApiClient, rma: Versioned, lineId: string, sold: Pick<ReturnableLine, 'invoiceLineId' | 'salesOrderLineId' | 'size'>, idempotencyKey: string) =>
+  api
+    .post(`/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}/link`, {
+      body: { version: rma.version, ...(sold.invoiceLineId ? { invoiceLineId: sold.invoiceLineId } : { salesOrderLineId: sold.salesOrderLineId, size: sold.size }) },
+      schema: oneReturn,
+      idempotencyKey,
+    })
+    .then((answer) => answer.return)
+
+/** A free row nobody can link: a protective garment, or not; null takes the answer back. */
+export const sayProtective = (api: ApiClient, rma: Versioned, lineId: string, protective: boolean | null, idempotencyKey: string) =>
+  api.post(`/sales/returns/${seg(rma.id)}/lines/${seg(lineId)}/protective`, {
+    body: { version: rma.version, protective },
+    schema: z.object({ return: returnSchema, registerEntries: z.array(z.object({ lineId: z.string(), entryId: z.string().nullable() })) }),
+    idempotencyKey,
+  })
+
 export const cancelReturn = (api: ApiClient, rma: Versioned, reason: string) =>
   api.post(`/sales/returns/${seg(rma.id)}/cancel`, { body: { version: rma.version, reason }, schema: oneReturn, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.return)
 
@@ -413,6 +438,8 @@ export interface DecisionLine {
   toLocationId?: string | null
   /** B-W2b-346 (SIZE_EXCHANGE): the size the customer gets instead. */
   exchangeSize?: string | null
+  /** Why goods with a named fault go back into stock all the same. */
+  outcomeReason?: string | null
 }
 
 const decisionPreviewSchema = z.object({

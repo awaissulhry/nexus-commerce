@@ -19,11 +19,11 @@ import {
   outcomeWords,
   RETURN_DISPOSITIONS,
   STOCK_OUTCOMES,
-  suggestedOutcome,
+  suggestionFor,
+  treatedAsProtective,
   type GoodsOutcome,
   type ReturnCause,
   type ReturnDisposition,
-  type ReturnGrade,
   type ReturnStatus,
   type Words,
 } from '@nexus/factory-domain/sales/returns/rules'
@@ -35,7 +35,7 @@ import { exchangeProblemsFor } from '../returns-outcomes/exchange'
 import { officeReturn } from './access'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockReturn, recordOf, touchReturn } from './rma'
-import { currencyOf, LINE_COLUMNS, lineKeyOf, lineValue, moveKeyPrefix, readLines, soldFactsOf, type LineRow, type Reader, type ReturnView, type RmaRow, type SoldFacts } from './store'
+import { currencyOf, gradedOf, LINE_COLUMNS, lineKeyOf, lineValue, moveKeyPrefix, readLines, soldFactsOf, type LineRow, type Reader, type ReturnView, type RmaRow, type SoldFacts } from './store'
 // B-W2b-289 (SCM-179): the site's default quality place for finished garments when none is named.
 import { defaultPlaceFor } from '../../inventory/locations-depth/defaults'
 // B-W2b-360 (SAL-353): REMAKE of a made-to-measure unit (W2a refused it: "comes later").
@@ -91,6 +91,8 @@ export interface DecisionLine {
   readonly toLocationId?: string | null | undefined
   /** B-W2b-346 (SAL-351): SIZE_EXCHANGE: the size the customer gets instead. */
   readonly exchangeSize?: string | null | undefined
+  /** Why goods with a named fault go back into stock all the same (kept on the line, on its stock move and in the history). */
+  readonly outcomeReason?: string | null | undefined
 }
 
 export interface DecisionsBody {
@@ -116,6 +118,8 @@ interface PlannedDecision {
   readonly feeAmount: number | null
   /** B-W2b-346 (SAL-351): the size a SIZE_EXCHANGE gives instead; null for every other disposition. */
   readonly exchangeSize: string | null
+  /** Why it goes back into stock although a fault was named; null: not asked. */
+  readonly outcomeReason: string | null
   /** s4 (N28): the amount both sides agreed, for the pieces that came back (review #15); null: none agreed. */
   readonly agreed: number | null
   /** s4: the words of the agreed amount (cut in proportion; above the value): the preview's, money (the price grain). */
@@ -125,14 +129,21 @@ interface PlannedDecision {
 /** s4 (N29): a free row is credited only once the office linked it to a delivered line. */
 const FREE_ROW_CREDIT_WORDS = 'Link this free row to a delivered line first: a free row is credited only once it names what was sold.'
 
-const gradedOf = (line: LineRow, sold: SoldFacts | undefined) =>
-  line.grade ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe: sold?.style?.ppe ?? false, reasonCode: line.reasonCode } : null
+const factsOf = (line: LineRow, sold: SoldFacts | undefined) => gradedOf(line, treatedAsProtective(line, sold?.style), sold)
+
+/** What a free row may be decided to while it names no product: nothing that goes into the stock (it has no style, colour and size). */
+const FREE_ROW_STOCK_WORDS = 'Say which garment it is first: a free row names no style, colour and size, so it cannot go into stock.'
+const allowedFor = (disposition: ReturnDisposition, line: LineRow): readonly GoodsOutcome[] => {
+  const all = OUTCOMES_BY_DISPOSITION[disposition]
+  const rest = line.kind === 'FREE' ? all.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : all
+  return rest.length > 0 ? rest : all
+}
 
 /** The outcome a disposition takes when none is named: the suggested one when it fits, else its first. */
 function outcomeFor(disposition: ReturnDisposition, line: LineRow, sold: SoldFacts | undefined): GoodsOutcome {
-  const allowed = OUTCOMES_BY_DISPOSITION[disposition]
-  const graded = gradedOf(line, sold)
-  const suggested = graded ? suggestedOutcome(graded) : null
+  const allowed = allowedFor(disposition, line)
+  const graded = factsOf(line, sold)
+  const suggested = graded ? suggestionFor(line.kind, graded) : null
   return suggested && allowed.includes(suggested) ? suggested : (allowed[0] ?? 'QUARANTINE')
 }
 
@@ -180,8 +191,8 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     // B-W2b-360 (SAL-353): a remade unit's goods are scrapped unless the decision holds them in quarantine.
     const goodsOutcome = entry.goodsOutcome ?? (disposition === 'REMAKE' ? REMAKE_DEFAULT_OUTCOME : outcomeFor(disposition, line, facts))
     const value = lineValue(facts, line.receivedQuantity)
-    const graded = gradedOf(line, facts)
-    const decision = { disposition, goodsOutcome, ...(entry.creditAmount !== undefined && entry.creditAmount !== null ? { creditAmount: entry.creditAmount } : {}) }
+    const graded = factsOf(line, facts)
+    const decision = { disposition, goodsOutcome, ...(entry.creditAmount !== undefined && entry.creditAmount !== null ? { creditAmount: entry.creditAmount } : {}), outcomeReason: entry.outcomeReason }
     // s4 (N28; review #15): the agreed amount cut to the pieces that came back (agreed × received ÷ asked, rounded down).
     const agreedAll = agreedOf.get(line.id)?.agreedAmount ?? null
     const asked = askedOf.get(line.id) ?? line.quantity
@@ -206,7 +217,8 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     let sku: SkuRow | null = null
     if (STOCK_OUTCOMES.includes(goodsOutcome)) {
       const orderLine = facts?.orderLine ?? null
-      if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, message: `Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.` })
+      if (line.kind === 'FREE') problems.push({ path: `${at}/goodsOutcome`, message: FREE_ROW_STOCK_WORDS })
+      else if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, message: `Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.` })
       else {
         sku = (await readSkus(db, orderLine.styleId, [{ colourwayId: orderLine.colourwayId, size: line.size }])).get(skuKey(orderLine.colourwayId, line.size)) ?? null
         if (!sku) problems.push({ path: `${at}/goodsOutcome`, message: `${facts?.style?.code ?? 'The style'} ${facts?.colourway?.code ?? ''} size ${line.size} has no SKU: generate the style's SKU matrix first.` })
@@ -215,7 +227,7 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     // B-W2b-346 (SAL-351): a size exchange names another size of the style; no other disposition names one.
     const exchange = await exchangeProblemsFor(db, line, facts, disposition, entry.exchangeSize, at)
     problems.push(...exchange.problems)
-    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size, agreed, agreedWords })
+    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size, outcomeReason: goodsOutcome === 'RESTOCK' ? (entry.outcomeReason?.trim() || null) : null, agreed, agreedWords })
   }
   // B-W2b-341 (SAL-343): on a return checked against a policy, the fee rules withhold their fee from each credit.
   const fees = await decisionFees(db, rma, planned.map((entry) => ({ lineId: entry.line.id, reasonCode: entry.line.reasonCode, cause: entry.line.cause as ReturnCause | null, credit: entry.creditAmount, currency: currencyOf(entry.sold) })))
@@ -229,12 +241,13 @@ const amountText = (amount: number | null, currency: string | null): string | nu
 
 /** Every disposition with its outcomes for a line, each held with its reason; B-W2b-368: REMAKE only for a made-to-measure unit's line. */
 function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | null, remake: RemakeChoice | undefined, agreed: number | null) {
-  const graded = gradedOf(line, sold)
+  const graded = factsOf(line, sold)
   return RETURN_DISPOSITIONS.filter((disposition) => disposition !== 'REMAKE' || remake !== undefined).map((disposition) => ({
     disposition,
     outcomes: OUTCOMES_BY_DISPOSITION[disposition].map((outcome) => {
       const held = decisionProblems({ disposition, goodsOutcome: outcome }, { received: line.receivedQuantity, value, ...(graded ?? {}) }).find((problem) => problem.path === 'goodsOutcome')
-      return { outcome, held: (disposition === 'REMAKE' ? (remake?.refusal ?? null) : null) ?? held?.message ?? null }
+      const free = line.kind === 'FREE' && STOCK_OUTCOMES.includes(outcome) ? FREE_ROW_STOCK_WORDS : null
+      return { outcome, held: free ?? (disposition === 'REMAKE' ? (remake?.refusal ?? null) : null) ?? held?.message ?? null }
     }),
     defaultCredit: asMoney('price', defaultCredit(disposition, value, agreed)),
   }))
@@ -319,7 +332,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
         quantity: String(entry.line.receivedQuantity),
         uom: 'PCS',
         reference: rma.number,
-        note: `Customer return ${rma.number} line ${entry.line.seq}: the goods ${outcomeWords(entry.goodsOutcome)} (${entry.disposition}).`,
+        note: `Customer return ${rma.number} line ${entry.line.seq}: the goods ${outcomeWords(entry.goodsOutcome)} (${entry.disposition}).${entry.outcomeReason ? ` Why: ${entry.outcomeReason}` : ''}`,
         idempotencyKey: `${moveKeyPrefix(entry.line.id)}1`,
         ...(cost ? { cost } : {}),
       })
@@ -338,7 +351,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
     for (const entry of planned) {
       await tx.returnLine.update({
         where: { id: entry.line.id },
-        data: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, decidedAt: now, decidedById: actorId, creditAmount: entry.creditAmount, ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: entry.feeAmount } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), updatedAt: now, version: { increment: 1 } },
+        data: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, decidedAt: now, decidedById: actorId, creditAmount: entry.creditAmount, ...(entry.outcomeReason ? { outcomeReason: entry.outcomeReason } : {}), ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: entry.feeAmount } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       tools.audit({
@@ -348,7 +361,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
         companyId: rma.companyId,
         siteId: rma.siteId,
         before: { disposition: null },
-        after: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, creditAmount: markMoney('price', entry.creditAmount), ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: markMoney('price', entry.feeAmount) } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), placeId: entry.place?.id ?? null, moveIds: moves.filter((move) => move.lineId === entry.line.id).map((move) => move.moveId) },
+        after: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, creditAmount: markMoney('price', entry.creditAmount), ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: markMoney('price', entry.feeAmount) } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), ...(entry.outcomeReason ? { outcomeReason: entry.outcomeReason } : {}), placeId: entry.place?.id ?? null, moveIds: moves.filter((move) => move.lineId === entry.line.id).map((move) => move.moveId) },
       })
     }
     const after = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })

@@ -115,7 +115,8 @@
     "partly": "{count} came before",
     "waiting": "Expected",
     "countLabel": "{counted} of {expected} in this parcel",
-    "full": "Every expected piece is counted"
+    "full": "Every expected piece is counted",
+    "ppeUnknown": "Not known: treat it as protective"
   },
   "keys": {
     "count": "Count one more on the row"
@@ -157,7 +158,8 @@
     "photos_other": "{count} photos with the grade",
     "noPhotos": "No photo (optional)",
     "waiting_one": "{count} garment waits for its grade",
-    "waiting_other": "{count} garments wait for their grade"
+    "waiting_other": "{count} garments wait for their grade",
+    "suggestNone": "No suggestion yet: the office says first which garment it is."
   },
   "outcome": {
     "RESTOCK": "back to stock",
@@ -170,7 +172,8 @@
   "restockHeld": {
     "safety": "A protective garment returned for a defect goes back on the market only after a safety check: repair, quarantine or scrap.",
     "usedPpe": "A used protective garment is never restocked as new.",
-    "notNew": "Only a new or like-new garment goes back to stock as new."
+    "notNew": "Only a new or like-new garment goes back to stock as new.",
+    "fault": "A fault was named: it does not go back to stock without a reason."
   },
   "route": {
     "type": "Where it goes",

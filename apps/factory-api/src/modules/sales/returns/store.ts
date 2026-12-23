@@ -12,13 +12,17 @@ import {
   isSafetyReturn,
   restockHeldWords,
   returnActions,
+  restockAsksWhy,
   RETURN_REASON_LIST,
   statusWords,
   STOCK_OUTCOMES,
-  suggestedOutcome,
+  suggestionFor,
   trackingOf,
+  treatedAsProtective,
   valueOf,
+  wordsBeside,
   type GoodsOutcome,
+  type GradedLine,
   type ReturnCause,
   type ReturnDisposition,
   type ReturnGrade,
@@ -159,7 +163,7 @@ export type FloorLineRow = Prisma.ReturnLineGetPayload<{ select: typeof FLOOR_LI
 
 // B-W2b-341 (SAL-343): the fee withheld from the credit and its rule (the dock never reads the fee).
 // s4 (N28): who took a row out and why (the office's words: never to the floor or a customer).
-export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true, removedById: true, removeReason: true } as const satisfies Prisma.ReturnLineSelect
+export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true, removedById: true, removeReason: true, protective: true, outcomeReason: true } as const satisfies Prisma.ReturnLineSelect
 export type LineRow = Prisma.ReturnLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
 export const RECEIPT_COLUMNS = {
@@ -392,7 +396,7 @@ export const w2aDispositionOf = (disposition: string | null): ReturnDisposition 
 /** One line of the record (prices and credit values marked with the price grain). */
 export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reasons' | 'linePhotos' | 'moves'>) {
   const sold = facts.sold.get(lineKeyOf(line))
-  const ppe = sold?.style?.ppe ?? false
+  const ppe = treatedAsProtective(line, sold?.style)
   const reason = facts.reasons.get(line.reasonCode)
   const currency = currencyOf(sold)
   const value = lineValue(sold, line.receivedQuantity)
@@ -400,7 +404,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
   const place = moves[0]?.locationCode ?? null
   const decided = line.disposition !== null
   const decision = decided ? { disposition: w2aDispositionOf(line.disposition)!, goodsOutcome: line.goodsOutcome as GoodsOutcome | null, creditAmount: line.creditAmount } : null
-  const graded = line.grade ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe, reasonCode: line.reasonCode } : null
+  const graded = gradedOf(line, ppe, sold)
   const amountText = decision && decision.creditAmount !== null && currency ? `${fromMinorUnits(decision.creditAmount, currency).toFixed(2)} ${currency}` : null
   return {
     id: line.id,
@@ -434,7 +438,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     inspectedAt: iso(line.inspectedAt),
     inspectedById: line.inspectedById,
     photos: facts.linePhotos.get(line.id) ?? 0,
-    suggestedOutcome: graded ? suggestedOutcome(graded) : null,
+    suggestedOutcome: graded ? suggestionFor(line.kind, graded) : null,
     restockHeld: graded ? restockHeldWords(graded) : null,
     disposition: w2aDispositionOf(line.disposition),
     goodsOutcome: line.goodsOutcome,
@@ -448,8 +452,21 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     stock: moves.map((move) => ({ moveId: move.id, locationId: move.locationId, locationCode: move.locationCode, quantity: move.quantity })),
     replacementLineId: line.replacementLineId,
     version: line.version,
+    // Which garment a free row is: what the office said of it, and whether it is still to be asked.
+    kind: line.kind,
+    protective: line.kind === 'FREE' ? line.protective : null,
+    asksWhich: line.kind === 'FREE' && line.protective === null && line.disposition === null && line.removedAt === null,
+    // A fault was named: back into stock only with a reason; the reason it was decided with.
+    restockAsksWhy: graded ? restockAsksWhy(graded) : false,
+    outcomeReason: line.outcomeReason,
   }
 }
+
+/** A graded line as the outcome rules read it: whether it counts as protective, and every word that may name a fault. */
+export const gradedOf = (line: Pick<FloorLineRow, 'grade' | 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'description'>, ppe: boolean, product: { readonly style: { readonly name: string } | null; readonly colourway: { readonly name: string } | null } | undefined): GradedLine | null =>
+  line.grade
+    ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe, reasonCode: line.reasonCode, reasonNote: line.reasonNote, conditionNote: line.conditionNote, ownWords: wordsBeside(line.description, [product?.style?.name, product?.colourway?.name]) }
+    : null
 
 /** The record: header, lines, receipts, status steps, what it offers now, the policy in force (office). */
 export function returnView(facts: RecordFacts, now: Date) {
