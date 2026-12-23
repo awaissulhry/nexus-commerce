@@ -111,7 +111,7 @@ export interface ReportInput {
   readonly checks: readonly { readonly code: string; readonly label: string; readonly checkClass: DefectClass | null; readonly results: readonly { readonly unit: number; readonly outcome: Outcome; readonly value: string | null; readonly note: string | null; readonly amended: readonly number[] }[] }[] | null
   readonly checklist: readonly { readonly code: string; readonly label: string; readonly ok: boolean | null; readonly note: string | null; readonly amended: readonly number[] }[]
   readonly measurements: readonly { readonly pointCode: string; readonly size: string; readonly unit: number; readonly nominal: string; readonly tolerance: string; readonly measured: string; readonly uom: Uom; readonly pass: boolean; readonly amended: readonly number[] }[]
-  readonly identity: { readonly mode: 'SERIAL' | 'BATCH'; readonly ok: boolean | null; readonly words: string } | null
+  readonly identity: { readonly mode: 'SERIAL' | 'BATCH'; readonly ok: boolean | null; readonly words: string; /** No garment had a label yet: nothing was to check. */ readonly later?: boolean } | null
   readonly defects: readonly { readonly defectClass: DefectClass; readonly code: string; readonly zone: string | null; readonly quantity: number; readonly description: string | null; readonly note: string | null; readonly cause: string | null; readonly amended: readonly number[]; readonly zoneAmended: readonly number[] }[]
   readonly photos: readonly DocumentPhoto[]
   /** Photos of the results that could not be printed (not a JPEG or PNG, too large, or not available). */
@@ -157,6 +157,7 @@ const REPORT_WORDS = {
     within: 'entro tolleranza',
     identity: 'Verifica di matricole e lotto',
     identityMode: { SERIAL: 'Matricole', BATCH: 'Lotto' },
+    identityLater: 'Le etichette arrivano dopo questa ispezione. Una persona guarda ognuna quando è cucita.',
     identityOk: (ok: boolean | null) => (ok === true ? 'superata' : ok === false ? 'non superata' : 'non conclusa'),
     defects: 'Difetti trovati',
     defectColumns: { cls: 'Classe', code: 'Difetto', zone: 'Zona', qty: 'Capi', note: 'Descrizione e nota' },
@@ -214,6 +215,7 @@ const REPORT_WORDS = {
     within: 'within tolerance',
     identity: 'Serial and batch check',
     identityMode: { SERIAL: 'Serials', BATCH: 'Batch' },
+    identityLater: 'The labels come after this inspection. A person looks at each one when it is sewn in.',
     identityOk: (ok: boolean | null) => (ok === true ? 'passed' : ok === false ? 'failed' : 'not finished'),
     defects: 'Defects found',
     defectColumns: { cls: 'Class', code: 'Defect', zone: 'Zone', qty: 'Garments', note: 'Description and note' },
@@ -368,7 +370,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
     section(w.sampling, [w.samplingLine(sampling.inspectionLevel, sampling.codeLetter, sampling.sampleSize, sampling.lotSize), ...overrideLines], aqlTable),
     section(w.checks, checksTable ? [] : [w.noChecks], checksTable),
     section(w.measurements, measureTable ? [] : [w.noMeasurements], measureTable),
-    ...(input.identity ? [section(w.identity, [`${w.identityMode[input.identity.mode]}: ${w.identityOk(input.identity.ok)} · ${input.identity.words}`])] : []),
+    ...(input.identity ? [section(w.identity, [input.identity.later ? w.identityLater : `${w.identityMode[input.identity.mode]}: ${w.identityOk(input.identity.ok)} · ${input.identity.words}`])] : []),
     section(w.defects, defectTable ? [] : [w.noDefects], defectTable),
     section(w.photos, [...(input.photos.length === 0 && input.photosLeftOut === 0 ? [w.noPhotos] : []), ...(input.photosLeftOut > 0 ? [w.photosLeftOut(input.photosLeftOut)] : [])], null, input.photos),
     ...(note.length > 0 ? [section(w.note, note.map((line, index) => (index === note.length - 1 ? `${line}${marks(inspection.noteAmended)}` : line)))] : []),

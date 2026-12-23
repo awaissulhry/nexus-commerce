@@ -122,6 +122,8 @@ export const sheetSchema = z.object({
     noNumber: z.number(),
     done: z.boolean(),
     ok: z.boolean().nullable(),
+    /** No garment has a label yet: nothing is scanned at this inspection. */
+    later: z.boolean().optional(),
     words: z.string(),
     scans: z.number(),
     batchNumber: z.string().nullable(),

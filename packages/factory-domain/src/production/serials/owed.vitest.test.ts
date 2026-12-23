@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, unlookedHere, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket, splitAsksLabels } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, ELSEWHERE_REASONS, leavesNothingToLookAt, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket, splitAsksLabels } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -185,47 +185,9 @@ describe('labels still to print', () => {
 })
 
 describe('labels to look at', () => {
-  const release = (releaseId: string, garments: number, looked = false) => ({ releaseId, basketId: `basket-${releaseId}`, garments, looked })
-  const ids = (releases: readonly { readonly releaseId: string }[]) => releases.map((one) => one.releaseId)
-  const nobodys = () => false
-
-  it('a basket is looked at whole, once every one of its garments has a label', () => {
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 3, here: 9, hasOwn: nobodys }))).toEqual([])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 1, here: 9, hasOwn: nobodys }))).toEqual([])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3)], owedHere: 0, here: 9, hasOwn: nobodys }))).toEqual(['a'])
-    expect(ids(labelsToLookAt({ releases: [release('a', 3, true), release('b', 0)], owedHere: 0, here: 9, hasOwn: nobodys }))).toEqual([])
-  })
-
-  it('never for more than are in the house: what left is not looked at', () => {
-    expect(ids(labelsToLookAt({ releases: [release('left', 0), release('here', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['here'])
-    // Nobody can say which ones left: of two whole baskets one is in the house.
-    expect(ids(labelsToLookAt({ releases: [release('a', 2), release('b', 2)], owedHere: 0, here: 2, hasOwn: nobodys }))).toEqual(['a'])
-  })
-
-  it('of garments that left without a basket\'s name, those that were looked at left first: nobody is asked twice, and none is forgotten', () => {
-    const first = (lookedAt: number | null) => ({ at: 1, garments: 2, lookedAt })
-    const second = (lookedAt: number | null) => ({ at: 3, garments: 2, lookedAt })
-    const gone = [{ at: 5, quantity: 2 }]
-    // The first one was looked at and left; the second one is here and is asked for.
-    expect(unlookedHere([first(2), second(null)], gone)).toBe(2)
-    // Nobody looked at the two that left; the two here were looked at since.
-    expect(unlookedHere([first(null), second(6)], gone)).toBe(0)
-    expect(unlookedHere([first(null), second(null)], gone)).toBe(2)
-    // Looked at at the check itself, and nothing left.
-    expect([unlookedHere([first(1), second(null)], []), unlookedHere([first(1), second(3)], [])]).toEqual([2, 0])
-    // One label is missing here: no whole basket is there to look at.
-    expect(ids(labelsToLookAt({ releases: [release('left', 2), release('here', 2)], owedHere: 1, here: 2, hasOwn: nobodys }))).toEqual([])
-  })
-
-  it('of two baskets with one label missing it is asked of the one that has its own', () => {
-    const releases = [release('a', 1), release('b', 1)]
-    expect(ids(labelsToLookAt({ releases, owedHere: 1, here: 9, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b'])
-    expect(ids(labelsToLookAt({ releases, owedHere: 0, here: 9, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b', 'a'])
-  })
-
-  it('only "it was sewn in before" says that somebody has the label before them', () => {
-    expect(ELSEWHERE_REASONS.map(({ words }) => saysItWasSewnIn(words.en))).toEqual([true, false])
-    expect(saysItWasSewnIn('Sewn on by the workshop next door')).toBe(false)
+  it('sewn in before, or put on by the customer: nothing is left to look at; any other label from elsewhere is still looked at', () => {
+    expect(ELSEWHERE_REASONS.map(({ words }) => leavesNothingToLookAt(words.en))).toEqual([true, true])
+    expect(leavesNothingToLookAt('The customer sent labels, we sew them in')).toBe(false)
   })
 
   it('the check asks nothing of a label that is still to come, unless somebody says that it is on the garment already', () => {
