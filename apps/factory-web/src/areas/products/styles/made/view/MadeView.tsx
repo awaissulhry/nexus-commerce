@@ -51,8 +51,8 @@ export interface MadeModel {
   readonly patterns: readonly PatternFileView[] | null
   readonly busy: boolean
   readonly stops: readonly string[]
-  /** The leathers a customer can pick and this list does not follow, with what is cut then. */
-  readonly leathers: LeathersView['notInList']
+  /** The leathers a customer can pick and this list does not follow, with what is cut then. `library`: they stand in this group of the library, for many products. */
+  readonly leathers: { readonly rows: LeathersView['notInList']; readonly library: string | null }
   readonly amount: (value: string, uom: BomLine['uom']) => string
 }
 
@@ -333,10 +333,10 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
         <PartReading rows={5} height={40} />
       ) : (
         <>
-          {model.leathers.map((leather) => (
+          {model.leathers.rows.map((leather) => (
             <Banner key={leather.valueId} tone="warning" title={t('materials.leather.title', { leather: leather.nameI18n?.[locale] ?? leather.name })}>
               <p>
-                {t(leather.cut.length > 0 ? 'materials.leather.cut' : 'materials.leather.none', { cut: leather.cut.join(', ') })} <Link href={partHref(model, 'bom')}>{t('materials.leather.open')}</Link>
+                {t(leather.cut.length > 0 ? 'materials.leather.cut' : 'materials.leather.none', { cut: leather.cut.join(', ') })} {model.leathers.library ? <Link href={`${model.prefix}/products/options/${encodeURIComponent(model.leathers.library)}`}>{t('materials.leather.library')}</Link> : <Link href={partHref(model, 'bom')}>{t('materials.leather.open')}</Link>}
               </p>
             </Banner>
           ))}

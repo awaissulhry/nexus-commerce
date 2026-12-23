@@ -336,6 +336,7 @@ function Container() {
 
   // ---- one piece first, the customer's answer, the rest ----
   const oneFirst = useOneFirst({ onChanged: () => void load(rowKey) })
+  const makeRest = (target: NowRow, withoutYes: boolean) => (target.orderId ? oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' }, withoutYes, target.reason === 'PART_LEFT' ? t('act.START_REST') : undefined) : undefined)
   const firstAnswer = (piece: NowFirst, answer: FirstAnswer, note: string | null, changed?: boolean) => {
     if (!row) return
     const before = { answer: piece.step === 'YES' ? ('SAID_YES' as const) : piece.step === 'CHANGE' ? ('CHANGE' as const) : ('MAKING' as const), note: piece.note }
@@ -399,7 +400,7 @@ function Container() {
             if (next === 'START' && target.orderId) return setStarting(target.orderId)
             // Its reason stands in the row: one press is enough.
             if (next === 'LET_GO') return letGo(target)
-            if ((next === 'REST' || next === 'START_REST') && target.orderId) return oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' })
+            if ((next === 'REST' || next === 'START_REST') && target.orderId) return makeRest(target, false)
             // Only Sales may answer: the card for them stands written, one press sends it.
             if (next !== 'ASK_SALES') return
             const words = askWords(target, t)
@@ -426,7 +427,7 @@ function Container() {
           onOneFirst: () => (row?.orderId ? oneFirst.open(row.orderId) : undefined),
           onAnotherFirst: (piece) => (row?.orderId ? oneFirst.open(row.orderId, piece.id) : undefined),
           onFirstAnswer: firstAnswer,
-          onMakeRest: (withoutYes) => (row?.orderId ? oneFirst.makeRest({ id: row.orderId, number: row.number ?? '' }, withoutYes) : undefined),
+          onMakeRest: (withoutYes) => (row ? makeRest(row, withoutYes) : undefined),
           onChat: () => (row?.orderId ? chat?.open({ type: 'SalesOrder', id: row.orderId, label: row.number ?? '' }) : undefined),
           onAskText: setAskText,
           onAskSales: sendAsk,

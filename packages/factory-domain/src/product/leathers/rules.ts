@@ -157,7 +157,7 @@ export function cutInstead(
   if (effects.some((effect) => effect.valueId === leather.valueId && (effect.adds || list.some((line) => line.itemId === effect.targetItemId)))) return null
   const leathers = [...new Set(list.filter((line) => line.leather && line.optionValueId === null).map((line) => line.name))]
   // Known by its name too: "Kangaroo" of the library stands for "Kangaroo 1.0 mm" of the list. The leather it is made in anyway names no material.
-  if (leathers.some((name) => said(name).includes(said(leather.name)))) return null
+  if (list.some((line) => said(line.name).includes(said(leather.name)))) return null
   if (leather.itemId === null && leather.isDefault) return null
   return leathers
 }

@@ -23,7 +23,7 @@ function Door({ orderId, number, onDone }: { readonly orderId: string; readonly 
   const door = useOneFirst({ onChanged: onDone })
   return (
     <>
-      <Button variant="primary" size="sm" disabled={door.busy} onClick={() => door.makeRest({ id: orderId, number })}>
+      <Button variant="primary" size="sm" disabled={door.busy} onClick={() => door.makeRest({ id: orderId, number }, false, t('startRest'))}>
         <Printer size={14} aria-hidden /> {t('startRest')}
       </Button>
       {door.stops.length > 0 ? (

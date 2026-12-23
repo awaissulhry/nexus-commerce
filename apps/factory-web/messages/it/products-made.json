@@ -116,9 +116,10 @@
     "askNew": "Chiedi all’ufficio di aggiungerlo ai materiali.",
     "leather": {
       "title": "Un cliente può scegliere {leather}, e questa lista non cambia",
-      "cut": "Allora si taglia {cut}. Imposta le sue pelli in",
-      "none": "Questa lista non ha pelle. Imposta le sue pelli in",
-      "open": "I materiali completi"
+      "cut": "Allora si taglia {cut}. Per correggere:",
+      "none": "In questa lista niente corrisponde. Per correggere:",
+      "open": "I materiali completi",
+      "library": "La libreria delle opzioni"
     }
   },
   "patterns": {

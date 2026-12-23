@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { useDepartments } from '../../../../lib/department/use-departments'
@@ -23,7 +22,7 @@ import { readWhoGetsIt, saveAndUse, takeVersion, versionAgain, type Saved, type 
 import { added, changesOf, knownStops, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
 import { getLeathers } from '../api'
 import { useLook } from './use-look'
-import { MadeView, type MadeActions } from './view/MadeView'
+import { MadeView, type MadeActions, type MadeModel } from './view/MadeView'
 
 export interface MadeTabProps {
   readonly style: StyleView
@@ -127,6 +126,8 @@ export function useVersionAgain(host: { readonly styleId: string; readonly onCha
   return { busy, stops, again, window }
 }
 
+const NO_LEATHERS: MadeModel['leathers'] = { rows: [], library: null }
+
 function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, onChanged, onVersion }: MadeTabProps) {
   const api = useOfficeApi()
   const locale = useLocale()
@@ -165,13 +166,13 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   }, [api, style.id, count, revision?.id])
 
   // A leather a customer can pick though the list does not follow the pick: said over the list, while it is the version in view.
-  const [leathers, setLeathers] = useState<LeathersView['notInList']>([])
+  const [leathers, setLeathers] = useState<MadeModel['leathers']>(NO_LEATHERS)
   const newest = Math.max(0, ...style.revisions.map((one) => one.revision)) === revision?.revision
   useEffect(() => {
-    if (!bomValue || !newest) return setLeathers([])
+    if (!bomValue || !newest) return setLeathers(NO_LEATHERS)
     const controller = new AbortController()
     getLeathers(api, style.id, controller.signal)
-      .then((view) => setLeathers(view.notInList))
+      .then((view) => setLeathers({ rows: view.notInList, library: view.own ? null : view.groupId }))
       .catch(() => undefined)
     return () => controller.abort()
   }, [api, style.id, bomValue, newest])

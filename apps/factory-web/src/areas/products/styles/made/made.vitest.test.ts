@@ -173,9 +173,12 @@ describe('the orders that wait', () => {
   })
 
   it('a leather a customer can pick though the list does not follow: said over the list, with what is cut then and the place to repair it', () => {
-    const text = says(model({ leathers: [{ valueId: 'v-cow', name: 'Cowhide', nameI18n: null, cut: ['Kangaroo 1.0 mm'] }] }))
+    const rows = [{ valueId: 'v-cow', name: 'Cowhide', nameI18n: null, cut: ['Kangaroo 1.0 mm'] }]
+    const text = says(model({ leathers: { rows, library: null } }))
     expect(text).toContain('A customer can pick Cowhide, and this list does not change')
-    expect(text).toContain('Kangaroo 1.0 mm is cut then. Set its leathers under The materials in full')
+    expect(text).toContain('Kangaroo 1.0 mm is cut then. To repair it: The materials in full')
+    // Leathers that stand in the library for many products are repaired there: the product's own page is locked for them.
+    expect(says(model({ leathers: { rows, library: 'group-1' } }))).toContain('To repair it: The library of options')
     expect(says(model())).not.toContain('this list does not change')
   })
 

@@ -384,7 +384,8 @@
     "restAnyway": "Make the rest without a yes…"
   },
   "leftOut": {
-    "line": "It did not start with the others. Write its size, then start it.",
+    "line_one": "It did not start with the others. Write its size, then start it.",
+    "line_other": "They did not start with the others. Write their sizes, then start them.",
     "open": "Look at its lines"
   },
   "partLeft": {

@@ -256,7 +256,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
       {row.leftOut > 0 && row.orderId ? (
         <section className="fw-pn-answer">
           <Banner tone="warning" title={t('why.leftOut', { count: row.leftOut })}>
-            <p>{t('leftOut.line')}</p>
+            <p>{t('leftOut.line', { count: row.leftOut })}</p>
           </Banner>
           <div className="fw-pn-buttons">
             <Button asChild>

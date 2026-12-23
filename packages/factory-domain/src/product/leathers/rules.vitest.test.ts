@@ -253,6 +253,8 @@ describe('a leather a customer can pick though the list does not follow the pick
   it('a value of the library that names no material is known by its name, or is the one the product is made in anyway; no list yet: its page says that', () => {
     expect(cutInstead({ valueId: 'v-kan', itemId: null, name: 'Kangaroo', isDefault: false }, list, [])).toBeNull()
     expect(cutInstead({ valueId: 'v-any', itemId: null, name: 'Standard', isDefault: true }, list, [])).toBeNull()
+    // A hoodie is offered in cotton, and its list has it.
+    expect(cutInstead({ valueId: 'v-cotton', itemId: null, name: 'Cotton', isDefault: false }, [line(LINING, 'Cotton fleece 300 g', { leather: false })], [])).toBeNull()
     expect(cutInstead({ valueId: 'v-cow', itemId: null, name: 'Cowhide', isDefault: false }, list, [])).toEqual(['Kangaroo 1.0 mm'])
     expect(cutInstead(cow, [], [])).toBeNull()
   })

@@ -44,7 +44,7 @@ export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
   patterns: [],
   busy: false,
   stops: [],
-  leathers: [],
+  leathers: { rows: [], library: null },
   amount: (value, uom) => `${value} ${UNITS[uom] ?? uom}`,
   ...change,
 })
@@ -79,7 +79,7 @@ export const designScreen = defineDesignScreen<MadeModel>({
     { id: 'old', label: 'An old version: read only, with the way back', model: old },
     { id: 'stopped', label: 'A stop of the server', model: { ...changed, stops: ['Made-up: the certificate does not cover this leather.'] } },
     { id: 'said', label: 'What would stop it, said before the press', model: { ...changed, look: { ...look, orders: [], stops: [{ code: null, words: 'Made-up: the main leather is not chosen yet.', said: null, asks: false }] } } },
-    { id: 'leather', label: 'A leather a customer can pick, and the list does not follow', model: model({ leathers: [{ valueId: 'v-cow', name: 'Cowhide', nameI18n: { en: 'Cowhide', it: 'Pelle bovina' }, cut: ['Kangaroo 1.0 mm'] }] }) },
+    { id: 'leather', label: 'A leather a customer can pick, and the list does not follow', model: model({ leathers: { rows: [{ valueId: 'v-cow', name: 'Cowhide', nameI18n: { en: 'Cowhide', it: 'Pelle bovina' }, cut: ['Kangaroo 1.0 mm'] }], library: null } }) },
     { id: 'reader', label: 'Who may change nothing', model: model({ who: { ...model().who!, may: { use: false, materials: false, route: false } } }) },
     { id: 'empty', label: 'No route and no material yet', model: model({ route: [], bom: { status: 'ready', value: { ...bom, lines: [] } } }) },
     { id: 'reading', label: 'Reading', model: model({ route: null, bom: { status: 'loading' }, routing: { status: 'loading' }, who: null }) },

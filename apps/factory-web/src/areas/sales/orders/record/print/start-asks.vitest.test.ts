@@ -51,7 +51,7 @@ describe('the print window names what is missing', () => {
     expect(textOf(html)).toContain('On lines 1, 3: the product’s list of materials does not follow the choice.')
     expect(html).toContain('href="/w/DEMO/products/styles/st-1?tab=made"')
     expect(textOf(body('ready', 'it', { materials }))).toContain('Ordinato in Pelle bovina, si taglia Kangaroo 1.0 mm')
-    expect(textOf(body('ready', 'en', { materials: { ...materials, leathers: [{ ...materials.leathers[0]!, cut: [] }] } }))).toContain('Ordered in Cowhide, and its list has no leather')
+    expect(textOf(body('ready', 'en', { materials: { ...materials, leathers: [{ ...materials.leathers[0]!, cut: [] }] } }))).toContain('Ordered in Cowhide, and its list of materials does not have it')
   })
   it('the products have no list of materials: said, never "nothing is missing"', () => {
     expect(textOf(body('ready', 'en', { materials: { orderId: 'so-1', planned: false, missing: [], notCounted: [], leathers: [] } }))).toContain('No list of materials')

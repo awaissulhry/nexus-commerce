@@ -183,7 +183,7 @@
     },
     "leather": {
       "title": "Ordinato in {leather}, si taglia {cut}",
-      "none": "Ordinato in {leather}, e la sua lista non ha pelle",
+      "none": "Ordinato in {leather}, e la sua lista dei materiali non ce l’ha",
       "line": "Su {lines}: la lista dei materiali del prodotto non segue la scelta.",
       "open": "Correggi sul prodotto"
     },

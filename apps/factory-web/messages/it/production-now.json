@@ -384,7 +384,8 @@
     "restAnyway": "Fai il resto senza il sì…"
   },
   "leftOut": {
-    "line": "Non è partito con gli altri. Scrivi la taglia, poi avvialo.",
+    "line_one": "Non è partito con gli altri. Scrivi la taglia, poi avvialo.",
+    "line_other": "Non sono partiti con gli altri. Scrivi le taglie, poi avviali.",
     "open": "Guarda le righe"
   },
   "partLeft": {
