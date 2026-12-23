@@ -1,0 +1,143 @@
+import { can } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { events as depthEvents } from '@nexus/factory-domain/returns-depth/events'
+import type { PartnerMessageKey } from '@nexus/factory-domain/portal/notifications/messages'
+import { events as salesEvents } from '@nexus/factory-domain/sales/events'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { PORTAL_RETURNS_REQUEST, PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { goodsComeBack } from '../../../../modules/sales/portal-returns/send-task'
+import type { CommandTx } from '../../../../core/command'
+import type { PartnerDraft, PartnerRule } from './types'
+
+/**
+ * A customer hears what we say of their return, at once (bell and mail, topic CLAIMS), by their own number ("your return 4", never RMA-…):
+ *
+ *   our yes            "We approved your return 4: please send the goods back (by 30 Oct)…"; when nothing comes back: "…send nothing back"
+ *   a new day          the last day for the goods moved, while they are still with the customer
+ *   our no             with the words the office wrote for the customer
+ *   cancelled by us    only when they were told to send the goods
+ *   keep it            every piece is credited without the goods
+ *   after the check    what each piece gets, in customer words: when every piece that came is decided, and again only when the answer changed
+ *
+ * Read from the return when the notice is made, never from the event alone: what was taken back meanwhile is not told. Never a grade, a cause, a
+ * note of the office, an amount or a person. Who asks for returns is told what to do; who only sees them hears the results.
+ */
+
+const RECORD = 'ReturnAuthorisation'
+const payload = <T>(list: readonly { type: string; payload: { parse(raw: unknown): unknown } }[], type: string, raw: unknown): T => list.find((event) => event.type === type)!.payload.parse(raw) as T
+
+const ROW = {
+  id: true,
+  companyId: true,
+  partyId: true,
+  status: true,
+  customerSeq: true,
+  goodsDueBy: true,
+  statusReason: true,
+} as const
+
+async function returnOf(tx: CommandTx, id: string) {
+  const rma = await tx.returnAuthorisation.findUnique({ where: { id }, select: ROW })
+  if (!rma) return null
+  const lines = await tx.returnLine.findMany({ where: { returnId: id, removedAt: null }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { outcomeWanted: true, creditWithoutReturn: true, disposition: true, exchangeSize: true, receivedQuantity: true } })
+  return { ...rma, lines }
+}
+type Return = NonNullable<Awaited<ReturnType<typeof returnOf>>>
+
+function told(rma: Return, messageKey: PartnerMessageKey, permission: Permission, params: PartnerDraft['params'] = {}): PartnerDraft[] {
+  const place = { companyId: rma.companyId, partyId: rma.partyId }
+  return [
+    {
+      ...place,
+      record: { type: RECORD, id: rma.id, label: customerRefOf('RETURN', rma.customerSeq) ?? '—' },
+      messageKey,
+      params: { yourKind: 'RETURN', yourSeq: rma.customerSeq, ...params },
+      anchor: null,
+      forReader: (reader) => can(reader.actor, permission, place),
+    },
+  ]
+}
+
+/** Noon in Rome of the last day: the sentence's "(by 30 Oct)" is a day. */
+const dueOf = (rma: Return): { readonly dueAt: string | null } => ({ dueAt: rma.goodsDueBy ? toUtcIso(new Date(rma.goodsDueBy.getTime() + 11 * 3_600_000)) : null })
+
+/** The last thing the customer was told of this return, of these keys. */
+const lastTold = (tx: CommandTx, returnId: string, keys?: readonly PartnerMessageKey[]) =>
+  tx.notification.findFirst({ where: { recordType: RECORD, recordId: returnId, messageKey: { startsWith: 'portal.return.', ...(keys ? { in: [...keys] } : {}) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true, params: true } })
+const TOLD_TO_SEND: readonly PartnerMessageKey[] = ['portal.return.authorised', 'portal.return.new_day']
+
+export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
+  {
+    name: 'portalNews.returnAuthorised',
+    events: ['return.authorised'],
+    async drafts({ tx }, raw) {
+      const rma = await returnOf(tx, payload<{ returnId: string }>(salesEvents, 'return.authorised', raw).returnId)
+      if (rma?.status !== 'AUTHORISED') return []
+      return goodsComeBack(rma.lines) ? told(rma, 'portal.return.authorised', PORTAL_RETURNS_REQUEST, dueOf(rma)) : told(rma, 'portal.return.nothing_back', PORTAL_RETURNS_REQUEST)
+    },
+  },
+  {
+    name: 'portalNews.returnNewDay',
+    events: ['return.changed'],
+    async drafts({ tx }, raw) {
+      const event = payload<{ returnId: string; fields: string[] }>(salesEvents, 'return.changed', raw)
+      if (!event.fields.includes('goodsDueBy')) return []
+      const rma = await returnOf(tx, event.returnId)
+      if (rma?.status !== 'AUTHORISED' || !rma.goodsDueBy || !goodsComeBack(rma.lines)) return []
+      const before = await lastTold(tx, rma.id, TOLD_TO_SEND)
+      const due = dueOf(rma)
+      // The day they know already (it was moved and moved back), or our yes is still on its way to them: nothing new.
+      return before && (before.params as { dueAt?: string | null } | null)?.dueAt !== due.dueAt ? told(rma, 'portal.return.new_day', PORTAL_RETURNS_REQUEST, due) : []
+    },
+  },
+  {
+    name: 'portalNews.returnRefused',
+    events: ['return.status_changed'],
+    async drafts({ tx }, raw) {
+      const event = payload<{ returnId: string; to: string }>(salesEvents, 'return.status_changed', raw)
+      if (event.to !== 'REJECTED') return []
+      const rma = await returnOf(tx, event.returnId)
+      return rma?.status === 'REJECTED' ? told(rma, 'portal.return.refused', PORTAL_RETURNS_REQUEST, { reason: rma.statusReason }) : []
+    },
+  },
+  {
+    name: 'portalNews.returnCancelled',
+    events: ['return.status_changed'],
+    async drafts({ tx }, raw) {
+      const event = payload<{ returnId: string; from: string; to: string }>(salesEvents, 'return.status_changed', raw)
+      if (event.to !== 'CANCELLED' || event.from !== 'AUTHORISED') return []
+      const rma = await returnOf(tx, event.returnId)
+      if (rma?.status !== 'CANCELLED' || !(await lastTold(tx, rma.id, TOLD_TO_SEND))) return []
+      // Their own cancel is no news to them.
+      if (await tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: rma.id, action: 'portalReturns.cancel' }, select: { id: true } })) return []
+      return told(rma, 'portal.return.cancelled', PORTAL_RETURNS_REQUEST)
+    },
+  },
+  {
+    name: 'portalNews.returnKeepIt',
+    events: ['return.credited_without_return'],
+    async drafts({ tx }, raw) {
+      const rma = await returnOf(tx, payload<{ returnId: string }>(depthEvents, 'return.credited_without_return', raw).returnId)
+      const all = rma !== null && rma.lines.length > 0 && rma.lines.every((line) => line.creditWithoutReturn)
+      return all ? told(rma, 'portal.return.keep_it', PORTAL_RETURNS_VIEW) : []
+    },
+  },
+  {
+    name: 'portalNews.returnAnswered',
+    events: ['return.decided'],
+    async drafts({ tx }, raw) {
+      const event = payload<{ returnId: string; inspected: boolean }>(salesEvents, 'return.decided', raw)
+      if (!event.inspected) return []
+      const rma = await returnOf(tx, event.returnId)
+      if (!rma || !['INSPECTED', 'CLOSED'].includes(rma.status)) return []
+      const outcomes = [...new Set(rma.lines.flatMap((line) => (line.receivedQuantity > 0 && line.disposition ? [line.disposition as string] : [])))]
+      if (outcomes.length === 0) return []
+      const sizes = [...new Set(rma.lines.flatMap((line) => (line.receivedQuantity > 0 && line.exchangeSize ? [line.exchangeSize] : [])))]
+      const before = await lastTold(tx, rma.id, ['portal.return.answered'])
+      const last = (before?.params ?? null) as { outcomes?: unknown; sizes?: unknown } | null
+      if (last && JSON.stringify([last.outcomes, last.sizes ?? []]) === JSON.stringify([outcomes, sizes])) return []
+      return told(rma, 'portal.return.answered', PORTAL_RETURNS_VIEW, { outcomes, sizes })
+    },
+  },
+])

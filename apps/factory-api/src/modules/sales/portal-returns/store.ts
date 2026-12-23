@@ -75,6 +75,7 @@ export const CASE_LINE = {
   receivedQuantity: true,
   grade: true,
   disposition: true,
+  exchangeSize: true,
   decidedAt: true,
   // s4 (N28, N29): a SOLD line or a FREE row in the customer's words, the customer's wish for it, and when it was taken out (when
   // only: who and why are the office's, hidden columns for a partner).
@@ -142,11 +143,19 @@ export const readLines = (db: Reader, returnIds: readonly string[], options: { r
 export async function openTasksOn(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[]): Promise<Set<string>> {
   if (records.length === 0) return new Set()
   const rows = await db.partnerTask.findMany({
-    where: { partyId, status: 'OPEN', recordId: { in: [...new Set(records.map((record) => record.id))] }, recordType: { in: [...new Set(records.map((record) => record.type))] } },
-    select: { recordType: true, recordId: true },
+    where: {
+      partyId,
+      recordId: { in: [...new Set(records.map((record) => record.id))] },
+      recordType: { in: [...new Set(records.map((record) => record.type))] },
+      // The goods to send back ask no answer (the page's next step says them): only the customer's own "sent" is a fact here.
+      OR: [{ status: 'OPEN', kind: { not: 'SEND_GOODS_BACK' } }, { status: 'DONE', kind: 'SEND_GOODS_BACK', doneById: { not: null } }],
+    },
+    select: { recordType: true, recordId: true, kind: true },
   })
-  return new Set(rows.map((row) => `${row.recordType}:${row.recordId}`))
+  return new Set(rows.map((row) => (row.kind === 'SEND_GOODS_BACK' ? saidSentKey(row.recordId) : `${row.recordType}:${row.recordId}`)))
 }
+/** The customer marked the goods of this return as sent. */
+export const saidSentKey = (returnId: string): string => `SENT:${returnId}`
 
 // s4 (N30): + seq, the photo's place (read in the office scope; never sent: the photos are answered in order, by id).
 export const SHARED_FILE = { id: true, recordType: true, recordId: true, kind: true, originalName: true, contentType: true, sizeBytes: true, sourceFileId: true, createdAt: true, visibility: true, seq: true } as const satisfies Prisma.StoredFileSelect

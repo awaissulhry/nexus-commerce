@@ -277,7 +277,7 @@ export const backOnFrequency = (topic: string): EmailFrequency => (isTopic(topic
 // ---- B-TH-273 (PL3-F05; Owner decision 5, B-TH-045): the topic whose default is "as it happens" (messages: a message from us often
 // waits for the person's answer) says so beside its setting; a locked topic says why it is locked instead, any other nothing.
 /** The words' key of the note beside a topic's setting, or null. */
-export const emailTopicNoteKey = (topic: { readonly topic: string; readonly locked: boolean }): string | null => (!topic.locked && backOnFrequency(topic.topic) === 'INSTANT' ? 'email.defaultInstant' : null)
+export const emailTopicNoteKey = (topic: { readonly topic: string; readonly locked: boolean }): string | null => (topic.locked || backOnFrequency(topic.topic) !== 'INSTANT' ? null : topic.topic === 'CLAIMS' ? 'email.defaultInstantReturns' : 'email.defaultInstant')
 // ---- end B-TH-273
 
 /** The one switch: every non-essential topic off, or back to its default (messages as it happens, the rest daily). */

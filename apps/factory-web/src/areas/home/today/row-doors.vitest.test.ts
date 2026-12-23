@@ -14,7 +14,7 @@ import type { TodayItem } from './model'
 const RECORD: Readonly<Partial<Record<AttentionKind, string>>> = {
   ORDER_PROMISE: 'SalesOrder', WORK_ORDER_HELD: 'WorkOrder', LOT_HOLD: 'Lot', INVOICE_SDI: 'Invoice', QUOTE_APPROVAL: 'Quote', PO_PROPOSAL: 'PurchaseOrder', PO_NOT_CONFIRMED: 'PurchaseOrder',
   SCAN_CORRECTION: 'ScanCorrectionRequest', SCAN_REFUSAL: 'FloorScanRefusal', INVOICE_TO_ISSUE: 'Party', REGISTER_DUTY: 'PpeRegisterEntry', PRIVACY_DUTY: 'Company', STYLE_COMPLIANCE: 'Style', MAIL_TO_SORT: 'InboundEmail',
-  NCR_DECISION: 'Nonconformance', PORTAL_ORDER_REQUEST: 'PortalOrderRequest', ORDER_CHANGE_REQUEST: 'SalesOrder', SUPPLIER_CHANGE: 'Party', SUPPLIER_DOCUMENT: 'Party', DELIVERY_ADDRESS: 'Party', CHANGE_ORDER: 'ChangeOrder',
+  NCR_DECISION: 'Nonconformance', PORTAL_ORDER_REQUEST: 'PortalOrderRequest', RETURN_REQUEST: 'ReturnAuthorisation', ORDER_CHANGE_REQUEST: 'SalesOrder', SUPPLIER_CHANGE: 'Party', SUPPLIER_DOCUMENT: 'Party', DELIVERY_ADDRESS: 'Party', CHANGE_ORDER: 'ChangeOrder',
   SMV_CHANGE: 'OperationTimeVersion', PLAN_VERSION: 'InspectionPlan', APPROVAL_TASK: 'ApprovalTask', INQUIRY_WAITING: 'Inquiry', SHIPMENT_AT_RISK: 'Shipment', WORK_ORDER_CHANGE: 'WorkOrder', DESIGNER_WAITS: 'SalesOrder',
   FLOOR_ASK: 'SalesOrder', MACHINE_BROKEN: 'MaintenanceRequest', MAIL_STOPPED: 'Mailbox', ACCIDENT_REPORTED: 'Incident', INAIL_DEADLINE: 'Incident', HURT_REPORT: 'HelpCall', LEFT_SIGN_IN_OPEN: 'Employee', PAPER_MISSING: 'Style', FINAL_INSPECTION: 'WorkOrder',
 }

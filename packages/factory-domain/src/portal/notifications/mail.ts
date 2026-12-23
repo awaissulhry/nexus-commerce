@@ -31,6 +31,8 @@ export interface MailItem {
    * customer, never an internal note (the API's email-out/digest/message-text cuts it); null or left out: none.
    */
   readonly quote?: string | null
+  /** What the reader needs to do it, line by line, under the sentence (a return: what goes in the parcel, and where to). */
+  readonly facts?: string | null
 }
 
 export interface MailLinks {
@@ -96,9 +98,10 @@ export function composeNotificationMail(input: { readonly recipientName: string;
   const end = closing(input.links, input.footer, input.locale)
   // B-TH-080: the shared message quoted under the sentence.
   const quote = input.item.quote ? [`“${input.item.quote}”`, ''] : []
-  const text = [words.hello(input.recipientName), '', input.item.sentence, '', ...quote, `${words.open}: ${link}`, ...end.text].join('\n')
+  const facts = input.item.facts ? [input.item.facts, ''] : []
+  const text = [words.hello(input.recipientName), '', input.item.sentence, '', ...facts, ...quote, `${words.open}: ${link}`, ...end.text].join('\n')
   const html =
-    mailText(words.hello(input.recipientName)) + mailText(input.item.sentence) + (input.item.quote ? mailText(`“${input.item.quote}”`) : '') + mailLink(link, words.open) + end.html
+    mailText(words.hello(input.recipientName)) + mailText(input.item.sentence) + (input.item.facts ? mailText(input.item.facts) : '') + (input.item.quote ? mailText(`“${input.item.quote}”`) : '') + mailLink(link, words.open) + end.html
   return { subject: input.item.sentence.slice(0, 200), text, html: mailPage(html) }
 }
 

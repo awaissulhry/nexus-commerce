@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { customerRefOf } from '../customer-numbers'
+import { RETURN_DISPOSITIONS } from '../returns/rules'
+import { partnerSentence, PARTNER_MESSAGE_TEMPLATES } from '../../portal/notifications/messages'
+import { DEFAULT_FREQUENCIES } from '../../portal/notifications/topics'
+import { sendBackWords } from './label'
+import { DISPOSITION_WORDS, returnOutcomeWords } from './outcome-words'
+import { returnNextStep } from './rules'
+
+/** What a customer hears of their return (platform/portal/notifications/rules/returns.ts), word for word in both languages. */
+const said = (messageKey: string, params: Record<string, unknown> = {}, locale: 'it' | 'en' = 'en') =>
+  partnerSentence({ messageKey, recordLabel: customerRefOf('RETURN', 4)!, params: { yourKind: 'RETURN', yourSeq: 4, ...params } } as never, locale, 'Seed Spa')
+
+describe('what a customer hears of their return', () => {
+  it('our yes, with the last day; without one; when nothing comes back', () => {
+    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' })).toBe('We approved your return 4: please send the goods back (by 30 Oct). Its page says what, and where to')
+    expect(said('portal.return.authorised', { dueAt: '2026-10-30T11:00:00.000Z' }, 'it')).toBe('Abbiamo approvato il vostro reso 4: rispedite la merce (entro il 30 ott). La pagina dice che cosa, e dove')
+    expect(said('portal.return.authorised', { dueAt: null })).toBe('We approved your return 4: please send the goods back. Its page says what, and where to')
+    expect(said('portal.return.nothing_back', {}, 'it')).toBe('Abbiamo approvato il vostro reso 4. Non dovete rispedire nulla: vi diciamo noi il prossimo passo')
+    expect(said('portal.return.new_day', { dueAt: '2026-11-06T11:00:00.000Z' })).toBe('A new day for your return 4: please send the goods back (by 6 Nov)')
+  })
+
+  it('our no with our words, a cancel, a credit without the goods', () => {
+    expect(said('portal.return.refused', { reason: 'Outside the days we agreed.' })).toContain('We did not accept your return 4')
+    expect(said('portal.return.refused', { reason: 'Outside the days we agreed.' })).toContain('Outside the days we agreed.')
+    expect(said('portal.return.refused', { reason: null }, 'it')).toBe('Non abbiamo accettato il vostro reso 4')
+    expect(said('portal.return.cancelled')).toBe('We cancelled your return 4: please do not send the goods')
+    expect(said('portal.return.keep_it', {}, 'it')).toBe('Per il vostro reso 4 non dovete rispedire nulla: ricevete una nota di credito')
+  })
+
+  it('the answer after the check: each kind once, in customer words; an unknown one is never shown', () => {
+    expect(said('portal.return.answered', { outcomes: ['REPAIR', 'CREDIT_ONLY', 'REPAIR'] })).toBe('We checked your return 4: we repair it and send it back; a credit note')
+    expect(said('portal.return.answered', { outcomes: ['RETURN_UNCHANGED'] }, 'it')).toBe('Abbiamo controllato il vostro reso 4: vi viene rispedito com’è arrivato')
+    expect(said('portal.return.answered', { outcomes: ['SIZE_EXCHANGE'], sizes: ['XL'] })).toBe('We checked your return 4: the same garment in size XL')
+    expect(said('portal.return.answered', { outcomes: ['SIZE_EXCHANGE'], sizes: ['54', null] }, 'it')).toBe('Abbiamo controllato il vostro reso 4: lo stesso capo in taglia 54')
+    expect(returnOutcomeWords(['SIZE_EXCHANGE'], 'en')).toBe('the same garment in another size')
+    expect(returnOutcomeWords(['NOT_A_WORD'], 'en')).toBe('its page says the result')
+    for (const one of RETURN_DISPOSITIONS) for (const locale of ['it', 'en'] as const) expect(returnOutcomeWords([one], locale).toLowerCase()).toBe(DISPOSITION_WORDS[one][locale].toLowerCase())
+  })
+
+  it('goes out at once, and no sentence has a place left open', () => {
+    expect(DEFAULT_FREQUENCIES.CLAIMS).toBe('INSTANT')
+    for (const key of Object.keys(PARTNER_MESSAGE_TEMPLATES).filter((entry) => entry.startsWith('portal.return.'))) for (const locale of ['it', 'en'] as const) expect(said(key, { outcomes: ['REPLACE'], reason: 'x' }, locale), key).not.toMatch(/[{}]|undefined|\bnull\b/)
+  })
+
+  it('the mail says what goes in the parcel, where to and what to write on it', () => {
+    const one = { language: 'en' as const, number: '#4', sendTo: { name: 'Seed Works', address: 'Via Esempio 12, 50100 Firenze (FI)' }, lines: [{ description: 'Jacket', size: '52', quantity: 1 }, { description: 'Gloves', size: null, quantity: 2 }] }
+    expect(sendBackWords(one)).toBe('What goes in the parcel:\n• 1 × Jacket, size 52\n• 2 × Gloves\n\nSend to: Seed Works\nVia Esempio 12, 50100 Firenze (FI)\n\nWrite #4 clearly on the parcel. The page has the paper to print.')
+    expect(sendBackWords({ ...one, language: 'it', sendTo: { name: 'Seed Works', address: null } })).toContain('Indirizzo da concordare: scriveteci prima di spedire.')
+    const many = sendBackWords({ ...one, lines: Array.from({ length: 11 }, (_, at) => ({ description: `Piece ${at + 1}`, size: null, quantity: 1 })) })
+    expect(many).toContain('Piece 8\nand 3 more: the page lists them all')
+    expect(many).not.toContain('Piece 9')
+  })
+
+  it('the page: "send it back" until they said it is on its way', () => {
+    const facts = { status: 'AUTHORISED' as const, goodsDueBy: null, answerBy: null, rejectReason: null, openTask: false, dispositions: [] }
+    expect(returnNextStep(facts)).toMatchObject({ forYou: true, code: 'SEND_IT_BACK' })
+    expect(returnNextStep({ ...facts, saidSent: true })).toMatchObject({ forYou: false, code: 'ON_ITS_WAY' })
+    expect(returnNextStep({ ...facts, status: 'INSPECTED', dispositions: ['SIZE_EXCHANGE'], exchangeSizes: ['XL'] }).words.en).toBe('Inspected: the same garment in size XL.')
+    expect(returnNextStep({ ...facts, status: 'RECEIVED', saidSent: true })).toMatchObject({ code: 'WE_INSPECT' })
+  })
+})

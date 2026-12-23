@@ -119,6 +119,7 @@ const returnRecord = output({
     decision: words.nullable(),
     goodsDueBy: day.nullable(),
     sendTo: z.string().nullable(),
+    sendToAddress: words.nullable(),
     instructions: z.boolean(),
     parcels: z.array(output({ receivedAt: at, parcels: z.number().int(), carrier: z.string().nullable(), trackingNumber: z.string().nullable() })),
     inspection: z.array(output({ seq: z.number().int(), received: z.number().int(), grade: codeWords.nullable(), outcome: codeWords.nullable() })),

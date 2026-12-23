@@ -254,13 +254,14 @@ describe('E-mail settings (COL-063): the draft and what a save sends', () => {
     expect(emailChanges(SETTINGS, emailDraftOf(SETTINGS))).toEqual([])
   })
 
-  it('the one switch turns every non-essential topic off, and back on to the API’s defaults: messages as it happens (B-TH-045), the rest daily', () => {
+  it('the one switch turns every non-essential topic off, and back on to the API’s defaults: messages (B-TH-045), returns and claims as it happens, the rest daily', () => {
     const off = withNonEssential(SETTINGS, emailDraftOf(SETTINGS), true)
     expect(off).toEqual({ ORDERS: 'INSTANT', DATES: 'OFF', MESSAGES: 'OFF' })
     expect(allNonEssentialOff(SETTINGS, off)).toBe(true)
     expect(withNonEssential(SETTINGS, off, false)).toEqual({ ORDERS: 'INSTANT', DATES: 'DAILY', MESSAGES: 'INSTANT' })
     expect(backOnFrequency('MESSAGES')).toBe('INSTANT')
-    for (const topic of ['DATES', 'CLAIMS', 'DOCUMENTS', 'REMINDERS']) expect(backOnFrequency(topic)).toBe('DAILY')
+    expect(backOnFrequency('CLAIMS')).toBe('INSTANT')
+    for (const topic of ['DATES', 'DOCUMENTS', 'REMINDERS']) expect(backOnFrequency(topic)).toBe('DAILY')
     // The API's own default for a person with no setting, topic by topic (factory-domain, B-TH-045).
     for (const topic of NON_ESSENTIAL_TOPICS) expect(backOnFrequency(topic)).toBe(defaultFrequencyOf(topic))
     // Turning it back on sends what changed: messages as it happens, dates in the daily summary.
@@ -337,6 +338,9 @@ describe('B-TH-273 — record pages without Messages: the conversation docks in 
   it('mail for messages says "as it happens" is the default beside its setting; a locked topic says why it is locked instead', () => {
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: false })).toBe('email.defaultInstant')
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: true })).toBeNull()
+    expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false })).toBe('email.defaultInstantReturns')
+    expect(CATALOGUE.en.portal!['email.defaultInstantReturns']).toContain('As it happens by default')
+    expect(CATALOGUE.it.portal!['email.defaultInstantReturns']).toBeTruthy()
     expect(emailTopicNoteKey({ topic: 'DATES', locked: false })).toBeNull()
     expect(emailTopicNoteKey({ topic: 'NOT_A_TOPIC', locked: false })).toBeNull()
     expect(CATALOGUE.en.portal!['email.defaultInstant']).toContain('As it happens by default')

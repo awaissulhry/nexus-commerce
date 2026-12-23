@@ -532,7 +532,8 @@
         "freeBaskets": "{record}: {title} left. Baskets free now: {count}"
       },
       "returns": {
-        "customerAsks": "{customer} wants to send something back: {record}"
+        "customerAsks": "{customer} wants to send something back: {record}",
+        "customerSent": "{customer} sent the goods back: {record} is on its way"
       }
     },
     "fallback": "News on {record}",

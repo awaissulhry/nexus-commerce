@@ -532,7 +532,8 @@
         "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"
       },
       "returns": {
-        "customerAsks": "{customer} vuole restituire qualcosa: {record}"
+        "customerAsks": "{customer} vuole restituire qualcosa: {record}",
+        "customerSent": "{customer} ha rispedito la merce: {record} è in viaggio"
       }
     },
     "fallback": "Novità su {record}",

@@ -20,6 +20,7 @@ import { partnerMessages } from '../../email-out/digest/message-text'
 import { yoursOf } from '@nexus/factory-domain/portal/notifications/messages'
 import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from '@nexus/factory-domain/templates/mail'
 import { mailTemplateOf } from '../../templates/active'
+import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
 import { PARTNER_RULES } from './rules'
 import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events' // B-MS-008
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
@@ -194,6 +195,8 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
+const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.new_day']
+
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
 async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions): Promise<void> {
   const instant = made.filter((row) => row.frequency === 'INSTANT')
@@ -224,11 +227,13 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       // B-TH-080: only a message shared with this person's own customer.
       const shared = (await caller.withClient((client) => partnerMessages(client, row.partyId, [{ id: row.id, anchor: row.anchor }]))).get(row.id) ?? null
       const quote = shared?.quote ?? null
+      // Our yes to a return: what goes in the parcel, and where to.
+      const facts = SEND_BACK_KEYS.includes(row.messageKey) ? await caller.withClient((client) => sendBackMailWords(client, row.record.id, row.locale)) : null
       // th-backend-g step 2 (B-TH-279): a new message reads the e-mail template thread.message_posted (the company's version in use in
       // the person's language, else every company's, else the code's words), filled with what the portal shows them.
       const words = row.messageKey === 'portal.message.posted' && companyName ? await messageWords(caller, row, { link, quote, authorName: shared?.authorName ?? null, company: companyName }) : null
       try {
-        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
+        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote, facts } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
       } catch (error) {
         outcome = { outcome: 'FAILED', outboundId: null, detail: (error as Error).name === 'NoSenderError' ? 'the tenant has no verified sending identity' : 'the mail could not be made' }
       }

@@ -81,6 +81,21 @@ const WORDS = {
   },
 } as const
 
+const MAIL_WORDS = {
+  it: { more: (count: number) => `e altri ${count}: la pagina li elenca tutti`, write: (number: string) => `Scrivete ${number} in modo ben visibile sul pacco. Nella pagina c'è il foglio da stampare.` },
+  en: { more: (count: number) => `and ${count} more: the page lists them all`, write: (number: string) => `Write ${number} clearly on the parcel. The page has the paper to print.` },
+} as const
+const MAIL_LINES = 8
+
+/** The same in the mail of our yes, short: what goes in the parcel, where to, what to write on it (the last day stands in the mail's first sentence). */
+export function sendBackWords(input: Pick<InstructionsInput, 'language' | 'number' | 'sendTo'> & { readonly lines: readonly Pick<InstructionsInput['lines'][number], 'description' | 'size' | 'quantity'>[] }): string {
+  const w = WORDS[input.language]
+  const m = MAIL_WORDS[input.language]
+  const lines = input.lines.slice(0, MAIL_LINES).map((line) => `• ${line.quantity} × ${line.description}${line.size ? `, ${w.size.toLowerCase()} ${line.size}` : ''}`)
+  const more = input.lines.length - lines.length
+  return [`${w.content}:`, ...lines, ...(more > 0 ? [m.more(more)] : []), '', `${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, '', m.write(input.number)].join('\n')
+}
+
 export function returnInstructions(input: InstructionsInput): EightDReport {
   const w = WORDS[input.language]
   const day = (date: BusinessDate) => formatDate(date, input.language)

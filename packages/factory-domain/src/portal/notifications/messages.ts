@@ -3,6 +3,7 @@ import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
 import { packageNoticeWords } from '../../shipping-packages/words'
+import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
 import type { PartnerEmailTopic } from './topics'
 
 /**
@@ -103,6 +104,15 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
+  // A return of the customer ({yours}: "your return 4", never RMA-…). Our yes with the last day for the goods; our no with the words the office
+  // wrote for them; what each piece gets after the check ({outcome}: sales/portal-returns outcomeWords, never a grade, a cause or an amount).
+  'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}. Its page says what, and where to', it: 'Abbiamo approvato {yours}: rispedite la merce{due}. La pagina dice che cosa, e dove' },
+  'portal.return.nothing_back': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We approved {yours}. You need to send nothing back: we tell you what comes next', it: 'Abbiamo approvato {yours}. Non dovete rispedire nulla: vi diciamo noi il prossimo passo' },
+  'portal.return.new_day': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'A new day for {yours}: please send the goods back{due}', it: 'Nuova data per {yours}: rispedite la merce{due}' },
+  'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
+  'portal.return.cancelled': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}: please do not send the goods', it: 'Abbiamo annullato {yours}: non rispedite la merce' },
+  'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
+  'portal.return.answered': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We checked {yours}: {outcome}', it: 'Abbiamo controllato {yours}: {outcome}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
   'portal.order.change_accepted': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Your change request on {yours} was accepted', it: 'La vostra richiesta di modifica per {yours} è stata accettata' },
@@ -247,6 +257,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{label}', () => notice.recordLabel)
     .replace('{due}', due)
     .replace('{reason}', () => reason)
+    .replace('{outcome}', () => returnOutcomeWords(params.outcomes, locale, params.sizes))
     .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)

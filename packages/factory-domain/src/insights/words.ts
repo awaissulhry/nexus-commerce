@@ -178,6 +178,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_one': 'Order request {number} from {customer} waits for your decision: {count} piece on 1 line.',
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on 1 line.',
   'PORTAL_ORDER_REQUEST.blocks': 'It is not an order until you make the order or a quote from it; the customer waits for the answer.',
+  // A return a customer asked for.
+  'RETURN_REQUEST.ASKED_one': '{customer} asks to send back {count} piece ({number}).',
+  'RETURN_REQUEST.ASKED_other': '{customer} asks to send back {count} pieces ({number}).',
+  'RETURN_REQUEST.TOLD': '{customer} tells us about a problem and keeps the goods ({number}).',
+  'RETURN_REQUEST.blocks': 'The customer sends nothing before your yes, and waits for your answer.',
   // B-W2b-183: a customer's change or cancel request from the portal.
   'ORDER_CHANGE_REQUEST.CHANGE_one': '{customer} asks to change {count} size of order {number}.',
   'ORDER_CHANGE_REQUEST.CHANGE_other': '{customer} asks to change {count} sizes of order {number}.',
@@ -337,6 +342,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.MAIL_TO_SORT.email_triage': "You sort this company's received mail.",
   'why.NCR_DECISION.quality_ncr_approve': "You approve NCR decisions at this site, and someone else decided it.",
   'why.PORTAL_ORDER_REQUEST.orders_manage': "You take this customer's orders.",
+  'why.RETURN_REQUEST.sales_returns_manage': "You answer this customer's returns.",
   'why.ORDER_CHANGE_REQUEST.orders_manage': "You manage this customer's orders.",
   // B-PR-26: each kind goes to the people who answer it.
   'why.ORDER_CHANGE_REQUEST.production_brand_manage': "You answer this customer's production asks.",
@@ -575,6 +581,12 @@ export function portalOrderRequestWords(facts: { readonly number: string; readon
   const base = { number: facts.number, customer: facts.customer, count: facts.pieces }
   const sentence = facts.lines === 1 ? phrase('PORTAL_ORDER_REQUEST.SENT_ONE_LINE', base) : phrase('PORTAL_ORDER_REQUEST.SENT', { ...base, lines: facts.lines })
   return { sentence, blocks: phrase('PORTAL_ORDER_REQUEST.blocks') }
+}
+
+/** A return a customer asked for (`pieces`: what comes back; 0: they only tell us, and keep the goods). */
+export function returnRequestWords(facts: { readonly number: string; readonly customer: string; readonly pieces: number }): RowWords {
+  const base = { number: facts.number, customer: facts.customer }
+  return { sentence: facts.pieces === 0 ? phrase('RETURN_REQUEST.TOLD', base) : phrase('RETURN_REQUEST.ASKED', { ...base, count: facts.pieces }), blocks: phrase('RETURN_REQUEST.blocks') }
 }
 
 /**

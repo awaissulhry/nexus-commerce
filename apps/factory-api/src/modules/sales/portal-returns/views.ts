@@ -1,3 +1,4 @@
+import { sendToOf } from './send-facts'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
 import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -12,7 +13,7 @@ import {
   COMPLAINT_STATE_WORDS,
   decisionWords,
   disciplinesOf,
-  DISPOSITION_WORDS,
+  dispositionWordsOf,
   GRADE_WORDS,
   isOpenReturn,
   OUTCOME_WANTED_WORDS,
@@ -38,6 +39,7 @@ import {
   isoOrNull,
   LINE_RECORD,
   openTasksOn,
+  saidSentKey,
   readComplaints,
   readLines,
   readReturns,
@@ -82,7 +84,7 @@ const complaintRef = (row: CaseComplaint) => ({ type: COMPLAINT_RECORD, id: row.
 /** A return in the cases list. */
 function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null) {
   const status = row.status as ReturnStatus
-  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
   const open = isOpenReturn(status)
   return {
     type: 'RETURN' as const,
@@ -190,10 +192,10 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
   const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const credits = options.seesPrices ? await creditNotesOf(db, lines.map((line) => line.id)) : []
   const replacement = row.replacementOrderId ? await db.salesOrder.findUnique({ where: { id: row.replacementOrderId }, select: { id: true, customerSeq: true, status: true } }) : null
-  const site = await db.site.findUnique({ where: { id: row.siteId }, select: { name: true } })
+  const [sendTo, sendToEn] = [await sendToOf(db, row.siteId, 'it'), await sendToOf(db, row.siteId, 'en')]
   const answerBy = status === 'REQUESTED' ? await answerByFor(db, place.companyId, options.now) : null
   const dispositions = lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : []))
-  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), dispositions })
+  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions })
   const cancel = cancelHeld(status)
   const takesPhotos = returnTakesPhotos(status)
   const reasonOf = (code: string): Words => {
@@ -234,7 +236,9 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       milestones: returnMilestones({ status, requestedAt: iso(row.requestedAt), authorisedAt: isoOrNull(row.authorisedAt), receivedAt: isoOrNull(row.receivedAt), inspectedAt: isoOrNull(row.inspectedAt), closedAt: isoOrNull(row.closedAt) }),
       decision: decisionWords({ status, goodsDueBy: dayOrNull(row.goodsDueBy), rejectReason: status === 'REJECTED' ? row.statusReason : null, authorised: row.authorisedAt !== null }),
       goodsDueBy: dayOrNull(row.goodsDueBy),
-      sendTo: site?.name ?? null,
+      sendTo: sendTo?.name ?? null,
+      /** Its address in one line, in both languages (null: not kept, ask us), while the goods are still to be sent. */
+      sendToAddress: status === 'AUTHORISED' && sendTo?.address && sendToEn?.address ? { it: sendTo.address, en: sendToEn.address } : null,
       /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. s4 (review #10): only when a row expects goods back. */
       instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
@@ -244,7 +248,7 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
           seq: line.seq,
           received: line.receivedQuantity,
           grade: line.grade ? { code: line.grade, words: GRADE_WORDS[line.grade as ReturnGrade] } : null,
-          outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: DISPOSITION_WORDS[w2aDispositionOf(line.disposition)!] } : null,
+          outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: dispositionWordsOf(w2aDispositionOf(line.disposition)!, [line.exchangeSize]) } : null,
         })),
       creditNotes: credits,
       replacementOrder: replacement ? { id: replacement.id, number: customerRefOrDash('ORDER', replacement.customerSeq) } : null,

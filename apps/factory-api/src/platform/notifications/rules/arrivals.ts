@@ -1,5 +1,6 @@
 import { can } from '@nexus/factory-domain/core/permissions'
 import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/events'
+import { events as portalEvents } from '@nexus/factory-domain/portal/events'
 import { events as returnEvents } from '@nexus/factory-domain/portal-returns/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -7,6 +8,7 @@ import { priceFactsOf, priceRecordOf } from '../../../modules/sales/order-price/
 import { setsPrices } from '../../../modules/sales/order-price/read'
 import { whoHas } from '../../../modules/sales/orders/before-work'
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
+import { openNoticesOn } from '../store'
 import { officeActorOf } from '../view-follow/rules'
 import { customerOf, orderManagersOf } from './brand-production'
 
@@ -19,14 +21,30 @@ import { customerOf, orderManagersOf } from './brand-production'
  *   open_order_point.reminded   a colleague asks once more: whoever sets prices, or the designers on the order, hear what is still open.
  *   sales_order.price_not_asked  our own yes to a price is there, and nobody of the customer can be asked here: who set it asks them.
  *   return_request.sent         the customer wants to send something back: whoever keeps returns (sales.returns.manage), over the same place.
+ *   partner_task.closed         the customer marked the goods of a return as sent: the same people hear that they are on their way.
+ *   return.authorised, return.status_changed  the return was answered, taken back or arrived: its bells are settled.
  *
  * The customer's name and our number only: never an amount, never the customer's words. Somebody limited to other customers hears nothing.
  */
 
-const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents, ...salesEvents].find((event) => event.type === type)!.payload.parse(raw) as T
+const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents, ...salesEvents, ...portalEvents].find((event) => event.type === type)!.payload.parse(raw) as T
 
 /** What was not asked after our second person's yes, in the words of who set it. */
 const NOT_ASKED_KEYS = { PRICE: 'notifications.orders.priceNotAsked', DEPOSIT: 'notifications.orders.depositNotAsked', DEPOSIT_IN_WHOLE: 'notifications.orders.depositInWhole' } as const
+
+/** One bell for everybody who keeps the returns of its customer, while the return still stands where the news left it. */
+async function returnDrafts(context: RuleContext, returnId: string, status: 'REQUESTED' | 'AUTHORISED', category: Draft['category'], messageKey: Draft['messageKey']): Promise<Draft[]> {
+  const row = await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, companyId: true, partyId: true, status: true } })
+  const customer = row?.status === status ? await customerOf(context, row.partyId) : null
+  if (!row || !customer) return []
+  const out: Draft[] = []
+  for (const userId of await context.people()) {
+    const reader = await context.reader(userId)
+    if (!reader || !can(reader.actor, SALES_RETURNS_MANAGE, { companyId: row.companyId, partyId: row.partyId })) continue
+    out.push({ userId, category, record: { type: 'ReturnAuthorisation', id: row.id, label: row.number }, companyId: row.companyId, anchor: null, messageKey, params: { customer: customer.name }, actorId: null })
+  }
+  return out
+}
 
 export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
   {
@@ -81,17 +99,33 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
     name: 'returns.asked',
     events: ['return_request.sent'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const { returnId } = payloadOf<{ returnId: string }>('return_request.sent', raw)
-      const row = await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, companyId: true, partyId: true, status: true } })
-      const customer = row && row.status === 'REQUESTED' ? await customerOf(context, row.partyId) : null
-      if (!row || !customer) return []
-      const out: Draft[] = []
-      for (const userId of await context.people()) {
-        const reader = await context.reader(userId)
-        if (!reader || !can(reader.actor, SALES_RETURNS_MANAGE, { companyId: row.companyId, partyId: row.partyId })) continue
-        out.push({ userId, category: 'ASSIGNMENT', record: { type: 'ReturnAuthorisation', id: row.id, label: row.number }, companyId: row.companyId, anchor: null, messageKey: 'notifications.returns.customerAsks', params: { customer: customer.name }, actorId: null })
-      }
-      return out
+      return returnDrafts(context, payloadOf<{ returnId: string }>('return_request.sent', raw).returnId, 'REQUESTED', 'ASSIGNMENT', 'notifications.returns.customerAsks')
+    },
+  },
+  {
+    name: 'returns.onItsWay',
+    events: ['partner_task.closed'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const event = payloadOf<{ taskId: string; kind: string; status: string; byPartner: boolean }>('partner_task.closed', raw)
+      if (event.kind !== 'SEND_GOODS_BACK' || !event.byPartner || event.status !== 'DONE') return []
+      // Taken back meanwhile (their Undo): nothing is on its way.
+      const task = await context.tx.partnerTask.findUnique({ where: { id: event.taskId }, select: { status: true, recordId: true } })
+      return task?.status === 'DONE' ? returnDrafts(context, task.recordId, 'AUTHORISED', 'FOLLOWING', 'notifications.returns.customerSent') : []
+    },
+  },
+  // Answered, taken back by the customer, or here at our door: the bells about it wait for nobody any more. Nothing new is told.
+  {
+    name: 'returns.settled',
+    events: ['return.authorised', 'return.status_changed'],
+    async drafts(): Promise<Draft[]> {
+      return []
+    },
+    async settles(context: RuleContext, raw: unknown): Promise<string[]> {
+      const returnId = (raw as { returnId?: unknown }).returnId
+      const row = typeof returnId === 'string' ? await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { status: true } }) : null
+      if (!row || row.status === 'REQUESTED') return []
+      const over = ['notifications.returns.customerAsks', ...(row.status === 'AUTHORISED' ? [] : ['notifications.returns.customerSent'])]
+      return (await openNoticesOn(context.tx, { eventTypes: ['return_request.sent', 'partner_task.closed'], messageKeys: over, recordType: 'ReturnAuthorisation', recordIds: [returnId as string] })).map((notice) => notice.id)
     },
   },
 ])

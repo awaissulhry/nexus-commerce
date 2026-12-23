@@ -14,6 +14,7 @@ import { ruleAlerts } from './alerts'
 import { ncrDecision } from './ncr-decisions'
 // B-W2b-190: order requests customers sent from the portal.
 import { portalOrderRequest } from './portal-order-requests'
+import { returnRequests } from './return-requests'
 import { portalChangeRequests } from './portal-change-requests'
 // B-W2b-189: what suppliers sent in the portal that waits for a check (profile changes, documents).
 import { supplierChange, supplierDocument } from './supplier-changes'
@@ -68,6 +69,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   NCR_DECISION: ncrDecision,
   // B-W2b-190: order requests from the customer portal waiting for a decision (the Approvals tile).
   PORTAL_ORDER_REQUEST: portalOrderRequest,
+  // A return a customer asked for, until our yes or no (the Approvals tile).
+  RETURN_REQUEST: returnRequests,
   // B-W2b-183: customers' change and cancel requests from the portal waiting for an answer (the Approvals tile).
   ORDER_CHANGE_REQUEST: portalChangeRequests,
   // B-W2b-189: suppliers' changes of addresses and contacts, and their documents, waiting for a check (the Approvals tile).

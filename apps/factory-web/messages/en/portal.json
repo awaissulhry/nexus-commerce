@@ -205,7 +205,8 @@
       "REPORT_PROGRESS": "Progress to report",
       "ANSWER_QUESTIONNAIRE": "Questionnaires to fill in",
       "RECONFIRM_ORDER": "Changed orders to re-confirm",
-      "ACCEPT_PRICE": "Prices to accept"
+      "ACCEPT_PRICE": "Prices to accept",
+      "SEND_GOODS_BACK": "Returns to send back"
     }
   },
   "thread": {
@@ -340,7 +341,8 @@
     "failed": "The e-mail settings could not be read.",
     "refused": "These settings could not be saved: order, delivery and invoice e-mails always come as they happen.",
     "saveFailed": "The settings were not saved. Try again.",
-    "defaultInstant": "As it happens by default: a message from us often waits for your answer."
+    "defaultInstant": "As it happens by default: a message from us often waits for your answer.",
+    "defaultInstantReturns": "As it happens by default: goods to send back have a last day."
   },
   "still": {
     "title": "Still there?",
