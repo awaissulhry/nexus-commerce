@@ -1517,6 +1517,17 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   when it goes or the same is sent anew; `absent: true` where nobody was at the screen. `GET /email/paper-mail/:type/:id`: what became of the mail
   a record's newest sending wrote down (its audit row's `outboundId`: every module that mails a paper keeps it there); an order's confirmation
   whose mail did not go is "not sent" again (`sales/orders-depth/confirmation-mail.ts`). Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.
+- Mails that came back to that mailbox (`mailbox/returned.ts`, `adapters/mailbox/imap.ts`, rules factory-domain `email/returned`): THE ONLY THING THE APP READS IN A
+  MAILBOX, and a wall: letters of a mail server (mailer-daemon, postmaster) that say "this mail did not arrive", nothing else. `imap.ts` has one door
+  (`lookForReturned`) and a fixed list ALLOWED of what may be said, checked before each word: EXAMINE (read only), PEEK, never a subject, a text or the
+  mail inside. A letter's report is read only after it named a mail THIS mailbox sent (Message-ID, asked in the tenant). Never add a word to ALLOWED,
+  a second door or an error that repeats what the server said; `imap.vitest.test.ts` and `returned.pg.vitest.test.ts` (a MadeUpMailbox full of private
+  letters) hold it. Kept: on the mail the code (`lastError` "came back 5.1.1"), the blocked address; ledger (`mail.returned`), log and audit: counts.
+  Only Google (`RETURN_SERVERS`); `settings.returned` null = off: chosen at connect (`returned`), `PUT /integrations/mailbox/returned` (on: step-up; both ring
+  the others). Cron `email.returnedMails`: only while a mail went in the last 3 days, 5 min in the hour after one, else 30. Wrong address (`returnReasonOf`) →
+  BOUNCED + suppression; full or refused → `bounceKind` TRANSIENT | UNDETERMINED, status SENT (paper-mail says CAME_BACK); "I try again" → nothing. The key does not
+  open that door: `returned.problem`, the bell, not tried again by itself; mails still go (never counted by the circuit). Practice (FAKE): a mail to `wrong…@` or
+  `full…@` comes back. `again.ts` movedAfterReturn: the address corrected, "Send to the new address" makes a NEW mail with the same words (not a paper, not a link).
 - Delivery log and blocked addresses (`delivery/`, B-W2a-41; PLT-149): `GET /email/delivery` (email.delivery.view, scopeWhere over the mail's company; state WAITING|SENT|DELIVERED|PROBLEM|FAILED, `about=INVOICES|LINKS`, record, from/to, `before` paging; addresses masked unless email.manage over that company; a mail that carried a OneOffLink names its purpose; counts per state over 30 days), `GET /email/blocked` (tenant-wide; BLOCKED or UNBLOCKED), `POST /email/blocked/:id/unblock` {version, reason} (email.delivery.unblock over every active company; command email.unblockAddress: the Suppression row stays, its address moved to `~unblocked:<id>:<address>` (factory-domain email-delivery/rules: no lifted column yet), audit with the reason, event email.address_unblocked). Every send looks addresses up, so an unblocked one receives mail again; a later bounce blocks it in a new row.
 - Delivery status (`delivery-status/`, B-W2b-394; COL-031, ML1:01): `processor.ts` after email out's SES processor writes a soft
   bounce's kind (TRANSIENT | UNDETERMINED, status stays SENT; PERMANENT comes from the database with bouncedAt) + email.bounce_noted;

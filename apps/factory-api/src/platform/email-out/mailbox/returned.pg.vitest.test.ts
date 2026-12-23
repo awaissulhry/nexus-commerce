@@ -52,7 +52,9 @@ const PRIVATE = [letter(`From: Ada Alba <ada@home.example>\nSubject: ${SECRET}\n
 
 /** A mail from the customer's thread, written by Sales and sent by the worker. */
 async function sent(to: string[], browser = sales, party = partyA, tenant = a): Promise<Json> {
-  const answer = await browser.post(`/threads/Party/${party}/emails`, { to, subject: 'Your quote', body: 'Hello from the thread.' })
+  // The conversation belongs to no single company, so the writer names the one it leaves from.
+  const { id: identityId } = await one(`SELECT id FROM "EmailIdentity" WHERE "tenantId" = $1 AND "isDefault" AND status = 'ACTIVE' ORDER BY "createdAt", id LIMIT 1`, [tenant.id])
+  const answer = await browser.post(`/threads/Party/${party}/emails`, { identityId, to, subject: 'Your quote', body: 'Hello from the thread.' })
   expect(answer.status, JSON.stringify(answer.body)).toBe(201)
   const id = answer.body.email.id as string
   const [event] = await rows(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1`, [id])
@@ -74,7 +76,7 @@ beforeAll(async () => {
   useSecrets(h.secrets)
   a = await addTenant(h, 'back-a')
   b = await addTenant(h, 'back-b')
-  for (const [party, tenant] of [[partyA, a], [partyB, b]] as const) await rows(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, $3, 'CLI-1', 'ORGANISATION', 'Seed Racing', '{CUSTOMER}')`, [party, tenant.id, tenant.companies[0]!.id])
+  for (const [party, tenant] of [[partyA, a], [partyB, b]] as const) await rows(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, NULL, 'CLI-1', 'ORGANISATION', 'Seed Racing', '{CUSTOMER}')`, [party, tenant.id]) // a customer of every company
   const person = async (tenant: TestTenant, name: string, role: string) => {
     const user = await addUser(h, tenant, { email: `${name}@${tenant.slug}.example.com`, role })
     const browser = new Browser(h.app)
