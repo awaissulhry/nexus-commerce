@@ -13,15 +13,16 @@ import { RECORD, type InvoiceRow, type Reader } from './store'
  *                             (IN_PAYMENT_LIST). From a list that is still a draft it is taken out.
  *   its credit notes          those with their yes come off what is transferred and are settled with it; one that still waits for its yes
  *                             stops the payment (CREDIT_NOTE_WAITS) unless the person pays the invoice whole: the credit note stays open.
+ *                             One in another currency than its invoice comes off nothing, and stops it the same way.
  */
 
 const CREDIT_COLUMNS = { id: true, number: true, status: true, companyId: true, partyId: true, currency: true, grossTotal: true, withholdingAmount: true, creditOfId: true, matchStatus: true, paidOn: true, paymentRef: true } as const
 
-/** The open credit notes that name these invoices, by invoice. */
+/** The open credit notes that name these invoices, by invoice. One in another currency than its invoice counts as one without a yes. */
 export async function openCreditsOf(db: Reader, invoiceIds: readonly string[]) {
-  const rows = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: { in: [...invoiceIds] }, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: CREDIT_COLUMNS, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] })
-  const by = new Map<string, { id: string; number: string; amount: number; hasYes: boolean }[]>()
-  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), hasYes: row.status === 'APPROVED' }])
+  const rows = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: { in: [...invoiceIds] }, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: { ...CREDIT_COLUMNS, creditOf: { select: { currency: true } } }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] })
+  const by = new Map<string, { id: string; number: string; amount: number; currency: string; hasYes: boolean }[]>()
+  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency, hasYes: row.status === 'APPROVED' && row.currency === row.creditOf?.currency }])
   return by
 }
 
@@ -70,7 +71,8 @@ export async function keptByApprovedList(db: Reader, credit: Pick<InvoiceRow, 'k
 /** The credit notes an approved list took off an invoice, settled with it: those that had their yes when the list got its own. */
 export async function settleCountedCredits(tools: CommandTools, invoiceId: string, off: number, list: { readonly id: string; readonly approvedAt: Date | null }, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<string[]> {
   if (off <= 0) return []
-  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoiceId, status: 'APPROVED', ...(list.approvedAt ? { approvedAt: { lte: list.approvedAt } } : {}) }, select: CREDIT_COLUMNS, orderBy: [{ approvedAt: 'asc' }, { id: 'asc' }] })
+  const { currency } = await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { currency: true } })
+  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoiceId, currency, status: 'APPROVED', ...(list.approvedAt ? { approvedAt: { lte: list.approvedAt } } : {}) }, select: CREDIT_COLUMNS, orderBy: [{ approvedAt: 'asc' }, { id: 'asc' }] })
   const settled: string[] = []
   let left = off
   for (const credit of credits) {
@@ -112,6 +114,8 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
   const { tx } = tools
   if (invoice.kind !== 'INVOICE' || paid.whole) return []
   const credits = await tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const other = credits.find((credit) => credit.currency !== invoice.currency)
+  if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.` }])
   const waiting = credits.find((credit) => credit.status !== 'APPROVED')
   if (waiting) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${waiting.number} for invoice ${invoice.number} has no yes yet: say yes to it first, or pay the invoice whole.` }])
   if (credits.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) > payableOf(invoice)) throw new RefusedError([{ code: 'CREDITS_OVER', message: `The credit notes for invoice ${invoice.number} are more than the invoice: settle them with the supplier, or pay the invoice whole.` }])

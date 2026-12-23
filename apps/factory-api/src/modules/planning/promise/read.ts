@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../access'
 import type { Reader, SiteRow } from '../store'
-import { marketFor } from './certificates'
+import { marketFor, unitOfLine } from './certificates'
 import { answerPromises, type AskAnswer, type PromiseAsk, type PromiseWhere } from './engine'
 import { mayPromiseAt, plantOf, promiseSite, readSkuFlows, readStockStyles, readStyleFacts } from './store'
 // B-W2b-365: the options asked or chosen on the quote line.
@@ -186,7 +186,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
         shipTo: true,
         billTo: true,
         version: true,
-        lines: { select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } }, style: { select: { baseSize: true, sizes: true } } }, orderBy: { seq: 'asc' } },
+        lines: { select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, measurementProfileId: true, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } }, style: { select: { baseSize: true, sizes: true } } }, orderBy: { seq: 'asc' } },
       },
     })
     if (!version) throw new NotFoundError(`Revision ${revision} of the quote not found.`)
@@ -206,7 +206,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
           skipped.push({ lineId: line.id, seq: line.seq, why: 'A made-to-measure line without a base size cannot be planned.' })
           continue
         }
-        asks.push({ key: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes: [{ size, quantity: 1 }], madeToMeasure: true, wantedDate: wanted, optionValueIds: options.get(line.id) ?? [] })
+        asks.push({ key: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes: [{ size, quantity: 1 }], ...unitOfLine(line), wantedDate: wanted, optionValueIds: options.get(line.id) ?? [] })
         continue
       }
       // The style's size order (the quote line's sizes are read alphabetically).

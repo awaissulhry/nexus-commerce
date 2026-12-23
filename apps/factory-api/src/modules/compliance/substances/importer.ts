@@ -18,6 +18,7 @@ import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists these adapters, so a value import back from it would be a cycle.
 import type { ImportAdapter } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'
+import { asksEveryCustomer } from '../../../platform/imports/who'
 import { RULE_SELECT, SUBSTANCE_SELECT, type RuleRow, type SubstanceRow } from './store'
 
 /**
@@ -261,7 +262,8 @@ export const substanceRulesImportAdapter = Object.freeze({
   importer: substanceRulesImporter,
   permission: SUBSTANCES_MANAGE,
   viewPermission: SUBSTANCES_VIEW,
-  authorize: authorizeTenantWide('substance rules'),
+  // A brand's own rules are in the same book: a key of the sheet answers what stands in it (./rule-book.ts readRule asks the brand).
+  authorize: (actor, job) => [...authorizeTenantWide('substance rules')(actor, job), ...asksEveryCustomer(actor, [SUBSTANCES_VIEW, SUBSTANCES_MANAGE], job.companyId)],
 
   async check(client, rows, scope) {
     const out: { column?: string; message: string }[][] = []
