@@ -10,7 +10,7 @@
     "invoiced": "Fatturato",
     "company": "Azienda",
     "gross": "Lordo",
-    "customerRef": "Ordine del cliente",
+    "customerRef": "Numero d'ordine del cliente",
     "requested": "Richiesto",
     "daysLate": "Giorni di ritardo",
     "invoicedAmount": "Importo fatturato",

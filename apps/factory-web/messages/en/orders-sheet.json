@@ -10,7 +10,7 @@
     "invoiced": "Invoiced",
     "company": "Company",
     "gross": "Gross",
-    "customerRef": "Customer PO",
+    "customerRef": "Customer's order number",
     "requested": "Requested",
     "daysLate": "Days late",
     "invoicedAmount": "Invoiced amount",
