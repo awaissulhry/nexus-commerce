@@ -15,6 +15,7 @@ import { useOnTop } from './use-on-top'
 import { rest } from './use-stray'
 import { ComingView, type ComingCall } from './view/ComingView'
 import { HurtScreenView } from './view/HurtScreenView'
+import { RestLine } from './view/RestLine'
 
 /** Asked again on this beat while the page is open: a live hint can be missed, and then nobody would know. */
 const BEAT_MS = 30_000
@@ -92,6 +93,10 @@ function Watch({ prefix }: { prefix: string }) {
   const opened = useOnTop(shown)
   // Another person is hurt: that page looks after its own presses, and none of them may be lost to the rest after the one before.
   const resting = useRef<(() => void) | null>(null)
+  const [waits, setWaits] = useState(false)
+  /** Whose page stands there at this moment, also while an answer is on its way. */
+  const showing = useRef<string | null>(null)
+  showing.current = alarm?.call.id ?? null
   const page = alarm?.key ?? null
   useEffect(() => {
     if (page !== null) resting.current?.()
@@ -121,8 +126,9 @@ function Watch({ prefix }: { prefix: string }) {
     setFailed(false)
     try {
       await comeToCall(api, call)
-      // Hands that go on typing: nothing under the page gets it, and nothing in the call's window.
-      resting.current = rest(window)
+      // Hands that go on typing: nothing under the page gets it, and nothing in the call's window. When the page of another person stands there
+      // already, it looks after its own presses.
+      if (showing.current === null || showing.current === call.id) resting.current = rest(window, setWaits)
       close()
       // Words that are typed, or a window that is open: the page stays, and says where to go.
       if (wouldLose(made.current)) addComing(comingOf(call))
@@ -140,11 +146,11 @@ function Watch({ prefix }: { prefix: string }) {
   const openCall = (call: Call) => {
     // Straight from the press, or the browser opens no tab; the page stays here until somebody comes.
     if (wouldLose(made.current)) return void window.open(hrefOf(call), '_blank', 'noopener')
-    resting.current = rest(window)
+    resting.current = rest(window, setWaits)
     close()
     router.push(hrefOf(call))
   }
-  if (!alarm && coming.length === 0) return null
+  if (!alarm && coming.length === 0 && !waits) return null
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
       {alarm ? (
@@ -165,9 +171,10 @@ function Watch({ prefix }: { prefix: string }) {
           }}
           actions={{ onCome: () => void come(alarm.call), onOpen: () => openCall(alarm.call), onClose: () => void close() }}
         />
-      ) : (
+      ) : coming.length > 0 ? (
         <ComingView calls={coming} onClose={() => setComing([])} />
-      )}
+      ) : null}
+      {waits ? <RestLine /> : null}
     </WithMessages>
   )
 }
