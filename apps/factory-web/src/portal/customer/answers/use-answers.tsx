@@ -37,9 +37,9 @@ interface Shown {
   readonly problem: string | null
 }
 
-const startAt = (steps: readonly (readonly Ask[])[], big: string | null): Shown | null => {
+const startAt = (steps: readonly (readonly Ask[])[]): Shown | null => {
   const [asks, ...next] = steps
-  return asks ? { asks, next, big, drafts: {}, busy: false, problem: null } : null
+  return asks ? { asks, next, big: null, drafts: {}, busy: false, problem: null } : null
 }
 
 export function useAnswers(options: {
@@ -127,7 +127,7 @@ export function useAnswers(options: {
     // Not known, or not gone: the same press goes again with the same key, so it goes once at most.
     if (sent.state !== 'not' && sent.state !== 'unknown') slot.current = null
     if (sent.state === 'went') {
-      const next = startAt(now.next, null)
+      const next = startAt(now.next)
       setShown(next)
       if (!next) closed.current?.()
       const said = saidOf(now.asks, answers.filter((answer) => sent.holds.some((hold) => hold.requestId === answer.requestId)))
@@ -161,7 +161,7 @@ export function useAnswers(options: {
       onSend={() => void send()}
     />
   ) : null
-  const open = useCallback((asks: readonly Ask[], big: string | null = null) => (asks.length > 0 ? setShown(startAt(stepsOf(asks), big)) : undefined), [])
+  const open = useCallback((asks: readonly Ask[], pressed: string | null = null) => (asks.length > 0 ? setShown(startAt(stepsOf(asks, pressed))) : undefined), [])
   return useMemo(() => ({ files, open, window: inWindow }), [files, open, inWindow])
 }
 
