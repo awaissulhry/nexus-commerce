@@ -1,3 +1,4 @@
+import { accountSaid } from '../../../../../lib/api/errors'
 import type { ReviewState } from '@nexus/ui/patterns'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
@@ -48,9 +49,9 @@ export const SEVERITY_TONE: Record<WarningSeverity, Tone> = { BLOCKS: 'danger', 
 const detailOf = (warning: Pick<QuoteWarning, 'details'>, key: string): unknown => (warning.details ?? {})[key]
 
 /** A warning in this screen's words: W1's `check.<CODE>` when it knows the code, the depth catalogue's otherwise. */
-export function warningWords(warning: Pick<QuoteWarning, 'code' | 'details'>): Words {
+export function warningWords(warning: Pick<QuoteWarning, 'code' | 'details'> & Partial<Pick<QuoteWarning, 'message'>>): Words {
   const size = detailOf(warning, 'size')
-  if ((SALES_CHECK_CODES as readonly string[]).includes(warning.code)) return { ns: 'sales', key: `check.${warning.code}`, params: { size: typeof size === 'string' ? size : '' } }
+  if ((SALES_CHECK_CODES as readonly string[]).includes(warning.code)) return { ns: 'sales', key: `check.${warning.code}`, params: { size: typeof size === 'string' ? size : '', ...(warning.code.endsWith('_ACCOUNT') ? { account: accountSaid(warning.message) } : {}) } }
   if ((DEPTH_WARNING_CODES as readonly string[]).includes(warning.code)) return { key: `warn.code.${warning.code}` }
   return { key: 'warn.code.other' }
 }

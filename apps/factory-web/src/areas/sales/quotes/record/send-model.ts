@@ -1,3 +1,4 @@
+import { accountSaid } from '../../../../lib/api/errors'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { SendCheckItem } from '../../../_shared/document-send/model'
 import type { SendCheck } from '../api'
@@ -86,7 +87,7 @@ export function sendItems(check: Pick<SendCheck, 'checks'>, t: Translate, tabHre
       id: `${item.code}-${index}`,
       // owr-s4-ov4a (BLOCKS A21, A41): a stop this person passes with a reason does not hold Send — the send asks why (409 → the window).
       state: item.severity === 'BLOCKS' && item.overridable !== true ? 'blocks' : 'warning',
-      label: t(`check.${item.code}`, { size: item.size ?? '' }),
+      label: t(`check.${item.code}`, { size: item.size ?? '', account: accountSaid(item.message) }),
       fix: tab ? { label: t('check.fix'), href: tabHref(tab) } : null,
     }
   })

@@ -113,7 +113,7 @@ function ChecksCard({ invoice, model, actions, precheck }: { invoice: Invoice; m
     ? [{ id: 'ready', ok: true, words: t('checks.allPass', { number: checks.numberPreview ?? '—' }) }]
     : checks.problems.map((problem, index) => {
         const words = checkOf(problem)
-        return { id: `${problem.code}-${index}`, ok: false, words: t(words.key), fix: fixLink(words.fix) }
+        return { id: `${problem.code}-${index}`, ok: false, words: t(words.key, words.params), fix: fixLink(words.fix) }
       })
   return (
     <Card padded className="fw-fin-card">

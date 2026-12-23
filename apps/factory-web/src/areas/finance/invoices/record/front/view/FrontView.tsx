@@ -133,7 +133,7 @@ function OnItsWay({ press, busy, onUndo }: { readonly press: Press; readonly bus
   const f = useT('finance')
   if (press.status === 'REFUSED') {
     const why = press.problems[0] ? pressProblemOf(press.problems[0]) : null
-    return <Banner tone="danger" title={t('front.notGone')}>{why ? (why.from === 'finance' ? f(why.key) : t(why.key)) : null}</Banner>
+    return <Banner tone="danger" title={t('front.notGone')}>{why ? (why.from === 'finance' ? f(why.key, why.params) : t(why.key)) : null}</Banner>
   }
   return (
     <Banner

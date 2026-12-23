@@ -184,7 +184,7 @@ function FixDialog({ invoice, model, actions }: { invoice: Invoice; model: Invoi
         </p>
       )}
       {resend.length > 0 && (
-        <CheckList label={t('fix.resendChecks')} items={resend.map((problem, index) => ({ id: `${problem.code}-${index}`, ok: false, words: t(checkOf(problem).key) }))} />
+        <CheckList label={t('fix.resendChecks')} items={resend.map((problem, index) => ({ id: `${problem.code}-${index}`, ok: false, words: t(checkOf(problem).key, checkOf(problem).params) }))} />
       )}
       <h3 className="fw-fin-h3">{t('fix.lines')}</h3>
       <LineFields drafts={drafts} setDrafts={setDrafts} invoice={invoice} problems={problems} />

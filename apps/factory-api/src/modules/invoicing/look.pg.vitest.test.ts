@@ -15,6 +15,8 @@ import { pdfFlatText } from '../../platform/documents/testing/pdf-text'
 import { processFiles } from '../../platform/files/service'
 import { systemContext } from '../../platform/outbox/system'
 import { issuedInvoiceOf } from './invoice-files'
+import { reviewIssue } from './facts'
+import { readInvoice, readLines } from './store'
 import { lookAtIssue } from './paper-facts'
 import { prepareCorrectedFiles } from './sdi/files'
 
@@ -294,6 +296,13 @@ describe('only this invoice', () => {
     await admin(`UPDATE "BankAccount" SET active = false WHERE id = $1`, [second[0]!.id])
     expect(await said()).toEqual(['causale/account'])
     await note(null)
+    await admin(`UPDATE "Invoice" SET "documentRefs" = $2::jsonb WHERE id = $1`, [draft.id, JSON.stringify([{ kind: 'PURCHASE_ORDER', number: strange }])])
+    expect(await said()).toEqual(['documentRefs/account'])
+    await admin(`UPDATE "Invoice" SET "documentRefs" = NULL WHERE id = $1`, [draft.id])
+    // A self-invoice carries its supplier's words, and nobody pays on it.
+    const system = callerFor(h.database, systemContext(tenant.id, newId()))
+    const seen = (docType: 'TD01' | 'TD17') => system.withClient(async (client) => (await reviewIssue(client, { ...(await readInvoice(client, draft.id))!, docType, causale: `Paga su ${strange}` }, await readLines(client, draft.id), '2026-12-23', new Date())).problems.filter((problem) => problem.code === 'WORDS_ACCOUNT').length)
+    expect([await seen('TD01'), await seen('TD17')]).toEqual([1, 0])
     expect((await issue(draft.id)).status).not.toBe('DRAFT')
     await admin(`UPDATE "Company" SET "bankAccountHolder" = NULL, iban = NULL WHERE id = $1`, [company])
   })

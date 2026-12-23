@@ -7,6 +7,7 @@ import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type In
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesProves, viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { wordsOfColumns, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
 import { saleAbroad } from '@nexus/factory-domain/tax/abroad'
@@ -27,7 +28,7 @@ import { depthIssueProblems } from './self-invoices/hooks'
 import { checkedCausaleOf } from './language-currency/store'
 import { BANK_MISSING, goodsStartProblems, homeRateProblems, sellerAbroadOf, type SellerAbroad } from './abroad'
 import { strangeAccountIn } from '../../platform/documents/accounts'
-import { designOf } from '../../platform/documents/looks/in-use'
+import { designOf, wordsOfLooksInUse } from '../../platform/documents/looks/in-use'
 import { paperWordsOf } from './paper-facts'
 import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
 /**
@@ -324,15 +325,17 @@ export function purchaseOrdersOf(refs: unknown): { number: string; date: string 
 /**
  * Where an invoice asks to pay to an account that is not the company's: typed as its payment (./terms.ts sourceTyped), or named in any words its
  * paper prints. The one gate for them all, whoever wrote them and whenever: its customers would pay to somebody else. What the papers in use name
- * already was told to every Owner when they came into use (platform/documents/looks). Nobody pays on a credit note.
+ * already was told to every Owner when they came into use (platform/documents/looks). Nobody pays on a credit note, nor on a self-invoice, whose
+ * lines are the supplier's own words.
  */
 async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
   const source = storedSourceOf(invoice.paymentTerms)
   const typed: IssueProblem[] = source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, invoice.companyId, source.iban)) ? [{ code: 'PAYMENT_ACCOUNT', path: 'payment/iban', message: STRANGE_ACCOUNT }] : []
-  if (invoice.docType === 'TD04') return typed
+  if (invoice.docType === 'TD04' || isSelfInvoiceDocType(invoice.docType)) return typed
   const places: [path: string, where: string, words: readonly (string | null | undefined)[]][] = [
     ['causale/account', "the invoice's note", [invoice.causale]],
     ['lines/account', 'the words of its lines', [lines.map((line) => line.description).join('\n')]],
+    ['documentRefs/account', "the customer's order number", [purchaseOrdersOf(invoice.documentRefs).map((order) => order.number).join('\n')]],
   ]
   // Fixed since the issue, and looked at then.
   if (invoice.status === 'DRAFT') {
@@ -349,10 +352,7 @@ async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly 
   const problems = typed
   for (const [path, where, words] of places) {
     if (!(await strangeAccountIn(db, invoice.companyId, words))) continue
-    known ??= (await db.documentLook.findMany({ where: { companyId: invoice.companyId, scope: { not: 'PAPER' }, usedAt: { not: null }, stoppedAt: null, OR: [{ partyId: null }, { partyId: invoice.buyerPartyId }] }, select: { design: true } })).flatMap((look) => {
-      const used = designOf(look.design)
-      return used ? wordsOfDesign(used) : []
-    })
+    known ??= await wordsOfLooksInUse(db, invoice.companyId, invoice.buyerPartyId)
     const strange = await strangeAccountIn(db, invoice.companyId, words, known)
     if (strange) problems.push({ code: 'WORDS_ACCOUNT', path, message: `Another bank account (${strange}) stands in ${where}: an invoice asks to pay to the company's own.` })
   }
