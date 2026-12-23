@@ -61,12 +61,15 @@ export default defineStage({
             await expect(finish).toBeVisible()
           }
           await context.setOffline(true)
-          for (const code of [...bundles].reverse()) {
+          for (const [before, code] of [...bundles].reverse().entries()) {
             if (!(await card(code).isVisible())) await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
+            // A quick hand scans the next ticket while the one before is still being saved: that one is kept, and this card stays open.
+            await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(before)
+            await expect(card(code)).toBeVisible()
             await expect(page.getByText(new RegExp(`^${op} · `)).first()).toBeVisible()
             await press(finish)
-            await expect(page.getByText('Saved on this tablet').first()).toBeVisible()
           }
+          await expect(page.getByText('Saved on this tablet', { exact: true }).first()).toBeVisible()
           // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
           await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(bundles.length)
           // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
