@@ -308,6 +308,12 @@ function Row({ row, open, rights, say, actions, prefix }: { readonly row: NowRow
       </span>
       {ship && !rights.ship ? (
         <span className="fw-pn-act fw-pn-muted">{t('act.warehouse')}</span>
+      ) : row.repair && row.reason === 'READY' && row.workOrders[0] ? (
+        <Button asChild className="fw-pn-act">
+          <Link href={`${prefix}/production/work-orders/${encodeURIComponent(row.workOrders[0].id)}`} aria-label={t('act.of', { act: t('panel.openWork'), name: title })}>
+            {t('panel.openWork')}
+          </Link>
+        </Button>
       ) : ship && row.orderId ? (
         <Button asChild className="fw-pn-act">
           <Link href={`${prefix}/sales/orders/${encodeURIComponent(row.orderId)}?tab=shipments`} aria-label={t('act.of', { act: t('act.SHIP'), name: title })}>

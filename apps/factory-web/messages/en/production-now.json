@@ -100,7 +100,7 @@
   },
   "why": {
     "repairDone": "The repair is done",
-    "repairNext": "Press Complete on its work order: then the safety check",
+    "repairNext": "Press Complete on its work order: the repair’s page says what comes next",
     "label": "Why",
     "asks": "{name} asks, {since}",
     "TO_START": "Confirmed, not started",
@@ -192,6 +192,7 @@
     "size": "size {size}",
     "pieces_one": "{count} piece",
     "pieces_other": "{count} pieces",
+    "repairDone": "the repair is done",
     "ready": "ready to ship",
     "held": "on hold",
     "nobody": "nobody has it · waits",

@@ -100,7 +100,7 @@
   },
   "why": {
     "repairDone": "La riparazione è finita",
-    "repairNext": "Premi Completa nel suo ordine di lavoro: poi il controllo di sicurezza",
+    "repairNext": "Premi Completa nel suo ordine di lavoro: la pagina della riparazione dice che cosa viene dopo",
     "label": "Perché",
     "asks": "{name} chiede, {since}",
     "TO_START": "Confermato, non iniziato",
@@ -192,6 +192,7 @@
     "size": "taglia {size}",
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",
+    "repairDone": "la riparazione è finita",
     "ready": "pronto da spedire",
     "held": "fermo",
     "nobody": "non ce l’ha nessuno · aspetta",

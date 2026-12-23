@@ -19,6 +19,7 @@
     "flash": {
       "done": "{code} → {dept}",
       "moved": "{code}: moved on to {dept}",
+      "repairDone": "{code}: the repair is done",
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved here. It goes when the network is back."
     },

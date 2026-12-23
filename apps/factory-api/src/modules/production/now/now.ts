@@ -260,6 +260,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         late,
         ...read,
         filters: [...read.filters],
+        // A repair that is done goes to no warehouse: its work order is completed first, so it is work for who reads this page.
+        ...(order === null && read.reason === 'READY' && own.some((fact) => fact.repair) ? { act: 'LOOK' as const, group: 'DO' as const, filters: [] } : {}),
         about: [...read.about],
         places: [...places].map(([departmentId, baskets]) => ({ departmentId, baskets })),
         pieces: read.reason === 'TO_START' && order ? order.lines.reduce((sum, line) => sum + line.quantity, 0) : null,
@@ -300,7 +302,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     // The people stand here for who gives work out: another reader of the page is told who has a basket, never what each person has.
     const naming = sites.filter((site) => namesHere.has(site.id))
     const people = naming.length === 0 ? null : await peopleNow(db, naming, facts, hands, now)
-    const ready = facts.filter((fact) => fact.ready)
+    const ready = facts.filter((fact) => fact.ready && !fact.repair)
     return {
       today,
       asOf: toUtcIso(now),
@@ -310,7 +312,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
           const count = counts.get(department.id) ?? { baskets: 0, nobody: 0 }
           return { department: lookOf(department), baskets: count.baskets, nobody: count.nobody, work: workLeftOf(count.baskets, paces.get(department.id)) }
         }),
-      ready: { baskets: ready.length, orders: rows.filter((row) => row.reason === 'READY').length },
+      ready: { baskets: ready.length, orders: rows.filter((row) => row.reason === 'READY' && !row.repair).length },
       rows,
       people: people?.map((person) => ({ ...person, works: person.works.map((basket) => basket.name), given: person.given.map((basket) => basket.name) })) ?? null,
       teams: teams.flatMap((team) => {

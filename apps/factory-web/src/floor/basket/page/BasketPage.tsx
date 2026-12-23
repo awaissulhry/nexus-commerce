@@ -375,6 +375,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     from: fromDept,
     to: nextDept,
     toReady: nextDept === null,
+    ...(view.basket.repair ? { repair: true } : {}),
     pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
   })
 

@@ -55,11 +55,11 @@ const placeOf = (baskets: readonly NowBasket[], say: Say): string | null => {
 }
 
 /** Who has a basket and since when: one short line. */
-export function basketWords(basket: NowBasket, say: Say): string {
+export function basketWords(basket: NowBasket, say: Say, repair = false): string {
   const { t } = say
   const since = sinceWords(basket.since, say)
   const tail = since ? ` ${since}` : ''
-  if (basket.ready) return t('basket.ready')
+  if (basket.ready) return t(repair ? 'basket.repairDone' : 'basket.ready')
   if (basket.held) return t('basket.held')
   if (basket.state !== 'WAITING') return t(basket.state === 'PAUSED' ? 'basket.paused' : 'basket.works', { name: basket.worker ?? t('someone') })
   if (basket.given) return t('basket.given', { name: basket.given.name ?? t('someone') })

@@ -19,6 +19,7 @@
     "flash": {
       "done": "{code} → {dept}",
       "moved": "{code}: passato a {dept}",
+      "repairDone": "{code}: la riparazione è finita",
       "ready": "{code} è pronto da spedire",
       "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
