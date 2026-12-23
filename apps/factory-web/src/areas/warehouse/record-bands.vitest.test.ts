@@ -302,11 +302,11 @@ describe('owr-b-28 — the D12 re-shoot (look B-16)', () => {
       const band = bandOf(html)
       const refHtml = band.slice(band.indexOf('class="fw-rcf-dref"'), band.indexOf('class="fw-rcf-dchips"'))
       expect(plain(html), id).toMatch(/^.+ · 2 orders( · .+)?$/)
-      expect(plain(html), id).not.toMatch(/Customer PO|SO-2026-|Order /)
+      expect(plain(html), id).not.toMatch(/order number|SO-2026-|Order /)
       expect(refHtml, id).not.toContain('<a ')
       // PC 1440 (band content ≈ 1294 px): back · number · this ref · status + one flag · the main · ⋯ stay ONE row — the ref ≈ 7 px a letter.
       expect(plain(html).length * 7, id).toBeLessThan(500)
-      expect(textOf(bodyOf(html)), id).toContain('SO-2026-0090 · Customer PO PO-MD-7740') // each order with its PO: the Lines groups
+      expect(textOf(bodyOf(html)), id).toContain('SO-2026-0090 · Customer\'s order number PO-MD-7740') // each order with its PO: the Lines groups
     }
     const view = source('./shipments/record/view/ShipmentRecordView.tsx')
     expect(view).toContain("{orders.length > 1 ? ` · ${t('record.orders', { count: orders.length })}` : null}")

@@ -107,7 +107,7 @@
   },
   "list": {
     "tableLabel": "Ordini di vendita",
-    "search": "Cerca numero, ordine del cliente, cliente, modello o marchio",
+    "search": "Cerca numero, numero d'ordine del cliente, cliente, modello o marchio",
     "rowsLabel": "Righe",
     "layoutLabel": "Mostra gli ordini come",
     "keyView": "Elenco o bacheca",
@@ -120,7 +120,7 @@
     "countMore_other": "{count} ordini mostrati, altri da caricare",
     "more": "Mostra altri 50",
     "customerRef": "Ord. cliente {ref}",
-    "noCustomerRef": "Senza ordine del cliente",
+    "noCustomerRef": "Senza numero d'ordine del cliente",
     "depositDue": "scade il {date}",
     "depositOverdue": "scaduto il {date}",
     "units_one": "{count} capo",
@@ -1990,7 +1990,7 @@
   "split": {
     "action": "Dividi in nuovi ordini…",
     "title": "Dividi {number} in nuovi ordini",
-    "body": "Sposta righe, o parte delle loro taglie, in nuovi ordini a sé, ognuno con il proprio indirizzo di consegna, ordine del cliente e date. Una riga con un piano di consegne o con opzioni si sposta intera.",
+    "body": "Sposta righe, o parte delle loro taglie, in nuovi ordini a sé, ognuno con il proprio indirizzo di consegna, numero d'ordine del cliente e date. Una riga con un piano di consegne o con opzioni si sposta intera.",
     "keeps": "I nuovi ordini mantengono prezzi, condizioni e stagione; l'acconto resta qui.",
     "part": "Parte {n}",
     "addPart": "Un'altra parte",
