@@ -22,7 +22,7 @@ import { openCreditsOf, transferOf } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
-import { bankSaysOf, type BankSays } from './bank-says'
+import { bankSaysOf, invoicesOfMatch, namesSupplierInvoice, type BankSays } from './bank-says'
 import { claimsBeside, keptRows, keptView, settledWith } from './claims'
 import { keptOfSuppliers } from './kept-state'
 
@@ -59,7 +59,7 @@ function bankView(says: BankSays | undefined, context: ReturnType<typeof officeO
   if (!says) return null
   const actor = actorOf(context)
   const may = can(actor, PAYABLES_PAY, { companyId: row.companyId }) && can(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId }) && reachesEveryParty(actor, PAYMENTS_BANK_MATCH, { companyId: row.companyId })
-  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, may }
+  return { matchId: says.matchId, lineId: says.lineId, day: says.day, amount: asMoney('cost', says.amount), accepted: says.accepted, fits: says.fits !== null, together: says.together.map((other) => other.number), may }
 }
 
 export async function toPay(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
@@ -84,8 +84,8 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const claims = await claimsBeside(db, shown)
     const keptPaid = await keptOfSuppliers(db, paid)
     const kept = await keptRows(db, { AND: base })
-    const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
-    const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
+    const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { AND: [namesSupplierInvoice(paid.map((row) => row.id))], acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    const byBank = new Set(lines.flatMap(invoicesOfMatch))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
     const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
     const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })

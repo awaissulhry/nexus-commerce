@@ -378,6 +378,7 @@ function BankSays({ row, says, model, actions }: { readonly row: ToPayRow; reado
     <span className="fw-mtp-bank">
       <span className="fw-mtp-bank-line">
         <Landmark size={14} aria-hidden /> {t(`bank.${words}${says.amount === undefined ? 'Plain' : ''}`, facts)}
+        {says.together.length > 0 && ` ${t('bank.together', { count: says.together.length, numbers: says.together.join(', ') })}`}
         {row.state !== 'RIGHT' && says.fits && ` ${t('bank.yesFirst')}`}
       </span>
       {lock && (

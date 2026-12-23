@@ -4,7 +4,7 @@ import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
-import { lineBeside, samePayment, type LineLeft, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
+import { asksTogether, lineBeside, samePayment, type LineBeside, type LineLeft, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { StaleVersionError, type CommandTools } from '../../../core/command'
@@ -15,7 +15,7 @@ import type { LineRow } from '../../payments/bank/store'
 import { paidInCommand } from '../approval'
 import { openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
-import { bankSaysOf } from './bank-says'
+import { bankSaysOf, namesSupplierInvoice } from './bank-says'
 import { putClaimsBack, wentOutFor } from './claims'
 
 /**
@@ -25,11 +25,13 @@ import { putClaimsBack, wentOutFor } from './claims'
  * already (PAID_BEFORE, or PAID_TWICE when that was another payment), or when the person may match lines and not pay suppliers (NO_RIGHT): "We must pay" says of each what the bank paid, and asks before anybody pays it again.
  */
 export type { LinePays }
+type PaidLine = Pick<LineRow, 'bookedOn' | 'valueOn' | 'bankReference'>
 type LineFacts = Pick<LineRow, 'id' | 'amount' | 'bookedOn' | 'valueOn' | 'bankReference'>
-/** What the line did, and the invoice it names, as its page says it. */
+/** What a line did with an invoice it names, as its page says it: its number, and the day it is (or was already) said paid. */
 export interface PaidWithLine {
-  readonly supplierInvoice: LinePays
-  readonly invoice: { readonly number: string; readonly paidOn: string | null }
+  readonly number: string
+  readonly paidOn: string | null
+  readonly did: LinePays
 }
 
 /** The invoices these matches name, their rows taken before the lines' (as "it is this one" on the invoice takes them), always in one order. */
@@ -55,29 +57,48 @@ export const paidWithLine = (invoice: InvoiceRow, line: { readonly day: string; 
   return { paidOn: line.day < issued ? issued : line.day, paymentRef: line.reference?.trim() || ownReference(invoice.id) }
 }
 
-/** The line beside the invoice: one said paid already counts what was taken off it then (its credit notes, and a claim that was kept back). */
-const besideOf = async (tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, line: { readonly amount: number }) =>
-  lineBeside(-line.amount, { transfer: invoice.status === 'PAID' ? await wentOutFor(tools.tx, invoice) : transferOf(invoice, (await openCreditsOf(tools.tx, [invoice.id])).get(invoice.id) ?? []), whole: payableOf(invoice) })
+/** These invoices, in the order given, and what the bank paid beside what they ask together: one said paid already counts what was taken off it then. */
+async function besideOf(tools: Pick<CommandTools, 'tx'>, invoiceIds: readonly string[], line: { readonly amount: number }): Promise<{ readonly invoices: InvoiceRow[]; readonly beside: LineBeside }> {
+  const invoices: InvoiceRow[] = []
+  for (const id of invoiceIds) invoices.push(await invoiceInCommand(tools.tx, id))
+  const credits = await openCreditsOf(tools.tx, invoiceIds)
+  const asks: { transfer: number; whole: number }[] = []
+  for (const invoice of invoices) asks.push({ transfer: invoice.status === 'PAID' ? await wentOutFor(tools.tx, invoice) : transferOf(invoice, credits.get(invoice.id) ?? []), whole: payableOf(invoice) })
+  return { invoices, beside: lineBeside(-line.amount, asksTogether(asks)) }
+}
+const numbersOf = (invoices: readonly InvoiceRow[]): string => invoices.map((invoice) => invoice.number).join(', ')
 
 const OTHER_AMOUNT = {
-  MORE: (number: string) => ({ en: `The bank paid more than invoice ${number} asks: it may have paid two invoices at once. Look at the bank's words.`, it: `La banca ha pagato più di quanto chiede la fattura ${number}: forse ha pagato due fatture insieme. Guarda le parole della banca.` }),
-  LESS: (number: string) => ({ en: `The bank paid less than invoice ${number} asks: a part of it, or a credit note is missing here.`, it: `La banca ha pagato meno di quanto chiede la fattura ${number}: una parte, o qui manca una nota di credito.` }),
+  MORE: (numbers: string, several: boolean) => ({
+    en: several ? `The bank paid more than invoices ${numbers} ask together: is one missing here?` : `The bank paid more than invoice ${numbers} asks: it may have paid two invoices at once. Look at the bank's words.`,
+    it: several ? `La banca ha pagato più di quanto chiedono insieme le fatture ${numbers}: ne manca una?` : `La banca ha pagato più di quanto chiede la fattura ${numbers}: forse ha pagato due fatture insieme. Guarda le parole della banca.`,
+  }),
+  LESS: (numbers: string, several: boolean) => ({
+    en: several ? `The bank paid less than invoices ${numbers} ask together: a part of them, or a credit note is missing here.` : `The bank paid less than invoice ${numbers} asks: a part of it, or a credit note is missing here.`,
+    it: several ? `La banca ha pagato meno di quanto chiedono insieme le fatture ${numbers}: una parte, o qui manca una nota di credito.` : `La banca ha pagato meno di quanto chiede la fattura ${numbers}: una parte, o qui manca una nota di credito.`,
+  }),
 }
-/** Another amount than the invoice asks is never matched without a word. */
-export async function askOtherAmount(tools: Pick<CommandTools, 'tx'>, invoiceId: string, line: { readonly amount: number }): Promise<void> {
-  const invoice = await invoiceInCommand(tools.tx, invoiceId)
-  const beside = await besideOf(tools, invoice, line)
+/** Another amount than the invoices ask is never matched without a word. */
+export async function askOtherAmount(tools: Pick<CommandTools, 'tx'>, invoiceIds: readonly string[], line: { readonly amount: number }): Promise<void> {
+  const { invoices, beside } = await besideOf(tools, invoiceIds, line)
   if (beside === 'FITS') return
-  const words = OTHER_AMOUNT[beside](invoice.number)
+  const words = OTHER_AMOUNT[beside](numbersOf(invoices), invoices.length > 1)
   throw new DomainError('conflict', words.en, [{ path: `refusal/BANK_PAID_${beside}`, message: words.en, words }])
 }
 
+/** After the acceptance, in its command: each invoice the line names is paid with it, when it can be. */
+export async function payWithLines(tools: CommandTools, context: OfficeContext, invoiceIds: readonly string[], line: LineFacts, override: PeriodLockOverride | undefined): Promise<PaidWithLine[]> {
+  const did: PaidWithLine[] = []
+  for (const id of invoiceIds) did.push(await payWithLine(tools, context, id, line, override))
+  return did
+}
+
 /** After the acceptance, in its command: the invoice is paid with it, when it can be. */
-export async function payWithLine(tools: CommandTools, context: OfficeContext, invoiceId: string, line: LineFacts, override: PeriodLockOverride | undefined): Promise<PaidWithLine> {
+async function payWithLine(tools: CommandTools, context: OfficeContext, invoiceId: string, line: LineFacts, override: PeriodLockOverride | undefined): Promise<PaidWithLine> {
   const invoice = await invoiceInCommand(tools.tx, invoiceId)
-  const answer = (supplierInvoice: LinePays): PaidWithLine => ({ supplierInvoice, invoice: { number: invoice.number, paidOn: dayOf(invoice.paidOn) } })
+  const answer = (did: LinePays): PaidWithLine => ({ number: invoice.number, paidOn: dayOf(invoice.paidOn), did })
   if (invoice.status === 'PAID') {
-    const others = await tools.tx.bankMatch.count({ where: { supplierInvoiceId: invoice.id, acceptedAt: { not: null }, reversedAt: null, bankLineId: { not: line.id } } })
+    const others = await tools.tx.bankMatch.count({ where: { AND: [namesSupplierInvoice([invoice.id])], acceptedAt: { not: null }, reversedAt: null, bankLineId: { not: line.id } } })
     const near = [line.valueOn, line.bookedOn].some((day) => day !== null && samePayment(dayOf(invoice.paidOn)!, day.toISOString().slice(0, 10)))
     return answer(others > 0 || !near ? 'PAID_TWICE' : 'PAID_BEFORE')
   }
@@ -89,8 +110,8 @@ export async function payWithLine(tools: CommandTools, context: OfficeContext, i
   if (!says?.accepted || says.fits === null) return answer('AMOUNT')
   await bump(tools, invoice)
   const paid = paidWithLine(invoice, says)
-  await paidInCommand(tools, invoice, { ...paid, whole: says.amount === payableOf(invoice), periodLockOverride: override }, says.lineId)
-  return { supplierInvoice: 'PAID', invoice: { number: invoice.number, paidOn: paid.paidOn } }
+  await paidInCommand(tools, invoice, { ...paid, whole: says.whole, periodLockOverride: override }, says.lineId)
+  return { number: invoice.number, paidOn: paid.paidOn, did: 'PAID' }
 }
 
 const inApprovedList = async (db: Pick<CommandTools, 'tx'>['tx'], invoiceId: string): Promise<boolean> => (await db.paymentProposalLine.count({ where: { supplierInvoiceId: invoiceId, proposal: { status: 'APPROVED' } } })) > 0
@@ -99,14 +120,17 @@ const inApprovedList = async (db: Pick<CommandTools, 'tx'>['tx'], invoiceId: str
  * Whether this line would stop a press of many: it would pay its invoice in a closed month, or the bank moved another amount. Such a line is left
  * out and named, and accepted alone (where the reason, or the word, is asked): a supplier's line never stops the customers' money.
  */
-export async function lineLeftOut(tools: Pick<CommandTools, 'tx'>, context: OfficeContext, invoiceId: string, line: LineFacts): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
-  const invoice = await invoiceInCommand(tools.tx, invoiceId)
-  if ((await besideOf(tools, invoice, line)) !== 'FITS') return { number: invoice.number, why: 'AMOUNT' }
-  if (invoice.status !== 'APPROVED' || !can(actorOf(context), PAYABLES_PAY, { companyId: invoice.companyId, partyId: invoice.partyId }) || (await inApprovedList(tools.tx, invoice.id))) return null
+export async function lineLeftOut(tools: Pick<CommandTools, 'tx'>, context: OfficeContext, invoiceIds: readonly string[], line: LineFacts): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
+  const { invoices, beside } = await besideOf(tools, invoiceIds, line)
+  if (beside !== 'FITS') return { number: numbersOf(invoices), why: 'AMOUNT' }
   const today = businessDate(serverClock.now())
   const value = line.valueOn?.toISOString().slice(0, 10) ?? null
-  const { paidOn } = paidWithLine(invoice, { day: value !== null && value <= today ? value : line.bookedOn.toISOString().slice(0, 10), reference: line.bankReference })
-  return (await periodLockPreview(tools.tx, { companyId: invoice.companyId, day: paidOn, refused: '' })) ? { number: invoice.number, why: 'CLOSED_MONTH' } : null
+  for (const invoice of invoices) {
+    if (invoice.status !== 'APPROVED' || !can(actorOf(context), PAYABLES_PAY, { companyId: invoice.companyId, partyId: invoice.partyId }) || (await inApprovedList(tools.tx, invoice.id))) continue
+    const { paidOn } = paidWithLine(invoice, { day: value !== null && value <= today ? value : line.bookedOn.toISOString().slice(0, 10), reference: line.bankReference })
+    if (await periodLockPreview(tools.tx, { companyId: invoice.companyId, day: paidOn, refused: '' })) return { number: numbersOf(invoices), why: 'CLOSED_MONTH' }
+  }
+  return null
 }
 
 /** The way back of a "paid", inside a command: the day and the words go, the yes stays, and it is to pay again. */
@@ -127,7 +151,13 @@ export async function unpayInCommand(tools: CommandTools, invoice: InvoiceRow, r
  * A line taken back takes back the payment it made: the one on its day with its words. One a person wrote on another day, or with other words, is
  * another payment and stays. Refused for who may not pay suppliers: the invoice would stay "paid" with nothing behind it.
  */
-export async function unpayWithLine(tools: CommandTools, context: OfficeContext, invoiceId: string, line: { readonly bookedOn: Date; readonly valueOn: Date | null; readonly bankReference: string | null }, reason: string, override: PeriodLockOverride | undefined): Promise<boolean> {
+export async function unpayWithLines(tools: CommandTools, context: OfficeContext, invoiceIds: readonly string[], line: PaidLine, reason: string, override: PeriodLockOverride | undefined): Promise<number> {
+  let back = 0
+  for (const id of invoiceIds) if (await unpayWithLine(tools, context, id, line, reason, override)) back += 1
+  return back
+}
+
+async function unpayWithLine(tools: CommandTools, context: OfficeContext, invoiceId: string, line: PaidLine, reason: string, override: PeriodLockOverride | undefined): Promise<boolean> {
   const invoice = await invoiceInCommand(tools.tx, invoiceId)
   // The day it was written on: the bank's value day, or the day it was booked while the value day had not come.
   const ways = [line.valueOn, line.bookedOn].flatMap((day) => (day ? [paidWithLine(invoice, { day: day.toISOString().slice(0, 10), reference: line.bankReference })] : []))

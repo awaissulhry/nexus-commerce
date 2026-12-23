@@ -4,6 +4,7 @@ import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/pay
 import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import { paidOnDeposits } from '../paid-on-deposit'
 import type { Reader } from '../store'
+import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
 import { toleranceOf, underpaymentsWrittenOff } from '../write-offs/sums'
 
 /**
@@ -68,10 +69,10 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
 
 /** The payments and supplier invoices a live accepted match already takes. */
 async function takenByLines(db: Reader, companyId: string): Promise<{ payments: Set<string>; supplierInvoices: Set<string> }> {
-  const live = await db.bankMatch.findMany({ where: { companyId, acceptedAt: { not: null }, reversedAt: null }, select: { paymentId: true, supplierInvoiceId: true } })
+  const live = await db.bankMatch.findMany({ where: { companyId, acceptedAt: { not: null }, reversedAt: null }, select: { paymentId: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
   return {
     payments: new Set(live.flatMap((row) => (row.paymentId ? [row.paymentId] : []))),
-    supplierInvoices: new Set(live.flatMap((row) => (row.supplierInvoiceId ? [row.supplierInvoiceId] : []))),
+    supplierInvoices: new Set(live.flatMap(invoicesOfMatch)),
   }
 }
 

@@ -63,7 +63,7 @@ const match = (over: Partial<BankMatch> & Pick<BankMatch, 'id' | 'partyId' | 'pa
   paymentId: null,
   payment: null,
   supplierInvoiceId: null,
-  supplierInvoice: null,
+  supplierInvoices: [], beside: null,
   difference: null,
   stale: false,
   acceptedAt: null,
@@ -149,7 +149,7 @@ export const L_OUT = line({
   counterpartyName: 'CONCERIA DEMO SRL',
   counterpartyIban: 'IT00C0000000000000000007002',
   ageDays: 12,
-  suggestions: [match({ id: uid('5656', 4), partyId: CONC.id, party: { code: CONC.code, legalName: CONC.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }, { code: 'NUMBER_IN_REFERENCE' }], supplierInvoiceId: uid('5757', 412), supplierInvoice: { number: '2026/0412', status: 'APPROVED', beside: 'FITS' } })],
+  suggestions: [match({ id: uid('5656', 4), partyId: CONC.id, party: { code: CONC.code, legalName: CONC.legalName }, confidence: 'MEDIUM', reasons: [{ code: 'AMOUNT_EQUAL' }, { code: 'NUMBER_IN_REFERENCE' }], supplierInvoiceId: uid('5757', 412), supplierInvoices: [{ id: uid('5757', 1), number: '2026/0412', status: 'APPROVED' }], beside: 'FITS' })],
 })
 /** Bank charges: no suggestion, waiting 13 days. */
 export const L_FEES = line({ id: uid('5555', 4), bookedOn: '2026-11-02', amount: -320, direction: 'OUT', referenceText: 'Commissioni bonifico', ageDays: 13 })

@@ -8,8 +8,9 @@ import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, officeOf, RECORD } from '../store'
 import type { DetailView } from '../views'
+import { invoicesOfMatch, namesSupplierInvoice } from './bank-says'
 import { heldByKept } from './claims'
-import { unpayInCommand } from './paid-by-bank'
+import { lockSupplierInvoices, unpayInCommand, unpayWithLines } from './paid-by-bank'
 
 /**
  * Several approved supplier invoices said paid with one press, and a wrong "paid" taken back. Each invoice is its own command with its own
@@ -60,11 +61,17 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
   const { result } = await command(caller, { name: 'payables.takeBackPaid', idempotencyKey: key, input: { invoiceId: item.id, ...input }, record: { type: RECORD, id: item.id, expectedVersion: item.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, item.id)
     if (invoice.status !== 'PAID' || invoice.paidOn === null) throw new RefusedError([{ code: 'NOT_PAID', message: `Invoice ${invoice.number} is not paid: there is nothing to take back.` }])
-    const line = await tools.tx.bankMatch.findFirst({ where: { supplierInvoiceId: item.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
-    if (line && input.bankLine) await reverseMoneyOut(tools, context, line.id, input.reason.trim())
-    else if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
     // One that is settled with a payment its claim was kept back from goes back with that payment, never alone.
     await heldByKept(tools.tx, invoice)
+    const match = await tools.tx.bankMatch.findFirst({ where: { AND: [namesSupplierInvoice([item.id])], acceptedAt: { not: null }, reversedAt: null }, select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    if (match && !input.bankLine) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    if (match) {
+      // One transfer for several: what the line paid goes back with it, all of them.
+      const others = invoicesOfMatch(match).filter((id) => id !== item.id)
+      await lockSupplierInvoices(tools, others)
+      const line = await reverseMoneyOut(tools, context, match.id, input.reason.trim())
+      await unpayWithLines(tools, context, others, line, input.reason.trim(), input.periodLockOverride)
+    }
     await unpayInCommand(tools, invoice, input.reason.trim(), input.periodLockOverride, 'body/items')
     return { invoice: await detailInCommand(tools, item.id) }
   })
