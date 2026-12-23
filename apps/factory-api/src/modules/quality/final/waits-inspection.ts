@@ -1,5 +1,5 @@
 import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
-import { basketPlace, effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedOperationOf, standingKey, standingScans, stepsFromChecked, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { waitingBaskets, type OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
@@ -116,10 +116,9 @@ export async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
     const good = step ? (after.at(-1)?.goodQuantity ?? 0) : bundle.quantity
     const here = waitsAt !== null && place === waitsAt.id
     const report = step ? (reports.get(standingKey(bundle.id, step.id)) ?? null) : null
-    // The quality step is done for the garments as they are now: reported since they were last mended, or passed again there by a second Done, which writes
-    // a move from that step (production/baskets/second-done.ts). What was done to a parent before the split was done to its part.
-    const moved = [...own, ...from.flatMap((before) => (moves.get(before.bundleId) ?? []).filter((move) => move.serverTime.getTime() <= before.at.getTime()))]
-    const done = report !== null && (report.serverTime.getTime() > over || effectiveMoves(moved).some((move) => move.fromOperationId === step?.id && move.kind !== 'BACK' && move.serverTime.getTime() > over))
+    // Reported since they were last mended. A move on is no proof, whoever wrote it: a hand writes the same row as a second Done. Behind a second Done
+    // here a check or an inspection stands, and that is asked by itself (`seen`).
+    const done = report !== null && report.serverTime.getTime() > over
     // By its scans alone it went on once it was reported there, whatever step before was never reported; sent back by hand it is away until it returns.
     const beyond = step === null || placeSeq > step.seq || (how === 'SCANS' && after.length > 0)
     return {
