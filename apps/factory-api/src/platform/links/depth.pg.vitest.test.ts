@@ -228,6 +228,27 @@ describe('a secure file (SECURE_FILE; MES-274, links.file)', () => {
     expect(stored).not.toContain(PASSWORD)
   })
 
+  it('a file somebody of us uploaded by hand is in the mail by a plain name, never by the one it was uploaded with; in the new link of a dead one too', async () => {
+    freshGuard()
+    const fileId = await storeFile('Seed Brand Beta prices.pdf')
+    // As an upload leaves its row: who put it there, announced first and there a little later (the row itself never changes afterwards).
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "createdById" = $2, "createdAt" = "createdAt" - interval '4 seconds' WHERE id = $1`, [fileId, T.actor])
+    await admin('SET session_replication_role = DEFAULT')
+    const made = await share({ purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer, fileIds: [fileId], maxUses: 1, send: true, language: 'en' })
+    const first = mailsTo(BUYER).at(-1)!
+    expect(textOf(first.raw)).toContain('- Document 1.pdf')
+    expect(first.raw).not.toContain('Beta')
+    const token = tokenOf(first)
+    expect((await asLink(token, 'POST', `/link/files/${fileId}/download`, {})).statusCode).toBe(200)
+    expect((await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: token }, payload: {} })).statusCode).toBe(202)
+    await auth.settled()
+    expect(await admin(`SELECT id FROM "OneOffLink" WHERE "renewalOfId" = $1`, [made.link.id])).toHaveLength(1)
+    const again = mailsTo(BUYER).at(-1)!
+    expect(textOf(again.raw)).toMatch(/- (?:Document|Documento) 1\.pdf/)
+    expect(again.raw).not.toContain('Beta')
+  })
+
   it('refuses what may not go: another company\'s file, a file the person cannot read, no address, a short password, a purpose of no files', async () => {
     const otherCompany = await storeFile('Made-up file of company B.pdf', 'Style', T.companyB)
     const base = { purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer }

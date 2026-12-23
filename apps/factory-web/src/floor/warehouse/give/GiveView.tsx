@@ -13,9 +13,9 @@ import { useFloorWindowLabels } from '../../basket/parts'
 import { floorTime } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
-import { stopBounds, stopHeld, stopKey, takesWhole, type WalkStop } from '../../tasks/issue/picklist/model'
+import { stopBounds, stopHeld, takesWhole, type WalkStop } from '../../tasks/issue/picklist/model'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
-import type { GiveLine, Together } from '../model'
+import type { GiveLine } from '../model'
 import { amount, Shelf, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 
@@ -35,10 +35,6 @@ export interface GiveViewModel {
   readonly said: CameraSaid | null
   readonly scanHeld: boolean
   readonly open: WalkStop | null
-  /** The thing opened is a substitute: all of it goes in one press. */
-  readonly together?: Together | null
-  /** Of its hides, those in the hand already. */
-  readonly gathered?: ReadonlySet<string>
   /** The line whose "Another lot" was pressed. */
   readonly other: string | null
   readonly told: Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>
@@ -53,8 +49,6 @@ export type GiveAction =
   | { readonly type: 'code'; readonly code: string }
   | { readonly type: 'open'; readonly stop: WalkStop }
   | { readonly type: 'close' }
-  | { readonly type: 'gather'; readonly stop: WalkStop }
-  | { readonly type: 'together' }
   | { readonly type: 'give'; readonly stop: WalkStop; readonly quantity?: number }
   | { readonly type: 'undo' }
   | { readonly type: 'other'; readonly key: string }
@@ -160,7 +154,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
           </>
         ) : null}
       </div>
-      {model.open && model.together ? <GiveTogether all={model.together} gathered={model.gathered ?? new Set()} locale={locale} onAction={onAction} /> : model.open ? <GiveOne stop={model.open} locale={locale} onAction={onAction} /> : null}
+      {model.open ? <GiveOne stop={model.open} locale={locale} onAction={onAction} /> : null}
     </FloorFrameView>
   )
 }
@@ -263,55 +257,13 @@ function GiveOne({ stop, locale, onAction }: { readonly stop: WalkStop; readonly
             <FloorButton size="lg" variant="secondary" icon={<Plus />} aria-label={t('one.more')} heldReason={value >= bounds.max ? t('one.most') : null} onClick={() => setValue((now) => Math.min(bounds.max, Math.round((now + step) * 100) / 100))} />
           </div>
         )}
+        {stop.substitutionId ? (
+          <p className="fw-wh-note">
+            <Info aria-hidden="true" />
+            {t('one.instead')}
+          </p>
+        ) : null}
         <FloorButton size="lg" variant="primary" block icon={<Hand />} heldReason={stopHeld(stop) ? t(`held.${stopHeld(stop)}`) : null} onClick={() => onAction({ type: 'give', stop, ...(whole || value === bounds.suggested ? {} : { quantity: value }) })}>
-          {fw('one.give')}
-        </FloorButton>
-      </div>
-    </Modal>
-  )
-}
-
-/** A substitute: another material than the work asked for. All of it goes in one press, its hides ticked first, and it does not come back. */
-function GiveTogether({ all, gathered, locale, onAction }: { readonly all: Together; readonly gathered: ReadonlySet<string>; readonly locale: string; readonly onAction: (action: GiveAction) => void }) {
-  const t = useT(WAREHOUSE_NS)
-  const tu = useT('floor-issue')
-  const fw = useFloorWords(WAREHOUSE_NS)
-  const labels = useFloorWindowLabels()
-  const missing = all.hides ? all.stops.filter((stop) => !gathered.has(stopKey(stop))).length : 0
-  const held = all.held ? t(`together.held.${all.held}`) : missing > 0 ? t('together.left', { count: missing }) : null
-  return (
-    <Modal open onClose={() => onAction({ type: 'close' })} title={all.name} size="sm" sheet className="fw-floor-dialog" labels={labels}>
-      <div className="fw-floor-dialog-body">
-        <p className="fw-wh-big">{amount(tu, all.total, all.uom, locale)}</p>
-        <ul className="fw-wh-gather" aria-label={t('give.lines')}>
-          {all.stops.map((stop) => {
-            const code = stop.hideCode ?? stop.lotCode
-            const face = (
-              <>
-                <Shelf code={stop.location.code} />
-                <span>
-                  {code ? <bdi dir="ltr">{code}</bdi> : null} {amount(tu, stop.quantity, stop.baseUom, locale)}
-                </span>
-              </>
-            )
-            return (
-              <li key={stopKey(stop)}>
-                {all.hides ? (
-                  <FloorButton size="md" variant="secondary" block aria-pressed={gathered.has(stopKey(stop))} icon={gathered.has(stopKey(stop)) ? <Check /> : <ScanLine />} onClick={() => onAction({ type: 'gather', stop })}>
-                    {face}
-                  </FloorButton>
-                ) : (
-                  <span className="fw-wh-one">{face}</span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-        <p className="fw-wh-note">
-          <Info aria-hidden="true" />
-          {held ?? t('one.instead')}
-        </p>
-        <FloorButton size="lg" variant="primary" block icon={<Hand />} heldReason={held} onClick={() => onAction({ type: 'together' })}>
           {fw('one.give')}
         </FloorButton>
       </div>

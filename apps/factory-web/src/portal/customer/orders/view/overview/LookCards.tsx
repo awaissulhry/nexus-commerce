@@ -165,6 +165,8 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
   const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
   const also = count?.also ?? []
   const together = waits?.together ?? null
+  /** "Nothing waits for you" is not said over a thing the customer can do already (a deposit whose day is still ahead). */
+  const none = also.some((ask) => ask.is === 'wait' && you.includes(ask.row)) ? 'look.asks.waitLater' : 'look.asks.waitNoneYou'
   const mine = count ? count.you.length : you.length + youRequests.length
   // Next round 2026-12-18 (B1, Owner Q3 = A): the card's count is the order's ONE number (yours, else the factory's: oneNumberOf), as the
   // header, "Open" and the office's card; each group keeps its own count. An older read without the waits: the card's own rows, as before.
@@ -234,19 +236,20 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
             <strong>{t('look.asks.waitYou', { count: mine })}</strong>
           ) : all || also.length ? (
             <>
-              <strong>{t('look.asks.waitNoneYou')}</strong> {all ? t('look.asks.waitFactory') : null}
+              <strong>{t(none)}</strong> {all ? t('look.asks.waitFactory') : null}
             </>
           ) : (
             <strong>{t('look.asks.nothing')}</strong>
           )
         ) : all || also.length ? (
           // N14: the header's own words for the same number.
-          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t('look.asks.waitNoneYou') : undefined
+          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t(none) : undefined
         ) : (
           t('look.asks.nothing')
         )
       }
     >
+      {waits?.colleagues ?? null}
       {all || also.length || answered.length ? (
         <>
           {count ? (
@@ -424,7 +427,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref, match = null, waits = false }: { /** Next round Q1 = A: + what was cancelled of the total, by part (pieces, credited charges; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelledPieces?: string | null; readonly cancelledCharges?: string | null; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null, waits = false }: { /** Next round Q1 = A: + what was cancelled of the total, by part (pieces, credited charges; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelledPieces?: string | null; readonly cancelledCharges?: string | null; readonly paid: string; readonly still: string; readonly toCome?: boolean; readonly waiting?: number } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const chip =
     sentence && match === 'NOT_EQUAL' ? (
@@ -457,14 +460,18 @@ export function PayLook({ sentence, moneyHref, match = null, waits = false }: { 
           : []
       }
       answer={
-        sentence ? (
+        sentence?.toCome ? (
+          <>
+            {t('look.pay.total')}: <strong>{t('look.pay.toFollow')}</strong>. {t('look.pay.toFollowWhy')}
+          </>
+        ) : sentence ? (
           <>
             {t('look.pay.total')} <strong>{sentence.total}</strong>
             {/* Next round 2026-12-18 (Owner Q1 = A): the agreed total, then what was cancelled of it, each part in its own words — the sum
                 comes to still to pay. */}
             {sentence.cancelledPieces ? <> · {t('look.pay.cancelled', { amount: sentence.cancelledPieces })}</> : null}
             {sentence.cancelledCharges ? <> · {t('look.pay.cancelledCharges', { amount: sentence.cancelledCharges })}</> : null} · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')}{' '}
-            <strong>{sentence.still}</strong>.
+            <strong>{sentence.still}</strong>.{sentence.waiting ? ` ${t('look.pay.waiting', { count: sentence.waiting })}` : ''}
           </>
         ) : (
           t(waits ? 'look.pay.answers' : 'look.pay.noPrices')

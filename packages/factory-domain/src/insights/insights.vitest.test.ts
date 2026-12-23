@@ -28,7 +28,7 @@ import { attentionFor, presentItem } from './present'
 import { FLOW_LENSES, LENS_RULES, lensesFor, orderStageOf, stagesOf, invoiceStageOf } from './flow'
 import { complianceActs, deadlineSeverity, heldWorkOrderSeverity, hoursUnconfirmed, mailSeverity, openDuties, orderPromiseState, privacySeverity, registerSeverity } from './states'
 import { WAITING_RULES, waitingFor, type WaitingCandidate } from './waiting'
-import { CODE_WORDS, EN_TEMPLATES, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
+import { CODE_WORDS, EN_TEMPLATES, inailDeadlineWords, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
 
 const TENANT = '01900000-0000-7000-8000-000000000001'
 const A = '01900000-0000-7000-8000-00000000000a'
@@ -124,7 +124,7 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
     // B-W2b-183: customers' change and cancel requests (orders.manage).
     // B-W2b-307: + change orders asked of me (product.changes.approve), inspection plan versions to approve, the engine's requests.
-    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'PAPER_MISSING'])
+    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'FINAL_INSPECTION' /* garments that wait for the final inspection of their order */, 'PAPER_MISSING'])
     // B-W2b-307: the production manager also approves SMV changes (product.smv.approve).
     // B-PR-26: + customers' requests it answers (production.brand.manage: urgent, pause, resume; sales.samples.manage: a sample round).
     // B-SA-044: + the work-order changes it may apply (workorders.manage).
@@ -189,6 +189,20 @@ describe('rank, groups, pages and tiles', () => {
     ])
     expect(attentionFor(viewer, [...rows].reverse()).map((item) => item.key)).toEqual(ranked.map((item) => item.key))
     expect([...ranked].sort(compareItems)).toEqual(ranked)
+  })
+
+  it('where a person was hurt stands before everything, also before what is late since longer', () => {
+    const hurt = [candidate('HURT_REPORT', { severity: 'HIGH', due: null }), candidate('INAIL_DEADLINE', { severity: 'HIGH', due: '2026-10-30' }), candidate('ACCIDENT_REPORTED', { severity: 'HIGH', due: null, since: new Date('2026-10-01T09:00:00.000Z') })]
+    const ranked = attentionFor(viewer, [...rows, ...hurt])
+    expect(ranked.slice(0, 4).map((item) => item.record.label)).toEqual([hurt[1]!, hurt[2]!, hurt[0]!, rows[3]!].map((row) => row.record.label))
+    // A page goes on after one of them without losing the next.
+    const page = pageOf(ranked, null, 1)
+    expect(pageOf(ranked, parseCursor(page.nextCursor!)!, 1).items[0]!.key).toBe(ranked[1]!.key)
+  })
+
+  it('the report to INAIL says its hours, and when it is late', () => {
+    const words = (minutesLeft: number) => inailDeadlineWords({ number: 'INC-1', dueAt: '30/10/2026 09:00', minutesLeft }).sentence
+    expect([words(11 * 60 + 5), words(59), words(-1)].map((phrase) => [phrase.key, phrase.params.count])).toEqual([['INAIL_DEADLINE.DUE', 11], ['INAIL_DEADLINE.LAST_HOUR', undefined], ['INAIL_DEADLINE.LATE', undefined]])
   })
 
   it('groups and due words', () => {

@@ -108,6 +108,8 @@ export const PROBLEM_WORD_CODES = [
   'CUSTOMER_ASKS',
   'OLD_VERSION',
   'REST_WITHOUT_YES',
+  'FIRST_YES_WAITS',
+  'NO_START_SIZE',
   'CERTIFICATE_CHECK',
 ] as const
 
@@ -116,6 +118,8 @@ const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
 /** What a code's words need from the API's `params` (absent: the words need none). vid PR-17: names as well as numbers. */
 const NEEDS: Readonly<Record<string, readonly string[]>> = {
   SIZES_TO_FOLLOW: ['line', 'count'],
+  NO_START_SIZE: ['line', 'size'],
+  FIRST_YES_WAITS: ['line', 'count'],
   BASKETS: ['count', 'max'],
   MAKING_SITE: ['style'],
   SAME_SIZE_TWICE: ['style', 'lines', 'size'],

@@ -52,6 +52,7 @@ export const DISPATCH_REFUSALS = Object.freeze({
   MOVED_ALREADY: refusal('MOVED_ALREADY', 'This card changed since you read it.', 'Read the board again.'),
   NOTHING_TO_MOVE: refusal('NOTHING_TO_MOVE', 'The card is already there.', 'Pick another place.'),
   SEQUENCE_ORDER: refusal('SEQUENCE_ORDER', 'This order puts an operation before the one it follows: this site keeps a strict sequence.', 'Put the earlier operation first.'),
+  NOTE_READ: refusal('NOTE_READ', 'The next leader has read this note: it is not taken back.', 'Save it again: the new words are read again.'),
   STALE: refusal('STALE', 'This assignment changed since you read it.', 'Read the board again.'),
 })
 

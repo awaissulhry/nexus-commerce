@@ -76,8 +76,8 @@ const NO_ASKS: readonly LineAsk[] = []
 const LOOK_AFTER_MS = 250
 /** A look that could not be read never stops the press: the server asks then, and its questions come into this same window. */
 /** The look did not come: the window says so, and never that all is clear. The press still asks what is missing. */
-const NOT_CHECKED: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [], unread: true }) as ConfirmLook
-const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [] }) as ConfirmLook
+const NOT_CHECKED: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], lineAddresses: [], held: null, ahead: [], unread: true }) as ConfirmLook
+const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], lineAddresses: [], held: null, ahead: [] }) as ConfirmLook
 
 /**
  * owb-of5 step 4 — the ONE Confirm window's state and its send: the draft page, the orders sheet, Incoming and Today open the same window

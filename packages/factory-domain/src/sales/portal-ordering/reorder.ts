@@ -79,7 +79,7 @@ export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPric
     notices.push({ code: 'PRICE_CHANGED', words: { it: `Prezzo ora ${priceShown(facts.priceNow)} (era ${priceShown(past.unitPrice)})`, en: `Price now ${priceShown(facts.priceNow)} (was ${priceShown(past.unitPrice)})` } })
   }
   if (facts.revisionNow !== null && past.revision !== null && facts.revisionNow !== past.revision) {
-    notices.push({ code: 'REVISION_CHANGED', words: { it: `Ora prodotto alla revisione ${facts.revisionNow} (era ${past.revision})`, en: `Now made to revision ${facts.revisionNow} (was ${past.revision})` } })
+    notices.push({ code: 'REVISION_CHANGED', words: { it: `Ora prodotto alla versione ${facts.revisionNow} (era ${past.revision})`, en: `Now made to version ${facts.revisionNow} (was ${past.revision})` } })
   }
   if (!facts.colourwayActive) {
     notices.push(colourGone(facts.colourwayName))

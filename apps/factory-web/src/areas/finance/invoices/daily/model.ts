@@ -88,9 +88,9 @@ type ShownDeadline = NonNullable<QueueDdt['deadline']>
  * The deadline a DDT counts down to (B-W2a-54: by the customer's preset — TD24 → the 15th of the next month; TD01 → its 12
  * days, then the 15th once they passed), else W1's own rule (its 12 days, the month's once they passed).
  */
-export function ddtDeadline(ddt: Pick<QueueDdt, 'immediate' | 'deadline'>, monthDeadline: ShownDeadline | null): ShownDeadline {
+export function ddtDeadline(ddt: Pick<QueueDdt, 'immediate' | 'deadline'>, monthDeadline: ShownDeadline | null): ShownDeadline | null {
   if (ddt.deadline) return ddt.deadline
-  return ddt.immediate.state !== 'LATE' || !monthDeadline ? ddt.immediate : monthDeadline
+  return !ddt.immediate || ddt.immediate.state !== 'LATE' || !monthDeadline ? ddt.immediate : monthDeadline
 }
 
 /** What a DDT's freight adds to its invoice: an amount (with the price grain), "not decided yet", none, or billed. */

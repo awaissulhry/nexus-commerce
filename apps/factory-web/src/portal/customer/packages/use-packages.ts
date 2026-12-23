@@ -48,7 +48,7 @@ export function useRead<Value>(read: ((signal: AbortSignal) => Promise<Value>) |
   const put = useCallback((next: Value) => setValue({ state: 'ready', value: next }), [])
   return { read: value, reload, put }
 }
-const TOUCHES: ReadonlySet<string> = new Set(['partner_notification.created', 'shipment.status_changed', 'shipment.tracking_recorded', 'sales_order.status_changed'])
+const TOUCHES: ReadonlySet<string> = new Set(['package.moved', 'partner_notification.created', 'shipment.status_changed', 'shipment.tracking_recorded', 'sales_order.status_changed'])
 
 const NOBODY: { readonly customers: readonly BookCustomer[]; readonly own: readonly DeliveryAddress[]; /** The agreement on personal data waits for a yes: the brand's customers are not read before it. */ readonly bookShut: boolean } = { customers: [], own: [], bookShut: false }
 /** The brand's own customers and its own addresses, for "To"; what this person may not read is simply not there. */

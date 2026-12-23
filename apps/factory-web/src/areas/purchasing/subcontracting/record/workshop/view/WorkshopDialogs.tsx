@@ -9,7 +9,7 @@ import { useLocale } from '../../../../../../lib/i18n/provider'
 import { dayAt } from '../../../../../_shared/buying/model'
 import { DECLINE_REASONS, type WorkshopAnswer } from '../api'
 import { cellKey, dialogHeld, plain, sentLines, type WorkshopActions, type WorkshopDialog, type WorkshopPanelModel } from '../model'
-import { useScrapWords, useWords } from './words'
+import { useScrapWords, useUnitWords, useWords } from './words'
 
 type Of<K extends WorkshopDialog['kind']> = Extract<WorkshopDialog, { kind: K }>
 
@@ -203,6 +203,7 @@ function AnswerDialog({ answer, model, actions, dialog }: DialogProps<'answer'>)
 
 function KitDialog({ answer, model, actions, dialog }: DialogProps<'kit'>) {
   const { t } = useWords()
+  const unit = useUnitWords()
   const open = sentLines(answer.job).filter((line) => line.check === null)
   const set = (patch: Partial<Of<'kit'>>) => actions?.onDialog?.({ ...dialog, ...patch })
   const line = (id: string, patch: Partial<{ quantity: string; note: string }>) => set({ lines: { ...dialog.lines, [id]: { quantity: dialog.lines[id]?.quantity ?? '', note: dialog.lines[id]?.note ?? '', ...patch } } })
@@ -214,7 +215,7 @@ function KitDialog({ answer, model, actions, dialog }: DialogProps<'kit'>) {
         <ul className="fw-ws-rows">
           {open.map((entry) => (
             <li key={entry.id} className="fw-by-fields">
-              <Field label={t('kitDialog.counted', { line: entry.seq, code: entry.item.code, sent: `${plain(entry.quantity)} ${entry.uom}` })}>
+              <Field label={t('kitDialog.counted', { line: entry.seq, code: entry.item.code, sent: `${plain(entry.quantity)} ${unit(entry.uom)}` })}>
                 <Input size="sm" inputMode="decimal" value={dialog.lines[entry.id]?.quantity ?? ''} onChange={(event) => line(entry.id, { quantity: event.target.value })} />
               </Field>
               <Field label={t('kitDialog.note')} hint={t('kitDialog.noteHint')}>

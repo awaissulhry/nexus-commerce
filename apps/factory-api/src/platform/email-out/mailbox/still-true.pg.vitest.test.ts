@@ -108,6 +108,12 @@ describe('a mail that waited', () => {
     server.reset({ password: 'ponmlkjihgfedcba' })
     const changed = await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: 'ponm lkji hgfe dcba' })
     expect(changed.body, JSON.stringify(changed.body)).toMatchObject({ problem: null, gone: 0, state: { status: 'RESTS', queue: { waiting: { count: 1, for: 'DAILY_LIMIT' } } } })
+    // Somebody whose window was opened for another mailbox (a colleague connected this one meanwhile) replaces nothing.
+    for (const was of ['other@seed-a.example', null]) {
+      const late = await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: 'other@seed-a.example', password: 'ponmlkjihgfedcba', was })
+      expect([late.status, late.body.error.issues[0].path], String(was)).toEqual([409, 'refusal/CHANGED'])
+    }
+    expect((await owner.get('/integrations/mailbox')).body.mailbox.address).toBe(ADDRESS)
     const now = await mailbox()
     expect(now.credentialsSecretId).not.toBe(old.credentialsSecretId)
     expect(await rows(`SELECT id FROM "SecretValue" WHERE id = $1`, [old.credentialsSecretId])).toEqual([])

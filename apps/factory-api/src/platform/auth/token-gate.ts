@@ -20,6 +20,9 @@ import { tokenHash } from './sessions/secrets'
  *
  * The gate decides only whether the database may be asked. Whether a session is live is decided there, by its row and hash, as before.
  *
+ * The gate also remembers which sessions had ended when they were looked up: a request with such a cookie counts for its network
+ * (core/urgent.ts callerOf), as one without a cookie does.
+ *
  * Every `parse…Token(…)` of the API stands inside `admitted(…)`; token-gate.vitest.test.ts holds that. The memory is this
  * process's own: after a restart a token from before is looked up once more.
  */
@@ -31,7 +34,7 @@ export const TOKEN_GATE = {
   all: 1_200,
   /** … beyond which each network still gets this many. */
   quiet: 3,
-  /** Tokens from before that were right; the longest unused is forgotten first. */
+  /** Tokens from before that were right, and as many of sessions that have ended; the longest unused is forgotten first. */
   remembered: 20_000,
 } as const
 
@@ -41,8 +44,15 @@ interface Window {
   readonly byNetwork: Map<string, number>
 }
 
+function keep(map: Map<string, true>, hash: string): void {
+  map.delete(hash)
+  map.set(hash, true)
+  if (map.size > TOKEN_GATE.remembered) map.delete(map.keys().next().value!)
+}
+
 export class TokenGate {
   private readonly right = new Map<string, true>()
+  private readonly ended = new Map<string, true>()
   private window: Window | null = null
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -67,9 +77,18 @@ export class TokenGate {
 
   /** The token was right: it needs no look any more. */
   remember(hash: string): void {
-    this.right.delete(hash)
-    this.right.set(hash, true)
-    if (this.right.size > TOKEN_GATE.remembered) this.right.delete(this.right.keys().next().value!)
+    keep(this.right, hash)
+  }
+
+  /** The session of this token was looked up: it has ended (`true`), or it is live. */
+  looked(hash: string, ended: boolean): void {
+    if (ended) keep(this.ended, hash)
+    else this.ended.delete(hash)
+  }
+
+  /** Whether the session of this token had ended when it was looked up last. */
+  hasEnded(hash: string): boolean {
+    return this.ended.has(hash)
   }
 }
 
@@ -87,6 +106,8 @@ export function installTokenGate(app: FastifyInstance, serverSecret: string, now
   // settle right after the check (core/app.ts), before the route may set a newer cookie.
   app.addHook('onSend', async (request, reply) => settleTokens(request, reply))
 }
+
+const gateOf = (request: FastifyRequest): TokenGate | undefined => (request.server as Partial<FastifyInstance> | undefined)?.tokenGate
 
 /** The tokens whose cookie carried the proof attached, per request. */
 const attached = new WeakMap<FastifyRequest, Set<string>>()
@@ -110,8 +131,9 @@ const isProven = (request: FastifyRequest, kind: TokenKind, value: string): bool
  * from before, except for a device and with `'always'` (signing out). Put it around every parse…Token(…), before any scope is opened.
  */
 export function admitted<T extends { readonly value: string }>(request: FastifyRequest, token: T | null, kind: TokenKind, when: 'limited' | 'always' = 'limited'): T | null {
+  if (token !== null && (kind === 'office-session' || kind === 'portal')) looks.set(request, token.value)
   if (token === null || kind === 'device' || when === 'always' || isProven(request, kind, token.value)) return token
-  const waitMs = (request.server as Partial<FastifyInstance> | undefined)?.tokenGate?.look(clientAddressOf(request), tokenHash(token.value)) ?? 0
+  const waitMs = gateOf(request)?.look(clientAddressOf(request), tokenHash(token.value)) ?? 0
   if (waitMs > 0) {
     waits.set(request, waitMs)
     throw new ApiError('rate_limited', 'Too many people are being checked at the moment. Try again in a minute; you stay signed in.')
@@ -119,14 +141,23 @@ export function admitted<T extends { readonly value: string }>(request: FastifyR
   return token
 }
 
+/** The session token a request was looked up with, until it was found live. */
+const looks = new WeakMap<FastifyRequest, string>()
 const waits = new WeakMap<FastifyRequest, number>()
 const owed = new WeakMap<FastifyRequest, (reply: FastifyReply) => void>()
 
 /** The token was right. From before: it is remembered, and `renew` puts the same token with the proof into its cookie. */
 export function wasRight(request: FastifyRequest, token: { readonly value: string }, kind: TokenKind, renew?: (reply: FastifyReply) => void): void {
+  if (looks.delete(request)) gateOf(request)?.looked(tokenHash(token.value), false)
   if (isProven(request, kind, token.value)) return
-  ;(request.server as Partial<FastifyInstance> | undefined)?.tokenGate?.remember(tokenHash(token.value))
+  gateOf(request)?.remember(tokenHash(token.value))
   if (renew) owed.set(request, renew)
+}
+
+/** The access check found no session: the one its cookie named, if any, has ended. */
+export function noSession(request: FastifyRequest): void {
+  const value = looks.get(request)
+  if (value !== undefined) gateOf(request)?.looked(tokenHash(value), true)
 }
 
 /** The answer sets or clears such a cookie itself: what it says holds, not the proof of the one the request brought. */

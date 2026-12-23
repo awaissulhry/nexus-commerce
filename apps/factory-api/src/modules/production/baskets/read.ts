@@ -41,7 +41,7 @@ import { bundleCard } from '../scans/views'
 import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
-import { givenToday } from '../dispatch/gives'
+import { giveDays, givenToday } from '../dispatch/gives'
 import type { BasketView, HISTORY_KINDS } from './contract'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
@@ -212,6 +212,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const bundleId = card.bundle.id
   const workOrderId = card.workOrder.id
   const now = serverClock.now()
+  const days = floor ? await giveDays(caller, card.workOrder.siteId, now) : []
 
   const facts = await caller.withClient(async (db: Reader) => {
     const bundle = await readBundle(db, bundleId)
@@ -253,7 +254,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
-    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, now }) : false
+    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, days }) : false
     // owr-s5-6 (F2): the help-takes of the basket (their note says so), for its history.
     const helps = await db.dispatchAssignment.findMany({ where: { bundleIds: { has: bundleId }, note: HELP_TAKE_NOTE }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 20, select: { createdAt: true, workerId: true, workOrderOperationId: true } })
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).

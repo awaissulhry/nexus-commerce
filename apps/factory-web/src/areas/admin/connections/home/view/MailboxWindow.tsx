@@ -31,6 +31,8 @@ export interface MailboxWindowModel {
   readonly only: 'KEY' | null
   /** The address that is connected now, and how many mails wait for it: from another address they do not go. */
   readonly connected: string | null
+  /** Do mails leave from it now? */
+  readonly works: boolean
   readonly waiting: number
   readonly mode: MailboxState['mode']
   readonly wrong: DraftProblems
@@ -85,14 +87,14 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
 
   if (done?.test) {
     return (
-      <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null}>
+      <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null} {...(model.waited > 0 ? { leave: t('done.later') } : {})}>
         <div className="fw-cnx-window" role="status">
           <Banner tone="success" title={t(model.mode === 'FAKE' ? 'done.testPractice' : 'done.test', { to: done.test.to })}>
             {t(model.mode === 'FAKE' ? 'done.practice' : 'done.testAt', { at: timeOf(done.test.at, model.now, locale) })}
           </Banner>
           <p>{t('done.from', { address: done.state.mailbox?.address ?? '' })}</p>
           {done.gone > 0 && <p>{t('done.gone', { count: done.gone })}</p>}
-          {model.only === 'KEY' && model.mode !== 'FAKE' && <p>{t('done.oldKey', { service: t(`service.${serviceWord(draft.service)}`) })}</p>}
+          {model.only === 'KEY' && model.mode !== 'FAKE' && draft.service === 'GMAIL' && <p>{t('done.oldKey')}</p>}
           {model.waited > 0 && <p>{t('done.waited', { count: model.waited })}</p>}
         </div>
       </WindowShell>
@@ -123,7 +125,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
         <div ref={top} role="alert" className="fw-cnx-said">
           {model.refused ? <Banner tone="danger" title={model.refused} /> : model.problem && <ProblemSaid service={draft.service} problem={model.problem} />}
         </div>
-        {model.only === 'KEY' && <p>{model.waiting > 0 ? t('connect.keyKeeps', { count: model.waiting }) : t('connect.keyStays')}</p>}
+        {model.only === 'KEY' && <p>{model.waiting > 0 ? t('connect.keyKeeps', { count: model.waiting }) : t(model.works ? 'connect.keyStays' : 'connect.keyAgain')}</p>}
         {model.only !== 'KEY' && (
           <SelectableCardGroup
             label={t('connect.which')}
@@ -195,11 +197,7 @@ function CodeAsked({ model, onCode }: { readonly model: { readonly code: string;
   const ds = useDsWords()
   return (
     <div className="fw-nb-code">
-      <span className="fw-nb-login-words">
-        <b>{t('code.title')}</b>
-        <span>{t('code.hint')}</span>
-      </span>
-      <CodeInput value={model.code} onChange={(code) => onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
+      <CodeInput value={model.code} onChange={(code) => onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
     </div>
   )
 }

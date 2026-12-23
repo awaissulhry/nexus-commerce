@@ -7,6 +7,7 @@ import type { NumberKind } from '@nexus/factory-domain/numbering/kinds'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { sellerAbroadOf } from './abroad'
 import { companyFacts } from './facts'
 import { numberPreview } from './issue'
 import { officeContextOf } from './store'
@@ -46,6 +47,7 @@ export async function financeSettings(caller: CommandCaller) {
               vatNumber: facts.vatNumber,
               fiscalCode: facts.fiscalCode,
               regimeFiscale: facts.regimeFiscale,
+              homeTaxRatePct: (await sellerAbroadOf(client, company.id))?.homeTaxRatePct ?? null,
               reaOffice: facts.reaOffice,
               reaNumber: facts.reaNumber,
               shareCapital: facts.shareCapital,

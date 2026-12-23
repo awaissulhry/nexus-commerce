@@ -30,7 +30,8 @@
     "stayed_other": "{count} ordini tengono la loro versione: {orders}.",
     "check": "{name} ha una scheda per controllare il certificato.",
     "checkNobody": "Il controllo del certificato aspetta qualcuno che può farlo.",
-    "checkFailed": "La scheda per il controllo del certificato non è stata creata: dillo alla Qualità."
+    "checkFailed": "La scheda per il controllo del certificato non è stata creata: dillo alla Qualità.",
+    "took": "{order} prende la versione {version}."
   },
   "old": {
     "title": "La versione {version} non è più in uso",
@@ -103,7 +104,15 @@
       "name": "Scrivi prima un materiale.",
       "pick": "Scegli un materiale dalla lista.",
       "amount": "Scrivi quanto ne serve per un pezzo."
-    }
+    },
+    "another": "Un altro materiale…",
+    "anotherFor": "Un altro materiale al posto di {name}",
+    "keepOld": "Tieni {name}",
+    "insteadOf": "al posto di {name}",
+    "leaveIt": "Lascia così",
+    "otherUnit": "Si conta in un’altra unità. Togli questo e aggiungi il nuovo.",
+    "noColour": "Ancora nessun colore",
+    "colourOf": "Colore di {name}"
   },
   "patterns": {
     "title": "Cartamodelli",
@@ -128,7 +137,11 @@
     "waiting_other": "{count} ordini non ancora stampati",
     "certificate": "Questo cambia quello che copre il certificato {numbers}",
     "checker": "{name} riceve una scheda per controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima.",
-    "noChecker": "La Qualità deve controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima."
+    "noChecker": "La Qualità deve controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima.",
+    "older_one": "{count} ordine è su una versione più vecchia",
+    "older_other": "{count} ordini sono su una versione più vecchia",
+    "take": "Prendi la versione {version}",
+    "takeOf": "{order} prende la versione {version}"
   },
   "bar": {
     "label": "Le tue modifiche",
@@ -146,7 +159,10 @@
     "lookFirst": "Guarda chi riceve la modifica, poi premi di nuovo.",
     "certificateOrders_one": "Cambia quello che copre il certificato {numbers}: {count} ordine aspetta il controllo.",
     "certificateOrders_other": "Cambia quello che copre il certificato {numbers}: {count} ordini aspettano il controllo.",
-    "who": "Quali?"
+    "who": "Quali?",
+    "empty": "Ancora vuoto: {things}. Va in uso lo stesso.",
+    "asks": "Prima ti chiede il perché: {words}",
+    "stops": "Non può ancora andare in uso: {words}"
   },
   "held": {
     "wrong": "Una quantità non è un numero sopra 0."
@@ -158,7 +174,8 @@
     "amount": "{name} {from} → {to}",
     "sizes": "{name}: taglie {sizes}",
     "materialIn": "{name} è nuovo",
-    "materialOut": "{name} esce"
+    "materialOut": "{name} esce",
+    "swap": "{from} → {to}"
   },
   "more": {
     "label": "Tutto su come si fa",
@@ -184,6 +201,14 @@
     "ROUTE_GONE": "Il suo percorso non c’è nella nuova versione. Resta alla versione {version}.",
     "PLANNED": "Il suo lavoro è già pianificato. Resta alla versione {version}.",
     "TOGETHER": "Il suo lavoro è preparato insieme a un ordine che resta. Resta alla versione {version}.",
-    "LEFT": "Resta alla versione {version}."
+    "LEFT": "Resta alla versione {version}.",
+    "OVER": "L’ordine è finito: non cambia più niente."
+  },
+  "empty": {
+    "MATERIALS": "i materiali",
+    "AMOUNTS": "la quantità di un materiale",
+    "COLOUR": "il colore di un materiale",
+    "ROUTE": "il percorso",
+    "MINUTES": "i minuti di un reparto"
   }
 }

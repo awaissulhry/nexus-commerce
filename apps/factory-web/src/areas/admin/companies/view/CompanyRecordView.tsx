@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
-import { EditModeBar, Textarea } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { EditModeBar, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { countryName } from '@nexus/factory-domain/documents/i18n'
+import { isAbroadCompany, taxNumberName } from '@nexus/factory-domain/tax/abroad'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { dash, FrameState, ListKeysHelp, NoticeBanner, RecordProblem } from '../../shared/view/parts'
+import { dash, FrameState, ListKeysHelp, NoticeBanner, RecordProblem, StepUp } from '../../shared/view/parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 // ---- B-TH-269: the company on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
@@ -20,10 +22,9 @@ import {
   addressLine,
   changedFields,
   companyDraft,
-  companyProblems,
+  companyProblems, draftAbroad,
   DEFAULT_FIELDS,
   issueKey,
-  italianCompany,
   LEGAL_FIELDS,
   REGIMES,
   type CompanyDraft,
@@ -40,6 +41,10 @@ export interface CompanyRecordActions {
   /** "Put it away…" and "Open it again" (companies.manage and sites.manage). */
   onPutAway?: () => void
   onOpenAgain?: () => void
+  /** The answer to "another law makes its invoices from now on". */
+  onCross?: (yes: boolean) => Promise<boolean>
+  onStepUp?: (code: string) => void
+  onStepUpClose?: () => void
   onNewSite?: () => void
   /** Enter on a site's row: open the Site record. */
   onOpen?: (href: string) => void
@@ -165,6 +170,8 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {model.tab === 'calendars' && model.can.viewCalendars && calendars}
         </div>
       </RecordFrame>
+      <CrossingConfirm model={model} company={company} actions={actions} />
+      {model.stepUp && <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />}
     </>
   )
 }
@@ -179,6 +186,7 @@ function useDraft(company: Company, initial: CompanyDraft | null | undefined) {
 
 function LegalTab({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
   const t = useT('admin')
+  const locale = useLocale()
   const { read, draft, setDraft } = useDraft(company, model.draft)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, LEGAL_FIELDS)
@@ -192,11 +200,39 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
     </Field>
   )
 
-  // Italy's own facts (codice fiscale, REA, regime, PEC, SDI) are asked of a company in Italy; of another one only what it already gave.
-  const italian = italianCompany(company, draft.addressCountry)
-  const asked = (value: unknown) => italian || Boolean(value)
+  // Outside Italy the page asks what that country's invoice says: its own tax numbers, its register, the rate of a sale at home.
+  const abroad = draftAbroad(draft)
+  // Of Italy's own facts only what it already gave: so it can be emptied.
+  const asked = (value: unknown) => !abroad || Boolean(value)
+  const country = draft.addressCountry.trim().toUpperCase()
+  const numbers = (['fiscalCode', 'vatNumber'] as const).map((field) => ({ field, label: taxNumberName(country, field, String(draft[field]), locale) }))
+  // A country with one name for both: one field, and the second only where it holds something.
+  const shownNumbers = numbers.filter((entry, index) => index === 0 || entry.label !== numbers[0]!.label || String(draft[entry.field]) !== '' || String(read[entry.field]) !== '')
 
   if (!editable) {
+    if (abroad)
+      return (
+        <div className="fw-adm-stack">
+          <Card header={t('company.legal.identity')} headingLevel={2} padded>
+            <KeyValue
+              columns={2}
+              labelCase="sentence"
+              items={[
+                { label: t('org.field.legalName'), value: company.legalName },
+                { label: t('company.field.tradeName'), value: dash(company.tradeName) },
+                ...shownNumbers.map((entry) => ({ label: entry.label, value: dash(company[entry.field]) })),
+                { label: t('company.abroad.register'), value: dash([company.reaOffice, company.reaNumber].filter(Boolean).join(' ')) },
+                { label: t('company.field.address'), value: dash(addressLine(company.address)) },
+                { label: t('company.abroad.homeRate', { country: countryName(country, locale) }), value: company.homeTaxRatePct ? `${company.homeTaxRatePct} %` : t('company.abroad.homeRateNone') },
+              ]}
+            />
+            <Readiness company={company} />
+          </Card>
+          <Card header={t('company.legal.look')} headingLevel={2} padded>
+            <KeyValue labelCase="sentence" items={[{ label: t('company.field.footer'), value: dash(company.documentFooter) }]} />
+          </Card>
+        </div>
+      )
     return (
       <div className="fw-adm-stack">
         <Card header={t('company.legal.identity')} headingLevel={2} padded>
@@ -206,8 +242,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             items={[
               { label: t('org.field.legalName'), value: company.legalName },
               { label: t('company.field.tradeName'), value: dash(company.tradeName) },
-              { label: t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), value: dash(company.vatNumber) },
-              ...(asked(company.fiscalCode) ? [{ label: t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'), value: dash(company.fiscalCode) }] : []),
+              { label: t('org.field.vatNumber'), value: dash(company.vatNumber) },
+              ...(asked(company.fiscalCode) ? [{ label: t('company.field.fiscalCode'), value: dash(company.fiscalCode) }] : []),
               ...(asked(company.regimeFiscale) ? [{ label: t('company.field.regimeFiscale'), value: company.regimeFiscale ? t(`company.regime.${company.regimeFiscale}`) : '—' }] : []),
               ...(asked(company.reaNumber) ? [{ label: t('company.field.rea'), value: company.reaOffice && company.reaNumber ? `${company.reaOffice} ${company.reaNumber}` : '—' }] : []),
               ...(asked(company.shareCapital) ? [{ label: t('company.field.shareCapital'), value: dash(company.shareCapital) }] : []),
@@ -244,12 +280,20 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         event.preventDefault()
       }}
     >
-      <Card header={t('company.legal.identity')} description={t(italian ? 'company.legal.identityHint' : 'company.legal.identityHintAbroad')} headingLevel={2} padded>
+      <Card header={t('company.legal.identity')} description={abroad ? t('company.abroad.identityHint') : t('company.legal.identityHint')} headingLevel={2} padded>
         <div className="fw-adm-form">
           {text('legalName', t('org.field.legalName'), { wide: true })}
           {text('tradeName', t('company.field.tradeName'))}
-          {text('vatNumber', t(italian ? 'org.field.vatNumber' : 'company.field.taxNumber'), italian ? { placeholder: 'IT00000000000' } : {})}
-          {asked(company.fiscalCode) && text('fiscalCode', t(italian ? 'company.field.fiscalCode' : 'company.field.taxNumberHome'))}
+          {abroad ? (
+            shownNumbers.map((entry) => <Fragment key={entry.field}>{text(entry.field, entry.label)}</Fragment>)
+          ) : (
+            <>
+              {text('vatNumber', t('org.field.vatNumber'), { placeholder: 'IT00000000000' })}
+              {text('fiscalCode', t('company.field.fiscalCode'))}
+            </>
+          )}
+          {abroad && text('reaNumber', t('company.abroad.register'), { hint: t('company.abroad.registerHint') })}
+          {abroad && text('homeTaxRatePct', t('company.abroad.homeRate', { country: countryName(country, locale) }), { hint: t('company.abroad.homeRateHint'), placeholder: '18' })}
           {asked(company.regimeFiscale) && <Field label={t('company.field.regimeFiscale')} error={error('regimeFiscale')}>
             <Select id="company-regimeFiscale" value={draft.regimeFiscale} onChange={(event) => set('regimeFiscale', event.target.value)}>
               <option value="">{t('company.regime.none')}</option>
@@ -261,7 +305,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             </Select>
           </Field>}
           {asked(company.reaOffice) && text('reaOffice', t('company.field.reaOffice'), { placeholder: 'MI' })}
-          {asked(company.reaNumber) && text('reaNumber', t('company.field.reaNumber'))}
+          {!abroad && text('reaNumber', t('company.field.reaNumber'))}
           {asked(company.shareCapital) && text('shareCapital', t('company.field.shareCapital'), { hint: t('company.field.shareCapitalHint'), placeholder: '10000.00' })}
           {asked(company.soleShareholder || company.inLiquidation) && <div className="fw-adm-toggles fw-adm-form-wide">
             <label className="fw-adm-toggle-row">
@@ -281,7 +325,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           {text('addressCountry', t('org.field.country'))}
         </div>
       </Card>
-      <Card header={t('company.legal.invoicing')} description={t(italian ? 'company.legal.invoicingHint' : 'company.legal.invoicingHintAbroad')} headingLevel={2} padded>
+      <Card header={abroad ? t('company.abroad.invoices') : t('company.legal.invoicing')} description={abroad ? t('company.abroad.invoicesHint') : t('company.legal.invoicingHint')} headingLevel={2} padded>
+        {!abroad && (
         <div className="fw-adm-form">
           {asked(company.pec) && text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
           {asked(company.sdiReceiverCode) && text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
@@ -289,6 +334,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
             <Input id="company-currency" value={company.currency} readOnly />
           </Field>
         </div>
+        )}
         <Readiness company={company} />
       </Card>
       <Card header={t('company.legal.look')} description={t('company.legal.lookHint')} headingLevel={2} padded>
@@ -317,7 +363,8 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
 function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
-  const target: Record<string, string> = { vatNumber: 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const outside = isAbroadCompany(company)
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">
@@ -325,12 +372,38 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(issueKey(issue.path, italianCompany(company)))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(outside && field === 'vatNumber' ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
             </li>
           )
         })}
       </ul>
     </Banner>
+  )
+}
+
+/** One wrong country would take the Italian VAT off every invoice: the change is asked in one clear question. */
+function CrossingConfirm({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
+  const t = useT('admin')
+  const way = model.crossing ?? 'OUT'
+  return (
+    <Modal
+      open={!!model.crossing}
+      onClose={() => void actions?.onCross?.(false)}
+      title={t(`company.country.ask.${way}.title`, { name: company.legalName })}
+      size="sm"
+      footer={
+        <>
+          <Button onClick={() => void actions?.onCross?.(false)}>{t('common.cancel')}</Button>
+          <Button variant="primary" onClick={() => void actions?.onCross?.(true)}>
+            {t('company.country.ask.yes')}
+          </Button>
+        </>
+      }
+    >
+      <div className="fw-adm-modal-body">
+        <p className="fw-adm-intro">{t(`company.country.ask.${way}.body`)}</p>
+      </div>
+    </Modal>
   )
 }
 

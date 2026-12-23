@@ -59,6 +59,9 @@ export type PackageCourier = (typeof PACKAGE_COURIERS)[number]
 export const PACKAGE_PAYERS = ['FACTORY', 'CUSTOMER', 'CUSTOMER_ACCOUNT'] as const
 /** Who pays the transport: the factory · the customer, on the next invoice · the customer's own account with the courier. */
 export type PackagePayer = (typeof PACKAGE_PAYERS)[number]
+/** Who the office may say pays the transport, with its yes. */
+export const PAYER_CHOICES = ['FACTORY', 'CUSTOMER'] as const satisfies readonly PackagePayer[]
+export type PayerChoice = (typeof PAYER_CHOICES)[number]
 
 export const WHEN_NOT_READY = ['ASK', 'WAIT', 'SEND_REST'] as const
 /** What the customer said to do with a piece that is not ready: ask me · wait for it · send the rest. */

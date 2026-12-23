@@ -221,6 +221,11 @@
         "releaseBothPapers": "Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket",
         "releaseCertificate": "Basket {record} passed its check. The certificate is missing: add it, then release the basket"
       },
+      "counts": {
+        "second": "{actor} asks you for the second yes: count {record} of {title}",
+        "apply": "{actor} counted {title}. Look at count {record} and write it into the stock",
+        "approved": "{actor} said yes to count {record} of {title}: write it into the stock"
+      },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
       "chatNotSent": "Your message for the customer did not go ({record}): open it to see why",
@@ -336,6 +341,9 @@
         "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",
         "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
       },
+      "logins": {
+        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail"
+      },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",
         "renewAskedNote": "The link you sent for {record} no longer opens: its holder asks for a new one (\"{title}\")"
@@ -439,7 +447,9 @@
         "customerRefusedNewDate": "{customer} refused the new date of order {record}: the date stands, it waits on us",
         "workOrderChangeProposed": "{actor} proposes a work order change on {record}",
         "workOrderChangeApplied": "{actor} applied the work order change on {record}",
-        "workOrderChangeDeclined": "{actor} left the work order change on {record} as is"
+        "workOrderChangeDeclined": "{actor} left the work order change on {record} as is",
+        "firstYes": "The customer said yes to the first piece of order {record}: make the rest",
+        "firstChange": "The customer wants a change on the first piece of order {record}"
       },
       "orders": {
         "customerApprovedDesign": "{customer} approved the design of {record}",

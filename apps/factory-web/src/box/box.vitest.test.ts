@@ -4,12 +4,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Locale } from '../lib/i18n/locales'
-import { messagesFor } from '../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { SAMPLE_SHIPMENT, sampleBoxes, withReceived } from '../lib/box-receipt/design-data'
 import { signInHref } from '../portal/shell/model'
 import { designScreen } from './fixtures'
-import { boxPath } from '../lib/box-receipt/model'
+import { BOX_NS, boxPath } from '../lib/box-receipt/model'
+import { BoxPageView } from './view/BoxPageView'
 import { boxHref, boxOf, forgetScan, officeBoxData, portalBoxData, qrPortal, scanAct, scannedBoxHref, signInDoor } from './model'
 
 const draw = (id: string, locale: Locale = 'en') =>
@@ -27,7 +28,7 @@ describe('/box/<code> (Design 2)', () => {
 
   it('received: who and when, what is still to come, Undo', () => {
     const text = textOf(draw('received'))
-    for (const words of ['Box 2 received', '22 Dec, 14:05 by Lia Cliente', 'Box 3 is still to come.', 'Undo']) expect(text, words).toContain(words)
+    for (const words of ['Box 2 is here', '22 Dec, 14:05 by Lia Cliente', 'Box 3 is still to come.', 'Undo']) expect(text, words).toContain(words)
   })
 
   it('marked by the scan itself: the page says so, and Undo is right there; also on the last box', () => {
@@ -41,7 +42,7 @@ describe('/box/<code> (Design 2)', () => {
     for (const id of ['reader', 'not-left', 'last']) expect(draw(id), id).not.toContain('<button')
     expect(textOf(draw('not-left'))).toContain('has not left the factory yet')
     expect(textOf(draw('last'))).toContain('ask the factory')
-    expect(textOf(draw('reader'))).toContain('not mark them received')
+    expect(textOf(draw('reader'))).toContain('not say that they are here')
   })
 
   it('the last box at our warehouse: the shipment arrived there', () => {
@@ -135,5 +136,24 @@ describe('where the page leads', () => {
     expect(qrPortal('seed-a~SCA')).toEqual({ tenant: 'seed-a', company: 'SCA' })
     for (const bad of [undefined, '', 'seed-a', '~SCA', 'seed-a~SCA~x', 'seed a~SCA', '//evil.example~SCA', 'seed-a~S/CA', 'seed-a%7ESCA', ['seed-a~SCA', 'seed-b~SCB']]) expect(qrPortal(bad), String(bad)).toBeNull()
     expect(signInHref(boxHref('SH-1-2'), null, qrPortal('seed-a~SCA'))).toBe('/p/signin?tenant=seed-a&company=SCA&next=%2Fbox%2FSH-1-2')
+  })
+})
+
+describe('one act, one name', () => {
+  it('the customer says "It is here", as of a package, under the portal’s own name and colour, with the picture of its order; the factory says "Received"', () => {
+    const customer = draw('open')
+    expect(textOf(customer)).toContain('It is here')
+    expect(textOf(customer)).not.toContain('Received')
+    expect(textOf(customer)).toContain('Pelletteria Esempio')
+    expect(customer).toContain('data-brand=')
+    expect(customer).toContain('fw-rpic')
+    const office = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', BOX_NS]) }, createElement(BoxPageView, { model: { ...officeBoxData('SH-1-2', { number: 'SH-1', seq: 2, company: { id: 'c', code: 'DEMO', name: 'Demo' }, alsoIn: [], boxes: sampleBoxes() }), busy: null, failure: null, byScan: false } })))
+    expect(textOf(office)).toContain('Received')
+    expect(office).not.toContain('fw-boxpage-brand')
+    expect(office).not.toContain('fw-rpic')
+  })
+  it('the same words on a package and after the scan, in both languages', () => {
+    for (const locale of ['en', 'it'] as const) for (const key of ['receive', 'page.received', 'bothReceived']) expect(CATALOGUE[locale]['box-receipt']![`customer.${key}`], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['box-receipt']!['customer.receive']).toBe(CATALOGUE.en['portal-packages']!['page.here'])
   })
 })

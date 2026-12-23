@@ -75,6 +75,39 @@ describe("a customer's own material", { timeout: 120_000 }, () => {
     expect(Number((await read()).lines[0].open)).toBe(all)
   })
 
+  it('two orders of one customer for the same thing: the box for the newer one comes in once, and the older one still waits', async () => {
+    const [older] = await w.admin<{ id: string; number: string }>(
+      `SELECT o.id, o.number FROM "CustomerMaterial" m JOIN "SalesOrder" o ON o.id = m."orderId" WHERE o.id <> $1 AND m."partyId" = $2 AND m."itemId" IN (SELECT "itemId" FROM "CustomerMaterial" WHERE "orderId" = $1) LIMIT 1`,
+      [order.id, A.brand],
+    )
+    // Set up with the rules off: the older one is open too.
+    await w.admin('BEGIN')
+    await w.admin("SET LOCAL session_replication_role = 'replica'")
+    await w.admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED', "createdAt" = (SELECT "createdAt" - interval '1 day' FROM "SalesOrder" WHERE id = $2) WHERE id = $1`, [older!.id, order.id])
+    await w.admin('COMMIT')
+    const open = async (id: string) => Number(((await w.ok('phone', 'GET', at(id))).lines as Json[])[0]?.open ?? 0)
+    const [mine, theirs] = [await open(order.id), await open(older!.id)]
+    expect(theirs).toBeGreaterThan(0)
+    const page = await read()
+    const id = page.lines[0].id as string
+    // The same thing named twice in one press is added up before it is weighed.
+    const twice = await w.call('phone', 'POST', at(), { version: page.order.version, lines: [{ id, came: String(mine) }, { id, came: String(mine) }] })
+    expect([twice.statusCode, refusal(twice)]).toEqual([409, ['refusal/MORE']])
+    const body = { version: page.order.version, lines: [{ id, came: String(mine) }] }
+    const both = await Promise.all(['phone', 'second'].map((who, index) => w.call(who, 'POST', at(), body, `two-orders-${index}`)))
+    expect(both.map((answer) => answer.statusCode).sort(), both.map((answer) => answer.body).join('\n')).toEqual([201, 409])
+    expect([await open(order.id), await open(older!.id)]).toEqual([0, theirs])
+    expect(((await w.home()).comesIn.customers as Json[]).map((entry) => entry.id)).toEqual([older!.id])
+    // The answer was lost, and the office said "that is all" meanwhile: the same press still finds its answer.
+    const won = both.findIndex((answer) => answer.statusCode === 201)
+    await w.admin(`UPDATE "CustomerMaterial" SET "saidAllAt" = now(), "saidAllById" = $2, version = version + 1 WHERE "orderId" = $1`, [order.id, A.operator])
+    const again = await w.call(['phone', 'second'][won]!, 'POST', at(), body, `two-orders-${won}`)
+    expect([again.statusCode, again.json().receiptId]).toEqual([201, both[won]!.json().receiptId])
+    await w.admin(`UPDATE "CustomerMaterial" SET "saidAllAt" = NULL, "saidAllById" = NULL, version = version + 1 WHERE "orderId" = $1`, [order.id])
+    expect((await back(both[won]!.json().receiptId, ['phone', 'second'][won])).statusCode).toBe(200)
+    expect([await open(order.id), await open(older!.id)]).toEqual([mine, theirs])
+  })
+
   it('two press at once: it comes in once; and never more than was agreed', async () => {
     const page = await read()
     const line = page.lines[0] as Json

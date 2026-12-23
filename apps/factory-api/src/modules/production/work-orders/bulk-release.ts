@@ -1,5 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_RELEASE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -8,7 +8,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from './access'
 import { checklistOf, readBasics, readReleaseFacts } from './facts'
-import { ReleaseBlockedError, releaseRightsOf, releaseWorkOrder } from './release'
+import { orderQuestions, ReleaseBlockedError, releaseRightsOf, releaseWorkOrder } from './release'
 import { releaseOverrides } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
@@ -42,6 +42,11 @@ export interface ReleaseRow {
   readonly partyId: string | null
   /** The codes of the release checks that block it now (empty: releasable, or not before its release). */
   readonly blocking: readonly ReleaseCheckCode[]
+  /**
+   * What its orders ask before any work starts, in words (./release orderQuestions: a wish of the customer that nobody settled, their yes to the
+   * first piece, a check of the certificate): each waits for this person's words, so the row is held and never "will be released".
+   */
+  readonly asks: readonly CheckResult[]
   /** owr-ov-b2 (BLOCKS B19): every stop that holds it is one this person passes with a reason (the record's "Release as is…"). */
   readonly passable?: boolean
 }
@@ -62,14 +67,17 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
     for (const row of rows) {
       let blocking: ReleaseCheckCode[] = []
       let passable = false
+      let asks: readonly CheckResult[] = []
       if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) {
-        const checklist = checklistOf(await readReleaseFacts(client, await readBasics(client, row), today, plans), null)
+        const facts = await readReleaseFacts(client, await readBasics(client, row), today, plans)
+        const checklist = checklistOf(facts, null)
+        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null)).checks
         blocking = blockingCodes(checklist.checks)
         // owr-ov-b2 (BLOCKS B19): held only by stops this person passes with a reason (a short material has its own: not passable here).
         const sorted = releaseOverrides(checklist, releaseRightsOf(context, row.companyId))
-        passable = blocking.length > 0 && sorted.hard.length === 0 && sorted.warnings.length > 0
+        passable = blocking.length + asks.length > 0 && sorted.hard.length === 0 && (sorted.warnings.length > 0 || (blocking.length === 0 && asks.length > 0))
       }
-      out.push({ id: row.id, number: row.number, status: row.status, heldFromStatus: row.heldFromStatus, version: row.version, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, blocking, passable })
+      out.push({ id: row.id, number: row.number, status: row.status, heldFromStatus: row.heldFromStatus, version: row.version, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, blocking, asks, passable })
     }
     return out
   })
@@ -79,7 +87,7 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
 export async function releaseRow(caller: CommandCaller, row: ReleaseRow, version: number, idempotencyKey: string | undefined): Promise<ReleaseRow> {
   try {
     const { workOrder } = await releaseWorkOrder(caller, row.id, { version }, idempotencyKey)
-    return { ...row, status: workOrder.status, heldFromStatus: null, version: workOrder.version, blocking: [] }
+    return { ...row, status: workOrder.status, heldFromStatus: null, version: workOrder.version, blocking: [], asks: [] }
   } catch (error) {
     // owr-ov-b1: a row held only by stops a person passes with a reason (the override kit) stays held in bulk, as before: a bulk
     // release gives no reason — its screen offers the record's "Release as is…" per row (BLOCKS B19, `passable`).

@@ -1,10 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
-import { ComposeFiles, type ComposeFilesModel } from '../../../../../lib/request-compose/view/ComposeFiles'
+import { PhotoAdd, type PhotoAddModel } from '../../../orders/view/PhotoAdd'
 import { useProductionPageWords } from '../../words'
 import { PROBLEM_ORDERS_MAX, PROBLEM_TEXT_MAX, type PointerOption, type ProblemOrder, type ProblemOutcome } from '../model'
 import '../problem.css'
@@ -26,7 +27,7 @@ export interface ReportProblemModel {
   /** What it is about (ONE order): its files and messages; null for many orders. */
   readonly pointer: { readonly state: 'loading' | 'error' | 'ready'; readonly options: readonly PointerOption[]; readonly chosen: string | null } | null
   /** Photos of it, for ONE order (they go up at once and go with the message); null: many orders. */
-  readonly pictures?: ComposeFilesModel | null
+  readonly pictures?: PhotoAddModel | null
   /** The person may point to something at all (it reads the order's files or conversation). */
   readonly pointerAsked: boolean
   readonly phase: 'edit' | 'sending' | 'failed' | 'done'
@@ -51,6 +52,7 @@ export interface ReportProblemActions {
 
 export function ReportProblemDialog({ model, actions }: { model: ReportProblemModel; actions?: ReportProblemActions }) {
   const { t, day } = useProductionPageWords()
+  const [pointing, setPointing] = useState(false)
   const one = model.orders.length === 1 ? model.orders[0]! : null
   const sending = model.phase === 'sending'
   const done = model.phase === 'done'
@@ -97,18 +99,16 @@ export function ReportProblemDialog({ model, actions }: { model: ReportProblemMo
             <Field label={t('problem.what')} required hint={t('problem.whatHint')}>
               <Textarea value={model.text} rows={4} limit={PROBLEM_TEXT_MAX} disabled={sending} onChange={(event) => actions?.onText?.(event.target.value)} />
             </Field>
-            {one && model.pictures ? (
-              <div className="fw-pprob-stack">
-                <span className="fw-pprob-label">{t('problem.pictures')}</span>
-                <ComposeFiles
-                  model={model.pictures}
-                  title={false}
-                  actions={{ onDrop: (files) => actions?.onPictures?.(files), onRemove: (key) => actions?.onPictureRemove?.(key), onRetry: () => actions?.onPictureRetry?.() }}
-                />
-              </div>
-            ) : null}
+            {one && model.pictures ? <PhotoAdd model={model.pictures} onAdd={(files) => actions?.onPictures?.(files)} onRemove={(key) => actions?.onPictureRemove?.(key)} onRetry={() => actions?.onPictureRetry?.()} /> : null}
             {one && model.pointer ? (
-              <Pointer pointer={model.pointer} disabled={sending} actions={actions} />
+              // What it is about is asked only of who wants to say it.
+              pointing || model.pointer.chosen ? (
+                <Pointer pointer={model.pointer} disabled={sending} actions={actions} />
+              ) : (
+                <Button size="sm" variant="quiet" onClick={() => setPointing(true)}>
+                  {t('problem.pointer.open')}
+                </Button>
+              )
             ) : !one && model.pointerAsked ? (
               <p className="fw-pprob-hint">{t('problem.pointer.pickOne')}</p>
             ) : null}

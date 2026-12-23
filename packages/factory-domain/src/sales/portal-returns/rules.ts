@@ -4,6 +4,7 @@ import { STAGES, type CapaStatus, type CapaType } from '../../quality/capa/rules
 import { COMPLAINT_LIMITS, type ComplaintStatus } from '../../quality/complaints/rules'
 import { AMOUNT_REFUSAL_WORDS, amountRefusalOf } from '../returns/amounts'
 import { isFinal, RETURN_LIMITS, type ReturnDisposition, type ReturnGrade, type ReturnLineKind, type ReturnStatus } from '../returns/rules'
+import { dayWords } from '../change-requests/rules'
 
 /**
  * Returns and complaints from outside (B-W2b-192; SAL-334, SAL-424; design portal.customer.returns "Returns & claims" and
@@ -92,7 +93,6 @@ export const CASE_LIMITS = Object.freeze({
 /** The working days within which the factory answers a request (design links.claim done "We answer within 2 working days"). */
 export const ANSWER_WORKING_DAYS = 2
 
-const dayWords = (day: BusinessDate, locale: Locale): string => (locale === 'it' ? day.split('-').reverse().join('/') : day)
 
 // ---- a return in customer words -------------------------------------------------------------------------------------
 

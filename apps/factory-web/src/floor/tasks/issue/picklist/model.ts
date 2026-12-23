@@ -69,7 +69,7 @@ export interface WalkLine {
   readonly substituted: string
   readonly toPick: string
   readonly covered: boolean
-  readonly substitutes?: readonly { readonly id: string; readonly status: string; readonly baseQuantity: string; readonly substitute?: { readonly item: { readonly name: string; readonly baseUom: string }; readonly colour: { readonly code: string } | null } | undefined }[] | undefined
+  readonly substitutes?: readonly { readonly id: string; readonly status: string; readonly baseQuantity: string; /** Of it still to give; a part may be given. */ readonly left?: string | undefined; readonly substitute?: { readonly item: { readonly name: string; readonly baseUom: string }; readonly colour: { readonly code: string } | null } | undefined }[] | undefined
   readonly held?: readonly { readonly reason: string; readonly onHand: string }[] | undefined
 }
 

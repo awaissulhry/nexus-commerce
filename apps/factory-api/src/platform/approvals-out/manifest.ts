@@ -21,6 +21,7 @@ export const manifest = defineManifest({
   'GET /portal/approvals': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   // An answer the customer can take back for some seconds (+ portal.approve: ./hold.ts).
   'POST /portal/approvals/hold': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
+  'POST /portal/approvals/:requestId/ask-colleague': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   'GET /portal/approvals/holds': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   'POST /portal/approvals/holds/undo': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },
   'GET /portal/approvals/:requestId': { audiences: ['partner'], permission: 'portal.approvals.view', scope: 'party' },

@@ -13,6 +13,8 @@ export interface PictureHeader {
   readonly courierName: string | null
   readonly labelFileId: string | null
   readonly payer: PackagePayer
+  /** The office said with this answer who pays, where no rule and no terms do. */
+  readonly payerSaid?: boolean
   readonly wantedOn: BusinessDate | null
   readonly leavesOn: BusinessDate | null
   readonly whenNotReady: WhenNotReady

@@ -27,6 +27,8 @@ export interface WorkLine {
 
 export interface LineFacts {
   readonly customer: string
+  /** Who reads the page: in a small house the customer's designer is the Owner or a person of Sales. */
+  readonly me: string
   readonly before: BeforeWork | null
   readonly price: PriceState | null
   readonly pieces: { readonly count: number; readonly lines: number; readonly open: readonly string[]; readonly sizes: readonly { readonly size: string; readonly count: number }[]; readonly sheet: string | null; /** What the Confirm asks of the lines first. */ readonly asks?: { readonly lines: number; readonly what: readonly ('PRODUCT' | 'COLOUR' | 'PIECES')[] } }
@@ -39,30 +41,35 @@ export interface LineFacts {
 const said = (key: string, params?: Said['params']): Said => (params ? { key, params } : { key })
 const act = (name: LineAct, words: Said): WorkLine['acts'][number] => ({ act: name, words })
 
-function designLine({ customer, before, may, when }: LineFacts): WorkLine | null {
+function designLine({ customer, me, before, may, when }: LineFacts): WorkLine | null {
   if (!before) return null
   const { step, designer, giveTo, since, version, approvalId, words } = before.design
   const at = since ? when(since) : ''
   const name = designer?.name ?? ''
+  // The design is with the reader: the line says "you", and nobody is reminded of, or passed, what is already theirs.
+  const self = designer !== null && designer.id === me
   const acts: WorkLine['acts'][number][] = []
   if (step === 'NOBODY' && may.manage) acts.push(giveTo ? act('give', said('design.give', { name: giveTo.name })) : act('givePick', said('design.givePick')))
   if (step === 'OFFICE' && may.look) acts.push(act('look', said('design.look')))
+  if (step === 'BEFORE' && may.look) acts.push(act('look', said('design.again')))
   if (step === 'CHANGE') {
-    if (designer && may.pass) acts.push(act('pass', said('design.pass', { name })))
+    if (designer && !self && may.pass) acts.push(act('pass', said('design.pass', { name })))
     if (may.answer) acts.push(act('answer', said('design.answer')))
   }
   // A picture that is there already can go to the customer without a designer.
   if ((step === 'NOBODY' || step === 'CHANGE') && may.look) acts.push(act('look', said('design.look')))
-  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE')) acts.splice(0, acts.length, act('look', said('design.send')))
-  if (step === 'DESIGNER' && designer && may.manage) acts.push(act('remindDesign', said('price.remind')))
+  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE')) acts.splice(0, acts.length, act('look', said('design.send')))
+  if (step === 'DESIGNER' && designer && !self && may.manage) acts.push(act('remindDesign', said('price.remind')))
+  // A designer who also reads every order sends it to the customer: they are the office that looks first.
+  if (step === 'DESIGNER' && self && !may.draws && may.look) acts.push(act('look', said('design.look')))
   const params = { customer, name, version, when: at, words: words ?? '' }
   return {
     kind: 'DESIGN',
     ready: designReady(step),
-    title: said(step === 'DESIGNER' && !designer ? 'design.DESIGNER_nobody' : `design.${step}`, params),
+    title: said(step !== 'DESIGNER' ? `design.${step}` : !designer ? 'design.DESIGNER_nobody' : self ? 'design.DESIGNER_you' : 'design.DESIGNER', params),
     sub: step === 'CHANGE' && words ? said('design.CHANGE_words', params) : (step === 'DESIGNER' && !since) || (step === 'OFFICE' && !designer) ? null : said(`design.${step}_sub`, params),
     acts,
-    mine: (may.draws && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || (step === 'CHANGE' && acts.length > 0),
+    mine: ((may.draws || (step === 'DESIGNER' && self)) && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE') && acts.length > 0),
     decide: step === 'CUSTOMER' ? approvalId : null,
   }
 }
@@ -72,6 +79,9 @@ function priceLine({ customer, price, may, when }: LineFacts): WorkLine | null {
   const { state, mine, who, at, words } = price
   const open = state === 'MISSING' || state === 'TOO_HIGH'
   const params = { customer, who: who.join(', '), when: at ? when(at) : '', words: words ?? '' }
+  // Nobody typed it and nobody has to: the card says where it comes from, as the Confirm window does.
+  const from = state === 'SET' && (price.from === 'LIST' || price.from === 'OFFER' || price.from === 'COLOUR') ? price.from : null
+  if (from) return { kind: 'PRICE', ready: true, title: said(`price.${from}`), sub: said(`price.${from}_sub`, params), acts: mine ? [act('setPrice', said('price.change'))] : [], mine: false }
   return {
     kind: 'PRICE',
     ready: !open && state !== 'WAITS',

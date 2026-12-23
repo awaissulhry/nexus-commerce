@@ -43,6 +43,23 @@ describe('the mail of an invoice', () => {
   })
   it('asks for no money when nothing is open, and never on a credit note; Italian in Italian', () => {
     expect(invoiceMail({ ...facts, open: 0 }).body).not.toMatch(/Please pay/)
+    // A deposit they paid before is not asked again.
+    const rest = invoiceMail({ ...facts, before: 5_000 }).body
+    expect(rest).toMatch(/You paid .*50\.00.* already: .*72\.00.* is left\./)
+    expect(rest).toMatch(/Please pay it by/)
+    expect(invoiceMail({ ...facts, open: 7_200, paid: 5_000 }).body).toMatch(/You paid .*50\.00.* already: .*72\.00.* is left\./)
+    expect(invoiceMail({ ...facts, before: facts.open + 5 }).body).toContain('It is paid already: thank you.')
+    expect(invoiceMail({ ...facts, before: facts.open + 5 }).body).not.toMatch(/Please pay/)
+    // The deposits the paper takes off are told with their day, and one sum is left; a later payment is in the sum too.
+    const deposit = { ...facts, before: 1_000, paidBefore: [{ day: '2026-12-01', amountMinor: 1_000, takenOff: true }, { day: '2026-12-02', amountMinor: 99, takenOff: false }] }
+    expect(invoiceMail(deposit).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nStill to pay: €112\.00\./)
+    expect(invoiceMail(deposit).body).not.toContain('0.99')
+    expect(invoiceMail({ ...deposit, language: 'it' }).body).toMatch(/Acconto pagato il .*\nResta da pagare: /)
+    expect(invoiceMail({ ...deposit, before: 0, paid: 3_000, open: 9_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nYou paid €30\.00 already: €92\.00 is left\./)
+    expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).toMatch(/It is paid already/)
+    expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).not.toMatch(/Please pay/)
+    // Given back since: the paper still says it, the mail does not.
+    expect(invoiceMail({ ...deposit, before: 0 }).body).not.toMatch(/Deposit paid|Still to pay/)
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
     expect(credit.body).toContain('nota di credito')
     expect(credit.body).not.toContain('Da pagare')

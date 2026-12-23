@@ -6,7 +6,7 @@ import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { companyMailReady } from '../../../platform/email-out/outbound'
+import { companyNewsReady } from '../../../platform/email-out/outbound'
 import { readShipment } from '../store'
 import { makeTrackingLinks } from './make'
 import { recipientsOf } from './office'
@@ -45,7 +45,7 @@ export function trackingLinkHandler(runtime: { readonly email?: () => EmailRunti
       const to = (await recipientsOf(tools.caller, shipment.partyId)).map(({ email: address, contactId, language }) => ({ email: address, contactId, language }))
       if (to.length === 0) return
       // No mail can go from this company: the task of the papers' link says it (documents/by-hand.ts); nothing to try again here.
-      if (!(await tools.caller.withClient((client) => companyMailReady(client, shipment.companyId)))) return
+      if (!(await tools.caller.withClient((client) => companyNewsReady(client, shipment.companyId)))) return
       const runtimeEmail = email()
       try {
         await makeTrackingLinks({

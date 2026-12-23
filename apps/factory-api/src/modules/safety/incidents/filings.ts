@@ -33,7 +33,8 @@ import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access
  * true): DUE at once, due 24 hours after the incident happened (DPR 1124/1965 art. 53, by any means that proves it was sent),
  * with no absence and no certificate (FATAL_NO_CERTIFICATE); its reminders as any DUE filing's (the 24-hour stage has passed
  * when it is added: it fires at once). The incident's time corrected moves the deadline of a FATAL filing still open
- * (lifecycle.ts editIncident → `moveFatalDeadlines`).
+ * (lifecycle.ts editIncident → `moveFatalDeadlines`). The severity FATAL starts it by itself (`startFatalReport`); another severity ends one
+ * that nobody sent.
  */
 
 const PEOPLE_WORDS = 'The INAIL filings are kept by the safety roles and HR.'
@@ -269,6 +270,40 @@ export async function setNeeded(caller: CommandCaller, incidentId: string, filin
     return { filing: { id: row.id, version: row.version + 1, status, dueAt: row.dueAt?.toISOString() ?? null } }
   })
   return { ...result, replayed }
+}
+
+// ---- the worst severity: the report of a fatal accident starts with it --------------------------------------------------
+
+const NO_CERTIFICATE = { expectedAbsenceDays: null, certificateReference: null, certificateReceivedAt: null } as const
+
+/** A fatal accident's report runs again, or is not needed: the severity said so (the same row, event and reminders as the person's own press). */
+async function turnFatal(tools: CommandTools, incident: Incident, row: { readonly id: string; readonly status: string; readonly version: number }, needed: boolean): Promise<void> {
+  const status: FilingStatus = needed ? 'DUE' : 'NOT_NEEDED'
+  const dueAt = fatalDueAtOf(incident.occurredAt)
+  const data = needed ? { notNeededAt: null, notNeededById: null } : { notNeededAt: tools.now, notNeededById: actorIdOf(tools.context) }
+  await tools.tx.inailFiling.update({ where: { id: row.id }, data: { ...data, status, dueAt, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
+  tools.audit({ action: needed ? 'safety.needInailFiling' : 'safety.skipInailFiling', recordType: 'InailFiling', recordId: row.id, companyId: incident.companyId, siteId: incident.siteId, before: { status: row.status }, after: { status, bySeverity: true } })
+  await syncReminders(tools, incident, { id: row.id, status, dueAt }, 'The severity of the accident changed.')
+  filingEvent(tools, incident, { id: row.id, status, dueAt }, needed ? 'NEEDED' : 'NOT_NEEDED')
+}
+
+/**
+ * The accident is fatal, or a life is in danger: the 24 hours run from the accident, so they start here and not when somebody thinks of the
+ * report. The ONE hurt person of the company has it at once. Of several nobody but a person can say whose life it is, and one from outside is
+ * reported by their own company: Today asks for the first (insights/sources/accidents.ts). Asked again when a person is written down.
+ */
+export async function startFatalReport(tools: CommandTools, incident: Incident): Promise<void> {
+  const people = await tools.tx.incidentPerson.findMany({ where: { incidentId: incident.id, involvement: 'INJURED', employeeId: { not: null } }, take: 2, select: { id: true, inailFilings: { where: { type: 'FATAL' }, select: { id: true, status: true, version: true } } } })
+  const [person] = people
+  if (!person || people.length > 1) return
+  const [own] = person.inailFilings
+  if (!own) await insertFilings(tools, incident, person.id, ['FATAL'], NO_CERTIFICATE)
+  else if (own.status === 'NOT_NEEDED') await turnFatal(tools, incident, own, true)
+}
+
+/** The severity was corrected: a report of a fatal accident that nobody sent is not needed (it stands there, and runs again with the severity). */
+export async function endFatalReport(tools: CommandTools, incident: Incident): Promise<void> {
+  for (const row of await tools.tx.inailFiling.findMany({ where: { incidentId: incident.id, type: 'FATAL', status: 'DUE' }, select: { id: true, status: true, version: true } })) await turnFatal(tools, incident, row, false)
 }
 
 // ---- B-W2b-GF2: the incident's time corrected moves a fatal accident's deadline -------------------------------------

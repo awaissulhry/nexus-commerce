@@ -133,6 +133,8 @@ export interface ConnectBody {
   readonly service: MailboxService
   readonly address: string
   readonly password: string
+  /** The mailbox the window stood on when it was opened (null: none): another one meanwhile is said, not replaced. */
+  readonly was?: string | null | undefined
   readonly host?: string | undefined
   readonly port?: number | undefined
 }
@@ -198,7 +200,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'linksSaidAt' | 'silence' | 'notTaken'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null, silence: null, notTaken: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'linksSaidAt' | 'silence' | 'slowUntil' | 'notTaken'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null, silence: null, slowUntil: null, notTaken: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -213,6 +215,8 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   ]
   if (!address || !server || !password) throw new ValidationError('The mailbox is not valid.', issues)
   if (before?.status === 'PAUSED') throw mailRefused('PAUSED')
+  const seen = (mailbox: Mailbox | null): boolean => body.was === undefined || connectedAddressOf(mailbox) === (body.was === null ? null : mailboxAddressOf(body.was))
+  if (!seen(before)) throw mailRefused('CHANGED')
 
   const mail = await testMail(runtime, caller, context.actorId, address)
   const place = { way: 'SMTP' as const, service: body.service, address, host: server.host }
@@ -238,7 +242,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   const { result } = await command(caller, { name: 'email.connectMailbox', idempotencyKey, input: { service: body.service, address, host: server.host, port: server.port, key: 'given' }, record: { type: 'IntegrationAccount', id: accountId } }, async (tools) => {
     const { tx, now } = tools
     const current = await mailboxOf(tx)
-    if (!current || current.id !== accountId || current.status !== 'ACTIVE') throw mailRefused('CHANGED')
+    if (!current || current.id !== accountId || current.status !== 'ACTIVE' || !seen(current)) throw mailRefused('CHANGED')
     const stored = await storeSecret(tools, secrets, { purpose: SECRET_PURPOSES.credentials, plaintext: JSON.stringify({ password }) })
     const settings: MailboxSettings = { ...fresh, dailyLimit, ...EMPTY, connectedAt: toUtcIso(now), testedAt: toUtcIso(now), limitHitAt: current.settings.address === address ? current.settings.limitHitAt : null }
     await tx.integrationAccount.update({ where: { id: accountId }, data: { mode: runtime.mailboxMode, label: address, settings, credentialsSecretId: stored.id, lastErrorAt: null, lastError: null }, select: { id: true } })
@@ -293,6 +297,9 @@ async function putAway(caller: CommandCaller, accountId: string, problem: Mailbo
     return null
   })
 }
+
+/** The address mails leave from now; null while none is connected. */
+const connectedAddressOf = (mailbox: Mailbox | null): string | null => (mailbox && mailbox.status !== 'DISABLED' && mailbox.settings.connectedAt !== null ? mailbox.settings.address : null)
 
 function connected(mailbox: Mailbox | null): Mailbox {
   if (!mailbox || mailbox.status === 'DISABLED' || mailbox.settings.connectedAt === null) throw mailRefused('NOT_CONNECTED')

@@ -1,3 +1,4 @@
+import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Order } from '../../api'
 import type { MaterialsRead, PrintPreview } from '../print/api'
 import { isMeasured } from '../print/model'
@@ -30,7 +31,7 @@ const SOLVER: Readonly<Record<string, Solver>> = {
   HOLDS: 'QUALITY',
   PRICE_YES_WAITS: 'DECIDER', PRICE_YES_NO: 'FINANCE',
   WORK_CENTRES: 'PRODUCTION', NO_WORK_CENTRE: 'PRODUCTION', MAKING_SITE: 'PRODUCTION', MAKING_SITE_INACTIVE: 'PRODUCTION', BASKETS: 'PRODUCTION',
-  CUSTOMER_ASKS: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', MEASUREMENTS: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
+  CUSTOMER_ASKS: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', FIRST_YES_WAITS: 'OFFICE', REST_WITHOUT_YES: 'OFFICE', MEASUREMENTS: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
 }
 export const solverOf = (code: string): Solver => SOLVER[code] ?? 'PRODUCTS'
 /** A made-to-measure piece is no size of the product: its measures are looked for on the order. */
@@ -42,10 +43,9 @@ export interface MissingNames {
   readonly certificates?: readonly string[]
   /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
   readonly planned?: boolean
+  /** How many materials the read of the stock names as short. */
+  readonly short?: number
 }
-
-/** The products have no released list of materials, and no check says that some is short: then nobody can say, and that is said. */
-export const saysNoList = (problems: readonly { readonly code: string }[], materials: { readonly planned?: boolean | undefined } | null): boolean => materials?.planned === false && !problems.some((problem) => problem.code === 'MATERIAL')
 
 export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> | null, lines: Pick<Order, 'lines'>['lines'], names: MissingNames = {}): MissingRow[] {
   const problems = preview && preview.state === 'READY' ? preview.problems : []
@@ -59,7 +59,10 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
     const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
     byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1, products })
   }
-  if (saysNoList(problems, { planned: names.planned })) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
+  // One sentence about the material (factory-domain print-start/material): what is short by name, that something is, or that there is no list.
+  const material = materialSaidOf({ codes: problems.map((problem) => problem.code), missing: names.short ?? null, planned: names.planned ?? null })
+  if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
+  if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   // The customer's wish passes with words only: the print waits for its answer, and it is read first.

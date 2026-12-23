@@ -20,6 +20,8 @@ export const basketCardSchema = z
     bundleId: z.string(),
     code: z.string().nullable().optional(),
     label: z.string().nullable().optional(),
+    /** How many garments it holds; null: one. */
+    pieces: z.number().nullable().optional(),
     state: z.string().nullable().optional(),
     worker: z.object({ name: z.string() }).nullable().optional(),
     /** owr-s5-f3 (row 20): someone works it, the name kept by the site's PERFORMANCE gate (the API's `workerHidden`). */
@@ -68,6 +70,8 @@ export const basketCardSchema = z
     qualitySkipped: z.object({ by: z.string().nullable() }).nullable().optional(),
     /** Its check is signed and its release waits. */
     waitsRelease: z.boolean().optional(),
+    /** Checked with a check of the whole order: that check waits (INSPECTION), or it passed and its release waits (RELEASE). */
+    finalWait: z.enum(['INSPECTION', 'RELEASE']).nullable().optional(),
   })
   .passthrough()
 export type BasketCard = z.infer<typeof basketCardSchema>

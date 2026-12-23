@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS, type HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
+import type { TeamRow } from '../basket/api'
 import { uploadTo } from '../basket/help/api'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
@@ -44,6 +45,23 @@ export interface HandDraft {
   readonly voice: { readonly blob: Blob; readonly seconds: number } | null
 }
 
+/**
+ * What the window starts with, so nobody types what the app knows: the topics of what lies there (work begun and not finished, open
+ * problems), or the note of this shift as it was saved, with its own words.
+ */
+export function handFrom(facts: HandFacts | null, saved: { readonly topics: readonly string[]; readonly text: string | null } | null, nothing = ''): HandDraft {
+  const known: HandoverTopic[] = [...((facts?.problems.length ?? 0) > 0 ? (['PROBLEMS'] as const) : []), ...((facts?.half.length ?? 0) > 0 ? (['HALF_DONE_BUNDLES'] as const) : [])]
+  // Nothing lies there: that is worth saying too, in words the leader sees and may change (`nothing`).
+  return { topics: saved ? handTopicsOf([...saved.topics, ...known]) : known, text: saved?.text ?? (known.length === 0 && !saved ? nothing : ''), voice: null }
+}
+
+/** What the next leader finds, as the window lists it: from the team's own list, never typed. */
+export interface HandFacts {
+  readonly half: readonly TeamRow[]
+  readonly problems: readonly { readonly key: string; readonly row: TeamRow | null; readonly words: string }[]
+  readonly readAt: number
+}
+
 export const NEW_HAND: HandDraft = Object.freeze({ topics: [], text: '', voice: null })
 
 /** A tile: on, or off again (P fhandTile). */
@@ -60,9 +78,10 @@ export function handHeld(draft: HandDraft, online: boolean): HandHeld {
 }
 
 /** The note as the line's route takes it: the team's line, the topics, the words (none: null). The shift is the server's. */
-export function handPayload(lineId: string, draft: HandDraft): { readonly lineId: string; readonly topics: readonly HandoverTopic[]; readonly text: string | null } {
+export function handPayload(lineId: string | null, draft: HandDraft): { readonly lineId?: string; readonly topics: readonly HandoverTopic[]; readonly text: string | null } {
   const text = draft.text.trim()
-  return { lineId, topics: [...draft.topics], text: text === '' ? null : text }
+  // A team that has no line names none: the server knows the leader's team.
+  return { ...(lineId ? { lineId } : {}), topics: [...draft.topics], text: text === '' ? null : text }
 }
 
 const noteAnswer = z.object({ note: z.object({ id: z.string() }), created: z.boolean() })
@@ -77,6 +96,11 @@ export function postHandoverNote(api: ApiClient, payload: ReturnType<typeof hand
 export function writeHandoverNote(api: ApiClient, queue: KeepsActions, online: boolean, payload: ReturnType<typeof handPayload>) {
   return onlineFirst(queue, { online, kind: HANDOVER_WRITE, payload, attempt: (clientEventId) => postHandoverNote(api, payload, clientEventId) })
 }
+
+const seenAnswer = z.object({ note: z.object({ id: z.string(), seenAt: z.string().nullable() }) })
+/** "Seen" of a note in the words shown (`version`: words saved since stay unread), for its writer: online first, kept on this phone with no network. */
+export const seeHandoverNote = (api: ApiClient, queue: KeepsActions, online: boolean, noteId: string, version?: number) =>
+  onlineFirst(queue, { online, kind: 'andon.handover.seen', payload: { noteId, ...(version ? { version } : {}) }, attempt: (key) => floorWrite(api, 'POST', `/production/baskets/team/handover/${seg(noteId)}/seen`, { body: version ? { version } : {}, schema: seenAnswer, idempotencyKey: key }) })
 
 /** The voice of a saved note (announce, PUT, complete), online. */
 export const sendHandoverVoice = (api: ApiClient, noteId: string, voice: NonNullable<HandDraft['voice']>) => uploadTo(api, `/production/baskets/team/handover/${seg(noteId)}/voice`, voice.blob, 'handover-voice', voice.seconds)

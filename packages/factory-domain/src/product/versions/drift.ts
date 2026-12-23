@@ -6,7 +6,8 @@
  *           they differ (the compare's parts, ./compare differsOf) with the cost impact (the API's, cost grain only)
  *   PRD-195 "spec-changed banner on the floor": a newer revision exists for an open work order; the floor keeps to the
  *           frozen pages until the office decides (a change order's work-in-progress line, B-W2b-226: finish on the old
- *           spec, rework to the new, scrap or hold), and shows the new pages only after a decision to rework
+ *           spec, rework to the new, scrap or hold), and shows the new pages only after a decision to rework. A version that went into
+ *           use without a change order asks nothing of the floor: what was printed before stays on its own version, decided with that press
  *
  * Every answer has a code a screen says in its own words, and the English words as a fallback.
  */
@@ -38,6 +39,8 @@ export interface NewerSpecFacts {
   /** The style's RELEASED revision now; null: none. */
   readonly released: RevisionRef | null
   readonly decision: Decision | null
+  /** false: no change order asks about this work order, so there is nothing to wait for (left out: somebody still decides). */
+  readonly asked?: boolean | undefined
 }
 
 export interface NewerSpec {
@@ -70,6 +73,7 @@ export function newerSpecOf(facts: NewerSpecFacts): NewerSpec {
     }
   }
   const head = `A newer spec exists: revision ${released.revision}. This work order is made to revision ${pinned.revision}.`
+  if (!decision && facts.asked === false) return { state: 'NEWER_RELEASED', banner: false, newPages: false, message: `${head} It stays on revision ${pinned.revision}.` }
   if (!decision) return { state: 'NEWER_RELEASED', banner: true, newPages: false, message: `${head} Keep to revision ${pinned.revision} until the office decides.` }
   return { state: 'NEWER_RELEASED', banner: true, newPages: decision.disposition === 'REWORK', message: `${head} ${DECIDED[decision.disposition](decision, pinned.revision, released.revision)}` }
 }

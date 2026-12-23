@@ -5,7 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
-import { fetchTeam, type BasketTeam } from '../basket/api'
+import { fetchTeam, type BasketTeam, type ForYouItem } from '../basket/api'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
@@ -25,6 +25,7 @@ import { homeChainOf } from '../chains/model'
 import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { handPeopleOf } from '../../lib/team-hand/model'
 import { useFreeBaskets } from './free-baskets'
+import { useCountsWait } from './day/counts-wait'
 import { GiveWindow, type GiveFrom } from './GiveWindow'
 import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
@@ -35,7 +36,12 @@ import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type
 import { TeamAskWindowView } from './view/TeamAskWindowView'
 // owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
 import { HandoverWindow } from './HandoverWindow'
-import { HAND_NS, handoverVoiceUrl } from './handover'
+import { HAND_NS, handoverVoiceUrl, seeHandoverNote } from './handover'
+import { handFactsOf } from './day/model'
+import { undoStore } from '../basket/undo/store'
+import { forYouWordsOf } from '../basket/for-you'
+import { HELP2_NAMESPACE } from '../basket/help/words'
+import { useLeaderDay } from './day/use-leader-day'
 
 /**
  * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; owr-s5-4: a production station's tablet's Home too): it reads
@@ -91,6 +97,10 @@ export function LeaderHome() {
   const [handSaid, setHandSaid] = useState<{ readonly words: string; readonly tone: 'success' | 'danger' } | null>(null)
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
+  const thelp = useT(HELP2_NAMESPACE)
+  const [allOpen, setAllOpen] = useState(false)
+  /** The head's picks when every basket was opened (frame/phone-head: it moves with each pick). */
+  const [wholeTeam, setWholeTeam] = useState<number | null>(null)
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
@@ -189,14 +199,18 @@ export function LeaderHome() {
   const team = load.state === 'ready' ? load.team : null
   // Whoever left with baskets on their name: said here, as a leader need not have an office login with a bell.
   const freeBaskets = useFreeBaskets(api, online, load.state === 'ready' && !load.kept ? load.at : null)
+  const countsWait = useCountsWait(api, online, load.state === 'ready' && !load.kept ? load.at : null)
   // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
   // the office recorded it (or refused it). Fix round 21 Dec (FR-5, R3 #3): the answer stays on its line until a NEWER team read arrived.
   const { pending, answer } = usePendingAnswer(read, team)
   // N27 (the Owner, 2026-12-17): the Baskets part shows the department picked in the phone's head (its list, its four numbers, its count,
   // its empty sentence), at once and with no second read; All departments (or none picked) shows every basket of the team. The Team part
   // and For you stay the whole team: an ask or a problem never hides behind a pick.
-  const department = head.allDepartments || !head.look ? null : head.look.id
+  // Opened from the day ("All baskets (14)"): the whole team, as its number says, until a department is picked again in the head.
+  const dayOpen = Boolean(team?.day) && (!allOpen || wholeTeam === head.picks)
+  const department = dayOpen || head.allDepartments || !head.look ? null : head.look.id
   const groups = useMemo(() => (team ? groupsOf(team, filter, department) : []), [team, filter, department])
+  const theDay = useLeaderDay({ team, readAt: load.state === 'ready' ? load.at : 0, seen, mark, onChanged: () => void read(), onGive: setGiveFrom })
   if (!me) return null
 
   const locale = store.floorLocale
@@ -205,11 +219,12 @@ export function LeaderHome() {
   const people: LeaderPerson[] = team ? handPeopleOf(team, me.worker.id) : []
   // owr-s5-6 (F3): the note goes to the team's line, written with today's right for handover notes.
   const handLine = team?.team?.lineId ?? null
-  const canHandover = handLine !== null && me.permissions.includes('production.dispatch.handover')
+  // A team that has no line hands over too (a server that sends the handovers knows how).
+  const canHandover = (handLine !== null || (team?.team != null && team.handovers !== undefined)) && me.permissions.includes('production.dispatch.handover')
 
   // owr-s5-6 (F3): the note's Voice chip plays its voice (online; a second tap stops it).
-  const playVoice = async () => {
-    const note = team?.handover
+  const playVoice = async (noteId?: string | null) => {
+    const note = team?.handovers?.notes.find((one) => one.id === noteId) ?? team?.handover
     if (!note?.id || !note.voice) return
     if (playing.current && !playing.current.paused) return void playing.current.pause()
     const answer = await handoverVoiceUrl(api, note.id, note.voice.fileId)
@@ -221,6 +236,7 @@ export function LeaderHome() {
     playing.current = audio
     void audio.play().catch(() => setHandSaid({ words: th('playFailed'), tone: 'danger' }))
   }
+  const wordsOfCall = (item: ForYouItem) => forYouWordsOf(item, thelp)
   const teamCard = team?.team ? teamCardOf(team, tap) : null
 
   /** A refusal or a failure of a team card tap, in the floor's own words (owr-s5-24 step 9 (b): never the office's English). */
@@ -292,7 +308,28 @@ export function LeaderHome() {
   }
 
   const onAction = (action: LeaderHomeAction) => {
+    if (theDay.act(action)) return
     switch (action.type) {
+      case 'allBaskets':
+        setFilter(null)
+        setWholeTeam(head.picks)
+        return setAllOpen(true)
+      case 'myDay':
+        setFilter(null)
+        return setAllOpen(false)
+      case 'openBasket':
+        return router.push(basketPath(action.code))
+      case 'dayHandover':
+        return canHandover ? setHandOpen(true) : undefined
+      case 'share':
+      case 'shareAway':
+      case 'dropRefused':
+      case 'answerSeen':
+      case 'first':
+      case 'tellLate':
+      case 'giveBasket':
+      case 'givePerson':
+        return undefined // the day's own acts (day/use-leader-day.tsx)
       case 'part':
         return setPart(action.part)
       case 'filter':
@@ -308,7 +345,10 @@ export function LeaderHome() {
         return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, subject: group.order.subject ?? null, picture: group.order.picture, codes: group.order.baskets.map((row) => row.code) }) : undefined
       }
       case 'seen':
-        return mark(action.item)
+        mark(action.item)
+        // Its writer learns that it was read (never by whom); with no network it goes later.
+        if (action.item.kind === 'HANDOVER' && action.item.noteId && team?.handovers) void seeHandoverNote(api, queue, online, action.item.noteId, action.item.noteVersion).catch(() => undefined)
+        return
       case 'handoverSeen': {
         const item = team ? handoverSeenItemOf(team) : null
         return item ? mark(item) : undefined
@@ -324,7 +364,7 @@ export function LeaderHome() {
       case 'handover':
         return canHandover ? setHandOpen(true) : undefined
       case 'playVoice':
-        return void playVoice()
+        return void playVoice(action.noteId)
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -354,6 +394,7 @@ export function LeaderHome() {
           // A call that stands first on the page (floor/calls) is not said again here.
           forYou: team ? leaderForYouOf(team, seen, gotItHere()).filter((item) => !item.call || !store.calledIds.has(item.call.callId)) : [],
           freeBaskets,
+          countsWait,
           groups: looks,
           total: team ? basketsOf(team, department) : 0,
           // N27: the department picked (its name in the empty sentence); null: All departments.
@@ -375,21 +416,28 @@ export function LeaderHome() {
           teamCard,
           answers: answersCalls(me.permissions),
           pending: pending ? { callId: pending.callId, ticks: pending.ticks } : null,
+          dayPart: theDay.model(canHandover),
+          allOpen,
         }}
         onFrame={onFrame}
         onAction={onAction}
       />
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
-      {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} /> : null}
+      {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
+      {theDay.windows}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
-      {canHandover && handLine ? (
+      {canHandover ? (
         <HandoverWindow
           open={handOpen}
           lineId={handLine}
+          facts={team?.day ? handFactsOf(team, load.state === 'ready' ? load.at : 0, wordsOfCall) : null}
+          saved={team?.handovers?.mine ?? null}
           onClose={() => setHandOpen(false)}
-          onSaved={(words) => {
+          onSaved={(words, note) => {
             setHandOpen(false)
-            setHandSaid({ words, tone: 'success' })
+            // The bar at the foot says it, with its Undo. A note that stood already was changed: an Undo would take all of it back, so only the line says it.
+            if (note && team?.day && !team.handovers?.mine) undoStore.put(me.worker.id, { kind: 'told', what: 'handover', code: null, toldId: 'noteId' in note ? note.noteId : null, ...('kept' in note ? { kept: note.kept } : {}) })
+            else setHandSaid({ words, tone: 'success' })
             void read()
           }}
         />

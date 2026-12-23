@@ -3,7 +3,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
 import { daysAfter, isSameKind, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillAhead, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillAhead, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PayerChoice, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { unbilledOf, type PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { REFUSAL_WORDS, type PackageWarning } from '@nexus/factory-domain/shipping-packages/words'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -11,12 +11,13 @@ import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orde
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-orders/shipments'
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
+import type { CustomerPicture, MadeFor } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
 import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from './pieces'
 import { freeFor, orderAfter, outlookOf, type LineOutlook } from './propose'
-import { ruleOf } from './rule'
+import { lastPayerOf, payerOpenOf, ruleOf } from './rule'
 import { agreedOf, boxesOfPackages, dayOf, inBoxes, lineFacts, standing, stageOfPackage, stepsOf, type BoxRow, type PackageRow, type Reader, type StepRow } from './store'
 
 /**
@@ -80,7 +81,7 @@ interface PiecePicture extends NonNullable<LinePicture> {
 }
 const addressOf = (to: PictureHeader['to']) => ({ from: to.from, name: to.name, lines: to.lines, postcode: to.postcode, city: to.city, country: to.country, phone: to.phone })
 const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === '' ? null : { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
-const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
+const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null, decided = true) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR', decided })
 const total = (shares: readonly { readonly quantity: number }[]): number => shares.reduce((sum, share) => sum + share.quantity, 0)
 const goesOf = (line: PackageLineFacts): number => total(sendsNow(line))
 /** Ready pieces of a line whose outlook nobody needs: all of them where they go, none where the package holds none any more. */
@@ -90,8 +91,12 @@ const readyOf = (pack: Pick<PackageRow, 'state'>, line: PackageLineFacts): numbe
 
 export interface PortalFacts {
   readonly names: Names
-  /** The small picture of an order line's product. */
-  readonly pictures: ReadonlyMap<string, LinePicture>
+  /** The picture of a piece, by its order line: its own design first (./made-for.ts). */
+  readonly pictures: ReadonlyMap<string, CustomerPicture>
+  /** The lines made to measure, and for whom. */
+  readonly madeFor: ReadonlyMap<string, MadeFor>
+  /** The packages that wait for our answer while nobody chose who pays their transport (./rule.ts). */
+  readonly payerOpen: ReadonlySet<string>
   readonly seesAddress: boolean
   /** The names this customer may read: its own people, and the people of the factory it was given. */
   readonly people: ReadonlyMap<string, string>
@@ -102,7 +107,7 @@ export interface PortalFacts {
 }
 
 export interface PortalShipment {
-  readonly row: BoxShipment & { readonly carrierName: string | null; readonly shippedAt: Date | null; readonly expectedDeliveryAt: Date | null }
+  readonly row: BoxShipment & { readonly carrierName: string | null; readonly packedAt: Date | null; readonly shippedAt: Date | null; readonly expectedDeliveryAt: Date | null }
   readonly tracking: { number: string; url: string | null }[]
   readonly boxes: BoxesView | null
 }
@@ -114,7 +119,7 @@ export async function portalShipments(db: Reader, shipmentIds: readonly string[]
   if (shipmentIds.length === 0) return new Map()
   const rows = await db.shipment.findMany({
     where: { id: { in: [...shipmentIds] }, partyId },
-    select: { id: true, companyId: true, siteId: true, partyId: true, status: true, deliveredAt: true, number: true, salesOrderId: true, carrierName: true, shippedAt: true, expectedDeliveryAt: true, manualTrackingNumber: true, manualTrackingUrl: true },
+    select: { id: true, companyId: true, siteId: true, partyId: true, status: true, deliveredAt: true, number: true, salesOrderId: true, carrierName: true, packedAt: true, shippedAt: true, expectedDeliveryAt: true, manualTrackingNumber: true, manualTrackingUrl: true },
   })
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: rows.map((row) => row.id) } }, select: PARCEL, orderBy: [{ shipmentId: 'asc' }, { seq: 'asc' }] })
   // A box is the customer's to see from the moment it is packed.
@@ -135,12 +140,16 @@ export async function portalShipments(db: Reader, shipmentIds: readonly string[]
 
 const orderOf = (name: Omit<PieceOf, 'size'> | undefined) => ({ id: name?.orderId ?? '', seq: name?.orderSeq ?? null, ref: name?.orderRef ?? null })
 
-export function portalPieceView(facts: Pick<PortalFacts, 'names' | 'pictures'>, piece: PieceRef) {
+type PieceFacts = Pick<PortalFacts, 'names' | 'pictures' | 'madeFor'>
+
+export function portalPieceView(facts: PieceFacts, piece: PieceRef) {
   const name = facts.names.get(piece.salesOrderLineId)
-  const small = facts.pictures.get(piece.salesOrderLineId)?.small ?? null
-  return { order: orderOf(name), name: name?.styleName ?? '', colour: name?.colourName ?? '', size: shownSize(name, piece.size), picture: small ? { url: small.url, expiresAt: small.expiresAt } : null }
+  const picture = facts.pictures.get(piece.salesOrderLineId)
+  // Made to measure: the size it is graded from is the factory's own, the customer never ordered it.
+  const made = facts.madeFor.get(piece.salesOrderLineId)
+  return { order: orderOf(name), name: name?.styleName ?? '', colour: name?.colourName ?? '', size: made ? null : shownSize(name, piece.size), person: made?.person ?? null, picture: picture ? { url: picture.url, expiresAt: picture.expiresAt } : null }
 }
-const portalShareView = (facts: Pick<PortalFacts, 'names' | 'pictures'>, share: PieceShare) => ({ piece: portalPieceView(facts, share), quantity: share.quantity })
+const portalShareView = (facts: PieceFacts, share: PieceShare) => ({ piece: portalPieceView(facts, share), quantity: share.quantity })
 
 /** The orders these pieces are of, each once, by the customer's own numbers. */
 export function portalOrders(names: Names, pieces: readonly PieceRef[]) {
@@ -186,7 +195,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     to: to === null ? null : own.seesAddress ? to : { hidden: true },
     courier: { kind: pack.courier, name: pack.courierName },
     labelSent: pack.labelFileId !== null,
-    transport: transportView(pack.payer, pack.transportPrice, currency),
+    transport: transportView(pack.payer, pack.transportPrice, currency, !own.payerOpen.has(pack.id)),
     wantedOn: dayOf(pack.wantedOn),
     leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? ahead(leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) })) : null,
     whenNotReady: pack.whenNotReady,
@@ -238,6 +247,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         carrierName: shipment?.row.carrierName ?? null,
         tracking: shipment?.tracking ?? [],
         expectedOn: at === 'ON_THE_WAY' && shipment?.row.expectedDeliveryAt ? toUtcIso(shipment.row.expectedDeliveryAt) : null,
+        packedAt: at === 'WAITS' || !shipment?.row.packedAt ? null : toUtcIso(shipment.row.packedAt),
         leftAt: at === 'WAITS' || at === 'PACKING' || !shipment?.row.shippedAt ? null : toUtcIso(shipment.row.shippedAt),
         arrivedAt: shipment?.row.deliveredAt ? toUtcIso(shipment.row.deliveredAt) : null,
         pieces: total(box.lines),
@@ -286,6 +296,8 @@ export interface OfficeFacts {
   readonly boxes: ReadonlyMap<string, OfficeBoxesView>
   readonly packers: ReadonlyMap<BoxRow, PackerView>
   readonly mayAnswer: (pack: PackageRow) => boolean
+  /** The packages nobody said who pays the transport of, with what the office said last for that customer. */
+  readonly payerAsk: ReadonlyMap<string, { readonly last: PayerChoice | null }>
   readonly today: BusinessDate
 }
 
@@ -334,8 +346,21 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
     boxes,
     packers: await packersOf(db, [...facts.values()].flatMap((fact) => fact.boxes), { userId: me, workerId: null }, now),
     mayAnswer,
+    payerAsk: await payerAsks(db, [...facts.values()]),
     today: businessDate(now),
   }
+}
+
+async function payerAsks(db: Reader, facts: readonly PackageFacts[]): Promise<ReadonlyMap<string, { readonly last: PayerChoice | null }>> {
+  const asks = new Map<string, { readonly last: PayerChoice | null }>()
+  const places = new Map(facts.map(({ pack }) => [`${pack.companyId}|${pack.partyId}`, { companyId: pack.companyId, partyId: pack.partyId }]))
+  for (const place of places.values()) {
+    const open = await payerOpenOf(db, place, facts.filter(({ pack }) => pack.companyId === place.companyId && pack.partyId === place.partyId))
+    if (open.size === 0) continue
+    const last = await lastPayerOf(db, place)
+    for (const id of open) asks.set(id, { last })
+  }
+  return asks
 }
 
 const countryOf = (address: unknown): string | null => {
@@ -392,7 +417,8 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     to: ownAddress(pack),
     courier: { kind: pack.courier, name: pack.courierName },
     label: pack.labelFileId ? { fileId: pack.labelFileId, name: own.labels.get(pack.labelFileId) ?? '' } : null,
-    transport: transportView(pack.payer, pack.transportPrice, pack.transportCurrency),
+    transport: transportView(pack.payer, pack.transportPrice, pack.transportCurrency, !own.payerAsk.has(pack.id)),
+    payerAsk: may.yes ? (own.payerAsk.get(pack.id) ?? null) : null,
     wantedOn: dayOf(pack.wantedOn),
     leavesOn: pack.state === 'CONFIRMED' || pack.state === 'CHANGED' ? leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) }) : null,
     whenNotReady: pack.whenNotReady,

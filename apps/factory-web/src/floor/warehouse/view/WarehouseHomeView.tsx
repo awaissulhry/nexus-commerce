@@ -123,6 +123,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
             {fw('noOrder')}
           </FloorButton>
         ) : null}
+        {(home?.comesIn?.customersMore ?? 0) > 0 ? <p className="fw-floor-muted">{t('customer.more', { count: home!.comesIn!.customersMore! })}</p> : null}
         {home?.comesIn && home.comesIn.later > 0 ? <p className="fw-floor-muted">{t('delivery.later', { count: home.comesIn.later })}</p> : null}
         {!home && model.state === 'loading' ? <FloorState tone="info" icon={<Warehouse />} title={t('loading')} busy /> : null}
         {!home && model.state === 'offline' ? <FloorState tone="warning" icon={<CloudOff />} title={t('offline')} /> : null}

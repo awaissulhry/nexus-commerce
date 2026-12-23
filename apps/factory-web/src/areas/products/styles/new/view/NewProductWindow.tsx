@@ -10,7 +10,7 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { TypeChip } from '../../list/list-model'
 import type { Design, LikeProduct, Offer } from '../api'
-import { certificateOf, designOf, footOf, NEW_NS, partRows, productOf, shownWider, WAYS, withPart, withProduct, withWay, type NewForm, type PartRow, type Way } from '../model'
+import { certificateOf, designOf, footOf, NEW_NS, partRows, productOf, shownWider, sizingOf, TO_MEASURE, WAYS, withPart, withProduct, withWay, type NewForm, type PartRow, type SizeList, type Way } from '../model'
 import '../new-product.css'
 
 export interface NewProductModel {
@@ -23,9 +23,12 @@ export interface NewProductModel {
   readonly kinds: readonly TypeChip[]
   /** The customers it can be for; null: the person may not list them (then only "all customers", and the source's own). */
   readonly customers: readonly { readonly id: string; readonly name: string }[] | null
+  /** EMPTY: the factory's size lists; null: they are being read. */
+  readonly lists: readonly SizeList[] | null
   readonly busy: boolean
-  /** Why "Make it" waits, in words; said when it is pressed. */
+  /** Why "Make it" waits, in words; said when it is pressed, at its own field. */
   readonly held: string | null
+  readonly heldAt: 'NAME' | 'KIND'
   readonly tried: boolean
   readonly problem: string | null
 }
@@ -109,7 +112,7 @@ function Picker({ model, actions, onPicked }: { readonly model: NewProductModel;
 function NameField({ model, actions }: { readonly model: NewProductModel; readonly actions: NewProductActions }) {
   const t = useT(NEW_NS)
   return (
-    <Field label={t('name')} error={model.tried && model.held ? model.held : undefined}>
+    <Field label={t('name')} error={model.tried && model.held && model.heldAt === 'NAME' ? model.held : undefined}>
       <Input value={model.form.name} maxLength={200} autoFocus placeholder={t('namePlaceholder')} onChange={(event) => actions.onForm({ ...model.form, name: event.target.value })} />
     </Field>
   )
@@ -134,7 +137,7 @@ function WhoAndKind({ model, actions }: { readonly model: NewProductModel; reado
         </Select>
       </Field>
       {model.kinds.length > 0 ? (
-        <Field label={t('kind')}>
+        <Field label={t('kind')} error={model.tried && model.held && model.heldAt === 'KIND' ? model.held : undefined}>
           <Select value={form.kindId ?? ''} onChange={(event) => actions.onForm({ ...form, kindId: event.target.value || null })}>
             {form.kindId === null ? <option value="">{t('kindPick')}</option> : null}
             {model.kinds.map((kind) => (
@@ -282,6 +285,31 @@ function EmptyWay({ model, actions }: { readonly model: NewProductModel; readonl
     <div className="fw-np-side">
       <NameField model={model} actions={actions} />
       <WhoAndKind model={model} actions={actions} />
+      <SizesAndColours model={model} actions={actions} />
+    </div>
+  )
+}
+
+/** In which sizes, and in which colours: what the fields show is what the product gets. Both can be changed later on its page. */
+function SizesAndColours({ model, actions }: { readonly model: NewProductModel; readonly actions: NewProductActions }) {
+  const t = useT(NEW_NS)
+  const { form, lists } = model
+  const words = (list: SizeList): string => (list.codes.length > 1 ? t('sizeList', { from: list.codes[0]!, to: list.codes.at(-1)! }) : list.name)
+  return (
+    <div className="fw-np-two">
+      <Field label={t('sizes')}>
+        <Select value={form.sizing === TO_MEASURE ? TO_MEASURE : (sizingOf(form, lists ?? [])?.sizeScaleId ?? '')} disabled={lists === null || lists.length === 0} onChange={(event) => actions.onForm({ ...form, sizing: event.target.value })}>
+          {(lists ?? []).map((list) => (
+            <option key={list.id} value={list.id}>
+              {words(list)}
+            </option>
+          ))}
+          {lists && lists.length > 0 ? <option value={TO_MEASURE}>{t('toMeasure')}</option> : null}
+        </Select>
+      </Field>
+      <Field label={t('colours')}>
+        <Input value={form.colours} maxLength={400} placeholder={t('coloursPlaceholder')} onChange={(event) => actions.onForm({ ...form, colours: event.target.value })} />
+      </Field>
     </div>
   )
 }

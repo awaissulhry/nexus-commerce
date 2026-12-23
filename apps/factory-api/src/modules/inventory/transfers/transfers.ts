@@ -50,6 +50,7 @@ import {
 import { placeWall } from '../locations-depth/places'
 import { transferBarWhere } from './filters' // N33
 import { actorOf } from '../../../core/context' // N33
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 
 /**
  * Transfers between sites, the draft and the reads (B-W2b-326; SCM-219; design warehouse.transfers): the list with its
@@ -238,8 +239,10 @@ export async function transferStock(caller: CommandCaller, transferId: string, q
     const sorted = shown
       .map((entry) => ({ entry, item: itemOf.get(entry.itemId)!, place: placeOf.get(entry.locationId)! }))
       .sort((a, b) => a.item.code.localeCompare(b.item.code) || a.place.code.localeCompare(b.place.code) || a.entry.key.localeCompare(b.entry.key))
+    const listed = sorted.slice(0, PICKER_ROWS)
+    const held = await heldAtPlaces(client, listed.map(({ entry }) => entry))
     return {
-      rows: sorted.slice(0, PICKER_ROWS).map(({ entry, item, place }) => {
+      rows: listed.map(({ entry, item, place }, index) => {
         const taken = onLines.get(entry.key) ?? ZERO
         const lot = entry.lotId ? lotOf.get(entry.lotId) : undefined
         return {
@@ -251,7 +254,7 @@ export async function transferStock(caller: CommandCaller, transferId: string, q
           onHand: quantityOut(entry.quantity),
           onLines: quantityOut(taken),
           available: quantityOut(Dec.max(ZERO, entry.quantity.minus(taken))),
-          refusal: lot && (lot.qualityStatus === 'BLOCKED' || lot.qualityStatus === 'REJECTED') ? 'LOT_NOT_SENT' : null,
+          refusal: held.has(index) ? 'LOT_NOT_SENT' : null,
         }
       }),
       truncated: sorted.length > PICKER_ROWS,
@@ -426,6 +429,13 @@ async function hidePlace(client: Reader, siteId: string, itemId: string, hideId:
   return null
 }
 
+/** Of these goods at these places, those a lot's own state or Quality holds: they do not travel. Answers their places in the list. */
+export async function heldAtPlaces(client: Reader, rows: readonly { readonly locationId: string; readonly lotId: string | null; readonly hideId: string | null }[]): Promise<ReadonlySet<number>> {
+  const lots = new Map((await client.lot.findMany({ where: { id: { in: rows.flatMap((row) => (row.lotId ? [row.lotId] : [])) } }, select: { id: true, qualityStatus: true } })).map((lot) => [lot.id, lot.qualityStatus as string]))
+  const quality = await heldByQualityHolds(client, { lotIds: rows.map((row) => row.lotId), hideIds: rows.map((row) => row.hideId), placeIds: placesWithoutLot(rows) })
+  return new Set(rows.flatMap((row, index) => (quality.holds(row) || (row.lotId !== null && ['BLOCKED', 'REJECTED'].includes(lots.get(row.lotId) ?? '')) ? [index] : [])))
+}
+
 async function lineCheck(client: Reader, row: TransferRowData, facts: Awaited<ReturnType<typeof lineFacts>>, place: string | null, quantity: Decimal, skipLineId: string | null): Promise<TransferProblem[]> {
   const balances = place ? await balancesAt(client, row.fromSiteId, { itemId: facts.item.id }) : null
   const available = place && balances ? (balances.get(keyText({ locationId: place, itemId: facts.item.id, itemColourId: facts.colour, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null })) ?? ZERO) : null
@@ -435,7 +445,8 @@ async function lineCheck(client: Reader, row: TransferRowData, facts: Awaited<Re
   const hideElsewhere = facts.hide
     ? (await client.transferLine.count({ where: { hideId: facts.hide.id, transfer: { status: 'DRAFT' }, ...(skipLineId ? { id: { not: skipLineId } } : {}) } })) > 0
     : false
-  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null, lotStatus: facts.lot?.qualityStatus ?? null, quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
+  const held = place !== null && (await heldAtPlaces(client, [{ locationId: place, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null }])).size > 0
+  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null, lotStatus: held ? 'BLOCKED' : (facts.lot?.qualityStatus ?? null), quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
 }
 
 /** A line of a draft (from the stock picker): its material, lot and hide, where it is picked and how much (a hide: whole). */

@@ -272,7 +272,8 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
           ) : null}
           {open === 'form' ? (
             <Modal open onClose={() => setOpen(null)} size="detail" title={`${title} · ${t('pieces', { count: picked.pieces })}`}>
-              <Pictures shares={picked.rows.map(({ row, quantity }) => ({ piece: row.piece, quantity }))} />
+              {/* One kind of piece stands with its picture in the list right below. */}
+              {picked.rows.length > 1 ? <Pictures shares={picked.rows.map(({ row, quantity }) => ({ piece: row.piece, quantity }))} /> : null}
               {form}
             </Modal>
           ) : null}

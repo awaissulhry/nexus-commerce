@@ -86,18 +86,10 @@
     "read": "Letto: {code}"
   },
   "together": {
-    "gone": "Non è più nell’elenco. L’ha dato qualcun altro.",
-    "scanned": "{done} di {all} scansionate",
-    "more": "Scansiona le altre. Vanno insieme.",
-    "left_one": "Manca {count} pelle da scansionare. Vanno insieme.",
-    "left_other": "Mancano {count} pelli da scansionare. Vanno insieme.",
-    "held": {
-      "notAll": "Ora non si può prendere tutto. Dato in parte, il resto non potrebbe più seguire. Dillo all’ufficio.",
-      "lots": "È in più lotti. L’ufficio deve approvarlo per ogni lotto. Dillo all’ufficio."
-    }
+    "gone": "Non è più nell’elenco. L’ha dato qualcun altro."
   },
   "one": {
-    "instead": "Un altro materiale, approvato per questo lavoro. Una volta dato, da qui non si annulla.",
+    "instead": "Un altro materiale, approvato per questo lavoro.",
     "quantity": "Quanto",
     "less": "Meno",
     "more": "Di più",
@@ -282,7 +274,9 @@
       "what": "Deve prenderlo in carico l’ufficio: non è gestito a lotti, quindi dopo non si vede di chi è. Lascialo all’ingresso.",
       "press": "Sì, dillo all’ufficio"
     },
-    "asAgreed": "Come concordato"
+    "asAgreed": "Come concordato",
+    "more_one": "Un altro ordine ({count}) aspetta materiale di un cliente.",
+    "more_other": "Altri {count} ordini aspettano materiale di un cliente."
   },
   "hole": {
     "press": "Ha un buco",

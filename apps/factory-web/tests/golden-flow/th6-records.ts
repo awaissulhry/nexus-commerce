@@ -7,7 +7,7 @@ import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-sca
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { day, dialog, press, audienceChip, chooseAudience, plusMenu } from './_harness/ui'
+import { audienceChip, audienceRow, chooseAudience, customerChip, day, dialog, plusOf, press } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
 
 /**
@@ -367,12 +367,14 @@ export default defineStage({
       // list (orders, General, groups — prototype chat.js:11), so the head says the quote page's own label (owr-b-3 #2260); the band beside
       // it names the quote.
       await expect(dock.locator('.fw-cp-head .fw-cp-htitle').first()).toHaveText(SALES('record.dockLabel'), { timeout: 60_000 })
-      // The customer's tab and its ways in the "+" name this quote's customer only; then an office note.
+      const party = BRAND_ALPHA.legalName
+      // The tab names this quote's customer, and the "+" offers its ways (the reply by mail to this customer only); then an office note.
       await seen(audienceChip(dock), 60_000)
-      expect(brandMarkersIn(await dock.locator('.fw-rt-cx-tabs').innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
-      await plusMenu(dock).first().click()
+      expect(await customerChip(dock).first().innerText(), 'the tab names the quote’s customer').toContain(party)
+      await plusOf(dock).click()
       const offered = page.getByRole('menu')
-      await seen(offered)
+      await seen(offered.getByRole('menuitemcheckbox', { name: audienceRow('reply') }))
+      expect(await offered.innerText()).toContain(BOX('modeMenu.reply', { party }))
       expect(brandMarkersIn(await offered.innerText(), BRAND_BETA), 'the quote’s box offers customer B').toEqual([])
       await page.keyboard.press('Escape')
       await chooseAudience(page, dock, 'note')

@@ -29,6 +29,7 @@ import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { PARTY_SELECT, partyName } from './read-kit'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
 import { heldByQualityHolds, heldForTotals, NOTHING_HELD, placesWithoutLot } from '../../quality/holds/stock'
+import { workOrderBalances } from '../trace/wall'
 
 /**
  * The stock overview, the stock card and the ledger check (SCM-190, SCM-191, SCM-198, SCM-258, SCM-280, QHS-073; A2
@@ -63,6 +64,7 @@ export interface OverviewQuery {
   readonly lotId?: string | undefined
   readonly hideId?: string | undefined
   readonly locationId?: string | undefined
+  readonly forWorkOrderId?: string | undefined
   /** Only held stock (a lot not RELEASED). */
   readonly held?: boolean | undefined
   /** Only stock of a material and colour that open reservations hold (B-W2a-11). */
@@ -126,6 +128,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery,
   return caller.withClient(async (client) => {
     let balances = await sumBalances(client, where)
     if (query.locationId) balances = balances.filter((balance) => balance.locationId === query.locationId)
+    if (query.forWorkOrderId) balances = await workOrderBalances(client, { id: query.forWorkOrderId }, balances)
     const lotIds = [...new Set(balances.flatMap((balance) => (balance.lotId ? [balance.lotId] : [])))]
     const [items, colours, lots, hides, locations, sites, valuations] = await Promise.all([
       client.item.findMany({

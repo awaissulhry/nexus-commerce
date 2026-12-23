@@ -13,7 +13,7 @@ import { createStyle, listBrands, listScales, startRevision, type BrandRow, type
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, withProduct, type NewForm, type Way } from './model'
+import { coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, productOf, sizingOf, withProduct, withWay, type NewForm, type Way } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
@@ -59,6 +59,8 @@ export function useNewProduct(host: {
   const [problem, setProblem] = useState<string | null>(null)
   const [round, setRound] = useState(0)
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  /** The first product of a factory: there is none to be like, so the window starts on the empty one, until the person picks a way. */
+  const picked = useRef(false)
   const isOpen = form !== null
   const designId = form?.way === 'DESIGN' ? (form.designId ?? undefined) : undefined
 
@@ -72,6 +74,7 @@ export function useNewProduct(host: {
             setOffer(next)
             // The design's guess is picked until the person picks another; a product picked before stays while it is listed.
             setForm((current) => {
+              if (current?.way === 'LIKE' && !picked.current && find === '' && next.products.length === 0) return withWay(current, 'EMPTY', next)
               if (!current || current.way !== 'DESIGN') return current
               const design = current.designId ?? next.designs[0]?.id ?? null
               const guess = current.fromId === null && design === (designId ?? null) ? next.products.find((product) => product.id === next.guess) : undefined
@@ -123,6 +126,7 @@ export function useNewProduct(host: {
   }, [api, form?.way, host.companyId, scales, t])
 
   const open = useCallback((start: { readonly way?: Way; readonly designId?: string | null } = {}) => {
+    picked.current = start.way !== undefined
     setForm(newForm(start))
     setOffer(null)
     setFind('')
@@ -146,9 +150,10 @@ export function useNewProduct(host: {
 
   const makeEmpty = async (now: NewForm): Promise<void> => {
     const kind = kinds.find((one) => one.id === now.kindId)
+    const sizing = sizingOf(now, scales ?? [])!
     const make = async (attempt: number): Promise<{ id: string }> => {
       try {
-        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, sizeScaleId: scales![0]!.id, sizes: [], baseSize: null, ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null, mtmAllowed: false })
+        return await createStyle(api, { companyId: host.companyId, code: codeTry(codeFromName(now.name), attempt), name: now.name.trim(), productType: kind?.productType ?? 'JACKET', productTypeProfileId: kind && isOwnKind(kind) ? kind.id : null, season: null, brandPartyId: now.brandPartyId, ...sizing, ppeCategory: 'CATEGORY_II', ppeStandard: null, ppeClass: null, colourways: coloursOf(now.colours) })
       } catch (error) {
         if (attempt < CODE_TRIES && writeProblem(error).key === 'problem.write.codeTaken') return make(attempt + 1)
         throw error
@@ -209,12 +214,13 @@ export function useNewProduct(host: {
     open,
     window: form ? (
       <NewProductWindow
-        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, busy, held: held ? t(held) : null, tried, problem }}
+        model={{ form, offer, find, choosing, kinds: form.way === 'EMPTY' ? kinds : kinds.filter(isOwnKind), customers, lists: scales, busy, held: held ? t(held) : null, heldAt: held === 'held.kind' ? 'KIND' : 'NAME', tried, problem }}
         actions={{
           onForm: (next) => {
             setForm(next)
             setProblem(null)
             if (next.way !== form.way) {
+              picked.current = true
               setTried(false)
               setFind('')
               setChoosing(false)

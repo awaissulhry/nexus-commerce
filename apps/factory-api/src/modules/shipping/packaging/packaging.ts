@@ -488,8 +488,8 @@ export async function changeTemplate(caller: CommandCaller, templateId: string, 
       command(caller, { name: 'shipping.changeMarkTemplate', idempotencyKey, input: { templateId, ...body }, record: { type: 'ShippingMarkTemplate', id: before.id, expectedVersion: body.version } }, async (tools) => {
         await assertLogos(tools.tx, next, was.logos, before.companyId, before.partyId)
         const row = await tools.tx.shippingMarkTemplate.update({ where: { id: before.id }, data: { ...labelData(next), ...(body.active === undefined ? {} : { active: body.active }) }, select: TEMPLATE_SELECT })
-        // Saved without a change, no label is another one.
-        if (!sameKept(was, next) || row.active !== before.active) await templateLabelsDue(tools.tx, before.companyId, before.partyId)
+        // Saved without a change, no label is another one; nobody prints with one that is switched off.
+        if ((row.active || before.active) && (!sameKept(was, next) || row.active !== before.active)) await templateLabelsDue(tools.tx, before.companyId, before.partyId)
         tools.audit({ action: 'shipping.changeMarkTemplate', recordType: 'ShippingMarkTemplate', recordId: before.id, companyId: before.companyId, before: { ...was, active: before.active }, after: { ...next, active: row.active } })
         return { template: templateView(row) }
       }),

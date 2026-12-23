@@ -523,7 +523,7 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
   // whose role sees prices (the API refuses anyone else) — without it, or on a failed read: no count at all (never 0). Source pins.
   it('owr-s4-f3 — Prices: the row names its count; the shell reads the not-equal count only when the role sees prices', () => {
     const nav = readFileSync(new URL('./nav/portal-nav.ts', import.meta.url), 'utf8')
-    expect(nav).toMatch(/id: 'orders\.prices'[^}]*badge: 'prices'/)
+    expect(nav).toMatch(/id: 'prices'[^}]*badge: 'prices'/)
     const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
     expect(shell).toContain("const readsPrices = kinds.includes('CUSTOMER') && seesPrices")
     expect(shell).toContain('fetchPricesNotEqual(api, control.signal).then(setPricesCount, () => setPricesCount(null))')

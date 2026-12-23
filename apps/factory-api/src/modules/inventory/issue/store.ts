@@ -1,4 +1,4 @@
-import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { FactoryClient, LocationBlockReason, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { balancesFromSums, type Balance } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -233,8 +233,8 @@ export async function readColours(db: Reader, colourIds: readonly string[]): Pro
   return byId(colourIds.length === 0 ? [] : await db.itemColour.findMany({ where: { id: { in: [...colourIds] } }, select: { id: true, code: true, name: true } }))
 }
 
-export async function readLocations(db: Reader, locationIds: readonly string[]): Promise<Map<string, { id: string; code: string; name: string; siteId: string; status: string }>> {
-  return byId(locationIds.length === 0 ? [] : await db.location.findMany({ where: { id: { in: [...locationIds] } }, select: { id: true, code: true, name: true, siteId: true, status: true } }))
+export async function readLocations(db: Reader, locationIds: readonly string[]): Promise<Map<string, { id: string; code: string; name: string; siteId: string; status: string; blockedAt: Date | null; blockReason: LocationBlockReason | null; blockedUntil: Date | null }>> {
+  return byId(locationIds.length === 0 ? [] : await db.location.findMany({ where: { id: { in: [...locationIds] } }, select: { id: true, code: true, name: true, siteId: true, status: true, blockedAt: true, blockReason: true, blockedUntil: true } }))
 }
 
 export const pickItemOf = (item: ItemRow): PickItem => ({ id: item.id, code: item.code, name: item.name, baseUom: item.baseUom, tracking: item.tracking })

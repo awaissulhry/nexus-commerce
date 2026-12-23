@@ -49,8 +49,7 @@ export async function openDocument(app: FastifyInstance, files: FilesRuntime, re
   // The object: a shared file in the party's own scope; an invoice's office-only PDF or XML in the tenant's (its invoice
   // was found in the party's scope above).
   const invoice = INVOICE_KINDS.includes(entry.kind)
-  const locale = library.reader.session.person.locale
-  const row: StoreRow | null = invoice ? await library.reader.inTenant((client) => readForStore(client, fileId, locale)) : await request.withClient((client) => readForStore(client, fileId, locale))
+  const row: StoreRow | null = invoice ? await library.reader.inTenant((client) => readForStore(client, fileId)) : await request.withClient((client) => readForStore(client, fileId))
   if (!row || row.status !== 'AVAILABLE') throw new ConflictError('This document cannot be opened right now; try again later.')
 
   await commandOn(app, request, { name: DOWNLOAD_ACTION, idempotencyKey, input: { fileId, mode: body.mode } }, async (tools) => {

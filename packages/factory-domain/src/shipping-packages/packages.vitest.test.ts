@@ -277,13 +277,29 @@ describe('the transport', () => {
   })
 
   it('its own label, its own account and collecting cost nothing here; else the rule, else the site\'s freight', () => {
-    expect(of({ courier: 'OWN_LABEL' })).toEqual({ payer: 'CUSTOMER_ACCOUNT', price: 0 })
-    expect(of({ courier: 'COLLECTS' })).toEqual({ payer: 'FACTORY', price: 0 })
-    expect(of({ ownAccount: true })).toEqual({ payer: 'CUSTOMER_ACCOUNT', price: 0 })
-    expect(of({ rule: ruleFor(null, { ...NO_RULE, payer: 'CUSTOMER', transportPrice: 900 }) })).toEqual({ payer: 'CUSTOMER', price: 900 })
-    expect(of()).toEqual({ payer: 'CUSTOMER', price: 2400 })
+    expect(of({ courier: 'OWN_LABEL' })).toEqual({ payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true })
+    expect(of({ courier: 'COLLECTS' })).toEqual({ payer: 'FACTORY', price: 0, decided: true })
+    expect(of({ ownAccount: true, courier: 'COURIER' })).toEqual({ payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true })
+    expect(of({ rule: ruleFor(null, { ...NO_RULE, payer: 'CUSTOMER', transportPrice: 900 }) })).toEqual({ payer: 'CUSTOMER', price: 900, decided: true })
+    expect(of()).toEqual({ payer: 'CUSTOMER', price: 2400, decided: true })
     expect(freightShares(2400, 3)).toEqual([2400, 0, 0])
     expect(freightShares(null, 1)).toEqual([0])
+  })
+
+  it('nobody chose who pays: the app says so, and never that the factory pays', () => {
+    const none = { ...site, rule: 'NONE' } as const
+    // A new factory: no rule, and a site that charges nothing by itself, or no site settings at all.
+    expect(of({ freight: none })).toEqual({ payer: 'FACTORY', price: 0, decided: false })
+    expect(of({ freight: null })).toEqual({ payer: 'CUSTOMER', price: null, decided: false })
+    // Orders whose prices follow later: nothing says yet that the customer pays, or does not.
+    expect(of({ ordersNet: 0 }).decided).toBe(false)
+    // Chosen, for the company or for this one customer; or agreed in the customer's terms.
+    expect(of({ freight: none, rule: ruleFor(null, { ...NO_RULE, payer: 'FACTORY' }) })).toEqual({ payer: 'FACTORY', price: 0, decided: true })
+    expect(of({ freight: null, rule: ruleFor({ ...NO_RULE, payer: 'CUSTOMER' }, null) })).toEqual({ payer: 'CUSTOMER', price: null, decided: true })
+    expect(of({ freight: none, incoterm: 'EXW', courier: 'COURIER' })).toEqual({ payer: 'CUSTOMER_ACCOUNT', price: 0, decided: true })
+    // The factory picks the courier: "your courier sends you the bill" would be about no courier of theirs.
+    for (const terms of [{ incoterm: 'EXW' }, { ownAccount: true }]) expect(of({ freight: none, ...terms }).decided).toBe(false)
+    expect(of({ rule: ruleFor(null, { ...NO_RULE, payer: 'CUSTOMER_ACCOUNT' }) }).decided).toBe(true)
   })
 
   it('a courier is a name: no connection is needed', () => {

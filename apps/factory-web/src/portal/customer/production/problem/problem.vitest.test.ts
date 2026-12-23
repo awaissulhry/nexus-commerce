@@ -196,20 +196,16 @@ describe('Send: one request, one message per order, the result per order by its 
 
 // ---- the dialog ----------------------------------------------------------------------------------------------------------------
 function dialogModel(over: Partial<ReportProblemModel> = {}): ReportProblemModel {
-  return { orders: [B1], over: 0, text: '', pointer: { state: 'ready', options: pointerOptionsOf({ files: documentsRead(), messages: [message('m-1')] }, 'en', en.t, en), chosen: null }, pointerAsked: true, phase: 'edit', failure: null, held: en.t('problem.held.empty'), outcome: null, ...over }
+  return { orders: [B1], over: 0, text: '', pointer: { state: 'ready', options: pointerOptionsOf({ files: documentsRead(), messages: [message('m-1')] }, 'en', en.t, en), chosen: 'm-1' }, pointerAsked: true, phase: 'edit', failure: null, held: en.t('problem.held.empty'), outcome: null, ...over }
 }
 const drawDialog = (over: Partial<ReportProblemModel> = {}, locale: Locale = 'en') => render(createElement(ReportProblemDialog, { model: dialogModel(over) }), locale)
 
 describe('the Report a problem dialog (it and en)', () => {
-  it('one order takes photos with its words; many orders do not; Send waits while one goes up', () => {
-    const pictures = { open: true, closedWords: null, held: [], leftOut: 0, when: 'hold' as const, readOnly: false, removeSent: true }
-    expect(textOf(drawDialog({ pictures }))).toContain('Photos (optional)')
-    expect(textOf(drawDialog({ pictures: null }))).not.toContain('Photos (optional)')
-    const facts = { preview: false, offline: false, mayWrite: true, sending: false }
-    const draft = { orders: [B1], over: 0, text: 'The seam is open.', pointer: null }
-    expect(problemHeld(facts, { ...draft, pictures: 'uploading' })?.key).toBe('problem.held.uploading')
-    expect(problemHeld(facts, { ...draft, pictures: 'scanning' })?.key).toBe('problem.held.scanning')
-    expect(problemHeld(facts, { ...draft, pictures: null })).toBeNull()
+  it('one order takes photos with its words; many orders do not; a photo chosen is not sent before Send, so Send waits for nothing', () => {
+    const pictures = { held: [], leftOut: 0, closed: null, heldReason: null }
+    expect(textOf(drawDialog({ pictures }))).toContain('Add photos')
+    expect(textOf(drawDialog({ pictures: null }))).not.toContain('Add photos')
+    expect(problemHeld({ preview: false, offline: false, mayWrite: true, sending: false }, { orders: [B1], over: 0, text: 'The seam is open.', pointer: null })).toBeNull()
   })
 
   it('one order: what is wrong (required), what it is about (a file or a message, optional), where we answer — no person named', () => {
@@ -239,12 +235,18 @@ describe('the Report a problem dialog (it and en)', () => {
     expect(text).toContain("We answer in the orders' messages.")
   })
 
+  it('what it is about is asked only of who wants to say it', () => {
+    const text = textOf(drawDialog({ pointer: { state: 'ready', options: [], chosen: null } }))
+    expect(text).toContain('It is about a file or a message…')
+    expect(text).not.toContain('It is about (optional)')
+  })
+
   it('reading the pointers, could not read them + Try again, none to point to', () => {
-    expect(textOf(drawDialog({ pointer: { state: 'loading', options: [], chosen: null } }))).toContain('It is about (optional)')
-    const failed = textOf(drawDialog({ pointer: { state: 'error', options: [], chosen: null } }))
+    expect(textOf(drawDialog({ pointer: { state: 'loading', options: [], chosen: 'm-1' } }))).toContain('It is about (optional)')
+    const failed = textOf(drawDialog({ pointer: { state: 'error', options: [], chosen: 'm-1' } }))
     expect(failed).toContain("The order's files and messages could not be read.")
     expect(failed).toContain('Try again')
-    expect(textOf(drawDialog({ pointer: { state: 'ready', options: [], chosen: null } }))).toContain('No file or message on this order to point to yet.')
+    expect(textOf(drawDialog({ pointer: { state: 'ready', options: [], chosen: 'm-1' } }))).toContain('No file or message on this order to point to yet.')
   })
 
   it('sending; not sent + Retry with the text kept; a refusal keeps the text without Retry', () => {

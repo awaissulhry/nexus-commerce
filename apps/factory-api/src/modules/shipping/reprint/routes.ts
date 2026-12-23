@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { systemCallerOf } from '../../../platform/files/files'
 import { labelJobsContract, reprintContract } from './contract'
 import { manifest } from './manifest'
 import { labelJobs, reprintLabels } from './reprint'
@@ -12,6 +13,6 @@ export default defineRoutes('shipping.reprint', manifest, async (app) => {
   app.get('/shipping/shipments/:shipmentId/label-jobs', { schema: labelJobsContract }, async (request) => labelJobs(request, request.params.shipmentId))
 
   app.post('/shipping/shipments/:shipmentId/label-jobs/reprint', { schema: reprintContract }, async (request, reply) =>
-    reply.code(201).send(await reprintLabels(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request))),
+    reply.code(201).send(await reprintLabels({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.body, idempotencyKeyFrom(request))),
   )
 })

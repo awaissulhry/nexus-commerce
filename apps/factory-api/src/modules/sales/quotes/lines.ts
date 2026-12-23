@@ -131,7 +131,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
   return onQuote(caller, quote, { name: 'quotes.addLine', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     const { tx, now } = tools
     assertDraft(version)
-    const party = await quotePartyOf(tx, current.partyId, businessDate(now), now)
+    const party = await quotePartyOf(tx, current.partyId, businessDate(now), now, current.companyId)
     if (!party) throw new NotFoundError('Customer not found.')
     assertQuotable(party, 'party')
     const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
@@ -228,7 +228,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     let fromList: { readonly onBasis: string; readonly versionId: string } | null = null
     let chain: Awaited<ReturnType<typeof chainForQuote>> | null = null
     if (target.colourway.id !== line.colourwayId && body.listUnitPrice === undefined) {
-      const party = await quotePartyOf(tx, current.partyId, businessDate(tools.now), tools.now)
+      const party = await quotePartyOf(tx, current.partyId, businessDate(tools.now), tools.now, current.companyId)
       if (party) {
         chain = await chainForQuote(tx, current, version, party, tools.now, [line.styleId])
         fromList = listPriceOf(chain, version.taxMode, party, line.styleId, target.colourway.id)

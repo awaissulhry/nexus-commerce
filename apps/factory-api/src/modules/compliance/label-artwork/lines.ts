@@ -155,7 +155,7 @@ async function apply(tools: CommandTools, draft: LockedDraft, styleId: string, e
   }
   const next = entry.next!
   const material = await materialFor(tx, next.itemId, companyId)
-  const row = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true } })
+  const row = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
   const style = bomStyleOf(row, await readColourways(tx, styleId))
   const lines = await readLines(tx, draft.revisionId)
   if (entry.action === 'ADD') {

@@ -406,7 +406,7 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'warehouse.stock', title: 'Stock', titleIt: 'Giacenze', wave: 'W1', href: '/warehouse/stock' },
           { id: 'warehouse.hides', title: 'Hides', titleIt: 'Pelli', wave: 'W1', href: '/warehouse/hides' },
           { id: 'warehouse.lots', title: 'Lots & traceability', titleIt: 'Lotti e tracciabilità', wave: 'W1', href: '/warehouse/lots' },
-          { id: 'warehouse.moves', title: 'Movements', titleIt: 'Movimenti', wave: 'W1', href: '/warehouse/moves' },
+          { id: 'warehouse.moves', title: 'History', titleIt: 'Storia', wave: 'W1', href: '/warehouse/moves' },
         ],
       },
       // owr-b-9 (O14): owr-b-2's Shipping heading is gone — Ready to ship and Our warehouses are the design's Shipping area (above).
@@ -414,7 +414,7 @@ export const OFFICE: readonly TreeArea[] = [
         label: 'Inbound',
         labelIt: 'In entrata',
         hideLabel: false,
-        pages: [{ id: 'warehouse.receipts', title: 'Receipts', titleIt: 'Ricevimenti', wave: 'W1', href: '/warehouse/receipts' }],
+        pages: [{ id: 'warehouse.receipts', title: 'Deliveries', titleIt: 'Consegne', wave: 'W1', href: '/warehouse/receipts' }],
       },
       {
         label: 'In the warehouse',
@@ -666,7 +666,7 @@ export const OFFICE: readonly TreeArea[] = [
           // B-W2b-144: Risk assessment (SCR-209), first of Health & safety as the design orders them.
           { id: 'plant.risk', title: 'Risk assessment', titleIt: 'Valutazione dei rischi (DVR)', wave: 'W2b', href: '/plant/risk' },
           // B-W2b-149: Incidents (SCR-210).
-          { id: 'plant.incidents', title: 'Incidents', titleIt: 'Infortuni e quasi incidenti', wave: 'W2b', href: '/plant/incidents' },
+          { id: 'plant.incidents', title: 'Accidents', titleIt: 'Infortuni e quasi incidenti', wave: 'W2b', href: '/plant/incidents' },
           // B-W2b-147: PPE for workers (SCR-211), before chemicals as the design orders them.
           { id: 'plant.ppe', title: 'PPE for workers', titleIt: 'DPI ai lavoratori', wave: 'W2b', href: '/plant/ppe' },
           // B-W2b-148: Health surveillance (SCR-212), after PPE for workers and before Chemicals & waste (the design's order).

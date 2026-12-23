@@ -38,8 +38,8 @@ describe('what leaves the screen, and when', () => {
   })
 
   it('holds offline with the reason: own figures are not stored on the tablet, in both languages', () => {
-    expect(text(draw(caseOf('offline'), 'en'))).toContain('not stored on this tablet')
-    expect(text(draw(caseOf('offline'), 'it'))).toContain('non sono salvati su questo tablet')
+    expect(text(draw(caseOf('offline'), 'en'))).toContain('not stored on this device')
+    expect(text(draw(caseOf('offline'), 'it'))).toContain('non sono salvati su questo dispositivo')
   })
 
   it('keeps no figure anywhere: the screen\'s code has no memory, cache or storage for them (only the ids of answers read)', () => {

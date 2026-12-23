@@ -35,8 +35,9 @@ export const workContract = defineContract({
           currency: z.string(),
           /** A line with no price yet, or with one the customer did not agree to (sales/order-price/may-invoice): the price first. */
           noPrice: notMoney(z.boolean()),
-          until: businessDate(),
-          daysLeft: z.number().int(),
+          /** The last day the law gives; null: a company outside Italy, none here. */
+          until: businessDate().nullable(),
+          daysLeft: z.number().int().nullable(),
           /** The customer gets one invoice for the month. */
           monthly: z.boolean(),
         }),
@@ -69,6 +70,15 @@ export const workContract = defineContract({
       /** The companies whose reminders are switched on. */
       remindersOn: z.array(id()),
       drafts: group(output({ id: id(), version: z.number().int(), docType: z.enum(INVOICE_DOC_TYPES), companyId: id(), party, orders: z.array(order), pieces: z.string(), gross: money.price(z.number().int()), currency: z.string(), startedAt: instant(), startedBy: z.string().nullable(), until: businessDate().nullable(), daysLeft: z.number().int().nullable() })),
+    }),
+  },
+})
+
+export const toInvoiceContract = defineContract({
+  querystring: input({ companyId: id().optional() }),
+  response: {
+    200: output({
+      rows: z.array(output({ orderId: id(), number: z.string(), companyId: id(), party, amount: money.price(z.number().int()), currency: z.string(), leftOn: businessDate(), pick: z.string(), draftId: id().nullable() })),
     }),
   },
 })

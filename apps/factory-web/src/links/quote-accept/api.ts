@@ -79,7 +79,7 @@ export const linkQuoteSchema = z.object({
         currency: z.string(),
         dueDate: z.string(),
         reference: z.string(),
-        bank: z.object({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+        bank: z.object({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
         text: z.string(),
       }),
     })

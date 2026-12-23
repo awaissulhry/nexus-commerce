@@ -29,6 +29,7 @@ import { deliveryRefused, keyFor } from './delivery'
  */
 
 export const CUSTOMER_ORDERS_MOST = 20
+const OPEN_ORDERS = ['CONFIRMED', 'IN_PRODUCTION'] as const
 
 interface Goods {
   readonly orderId: string
@@ -44,18 +45,17 @@ async function goodsOf(db: Reader, site: { readonly id: string; readonly company
   const rows = await db.customerMaterial.findMany({
     where: {
       companyId: site.companyId,
-      saidAllAt: null,
-      order: { is: { status: { in: ['CONFIRMED', 'IN_PRODUCTION'] } } },
       orderLine: { is: { OR: [{ siteId: site.id }, { siteId: null }] } },
-      ...(orderId ? { orderId } : {}),
+      // One order by its id is read whole, also when nothing of it is waited for any more: a press sent again still finds its answer.
+      ...(orderId ? { orderId } : { saidAllAt: null, order: { is: { status: { in: [...OPEN_ORDERS] } } }, receivedQuantity: { lt: db.customerMaterial.fields.expectedQuantity } }),
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    take: 500,
-    select: { orderId: true, partyId: true, companyId: true, version: true, itemId: true, itemColourId: true, uom: true, expectedQuantity: true, receivedQuantity: true, item: { select: { name: true, tracking: true } }, itemColour: { select: { name: true } }, order: { select: { number: true } } },
+    select: { orderId: true, partyId: true, companyId: true, version: true, saidAllAt: true, itemId: true, itemColourId: true, uom: true, expectedQuantity: true, receivedQuantity: true, item: { select: { name: true, tracking: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, status: true } } },
   })
   const orders = new Map<string, Goods>()
   for (const row of rows) {
-    const open = new Dec(row.expectedQuantity.toString()).minus(new Dec(row.receivedQuantity.toString()))
+    const ended = row.saidAllAt !== null || !(OPEN_ORDERS as readonly string[]).includes(row.order.status)
+    const open = ended ? new Dec(0) : Dec.max(0, new Dec(row.expectedQuantity.toString()).minus(new Dec(row.receivedQuantity.toString())))
     const before = orders.get(row.orderId) ?? { orderId: row.orderId, number: row.order.number, companyId: row.companyId, partyId: row.partyId, version: 0, lines: [] }
     const id = `${row.itemId}|${row.itemColourId ?? ''}|${row.uom}`
     const same = before.lines.find((line) => line.id === id)
@@ -77,7 +77,10 @@ const reaches = (context: FloorContext, order: Pick<Goods, 'companyId' | 'partyI
 export async function customerGoodsRows(caller: CommandCaller, context: FloorContext) {
   const site = await siteOf(caller, context)
   const orders = (await asTenantSystem(caller, context).withClient((db) => goodsOf(db, site))).filter((order) => reaches(context, order))
-  return orders.slice(0, CUSTOMER_ORDERS_MOST).map((order) => ({ id: order.orderId, number: order.number, things: order.lines.length, first: [order.lines[0]!.name, order.lines[0]!.colour].filter(Boolean).join(' ') }))
+  return {
+    customers: orders.slice(0, CUSTOMER_ORDERS_MOST).map((order) => ({ id: order.orderId, number: order.number, things: order.lines.length, first: [order.lines[0]!.name, order.lines[0]!.colour].filter(Boolean).join(' ') })),
+    customersMore: Math.max(0, orders.length - CUSTOMER_ORDERS_MOST),
+  }
 }
 
 async function oneOrder(caller: CommandCaller, context: FloorContext, orderId: string) {
@@ -112,10 +115,12 @@ export async function takeCustomerGoodsIn(caller: CommandCaller & { readonly log
     await lockOrder(tools, seen.orderId)
     const [order] = await goodsOf(tools.tx, site, seen.orderId)
     if (!order || order.version !== body.version) throw deliveryRefused('CHANGED', 'Somebody took it in already, or the office changed it: read it again.')
-    const came = body.lines.flatMap((entry) => {
-      const line = order.lines.find((row) => row.id === entry.id && row.byLot)
+    // One thing named twice is one thing: the numbers are added up before they are weighed.
+    const asked = new Map<string, Decimal>()
+    for (const entry of body.lines) asked.set(entry.id, (asked.get(entry.id) ?? new Dec(0)).plus(new Dec(entry.came)))
+    const came = [...asked].flatMap(([id, quantity]) => {
+      const line = order.lines.find((row) => row.id === id && row.byLot)
       if (!line) throw deliveryRefused('CHANGED', 'This is not waited for any more: read it again.')
-      const quantity = new Dec(entry.came)
       if (quantity.gt(line.open)) throw deliveryRefused('MORE', 'More came than was agreed: take in what was agreed, and tell the office of the rest.')
       return quantity.gt(0) ? [{ line, quantity }] : []
     })

@@ -1,11 +1,11 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HAND_REFUSALS, isRefusal, rowGives, withdrawPlan, type WithdrawPlan } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
-import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
+import { DISPATCH_REFUSALS } from '@nexus/factory-domain/production/dispatch/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -15,7 +15,7 @@ import { systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { contextOf, knownSite, refuse, type DispatchContext } from './access'
 import { assignmentView, emitChange } from './assignments'
-import { givesToday, todayAt } from './gives'
+import { giveDays, giveIsOver, givesToday } from './gives'
 import { heldBack } from './held-back'
 import { orderBaskets } from './order-baskets'
 import { ownTeamChecks, type WholeStep } from './own-team'
@@ -119,13 +119,13 @@ export async function withdrawGive(caller: CommandCaller, assignmentId: string, 
     if (isRefusal(first)) refuse(first)
     const teamChecks: readonly CheckResult[] =
       known.workOrderId && known.workOrderOperationId ? await ownTeamChecks(caller, context, { bundleIds: (first as WithdrawPlan).taken, wholeSteps: known.bundleIds.length > 0 ? [] : [{ workOrderId: known.workOrderId, operationId: known.workOrderOperationId }], personId: null }) : []
-    return { day: known.workDate.toISOString().slice(0, 10), site, teamChecks }
+    return { day: known.workDate.toISOString().slice(0, 10), days: await giveDays(caller, site.id, serverClock.now()), site, teamChecks }
   })
   const reason = body.reason?.trim() || null
   const key = idempotencyKey ?? (context.audience === 'floor' ? `${context.deviceId}.withdraw.${assignmentId}.${body.version}` : undefined)
   const { result } = await command(writerOf(caller, context), { name: WITHDRAW_ACTION, idempotencyKey: key, input: { assignmentId, ...body } }, async (tools) => {
-    const { day, site, teamChecks } = held()
-    if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+    const { day, days, site, teamChecks } = held()
+    if (giveIsOver(day, days)) refuse(DISPATCH_REFUSALS.PAST_DAY)
     await lockDay(tools.tx, context.tenantId, site.id, day)
     const row = await assignmentRow(tools.tx, assignmentId)
     if (!row || row.siteId !== site.id) throw new NotFoundError('Assignment not found.')
@@ -153,8 +153,8 @@ async function toTakeBackOf(caller: CommandCaller, context: DispatchContext, inp
   if (noTeam) refuse(TEAM_DAY_REFUSALS.NO_TEAM)
   const ofOrder = new Map(baskets.map((basket) => [basket.bundleId, basket]))
   const workOrders = new Set(baskets.map((basket) => basket.workOrderId))
-  const day = await caller.withClient((db: Reader) => todayAt(db, input.siteId, input.now))
-  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, day, input.workerId))
+  const days = await giveDays(caller, input.siteId, input.now)
+  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, days, input.workerId))
   // Each of the person's rows of today with a basket of the order: the baskets of the order it names; a whole-step row of a work order
   // of the order: whole — but not of a work order that carries another order's baskets too (that step is not this order's alone): that
   // give stays, and the answer names it (`left`) when a basket of this order stands at its step.
@@ -176,7 +176,7 @@ async function toTakeBackOf(caller: CommandCaller, context: DispatchContext, inp
   }
   if (planned.length === 0) refuse(left.length > 0 ? HAND_REFUSALS.WHOLE_STEP_SHARED : HAND_REFUSALS.NOTHING_TO_TAKE_BACK)
   const teamChecks = await ownTeamChecks(caller, context, { bundleIds: planned.flatMap((entry) => entry.named ?? []), wholeSteps: planned.flatMap((entry) => (entry.wholeStep ? [entry.wholeStep] : [])), personId: null })
-  return { day, planned, left, teamChecks }
+  return { days, planned, left, teamChecks }
 }
 
 /** POST /production/dispatch/orders/:salesOrderId/withdraw (see the file's head). */
@@ -191,9 +191,8 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
   const held = await heldBack(() => toTakeBackOf(caller, context, { salesOrderId, siteId: site.id, workerId: worker.id, now }))
   const reason = body.reason?.trim() || null
   const { result } = await command(writerOf(caller, context), { name: 'production.withdrawOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
-    const { day, planned, left, teamChecks } = held()
-    if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
-    await lockDay(tools.tx, context.tenantId, site.id, day)
+    const { days, planned, left, teamChecks } = held()
+    for (const day of days) await lockDay(tools.tx, context.tenantId, site.id, day)
     await passChecks(tools, teamChecks, body.override)
     const groupId = newId()
     const takenBack: string[] = []
@@ -206,7 +205,7 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
       if (entry.named && (!named || named.length === 0)) continue
       const plan = withdrawPlan(row.bundleIds, named)
       if (isRefusal(plan)) continue
-      const done = await withdrawRow(tools, { context, site, day, row, plan, reason, groupId })
+      const done = await withdrawRow(tools, { context, site, day: row.workDate.toISOString().slice(0, 10), row, plan, reason, groupId })
       takenBack.push(...plan.taken)
       if (done.removed) removed.push(done.removed)
     }

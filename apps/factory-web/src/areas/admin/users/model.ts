@@ -55,6 +55,10 @@ export interface InviteResult {
   outcome: 'sent' | 'already_sent' | 'not_sent' | 'link' | 'link_given' | 'refused'
   /** owr-b-95: the one-time link to give by hand, while this window is open (never stored). */
   link?: string
+  /** The code to tell this person by voice, while this window is open (the server says it once). */
+  code?: string
+  /** Sent before; its code is kept nowhere: another press makes a new link and code. */
+  codeGone?: boolean
   /** Mail works, but none goes to this address: it is blocked. */
   blocked?: boolean
   /** A refusal in words (a message key). */

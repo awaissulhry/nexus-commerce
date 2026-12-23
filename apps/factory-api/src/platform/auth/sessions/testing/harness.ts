@@ -69,7 +69,7 @@ export function notBehindSystemClock(clock: MovableClock): void {
 
 const GENEROUS = { max: 10_000, timeWindowMs: 60_000 }
 /**
- * The harness app's request budget (core/rate-limit.ts: the Owner's 300 a minute per person is the production number): a test
+ * The harness app's request budget (core/rate-limit.ts: the Owner's 1500 a minute per person is the production number): a test
  * walks many doors as one person within seconds. A world's own app over the same database takes the same (urgency-world.ts).
  */
 export const HARNESS_REQUEST_LIMITS = GENEROUS

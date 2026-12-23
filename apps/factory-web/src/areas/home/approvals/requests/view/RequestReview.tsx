@@ -19,6 +19,8 @@ import type { BrandRequest } from '../api'
 // F-SA-240: a door's notice names the request in words as the inbox does.
 import { requestWords } from '../../words/request-words'
 // B-SA-046b: which pieces the customer's design change is for, in the same words for every reader.
+import { addressesNow } from '@nexus/factory-domain/parties/address-approval'
+import { NewAddresses } from '../../../../sales/orders/draft/view/NewAddresses'
 import { DESIGN_APPLIES_WORDS } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { RequestNotice } from '../use-request-review'
 import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot'
@@ -224,6 +226,8 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   const lift = request && review.can.lift ? heldFollowUpOf(request, impact) : null
   const orderHref = request ? (review.orderHrefs[request.orderId] ?? null) : null
   const two = request !== null && hasTwoAccepts(request)
+  // The delivery addresses the customer added that Accept says yes to, right above it.
+  const addresses = addressesNow(request?.newAddresses ?? [], review.unread ?? [])
 
   const footer = done ? (
     // F-SA-241 (Round 4): after Accept the window stays on "Done · What happens next" — Close (a door) or Next request › (Approvals).
@@ -232,6 +236,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
     </Button>
   ) : request && answering ? (
       <>
+        {request.may.accept && addresses.length > 0 ? <NewAddresses addresses={addresses} asked={(review.unread ?? []).length > 0} /> : null}
         <Button size="sm" variant="danger-outline" heldReason={refuseHeld ? t(refuseHeld) : null} onClick={refuse} aria-keyshortcuts="r">
           <X size={14} aria-hidden /> {t(`${CR}.refuse`)} <Kbd>R</Kbd>
         </Button>

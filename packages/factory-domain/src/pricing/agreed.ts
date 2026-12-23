@@ -63,6 +63,9 @@ export const AGREED_WORDS = Object.freeze({
   gone: { en: 'This price is not here any more. The prices are read again.', it: "Questo prezzo non c'è più. I prezzi vengono letti di nuovo." },
   tooLate: { en: 'This yes is older than ten minutes: the customer counts on it. Type a new price instead: it is an offer.', it: 'Questo sì ha più di dieci minuti: il cliente ci conta. Scrivi invece un prezzo nuovo: è un’offerta.' },
   nothingBefore: { en: 'Nothing was agreed before this price: type another price instead.', it: 'Prima di questo prezzo non era concordato niente: scrivi un altro prezzo.' },
+  yesWaits: { en: 'A yes to this price waits already.', it: 'Per questo prezzo c’è già un sì in attesa.' },
+  yesFinal: { en: 'The factory has your yes already. Ask for a better price to change it.', it: 'La fabbrica ha già ricevuto il vostro sì. Chiedete un prezzo migliore per cambiarlo.' },
+  askGone: { en: 'The factory answered this already. The prices are read again.', it: 'La fabbrica ha già risposto. I prezzi vengono letti di nuovo.' },
   notAnOffer: { en: 'This price does not wait for your yes.', it: 'Questo prezzo non attende il vostro sì.' },
   /** owr-s4-9: the customer's "Quantity step" on a screen that is not the latest (a second press, or somebody added a step just now). */
   stepTaken: { en: 'This quantity step is there already. The prices are read again.', it: 'Questo scaglione di quantità c’è già. I prezzi vengono letti di nuovo.' },

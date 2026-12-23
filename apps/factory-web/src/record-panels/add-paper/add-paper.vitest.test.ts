@@ -80,7 +80,7 @@ describe('one PDF that holds both papers', () => {
     expect(draw({ files: { [key]: 'made-up.pdf' }, mayBoth: [key] })).toContain('This PDF holds both papers')
     expect(draw({ files: { [key]: 'made-up.pdf' } })).not.toContain('holds both')
     expect(draw({ files: { [key]: 'made-up.pdf' }, problems: { [key]: { key: 'problem.refused', words: 'Here already.', twin: true } } })).toContain('It holds both papers: add it')
-    const twin = new ApiError('invalid' as never, 400, 'validation', 'The upload is not valid.', null, [{ path: 'body/sha256', message: 'This very file is here already as the leaflet.' }] as never)
+    const twin = new ApiError('invalid' as never, 400, 'validation', 'The upload is not valid.', null, [{ path: 'body/sha256', message: 'Made-up words' }, { path: 'refusal/SAME_FILE_OTHER_PAPER', message: 'Made-up words' }] as never)
     expect(refusalWords(twin)).toMatchObject({ twin: true })
   })
 })
@@ -88,8 +88,8 @@ describe('one PDF that holds both papers', () => {
 describe('what left already with a paper that is taken back', () => {
   const t = (key: string, params: Record<string, string | number> = {}) => `${key}(${Object.values(params).join(' ')})`
   it('names the shipments and how many pieces; the ones out of reach only as a number; nothing when nothing left', () => {
-    expect(wentOutWords({ shipments: [{ id: 's', number: 'SH-1', pieces: 24 }], others: { shipments: 2, pieces: 5 } }, t)).toBe('wentOut.one(SH-1 24), wentOut.others(2 5)')
-    expect(wentOutWords({ shipments: [], others: { shipments: 0, pieces: 0 } }, t)).toBeNull()
+    expect(wentOutWords({ shipments: [{ id: 's', number: 'SH-1', pieces: 24 }], others: 2 }, t)).toBe('wentOut.one(SH-1 24), wentOut.others(2)')
+    expect(wentOutWords({ shipments: [], others: 0 }, t)).toBeNull()
     expect(wentOutWords(null, t)).toBeNull()
     expect(draw({ went: 'SH-1 (24 pieces)' })).toContain('left already with SH-1 (24 pieces)')
   })

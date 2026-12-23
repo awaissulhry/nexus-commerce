@@ -92,6 +92,12 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
     why: "the person's own \"not read yet\" mark (opened, or marked seen / unread by hand): bookkeeping written without an audit row by design (seen.ts: nobody reads what another person has seen; an audit row per page view would flood the audit)",
   },
   // ---- end N15
+  { path: /^\/sales\/order-requests\/[0-9a-f-]+\/confirm\/look$/, why: "everything the Confirm would ask, before the press (modules/sales/confirm/look.ts): the Confirm's own steps in a transaction that is always rolled back" },
+  { path: /^\/floor\/badge-check$/, why: 'whether this badge chooses its first PIN now (platform/auth/floor/first-pin.ts badgeCheck): it only reads the badge; the choice itself is audited' },
+  {
+    path: /^\/invoicing\/presses\/check$/,
+    why: "the invoice these goods would make, looked at before the press (modules/invoicing/presses/check.ts): made by the press's own code and taken away with the transaction, nothing is kept",
+  },
 ]
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 

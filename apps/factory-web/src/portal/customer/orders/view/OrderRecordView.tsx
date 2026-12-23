@@ -240,7 +240,12 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onChanges?: () => void
   // ---- owb-po6.2: the money read again; "I paid: tell the factory…" on a step, its window
   onRetryMoney?: () => void
+  /** "I paid it": the step that is due, whole and today; `onNotifyPart`: another amount or day. */
   onNotify?: (stepId: string) => void
+  onNotifyPart?: (stepId: string) => void
+  /** Takes "I paid" back while the factory did not answer. */
+  onNoticeBack?: (noticeId: string) => void
+  onCopyText?: (text: string) => void
   onNoticeDraft?: (draft: NoticeDraft) => void
   onNoticeSend?: () => void
   /** owr-s2-6 (walk 53): "<step> · € …" (this step) or "Another amount" (a part). */

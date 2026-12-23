@@ -192,6 +192,8 @@ export type CodeProblem =
   | { kind: 'wrong'; triesLeft: number | null }
   | { kind: 'triedOut' }
   | { kind: 'expired' }
+  /** The day's number of typed codes is used up: the link of the same mail signs in. */
+  | { kind: 'useLink' }
   | { kind: 'format' }
   | { kind: 'wait'; ms: number }
   | { kind: 'failed' }
@@ -205,6 +207,7 @@ export function codeProblemOf(error: ApiError): CodeProblem {
   if (error.kind === 'signed_out') {
     if (paths.includes('code/TRIED_OUT')) return { kind: 'triedOut' }
     if (paths.includes('code/EXPIRED')) return { kind: 'expired' }
+    if (paths.includes('code/USE_LINK')) return { kind: 'useLink' }
     if (paths.includes('code')) {
       const words = error.issues.find((issue) => issuePath(issue) === 'code')?.message ?? error.message
       const tries = /(\d+)\s+tr(?:y|ies)\s+left/i.exec(words)

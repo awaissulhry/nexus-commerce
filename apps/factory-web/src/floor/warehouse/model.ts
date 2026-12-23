@@ -125,8 +125,10 @@ export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
       const uom = stop?.baseUom ?? known?.substitute?.item.baseUom
       if (name === undefined || uom === undefined) return []
       const part = shape(mine(open, id), mine(left, id))
-      const done = known?.status === 'ISSUED' || (gone(id).length > 0 && mine(left, id).length === 0)
-      const quantity = done ? 0 : Math.max(sum(mine(left, id)), num(known?.baseQuantity ?? '0'))
+      // A part of it may be given: what is left is asked on the same yes, less what this phone gave and the office has not read back.
+      const asked = known ? Math.max(0, num(known.left ?? known.baseQuantity) - sum(gone(id))) : sum(mine(left, id))
+      const done = known?.status === 'ISSUED' || asked <= 0.00005
+      const quantity = done ? 0 : Math.max(sum(mine(left, id)), Math.round(asked * 10_000) / 10_000)
       return [{ key: `instead|${id}`, name, colour: stop?.colourCode ?? known?.substitute?.colour?.code ?? null, uom, quantity, ...part, short: Math.max(0, Math.round((quantity - sum(part.stops)) * 10_000) / 10_000), done, insteadOf: line.itemName, waiting: 0 }]
     })
     // All of it is another material now: only that has a row.
@@ -143,39 +145,8 @@ export function linesInOrder(lines: readonly GiveLine[]): GiveLine[] {
   return [...lines].sort((a, b) => rank(a) - rank(b) || (a.stops[0]?.turn ?? 0) - (b.stops[0]?.turn ?? 0))
 }
 
-/** A substitute somebody approved is shown before it goes: once the office has it, it stays with the work. */
+/** Another material than the work asked for, approved: it is said before it goes. */
 export const shownFirst = (stop: Pick<WalkStop, 'substitutionId'>): boolean => stop.substitutionId !== null
-
-/**
- * A substitute goes in ONE press, all of it: the first give ends its approval, whatever the quantity, and the rest could never follow. So its
- * hides are gathered first, and what is not all here is not given at all: the office is told.
- */
-export interface Together {
-  readonly substitutionId: string
-  readonly name: string
-  readonly uom: string
-  readonly stops: readonly WalkStop[]
-  readonly total: number
-  readonly hides: boolean
-  /** Why it cannot go now: a part of it is not here or may not be taken; or it lies in several lots, which one press cannot name. */
-  readonly held: 'notAll' | 'lots' | null
-}
-export function togetherOf(walk: Walk, substitutionId: string): Together | null {
-  const stops = walk.stops.filter((stop) => stop.substitutionId === substitutionId)
-  const [first] = stops
-  if (!first) return null
-  const total = Math.round(stops.reduce((sum, stop) => sum + num(stop.quantity), 0) * 10_000) / 10_000
-  const approved = walk.lines.flatMap((line) => line.substitutes ?? []).find((entry) => entry.id === substitutionId)
-  const hides = first.hideId !== null
-  const short = stops.some((stop) => !stop.issuable || isAway(stop.location.kind)) || (approved !== undefined && total < num(approved.baseQuantity) - 0.00005)
-  return { substitutionId, name: first.itemName, uom: first.baseUom, stops, total, hides, held: short ? 'notAll' : !hides && new Set(stops.map((stop) => stop.lotId)).size > 1 ? 'lots' : null }
-}
-/** Its one issue: the hides by name; else the lot (or the thing) with all of it, from its shelf, or from wherever it lies when that is several. */
-export function togetherBody(together: Together): { readonly hideIds: readonly string[] } | { readonly code: string; readonly quantity: string; readonly fromLocationId?: string } {
-  if (together.hides) return { hideIds: together.stops.map((stop) => stop.hideId!) }
-  const [first] = together.stops
-  return { code: codeOfStop(first!), quantity: together.total.toFixed(4), ...(together.stops.length === 1 ? { fromLocationId: first!.location.id } : {}) }
-}
 
 export type GiveScan =
   | { readonly kind: 'give'; readonly stop: WalkStop }
@@ -228,8 +199,9 @@ export function leftHere(walk: Walk | null, items: readonly QueueItem[]): { read
       ...walk,
       stops: walk.stops.map((stop) => (part(stop) > 0 ? { ...stop, quantity: (num(stop.quantity) - part(stop)).toFixed(4) } : stop)),
       lines: walk.lines.map((line) => {
-        const less = walk.stops.filter((stop) => stop.lineKey === line.key && stop.substitutionId === null).reduce((sum, stop) => sum + part(stop), 0)
-        return less > 0 ? { ...line, toPick: Math.max(0, num(line.toPick) - less).toFixed(4) } : line
+        const less = (substitutionId: string | null) => walk.stops.filter((stop) => stop.lineKey === line.key && stop.substitutionId === substitutionId).reduce((sum, stop) => sum + part(stop), 0)
+        const substitutes = line.substitutes?.map((entry) => (less(entry.id) > 0 ? { ...entry, left: Math.max(0, num(entry.left ?? entry.baseQuantity) - less(entry.id)).toFixed(4) } : entry))
+        return { ...line, ...(less(null) > 0 ? { toPick: Math.max(0, num(line.toPick) - less(null)).toFixed(4) } : {}), ...(substitutes ? { substitutes } : {}) }
       }),
     },
   }
@@ -245,17 +217,18 @@ function givenHere(walk: Walk, items: readonly QueueItem[]): ReadonlyMap<string,
     const fresh = item.state === 'recorded' && Date.parse(item.occurredAt) > Date.parse(walk.asOf)
     if (!waits && !fresh) continue
     if (item.kind === 'inventory.pick.issue' && item.payload.workOrderId !== walk.workOrder.id) continue
-    if (item.kind === 'inventory.substitute.issue') {
-      // In one press, all of it.
-      for (const stop of walk.stops) if (stop.substitutionId !== null && stop.substitutionId === item.payload.substitutionId) given.set(stopKey(stop), num(stop.quantity))
+    const substitution = item.kind === 'inventory.substitute.issue' ? item.payload.substitutionId : null
+    const hides = Array.isArray(item.payload.hideIds) ? (item.payload.hideIds as readonly unknown[]) : null
+    if (hides) {
+      for (const stop of walk.stops) if (stop.hideId !== null && stop.substitutionId === substitution && hides.includes(stop.hideId)) given.set(stopKey(stop), num(stop.quantity))
       continue
     }
     const stop = walk.stops.find(
       (entry) =>
         !whole(entry) &&
-        entry.location.id === item.payload.fromLocationId &&
-        codeKey(codeOfStop(entry)) === codeKey(String(item.payload.code ?? '')) &&
-        entry.substitutionId === null,
+        entry.substitutionId === substitution &&
+        (item.payload.fromLocationId === undefined || entry.location.id === item.payload.fromLocationId) &&
+        codeKey(codeOfStop(entry)) === codeKey(String(item.payload.code ?? '')),
     )
     if (stop) given.set(stopKey(stop), (given.get(stopKey(stop)) ?? 0) + (item.payload.quantity === undefined ? num(stop.quantity) : num(String(item.payload.quantity))))
   }

@@ -262,5 +262,7 @@ export const SIGNAL_REFUSALS = Object.freeze({
   NO_ANSWER_WORDS: refusal('NO_ANSWER_WORDS', 'Write the answer the worker reads.', 'Add a few words, then send it again.'),
   NOT_A_BASKET: refusal('NOT_A_BASKET', 'This basket is not one of this site.', 'Scan the basket again, or ask your team leader.'),
   SUGGESTION_WORDS: refusal('SUGGESTION_WORDS', 'Write a few words, or send it without words.', 'Change the words, then send it again.'),
+  LATE_ANSWERED: refusal('LATE_ANSWERED', 'The office has answered this already: it is not taken back.', 'Read the answer. If the day is good after all, tell the office.'),
+  LATE_NOT_YOURS: refusal('LATE_NOT_YOURS', 'Only the phone or the person that told the office takes it back.', 'Ask the team leader who told it.'),
   NO_VOICE: refusal('NO_VOICE', 'This voice note is not ready (or not yours to send).', 'Record it again, then send it.'),
 } satisfies Record<string, CallRefusal>)

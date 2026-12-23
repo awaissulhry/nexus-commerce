@@ -20,8 +20,8 @@
     "reload": "Reload"
   },
   "mv": {
-    "intro": "Every move of the ledger that names it, newest first. Moves are never edited: a mistake is reversed on Movements.",
-    "openAll": "Open in Movements",
+    "intro": "Every move of the ledger that names it, newest first. Moves are never edited: a mistake is reversed in History.",
+    "openAll": "Open in History",
     "count_one": "{count} move",
     "count_other": "{count} moves",
     "countMore_one": "{count} move, more older",
@@ -125,7 +125,7 @@
     "noPlace": "At a work order",
     "rowMenu": "Actions for hide {code}",
     "openLot": "Open lot {code}",
-    "openMoves": "Open in Movements",
+    "openMoves": "Open in History",
     "printTag": "Print tag",
     "bulk": {
       "print_one": "Print {count} tag",
@@ -611,7 +611,7 @@
     "age_other": "{count} days",
     "rowMenu": "Actions for lot {code}",
     "decide": "Decide in Tests & substances",
-    "openMoves": "Open in Movements",
+    "openMoves": "Open in History",
     "openReceipt": "Open receipt {number}",
     "openHides": "Its hides",
     "csv": {

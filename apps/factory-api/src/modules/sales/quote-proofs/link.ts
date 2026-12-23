@@ -8,6 +8,7 @@ import type { CommandTools } from '../../../core/command'
 import { requireContext, type LinkContext } from '../../../core/context'
 import { linkSessionOf, linkUnavailable } from '../../../platform/links/authenticator'
 import { systemCallerOf } from '../../../platform/files/files'
+import { shownNamesFor } from '../../../platform/files/shown-names'
 import { processFiles } from '../../../platform/files/service'
 import { keyShownTo } from '../../../platform/files/thumbs/outside'
 import { readCustomerVersions } from '../quotes/frozen'
@@ -99,5 +100,7 @@ export async function linkProofBytes(request: FastifyRequest, fileId: string): P
   // A picture's copy without its metadata is never larger than the picture plus one small EXIF block.
   const bytes = await runtime.storage.read(system, row.storeAccountId, key, row.sizeBytes + 64 * 1024)
   if (!bytes) throw new NotFoundError('This proof is missing from the file store.')
-  return { bytes, contentType: row.contentType, fileName: row.originalName }
+  // The page's own header says the name: the shown one, as its list does.
+  const shown = (await shownNamesFor(request, [row.id])).get(row.id)?.shown
+  return { bytes, contentType: row.contentType, fileName: shown ?? row.originalName }
 }

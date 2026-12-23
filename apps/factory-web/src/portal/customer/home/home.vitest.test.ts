@@ -38,6 +38,7 @@ import {
   newestOf, workOf,
 } from './model'
 import type { Ask } from '../answers/model'
+import { tabHolds } from '../orders/sheet/adapter'
 
 /**
  * SCR-183 › the customer's Home: what waits first (what needs a yes, prices, deposits, what the orders still need, the frame's task list in
@@ -65,7 +66,7 @@ const row = (n: number, over: Partial<HomeOrder> = {}): HomeOrder => ({
 const readOf = (items: HomeOrder[], over: Partial<HomeOrdersRead> = {}): HomeOrdersRead => ({ asOf: '2026-11-28T09:00:00.000Z', chips: [], count: items.filter((item) => item.kind !== 'DRAFT').length, items, live: { events: [] }, ...over })
 
 describe('the three tiles', () => {
-  it('In work = draft + sent + confirmed + in production + ready; Shipped = on the way or at the factory’s warehouse; Delivered', () => {
+  it('In work = sent + confirmed + in production + ready, as the tab of Orders counts it: a draft still lies with the customer; Shipped = on the way or at the factory’s warehouse; Delivered', () => {
     const read = readOf([
       row(1, { kind: 'DRAFT', life: 'DRAFT', status: null }),
       row(2, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED' }),
@@ -77,7 +78,10 @@ describe('the three tiles', () => {
       row(8, { life: 'DELIVERED', status: 'DELIVERED' }),
       row(9, { life: 'WITHDRAWN', status: 'CANCELLED' }),
     ])
-    expect(orderCountsOf(read)).toEqual({ work: 5, shipped: 2, delivered: 1 })
+    expect(orderCountsOf(read)).toEqual({ work: 4, shipped: 2, delivered: 1 })
+    // One meaning, two pages: each tile counts what its tab of Orders holds.
+    const held = (tab: 'OPEN' | 'SHIPPED' | 'DELIVERED') => read.items.filter((entry) => tabHolds(tab, lifeOfRow(entry)!)).length
+    expect([held('OPEN'), held('SHIPPED'), held('DELIVERED')]).toEqual([4, 2, 1])
     expect(orderCountsOf(null)).toEqual({ work: null, shipped: null, delivered: null })
   })
 
@@ -89,7 +93,7 @@ describe('the three tiles', () => {
     expect(lifeOfRow({ kind: 'ORDER', status: null })).toBeNull()
   })
 
-  it('more orders than one read holds: the server’s chips count them (the drafts of the read added), a missing chip is a dash', () => {
+  it('more orders than one read holds: the server’s chips count them, never with the drafts of the read; a missing chip is a dash', () => {
     const read = readOf([row(1, { kind: 'DRAFT', life: 'DRAFT', status: null }), row(2)], {
       count: 250,
       chips: [
@@ -101,7 +105,7 @@ describe('the three tiles', () => {
         { chip: 'DELIVERED', count: 170 },
       ],
     })
-    expect(orderCountsOf(read)).toEqual({ work: 66, shipped: 9, delivered: 170 })
+    expect(orderCountsOf(read)).toEqual({ work: 65, shipped: 9, delivered: 170 })
     expect(orderCountsOf({ ...read, chips: read.chips.filter((chip) => chip.chip !== 'READY') }).work).toBeNull()
   })
 
@@ -230,6 +234,21 @@ describe('Waiting for you', () => {
     ])
   })
 
+  it('the server says what may still be asked, and a product is asked once', () => {
+    const suit = { product: { code: 'SEED-SUIT' } }
+    const read = readOf([
+      // One leather only, or already in work: the line has none, and nobody asks.
+      row(21, { lines: [line(1, { material: null, toTell: [] }), line(2, { material: null, toTell: [] })] }),
+      // The same product four times: one product, by its name.
+      row(22, { lines: [1, 2, 3, 4].map((n) => line(n, { ...suit, material: null, toTell: ['leather'] })) }),
+      row(23, { lines: [line(1, { ...suit, sizes: null, toTell: ['sizes'] }), line(2, { sizes: null, toTell: ['sizes'], product: { code: 'SEED-JACKET' } })] }),
+    ])
+    expect(orderWaitsOf(read, PREFIX, 'en').map((entry) => (entry.kind === 'detail' ? [entry.number, entry.open, entry.lines, entry.what] : entry.kind))).toEqual([
+      ['Your order 22', 'leather', 1, 'Race suit'],
+      ['Your order 23', 'sizes', 2, null],
+    ])
+  })
+
   const ask = (n: number, kind: Ask['kind'], orderId: string | null): Ask => ({ id: UUID(600 + n), version: 1, kind, name: null, about: '#14', question: '', files: [], order: orderId ? { kind: 'order', id: orderId } : null, withChanges: false })
 
   it('what needs a yes: the pictures together, a question its own row; its task and its order do not say it again', () => {
@@ -243,6 +262,10 @@ describe('Waiting for you', () => {
     expect(waits.count).toBe(2 + 1 + 3 + 1)
     // One that waits with an answer already is said by nobody: its order does not count it again.
     expect(homeWaitsOf({ orders: readOf([row(14, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: [], asks: [], about: [UUID(214)], prefix: PREFIX, locale: 'en' })).toEqual({ looks: [], rows: [], count: 0 })
+    // One deposit, one row: its task is the same thing. The task of another deposit, not in the list, stays.
+    const pay = (id: string, depositRequestId: string) => ({ id, kind: 'PAY_INVOICE', href: `${PREFIX}/open/SalesOrder/${UUID(213)}`, depositRequestId })
+    const paying = homeWaitsOf({ orders: read, tasks: taskWaitsOf([{ rows: [pay('p1', 'd1'), pay('p2', 'd2')] }]), asks: [], deposits: [{ depositRequestId: 'd1', orderId: UUID(213), dueDate: '2026-12-28', daysLate: 0 }], prefix: PREFIX, locale: 'en' })
+    expect(paying.rows.filter((entry) => entry.kind === 'deposit' || entry.kind === 'task').map((entry) => entry.key)).toEqual(['deposit:d1', 'task:p2'])
     // The asks could not be read: their tasks stay, nothing that waits is lost.
     expect(homeWaitsOf({ orders: null, tasks, prefix: PREFIX, locale: 'en' }).rows).toHaveLength(3)
   })
@@ -509,7 +532,10 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   it('on the first day: three doors in place of tiles that say 0, and where the first order will stand', () => {
     const html = caseHtml('first-day', 'en')
     for (const words of ['Start here', 'Send your first order', 'Say hello to the factory', 'Add a colleague', 'No order yet. Your first one stands here, with its picture and its place in the factory.']) expect(html, words).toContain(words)
-    for (const words of ['data-tile', 'Nothing waits for you', 'nds-btn primary lg']) expect(html, words).not.toContain(words) // no second button for the first order
+    // The page itself: the phone's bar at its foot always holds New order.
+    const page = html.slice(html.indexOf('<main'), html.indexOf('</main>'))
+    expect(page).toContain('Start here')
+    for (const words of ['data-tile', 'Nothing waits for you', '>New order<', 'nds-btn primary lg']) expect(page, words).not.toContain(words) // no second button for the first order
     expect(isFirstDay({ count: 0, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(true)
     expect(isFirstDay({ count: 1, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(false)
     expect(isFirstDay(null)).toBe(false)

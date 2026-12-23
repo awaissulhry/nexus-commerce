@@ -5,13 +5,15 @@ import { copyRevisionInCommand } from '../bom/revisions'
 import { assertMayWrite, contextOf, isUniqueViolation, lockStyleRow, readRevisionFor } from '../bom/store'
 import { assertMayEditDraft } from '../drafts/may-edit'
 import type { AgainBody, SavedView } from './contract'
+import { changedSince } from './since'
 import { askForTheCheck, assertMayPass, editRulePart, ordersFor, versionStarted } from './save'
 import { overrideFor, putIntoUse } from './use'
 
 /**
  * POST /product/styles/:styleId/revisions/:revisionId/use-again — "Go back to this one", and the Undo of "Save and use it": an old version is
  * in use again, in ONE press. No version is deleted and none changes: the old one is copied into the next number, and that one goes into use;
- * the orders that are not printed yet take it. Who: who may change a product and put a version into use.
+ * the orders that are not printed yet take it. An Undo names the version it takes back: when somebody saved after it, theirs is never wiped out;
+ * the answer says who and when. Who: who may change a product and put a version into use.
  */
 export async function useAgain(caller: CommandCaller, target: { readonly styleId: string; readonly revisionId: string }, body: AgainBody, idempotencyKey?: string): Promise<SavedView> {
   const context = contextOf(caller)
@@ -29,6 +31,7 @@ export async function useAgain(caller: CommandCaller, target: { readonly styleId
     const started = await tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { revision: true } })
     if (started) throw versionStarted(started.revision)
     const was = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
+    if (body.instead && was?.id !== body.instead) throw await changedSince(tools, was)
     const editRule = editRulePart(body.override)
     const id = await copyRevisionInCommand(tools, styleId, revisionId, { ...(body.note ? { changeNote: body.note } : {}), ...(editRule ? { override: editRule } : {}) })
     const used = await putIntoUse(tools, styleId, id, overrideFor(context, style.companyId, body.override))

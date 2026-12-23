@@ -8,8 +8,8 @@ import { daysBetween } from '../certificates/rules'
  * it needs a new examination or an addition to the certificate), pure.
  *
  *   found     when a style revision is RELEASED, its BOM is compared with the approved type of each certificate covering
- *             the style: the outer leather, the leather's thickness, the protector model, the seams (their thread) and
- *             the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
+ *             the style: the outer leather, the leather's thickness, the protectors (which, how many, where, in which size
+ *             and level), the seams (their thread, and what is sewn and assembled, and how) and the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
  *             The approved type is the revision released before, unless that one still waits for (or was refused) an
  *             answer: then the type that review was compared with. A style's first release compares with nothing: the
  *             first revision IS the examined type ("first order changes nothing").
@@ -64,12 +64,32 @@ export interface TypeLine {
   readonly id: string
   readonly itemId: string
   readonly placement: string | null
+  /** How many of it go into one garment, per size where it differs ("2 PCS", "50=2, 52=2 PCS"). Left out: not read. */
+  readonly amount?: string | undefined
 }
 
-/** One revision's BOM as the comparison reads it. */
+/** A protector where it sits. */
+export interface TypeProtector {
+  readonly itemId: string
+  readonly pocket: string
+  readonly standard: string
+  readonly level: string
+  readonly sizes: readonly string[]
+}
+
+/** A step that sews or assembles, with how its machine is set (stitch, thread, needle, stitches per centimetre). */
+export interface TypeSeam {
+  readonly code: string
+  readonly name: string
+  readonly how: readonly string[]
+}
+
+/** One revision as the comparison reads it. */
 export interface TypeSnapshot {
   readonly lines: readonly TypeLine[]
   readonly materials: Readonly<Record<string, TypeMaterial | undefined>>
+  readonly protectors?: readonly TypeProtector[] | undefined
+  readonly seams?: readonly TypeSeam[] | undefined
 }
 
 /** One change, as TypeChangeReview.changes stores it. */
@@ -129,12 +149,29 @@ function materialsOf(snapshot: TypeSnapshot, kind: ChangeKind): TypeMaterial[] {
   return [...found.values()].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
 }
 
+/** Each protector with how many of it, and each place it sits in: what somebody would count on the garment. */
+function protectorRows(snapshot: TypeSnapshot): string[] {
+  const codeOf = (itemId: string): string => snapshot.materials[itemId]?.code ?? itemId
+  const counted = snapshot.lines.filter((line) => line.amount !== undefined && snapshot.materials[line.itemId] !== undefined && kindOfMaterial(snapshot.materials[line.itemId]!) === 'PROTECTOR').map((line) => `${codeOf(line.itemId)}: ${line.amount}`)
+  const placed = (snapshot.protectors ?? []).map((row) => `${codeOf(row.itemId)} ${row.pocket} ${row.standard} level ${row.level}${row.sizes.length > 0 ? ` (${[...row.sizes].sort().join(', ')})` : ''}`)
+  return [...counted.sort(), ...placed.sort()]
+}
+
+/** The steps that sew or assemble, in any order (another order of the same steps is the same garment). */
+const seamRows = (snapshot: TypeSnapshot): string[] => (snapshot.seams ?? []).map((seam) => `${seam.name}${seam.how.length > 0 ? ` (${seam.how.join(' · ')})` : ''}`).sort()
+/** The rows of one side that the other has not. */
+function missing(rows: readonly string[], others: readonly string[]): string {
+  const left = [...others]
+  return rows.filter((row) => (left.includes(row) ? (left.splice(left.indexOf(row), 1), false) : true)).join('; ')
+}
+
 const sameIds = (a: readonly TypeMaterial[], b: readonly TypeMaterial[]): boolean => a.length === b.length && a.every((entry, index) => entry.id === b[index]!.id)
 
 /**
  * What changed from the approved type (`base`) to the new revision (`next`) that the notified body may need to know: per
- * kind, the set of materials (outer leather, lining, protector, thread); and the leather's thickness ranges. Empty when
- * nothing relevant changed (a quantity, a placement, a colour, a trim: none of them changes the examined type here).
+ * kind, the set of materials (outer leather, lining, protector, thread); the leather's thickness ranges; how many protectors
+ * there are, where they sit, in which size and level; and the steps that sew or assemble. Empty when nothing relevant changed
+ * (how much of another material, its place, a colour, a trim, minutes: none of them changes the examined type here).
  */
 export function typeChanges(base: TypeSnapshot, next: TypeSnapshot): TypeChange[] {
   const changes: TypeChange[] = []
@@ -146,6 +183,14 @@ export function typeChanges(base: TypeSnapshot, next: TypeSnapshot): TypeChange[
     const before = materialsOf(base, kind)
     const after = materialsOf(next, kind)
     if (!sameIds(before, after)) changes.push({ kind, what: WHAT[kind], before: listText(before), after: listText(after), bomLineId: lineOf(after, before) })
+    else if (kind === 'PROTECTOR') {
+      const [was, now] = [protectorRows(base), protectorRows(next)]
+      if (was.join('|') !== now.join('|')) changes.push({ kind, what: 'Protectors: how many, where, size and level', before: was.join('; ') || '—', after: now.join('; ') || '—', bomLineId: lineOf(after, []) })
+    }
+    if (kind === 'SEAMS') {
+      const [was, now] = [seamRows(base), seamRows(next)]
+      if (was.join('|') !== now.join('|')) changes.push({ kind, what: 'Sewing and assembly', before: missing(was, now) || '—', after: missing(now, was) || '—', bomLineId: null })
+    }
     if (kind === 'OUTER_LEATHER') {
       const thick = (materials: readonly TypeMaterial[]) => [...new Set(materials.map(thicknessText).filter((text): text is string => text !== null))].sort()
       const was = thick(before)

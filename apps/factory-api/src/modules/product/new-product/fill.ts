@@ -4,11 +4,12 @@ import { copyNoteWords, type CopyNote } from '@nexus/factory-domain/product/styl
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { coverAsInCommand } from '../../compliance/certificates/cover-as'
+import { coverWaits } from './cover'
 import { assertMayEditDraft } from '../drafts/may-edit'
 import { chosenRevision, copyPartsInCommand, partOffers, revisionsOf } from '../styles/duplicate'
 import { copyPicturesOfCopy } from '../styles/duplicate-pictures'
 import { createRevisionInCommand } from '../styles/revisions'
-import { contextOf, findStyleRow, lockStyle, readStyle } from '../styles/store'
+import { contextOf, findStyleRow, lockStyle, otherCustomers, readStyle } from '../styles/store'
 import { askInTheSamePress, type ProductAsk } from './ask'
 import { assertMayCover } from './make'
 import { mayReleaseOpen, releaseOpenInCommand } from './release'
@@ -44,7 +45,7 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       sameCompany: source.companyId === null || target.companyId === null || source.companyId === target.companyId,
     })
     if (refusal) throw new DomainError('conflict', FILL_REFUSALS[refusal].en, [{ path: `refusal/${refusal}`, message: FILL_REFUSALS[refusal].en, words: FILL_REFUSALS[refusal] }])
-    const revisionId = revisions[0]?.id ?? (await createRevisionInCommand(tools, styleId, { changeNote: `Filled from ${source.code}.` })).id
+    const revisionId = revisions[0]?.id ?? (await createRevisionInCommand(tools, styleId, { changeNote: otherCustomers(source, target.brandPartyId) ? 'Filled from another product.' : `Filled from ${source.code}.` })).id
     const from = await findStyleRow(tx, source.id)
     const own = await findStyleRow(tx, styleId)
     if (!from || !own) throw new ConflictError('The product was changed at the same time: load it again.')
@@ -69,10 +70,12 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       select: { id: true },
     })
     const like = { styleId: source.id, code: from.code, revisionId: revision?.id ?? null, revision: revision?.revision ?? null }
-    tools.audit({ recordType: 'Style', recordId: styleId, companyId: own.companyId, before: { copiedFrom: null }, after: { filledFrom: like, parts, madeToMeasure: measured || own.mtmAllowed } })
-    tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId: own.companyId, after: { styleId, filledFrom: like, lines: copied.bomLines, routingSteps: copied.routingSteps, ...(copied.pieces ? { pieces: copied.pieces } : {}), labelTemplateId: label } })
-    const certificates = body.certificate ? await coverAsInCommand(tools, { from, to: own, colourwayMap }) : []
+    const written = otherCustomers(source, own.brandPartyId) ? { styleId: source.id, revisionId: like.revisionId } : like
+    tools.audit({ recordType: 'Style', recordId: styleId, companyId: own.companyId, before: { copiedFrom: null }, after: { filledFrom: written, parts, madeToMeasure: measured || own.mtmAllowed } })
+    tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId: own.companyId, after: { styleId, filledFrom: written, lines: copied.bomLines, routingSteps: copied.routingSteps, ...(copied.pieces ? { pieces: copied.pieces } : {}), labelTemplateId: label } })
     const use = mayReleaseOpen(context, own.companyId) ? await releaseOpenInCommand(tools, styleId, revisionId) : { released: false, stops: [] }
+    const certificateWaits = body.certificate ? await coverWaits(tx, { released: use.released, fromRevisionId: revision?.id ?? null, toRevisionId: revisionId }) : null
+    const certificates = body.certificate && certificateWaits === null ? await coverAsInCommand(tools, { from, to: own, colourwayMap }) : []
     const { version } = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { version: true } })
     return {
       product: { id: styleId, code: own.code, name: own.name, version },
@@ -80,6 +83,7 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       from: like,
       ...use,
       copied: { steps: copied.routingSteps, materials: copied.bomLines, colours: colourwayMap.size, label: label !== null, pictures: 0, certificates },
+      certificateWaits,
       notes: notes.map(copyNoteWords),
     }
   })

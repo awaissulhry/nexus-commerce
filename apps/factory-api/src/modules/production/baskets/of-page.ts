@@ -5,7 +5,7 @@ import { pageLineOf } from '@nexus/factory-domain/production/print-start/page-co
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { givesToday, todayAt } from '../dispatch/gives'
+import { giveDaysOf, givesToday } from '../dispatch/gives'
 import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -43,7 +43,7 @@ export async function basketsOfPage(caller: CommandCaller, query: { readonly num
     let { facts } = await basketFacts(db, named(numbers), now, { profiles: true })
     const line = facts.length === 0 ? pageLineOf(number) : null
     if (line) facts = (await basketFacts(db, { AND: [named([line.workOrderNumber]), { workOrderSize: { salesOrderLine: { is: { seq: line.seq } } } }] }, now, { profiles: true })).facts
-    const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
+    const gives = await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now), context.actorId)
     const given = new Set(facts.filter((fact) => gives.some((row) => rowOpens(row, fact))).map((fact) => fact.bundleId))
     const lead = holds(actorOf(context), FLOOR_LEAD)
     const open = facts.filter((fact) => !fact.ready && (!fact.restricted || lead || given.has(fact.bundleId)))

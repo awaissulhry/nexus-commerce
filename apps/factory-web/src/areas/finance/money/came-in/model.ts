@@ -39,7 +39,8 @@ export const inOrder = (items: readonly OpenItem[], first: string | null): OpenI
 
 export function placedOf(draft: Pick<CameInDraft, 'amount' | 'typed'>, items: readonly OpenItem[], first: string | null): Record<string, number> {
   if (draft.typed) return planOf(draft.typed)
-  return suggestPlacement(inOrder(items, first), parseAmount(draft.amount) ?? 0)
+  const papers = inOrder(items, first)
+  return suggestPlacement(papers.filter((item) => item.currency === papers[0]?.currency), parseAmount(draft.amount) ?? 0)
 }
 
 export interface Place {
@@ -64,12 +65,19 @@ export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null
   return Object.keys(problems.items).length > 0 || problems.total ? 'in.need.places' : null
 }
 
+/** The money of the papers it goes on; none there: the company's own. */
+function currencyOf(items: readonly OpenItem[], plan: Readonly<Record<string, number>>, first: string | null): { readonly currency?: string } {
+  const paper = inOrder(items, first).find((item) => (plan[item.id] ?? 0) > 0) ?? inOrder(items, first)[0]
+  return paper ? { currency: paper.currency } : {}
+}
+
 export function bookOf(draft: CameInDraft, items: readonly OpenItem[], start: CameInStart, extra: { readonly notTheSame?: boolean; readonly lockReason?: string }) {
   const plan = placedOf(draft, items, start.invoiceId ?? null)
   return {
     companyId: draft.customer!.companyId,
     partyId: draft.customer!.id,
     amount: parseAmount(draft.amount)!,
+    ...currencyOf(items, plan, start.invoiceId ?? null),
     receivedOn: draft.day,
     method: draft.way,
     ...(draft.way === 'BANK_TRANSFER' && draft.words.trim() ? { externalRef: draft.words.trim() } : {}),

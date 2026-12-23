@@ -86,6 +86,7 @@ export const substancesImportAdapter = Object.freeze({
   importer: substancesImporter,
   permission: SUBSTANCES_MANAGE,
   viewPermission: SUBSTANCES_VIEW,
+  namesNoCustomer: true,
   authorize: authorizeTenantWide('the substance list'),
 
   async check(client, rows) {

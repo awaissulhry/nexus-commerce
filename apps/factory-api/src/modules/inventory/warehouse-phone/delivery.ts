@@ -181,7 +181,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
   }
   let labels: number | null = null
   try {
-    const printed = await queueTags(caller, context, result.receiptId, { printerId: undefined, language: undefined, requestKey: null })
+    const printed = await queueTags(caller, context, result.receiptId, { printerId: undefined, language: locale, requestKey: null })
     labels = printed.printer ? await caller.withClient((db) => db.hide.count({ where: { lot: { receiptLine: { receiptId: result.receiptId } } } })) : null
   } catch (error) {
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the labels were not printed')
@@ -234,7 +234,7 @@ export async function takeDeliveryBack(caller: CommandCaller, receiptId: string,
   })
   if (!seen || !can(actorOf(context), INVENTORY_RECEIVE, { companyId: seen.receipt.companyId, siteId: seen.receipt.siteId })) throw new NotFoundError('Goods receipt not found.')
   const { receipt } = seen
-  if (!seen.own) throw deliveryRefused('NOT_YOURS', 'Only who took it in takes it back, on the same phone. The office can do it too.')
+  if (!seen.own) throw deliveryRefused('NOT_YOURS', receipt.kind === 'CUSTOMER_SUPPLIED' ? 'Only who took it in takes it back. The office can do it too.' : 'Only who took it in takes it back, on the same phone. The office can do it too.')
   const input = { receiptId: receipt.id }
   const key = keyFor('take-in-back', idempotencyKey ?? '')
   const run = () =>

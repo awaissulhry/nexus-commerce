@@ -1,6 +1,7 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { waitingDepositMoney, type WaitingDepositMoney } from '@nexus/factory-domain/invoicing/deposit'
 import type { CommandTx } from '../../core/command'
+import { companiesAbroad } from '../invoicing/abroad'
 // An order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
 
@@ -31,8 +32,11 @@ export async function waitingDepositsOf(db: CommandTx, orderIds: readonly string
     select: { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true },
     orderBy: { id: 'asc' },
   })
+  // A company outside Italy makes no deposit invoice, whatever its request said when it was asked: nothing waits for one.
+  const abroad = await companiesAbroad(db, requests.map((request) => request.companyId))
   const waiting: WaitingDeposit[] = []
   for (const request of requests) {
+    if (abroad.has(request.companyId)) continue
     const rows = await db.paymentAllocation.findMany({ where: { depositRequestId: request.id }, select: { paymentId: true, amount: true, payment: { select: { receivedOn: true, createdAt: true } } } })
     const payments = new Map<string, { paymentId: string; paidOn: string; writtenAt: Date; amount: number }>()
     for (const row of rows) {

@@ -35,10 +35,10 @@ describe('vid PR-17 — the print never names a cause the API did not give', () 
   })
 
   it('with the style and the cause the API sends: the cause in this app\'s lead-in, in each language', () => {
-    const cause = problem('WORK_ORDERS', { words: 'The work order of SEED-T-01 cannot be made: Revision 2 is OBSOLETE.', params: { style: 'SEED-T-01', cause: 'Revision 2 is OBSOLETE.' } })
-    expect(problemPhraseOf(cause)).toEqual({ key: 'start.problem.WORK_ORDERS', params: { style: 'SEED-T-01', cause: 'Revision 2 is OBSOLETE.' } })
-    expect(body([cause])).toContain('The work order of SEED-T-01 cannot be made: Revision 2 is OBSOLETE.')
-    expect(body([cause], 'it')).toContain('L&#x27;ordine di lavoro di SEED-T-01 non si può creare: Revision 2 is OBSOLETE.')
+    const cause = problem('WORK_ORDERS', { words: 'The work order of SEED-T-01 cannot be made: Version 2 is OBSOLETE.', params: { style: 'SEED-T-01', cause: 'Version 2 is OBSOLETE.' } })
+    expect(problemPhraseOf(cause)).toEqual({ key: 'start.problem.WORK_ORDERS', params: { style: 'SEED-T-01', cause: 'Version 2 is OBSOLETE.' } })
+    expect(body([cause])).toContain('The work order of SEED-T-01 cannot be made: Version 2 is OBSOLETE.')
+    expect(body([cause], 'it')).toContain('L&#x27;ordine di lavoro di SEED-T-01 non si può creare: Version 2 is OBSOLETE.')
   })
 })
 
@@ -99,7 +99,7 @@ describe('vid PR-17 — every other refusal of the work orders in its own words'
 // ("L'ordine di lavoro di … non si può creare: Revision 2 is OBSOLETE."). Each has its own code and words in both languages now.
 describe('FR-2 — a making site that is not active and an obsolete revision: each in its own words, no English in Italian', () => {
   const asleep = problem('MAKING_SITE_INACTIVE', { words: 'The making site of SEED-T-01 is not an active plant: choose another one in Make work orders… first.', params: { style: 'SEED-T-01' } })
-  const obsolete = problem('REVISION_OBSOLETE', { words: 'The order lines of SEED-T-02 are made to revision 2, which is obsolete: a person who manages the products decides which revision they are made to.', params: { style: 'SEED-T-02', revision: 2 } })
+  const obsolete = problem('REVISION_OBSOLETE', { words: 'The order lines of SEED-T-02 are made to version 2, which is obsolete: a person who manages the products decides which version they are made to.', params: { style: 'SEED-T-02', revision: 2 } })
 
   it('their keys and names', () => {
     expect(problemPhraseOf(asleep)).toEqual({ key: 'start.problem.MAKING_SITE_INACTIVE', params: { style: 'SEED-T-01' } })
@@ -109,10 +109,10 @@ describe('FR-2 — a making site that is not active and an obsolete revision: ea
   it('English and Italian say the cause and who can; the Italian has no English in it', () => {
     const en = body([asleep, obsolete])
     expect(en).toContain('The making site of SEED-T-01 is not an active plant: choose another one in Make work orders… first.')
-    expect(en).toContain('The order lines of SEED-T-02 are made to revision 2, which is obsolete: a person who manages the products decides which revision they are made to.')
+    expect(en).toContain('The order lines of SEED-T-02 are made to version 2, which is obsolete: a person who manages the products decides which version they are made to.')
     const it_ = body([asleep, obsolete], 'it')
     expect(it_).toContain('La sede di produzione di SEED-T-01 non è uno stabilimento attivo: scegline prima un&#x27;altra in Crea ordini di lavoro…')
-    expect(it_).toContain('Le righe d&#x27;ordine di SEED-T-02 sono fatte sulla revisione 2, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle.')
+    expect(it_).toContain('Le righe d&#x27;ordine di SEED-T-02 sono fatte sulla versione 2, che è obsoleta: chi gestisce i prodotti decide su quale versione farle.')
     for (const english of ['not an active plant', 'obsolete:', 'OBSOLETE', 'cannot be made', 'Make work orders']) expect(it_, english).not.toContain(english)
   })
 

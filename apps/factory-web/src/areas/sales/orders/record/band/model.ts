@@ -115,7 +115,7 @@ export function directShippedOf(shipments: readonly { readonly id: string; reado
  * the designer (HELP) or the customer asked a change (CHANGE), for who may send it (maySendDesign). Else the band's own step.
  */
 export const designerSendsOf = (can: { readonly viewOwn?: boolean }, design: Pick<OrderFlowModel['design'], 'state' | 'may'> | null | undefined): boolean =>
-  !!can.viewOwn && !!design?.may && (design.state === 'HELP' || design.state === 'CHANGE')
+  !!can.viewOwn && !!design?.may && (design.state === 'HELP' || design.state === 'CHANGE' || design.state === 'BEFORE')
 
 /**
  * owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102 the note at our warehouse): what the next box and its note read of the legs — the
@@ -151,7 +151,8 @@ export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']
 export const BAND_TAGS = ['CUSTOMER_ON_HOLD', 'DESIGN', 'RESTRICTED', 'PROBLEMS', 'REMAKE'] as const
 export type BandTagKind = (typeof BAND_TAGS)[number]
 /** owr-s2-f1 (finish row 2; prototype office.js:74 DESIGN_WORD `help`): HELP = "The designer helps" — given to the customer's designer, no approval asked yet. */
-export type DesignState = 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE'
+/** BEFORE: approved, and the order has another picture since: the yes was for the picture before. */
+export type DesignState = 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE' | 'BEFORE'
 
 export interface TagFacts {
   readonly life: OrderLife
@@ -172,7 +173,7 @@ export interface BandTag {
   readonly params?: Readonly<Record<string, number>>
 }
 
-const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ HELP: 'neutral', WAITS: 'info', APPROVED: 'success', CHANGE: 'warning' })
+const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ HELP: 'neutral', WAITS: 'info', APPROVED: 'success', CHANGE: 'warning', BEFORE: 'warning' })
 
 /** The tags in the design's order; a fact not known (absent) draws nothing. */
 export function bandTagsOf(facts: TagFacts): BandTag[] {
@@ -306,11 +307,11 @@ export function designApprovedOf(requests: readonly { readonly kind: string; rea
   return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
-export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[] | null | undefined): DesignState | null {
+export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined }[] | null | undefined): DesignState | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   if (!latest) return null
   if (latest.status === 'OPEN') return 'WAITS'
-  if (latest.status === 'APPROVED') return 'APPROVED'
+  if (latest.status === 'APPROVED') return latest.pictureBefore ? 'BEFORE' : 'APPROVED'
   if (latest.status === 'APPROVED_WITH_CHANGES' || latest.status === 'REFUSED') return 'CHANGE'
   return null
 }
@@ -340,8 +341,10 @@ export const readsDesignState = (permissions: readonly string[]): boolean => per
  */
 export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string }[] | undefined }[] } | null): string[] {
   if (!order) return []
-  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])].slice(0, APPROVAL_LIMITS.files)
+  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])]
 }
+/** One question holds so many designs; the others are said in the window. */
+export const DESIGNS_IN_ONE = APPROVAL_LIMITS.files
 
 /** The ask's due day: the ARTWORK rule's default, 7 days (YYYY-MM-DD plus 7, as an instant at noon UTC). */
 export function designDueOf(today: string): string {

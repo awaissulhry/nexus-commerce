@@ -35,6 +35,8 @@ export const sizesPart = output({
   lists: number(),
   /** The usual lists a press makes: only for a factory with no list at all. */
   missing: z.array(output({ code: z.string(), name: z.string() })),
+  /** The lists in use that still say the usual body measures for men, and nobody said that they are right: no label prints with them. */
+  look: z.array(output({ id: id(), name: z.string() })),
 })
 
 export const departmentsPart = output({

@@ -75,7 +75,7 @@ export interface WithdrawInput {
   readonly reason: string
 }
 
-/** POST /inventory/substitutions/:id/withdraw: the office takes a WAITING or APPROVED substitute back, with the reason. */
+/** POST /inventory/substitutions/:id/withdraw: the office takes a WAITING or APPROVED substitute back, with the reason; what was given of it stays given, only the rest ends. */
 export async function withdrawSubstitute(caller: CommandCaller, substitutionId: string, body: WithdrawInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const found = await caller.withClient((db) => readSubstitution(db, substitutionId))
@@ -89,6 +89,13 @@ export async function withdrawSubstitute(caller: CommandCaller, substitutionId: 
     }
     refuse(withdrawRefusal(row.status as SubstitutionStatus))
     const reason = body.reason.trim()
+    if (row.moveIds.length > 0) {
+      // A part of it is given: that stays as it is, and nobody waits for the rest any more.
+      const ended = await written(tools, row.id, { status: 'ISSUED', issuedAt: tools.now })
+      audited(tools, row, ended, header.companyId, 'inventory.substitute.ended', reason)
+      changed(tools, ended, header.companyId, 'ISSUED')
+      return { substitution: (await substitutionViews(tools.tx, [ended]))[0]! }
+    }
     const after = await written(tools, row.id, { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawReason: reason })
     await withdrawPending(tools, { kind: 'MATERIAL_SUBSTITUTION', recordId: row.id, byId: context.actorId, words: reason })
     audited(tools, row, after, header.companyId, 'inventory.substitute.withdraw', reason)

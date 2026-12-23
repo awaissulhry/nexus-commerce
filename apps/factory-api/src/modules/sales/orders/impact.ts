@@ -8,6 +8,7 @@ import { officeOrder } from './moves'
 import { readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-013 (order page plan N2): the cancel's check says what each work order will do, and the extra pieces' outcome is picked there.
 import { storedGapLines } from '../../production/work-order-changes/propose'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { officeContextOf } from './access'
 import { plannedChangesOf, workOrderPreviewOf } from './work-order-plan'
 
@@ -32,8 +33,7 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
   // gh-s1-cancel-money: the version's requests that name no order yet, as the cancel itself reads them (moves.ts) — a split order never
   // names its sibling's deposits (F5); with what is paid on each (allocations, reversals counted), so one paid in part is named.
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId, orderId: null }] : [])] }, select: { id: true, status: true, amount: true }, orderBy: { id: 'asc' } })
-  const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } }) : []
-  const paidOn = new Map(placed.map((row) => [row.depositRequestId, row._sum.amount ?? 0]))
+  const paidOn = await paidOnDeposits(db, requests.map((row) => row.id))
   const milestones = await db.salesOrderMilestone.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, status: true, amount: true, depositRequestId: true }, orderBy: { seq: 'asc' } })
   // B-W2a-F2: a before-shipping step's own request is the balance, named as such.
   const balances = new Set(milestones.flatMap((row) => (row.kind === 'BEFORE_SHIPPING' && row.depositRequestId ? [row.depositRequestId] : [])))

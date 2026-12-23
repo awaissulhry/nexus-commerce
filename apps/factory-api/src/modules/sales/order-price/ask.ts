@@ -1,11 +1,9 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { minorPlaces, type CurrencyCode } from '@nexus/factory-domain/core/money'
 import { KIND_RULES, ORDER_REQUEST_RECORD, type ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
-import { formatMoney } from '@nexus/factory-domain/documents/format'
 import { linkTokenHash } from '@nexus/factory-domain/links/token'
 import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
-import { askSpeaksOf, lineSumOf, PRICE_CHANGED_AGAIN, priceQuestion, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
+import { askSpeaksOf, lineSumOf, PRICE_CHANGED_AGAIN, priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -17,6 +15,7 @@ import { partnerRecordWords, partnerRefsOf, RECORD_WORDS } from '../../../platfo
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import type { RevisedAsk } from '../orders/ask-revised'
 import { askedLinesOf, priceFactsOf, priceRecordOf, type PriceFacts, type PriceRecord, type Reader } from './facts'
+import { pricesIn } from './shown'
 
 /**
  * OUR PRICE FOR ONE ORDER, asked of its customer (the approvals engine, kind ORDER_PRICE): on its request before the Confirm, on the order after
@@ -93,24 +92,21 @@ async function pricesShown(client: Client, request: RequestRef, locale: Approval
   const facts = await factsOf(client, request)
   const asked = facts ? (await askedLinesOf(client, facts.record, [request.id])).get(request.id) : undefined
   if (!facts || !asked) return []
-  const language = locale === 'it' ? 'it' : 'en'
-  const currency = facts.record.currency as CurrencyCode
-  const minor = (value: InstanceType<typeof Dec>) => value.times(new Dec(10).pow(minorPlaces(currency))).toDecimalPlaces(0).toNumber()
-  const money = (value: InstanceType<typeof Dec>) => formatMoney(minor(value), currency, language)
-  // "2 × 100 + 1 × 120 (XL)": a size with a price of its own is said, for the invoice counts it so.
-  const partsOf = (line: { readonly pieces: number }, price: string, bySize: readonly SizePrice[] | null): string =>
-    bySize ? bySize.map((size) => `${size.pieces} × ${money(new Dec(size.price))} (${size.size})`).join(' + ') : `${line.pieces} × ${money(new Dec(price))}`
+  const { money, line: partsOf } = pricesIn(facts.record.currency, locale)
   // The lines as they are named now; a line taken out since is no part of the order, nor of the sum.
   const now = new Map(facts.lines.map((line) => [line.lineId, line]))
   const shown = asked.map((line) => ({ price: new Dec(line.price), asked: line, line: now.get(line.lineId) ?? null }))
   const known = shown.filter((entry) => entry.line !== null)
-  if (known.length === 0) return facts.lines.flatMap((line) => (line.price === null ? [] : [{ label: line.what, value: partsOf(line, line.price, line.bySize ?? null) }]))
+  if (known.length === 0) return facts.lines.flatMap((line) => (line.price === null ? [] : [{ label: line.what, value: partsOf(line.pieces, line.price, line.bySize ?? null) }]))
   const total = known.reduce((sum, entry) => sum.plus(lineSumOf({ price: entry.asked.price, pieces: entry.line!.pieces, bySize: entry.asked.bySize ?? null })), new Dec(0))
   return [
-    ...known.map((entry) => ({ label: [entry.line!.what, entry.line!.material].filter(Boolean).join(' · '), value: partsOf(entry.line!, entry.asked.price, entry.asked.bySize ?? null) })),
+    ...known.map((entry) => ({ label: [entry.line!.what, entry.line!.material].filter(Boolean).join(' · '), value: partsOf(entry.line!.pieces, entry.asked.price, entry.asked.bySize ?? null) })),
     { label: words(locale, 'In tutto, senza IVA', 'In all, without VAT'), value: money(total) },
   ]
 }
+
+/** A question that shows prices, for a portal person who sees none. */
+export const NO_PRICES_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Risponde un collega che vede i prezzi.', en: 'A colleague who sees prices answers this.' })
 
 /** One record type's adapter with the price beside its own kinds (asked only by its own command). */
 export function withOrderPrice(base: RecordAdapter): RecordAdapter {
@@ -140,7 +136,7 @@ export function withOrderPrice(base: RecordAdapter): RecordAdapter {
     },
     async answererHeld(client, request, who, locale) {
       if (!is(request.kind)) return base.answererHeld ? base.answererHeld(client, request, who, locale) : null
-      return who.via === 'PORTAL' && !who.seesPrices ? words(locale, 'Risponde un collega che vede i prezzi.', 'A colleague who sees prices answers this.') : null
+      return who.via === 'PORTAL' && !who.seesPrices ? NO_PRICES_WORDS[locale] : null
     },
     settle: async (tools, request) => (is(request.kind) ? null : base.settle ? base.settle(tools, request) : null),
     ...(base.askedAgain

@@ -57,7 +57,7 @@ export const homeContract = defineContract({
       give: output({ rows: z.array(giveRow), more: z.number().int() }).nullable(),
       /** Expected today or before; `later`: how many come on another day. */
       /** `customers`: what a customer gives for its own order, by the order's number; never who the customer is. */
-      comesIn: output({ rows: z.array(delivery), later: z.number().int(), customers: z.array(output({ id: id(), number: z.string(), things: z.number().int(), first: z.string() })) }).nullable(),
+      comesIn: output({ rows: z.array(delivery), later: z.number().int(), customers: z.array(output({ id: id(), number: z.string(), things: z.number().int(), first: z.string() })), customersMore: z.number().int() }).nullable(),
       putAway: output({ tasks: z.array(taskView), more: z.boolean() }).nullable(),
       send: output({ boxes: z.number().int(), more: z.boolean() }).nullable(),
       count: output({ places: z.array(output({ countId: id(), number: z.string(), locationId: id(), code: z.string(), name: z.string(), things: z.number().int() })), more: z.number().int() }).nullable(),

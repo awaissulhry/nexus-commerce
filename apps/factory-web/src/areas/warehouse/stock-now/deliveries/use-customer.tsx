@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useStockWords } from '../words'
 import { readCustomerWindow, sayAll, takeInFromCustomer } from './api'
-import { comesShort, numberOf, typed } from './model'
+import { comesShort, numberOf, staysAsked, typed } from './model'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
 
 /** "It came…" of a customer's own material: read what is still to come for the order, then one command puts it in stock as theirs. */
@@ -51,7 +51,9 @@ export function useCustomerWindow({ api, onChanged }: { readonly api: ApiClient;
     if (!current.facts) return t('reading')
     const wrong = current.facts.lines.findIndex((line, index) => line.item.tracking === 'LOT' && (current.came[index] ?? '').trim() !== '' && numberOf(current.came[index]!) === null)
     if (wrong >= 0) return t('came.held.number', { thing: current.facts.lines[wrong]!.item.name })
-    return linesOf(current).length === 0 && !saysAll(current) ? t('came.held.nothing') : null
+    if (linesOf(current).length > 0) return null
+    if (!saysAll(current)) return t('came.held.nothing')
+    return staysAsked(current.facts.lines, current.came).length === current.facts.lines.length ? t('customer.nothingCame') : null
   }
   const press = async () => {
     if (!state?.facts || state.busy || heldOf(state)) return
@@ -60,15 +62,16 @@ export function useCustomerWindow({ api, onChanged }: { readonly api: ApiClient;
     try {
       const lines = linesOf(state)
       const all = saysAll(state)
+      const asked = staysAsked(facts.lines, state.came).map((line) => [line.item.name, line.colour?.name].filter(Boolean).join(', ')).join('; ')
       if (lines.length === 0) {
         await sayAll(api, facts.order.id, true, key.current)
         setState(null)
-        toast(t('customer.saidAll', { customer: facts.customer.name, number: facts.order.number }), 'success')
+        toast(t(asked ? 'customer.saidAllBut' : 'customer.saidAll', { customer: facts.customer.name, number: facts.order.number, things: asked }), 'success')
         return onChanged()
       }
       const done = await takeInFromCustomer(api, { siteId: facts.site.id, partyId: facts.customer.id, orderId: facts.order.id, locationId: state.placeId, supplierDdtNumber: state.paper.trim() || null, ...(all ? { thatIsAll: true } : {}), lines }, key.current)
       setState(null)
-      toast(t(all ? 'customer.doneAll' : 'customer.done', { customer: facts.customer.name, number: done.number }), 'success')
+      toast(t(all ? (asked ? 'customer.doneAllBut' : 'customer.doneAll') : 'customer.done', { customer: facts.customer.name, number: done.number, things: asked }), 'success')
       onChanged()
     } catch (error) {
       key.current = newIdempotencyKey()
@@ -81,6 +84,7 @@ export function useCustomerWindow({ api, onChanged }: { readonly api: ApiClient;
       state={state}
       held={heldOf(state)}
       short={state.facts !== null && comesShort(state.facts.lines, state.came)}
+      asked={state.facts ? staysAsked(state.facts.lines, state.came).map((line) => [line.item.name, line.colour?.name].filter(Boolean).join(', ')) : []}
       onCame={(index, value) => setState({ ...state, problem: null, came: (state.facts?.lines ?? []).map((_, at) => (at === index ? value : (state.came[at] ?? ''))) })}
       onNext={(next) => setState({ ...state, ...next })}
       onPress={() => void press()}

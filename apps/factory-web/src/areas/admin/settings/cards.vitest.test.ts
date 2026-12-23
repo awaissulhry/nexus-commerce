@@ -121,20 +121,25 @@ describe('my people', () => {
 })
 
 describe('connections: never one that is not there', () => {
-  const mail = (...states: Array<'WORKS' | 'TEST' | 'PAUSED' | 'NONE'>) => facts({ companies: ok([first, second]), more: ok({ ...RUNNING, mail: states.map((state, index) => ({ companyId: String(index), name: `Seed ${index}`, state })) }) })
+  const mail = (...states: Array<'WORKS' | 'TEST' | 'PAUSED' | 'STOPPED' | 'NONE'>) => facts({ companies: ok([first, second]), more: ok({ ...RUNNING, mail: states.map((state, index) => ({ companyId: String(index), name: `Seed ${index}`, state })) }) })
 
   it('mail works only when it leaves for every company', () => {
     expect(row(connectionsCard(mail('WORKS', 'WORKS'), owner), 'mail')).toMatchObject({ state: 'ok', title: { key: 'mail.works' } })
     expect(row(connectionsCard(mail('WORKS', 'NONE'), owner), 'mail')).toMatchObject({ state: 'warn', title: { key: 'mail.some' }, detail: { params: { good: 'Seed 0', none: 'Seed 1' } } })
-    expect(row(connectionsCard(mail('TEST', 'NONE'), owner), 'mail')).toMatchObject({ state: 'warn', title: { key: 'mail.test' } })
+    // Practice: the same words as on Connections (it works, and nothing leaves).
+    expect(row(connectionsCard(mail('TEST', 'TEST'), owner), 'mail')).toMatchObject({ state: 'ok', title: { key: 'mail.works' }, detail: { key: 'mail.practice' } })
+    expect(row(connectionsCard(mail('TEST', 'NONE'), owner), 'mail')).toMatchObject({ state: 'warn', title: { key: 'mail.some' }, detail: { params: { good: 'Seed 0', none: 'Seed 1' } } })
     expect(row(connectionsCard(mail('NONE', 'NONE'), owner), 'mail')).toMatchObject({ state: 'bad', title: { key: 'mail.none' } })
+    // Connected, and no mail goes: never "not connected".
+    expect(row(connectionsCard(mail('PAUSED', 'PAUSED'), owner), 'mail')).toMatchObject({ state: 'bad', title: { key: 'mail.paused' } })
+    expect(row(connectionsCard(mail('STOPPED', 'STOPPED'), owner), 'mail')).toMatchObject({ state: 'bad', title: { key: 'mail.stopped' } })
   })
 
   it('a test or paused account is not a connection; the tax office shows only for a company in Italy', () => {
     const sdi = (mode: string, status: string) => facts({ accounts: ok([{ provider: 'SDI', companyId: first.id, mode, status }]) })
     expect(row(connectionsCard(sdi('LIVE', 'ACTIVE'), owner), 'tax')?.state).toBe('ok')
-    expect(row(connectionsCard(sdi('LIVE', 'PAUSED'), owner), 'tax')).toMatchObject({ state: 'warn', title: { key: 'tax.test' } })
-    expect(row(connectionsCard(sdi('FAKE', 'ACTIVE'), owner), 'tax')).toMatchObject({ state: 'warn', title: { key: 'tax.test' } })
+    expect(row(connectionsCard(sdi('LIVE', 'PAUSED'), owner), 'tax')).toMatchObject({ state: 'warn', title: { key: 'tax.none' } })
+    expect(row(connectionsCard(sdi('FAKE', 'ACTIVE'), owner), 'tax')).toMatchObject({ state: 'warn', title: { key: 'tax.none' } })
     expect(row(connectionsCard(FACTS, owner), 'tax')).toMatchObject({ title: { key: 'tax.none' } })
     expect(row(connectionsCard(facts({ companies: ok([{ ...first, country: 'PK' }]) }), owner), 'tax')).toBeUndefined()
     expect(connectionsCard(FACTS, owner).count?.params).toEqual({ done: 0, total: 3 })

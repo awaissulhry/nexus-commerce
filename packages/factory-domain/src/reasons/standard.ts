@@ -73,7 +73,13 @@ const ROWS: Readonly<Record<ReasonCodeList, readonly Row[]>> = {
     // The one-tap ask of a locked basket; its words were given once to the factories of that day, so a new factory needs them here.
     ['ASK_ACCESS', 'Domanda: fammi lavorare su questo cesto', 'Ask: let me work on this basket', 'shield', VIOLET],
   ],
-  ADJUSTMENT: [['COUNT_ERROR', 'Errore di conteggio', 'Count error', null, BLUE], ['FOUND', 'Ritrovato', 'Found', null, EMERALD], ['DAMAGED', 'Danneggiato', 'Damaged', 'alert', RED], OTHER()],
+  ADJUSTMENT: [
+    ['COUNT_ERROR', 'Errore di conteggio', 'Count error', null, BLUE],
+    ['NOT_FOUND', 'Non trovato', 'Not found', null, AMBER],
+    ['FOUND', 'Ritrovato', 'Found', null, EMERALD],
+    ['DAMAGED', 'Danneggiato', 'Damaged', 'alert', RED],
+    OTHER(),
+  ],
   HOLD: [
     ['QUALITY_CHECK', 'Verifica qualità', 'Quality check', 'shield', VIOLET],
     ['MISSING_CERTIFICATE', 'Certificato mancante', 'Missing certificate', 'award', AMBER],

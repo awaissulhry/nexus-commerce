@@ -68,5 +68,11 @@ export function designImageOf(images: readonly DesignImageRow[], view: 'FRONT' |
   return sorted[0]?.fileId ?? null
 }
 
+/** The product's main picture, for a product nobody gave a front: of the same revision and colour as a front would be. null: none. */
+export function mainImageOf(images: readonly DesignImageRow[], at: { readonly revisionId: string | null; readonly colourwayId: string }, shown: ReadonlySet<string>): string | null {
+  const fits = images.filter((image) => image.isMain && image.view !== 'BACK' && (image.revisionId === null || image.revisionId === at.revisionId) && (image.colourwayId === null || image.colourwayId === at.colourwayId) && shown.has(image.fileId))
+  return (fits.find((image) => image.colourwayId === at.colourwayId) ?? fits[0])?.fileId ?? null
+}
+
 /** A spec value in centimetres as the sheet says it ("104", "52.5"): a length in MM is ÷ 10; CM as it is. */
 export const centimetresOf = (nominal: string, uom: string): string => decimalText(uom === 'MM' ? decimalOf(nominal).div(10) : decimalOf(nominal))

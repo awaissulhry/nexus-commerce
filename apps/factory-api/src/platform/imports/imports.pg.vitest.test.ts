@@ -116,6 +116,9 @@ const adapter = defineImportAdapter({
 
 const ALL: Permission[] = ['imports.view', 'imports.run', 'imports.apply', 'files.upload', 'files.read', 'testco.write', 'testco.read', 'money.cost', 'money.price']
 const grant = (permissions: readonly Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
+/** Kept to one customer, everywhere or beyond one company. */
+const kept = (permissions: readonly Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: [newId()] })
+const keptViewer = newId()
 const SESSIONS: Record<string, SessionContext> = {
   owner: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(ALL)] },
   nocost: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(ALL.filter((permission) => permission !== 'money.cost'))] },
@@ -123,6 +126,10 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['imports.view', 'testco.read'])] },
   outsider: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['imports.view', 'imports.run', 'imports.apply', 'files.upload'])] },
   ownerB: { audience: 'office', tenantId: tenantB, actorId: user, grants: [grant(ALL)] },
+  keptViewer: { audience: 'office', tenantId: tenantA, actorId: keptViewer, grants: [kept(['imports.view', 'testco.read'])] },
+  // The same rights to run it as the one who made the plan; this importer does not say that its records name no customer.
+  keptKeeper: { audience: 'office', tenantId: tenantA, actorId: newId(), grants: [kept(ALL)] },
+  keptBeyondA: { audience: 'office', tenantId: tenantA, actorId: newId(), grants: [kept(['imports.view', 'testco.read']), { ...grant(['imports.view', 'testco.read']), companies: [companyA] }] },
 }
 
 // ---- helpers ----------------------------------------------------------------------------------------------------------
@@ -477,6 +484,34 @@ describe('the tenant wall', () => {
     // Row-level security, underneath the API: tenant B's system context reads none of A's rows.
     expect(await system(tenantB).withClient((client) => client.importRow.count({ where: { jobId: job.id } }))).toBe(0)
     expect(await system(tenantA).withClient((client) => client.importRow.count({ where: { jobId: job.id } }))).toBe(5)
+  })
+
+  it('a person kept to some customers sees their own plan; a colleague’s is an import nobody knows, in the list, by its id, its rows, apply and cancel', async () => {
+    const every = await planned('owner', csv(SHEET))
+    const ofA = await planned('owner', csv(SHEET), { companyId: companyA })
+    const own = await planned('keptKeeper', csv(SHEET))
+    const listed = async (session: string) => (await call(session, 'GET', '/imports?limit=100')).json().jobs.map((entry: Job) => entry.id).filter((id: string) => [every.id, ofA.id, own.id].includes(id)).sort()
+    const answer = async (session: string, id: string, what: string) => {
+      const response = await call(session, 'GET', `/imports/${id}${what}`)
+      return response.statusCode === 200 ? 200 : [response.statusCode, response.json().error.code, response.json().error.message]
+    }
+    const seen = async (session: string) => {
+      const out: string[] = []
+      for (const job of [every, ofA, own])
+        for (const what of ['', '/rows', '/errors']) {
+          const given = await answer(session, job.id, what)
+          if (given === 200) out.push(job.id)
+          else expect(given, `${session} ${what}`).toEqual(await answer(session, newId(), what))
+        }
+      return [...new Set(out)].sort()
+    }
+    const all = [every.id, ofA.id, own.id].sort()
+    for (const [session, theirs] of [['owner', all], ['viewer', all], ['keptViewer', []], ['keptKeeper', [own.id]], ['keptBeyondA', [ofA.id]]] as const) expect([await seen(session), await listed(session)], session).toEqual([theirs, theirs])
+    // Applying and cancelling a plan they do not see: the same.
+    for (const act of ['apply', 'cancel']) expect((await call('keptKeeper', 'POST', `/imports/${every.id}/${act}`, { version: every.version })).statusCode, act).toBe(404)
+    // Their own, made before they were kept to one customer.
+    await admin('UPDATE "ImportJob" SET "createdById" = $2 WHERE id = $1', [every.id, keptViewer])
+    expect([await seen('keptViewer'), await listed('keptViewer')]).toEqual([[every.id], [every.id]])
   })
 
   it('N33: the list of imports under its bar: the state as the list says it, the rest of the list after `nextBefore`, nothing of an importer the reader may not see', async () => {

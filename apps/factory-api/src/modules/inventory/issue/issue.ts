@@ -5,6 +5,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { issueDecision, PICKED_REASONS, returnDecision, reversalRefusal, undoRefusal, type HideState, type Refusal } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
+import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 // owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
@@ -24,6 +25,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
 import { otherCustomersLotIds } from '../trace/wall' // FR-1g
+import { givenBy, reopenGiven, settleGiven } from '../substitutions/give-back'
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
@@ -35,6 +37,7 @@ import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../rese
 import { remnantSizeRefusalAt } from '../remnants/size'
 // B-W2b-289 (SCM-179): the site's default issue place (taken from first) and return place (when none is named).
 import { defaultPlaceFor } from '../locations-depth/defaults'
+import { blockToday, dayOf } from '../locations-depth/places'
 import { assertRemnantMoveReversible, remnantsOnClose, remnantsOnIssue, remnantsOnIssueReversed, remnantsOnMoveReversed, remnantsOnWholeReturn, tagRemnantInCommand } from '../remnants/lifecycle'
 import {
   itemUnitsOf,
@@ -359,8 +362,10 @@ export async function issueInCommand(
   // (B-W2b-289: the site's default issue place for the material's kind first, when none is asked).
   const locations = await readLocations(tx, balances.map((balance) => balance.locationId))
   const preferred = hide === null && !body.fromLocationId && balances.length > 1 ? await defaultIssuePlace(tx, workOrder.siteId, item.id) : null
+  // A closed place comes last: it is asked for only what the open ones do not hold (then the ledger says why).
+  const closed = new Set([...locations.values()].filter((place) => blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday())).map((place) => place.id))
   const sorted = [...balances].sort((a, b) =>
-    a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
+    closed.has(a.locationId) !== closed.has(b.locationId) ? (closed.has(a.locationId) ? 1 : -1) : a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
   )
   let left = new Dec(decision.baseQuantity)
   const takes: { locationId: string; baseQuantity: string }[] = []
@@ -598,6 +603,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
       } else if (hide) {
         await remnantsOnWholeReturn(tools, hide.id, workOrder.id, toLocationId)
       }
+      await settleGiven(tools, { workOrderId: workOrder.id, itemId: item.id, itemColourId, companyId: workOrder.companyId })
       tools.audit({
         action: 'inventory.return',
         recordType: 'WorkOrder',
@@ -669,6 +675,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   const picked = moves.map((move) => ({ ...move, baseQuantity: move.baseQuantity.toString() }))
   const [short] = original.reason === 'ISSUE' ? shortAtWork(picked, await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: { in: [...new Set(moves.map((move) => move.itemId))] } })) : []
   const shortOf = short ? (await readItems(tx, [short.itemId])).get(short.itemId) : undefined
+  const given = original.reason === 'ISSUE' ? await givenBy(tools, moves.map((move) => move.id)) : null
   const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts, short: short ? { label: shortOf?.code ?? short.itemId, baseUom: shortOf?.baseUom ?? '', ...short } : null })
   if (refusal) refused(refusal)
   if (options.undo) {
@@ -707,6 +714,8 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)
+  if (given) await reopenGiven(tools, given, moves.map((move) => move.id), workOrder.companyId, options.note)
+  else if (original.reason !== 'ISSUE') await settleGiven(tools, { workOrderId: workOrder.id, itemId: original.itemId, itemColourId: original.itemColourId, companyId: workOrder.companyId })
   tools.audit({
     action: options.undo ? 'inventory.undoIssue' : 'inventory.reverseIssue',
     recordType: 'WorkOrder',

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { addressShown } from '../../sales/portal-ordering/contract'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_ANSWER, ORDER_REQUEST_KINDS, REQUEST_STATUSES } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -28,6 +29,8 @@ const brandRequest = output({
   party: output({ id: id(), code: z.string(), name: z.string() }),
   /** The customer's person who asked. */
   askedBy: z.string().nullable(),
+  /** The delivery addresses the customer added that an Accept is the yes to: the window shows each, and names it with its version. */
+  newAddresses: z.array(addressShown),
   /** Who of us answered (the office's only: the customer never reads it). */
   answeredBy: z.string().nullable(),
   /** The amendment an accepted change made. */

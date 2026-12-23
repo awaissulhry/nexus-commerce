@@ -457,7 +457,8 @@ describe('B-PR-19 Quality & photos (GET /portal/production/:orderId/quality) —
   it('photos: only the one shared with B whose source is B’s own work order; never the legacy copy of the mixed lot (nor a copy of it), the office’s, a document or A’s', async () => {
     const read = await get('beta', quality(w.b.salesOrderId))
     // fix-pr-2: every hop of a copy's sources is followed (platform/files/content-wall): the copy of the legacy copy is not drawn.
-    expect(read.photos).toEqual([{ id: photos.betaCopy.id, name: 'Beta jacket front.jpg', contentType: 'image/jpeg', sizeBytes: photos.betaSource.sizeBytes, sharedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
+    // By its plain name outside the office: an uploaded name can say another customer (platform/files/shown-names).
+    expect(read.photos).toEqual([{ id: photos.betaCopy.id, name: 'Photo 1 of your order 1.jpg', contentType: 'image/jpeg', sizeBytes: photos.betaSource.sizeBytes, sharedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
     // A's photo id (its copy and its source) is as unknown to B as a wrong id.
     for (const fileId of [photos.alphaCopy.id, photos.alphaSource.id, photos.mixedSource.id, photos.officeOnly.id]) {
       const answer = await browsers.beta.get(`/files/${fileId}`)

@@ -22,8 +22,8 @@ describe('the portal top bar — one button size', () => {
     expect(css.match(/--fw-ptop-btn:/g)).toHaveLength(1)
   })
 
-  it('the eye and the bell (the DS ToolbarButtons in the bar) are the DS\'s 36 × 36 size with the design\'s 8 px corner; the bar sizes no DS button', () => {
-    expect(view.match(/<ToolbarButton\s+size="lg"/g)).toHaveLength(2)
+  it('the search of a phone, the eye and the bell (the DS ToolbarButtons in the bar) are the DS\'s 36 × 36 size with the design\'s 8 px corner; the bar sizes no DS button', () => {
+    expect(view.match(/<ToolbarButton\s+size="lg"/g)).toHaveLength(3)
     expect(ds).toMatch(/\.nds-tbtn\.lg \{\s*width: 36px;\s*height: 36px;\s*border-radius: var\(--nds-radius-lg\);\s*\}/)
     expect(css).not.toContain('.nds-tbtn')
   })

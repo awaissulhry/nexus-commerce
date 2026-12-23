@@ -416,7 +416,9 @@
   "person": {
     "firstAid": "Primo soccorso prestato",
     "hospital": "Inviato in ospedale",
-    "outside": "esterno"
+    "outside": "esterno",
+    "unnamed": "Un collega, non ancora nominato",
+    "colleague": "uno dei nostri, senza scheda"
   },
   "photos": {
     "add": "Aggiungi una foto",
@@ -482,6 +484,7 @@
     "CERTIFICATE_IN_FUTURE": "Il certificato è arrivato al più tardi adesso.",
     "CERTIFICATE_MISSING": "Registra prima quando è arrivato il certificato medico: fa partire le 48 ore.",
     "COURSE_NOT_ACTIVE": "Il corso non è un corso attivo dell’azienda.",
+    "FATAL_IS_INJURY": "Solo un infortunio può essere mortale: di’ prima che una persona si è fatta male.",
     "FATAL_NO_CERTIFICATE": "Un infortunio mortale si denuncia entro 24 ore dall’infortunio, non dal certificato: niente certificato né assenza.",
     "FILED_BEFORE_CERTIFICATE": "La denuncia si invia dopo la ricezione del certificato.",
     "FILED_BEFORE_EVENT": "La denuncia si invia dopo che l’incidente è avvenuto.",
@@ -534,7 +537,7 @@
     "kind": "Cosa è successo",
     "machine": "Macchina",
     "nature": "Natura della lesione",
-    "noStaffList": "L’elenco del personale è aperto all’ufficio sicurezza e a HR: indica un esterno per nome, oppure lascia vuoto e l’ufficio sicurezza aggiunge le persone.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi un collega a mano; l'ufficio sicurezza lo trova poi nell'elenco.",
     "none": "Nessuna",
     "outside": "Un esterno",
     "outsideName": "Nome",
@@ -565,7 +568,9 @@
     "when": "Quando",
     "where": "Dove",
     "whereHint": "Una postazione, una macchina o un luogo a parole: almeno uno.",
-    "who": "Chi"
+    "who": "Chi",
+    "colleague": "Un collega",
+    "colleagueHint": "Puoi lasciarlo vuoto e indicare chi era più tardi."
   },
   "reporter": {
     "anonymous": "Inviato senza nome: nessun lavoratore o tablet registrato.",
@@ -594,6 +599,7 @@
     "title": "Cosa chiede la legge"
   },
   "severity": {
+    "FATAL": "Mortale, o in pericolo di vita",
     "FIRST_AID": "Primo soccorso",
     "LOST_DAYS": "Giorni persi",
     "NONE": "Nessuna lesione",
@@ -671,7 +677,8 @@
     "when": "Quando",
     "where": "Dove",
     "fromCall": "Viene da",
-    "calledAt": "Una chiamata di aiuto del {at}"
+    "calledAt": "Una chiamata di aiuto del {at}",
+    "ownPhone": "Da un telefono personale"
   },
   "hurtCall": {
     "title": "{count, plural, one {Una chiamata per una persona ferita è senza segnalazione} other {# chiamate per una persona ferita sono senza segnalazione}}",
@@ -709,7 +716,7 @@
     "close": "Chiudi",
     "reading": "Lettura della chiamata…",
     "who": "Chi ha chiamato",
-    "nobodySignedIn": "Nessuno era entrato sul tablet",
+    "namesNobody": "Questa chiamata non nomina nessuno: nessuno era entrato, oppure questa sede non conserva chi.",
     "words": "Cosa ha scritto",
     "answer": "Cosa è stato risposto",
     "files": "Foto e note vocali",
@@ -718,5 +725,16 @@
     "erased": "Chi ha chiamato e le parole sono stati cancellati dopo il loro tempo.",
     "recorded": "Questa apertura è stata registrata.",
     "nothingLeft": "Non resta nulla da leggere."
+  },
+  "who": {
+    "title": "Indica chi era",
+    "openOf": "Indica chi era: {name}",
+    "staff": "Dall'elenco del personale",
+    "find": "Scrivi il nome",
+    "nobody": "Nessuno nell'elenco del personale ha questo nome.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi qui il nome.",
+    "byHand": "Non è nell'elenco del personale",
+    "save": "Salva il nome",
+    "said": "Scritto: {name}."
   }
 }

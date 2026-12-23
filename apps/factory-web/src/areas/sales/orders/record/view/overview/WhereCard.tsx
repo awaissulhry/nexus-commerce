@@ -60,7 +60,8 @@ import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
-import { openPointsOf, orderNumberOf } from '../../overview/model'
+import { openPointsOf, openShipmentOf, orderNumberOf, partlyGoneOf } from '../../overview/model'
+import { leadOf } from '../../production/flow-now'
 import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { useFlowWords } from '../../flow-words'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
@@ -211,7 +212,10 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
   const printed = printedOnceOf(order.chain) // gh-s1-walk2-order (E19)
-  const place = life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
+  // Every basket is past its last department: the pieces wait for Quality, as the band's chip says it.
+  const partly = life.note?.kind === 'PARTLY_SHIPPED' ? partlyGoneOf(order.progress) : null
+  const waitsRelease = (life.life === 'IN_PRODUCTION' || partly?.here === 'MAKING') && leadOf(model.flow.baskets)?.kind === 'ready'
+  const place = partly ? f('lm.where.partly', { count: partly.left, total: partly.left + partly.still }) : life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : waitsRelease ? `${cells.life('life.IN_PRODUCTION')} · ${cells.life('note.WAITS_FOR_RELEASE')}` : cells.life(`life.${life.life}`)
   // owr-s2-where (the Owner's picture; prototype rec.js:99 "In production · Patch & print. 1 piece in work, 0 ready."): in production the
   // answer says the pieces in work (in work orders, not yet released by quality) and ready (released, not shipped) — the order's own figures;
   // none in a work order yet: not said ("0 pieces in work" is never said of an order nothing of which is being made).
@@ -234,11 +238,14 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // order that left keeps the life chip on every line.
   const baskets = model.flow.baskets
   const lines = order.lines.filter((line) => !line.feeKind && !line.takenOut /* s2-lines-tabs (R6) */).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
-  const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
+  // One bar says where it is: the departments, from the baskets. The stages stand only where no basket is read, or while one was set by hand;
+  // else "Set the stage by hand…" is in the card's More menu.
+  const byBaskets = model.flow.departments?.some((tile) => tile.count > 0) === true || waitsRelease
+  const showStages = Boolean(hand) || (!byBaskets && (Boolean(stepPicks) || (handDoor?.kind === 'set' && !handDoor.held)))
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
-  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading' }
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading', printUnread: model.beforePrint?.checks === 'failed', release: waitsRelease, shipment: openShipmentOf(order), here: partly?.here ?? null }
   // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
   // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
   const onAttach = actions?.files?.onAttachMockup
@@ -256,6 +263,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
           <>
             <b>{place}.</b>
             {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
+            {partly ? ` ${f('lm.where.stillHere', { count: partly.still })}` : null}
           </>
         )
       }
@@ -340,7 +348,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
           ) : null}
         </div>
       ) : null}
-      <Moves order={order} model={model} actions={actions} quietWhenHeld />
+      <Moves order={order} model={model} actions={actions} quietWhenHeld stage={!showStages && handDoor?.kind === 'set' ? { held: sayHand(handDoor.held), open: () => actions?.onDialog?.({ kind: 'stageByHand', mode: 'set' }) } : null} />
       <CreditDialogs order={order} model={model} actions={actions} />
     </OverviewCard>
   )
@@ -451,15 +459,15 @@ function WhereStrips({ order, model, actions, waiting, retry }: { order: Order; 
  * the band (the page's one dialog slot; made elsewhere: its container's dialog, mounted once by the page). A move the reader may not run
  * is held with words (a held menu item says why). Read-only: no row.
  */
-function Moves({ order, model, actions, quietWhenHeld = false }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; /** owb-of-lm2: the design's Overview has no moves row — drawn only when a move can run now */ quietWhenHeld?: boolean }) {
+function Moves({ order, model, actions, quietWhenHeld = false, stage = null }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; /** owb-of-lm2: the design's Overview has no moves row — drawn only when a move can run now */ quietWhenHeld?: boolean; /** "Set the stage by hand…", where the stages are not drawn. */ stage?: { readonly held: string | null; readonly open: () => void } | null }) {
   const t = useT('orders')
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
   const locale = useLocale()
   // F-OO-108: Hold the whole order… reads the production read's work orders and the page's acts (its dialog is theirs).
   const read = readOf(model.production)
   const moves = whereMovesOf(order, { can: model.can, readOnly, elsewhere: model.elsewhere, work: read ? (read.work ?? null) : undefined, acts: model.workOrderActs?.can ?? null })
-  if (!moves) return null
-  if (quietWhenHeld && moves.shown.every((move) => move.held)) return null // owb-of-lm2
+  const drawn = moves && !(quietWhenHeld && moves.shown.every((move) => move.held)) ? moves : null // owb-of-lm2
+  if (!drawn && !stage) return null
   // A held move says why: the band's words (a phrase), or the hold plan's own words (both languages, the domain's).
   const heldOf = (move: WhereMove): string | null => (move.held ? ('key' in move.held ? t(move.held.key, move.held.params) : say(move.held, locale)) : model.busy ? t('held.busy') : null)
   const run = (move: WhereMove): void => {
@@ -472,12 +480,12 @@ function Moves({ order, model, actions, quietWhenHeld = false }: { order: Order;
   return (
     <>
       <div className="fw-so-where-moves" role="group" aria-label={t('where.moves')}>
-        {moves.shown.map((move) => (
+        {drawn?.shown.map((move) => (
           <Button key={move.id} size="sm" heldReason={heldOf(move)} onClick={() => run(move)}>
             {t(move.label.key)}
           </Button>
         ))}
-        {moves.more.length > 0 && (
+        {(stage || (drawn && drawn.more.length > 0)) && (
           <Menu
             label={
               <>
@@ -485,10 +493,13 @@ function Moves({ order, model, actions, quietWhenHeld = false }: { order: Order;
               </>
             }
             triggerProps={{ className: 'nds-btn sm', 'aria-label': t('where.moreOf', { number: order.number }) }}
-            items={moves.more.map((move) => {
-              const held = heldOf(move)
-              return { id: move.id, label: t(move.label.key), ...(move.id === 'cancel' ? { tone: 'danger' as const } : {}), disabled: !!held, ...(held ? { description: held } : { onSelect: () => run(move) }) }
-            })}
+            items={[
+              ...(stage ? [{ id: 'stage', label: t('where.manual.open'), disabled: !!stage.held, ...(stage.held ? { description: stage.held } : { onSelect: stage.open }) }] : []),
+              ...(drawn?.more ?? []).map((move) => {
+                const held = heldOf(move)
+                return { id: move.id, label: t(move.label.key), ...(move.id === 'cancel' ? { tone: 'danger' as const } : {}), disabled: !!held, ...(held ? { description: held } : { onSelect: () => run(move) }) }
+              }),
+            ]}
           />
         )}
       </div>

@@ -29,7 +29,7 @@ import {
   type WorkshopPanelModel,
 } from '../model'
 import { WorkshopDialogs } from './WorkshopDialogs'
-import { useScrapWords, useWords } from './words'
+import { useScrapWords, useUnitWords, useWords } from './words'
 import '../workshop.css'
 
 /** The panel's catalogues (its own, and the record's common words for the dialog frame). */
@@ -225,6 +225,7 @@ function ReachCard({ answer, model, actions }: PartProps) {
 
 function KitCard({ answer, model, actions }: PartProps) {
   const { t, sayWords } = useWords()
+  const unit = useUnitWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const lines = answer.job.kit.lines.filter((line) => line.status !== 'CANCELLED')
@@ -259,10 +260,10 @@ function KitCard({ answer, model, actions }: PartProps) {
                   </span>
                   {(line.colour || line.lot) && <span className="nds-summary-sub">{[line.colour, line.lot].filter(Boolean).join(' · ')}</span>}
                 </span>,
-                line.status === 'SENT' ? `${plain(line.quantity)} ${line.uom}` : t('kit.planned'),
+                line.status === 'SENT' ? `${plain(line.quantity)} ${unit(line.uom)}` : t('kit.planned'),
                 line.check ? (
                   <span key="q" className={line.check.short ? 'fw-by-warning' : 'fw-by-success'}>
-                    {plain(line.check.quantity)} {line.uom}
+                    {plain(line.check.quantity)} {unit(line.uom)}
                   </span>
                 ) : line.status === 'SENT' ? (
                   t('kit.notChecked')

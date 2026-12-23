@@ -4,6 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { isCurrentVersion, nextVersionNo, seriesRootOf, uploadingRefusal } from '@nexus/factory-domain/files/versions/rules'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
+import { questionFileStays } from '../question-files'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { FileView } from '../contract'
@@ -57,6 +58,7 @@ export async function deleteDocument(runtime: FilesRuntime, caller: CommandCalle
   if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why (3 to 500 characters): the audit keeps it.', [{ path: 'body/reason', message: 'Say why (3 to 500 characters).' }])
   const before = await readOfficeReached(caller, fileId)
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  questionFileStays(before)
   const root = seriesRootOf(before)
   const versions = await caller.withClient((client) => liveVersionsOf(client, root))
   await caller.withClient((client) => refuseWhole(client, versions, runtime.clock.now()))
@@ -103,6 +105,7 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
   const old = await readOfficeReached(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: old.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(old.recordType, old.kind, {})
+  questionFileStays(old)
   const name = cleanFileName(input.name)
   if (name === null) throw new ValidationError('The file needs a name.', [{ path: 'body/name', message: 'The file needs a name.' }])
   if (name === old.originalName) throw new ValidationError('The name is the same: nothing changes.', [{ path: 'body/name', message: 'Type another name.' }])

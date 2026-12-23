@@ -147,7 +147,7 @@ const LOT_WORDS = {
  * One LOT label per lot of the receipt that is no leather (a roll, a box): what the put-away asks for by its scan. One job each, once per lot
  * whatever is resent (`lot-label.<lot>`). No supplier on it: a floor session does not read the parties. Answers the lots whose label was queued: the others get their number by hand.
  */
-export async function queueLotLabels(caller: CommandCaller, context: FloorContext, receiptId: string, warn?: (error: DomainError, code: string) => void, language: LabelLanguage = 'it'): Promise<ReadonlySet<string>> {
+export async function queueLotLabels(caller: CommandCaller, context: FloorContext, receiptId: string, warn?: (error: DomainError, code: string) => void): Promise<ReadonlySet<string>> {
   const queued = new Set<string>()
   const { printer } = await tagTarget(caller, context, undefined)
   if (!printer) return queued
@@ -158,7 +158,9 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
     const items = await readItems(client, lots.map((lot) => lot.itemId))
     const colours = await readColours(client, lots.map((lot) => lot.itemColourId))
     const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, baseQuantity: true } })
-    const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true, locale: true } })
+    // In the company's own language, as its papers.
+    const language: LabelLanguage = company?.locale === 'en' ? 'en' : 'it'
     return lots.flatMap((lot): { code: string; id: string; label: LaidOutLabel }[] => {
       const item = items.get(lot.itemId)!
       if (item.tracking !== 'LOT') return []

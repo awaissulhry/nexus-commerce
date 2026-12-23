@@ -133,10 +133,10 @@ export async function getWorkOrderRouting(caller: CommandCaller, workOrderId: st
       const words = other
         ? frozen
           ? effectivityWords(other, [{ revision: revision.revision, workOrders: 1 }])
-          : { it: `Questo ordine di lavoro è sulla revisione ${revision.revision}; i nuovi usano la ${other.revision.revision} dal ${other.from}: sceglila prima del rilascio.`, en: `This work order is on revision ${revision.revision}; new ones use revision ${other.revision.revision} since ${other.from}: choose it before the release.` }
+          : { it: `Questo ordine di lavoro è sulla versione ${revision.revision}; i nuovi usano la ${other.revision.revision} dal ${other.from}: sceglila prima del rilascio.`, en: `This work order is on version ${revision.revision}; new ones use version ${other.revision.revision} since ${other.from}: choose it before the release.` }
         : frozen
-          ? { it: `Copia congelata del ciclo della revisione ${revision.revision}, quella in vigore.`, en: `A frozen copy of revision ${revision.revision}'s routing, the one in effect.` }
-          : { it: `Il rilascio copierà il ciclo della revisione ${revision.revision}.`, en: `The release will copy revision ${revision.revision}'s routing.` }
+          ? { it: `Copia congelata del ciclo della versione ${revision.revision}, quella in vigore.`, en: `A frozen copy of version ${revision.revision}'s routing, the one in effect.` }
+          : { it: `Il rilascio copierà il ciclo della versione ${revision.revision}.`, en: `The release will copy version ${revision.revision}'s routing.` }
       revisionView = {
         id: revision.id,
         revision: revision.revision,

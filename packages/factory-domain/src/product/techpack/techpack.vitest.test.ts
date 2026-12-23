@@ -323,13 +323,13 @@ describe('the QR to the current version (PRD-138)', () => {
 describe('the paper (owr-s4-7s, round 38 techPdfPages)', () => {
   it('prints the design\'s head, the QR words, the eleven parts numbered with the Italian headings, and the no-price foot', () => {
     const paper = techPackPaper(techPackViewOf(FACTS, { audience: 'INTERNAL', language: 'it', sections: [...TECH_PACK_SECTIONS], notAllowed: {} }), META)
-    expect(paper).toMatchObject({ title: 'SCHEDA TECNICA', styleLine: 'Touring jacket · SEED-JKT-01', versionLine: 'Revisione 2 (bozza) · Versione 2.2', audienceLine: 'Per: Fabbrica', qr: META.qr, code: META.code, qrWords: ['Scansiona per la', 'versione più recente'] })
+    expect(paper).toMatchObject({ title: 'SCHEDA TECNICA', styleLine: 'Touring jacket · SEED-JKT-01', versionLine: 'Versione 2 (bozza) · Copia 2.2', audienceLine: 'Per: Fabbrica', qr: META.qr, code: META.code, qrWords: ['Scansiona per la', 'versione più recente'] })
     expect(paper.footer.promise).toBe('Nessun prezzo e nessun costo in nessuna pagina.')
     expect(paper.sections.map((section) => section.section)).toEqual([...TECH_PACK_SECTIONS])
     expect(paper.sections.map((section) => section.title)).toEqual([
       '1 · Copertina', '2 · Immagini con note', '3 · Loghi e grafiche', '4 · Materiali', '5 · Colori', '6 · Taglie', '7 · Come si produce', '8 · Pannelli e protezioni', '9 · Etichette e imballaggio', '10 · Conformità', '11 · Modifiche',
     ])
-    expect(paper.banner).toBe('La revisione 2 è una bozza: può cambiare prima del rilascio.')
+    expect(paper.banner).toBe('La versione 2 è una bozza: può cambiare prima del rilascio.')
     // The office copy prints minutes and the workshop's name; the words a person typed stay as typed.
     expect(JSON.stringify(paper)).toMatch(/13\.75/)
     expect(JSON.stringify(paper)).toMatch(/Workshop Srl/)

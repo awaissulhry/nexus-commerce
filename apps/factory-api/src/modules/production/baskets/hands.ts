@@ -7,7 +7,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { givenSince, givesToday } from '../dispatch/gives'
+import { giveDaysOf, givenSince, givesToday } from '../dispatch/gives'
 import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -49,7 +49,8 @@ export async function officeHands(caller: CommandCaller, query: HandsQuery) {
     const { siteId } = about
     const timezone = (await db.site.findUnique({ where: { id: siteId }, select: { timezone: true } }))?.timezone
     const today = businessDate(now, timezone)
-    const dayStart = businessDayStart(today, timezone)
+    const days = await giveDaysOf(db, siteId, now)
+    const dayStart = businessDayStart(days[0]!, timezone)
     const answer = { team: about.team, asOf: toUtcIso(now) }
 
     const named = (await scanSubjectFor(db, siteId)) === 'WORKER' && (await workerGatesFor(db, [siteId])).at(siteId).open
@@ -68,7 +69,7 @@ export async function officeHands(caller: CommandCaller, query: HandsQuery) {
 
     // What each of them has: their open work, and today's gives.
     const openOf = await openWorkOfWorkers(db, siteId, workerIds, now)
-    const gives = await givesToday(db, siteId, today)
+    const gives = await givesToday(db, siteId, days)
     const theirs = gives.filter((row) => row.workerId !== null && workerIds.includes(row.workerId))
     const open = [...openOf.values()].flat()
     const reach: Prisma.BundleWhereInput[] = about.team

@@ -24,6 +24,7 @@ import { mailboxOf, makeSenders, markSenders, restsUntil, senderStateOf, senders
  *   wait      a mail on a record's thread waits in the queue (its text is kept: waitingFor, waitingSince); a mail whose text is
  *             never kept (a sign-in link, a notice) cannot, so it did not go, and says why.
  *   go on     the scheduler (every 5 minutes), and at once "Go on" and "Connect", let the oldest go while the day has room.
+ *   slower    it closes the line in the middle of a mail: that mail rests a quarter of an hour, all the others some minutes.
  *   silence   nobody answers at the mail service: the mails wait, one sign-in is tried again every five minutes, and after ten minutes
  *             it is said (the bell, and no window says "sent" any more). An answer ends it and everything goes on.
  *   too long  after three days a mail did not go: a person decides (Send again).
@@ -126,10 +127,12 @@ function newsOf(mailbox: Mailbox, problem: MailboxProblem, now: Date, mailId: st
   if (isNotTakenProblem(problem)) {
     // Different mails: one that is tried again and again is about itself.
     const known = settings.notTaken
-    if (!mailId || known?.saidAt || known?.mails.includes(mailId)) return null
+    // "Too fast" is about all of them: the mailbox rests as after a try without an answer, and nobody is told of so short a rest.
+    const slow = problem === 'TOO_FAST' ? { slowUntil: toUtcIso(new Date(now.getTime() + NO_ANSWER_REST_MS)) } : null
+    if (!mailId || known?.saidAt || known?.mails.includes(mailId)) return slow && { settings: slow, change: null }
     const mails = [...(known?.mails ?? []), mailId]
     const says = mails.length >= NOT_TAKEN_SAID
-    return { settings: { notTaken: { mails, since: known?.since ?? at, saidAt: says ? at : null } }, change: says ? 'REFUSES' : null }
+    return { settings: { ...slow, notTaken: { mails, since: known?.since ?? at, saidAt: says ? at : null } }, change: says ? 'REFUSES' : null }
   }
   if (!isNoAnswerProblem(problem) || isSignInProblem(settings.problem)) return null
   const since = settings.silence?.since ?? at

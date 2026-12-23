@@ -290,14 +290,16 @@ export function connectionsCard(facts: CardFacts, context: CardContext): CardMod
   const mail = more.state === 'ok' ? more.value.mail : null
   if (mail && mail.length > 0) {
     const of = (state: string) => mail.filter((row) => row.state === state).map((row) => row.name)
-    const [good, test, paused] = [of('WORKS'), of('TEST'), of('PAUSED')]
+    // The words of Connections: in practice the mail works, and nothing leaves.
+    const [practice, paused, stopped] = [of('TEST'), of('PAUSED'), of('STOPPED')]
+    const good = mail.filter((row) => row.state === 'WORKS' || row.state === 'TEST').map((row) => row.name)
     const base = { id: 'mail', ...at(page ? `${page}#mail` : undefined), ...look('#mail') }
     if (good.length === mail.length) {
       works++
-      rows.push({ ...base, state: 'ok', title: { key: 'mail.works' }, detail: said('mail.worksBody') })
-    } else if (good.length > 0) rows.push({ ...base, state: 'warn', title: { key: 'mail.some' }, detail: said('mail.someBody', { good: listed(good, locale), none: listed(mail.filter((row) => row.state !== 'WORKS').map((row) => row.name), locale) }) })
+      rows.push({ ...base, state: 'ok', title: { key: 'mail.works' }, detail: said(practice.length > 0 ? 'mail.practice' : 'mail.worksBody') })
+    } else if (good.length > 0) rows.push({ ...base, state: 'warn', title: { key: 'mail.some' }, detail: said('mail.someBody', { good: listed(good, locale), none: listed(mail.map((row) => row.name).filter((name) => !good.includes(name)), locale) }) })
     else if (paused.length > 0) rows.push({ ...base, state: 'bad', title: { key: 'mail.paused' }, detail: said('mail.pausedBody') })
-    else if (test.length > 0) rows.push({ ...base, state: 'warn', title: { key: 'mail.test' }, detail: said('mail.testBody') })
+    else if (stopped.length > 0) rows.push({ ...base, state: 'bad', title: { key: 'mail.stopped' }, detail: said('mail.stoppedBody') })
     else rows.push({ ...base, state: 'bad', title: { key: 'mail.none' }, detail: said('mail.noneBody') })
   }
   if (accounts.state === 'ok') {
@@ -314,7 +316,7 @@ export function connectionsCard(facts: CardFacts, context: CardContext): CardMod
           ? { id: 'tax', state: 'ok', title: { key: 'tax.works' }, detail: said('tax.worksBody'), ...at(page), ...look() }
           : own.length > 0 && without.length < italian.length
             ? { id: 'tax', state: 'warn', title: { key: 'tax.some' }, detail: said('tax.someBody', { names: listed(without.map(nameOf), locale) }), ...at(page), ...look() }
-            : { id: 'tax', state: 'warn', title: { key: own.length > 0 ? 'tax.test' : 'tax.none' }, detail: said(own.length > 0 ? 'tax.testBody' : 'tax.noneBody'), ...at(page), ...look() },
+            : { id: 'tax', state: 'warn', title: { key: 'tax.none' }, detail: said('tax.noneBody'), ...at(page), ...look() },
       )
     }
     const carriers = live('SENDCLOUD')
@@ -322,7 +324,7 @@ export function connectionsCard(facts: CardFacts, context: CardContext): CardMod
     rows.push(
       carriers.some(real)
         ? { id: 'carrier', state: 'ok', title: { key: 'carrier.works' }, detail: said('carrier.worksBody'), ...at(page), ...look() }
-        : { id: 'carrier', state: 'plain', title: { key: carriers.length > 0 ? 'carrier.test' : 'carrier.none' }, detail: said('carrier.noneBody'), ...at(page), ...look() },
+        : { id: 'carrier', state: 'plain', title: { key: 'carrier.none' }, detail: said('carrier.noneBody'), ...at(page), ...look() },
     )
   } else {
     const row = pendingRow('accounts', { key: 'connections.title' }, accounts)
