@@ -101,12 +101,13 @@ async function digestOf(
     })
     const stored = await preferencesOf(client, input.userId)
     const party = await client.party.findUnique({ where: { id: input.partyId }, select: { code: true } })
-    return { rows, stored, partyCode: party?.code ?? input.partyId }
+    const guest = (await client.user.findUnique({ where: { id: input.userId }, select: { partnerKind: true } }))?.partnerKind === 'GUEST'
+    return { rows, stored, guest, partyCode: party?.code ?? input.partyId }
   })
   if (!facts) return 'skip'
   const due = facts.rows.filter((row) => {
     const topic = topicOfNotice(row, kindTopic)
-    return topic !== null && input.frequencies.includes(frequencyOf(topic, facts.stored))
+    return topic !== null && input.frequencies.includes(frequencyOf(topic, facts.stored, facts.guest))
   })
   if (due.length === 0) return 'skip'
   // The company whose portal the summary is of: the newest notification's (a tenant-wide partner's companies apart).

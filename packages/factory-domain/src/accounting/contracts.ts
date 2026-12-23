@@ -184,6 +184,8 @@ export type ExportRowView = z.infer<typeof exportRowView>
 const held = output({ allowed: z.boolean(), reason: z.string().nullable() })
 
 export const exportRecordView = exportRowView.extend({
+  /** The accountants who have it on their page now, by name: nobody hands the files over to them. Empty: none has access, or it is not exported. */
+  seenBy: z.array(z.string()),
   checks: z.array(checkView),
   manifest: z.array(
     output({
