@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
-import type { LabelsOwedRead, OwedPrinted, OwedSubject, OwedWait } from '../../record-panels/labels-owed/api'
-import { labelsCame, useLastLabels } from '../../lib/garment-labels-pdf'
+import type { LabelsOwedRead, OwedLine, OwedPrinted, OwedSubject, OwedWait } from '../../record-panels/labels-owed/api'
+import { labelsCame, labelsOfList, useLastLabels } from '../../lib/garment-labels-pdf'
 import { WithMessages } from '../../record-panels/i18n'
 import { WithoutFibresFloor } from '../without-fibres/WithoutFibresFloor'
 import { floorStepUp } from '../tasks/shared/step-up'
@@ -43,14 +43,15 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [waits, setWaits] = useState<readonly OwedWait[]>([])
   const [said, setSaid] = useState<Said | null>(null)
-  /** Labels made as a PDF a moment ago: one press prints the file again, and counts nothing. */
-  const file = useLastLabels()
   const [sheet, setSheet] = useState<OwedSheet | null>(null)
   /** What the PIN signs: the reason chosen, and the key of the act (the same one after the PIN). */
   const signing = useRef<{ reason: string; key: string } | null>(null)
   const keys = useRef(new Map<string, string>())
   const { orderId, workOrderId, shipmentId, bundleId } = on
   const subject = useMemo<OwedSubject>(() => ({ ...(orderId ? { orderId } : {}), ...(workOrderId ? { workOrderId } : {}), ...(shipmentId ? { shipmentId } : {}), ...(bundleId ? { bundleId } : {}) }), [orderId, workOrderId, shipmentId, bundleId])
+  /** Labels made as a PDF a moment ago: one press prints the file again, and counts nothing. */
+  const listed = labelsOfList(subject)
+  const file = useLastLabels(listed)
 
   const load = useCallback(async () => {
     const answer = await readOwed(api, subject)
@@ -72,8 +73,8 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
   }
 
   /** What a press made: its PDF is printed where no printer can be added, and said. */
-  const made = async (value: OwedPrinted, key: 'printed' | 'again') => {
-    const came = await labelsCame(api, value.pdf)
+  const made = async (value: OwedPrinted, key: 'printed' | 'again', line: OwedLine) => {
+    const came = await labelsCame(api, value.pdf, { of: listed, name: `${line.workOrder.number} ${line.size}`, count: value.printed })
     setSaid(value.problem ? { key: 'printer', count: 0 } : value.printed > 0 && came ? { key: key === 'printed' && value.pdf?.length ? 'pdf' : key, count: value.printed } : null)
   }
 
@@ -101,7 +102,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(act)
     setSheet(null)
     setWaits(answer.ok ? answer.value.waits : [])
-    if (answer.ok) await made(answer.value, 'again')
+    if (answer.ok) await made(answer.value, 'again', now.line)
     else setSaid(saidOf(answer.problem))
     await again()
   }
@@ -117,7 +118,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId, ...(shipmentId ? { shipmentId } : {}) }, key)
       if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(action.line.workOrderSizeId)
       setWaits(answer.ok ? answer.value.waits : [])
-      if (answer.ok) await made(answer.value, 'printed')
+      if (answer.ok) await made(answer.value, 'printed', action.line)
       else setSaid(saidOf(answer.problem))
       await again()
       return setBusy(null)
@@ -166,5 +167,5 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     setSheet({ ...sheet, busy: false, pinProblem: pin.problem })
   }
   if (!read) return null
-  return <OwedCard model={{ read, language, busy, waits, said, file: file ? (file.came ? 'again' : 'lost') : null, sheet, fibresAct: (line) => <WithoutFibresFloor api={api} workOrderId={line.workOrder.id} language={language} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void (line.owed > 0 ? onAction({ type: 'print', line }) : again()) }} /> }} onAction={(action) => void onAction(action)} />
+  return <OwedCard model={{ read, language, busy, waits, said, file: file ? { came: file.came, name: file.name, count: file.count } : null, sheet, fibresAct: (line) => <WithoutFibresFloor api={api} workOrderId={line.workOrder.id} language={language} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void (line.owed > 0 ? onAction({ type: 'print', line }) : again()) }} /> }} onAction={(action) => void onAction(action)} />
 }

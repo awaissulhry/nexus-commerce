@@ -65,7 +65,7 @@ export const labelWhyOut = output({
   languages: z.array(z.string()),
   /** The textile parts without fibres, and their materials (empty on the floor). */
   parts: z.array(z.enum(COMPONENTS)),
-  materials: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+  materials: z.array(output({ id: id(), code: z.string(), name: z.string(), lacks: z.enum(['FIBRES', 'WEIGHT']) })),
   printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }).nullable(),
   label: output({ widthMm: z.string(), heightMm: z.string() }).nullable(),
 })

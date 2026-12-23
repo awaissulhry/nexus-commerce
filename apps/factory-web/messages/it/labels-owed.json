@@ -86,8 +86,10 @@
   "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro.",
   "file": {
     "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
-    "again": "Stampa il PDF",
     "made": "Le etichette sono state fatte in PDF poco fa.",
-    "once": "Stampa di nuovo il PDF"
+    "once_one": "Ristampa {count} etichetta di {name}",
+    "once_other": "Ristampa {count} etichette di {name}",
+    "again_one": "Stampa {count} etichetta di {name}",
+    "again_other": "Stampa {count} etichette di {name}"
   }
 }

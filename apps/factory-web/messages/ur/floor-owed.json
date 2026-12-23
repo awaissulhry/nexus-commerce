@@ -73,9 +73,11 @@
   },
   "file": {
     "lost": "لیبل بن گئے ہیں، مگر PDF نہیں آئی۔",
-    "again": "PDF پرنٹ کریں",
     "made": "لیبل ابھی PDF میں بنے ہیں۔",
-    "once": "PDF دوبارہ پرنٹ کریں"
+    "once_one": "{name} کا {count} لیبل دوبارہ پرنٹ کریں",
+    "once_other": "{name} کے {count} لیبل دوبارہ پرنٹ کریں",
+    "again_one": "{name} کا {count} لیبل پرنٹ کریں",
+    "again_other": "{name} کے {count} لیبل پرنٹ کریں"
   },
   "part": {
     "SHELL": "باہر کا کپڑا",

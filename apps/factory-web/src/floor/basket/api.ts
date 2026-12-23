@@ -1,3 +1,4 @@
+import { basketNameOf } from '../../lib/production/basket-name'
 import { printGarmentLabels } from '../../lib/garment-labels-pdf'
 import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/production/baskets/leader-day'
 import { z } from 'zod'
@@ -745,7 +746,8 @@ export async function passAndRelease(api: ApiClient, bundleId: string, body: Pas
   if (!answer.ok) return answer
   // The release stands, whatever becomes of the file: a label that did not come is said, and is printed again from the garment's card.
   const { labels } = answer.value
-  const came = await printGarmentLabels(api, labels.pdf).then(() => true, () => false)
+  const { release, code } = answer.value
+  const came = await printGarmentLabels(api, labels.pdf, release ? { of: `release:${release.id}`, name: basketNameOf(code), count: labels.printed } : null).then(() => true, () => false)
   return came ? answer : { ok: true, value: { ...answer.value, labels: { ...labels, problem: labels.problem ?? 'pdf' } } }
 }
 

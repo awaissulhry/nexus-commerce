@@ -265,7 +265,7 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
     manufactured: header.releasedAt ? { date: businessDate(header.releasedAt), recordType: 'WorkOrder', recordId: header.id, reference: header.number } : null,
     date,
     marketLanguages: language ? [language] : [],
-    ...(forWhom.fibres ? { fibres: { lines: forWhom.fibres.lines.get(cell.colourwayId) ?? [], without: forWhom.fibres.without, named: forWhom.fibres.named } } : {}),
+    ...(forWhom.fibres ? { fibres: { lines: forWhom.fibres.lines.get(cell.colourwayId) ?? [], colours: [...forWhom.fibres.lines.values()], without: forWhom.fibres.without, named: forWhom.fibres.named } } : {}),
   })
 }
 
@@ -287,10 +287,11 @@ export interface ForWhom {
 }
 
 /** The materials of the version these garments are made to, in each colour, and what was said of their labels ("Print without them"). */
-async function fibresOfCells(client: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'styleRevisionId'>, cells: readonly Pick<CellRow, 'colourwayId'>[], named: boolean): Promise<ForWhom['fibres']> {
+export async function fibresOfWork(client: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'styleRevisionId'>, named: boolean): Promise<ForWhom['fibres']> {
   if (header.styleRevisionId === null) return null
   const lines = new Map<string, readonly LineFacts[]>()
-  for (const id of new Set(cells.map((cell) => cell.colourwayId))) {
+  // Every colour of the work order, whatever sizes are asked now.
+  for (const id of new Set((await client.workOrderSize.findMany({ where: { workOrderId: header.id }, select: { colourwayId: true }, orderBy: { colourwayId: 'asc' } })).map((cell) => cell.colourwayId))) {
     lines.set(id, (await revisionLines(client, { styleId: header.styleId, revisionId: header.styleRevisionId, size: null, only: [id] })).colourways[0]?.lines ?? [])
   }
   const passes = await client.holdPass.findMany({ where: { workOrderId: header.id, kind: 'LABEL_FIBRES' }, select: { recordId: true } })
@@ -305,7 +306,7 @@ export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader,
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
     persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
     certificates: await certificatesOfCells(client, new Map(cells.flatMap((cell) => (cell.measurementProfileId === null ? [] : [[garmentKey(cell), { ...cell, styleId: header.styleId }] as const]))), printDay(serverClock.now())),
-    fibres: await fibresOfCells(client, header, cells, context.audience === 'office'),
+    fibres: await fibresOfWork(client, header, context.audience === 'office'),
     left: await partsOf(client, cells.map((cell) => cell.id), GONE),
   }))
 }

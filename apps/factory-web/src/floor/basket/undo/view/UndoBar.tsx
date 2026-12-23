@@ -97,7 +97,7 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
   const tc = useT('floor-counts')
   const { entry } = model
   // The labels of this release were made as a PDF: printed once more from here (no paper, the wrong size, a window closed), counted once.
-  const pdf = useLastLabels()
+  const pdf = useLastLabels(entry?.kind === 'release' ? `release:${entry.releaseId}` : null)
   const anyway = entry && model.asks && model.asks.length > 0 && onAnyway ? undoAnywayOf(entry, model.asks, tb) : null
   // owr-s5-10: a Done (S5 N25: a Start for) has Undo while its Undo time lasts (the store marks it `expired` after); the others always.
   const canUndo = entry !== null && !((entry.kind === 'done' || entry.kind === 'startFor') && entry.expired === true)
@@ -132,7 +132,7 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
           ) : null}
           {entry?.kind === 'release' && pdf ? (
             <FloorButton size="md" variant={pdf.came ? 'secondary' : 'primary'} className="fw-bk-inl" icon={<Printer />} onClick={() => void pdf.again()}>
-              {tb(pdf.came ? 'undo.pdfOnce' : 'undo.pdfPrint')}
+              {tb(pdf.came ? 'undo.pdfOnce' : 'undo.pdfPrint', { count: pdf.count, name: pdf.name })}
             </FloorButton>
           ) : null}
           {canUndo ? (

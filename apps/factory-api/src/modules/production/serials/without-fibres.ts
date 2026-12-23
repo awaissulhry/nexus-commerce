@@ -1,11 +1,13 @@
 import { NotFoundError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { command, type CommandCaller } from '../../../core/command'
+import { lackingIn } from '../../compliance/labels/preview'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { namedWorker } from '../calls/station'
 import { scanWorkOrderLock } from '../scans/store'
-import { workerOf } from './facts'
+import { asTenantSystem, fibresOfWork, workerOf } from './facts'
 import { mayPrint } from './owed'
 import { readHeader } from './store'
 
@@ -27,6 +29,14 @@ export async function printWithoutFibres(caller: CommandCaller, workOrderId: str
   const labelTemplateId = header.labelTemplateId
   if (!labelTemplateId) throw new InvalidStateError(`Work order ${header.number} has no garment label yet.`)
   const reason = body.reason.trim()
+  // What is missing now, in every colour: a yes is for something, and the history says for what.
+  const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
+  const lacking = await reader.withClient(async (db) => {
+    const fibres = await fibresOfWork(db, header, true)
+    const label = await db.labelTemplate.findUnique({ where: { id: labelTemplateId }, select: { composition: true } })
+    return fibres && label ? lackingIn(compositionOf(label.composition).composition, { colours: [...fibres.lines.values()], named: true }) : null
+  })
+  if (!lacking || lacking.parts.length === 0) throw new InvalidStateError('The label names the fibres of every textile part now: print it.')
   const { result } = await command(caller, { name: 'production.labelWithoutFibres', idempotencyKey, input: { workOrderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await scanWorkOrderLock(tx, context.tenantId, header.id)
@@ -55,7 +65,7 @@ export async function printWithoutFibres(caller: CommandCaller, workOrderId: str
         select: { id: true },
       })
     }
-    tools.audit({ recordType: 'WorkOrder', recordId: header.id, companyId: header.companyId, siteId: header.siteId, after: { labelWithoutFibres: { labelTemplateId, ...(said ? { already: true } : {}) } } })
+    tools.audit({ recordType: 'WorkOrder', recordId: header.id, companyId: header.companyId, siteId: header.siteId, after: { labelWithoutFibres: { labelTemplateId, parts: lacking.parts, materials: lacking.materials.map((material) => material.code), ...(said ? { already: true } : {}) } } })
     return { workOrderId: header.id, labelTemplateId }
   })
   return result

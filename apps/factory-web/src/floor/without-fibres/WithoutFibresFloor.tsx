@@ -61,6 +61,7 @@ export function WithoutFibresFloorView({ language, open, busy, said, onOpen, onS
       </FloorButton>
       <Modal open={open} onClose={() => (busy ? undefined : onOpen(false))} title={t('why')} size="md" sheet className="fw-floor-dialog" labels={labels}>
         <div className="fw-floor-dialog-body">
+          <p className="fw-floor-dialog-line">{t('forAll')}</p>
           {FIBRE_REASONS.map(({ code, words }) => (
             <FloorButton key={code} size="lg" variant="secondary" block icon={<Printer />} heldReason={held} onClick={() => onSay(words.en)}>
               {words[lang]}

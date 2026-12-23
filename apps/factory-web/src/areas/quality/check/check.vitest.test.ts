@@ -310,7 +310,7 @@ describe('the press', () => {
       return (path.endsWith('/move') ? { groupId: 'grp-1', moved: 1, stay: 0, stayWords: [] } : { results: [] }) as T
     }
     const api: ApiClient = { request, get: (path, options) => request('GET', path, options), post: (path, options) => request('POST', path, options), bytes: async () => { throw new Error('no files here') } }
-    await passBaskets(api, [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }])
+    await passBaskets(api, [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }], 'list:made-up')
     await sendBack(api, { bundleIds: ['bnd-1'], toOperationId: 'op-sew', note: 'Zips', clientEventId: 'back-0001' })
     expect(writes).toEqual([
       { path: '/production/baskets/pass-and-release', body: { baskets: [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }] } },

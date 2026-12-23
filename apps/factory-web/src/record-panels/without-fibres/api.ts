@@ -9,5 +9,5 @@ export const sayWithoutFibres = (api: ApiClient, workOrderId: string, reason: st
 /** What a label's wait says of its fibres (the answer of the check and of the print). */
 export interface FibresWhy {
   readonly parts?: readonly string[] | undefined
-  readonly materials?: readonly { readonly id: string; readonly code: string; readonly name: string }[] | undefined
+  readonly materials?: readonly { readonly id: string; readonly code: string; readonly name: string; readonly lacks: 'FIBRES' | 'WEIGHT' }[] | undefined
 }

@@ -73,9 +73,11 @@
   },
   "file": {
     "lost": "The labels are made, and the PDF did not come.",
-    "again": "Print the PDF",
     "made": "The labels were made as a PDF a moment ago.",
-    "once": "Print the PDF again"
+    "once_one": "Print the {count} label of {name} again",
+    "once_other": "Print the {count} labels of {name} again",
+    "again_one": "Print the {count} label of {name}",
+    "again_other": "Print the {count} labels of {name}"
   },
   "part": {
     "SHELL": "the outer fabric",

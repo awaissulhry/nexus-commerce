@@ -14,6 +14,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
 import { AddPaperAct } from '../../../record-panels/add-paper/AddPaperAct'
 import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
+import { labelsOfList } from '../../../lib/garment-labels-pdf'
 import { WithoutFibres } from '../../../record-panels/without-fibres/WithoutFibres'
 import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
@@ -202,7 +203,7 @@ function QualityCheckContainer() {
       return body
     })
     try {
-      const { results } = await guard('stepUp.sentence.release', () => passBaskets(api, bodies))
+      const { results } = await guard('stepUp.sentence.release', () => passBaskets(api, bodies, labelsOfList(session.company ? { companyId: session.company.id } : {})))
       pressIds.current.clear()
       const codeOf = (bundleId: string) => rows.find((row) => row.bundleId === bundleId)?.code ?? ''
       const done = outcomeOf(results, codeOf)

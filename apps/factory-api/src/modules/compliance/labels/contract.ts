@@ -240,7 +240,7 @@ const standardPlan = {
       output({ kind: z.literal('MEASURES'), scaleId: id(), sizes: z.array(z.string()), usual: z.boolean() }),
       output({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: id(), sizes: z.array(z.string()) }),
       output({ kind: z.literal('PAPER'), paper: z.enum(DOCUMENT_KINDS), languages: z.array(z.string()) }),
-      output({ kind: z.literal('FIBRES'), parts: z.array(z.enum(COMPONENTS)), materials: z.array(output({ id: id(), code: z.string(), name: z.string() })) }),
+      output({ kind: z.literal('FIBRES'), parts: z.array(z.enum(COMPONENTS)), materials: z.array(output({ id: id(), code: z.string(), name: z.string(), lacks: z.enum(['FIBRES', 'WEIGHT']) })) }),
       output({ kind: z.literal('CERTIFICATE') }),
       output({ kind: z.literal('NO_PRINTER'), siteId: id(), site: z.string() }),
       output({ kind: z.literal('PRINTER_TOO_SMALL'), siteId: id(), site: z.string(), printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }), label: labelMm }),

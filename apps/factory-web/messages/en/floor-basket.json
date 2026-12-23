@@ -322,8 +322,10 @@
       "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
     },
     "pdfLost": "The labels are made, and the PDF did not come.",
-    "pdfPrint": "Print the PDF",
-    "pdfOnce": "Print the PDF again"
+    "pdfOnce_one": "Print the {count} label of {name} again",
+    "pdfOnce_other": "Print the {count} labels of {name} again",
+    "pdfPrint_one": "Print the {count} label of {name}",
+    "pdfPrint_other": "Print the {count} labels of {name}"
   },
   "give": {
     "whom": "Give it to whom?",

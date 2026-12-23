@@ -1,5 +1,5 @@
-import { computeComposition, labelFibres, type LineFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
-import { animalOriginText } from '@nexus/factory-domain/compliance/labels/rules'
+import { COMPONENTS, computeComposition, labelFibres, type Component, type LacksOnMaterial, type LineFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { animalOriginText, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
 import { labelQrOf } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
 import { renderLabel, type CellCertificate, type Identification, type LabelValues, type RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
@@ -307,8 +307,19 @@ export interface GarmentLabelQuestion {
   readonly fibres?: GarmentFibres | undefined
 }
 
+/** What the labels of a work order lack in any of its colours; its materials only for who may know them by name. */
+export function lackingIn(typed: readonly CompositionPart[], fibres: Pick<GarmentFibres, 'colours' | 'named'>): { readonly parts: Component[]; readonly materials: LacksOnMaterial[] } {
+  const each = fibres.colours.map((lines) => labelFibres(typed, lines))
+  return {
+    parts: COMPONENTS.filter((part) => each.some((one) => one.missing.includes(part))),
+    materials: fibres.named ? [...new Map(each.flatMap((one) => one.materials).map((material) => [`${material.id}|${material.lacks}`, material])).values()] : [],
+  }
+}
+
 export interface GarmentFibres {
   readonly lines: readonly LineFacts[]
+  /** The same of every colour of the work order: "Print without them" is said for all its garments, so all that is missing is named. */
+  readonly colours: readonly (readonly LineFacts[])[]
   /** The labels that print without the fibres nobody knows (ids of labels), as somebody said with a reason. */
   readonly without: ReadonlySet<string>
   /** The reader may know the materials by name. */
@@ -336,7 +347,7 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
     size: cell.size,
     certificate: cell.certificate,
     identification: question.identification,
-    lacksFibres: said ? { parts: said.missing, materials: question.fibres!.named ? said.materials : [], without: question.fibres!.without.has(row.id) } : null,
+    lacksFibres: said && said.missing.length > 0 ? { ...lackingIn(typed.composition, question.fibres!), without: question.fibres!.without.has(row.id) } : null,
     manufactured: question.manufactured,
     date: question.date,
     sample: false,

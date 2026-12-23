@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { careOf, compositionOf, layoutOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
-import { COMPONENTS, labelFibres, type Component, type LineFacts, type MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { COMPONENTS, labelFibres, type Component, type LacksOnMaterial, type LineFacts, type MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import type { LeatherMaterial } from '@nexus/factory-domain/compliance/textile-rules/leather'
 import type { PlaceFacts, StepFacts } from '@nexus/factory-domain/compliance/textile-rules/origin'
 import type { ColourwayLines, LabelFacts } from '@nexus/factory-domain/compliance/textile-rules/rules'
@@ -104,7 +104,7 @@ export async function revisionLines(db: Reader, input: { readonly styleId: strin
 /** Textile parts without fibres, and the materials where they are filled in. */
 export interface FibresLacking {
   readonly parts: Component[]
-  readonly materials: { readonly id: string; readonly code: string; readonly name: string }[]
+  readonly materials: LacksOnMaterial[]
 }
 
 /** The textile parts that neither this label nor the materials of these versions name fibres for, in any colour (`only`: of these); null: none. */

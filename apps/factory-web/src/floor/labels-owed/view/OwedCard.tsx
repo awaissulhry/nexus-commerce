@@ -41,8 +41,8 @@ export interface OwedCardModel {
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
   readonly said: { readonly key: 'printed' | 'pdf' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
-  /** Labels were made as a PDF a moment ago: it did not come ('lost'), or it can be printed again. */
-  readonly file?: 'lost' | 'again' | null
+  /** This card's labels were made as a PDF a moment ago: it did not come, or it can be printed again. */
+  readonly file?: { readonly came: boolean; readonly name: string; readonly count: number } | null
   /** "Print without them": a textile part has no fibres. */
   readonly fibresAct?: (line: OwedLine) => ReactNode
   readonly sheet: OwedSheet | null
@@ -69,15 +69,15 @@ const nameOf = (line: OwedLine): string => [line.style.name || line.style.code, 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
   const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
-  if (lines.length === 0 && !model.said && model.file !== 'lost') return null
+  if (lines.length === 0 && !model.said && (!model.file || model.file.came)) return null
   const held = model.busy ? t('busy') : null
   return (
     <section className="fw-fo-card" aria-label={t('label')}>
       {model.file ? (
-        <div role={model.file === 'lost' ? 'alert' : 'status'} className="fw-fo-line">
-          <span className="fw-fo-sub">{t(model.file === 'lost' ? 'file.lost' : 'file.made')}</span>
-          <FloorButton size={model.file === 'lost' ? 'lg' : 'md'} variant={model.file === 'lost' ? 'primary' : 'secondary'} block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
-            {t(model.file === 'lost' ? 'file.again' : 'file.once')}
+        <div role={!model.file.came ? 'alert' : 'status'} className="fw-fo-line">
+          <span className="fw-fo-sub">{t(!model.file.came ? 'file.lost' : 'file.made')}</span>
+          <FloorButton size={!model.file.came ? 'lg' : 'md'} variant={!model.file.came ? 'primary' : 'secondary'} block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {t(!model.file.came ? 'file.again' : 'file.once', { count: model.file.count, name: model.file.name })}
           </FloorButton>
         </div>
       ) : null}

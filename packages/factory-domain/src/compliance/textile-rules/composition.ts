@@ -368,8 +368,22 @@ export interface LabelFibres {
   readonly composition: readonly CompositionPart[]
   /** The textile parts nobody named fibres for. */
   readonly missing: readonly Component[]
-  /** Their materials without fibres: where they are filled in. */
-  readonly materials: readonly { readonly id: string; readonly code: string; readonly name: string }[]
+  /** Their materials, and what is filled in there: the fibres, or (several with their fibres in one part) the weight they are reckoned by. */
+  readonly materials: readonly LacksOnMaterial[]
+}
+export interface LacksOnMaterial {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly lacks: 'FIBRES' | 'WEIGHT'
+}
+
+/** What keeps the fibres of one part unknown: materials without fibres, else those without a weight; each once. */
+function lacksOf(lines: readonly LineFacts[]): LacksOnMaterial[] {
+  const bare = lines.filter((line) => fibresOf(line.material).length === 0)
+  const lacks = bare.length > 0 ? ('FIBRES' as const) : ('WEIGHT' as const)
+  const of = bare.length > 0 ? bare : lines.filter((line) => lineWeight(line).grams === null)
+  return [...new Map(of.map(({ material }) => [material.id, { id: material.id, code: material.code, name: material.name, lacks }])).values()]
 }
 
 /**
@@ -384,7 +398,7 @@ export function labelFibres(typed: readonly CompositionPart[], lines: readonly L
   return {
     composition: [...typed, ...open.flatMap((part) => (part.fibres === null ? [] : [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }]))],
     missing: missing.map((part) => part.component),
-    materials: [...new Map(lines.filter((line) => line.qty !== null && fibresOf(line.material).length === 0 && missing.some((part) => part.component === componentOf(line.material))).map(({ material }) => [material.id, { id: material.id, code: material.code, name: material.name }])).values()],
+    materials: missing.flatMap((part) => lacksOf(lines.filter((line) => line.qty !== null && componentOf(line.material) === part.component))),
   }
 }
 

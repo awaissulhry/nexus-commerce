@@ -3,7 +3,7 @@ import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions
 import { activationProblems, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
 import { compositionOf, DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
 import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
-import { computeComposition, type Component } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { computeComposition, type Component, type LacksOnMaterial } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
@@ -49,7 +49,7 @@ export type LabelAsk =
   | { readonly kind: 'MEASURES'; readonly scaleId: string; readonly sizes: string[]; readonly usual: boolean }
   | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string; readonly sizes: string[] }
   | { readonly kind: 'PAPER'; readonly paper: DocumentKind; readonly languages: string[] }
-  | { readonly kind: 'FIBRES'; readonly parts: Component[]; readonly materials: { readonly id: string; readonly code: string; readonly name: string }[] }
+  | { readonly kind: 'FIBRES'; readonly parts: Component[]; readonly materials: LacksOnMaterial[] }
   | { readonly kind: 'CERTIFICATE' }
   | { readonly kind: 'NO_PRINTER'; readonly siteId: string; readonly site: string }
   | { readonly kind: 'PRINTER_TOO_SMALL'; readonly siteId: string; readonly site: string; readonly printer: NonNullable<LabelWhy['printer']>; readonly label: { readonly widthMm: string; readonly heightMm: string } }

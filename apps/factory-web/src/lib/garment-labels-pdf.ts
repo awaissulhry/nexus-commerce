@@ -14,8 +14,20 @@ const mayCome = (error: unknown): boolean => !isApiError(error) || error.status 
 /** The server names at most so many prints of one press. */
 const AT_ONCE = 200
 
+/** Whose labels a print is: the place that may offer it again, and what is said of it. Nobody offers a print without it. */
+export interface LabelsOf {
+  /** The release, or the list, whose press it was. Shown there and nowhere else: a label on another garment is the worst mistake it can make. */
+  readonly of: string
+  /** The basket or the work order by its name; empty: the list itself. */
+  readonly name: string
+  readonly count: number
+}
+
+/** The list "Labels still to print" of one order, basket, shipment or company, as the owner of a print. */
+export const labelsOfList = (on: object): string => `list:${JSON.stringify(Object.entries(on).filter(([, id]) => Boolean(id)).sort(([a], [b]) => (a < b ? -1 : 1)))}`
+
 /** The labels the last press on this page made as a PDF. The file counts nothing, so it is printed again as often as the paper needs. */
-export interface LastLabels {
+export interface LastLabels extends LabelsOf {
   readonly ids: readonly string[]
   readonly at: number
   /** The print window was opened; false: the file did not come at all. */
@@ -31,9 +43,11 @@ const keep = (next: LastLabels | null) => {
   for (const listener of listeners) listener()
 }
 export const lastLabels = (): LastLabels | null => last
+/** Another person, or nobody, is at this screen now: the labels of the one before are not offered. */
+export const forgetLabels = (): void => keep(null)
 
-/** The labels of the last press, for the minutes in which their file can be printed again: paper that ran out, the wrong size, a window closed. */
-export function useLastLabels(): LastLabels | null {
+/** The labels of the last press of THIS release or list (`of`), for the minutes in which their file can be printed again: paper that ran out, the wrong size, a window closed. */
+export function useLastLabels(of: string | null): LastLabels | null {
   const now = useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
@@ -48,7 +62,7 @@ export function useLastLabels(): LastLabels | null {
     const timer = setTimeout(() => setOver(now), Math.max(0, now.at + PDF_AGAIN_MS - Date.now()))
     return () => clearTimeout(timer)
   }, [now])
-  return now === over ? null : now
+  return now === over || now?.of !== of ? null : now
 }
 
 /**
@@ -56,9 +70,9 @@ export function useLastLabels(): LastLabels | null {
  * file, every label on a page of its own size, and opens the browser's print window. The fetch counts nothing, so it is asked again by itself when
  * the connection broke. It throws when the file does not come at all. `true`: there was something to print.
  */
-export async function printGarmentLabels(api: ApiClient, entryIds: readonly string[] | undefined, pauses: readonly number[] = ONCE_MORE, at: number = Date.now()): Promise<boolean> {
+export async function printGarmentLabels(api: ApiClient, entryIds: readonly string[] | undefined, whose: LabelsOf | null = null, pauses: readonly number[] = ONCE_MORE, at: number = Date.now()): Promise<boolean> {
   if (!entryIds || entryIds.length === 0) return false
-  const kept = (came: boolean) => keep({ ids: entryIds, at, came, again: () => printGarmentLabels(api, entryIds, pauses, at).catch(() => false) })
+  const kept = (came: boolean) => keep(whose && { ...whose, ids: entryIds, at, came, again: () => printGarmentLabels(api, entryIds, whose, pauses, at).catch(() => false) })
   try {
     const files: Uint8Array[] = []
     for (let from = 0; from < entryIds.length; from += AT_ONCE) files.push(await fileOf(api, entryIds.slice(from, from + AT_ONCE), pauses))
@@ -87,4 +101,4 @@ async function fileOf(api: ApiClient, entryIds: readonly string[], pauses: reado
 }
 
 /** The same, for a card with a press of its own for the file (`useLastLabels`): whether it came. */
-export const labelsCame = (api: ApiClient, entryIds: readonly string[] | undefined): Promise<boolean> => printGarmentLabels(api, entryIds).then(() => true, () => false)
+export const labelsCame = (api: ApiClient, entryIds: readonly string[] | undefined, whose: LabelsOf): Promise<boolean> => printGarmentLabels(api, entryIds, whose).then(() => true, () => false)

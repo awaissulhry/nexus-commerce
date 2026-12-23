@@ -322,8 +322,10 @@
       "count_other": "واپس لی گئیں: {done}۔ {count} ٹوکریاں وہیں ہیں: ان کا کام شروع ہو گیا یا کسی نے انہیں بدل دیا۔"
     },
     "pdfLost": "لیبل بن گئے ہیں، مگر PDF نہیں آئی۔",
-    "pdfPrint": "PDF پرنٹ کریں",
-    "pdfOnce": "PDF دوبارہ پرنٹ کریں"
+    "pdfOnce_one": "{name} کا {count} لیبل دوبارہ پرنٹ کریں",
+    "pdfOnce_other": "{name} کے {count} لیبل دوبارہ پرنٹ کریں",
+    "pdfPrint_one": "{name} کا {count} لیبل پرنٹ کریں",
+    "pdfPrint_other": "{name} کے {count} لیبل پرنٹ کریں"
   },
   "give": {
     "whom": "کس کو دیں؟",

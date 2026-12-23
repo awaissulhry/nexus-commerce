@@ -14,5 +14,8 @@
   "short": "Write at least 3 letters.",
   "busy": "One moment.",
   "who": "The office fills them in, or whoever may print labels prints without them.",
-  "failed": "No answer came. Try again."
+  "failed": "No answer came. Try again.",
+  "weight": "One of its fabrics, {material}, has no weight, so its fibres cannot be worked out.",
+  "fillWeight": "Fill in the weight of {material}",
+  "forAll": "It is for all labels of this work order. It cannot be taken back."
 }

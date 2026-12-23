@@ -13,7 +13,7 @@ describe('the fibres of a garment label', () => {
   })
 
   it('a lining without fibres is said, with its material; filled in on the material, the label prints it', () => {
-    expect(labelFibres([], [LEATHER, line(20, 'LINING', null)])).toEqual({ composition: [], missing: ['LINING'], materials: [{ id: 'm20', code: 'T-20', name: 'Material 20' }] })
+    expect(labelFibres([], [LEATHER, line(20, 'LINING', null)])).toEqual({ composition: [], missing: ['LINING'], materials: [{ id: 'm20', code: 'T-20', name: 'Material 20', lacks: 'FIBRES' }] })
     expect(labelFibres([], [LEATHER, line(20, 'LINING', POLYESTER)])).toEqual({ composition: [{ part: 'lining', fibres: POLYESTER }], missing: [], materials: [] })
   })
 
@@ -21,6 +21,13 @@ describe('the fibres of a garment label', () => {
     const typed = [{ part: 'Fodera', fibres: [{ fibre: 'cotton', percent: '100' }] }]
     expect(labelFibres(typed, [line(10, 'TEXTILE', POLYESTER), line(20, 'LINING', null)])).toEqual({ composition: [...typed, { part: 'outer fabric', fibres: POLYESTER }], missing: [], materials: [] })
     expect(labelFibres(typed, [line(10, 'TEXTILE', null), line(20, 'LINING', null)]).missing).toEqual(['SHELL'])
+  })
+
+  it('two fabrics with fibres in one part, one without a weight: the weight is what is missing', () => {
+    const cotton = [{ fibre: 'cotton', percent: '100' }]
+    const said = labelFibres([], [line(10, 'TEXTILE', POLYESTER), line(20, 'TEXTILE', cotton)])
+    expect(said.missing).toEqual(['SHELL'])
+    expect(said.materials.map(({ code, lacks }) => [code, lacks])).toEqual([['T-10', 'WEIGHT'], ['T-20', 'WEIGHT']])
   })
 
   it('a part in the words of the writer that nobody here knows: nothing is said missing, and nothing is added', () => {

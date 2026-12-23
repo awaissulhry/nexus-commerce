@@ -1,4 +1,4 @@
-import type { Component } from '../../compliance/textile-rules/composition'
+import type { Component, LacksOnMaterial } from '../../compliance/textile-rules/composition'
 import type { Issue } from '../../core/errors'
 import { MAX_LABEL_COPIES } from '../../labels/zpl'
 import { formatScanId } from '../../numbering/scan-id'
@@ -115,7 +115,7 @@ export interface LabelWhy {
   readonly languages?: readonly string[]
   /** The textile parts without fibres, and their materials (none said on the floor). */
   readonly parts?: readonly Component[]
-  readonly materials?: readonly { readonly id: string; readonly code: string; readonly name: string }[]
+  readonly materials?: readonly LacksOnMaterial[]
   /** What the printer holds, in whole millimetres, and what the label is ("50", "80"). */
   readonly printer?: { readonly id: string; readonly code: string; readonly widthMm: number; readonly heightMm: number }
   readonly label?: { readonly widthMm: string; readonly heightMm: string }

@@ -79,11 +79,11 @@ export function WithoutFibresView({ why, open, busy, failed, prefix, may, onOpen
   const short = own.trim().length < OVERRIDE_REASON.min ? t('short') : null
   return (
     <span className="fw-nf">
-      <span>{t('names', { parts: list((why?.parts ?? []).map((part) => t(`part.${part}`))) })}</span>
+      <span>{t('names', { parts: list((why?.parts ?? []).map((part) => t(`part.${part}`))) })}{material?.lacks === 'WEIGHT' ? ` ${t('weight', { material: material.name || material.code })}` : ''}</span>
       <span className="fw-nf-acts">
         {may.fill && material ? (
           <Button size="sm" asChild>
-            <Link href={`${prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t('fill', { material: material.name || material.code })}</Link>
+            <Link href={`${prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t(material.lacks === 'WEIGHT' ? 'fillWeight' : 'fill', { material: material.name || material.code })}</Link>
           </Button>
         ) : null}
         {may.print ? (
@@ -96,6 +96,7 @@ export function WithoutFibresView({ why, open, busy, failed, prefix, may, onOpen
       {open && may.print ? (
         <span className="fw-nf" role="group" aria-label={t('why')}>
           <b>{t('why')}</b>
+          <span>{t('forAll')}</span>
           <span className="fw-nf-acts">
             {FIBRE_REASONS.map(({ code, words }) => (
               <Button key={code} size="sm" heldReason={held} onClick={() => onSay(words.en)}>

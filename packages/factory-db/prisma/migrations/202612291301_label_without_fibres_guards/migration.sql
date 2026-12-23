@@ -5,7 +5,7 @@
 -- HoldPass of the work order, naming the label (LabelTemplate): one yes for all its garments. Fibres filled in later are printed.
 --
 --   factory_hold_pass_check   REDEFINED from 202612032031_production_floor_overrides_guards, its whole body; LABEL_FIBRES marks what is new:
---                             no basket, the code LABEL_WITHOUT_FIBRES, a label of the work order's own product, once per work order
+--                             no basket, the code LABEL_WITHOUT_FIBRES, a label of the work order's own product or a shared one, once per work order
 -- No grant and no policy changes: HoldPass keeps its own.
 
 CREATE OR REPLACE FUNCTION "factory_hold_pass_check"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -58,8 +58,9 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
   ELSIF NEW."kind"::text = 'LABEL_FIBRES' THEN
-    -- The label of the garments the work order makes: a label of another product is no label of theirs.
-    IF NOT EXISTS (SELECT 1 FROM "LabelTemplate" l JOIN "WorkOrder" w ON w."tenantId" = l."tenantId" AND w."styleId" = l."styleId"
+    -- The label of the garments the work order makes: a label of another product is no label of theirs, one that is
+    -- shared by several products (no styleId) is.
+    IF NOT EXISTS (SELECT 1 FROM "LabelTemplate" l JOIN "WorkOrder" w ON w."tenantId" = l."tenantId" AND (l."styleId" IS NULL OR w."styleId" = l."styleId")
                     WHERE l."tenantId" = NEW."tenantId" AND l."id" = NEW."recordId" AND w."id" = NEW."workOrderId") THEN
       RAISE EXCEPTION 'production: hold pass % names label %, which is not a label of the product its work order makes', NEW."id", NEW."recordId"
         USING ERRCODE = 'check_violation';

@@ -1,4 +1,4 @@
-import { COMPONENT_WORDS, type Component } from '../textile-rules/composition'
+import { COMPONENT_WORDS, type Component, type LacksOnMaterial } from '../textile-rules/composition'
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
@@ -197,7 +197,7 @@ export interface LabelQr {
 /** Textile parts without fibres, and their materials (none said to whoever may not read them). */
 export interface LabelLacksFibres {
   readonly parts: readonly Component[]
-  readonly materials: readonly { readonly id: string; readonly code: string; readonly name: string }[]
+  readonly materials: readonly LacksOnMaterial[]
 }
 
 export interface LabelValues {
