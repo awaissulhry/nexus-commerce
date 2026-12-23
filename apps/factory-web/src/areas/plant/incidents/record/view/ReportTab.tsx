@@ -32,7 +32,8 @@ export function ReportTab({ model, incident, actions }: { model: IncidentRecordM
       case 'SYSTEM':
         return t('reporter.system')
       case 'WORKER':
-        return incident.reporter.hidden || !incident.reporter.name ? t('reporter.workerHidden') : t('reporter.worker', { name: incident.reporter.name })
+        if (incident.reporter.hidden) return t('reporter.workerHidden')
+        return incident.reporter.name ? t('reporter.worker', { name: incident.reporter.name }) : t('reporter.unknown')
       default:
         return incident.reporter.name ?? t('reporter.office')
     }

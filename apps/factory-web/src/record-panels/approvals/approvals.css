@@ -92,6 +92,17 @@ p.fw-ra-muted[role='status'] {
   gap: var(--nds-space-6);
 }
 
+/* The sign stays beside its first line, however long the words are. */
+.fw-ra-inline {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.fw-ra-inline > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
 .fw-ra-url {
   display: block;
   font-family: var(--nds-font-mono);

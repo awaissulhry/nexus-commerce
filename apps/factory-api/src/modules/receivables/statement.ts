@@ -48,6 +48,12 @@ import { assertMay, holdsPrice, invoiceContactsOf, officeContextOf, openInvoices
 
 const day = (value: Date) => businessDate(value, 'UTC')
 
+/** The first day an invoice names; null: nobody agreed on one, and the paper names none. */
+const agreedDayOf = (paymentTerms: unknown, gross: number, issued: string): string | null => {
+  const { instalments, dueDateKnown } = instalmentsOf(paymentTerms, gross, issued)
+  return dueDateKnown ? (instalments[0]?.dueDate ?? null) : null
+}
+
 export interface StatementData {
   readonly company: { id: string; code: string; legalName: string; currency: string }
   readonly customer: { id: string; code: string; legalName: string; tradeName: string | null; language: string; vatNumber: string | null; address: unknown }
@@ -98,7 +104,7 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
           recordId: row.id,
           reference: row.number,
           docType: row.docType,
-          dueDate: row.docType === 'TD01' || row.docType === 'TD24' || row.docType === 'TD05' ? (instalmentsOf(row.paymentTerms, row.grossTotal, issued).instalments[0]?.dueDate ?? null) : null,
+          dueDate: row.docType === 'TD01' || row.docType === 'TD24' || row.docType === 'TD05' ? agreedDayOf(row.paymentTerms, row.grossTotal, issued) : null,
           amount: row.grossTotal,
         }
       }),

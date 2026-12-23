@@ -2,9 +2,9 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { CALL_SEND_KIND, isFloorSyncKind, QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
+import { ACCIDENT_REPORT_KIND, CALL_SEND_KIND, isFloorSyncKind, QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import {
-  callsFirst,
+  callsFirst, waitsForNobody,
   clientIdReusedRefusal,
   FLOOR_DISCARD_REASON,
   inDeviceOrder,
@@ -21,7 +21,9 @@ import type { ScanSubject } from '@nexus/factory-domain/production/settings/moni
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type FloorContext } from '../../core/context'
 import { serverClock } from '../../core/time'
-import { namedPresser } from '../../modules/production/calls/station'
+import { namedPresser, savedPresser } from '../../modules/production/calls/station'
+import { anonymousCaller } from '../../modules/safety/incidents/access'
+import { sentWithoutName } from './hurt'
 import { floorOf } from '../../modules/production/scans/access'
 import { discardRefusal as discardScanRefusal, readRefusal as readScanRefusal } from '../../modules/production/scans/refusals-store'
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../modules/production/settings/subject'
@@ -137,23 +139,27 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
 
 async function one({ caller, system }: SyncCallers, context: FloorContext, facts: Facts, known: ReadonlyMap<string, LedgerRow>, event: SentEvent, skew: number | null, sentAt: string | undefined): Promise<Answer> {
   const before = known.get(event.clientEventId)
-  if (before) return before.kind === event.kind ? recorded(event, before, 'duplicate') : refusedAnswer(event, await keep(caller, context, facts, event, clientIdReusedRefusal(), null))
+  if (before && before.kind === event.kind) return recorded(event, before, 'duplicate')
+  // Who pressed a report, before anything can refuse it: what is kept of a refused one says it too, to the safety people only.
+  const report = event.kind === ACCIDENT_REPORT_KIND ? await reportSent(caller, context, event, sentAt) : null
+  const kept = (refusal: SyncRefusal, moduleRefusal: { readonly type: string; readonly id: string } | null = null) => keep(report?.caller ?? caller, context, facts, report?.event ?? event, refusal, moduleRefusal, report?.whose)
+  if (before) return refusedAnswer(event, await kept(clientIdReusedRefusal()))
   if (!isFloorSyncKind(event.kind)) return refusedAnswer(event, await keep(caller, context, facts, event, unknownKindRefusal(event.kind), null))
   // Never recorded under another person's name: it waits until they sign in on this tablet. But a call for help never waits for that: it
   // goes now, as the call of the person who pressed if they were signed in here then, else naming nobody (production/calls/station.ts
-  // sendCall).
+  // sendCall). Nor does the report of an accident: it names who pressed, never who is signed in now (modules/safety/incidents/report.ts).
   const another = event.workerId !== undefined && event.workerId !== context.actorId
   const allowed = can(actorOf(context), QUEUED_ACTIONS[event.kind].permission, { companyId: facts.companyId, siteId: context.siteId })
-  if (facts.subject === 'WORKER' && another && (event.kind !== CALL_SEND_KIND || !allowed)) {
+  const waits = event.kind === CALL_SEND_KIND ? !allowed : !waitsForNobody(event.kind)
+  if (facts.subject === 'WORKER' && another && waits) {
     const waiting = otherWorkerRefusal()
     return { clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, status: 'waiting', serverTime: null, result: null, refusal: { id: null, ...waiting } }
   }
-  if (!allowed) {
-    return refusedAnswer(event, await keep(caller, context, facts, event, notAllowedRefusal(), null))
-  }
+  if (!allowed) return refusedAnswer(event, await kept(notAllowedRefusal()))
   const queued: QueuedEvent = { clientEventId: event.clientEventId, kind: event.kind, occurredAt: event.occurredAt, workerId: event.workerId, payload: event.payload }
-  const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system })
+  const applied: Applied = await applyQueued(caller, queued, { key: `${context.deviceId}.${event.clientEventId}`, sentAt, system, ...(report ? { pressedBy: report.pressedBy } : {}) })
   if (applied.status === 'refused') {
+    if (report) return refusedAnswer(event, await kept(applied.refusal, applied.moduleRefusal))
     // Another person's call that did not go out is theirs to know, not of who is signed in now.
     const whose = facts.subject === 'WORKER' && another ? await namedPresser(caller, context, { workerId: event.workerId!, at: pressedAt(event.occurredAt, sentAt) }) : undefined
     return refusedAnswer(event, await keep(caller, context, facts, event, applied.refusal, applied.moduleRefusal, whose))
@@ -176,6 +182,19 @@ async function one({ caller, system }: SyncCallers, context: FloorContext, facts
 
 function refusedAnswer(event: SentEvent, kept: RefusedRow): Answer {
   return { clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, status: 'refused', serverTime: null, result: null, refusal: { id: kept.id, code: kept.code, message: kept.message, fix: kept.fix, final: kept.final } }
+}
+
+/**
+ * The report of an accident as it was sent. `pressedBy`: who pressed it, when the device says who and they were signed in on it then; null: nobody
+ * knows, and never who is signed in now. `event`: with who pressed in what is kept (read behind the wall of the safety people); `whose`: whose
+ * refusal it is on this device. One without a name keeps no sender at all.
+ */
+async function reportSent(caller: CommandCaller, context: FloorContext, event: SentEvent, sentAt: string | undefined) {
+  if (sentWithoutName(event.payload)) return { pressedBy: null, event, whose: null, caller: anonymousCaller(caller, context, newId()) }
+  const at = pressedAt(event.occurredAt, sentAt)
+  const pressedBy = event.workerId === context.actorId ? context.actorId : await savedPresser(caller, context, { workerId: event.workerId ?? context.actorId, at })
+  const named = pressedBy === null || pressedBy === context.actorId ? undefined : await namedPresser(caller, context, { workerId: pressedBy, at })
+  return { pressedBy, event: { ...event, payload: { ...event.payload, pressedBy } }, whose: pressedBy === null ? null : named, caller }
 }
 
 function keep(caller: CommandCaller, context: FloorContext, facts: Facts, event: SentEvent, refusal: SyncRefusal, moduleRefusal: { readonly type: string; readonly id: string } | null, /** Whose it is, when not of who is signed in (null: nobody's). */ whose?: string | null): Promise<RefusedRow> {

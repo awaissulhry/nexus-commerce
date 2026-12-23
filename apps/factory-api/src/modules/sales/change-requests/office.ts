@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -148,6 +149,8 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
   const feeCompanies = [...new Set(rows.filter((row) => row.kind === 'CANCEL' && row.status === 'OPEN').map((row) => row.companyId))]
   const feePct = new Map<string, string | null>()
   for (const companyId of feeCompanies) feePct.set(companyId, (await readCutoffs(db, context.tenantId, companyId)).cancelFeePct)
+  // The fee is a share of the prices the customer knows, as their own page counts it.
+  const counted = await countedPrices(db, [...new Set(rows.filter((row) => feePct.has(row.companyId)).map((row) => row.orderId))])
   // N22 (session 6): what this reader sees of each order (a read only for the factory's designer).
   const seen = new Map<string, DesignerSees>()
   for (const row of rows) if (!seen.has(row.orderId)) seen.set(row.orderId, await officeSees(db, context, row, { salesOrderId: row.orderId }))
@@ -169,7 +172,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       names: { styles, colourways },
       addresses,
       reasons,
-      fee: feePct.has(row.companyId) ? { pct: feePct.get(row.companyId) ?? null, currency: order?.currency ?? 'EUR', lines: feeLinesOf(lines.filter((line) => line.orderId === row.orderId)) } : null,
+      fee: feePct.has(row.companyId) ? { pct: feePct.get(row.companyId) ?? null, currency: order?.currency ?? 'EUR', lines: feeLinesOf(linesAsCounted(lines.filter((line) => line.orderId === row.orderId), counted.get(row.orderId))) } : null,
       // B-PR-26
       counters,
       counterDues, // B-OC-003
@@ -668,7 +671,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
     let cancelFee: CancelFee | null = null
     if (row.kind === 'CANCEL') {
       const orderLines = await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true, netAmount: true, closedShortQuantity: true } })
-      cancelFee = cancelFeeFor(feeLinesOf(orderLines), cells.map((cell) => cell.orderLineId), (await readCutoffs(tx, context.tenantId, order.companyId)).cancelFeePct, order.currency)
+      cancelFee = cancelFeeFor(feeLinesOf(linesAsCounted(orderLines, (await countedPrices(tx, [order.id])).get(order.id))), cells.map((cell) => cell.orderLineId), (await readCutoffs(tx, context.tenantId, order.companyId)).cancelFeePct, order.currency)
     }
     const feeAudit = cancelFee ? { cancelFee: { pct: markMoney('price', cancelFee.pct), currency: cancelFee.currency, lines: cancelFee.lines.map((line) => ({ lineId: line.lineId, seq: line.seq, fee: markMoney('price', line.fee) })), totalFee: markMoney('price', cancelFee.totalFee) } } : {}
     // B-PR-26: a partly shipped order's "whole order" is what is still to ship: those lines are closed short (the order is not

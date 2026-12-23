@@ -4,7 +4,7 @@ import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
-import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, knownPriceOf, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
+import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import type { OrderPriceKind } from '@nexus/factory-domain/sales/order-price/contracts'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -72,8 +72,6 @@ export interface PriceFacts {
   readonly second: 'WAITS' | 'NO' | null
   /** Why the invoice of a line waits, by the line; a line that may be invoiced is not in it. */
   readonly holds: ReadonlyMap<string, PriceHold>
-  /** The price of each line the customer knows (./counted); null: it never read one. */
-  readonly known: ReadonlyMap<string, string | null>
 }
 export interface AgreedElsewhere {
   readonly id: string
@@ -267,13 +265,13 @@ export function givenOf(after: unknown): GivenRow | null {
  * The order this one was split from (and the one before that): what was said about a price goes with its line. `into`: its lines, each with the lines
  * of today it became; `until`: what was given on it later speaks of the lines that stayed.
  */
-interface SplitSource {
+export interface SplitSource {
   readonly record: PriceRecord
   readonly until: Date
   readonly into: ReadonlyMap<string, readonly string[]>
 }
 const SPLITS_FOLLOWED = 10
-async function splitSourcesOf(db: Reader, record: PriceRecord): Promise<SplitSource[]> {
+export async function splitSourcesOf(db: Reader, record: PriceRecord): Promise<SplitSource[]> {
   if (record.kind !== 'ORDER') return []
   const out: SplitSource[] = []
   let id = record.id
@@ -334,12 +332,12 @@ async function givenOn(db: Reader, record: PriceRecord): Promise<PastRow[]> {
 export const givenForLines = async (db: Reader, record: PriceRecord): Promise<PastRow | null> => (await givenRowsOf(db, record, await splitSourcesOf(db, record)))[0] ?? null
 
 /** A line of the order that another one took the place of (the same pieces in another colour), oldest first: what was said of the first speaks of the second. */
-interface Replaced {
+export interface Replaced {
   readonly at: Date
   readonly from: string
   readonly to: string
 }
-async function replacedOn(db: Reader, record: PriceRecord): Promise<Replaced[]> {
+export async function replacedOn(db: Reader, record: PriceRecord): Promise<Replaced[]> {
   if (record.kind !== 'ORDER') return []
   const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: record.id, action: 'orders.amend' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { at: true, after: true } })
   return rows.flatMap((row) => {
@@ -466,14 +464,11 @@ export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, o
   const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? (row.askAfterYes && second === null ? 'NO_ANSWER' : 'NOT_ASKED') : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
   const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
   const holds = new Map<string, PriceHold>()
-  const known = new Map<string, string | null>()
   for (const line of options.holds === false ? [] : lines) {
     const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: one.own ? 'YES' : saidOf(row) })))
     const all = [...story, ...told.filter((one) => one.lineId === line.lineId)].sort((one, other) => other.at.getTime() - one.at.getTime())
-    const spoken = byHand?.lines.find((one) => one.lineId === line.lineId) ?? null
-    known.set(line.lineId, knownPriceOf(line, all, spoken))
-    const hold = priceHoldOf(line, all, spoken) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
+    const hold = priceHoldOf(line, all, byHand?.lines.find((one) => one.lineId === line.lineId) ?? null) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
     if (hold) holds.set(line.lineId, hold)
   }
-  return { record, lines, ask, byHand, second, holds, known, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
+  return { record, lines, ask, byHand, second, holds, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
 }

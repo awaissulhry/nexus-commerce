@@ -575,7 +575,7 @@ describe('one truthful answer for each hurt person', () => {
     expect(await question(scratch)).toBeNull()
   })
 
-  it('a sent report of a fatal accident does not end it: the normal one is asked; and a cancel stays as it was', async () => {
+  it('a sent report of a fatal accident does not end it: the normal one is asked', async () => {
     const id = await lostDays([{ involvement: 'INJURED', employeeId: E2 }], 'FATAL')
     const [report] = await admin(`SELECT id, version FROM "InailFiling" WHERE "incidentId" = $1`, [id])
     await ok('hr', 'POST', `/safety/incidents/${id}/filings/${report!.id}/file`, { version: report!.version, filedAt: new Date().toISOString(), protocolNumber: 'MADE-UP-24' })
@@ -584,9 +584,49 @@ describe('one truthful answer for each hurt person', () => {
     const [person] = await peopleOf(id)
     await ok('hr', 'POST', days(id, person!), { version: person!.version })
     await close(id, 200)
-    const other = await lostDays([])
-    expect(await question(other)).toBe('NOBODY')
-    await ok('officer', 'POST', `/safety/incidents/${other}/cancel`, { version: await versionOf(other), reason: 'Made-up: written twice' })
+  })
+
+  const say = async (id: string, severity: string | null) => ok('officer', 'PATCH', `/safety/incidents/${id}`, { version: await versionOf(id), severity })
+  it('nobody said how serious it is: it does not close, with somebody hurt and with nobody written', async () => {
+    for (const people of [[{ involvement: 'INJURED', employeeId: E1, sentToHospital: true }], []] as Json[][]) {
+      const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(3), what: 'Made-up slip.', place: 'Made-up yard', people }, 201)
+      expect(await close(incident.id, 409)).toContain('NO_SEVERITY')
+      await say(incident.id, 'FIRST_AID')
+      // Hospital and "first aid" do not fit: only who may open the people reads that they must look, never what it is; it holds nothing.
+      const read = (await ok('hr', 'GET', `/safety/incidents/${incident.id}`)).incident
+      expect(read.people.doubt).toBe(people.length > 0)
+      expect(JSON.stringify(read)).not.toMatch(/ospital/)
+      expect((await ok('viewer', 'GET', `/safety/incidents/${incident.id}`)).incident.people.doubt).toBe(false)
+      await close(incident.id, 200)
+    }
+  })
+
+  it('lost days stay with an injury: no near miss with lost days, neither in steps nor in one change', async () => {
+    const edit = async (id: string, change: Json, status: number) => call('officer', 'PATCH', `/safety/incidents/${id}`, { version: await versionOf(id), ...change }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
+    const id = await lostDays([])
+    expect(await close(id, 409)).toContain('OWES_NOBODY')
+    expect(await edit(id, { kind: 'NEAR_MISS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    expect(await edit(id, { kind: 'HAZARD', severity: 'LOST_DAYS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    // Nobody was hurt after all: both words change together, and it closes.
+    await edit(id, { kind: 'NEAR_MISS', severity: 'NONE' }, 200)
+    expect(await edit(id, { severity: 'LOST_DAYS' }, 409)).toContain('LOST_DAYS_IS_INJURY')
+    await close(id, 200)
+  })
+
+  it('cancelling is no way round: not while it is lost days or fatal, not what INAIL holds; a true double goes with another severity', async () => {
+    const cancel = async (id: string, status: number) => call('officer', 'POST', `/safety/incidents/${id}/cancel`, { version: await versionOf(id), reason: 'Made-up: written twice' }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
+    for (const severity of ['LOST_DAYS', 'FATAL']) {
+      const double = await lostDays([], severity)
+      expect(await cancel(double, 409)).toContain('CANCEL_SERIOUS')
+      await say(double, 'NONE')
+      await cancel(double, 200)
+    }
+    const sent = await lostDays([{ involvement: 'INJURED', employeeId: E2 }], 'FATAL')
+    const [report] = await admin(`SELECT id, version FROM "InailFiling" WHERE "incidentId" = $1`, [sent])
+    await ok('hr', 'POST', `/safety/incidents/${sent}/filings/${report!.id}/file`, { version: report!.version, filedAt: new Date().toISOString(), protocolNumber: 'MADE-UP-25' })
+    expect(await cancel(sent, 409)).toContain('CANCEL_INAIL_HAS_IT')
+    await say(sent, 'NONE')
+    expect(await cancel(sent, 409)).toContain('CANCEL_INAIL_HAS_IT')
   })
 })
 

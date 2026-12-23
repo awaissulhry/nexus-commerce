@@ -88,7 +88,7 @@ export function PayDialog({ model, actions }: { model: PayDialogModel; actions?:
         <KeyValue
           columns={2}
           items={[
-            { label: t('pay.dialog.due'), value: day(row.dueDate), hint: due.key === 'due.overdue' ? t('due.overdue', { count: row.daysLate }) : undefined },
+            { label: t('pay.dialog.due'), value: row.dueDateKnown ? day(row.dueDate) : t('due.onIssue'), hint: due.key === 'due.overdue' ? t('due.overdue', { count: row.daysLate }) : undefined },
             // The amount is the panel's; a part already paid shows the whole beside it.
             ...(row.total !== null && row.open !== null && row.total !== row.open ? [{ label: t('pay.dialog.total'), value: money(row.total, row.currency), hint: t('pay.dialog.paidSoFar', { paid: money(row.total - row.open, row.currency) }) }] : []),
           ]}

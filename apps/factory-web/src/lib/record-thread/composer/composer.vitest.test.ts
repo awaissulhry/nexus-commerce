@@ -599,7 +599,7 @@ describe('tw- W1.4 — a reply to an office note never takes its quote to the cu
 // ---- end tw- W1.4
 
 // ---- tw- W2.3 (THE THREAD REBUILD; 10-design §10, S9; P0-B2, D5, Z3, P6): the composer in one row ----------------------------------
-import { enterSends, withoutLink } from './model'
+import { enterSends, hintName, withoutLink } from './model'
 import { ClipMenu } from '../attachments/view/AttachmentTray'
 
 describe('the box at rest: the reader’s tabs, then ONE row — + · the words · the camera · the voice (or Send)', () => {
@@ -1048,5 +1048,14 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
     // For everybody: the message itself shows its files to the customer when it goes.
     expect(trayModeOf('portal')).toBe('note')
     expect(trayModeOf('note')).toBe('note')
+  })
+})
+
+describe('the empty box stays one line, however long the customer’s name is', () => {
+  it('whole words of it, never half of one; a short name stays as it is', () => {
+    expect(hintName('Seed Racing')).toBe('Seed Racing')
+    expect(hintName('Seed Grandissima Manifattura Internazionale S.r.l.')).toBe('Seed Grandissima')
+    expect(hintName('Seed & Sons, Outfitters of Seedville')).toBe('Seed & Sons')
+    expect(hintName('Seedverylongnamewithoutanyspace')).toBe('Seedverylongnamewith')
   })
 })

@@ -748,6 +748,16 @@
     "stepUp": "Cambiare come la società invia le fatture elettroniche: scrivi il codice della tua app di autenticazione.",
     "wentLive": "La società è in produzione: ora le fatture vanno davvero allo SDI.",
     "backInTest": "La società è tornata in prova: nulla va allo SDI.",
+    "gives": {
+      "title": "Chi manda le nostre fatture al fisco?",
+      "app": "L’app",
+      "appSays": "Ogni fattura parte con il tuo clic.",
+      "appNotLinked": "L’app non è ancora collegata. Fino ad allora ogni fattura resta in Da fare, e per ognuna dici che è partita.",
+      "accountant": "Il nostro commercialista",
+      "accountantSays": "Prende i file delle fatture dall’app. Per la singola fattura non si chiede più niente a nessuno.",
+      "savedAccountant": "Salvato. Le manda il commercialista. In Da fare niente aspetta il fisco.",
+      "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse prima sono andate con il commercialista."
+    },
     "days": {
       "title": "Entro quando è all’Agenzia?",
       "explain": "In Da fare vedi ogni fattura che ha il numero e non è ancora arrivata, con il suo ultimo giorno. Una fattura del mese ha sempre il 15 del mese dopo.",

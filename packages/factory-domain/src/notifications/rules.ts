@@ -174,6 +174,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
   // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
   'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
+  'notifications.safety.reportRefusedDue': { en: '{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}', it: '{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}' },
+  'notifications.safety.reportRefusedLate': { en: '{record}: a report of an accident that did not arrive is late: it was to be read by {title}', it: '{record}: una segnalazione di infortunio non arrivata è in ritardo: era da leggere entro {title}' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.fatalOpen': { en: 'Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}' },
   'notifications.safety.fatalOpenLate': { en: 'Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}' },
@@ -315,6 +317,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.customerRefusedChange': { en: '{customer} refused the changed order {record}: it waits on us', it: '{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi' },
   'notifications.orders.cameIn': { en: '{customer} sent an order: {record}', it: '{customer} ha inviato un ordine: {record}' },
   'notifications.orders.priceNotAsked': { en: '{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself', it: '{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu' },
+  'notifications.orders.depositNotAsked': { en: '{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now', it: '{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato' },
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },

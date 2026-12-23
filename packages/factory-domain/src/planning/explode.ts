@@ -459,11 +459,12 @@ export function planRequirements(input: PlanInput): PlanResult {
     sizes.forEach((row, sizeIndex) => {
       for (const bomLine of revision.lines) {
         if (bomLine.colourwayId !== null && bomLine.colourwayId !== line.colourwayId) continue
-        if (input.uncounted?.has(bomLine.itemId)) continue
         const units = unitsOf(bomLine.itemId)
         const code = items.get(bomLine.itemId)?.code ?? 'a material'
         if (colourIn(bomLine, line.colourwayId) === undefined) {
           warn({ code: 'COLOURWAY_NOT_IN_BOM', message: `${label}: BOM line ${bomLine.seq} (${code}) names no colour for this colourway; it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId })
+        } else if (input.uncounted?.has(bomLine.itemId)) {
+          continue // no order is short of it; only a colour nobody chose is still said
         } else if (netQuantity(bomLine, row.size) === null) {
           warn({ code: 'SIZE_NOT_IN_BOM', message: `${label}: size ${row.size} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
         } else if (!units || baseFactor(bomLine.uom, units) === null) {

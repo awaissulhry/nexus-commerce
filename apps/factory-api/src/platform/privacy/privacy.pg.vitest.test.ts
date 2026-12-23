@@ -379,6 +379,12 @@ describe('the staff notice: shown once per version at sign-in (soft gate)', () =
     expect(ack.body).toEqual({ acknowledged: true, changed: true })
     expect((await asAdmin('POST', '/privacy/staff-notice/acknowledge', { noticeId: staff.notice.id, locale: 'it', sha256: sha(SAMPLE.staffIt) })).body.changed).toBe(false)
     expect((await asAdmin('GET', '/auth/office/me')).body.staffNotice).toMatchObject({ acknowledged: true })
+    // The list names the office's own people: a customer's buyer signs in too, and this notice is not theirs.
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience, "partyId", "partnerKind") VALUES ($1, $2, 'made.up.buyer@example.com', 'Made-up Buyer of a customer', 'ACTIVE', 'PARTNER', $3, 'CUSTOMER')`, [newId(), A.tenant, A.brand])
+    const staffOf = (await admin<{ id: string }>(`SELECT id FROM "User" WHERE "tenantId" = $1 AND status = 'ACTIVE' AND audience = 'OFFICE'`, [A.tenant])).map((row) => row.id)
+    const listed = await ok('manager', 'GET', `/privacy/notices/${staff.notice.id}/acknowledgements`)
+    expect(listed.counts).toEqual({ active: staffOf.length, acknowledged: 1, notAcknowledged: staffOf.length - 1 })
+    expect(listed.people.map((person: Json) => person.id).sort()).toEqual([...staffOf].sort())
     const second = await published('OFFICE_STAFF', { it: SAMPLE.staffIt2 })
     expect((await asAdmin('GET', '/auth/office/me')).body.staffNotice).toEqual({ noticeId: second.notice.id, label: 'v2', acknowledged: false })
     expect((await asAdmin('POST', '/privacy/staff-notice/acknowledge', { noticeId: staff.notice.id, locale: 'it', sha256: sha(SAMPLE.staffIt) })).status).toBe(409)

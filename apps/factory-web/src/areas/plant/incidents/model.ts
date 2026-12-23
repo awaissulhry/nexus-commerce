@@ -9,6 +9,7 @@ import {
   INCIDENT_LIMITS, UNNAMED_COLLEAGUE,
   INCIDENT_REFUSALS,
   INCIDENT_SEVERITIES,
+  severityOfKind,
   INCIDENT_STATUSES,
   type BodyPart,
   type BodySide,
@@ -208,8 +209,8 @@ export function reportHeldFirst(can: IncidentsCan, companyId: string | null): st
 export const filingsWaiting = (record: Pick<IncidentRecord, 'inail'>): number => record.inail.deadlines.filter((deadline) => deadline.status === 'WAITING_CERTIFICATE' || deadline.status === 'DUE').length
 export const actionsOpen = (record: Pick<IncidentRecord, 'actions'>): number => record.actions.filter((action) => action.status === 'OPEN').length
 
-/** Cancel (a report made by mistake, with the reason): held while actions are open or a filing is due. */
-export function cancelHeld(record: IncidentRecord): string | null {
+/** What holds the close and the cancelling alike: the right, a report that is over, an open action, a filing that waits. */
+function waitsHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
@@ -217,9 +218,22 @@ export function cancelHeld(record: IncidentRecord): string | null {
   return null
 }
 
-/** Close (design pop:close): held as the cancelling is, while somebody who was hurt is not named, and while INAIL is still owed an answer. */
-export const closeHeld = (record: IncidentRecord): string | null =>
-  cancelHeld(record) ?? (record.people.unnamed > 0 ? 'refusal.PERSON_NOT_NAMED' : record.inail.question ? `refusal.OWES_${record.inail.question}` : null)
+/** Cancel (a report made by mistake or twice, with the reason): never what INAIL holds, nor what is written as lost days or fatal (the server's rule). */
+export function cancelHeld(record: IncidentRecord): string | null {
+  const waits = waitsHeld(record)
+  if (waits) return waits
+  if (record.inail.deadlines.some((deadline) => deadline.status === 'FILED')) return 'refusal.CANCEL_INAIL_HAS_IT'
+  return record.severity === 'LOST_DAYS' || record.severity === 'FATAL' ? 'refusal.CANCEL_SERIOUS' : null
+}
+
+/** Close (design pop:close): while nobody said how serious an injury is, somebody who was hurt is not named, or INAIL is still owed an answer, held. */
+export function closeHeld(record: IncidentRecord): string | null {
+  const waits = waitsHeld(record)
+  if (waits) return waits
+  if (record.kind === 'INJURY' && record.severity === null) return 'refusal.NO_SEVERITY'
+  if (record.people.unnamed > 0) return 'refusal.PERSON_NOT_NAMED'
+  return record.inail.question ? `refusal.OWES_${record.inail.question}` : null
+}
 
 export function reopenHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
@@ -416,7 +430,8 @@ export function editDraftHeld(record: IncidentRecord, draft: EditDraft): string 
   if (!draft.what.trim()) return 'held.report.what'
   if (draft.kind !== 'INJURY' && record.people.injured > 0) return 'refusal.STAYS_INJURY'
   if (!record.station && !record.machine && !record.area && !draft.place.trim()) return 'refusal.WHERE_MISSING'
-  return null
+  const wrongKind = draft.kind === record.kind && draft.severity === record.severity ? null : severityOfKind(draft.kind, draft.severity)
+  return wrongKind ? `refusal.${wrongKind}` : null
 }
 
 export const EDIT_SEVERITIES = INCIDENT_SEVERITIES

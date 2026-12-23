@@ -17,7 +17,7 @@ import { MAX_WORK_ROWS } from './contract'
 /**
  * Invoices of an Italian company that have their number and are not at the tax office: a press that was refused before the sending began, one
  * nobody asked it for, or a company without a connection, whose bookkeeper sends the file. Each with the day it must be there. A person says
- * "It went another way" (one row in the history, POST /invoicing/invoices/sent-elsewhere), and the row goes; the same press takes that back.
+ * "It went another way" (or once for the company: its accountant gives them in; one row in the history, POST /invoicing/invoices/sent-elsewhere), and the row goes; the same press takes that back.
  */
 export async function notSentOf(db: Reader, where: Prisma.InvoiceWhereInput, today: BusinessDate) {
   const found = await db.invoice.findMany({
@@ -32,7 +32,7 @@ export async function notSentOf(db: Reader, where: Prisma.InvoiceWhereInput, tod
     ways.set(id, await taxOfficeOf(db, id))
     days.set(id, (await readSettings(db, id)).sendWithinDays)
   }
-  const italian = found.filter((row) => ways.get(row.companyId) !== null && row.issueDate !== null)
+  const italian = found.filter((row) => ways.get(row.companyId) !== null && ways.get(row.companyId) !== 'accountant' && row.issueDate !== null)
   const elsewhere = await sentElsewhere(db, italian.map((row) => row.id))
   const waiting = italian.filter((row) => !elsewhere.has(row.id))
   // The press that is still at work sends it itself; the newest finished one says why it did not go.

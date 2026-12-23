@@ -5,7 +5,7 @@ import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
-import { FIRST_PRICE_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { FIRST_PRICE_ACTION, PRICE_YES_OVER_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { depositDueDaysOf, quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
@@ -180,6 +180,7 @@ async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<
   await recordOrderCredit(tools, credit, order.id)
   const rule = await planOrderApproval(tools, { companyId: order.companyId, shape: await wholeShapeOf(tx, root) })
   const task = await askOrderApproval(tools, root, rule, { goesOn: true })
+  if (task === null && waiting !== null && waiting.status !== 'APPROVED') tools.audit({ action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: root, companyId: order.companyId, after: { by: order.id } })
   if (task === null && root !== order.id && waiting?.status !== 'APPROVED') await afterPriceYesInCommand(tools, root, order.id)
   return [...(credit?.result === 'HOLD' ? (['CREDIT'] as const) : []), ...(task ? (['YES'] as const) : [])]
 }

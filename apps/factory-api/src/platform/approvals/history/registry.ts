@@ -1,7 +1,10 @@
 import type { ApprovalEventAction, ApprovalMeaning } from '@nexus/factory-domain/approvals/rules'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
+import { can, reachesEveryParty, type Actor } from '@nexus/factory-domain/core/permissions'
+import { historyRecordScope } from '../../audit/history-scope'
+import { reachesFileRecord } from '../../files/record-scope'
 import { registeredKinds } from '../kinds'
-import type { Reader } from '../store'
+import { reachesSubject, type Reader } from '../store'
 import { DOMAIN_SOURCES } from './domain'
 import { line, SOURCE_LIMIT, type HistoryLine, type HistorySource } from './source'
 
@@ -27,6 +30,17 @@ function kindSources(): HistorySource[] {
 /** The source of a record type (a domain approval's first, then a kind's subject), or undefined: the type has no history. */
 export function historySourceOf(recordType: string): HistorySource | undefined {
   return DOMAIN_SOURCES.find((source) => source.recordType === recordType) ?? kindSources().find((source) => source.recordType === recordType)
+}
+
+/**
+ * The wall between customers. A history says who asked, who said yes or no, and their own words, and not every record's place names its customer. The
+ * subject of a kind follows the inbox (reachesSubject: a plain supplier's order names no customer and stays open); a domain approval the history of its
+ * record (platform/audit/history-scope.ts). A record beyond the reader's customers is one nobody has.
+ */
+export async function reachesHistory(db: Reader, actor: Actor, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, companyId: string | null): Promise<boolean> {
+  if (reachesEveryParty(actor, APPROVALS_VIEW, companyId === null ? {} : { companyId })) return true
+  if (!DOMAIN_SOURCES.some((source) => source.recordType === record.recordType)) return reachesSubject(db, actor, record.recordType, record.recordId)
+  return reachesFileRecord(actor, APPROVALS_VIEW, await historyRecordScope(db, tenantId, record), companyId)
 }
 
 /** The engine's lines of a record (its requests' and a domain step's own). */

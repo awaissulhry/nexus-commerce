@@ -451,6 +451,46 @@ describe('the history on the record (PLT-104)', () => {
     // A reader without the quote's own view permission does not read its history.
     await no('finance', 'GET', `/approvals/history/ChangeOrder/${firstId('changes:order:JKT-02:1')}`, undefined, 404)
   })
+
+  it('who is kept to one customer reads the history of what the inbox would show them, and nothing of another customer: in the words of a record nobody has', async () => {
+    const idOf = async (sql: string) => (await one<{ id: string }>(sql, [A.tenant])).id
+    const own = await idOf(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND code = 'SEED-C2B'`)
+    // Every right of the Owner, over one customer.
+    SESSIONS.oneCustomer = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: grantsOf('owner', 'all').map((grant) => ({ ...grant, parties: [own] })) }
+    const history = (session: string, type: string, recordId: string) => call(session, 'GET', `/approvals/history/${type}/${recordId}`)
+    const words = (body: string) => (JSON.parse(body) as Json).error.message as string
+    const unknown = await history('oneCustomer', 'SalesOrder', newId())
+    expect(unknown.statusCode).toBe(404)
+
+    const theirs: [string, string][] = [
+      ['SalesOrder', await idOf(`SELECT e."recordId" AS id FROM "ApprovalEvent" e JOIN "SalesOrder" o ON o.id = e."recordId" JOIN "Party" p ON p.id = o."partyId" WHERE e."tenantId" = $1 AND p.code <> 'SEED-C2B' LIMIT 1`)],
+      ['Quote', await idOf(`SELECT id FROM "Quote" WHERE "tenantId" = $1 AND number = 'SEED-Q-0001'`)],
+      ['OperationScan', await idOf(`SELECT s.id FROM "ScrapApproval" a JOIN "OperationScan" s ON s.id = a."scanId" JOIN "WorkOrder" w ON w.id = s."workOrderId" JOIN "Party" p ON p.id = w."partyId" WHERE a."tenantId" = $1 AND p.code <> 'SEED-C2B' LIMIT 1`)],
+      ['Nonconformance', await idOf(`SELECT n.id FROM "Nonconformance" n JOIN "WorkOrder" w ON w.id = n."workOrderId" JOIN "Party" p ON p.id = w."partyId" WHERE n."tenantId" = $1 AND p.code <> 'SEED-C2B' LIMIT 1`)],
+      // A customer that also sells to us: the order to it names it.
+      ['PurchaseOrder', await idOf(`SELECT id FROM "PurchaseOrder" WHERE "tenantId" = $1 AND number = 'SEED-PO-0002'`)],
+    ]
+    for (const [type, recordId] of theirs) {
+      expect((await history('owner', type, recordId)).statusCode, type).toBe(200)
+      const refused = await history('oneCustomer', type, recordId)
+      expect([refused.statusCode, words(refused.body)], type).toEqual([404, words(unknown.body)])
+    }
+    // Their own customer's order; and what names no customer: the order to a plain supplier, with all its lines.
+    expect((await history('oneCustomer', 'SalesOrder', await idOf(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-B001'`))).statusCode).toBe(200)
+    expect((await ok('oneCustomer', 'GET', `/approvals/history/PurchaseOrder/${orderA.id}`)).lines).toHaveLength(4)
+
+    // The same rule as the inbox, for every request there is: what it shows has its history, what it does not show has none.
+    const subjects = await admin<{ recordType: string; recordId: string }>(`SELECT DISTINCT "recordType", "recordId" FROM "ApprovalTask" WHERE "tenantId" = $1`, [A.tenant])
+    const seen: Record<string, number> = { shown: 0, hidden: 0 }
+    for (const { recordType, recordId } of subjects) {
+      if ((await history('owner', recordType, recordId)).statusCode !== 200) continue
+      const shown = (await ok('oneCustomer', 'GET', `/approvals/tasks?status=ALL&recordType=${recordType}&recordId=${recordId}`)).rows.length > 0
+      expect((await history('oneCustomer', recordType, recordId)).statusCode, `${recordType} ${shown ? 'shown' : 'hidden'}`).toBe(shown ? 200 : 404)
+      seen[shown ? 'shown' : 'hidden']! += 1
+    }
+    expect(seen.shown).toBeGreaterThan(0)
+    expect(seen.hidden).toBeGreaterThan(0)
+  })
 })
 
 describe('nobody approves their own request on any existing approval, the Owner included (PLT-042, Owner answer Q3 = A)', () => {

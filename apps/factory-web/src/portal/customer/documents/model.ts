@@ -67,11 +67,16 @@ export interface DocumentsAddress {
   versions: 'current' | 'all'
   /** `?invoice=<id>`: an invoice's record opens here (RECORD_PAGES) — its Pay pop-up when it can be paid. */
   invoice: string | null
+  /** `?deposit=<id>`: Home's "Pay" opens here, with this deposit ticked alone. */
+  deposit: string | null
   /** `?tab=messages` with an invoice: an old address of its conversation (B-TH-276: replaced by the conversation's page). */
   messages: boolean
   /** N33: the library bar's term. */
   f: string
 }
+
+/** "Pay" of one deposit: the page that can take it, with it ticked (the order's Money tab only shows it before its day). */
+export const payDepositHref = (prefix: string, depositRequestId: string): string => `${prefix}/documents?deposit=${encodeURIComponent(depositRequestId)}`
 
 // ---- B-TH-276 (P-CUS-DOCS.library [P10]; PL3-F03: no Ask modal) -----------------------------------------------------------------
 /** An invoice's conversation: the portal's generic page `/open/Invoice/<id>?view=conversation` (its summary, its PDF one click away). */
@@ -103,6 +108,7 @@ export function addressOf(params: { get(name: string): string | null } | null | 
   const group = params?.get('group') ?? null
   const by = params?.get('by') ?? null
   const invoice = params?.get('invoice') ?? null
+  const deposit = params?.get('deposit') ?? null
   const part = params?.get('part')
   return {
     part: part === 'pay' || part === 'papers' ? part : null,
@@ -111,6 +117,7 @@ export function addressOf(params: { get(name: string): string | null } | null | 
     by: isGrouping(by) ? by : 'order', // a paper is looked for by its order
     versions: params?.get('versions') === 'all' ? 'all' : 'current',
     invoice: invoice && UUID.test(invoice) ? invoice : null,
+    deposit: deposit && UUID.test(deposit) ? deposit : null,
     messages: params?.get('tab') === 'messages',
     f: termOfAddress(params),
   }
@@ -349,8 +356,9 @@ export const SDI_STATUSES = ['ISSUED', 'SENT', 'DELIVERED', 'NOT_DELIVERABLE', '
 /** "Overdue by 3 days" / "Due today" / "Due on 12 Nov": the due date in words (`due.*` keys). */
 export function dueWords(row: Pick<PayRow, 'daysLate' | 'dueDate' | 'dueDateKnown'>, today: string): { key: string; params?: Record<string, string | number>; tone: 'danger' | 'warning' | 'neutral' } {
   if (row.daysLate > 0) return { key: 'due.overdue', params: { count: row.daysLate }, tone: 'danger' }
+  if (!row.dueDateKnown) return { key: 'due.onIssue', tone: 'neutral' }
   if (row.dueDate.slice(0, 10) === today) return { key: 'due.today', tone: 'warning' }
-  return { key: row.dueDateKnown ? 'due.on' : 'due.onIssue', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
+  return { key: 'due.on', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
 }
 
 /** A payment under way (the bank decides, or someone started it): Pay opens it where it stands. */

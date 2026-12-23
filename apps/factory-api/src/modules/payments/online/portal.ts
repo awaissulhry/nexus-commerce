@@ -118,7 +118,8 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
   const invoices = read.invoices.flatMap((row) => {
     const dueDate = firstOpenDueDate(row.instalments) ?? row.issueDate
     const open = row.instalments.reduce((sum, entry) => sum + entry.open, 0)
-    const daysLate = Math.max(0, daysBetween(dueDate, today))
+    // Nobody agreed on a day: the customer reads none, and nothing late.
+    const daysLate = row.dueDateKnown ? Math.max(0, daysBetween(dueDate, today)) : 0
     const file = read.files.find((entry) => entry.id === row.id)
     if (!keeps({ kind: invoiceKindOf(row.docType), due: dueDate, issued: row.issueDate, sdi: file?.status ?? 'ISSUED' })) return []
     add(row.currency, open, daysLate > 0)
@@ -184,7 +185,7 @@ export async function openInvoiceCounts(request: FastifyRequest, now: Date): Pro
   if (!can(actor, PORTAL_PAYMENTS_VIEW, { companyId: session.company.id, partyId: session.partyId }) || !heldGrains(actor).has('price')) return null
   const today = businessDate(now)
   const invoices = (await systemCallerOf(request)(session.tenantId).withClient((db) => openInvoices(db, { companyId: session.company.id, partyId: session.partyId, asOf: today }))).filter((row) => row.docType !== 'TD05') // B-W2b-GB02 (G150)
-  return { toPay: invoices.length, overdue: invoices.filter((row) => (firstOpenDueDate(row.instalments) ?? row.issueDate) < today).length }
+  return { toPay: invoices.length, overdue: invoices.filter((row) => row.dueDateKnown && (firstOpenDueDate(row.instalments) ?? row.issueDate) < today).length }
 }
 
 interface StatementQuery {

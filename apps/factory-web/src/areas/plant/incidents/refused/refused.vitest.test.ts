@@ -41,7 +41,7 @@ describe('a report that did not arrive', () => {
   })
 
   it('an accident with somebody hurt who is not named cannot be closed; a report made by mistake can be cancelled all the same', () => {
-    const free = record({ actions: [], inail: { ...record().inail, deadlines: [] } })
+    const free = record({ severity: 'FIRST_AID', actions: [], inail: { ...record().inail, deadlines: [] } })
     expect(closeHeld(free)).toBeNull()
     const unnamed = { ...free, people: { ...free.people, unnamed: 1 } }
     expect(closeHeld(unnamed)).toBe('refusal.PERSON_NOT_NAMED')

@@ -3,7 +3,7 @@ import { EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAddress } from '@nexus/factory-domain/email/recipient-party' // B-TH-004
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayGoByMail, namesInMail } from '@nexus/factory-domain/email/attached'
 import { compose } from '@nexus/factory-domain/email/compose'
@@ -75,6 +75,7 @@ import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
+import { assertMaySendAs, assertOwnPapers, goesOnIn, mailNamesOf, NO_NAMES } from './in-whose-name'
 import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
 import { isOldMail, notTrueAnyMore, writtenForIn } from './mailbox/still-true'
@@ -297,44 +298,6 @@ export async function checkRecipientRule(
 }
 // ---- end B-TH-004
 
-// ---- whose name stands on a mail (a conversation that all companies share) ------------------------------------------------------
-/**
- * A customer that all companies share has one conversation, and each mail in it goes in the name of ONE company: the one the page names.
- * So nobody writes in the name of a company where they may not send mail; a paper of one company never goes under another's name; and an
- * answer to a mail of ours, or its correction, goes on in the name it began with. Refused in words, nothing written.
- */
-const nameOfCompany = async (tx: CommandTx, id: string): Promise<string> => {
-  const company = await tx.company.findUnique({ where: { id }, select: { legalName: true, tradeName: true } })
-  return company?.tradeName?.trim() || company?.legalName || ''
-}
-
-/** The company in whose name a mail of ours went, when the message is one. */
-async function companyOfOurMail(tx: CommandTx, threadId: string, messageId: string | null): Promise<string | null> {
-  if (messageId === null) return null
-  return (await tx.emailOutbound.findFirst({ where: { threadId, messageId }, select: { companyId: true } }))?.companyId ?? null
-}
-
-/** The files that are papers of another company than the one the mail goes from. */
-async function assertOwnPapers(tx: CommandTx, fileIds: readonly string[], companyId: string): Promise<void> {
-  if (fileIds.length === 0) return
-  const files = new Map((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, companyId: true } })).map((file) => [file.id, file.companyId]))
-  const others = fileIds.flatMap((id, index) => {
-    const of = files.get(id) ?? null
-    return of !== null && of !== companyId ? [{ index, of }] : []
-  })
-  if (others.length === 0) return
-  const theirs = await nameOfCompany(tx, others[0]!.of)
-  const words = `This is a paper of ${theirs}, and the mail goes from ${await nameOfCompany(tx, companyId)}. Open the customer under ${theirs} to send it.`
-  throw new DomainError('conflict', words, [{ path: 'refusal/OTHER_COMPANY_PAPER', message: words }, ...others.map(({ index }) => ({ path: `body/attachments/${index}`, message: words }))])
-}
-
-/** May this person send mail in the name of the company it goes from? The right at another company is not enough. */
-async function assertMaySendAs(tx: CommandTx, actor: Actor, companyId: string, partyId: string | null): Promise<void> {
-  if (can(actor, EMAIL_SEND, { companyId, partyId })) return
-  const words = `Your role may not send mail for ${await nameOfCompany(tx, companyId)}. Open the customer under a company where you may, or ask a colleague.`
-  throw new DomainError('forbidden', words, [{ path: 'refusal/NOT_THIS_COMPANY', message: words }])
-}
-
 export interface ThreadMailInput {
   readonly record: RecordRef
   /** The office user who sends: their name (and address, for PERSON_ADDRESS) make the From line. */
@@ -389,7 +352,9 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   const { tx, now, context } = tools
   const { thread } = await ensureThread(tools, input.record, input.sender.userId)
   if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.')
-  const goesOn = thread.companyId === null ? await companyOfOurMail(tx, thread.id, input.correctsMessageId ?? input.replyToMessageId ?? null) : null
+  // In whose name (in-whose-name.ts): what it answers or corrects says it, else the page.
+  const linked = input.correctsMessageId ?? input.replyToMessageId ?? null
+  const goesOn = thread.companyId === null && linked !== null ? ((await goesOnIn(tx, thread.id, linked)).get(linked) ?? null) : null
   const identity = await sendingIdentity(tx, thread.companyId ?? goesOn ?? (input.identityId ? null : (input.workingIn ?? null)), input.identityId, 'CONVERSATION')
 
   const recipients: Recipients = normalizeRecipients(input)
@@ -546,7 +511,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     // The thread as it is now (made by this command or a racing one): its scope decides.
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()
     // The company the mail goes from, however it was chosen: the page's, a named sender's, or the mail's it answers.
-    await assertMaySendAs(tools.tx, actor, sent.outbound.companyId!, sent.thread.partyId)
+    await assertMaySendAs(tools.tx, context, sent.outbound.companyId, sent.thread.partyId, tools.now)
     return { thread: threadViewOf(sent.thread), messageId: sent.messageId, email: emailViewOf(sent.outbound, tools.now) }
   })
   return result
@@ -561,7 +526,11 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     const { thread, scope } = await officeRecord(client, record)
     if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
     // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
-    if (!thread || designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null }
+    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, ...NO_NAMES }
+    const now = new Date()
+    // A customer all companies share: in whose name the next mail goes, and who may write it.
+    const names = scope.companyId === null ? await mailNamesOf(client, context, { threadId: thread?.id ?? null, partyId: scope.partyId ?? null }, now) : NO_NAMES
+    if (!thread) return { emails: [], nextCursor: null, ...names }
     const rows = await client.emailOutbound.findMany({
       where: { AND: [{ threadId: thread.id }, afterCursor(cursor, 'queuedAt') as Prisma.EmailOutboundWhereInput] },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
@@ -570,8 +539,7 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     })
     const shown = rows.slice(0, page.limit)
     const last = shown.at(-1)
-    const now = new Date()
-    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null }
+    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, ...names }
   })
 }
 

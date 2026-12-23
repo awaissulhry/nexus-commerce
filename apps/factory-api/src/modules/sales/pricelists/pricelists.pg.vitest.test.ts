@@ -453,11 +453,15 @@ describe("the customer's commercial terms (SAL-012)", () => {
     await house('PUT', `/${base.id}/versions/${version.id}/entries`, { version: version.version, entries: [{ styleId: newId(), colourwayId: null, unitPrice: '1' }] })
     await house('PUT', `/${base.id}/versions/${version.id}/size-surcharges`, { version: version.version, surcharges: [{ styleId: null, size: '58', amount: '1', pct: null }] })
     await house('POST', '', { companyId: companyB, code: 'PL-HOUSE-4', name: 'Made-up', kind: 'BASE' })
+    // The page says it before the press: the list of the house is held and may be given; who keeps every list, or none, reads no reason.
+    const held = async (session: string, id: string) => (({ changeHeld, giveHeld }) => [changeHeld, giveHeld])((await ok(session, 'GET', `/sales/price-lists/${id}`)).list)
+    expect(await Promise.all(['keeperP4', 'owner', 'sales', 'onlyP4'].map((session) => held(session, base.id)))).toEqual([['EVERY_CUSTOMER', null], [null, null], [null, null], [null, null]])
     // One they made is theirs while nobody has it, and stays theirs with their own customer; another person's is not, while nobody has it.
     const own = await made('keeperP4', 'PL-OWN4')
     await note('keeperP4', own.id)
     const other = await made('owner', 'PL-OTHER')
     await no(other.id)
+    expect([await held('keeperP4', own.id), await held('keeperP4', other.id)]).toEqual([[null, null], ['NOT_THEIRS', 'NOT_THEIRS']])
     // Nor is another person's list, while nobody has it, theirs to give: by the list, and by their customer's terms.
     expect((await refused('keeperP4', 'POST', `/sales/price-lists/${other.id}/customers`, { partyIds: [P4] }, 403)).message).toBe(NOT_THEIRS)
     const { version: terms } = (await ok('keeperP4', 'GET', `/parties/${P4}/commercial-terms`)).terms

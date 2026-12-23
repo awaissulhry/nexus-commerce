@@ -86,9 +86,10 @@ function MoveDialog({ dialog, incident, actions }: { dialog: Extract<RecordDialo
           <ul className="fw-inc-list">
             <li>{t('close.actions', { count: actionsOpen(incident) })}</li>
             <li>{t('close.filings', { count: filingsWaiting(incident) })}</li>
-            {incident.inail.question ? <li>{t(`refusal.OWES_${incident.inail.question}`)}</li> : null}
+            {held?.startsWith('refusal.') ? <li>{t(held)}</li> : null}
           </ul>
         )}
+        {dialog.kind === 'close' && !held && incident.people.doubt && <Banner tone="warning" title={t('close.doubt', { severity: t(`severity.${incident.severity ?? 'UNKNOWN'}`) })} />}
       </div>
     </Modal>
   )

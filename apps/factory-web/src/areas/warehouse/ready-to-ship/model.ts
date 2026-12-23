@@ -321,3 +321,16 @@ export function foundIn(groups: readonly CustomerGroup[], q: string): CustomerGr
 /** The ticked orders of ONE customer for the window "Pack…". */
 export const packOrdersOf = (orders: readonly ReadyOrder[], orderIds: readonly string[]): { readonly id: string; readonly number: string; readonly lines: { workOrderSizeId: string; quantity: number }[] }[] =>
   orderIds.flatMap((id) => orders.filter((order) => order.salesOrderId === id)).slice(0, MAX_ORDERS).map((order) => ({ id: order.salesOrderId, number: order.number, lines: [...linesOf(order.cells)] }))
+
+/** A customer who has something to send. */
+export interface HasGoods {
+  readonly partyId: string
+  readonly name: string
+  readonly companyId: string
+}
+/** Who "New package…" may be for: everybody with ready pieces at the factory, or with goods in one of our warehouses. Each once, by name. */
+export function hasGoods(ready: readonly HasGoods[], sites: readonly { readonly companyId?: string | undefined; readonly atWarehouse: readonly { readonly customer: { readonly partyId: string; readonly name: string } }[] }[], company: string): HasGoods[] {
+  const there = sites.flatMap((site) => site.atWarehouse.map(({ customer }) => ({ partyId: customer.partyId, name: customer.name, companyId: site.companyId ?? company })))
+  const all = [...ready, ...there]
+  return all.filter((one, index) => all.findIndex((other) => other.partyId === one.partyId) === index).sort((a, b) => a.name.localeCompare(b.name))
+}

@@ -256,6 +256,7 @@
       "payments_other": "{count} payments",
       "nothingYet": "Nothing yet",
       "dueNow": "{amount} is due now",
+      "dueBy": "{amount} due {date}",
       "notDue": "Not due yet",
       "nothing": "Nothing"
     },
@@ -281,6 +282,7 @@
       "LATE": "Was due {date}",
       "LATER_DAY": "Due {date}",
       "LATER_INVOICE": "Due on the invoice",
+      "invoiced": "{amount} is invoiced",
       "LATER": "Not due yet",
       "partly": "{paid} received, {open} open"
     },
