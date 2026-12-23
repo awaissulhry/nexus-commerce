@@ -1,11 +1,12 @@
 import { OPEN_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
 import { freightByRule, type FreightRule } from '@nexus/factory-domain/shipping/shipments/freight'
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import type { Reader } from './store'
 
 /** What the transport will add to an order's next invoice, without VAT: a known sum, or the site's price for each delivery or each box. */
 export interface TransportToCome {
-  readonly amount: number
+  readonly amount: Money<'price', number>
   readonly per: 'ALL' | 'DELIVERY' | 'BOX'
 }
 
@@ -23,7 +24,7 @@ export async function transportToCome(db: Reader, order: { readonly id: string; 
     const asked = await db.invoiceLine.findMany({ where: { kind: 'CHARGE', chargeKind: 'FREIGHT', invoice: { status: { not: 'DRAFT' }, docType: { in: ['TD01', 'TD24'] } }, OR: [{ ddtId: { in: ddts.map((row) => row.id) } }, { ddtId: null, invoice: { salesOrderId: order.id } }] }, select: { ddtId: true, netAmount: true } })
     const billed = new Set(ddts.filter((ddt) => asked.some((line) => line.ddtId === ddt.id)).map((ddt) => ddt.shipmentId))
     const open = left.filter((row) => !billed.has(row.id)).reduce((sum, row) => sum + (row.freightCharge ?? 0), 0) - asked.filter((line) => line.ddtId === null).reduce((sum, line) => sum + line.netAmount, 0)
-    if (open > 0) return { amount: open, per: 'ALL' }
+    if (open > 0) return { amount: asMoney('price', open), per: 'ALL' }
   }
   if (!OPEN_STATUSES.includes(order.status as SalesOrderStatus)) return null
   // The customer collects it: no delivery of ours to charge.
@@ -44,5 +45,5 @@ export async function transportToCome(db: Reader, order: { readonly id: string; 
     orderNet: order.netAmount,
     parcels: 1,
   })
-  return charge && charge > 0 ? { amount: charge, per: basis === 'PER_PARCEL' ? 'BOX' : 'DELIVERY' } : null
+  return charge && charge > 0 ? { amount: asMoney('price', charge), per: basis === 'PER_PARCEL' ? 'BOX' : 'DELIVERY' } : null
 }
