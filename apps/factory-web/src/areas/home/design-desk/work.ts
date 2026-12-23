@@ -8,7 +8,7 @@ export const waitsForApproval = (state: string): boolean => state === 'OPEN'
  * The designer's day, pure: what is still to draw, what is on its way to the customer's yes, and what the customer said yes to. One order is one card.
  *
  *   to draw    the orders and sent orders they were given or asked on; first what came back: a design the customer wants changed, or the office did not send. An order leaves the list
- *              while its design waits (the office looks, or the customer looks) and once the customer said yes; help asked after that brings it back
+ *              while its design waits (the office looks, or the customer looks) and once the customer said yes; help asked after that, or a new word of the customer passed on, brings it back
  *   on the way the office looks (their own design, which they may take back), or the customer looks; since when
  *   yes        the designs approved this week, each with what is left: its scan code
  */
@@ -64,11 +64,14 @@ const openOf = (read: DeskRead): Map<string, Approval> => {
   return out
 }
 
+/** The office passed on a word of the customer after their yes: it is work again, with those words. */
+const wishAfter = (row: Asked): boolean => row.approvedAt != null && row.passed != null && row.passed.at > row.approvedAt
+
 /** Whether an order they are on is still to draw (see the head). */
 export function stillToDraw(row: Asked, open: { readonly sentAt: string } | undefined): boolean {
   if (row.waits) return false
   const settled = open?.sentAt ?? row.approvedAt ?? null
-  return settled === null || (isAsk(row) && row.since > settled)
+  return settled === null || (isAsk(row) && row.since > settled) || (!open && wishAfter(row))
 }
 
 /** The cards to draw: what came back first (the oldest first: it waits longest), then what was asked or given, the newest first. */
@@ -111,7 +114,7 @@ export function deskWorkOf(read: DeskRead): DeskWork[] {
       subject: row.subject,
       party: row.party.name,
       pieces: row.pieces ?? null,
-      back: row.sentBack ? { from: 'OFFICE', ...row.sentBack } : null,
+      back: row.sentBack ? { from: 'OFFICE', ...row.sentBack } : wishAfter(row) ? { from: 'CUSTOMER', by: null, at: row.passed!.at, words: null } : null,
       since: row.since,
       givenBy: row.givenBy ?? null,
       passed: row.passed ?? null,
@@ -151,7 +154,8 @@ export function designProblemOf(file: { readonly name: string; readonly type: st
 
 /** The yeses of the week, each with what is left; a scan code to place of an order that is not among them stands under them. */
 export function deskYesOf(read: DeskRead): { readonly done: NonNullable<DeskRead['done']>; readonly codes: NonNullable<DeskRead['codes']> } {
-  const done = read.done ?? []
+  const again = new Set(read.asked.filter(wishAfter).map((row) => row.id)) // a new wish since: it is to draw, not ready
+  const done = (read.done ?? []).filter((row) => !again.has(row.orderId))
   const named = new Set(done.map((row) => row.orderId))
   return { done, codes: (read.codes ?? []).filter((row) => !named.has(row.orderId)) }
 }

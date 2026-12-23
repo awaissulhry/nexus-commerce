@@ -8,11 +8,13 @@ import { problemGroupsOf, startStateOf, type Said } from './model'
  *   it stops        the law, money, a hold, the structure: nothing starts until who can solves it
  *   it does not     the pieces of the order this press leaves out (their size is not known yet): said in red, before the press
  *   a tick          the material, the sizes and measures, the product that is not finished, the floor: one tick for each, no words
+ *   the design      the customer said no to it, or yes with a change, and nobody asked again: a tick
+ *   the drawing     the customer said yes to one drawing of the whole order, and no page of it prints: one press prints it, or a tick starts without
  *   words           what somebody kept back on purpose, or a protective product lacks: the person who goes on says why
  *   the customer    what they asked and nobody answered yet: first of all, with the way to the answer; going on all the same needs the words too
  *   good to know    a warning that asks nothing
  */
-export const ASK_KEYS = ['CUSTOMER', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
+export const ASK_KEYS = ['CUSTOMER', 'DESIGN', 'DRAWING', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
 export type AskKey = (typeof ASK_KEYS)[number]
 
 export interface StartAsk {
@@ -30,7 +32,7 @@ export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({})
 /** The sizes and the measures of a person. */
 const SIZE_CODES: ReadonlySet<string> = new Set(['SIZE_RANGE', 'MEASUREMENTS', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 const askOf = (code: string): AskKey =>
-  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
 
 type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
 

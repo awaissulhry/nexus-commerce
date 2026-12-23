@@ -66,6 +66,8 @@ export const previewSchema = z.object({
   floorFiles: z.array(z.object({ fileId: z.string(), name: z.string().nullable(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(z.string()), stays: z.enum(['PRICES', 'OTHER']).nullable() })).default([]),
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
+  /** The approved drawing of the whole order, when a product has no page of its own: one press prints it. */
+  drawing: z.object({ files: z.array(z.object({ fileId: z.string(), /** null: this person may not open it. */ name: z.string().nullable(), contentType: z.string() })), printedAt: z.string().nullable() }).nullable().default(null),
   designWaits: z.boolean().default(false),
   designBefore: z.boolean().default(false),
   /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
@@ -85,6 +87,10 @@ export type PrintPreview = z.infer<typeof previewSchema>
 export function printStartPreview(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PrintPreview> {
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
+
+/** The approved drawing goes to the printer: the order's history keeps it, and no door of the print asks for it any more. */
+export const keepDrawingPrinted = (api: ApiClient, orderId: string, fileIds: readonly string[], idempotencyKey: string): Promise<{ readonly printedAt: string | null }> =>
+  api.post(`/production/orders/${enc(orderId)}/print-drawing`, { body: { fileIds }, schema: z.object({ printedAt: z.string().nullable() }), idempotencyKey })
 
 /** What of the material is missing for the order, by name (read apart: the window opens without waiting for it). */
 export const materialsSchema = z.object({

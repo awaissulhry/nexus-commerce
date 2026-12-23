@@ -4,6 +4,7 @@ import { untoldProblems } from '@nexus/factory-domain/production/print-start/unt
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import type { Reader } from '../scans/store'
+import { drawingProblems } from './drawing'
 import { leathersOfOrder } from './leathers'
 import { designAnswerOf, type PrintLine, type PrintOrder } from './store'
 
@@ -16,5 +17,5 @@ export async function untoldOf(tx: Reader, context: OfficeContext, order: Pick<P
   // Whose measures they are is personal data: named only to who may see measures.
   const named = units.length > 0 && can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   const riders = new Map(named ? (await tx.measurementProfile.findMany({ where: { id: { in: units.flatMap((unit) => unit.measurementProfileId ?? []) } }, select: { id: true, riderName: true } })).map((row) => [row.id, row.riderName]) : [])
-  return untoldProblems({ design, leathers, riders: units.map((unit) => ({ line: unit.seq, name: riders.get(unit.measurementProfileId!) ?? null })) })
+  return [...untoldProblems({ design, leathers, riders: units.map((unit) => ({ line: unit.seq, name: riders.get(unit.measurementProfileId!) ?? null })) }), ...(await drawingProblems(tx, order.id, lines))]
 }

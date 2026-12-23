@@ -1359,7 +1359,7 @@ function OrderContainer({ id }: { id: string }) {
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
       yes: yesTo,
-      design: { id: record?.order.designApproval?.requestId ?? null, open: design.open },
+      design: { id: record?.order.designApproval?.requestId ?? null, open: yesTo(record?.order.designApproval?.requestId) ?? design.open },
       accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),

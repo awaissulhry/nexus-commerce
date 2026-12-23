@@ -22,6 +22,7 @@ export const manifest = defineManifest({
   // A draft deleted with some seconds to bring it back; "Change it and send again" (a new draft): who keeps the customer's drafts.
   'POST /portal/order-requests/discard': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/bring-back': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  'POST /portal/order-requests/:requestId/ask-to-send': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/again': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'GET /portal/order-requests/:requestId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'PATCH /portal/order-requests/:requestId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },

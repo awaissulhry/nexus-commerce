@@ -14,6 +14,7 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.refused    the office refused it in words
  *   portal_order_request.open_again  the office took that no back
  *   portal_order_request.withdrawn  the customer withdrew it before the office decided
+ *   portal_order_request.send_asked     a person of the customer who may not order asks the colleagues who may to send the draft
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
  *   portal_order_request.discard_held  the customer deleted a draft and may still bring it back for some seconds: the worker deletes
  *                                    it at `discardAt`; no screen of the office hears it
@@ -81,6 +82,12 @@ export const events = [
     live: { permission: 'orders.view', fields: ['requestId'] },
   }),
   // ---- end B-CP-071
+  defineEvent({
+    type: 'portal_order_request.send_asked',
+    context: 'portal-ordering',
+    description: 'A person of the customer filled a draft order and may not send it (a designer, for example): the colleagues who may order read it in their bell.',
+    payload: z.strictObject({ requestId: z.uuid(), partyId: z.uuid(), askedById: z.uuid() }),
+  }),
   defineEvent({
     type: 'portal_order_request.discard_held',
     context: 'portal-ordering',
