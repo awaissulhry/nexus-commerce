@@ -1483,8 +1483,8 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
   }
 
   beforeAll(async () => {
-    await addLot('LOTS', ['H16'])
-    await sewnOrder('lots', await salesOrderLine(14, 'SO-LOTS'), 4, 'H16', { untouched: 2 })
+    await addLot('LOTS', ['H19'])
+    await sewnOrder('lots', await salesOrderLine(14, 'SO-LOTS'), 4, 'H19', { untouched: 2 })
     ;[one, two, late, past] = BASKETS.lots as [Json, Json, Json, Json]
     await stepped(inspector1)
   })

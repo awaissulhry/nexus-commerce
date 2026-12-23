@@ -108,6 +108,7 @@
     "noPhone": "Nessun telefono è stato raggiunto.",
     "comes": "{name} sta arrivando.",
     "comesSomeone": "Qualcuno sta arrivando.",
-    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}."
+    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
+    "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza."
   }
 }
