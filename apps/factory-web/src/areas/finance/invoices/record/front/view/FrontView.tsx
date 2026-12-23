@@ -176,7 +176,7 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
                     </a>
                   ) : (row.fix === 'lines' || row.fix === 'text') && can.manageInvoices ? (
                     <Button size="sm" onClick={row.fix === 'lines' ? actions?.onEdit : actions?.onWords}>
-                      {t(row.fix === 'lines' ? 'front.lines' : 'front.words')}
+                      {t(row.fix === 'lines' ? 'front.lines' : 'front.wordsFix')}
                     </Button>
                   ) : row.fix === 'late' && can.manageInvoices && actions?.onNormalNow ? (
                     <Button size="sm" variant="primary" disabled={model.busy !== null} onClick={actions.onNormalNow}>
