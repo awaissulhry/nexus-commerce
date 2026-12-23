@@ -1,4 +1,5 @@
 import type { VerificationStatus } from '@nexus/factory-domain/email/rules'
+import type { ReturnReport } from '@nexus/factory-domain/email/returned'
 import type { GatewayCall } from '../gateway/gateway'
 
 /**
@@ -37,6 +38,46 @@ export interface MailboxKey {
   readonly password: string
 }
 
+/** One look for letters that say "this mail did not arrive". */
+export interface ReturnedAsk {
+  /** No letter older than this is asked for. */
+  readonly since: Date
+  /** The last letter that was looked at; null: none yet. */
+  readonly after: { readonly validity: number; readonly uid: number } | null
+  /** The letter the mail service refused at the last look, and how often one after the other. */
+  readonly stuck: { readonly uid: number; readonly times: number } | null
+  /** Is this the Message-ID of a mail that WE sent from this mailbox? Nothing of a letter's report is read before this says yes. */
+  ours(mailId: string): Promise<boolean>
+  /** Only the practice mailbox asks it: what was sent lately, so that a made-up letter can come back. */
+  sentLately(): Promise<readonly { readonly mailId: string; readonly addresses: readonly string[] }[]>
+}
+
+/** A letter about one of our mails. */
+export interface ReturnedLetter {
+  /** The one mail it is about. */
+  readonly mailId: string
+  /** The mail service itself wrote it (its own check says so); false: another server, or somebody who calls himself one. */
+  readonly own: boolean
+  readonly report: ReturnReport
+}
+
+/** What came back: the reports about our mails, and how many letters there were (counts only). */
+export interface ReturnedLetters {
+  readonly reports: readonly ReturnedLetter[]
+  readonly letters: number
+  /** Letters of a mail server about a mail that is not ours: left as they are. */
+  readonly strangers: number
+  /** Letters of a mail server that are no report. */
+  readonly others: number
+  /** Letters the mail service refused three times, while it gave one after them: stepped over. */
+  readonly skipped: number
+  /** The letter it refused now: the next look begins with it. One alone keeps its place quietly. */
+  readonly stuck: { readonly uid: number; readonly times: number } | null
+  /** Two letters were refused in this look: it is the mailbox, a no like one at the sign-in. */
+  readonly mailboxRefuses: boolean
+  readonly at: { readonly validity: number; readonly uid: number }
+}
+
 /**
  * The factory's own mailbox (accounts of provider MAILBOX): `adapters/mailbox/mailbox.ts`. `key`: tried instead of the one kept.
  * Another way to the same mailbox (the mail service's own API) is another adapter of this port.
@@ -45,6 +86,8 @@ export interface MailboxAdapter {
   send(call: GatewayCall, mail: OutgoingMail, key?: MailboxKey | null): Promise<SentMail>
   /** Signs in and leaves; nothing is sent. */
   check(call: GatewayCall, key?: MailboxKey | null): Promise<void>
+  /** Which of our mails came back? The only thing the app ever reads in a mailbox (adapters/mailbox/imap.ts holds the wall). */
+  returned(call: GatewayCall, ask: ReturnedAsk): Promise<ReturnedLetters>
 }
 
 /** A sending identity (a domain) as SES knows it. */

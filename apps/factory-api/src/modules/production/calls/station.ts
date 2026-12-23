@@ -5,6 +5,8 @@ import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { WAREHOUSE_PLACE, answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
+import { answeredBy } from '@nexus/factory-domain/production/calls/press'
+import { calledAgainSince, type EndSaid } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
@@ -15,15 +17,16 @@ import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
-import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, safetyCallsOf, shownAsOwn } from './own'
+import { pressPlaceOf, pressPlacesOf, type Pressed } from './press-place'
 import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
-import { afterComers, closeComers, giveWayInCommand, lapseOldCalls, pressedAgain } from './ring'
+import { afterComers, closeComers, pressedAgain, ringOldCalls } from './ring'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callForReceipt, callAfter, callByClientEvent, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 import { placeReaderOf } from './place-words'
-import { leftStation, pickedAt, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
+import { pickedAt, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
 import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
@@ -70,15 +73,16 @@ const keyOf = (context: FloorContext, clientEventId: string) => `${context.devic
 /** The worker a floor record names at the site now: the signed-in worker where the site names workers and they acknowledged the notice. */
 export async function namedWorker(tx: Pick<CommandTx, 'productionSettings' | 'workerNoticeAck' | 'site' | 'privacyNotice' | 'worker'>, siteId: string, workerId: string): Promise<{ readonly workerId: string; readonly employeeId: string | null } | null> {
   if ((await scanSubjectFor(tx, siteId)) !== 'WORKER' || !(await hasAcknowledgedNotice(tx, siteId, workerId))) return null
-  const worker = await tx.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } })
-  return { workerId, employeeId: worker?.employeeId ?? null }
+  // Of this site: a call that waited on a device may be of somebody who works at another one now, and it goes out all the same.
+  const worker = await tx.worker.findUnique({ where: { id: workerId }, select: { employeeId: true, siteId: true } })
+  return worker?.siteId === siteId ? { workerId, employeeId: worker.employeeId } : null
 }
 
 /**
  * The site, and where the person stands (./whereabouts.ts): at the tablet's own station, or in the department they picked, which their call
  * says in words.
  */
-async function placeOf(caller: CommandCaller, context: FloorContext) {
+export async function placeOf(caller: CommandCaller, context: FloorContext) {
   const site = await caller.withClient((db) => siteOf(db, context.siteId))
   if (!site) throw new NotFoundError('Site not found.')
   return { site, ...(await whereaboutsOf(caller, context)) }
@@ -143,13 +147,15 @@ export async function stationState(caller: CommandCaller) {
       subject,
       /** Said on every card of a person hurt, also when the call could not go out. */
       emergency: await siteNumberOf(db, place.site.id),
+      /** The department they stood in last and have not said today: "Still at Cutting?" is asked after a call went out. */
+      stoodAt: place.notSaid?.departmentId ?? null,
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
       /** At no station: the place a call from here says, in the language of who is signed in; null: not known, it is asked after the call. */
       place: read,
       tiles: tiles.map((tile) => ({
         type: { id: tile.id, code: tile.code, kind: tile.kind, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: tile.labelI18n, icon: tile.icon, colour: tile.colour, sortOrder: tile.sortOrder },
         // A tile is held by the open call that answers its next press; the others are in `open`.
-        open: records.find((record) => record.type.id === tile.id && !record.old && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
+        open: records.findLast((record) => record.type.id === tile.id && !record.old && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
       })),
       open: records,
       closedHurt: closed ? { id: closed.id, by: await closerOfCall(caller, closed) } : null,
@@ -164,7 +170,8 @@ export interface SavedCall {
   readonly at: Date | null
 }
 
-async function savedPresser(caller: CommandCaller, context: FloorContext, { workerId, at }: SavedCall): Promise<string | null> {
+/** Who pressed, when the device says who and that person really was signed in on it at that moment; else null: nobody knows. */
+export async function savedPresser(caller: CommandCaller, context: FloorContext, { workerId, at }: SavedCall): Promise<string | null> {
   if (at === null || workerId === null) return null
   return (await caller.withClient((db) => wasSignedIn(db, { siteId: context.siteId, deviceId: context.deviceId, workerId, at }))) ? workerId : null
 }
@@ -246,39 +253,67 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const pressedThen = saved !== undefined && late ? saved.at : null
   const nameOnCall = pressedBy === null ? null : await caller.withClient((db) => namedWorker(db, context.siteId, pressedBy))
   const presser = { siteId: context.siteId, type, deviceId: context.deviceId, workerId: nameOnCall?.workerId ?? null, stationId: standsAt, pressedAt }
-  // An old call of theirs that nobody closed never answers the press of today: it gives way to a new one (./ring.ts).
-  const after = isPerPersonCode(type.code) ? await lapseOldCalls(caller, presser) : []
+  const hurts = isPerPersonCode(type.code)
+  const stood = standsAt ? station : null
   // Sent from no station: the call says the place it knows, or that nobody knows it yet, never the station it hangs on.
   const known = standsAt ? null : await knownPlaceOf(caller, station.companyId, place)
+  const pressed = async (): Promise<Pressed> => {
+    const picked = hurts && !standsAt && known !== null ? await pickedAt(caller, context) : null
+    const kept = pressedThen !== null
+    // Kept on the phone, and another place picked since: where they stood then nobody knows.
+    return { station: stood, known: kept && picked !== null && picked > pressedThen ? null : known, where: { ...place, stationId: standsAt }, pickedAt: kept ? now : picked }
+  }
+  const at = await pressed()
+  /** A person hurt: the calls of theirs that this press answers (factory-domain calls/press). They may be about another person, so none is closed. */
+  const answersNow = async () => {
+    const theirs = await caller.withClient((db) => safetyCallsOf(db, presser))
+    if (presser.workerId === null) return theirs.filter((call) => Math.abs(call.sentAt.getTime() - pressedAt.getTime()) <= (body.another ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs)).slice(-1)
+    // A press kept with no network: who made it saw no card, so nothing asks them if it is another person. Only a call of the very same station answers
+    // it (whoever comes there sees both); a department is too big, and where nobody knows the place it may be anybody.
+    const placeOfPress = late
+      ? (call: CallRow) => (stood !== null && !call.standsElsewhere && call.stationId === stood.id ? 'SAME' : 'OTHER')
+      : await pressPlacesOf(caller, theirs, at)
+    return answeredBy(theirs, { at: pressedAt, another: body.another ?? false }, placeOfPress)
+  }
+  if (hurts) {
+    await ringOldCalls(caller, presser)
+    const answered = await answersNow()
+    if (answered.length > 0) {
+      const last = answered.at(-1)!
+      let shown = last
+      for (const call of answered) {
+        // Where who called is since, beside the place of the call: said of now, so not by a press of before. Nothing when they stand at it.
+        const here = stood ? placeOfStation(stood) : known
+        const walked = late || (here === null && call.callerPlace === null) ? call.callerPlace : (await pressPlaceOf(caller, call, at)) === 'SAME' ? null : (here ?? call.callerPlace)
+        const told = walked === call.callerPlace ? null : await tellCaller(caller, call, walked)
+        // Everybody hears it again.
+        const rung = await pressedAgain(caller, told ?? call, pressedAt, call.id === last.id ? (key ?? keyOf(context, body.clientEventId)) : `${key ?? keyOf(context, body.clientEventId)}:${call.id}`)
+        if (call.id === last.id) shown = rung ?? told ?? call
+      }
+      return answer(shown, true, false)
+    }
+  }
   const openNow = () =>
     caller.withClient(async (db) => {
-      if (basketId !== null && !isPerPersonCode(type.code)) return openCallOf(db, station.id, type.id, basketId)
+      if (basketId !== null) return openCallOf(db, station.id, type.id, basketId)
       // At a station picked by hand also the call of that station: the machine is down once.
-      return (await ownOpenCall(db, presser)) ?? (standsAt === null && place.picked && !isPerPersonCode(type.code) ? openCallOf(db, place.picked.id, type.id, null) : null)
+      return (await ownOpenCall(db, presser)) ?? (standsAt === null && place.picked ? openCallOf(db, place.picked.id, type.id, null) : null)
     })
-  const open = await openNow()
+  const open = hurts ? null : await openNow()
   // owr-s5-15: another person's ask for this basket is theirs (the answer gives the basket to them): never shown as this phone's own.
   if (open && access && open.workerId !== pressedBy && open.deviceId !== context.deviceId) refuse(ACCESS_REFUSALS.ASKED)
-  // A person hurt who called from a station and presses again from another place: that call never leaves its station, so a new one takes its
-  // place and everybody runs to where they are now. Only a tablet elsewhere, or a department picked after that call, says that they went; one
-  // picked before says nothing sure: the call stays at its station, and everybody reads both.
-  const atStation = open !== null && isPerPersonCode(type.code) && !late && !open.standsElsewhere ? open : null
-  const left = atStation !== null && (standsAt !== null || known !== null) && (await caller.withClient((db) => leftStation(db, atStation, { ...place, stationId: standsAt })))
-  const moved = atStation && left && (standsAt !== null || place.departmentId === null || ((await pickedAt(caller, context))?.getTime() ?? 0) > atStation.sentAt.getTime()) ? atStation : null
-  if (open && !moved) {
-    // Nobody knew where they are, and now it is known; or a person hurt presses again from another place: whoever comes reads the new one. A
-    // late press says where they stood then.
-    const told = late || !open.standsElsewhere || (open.place !== null && !isPerPersonCode(type.code)) ? null : standsAt ? placeOfStation(station) : known
-    const maybe = left ? known : null
-    const found = atStation ? (maybe !== open.place ? await tellPlace(caller, open, maybe) : null) : told !== null && told !== open.place ? await tellPlace(caller, open, told) : null
-    // A person hurt who presses again: everybody hears it again.
-    const rung = isPerPersonCode(type.code) ? await pressedAgain(caller, found ?? open, pressedAt, key ?? keyOf(context, body.clientEventId)) : null
-    return answer(rung ?? found ?? open, true, false)
+  if (open) {
+    // Nobody knew where they are, and now it is known. A late press says where they stood then.
+    const told = late || !open.standsElsewhere || open.place !== null ? null : stood ? placeOfStation(stood) : known
+    const found = told === null ? null : await tellPlace(caller, open, told)
+    return answer(found ?? open, true, false)
   }
-  if (pressedThen !== null && nameOnCall) {
-    const press = { siteId: context.siteId, type, bundleId: basketId, workerId: nameOnCall.workerId, station: standsAt ? station : null, place: known, pressedAt: pressedThen }
+  // Another way they called again, and it was solved. Not for a person hurt: that one was perhaps somebody else, a solved call rings nobody, and one alarm
+  // too many costs a question.
+  if (pressedThen !== null && nameOnCall && !hurts) {
+    const press = { siteId: context.siteId, type, bundleId: basketId, workerId: nameOnCall.workerId, station: stood, place: at.known, pressedAt: pressedThen }
     const met = await caller.withClient((db) => answeredSince(db, press))
-    if (met) return answer(met, true, false)
+    if (met[0]) return answer(met[0], true, false)
   }
   if (!type.active) refuse(CALL_REFUSALS.TYPE_INACTIVE)
   const refused = requestRefusal({ kind: type.kind as CallKind, current: { reasonCode: null, requestedQuantity: null }, reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note) })
@@ -300,7 +335,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), ...(moved ? { instead: moved } : {}), after, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
+        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), another: body.another, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: at.known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
         return { call: await callForReceipt(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -315,7 +350,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     // station's, or the basket's: ./own.ts). Never another person's.
     const same = await caller.withClient((db) => callByClientEvent(db, context.deviceId, body.clientEventId))
     if (same) return answer(same, false, true)
-    const won = await openNow()
+    const won = hurts ? (await answersNow()).at(-1) : await openNow()
     if (won) return answer(won, true, false)
     throw error
   }
@@ -325,18 +360,22 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
 class NothingToTell extends Error {}
 
 /**
- * Where the sender of an open call is, told by their next tap (or by the department they pick: ./follow.ts). Null when that place was told
- * already, or the call was closed meanwhile, or it could not be written: the tap still shows their call. For a call at a station: where they may be
- * since; null: they are there.
+ * Where an open call is, told after it went out (by the question on its card, or by the sender's next tap). Null when that place was told already, or
+ * the call was closed meanwhile, or it could not be written: the tap still shows their call.
  */
-export async function tellPlace(caller: CommandCaller, call: CallRow, place: string | null): Promise<CallRow | null> {
+export const tellPlace = (caller: CommandCaller, call: CallRow, place: string): Promise<CallRow | null> => tell(caller, call, { place })
+/** Where who called for a person hurt is since; null: at the place of the call. It never moves the call: they may not be the one who is hurt. */
+export const tellCaller = (caller: CommandCaller, call: CallRow, callerPlace: string | null): Promise<CallRow | null> => tell(caller, call, { callerPlace })
+
+async function tell(caller: CommandCaller, call: CallRow, said: { readonly place: string } | { readonly callerPlace: string | null }): Promise<CallRow | null> {
+  const same = (row: CallRow) => ('place' in said ? row.place === said.place : row.callerPlace === said.callerPlace)
   try {
-    await command(caller, { name: 'production.addCallDetails', idempotencyKey: `call-place:${newId()}`, input: { callId: call.id, place } }, async (tools) => {
+    await command(caller, { name: 'production.addCallDetails', idempotencyKey: `call-place:${newId()}`, input: { callId: call.id, ...said } }, async (tools) => {
       const now = await lockCall(tools.tx, call.id)
-      if (!now || now.place === place || !isOpenCall(now.status)) throw new NothingToTell()
-      await tools.tx.helpCall.update({ where: { id: call.id }, data: { place, updatedAt: tools.now }, select: { id: true } })
+      if (!now || same(now) || !isOpenCall(now.status)) throw new NothingToTell()
+      await tools.tx.helpCall.update({ where: { id: call.id }, data: { ...said, updatedAt: tools.now }, select: { id: true } })
       const scope = { companyId: now.station.companyId, siteId: now.siteId }
-      tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: { place: now.place }, after: { place } })
+      tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: 'place' in said ? { place: now.place } : { callerPlace: now.callerPlace }, after: said })
       tools.emit({ type: 'help_call.changed', subject: call.id, ...scope, payload: { callId: call.id, stationId: now.stationId, lineId: now.lineId, change: 'DETAILS', outcomeRecordType: null } })
       return { callId: call.id }
     })
@@ -344,21 +383,6 @@ export async function tellPlace(caller: CommandCaller, call: CallRow, place: str
   } catch {
     return null
   }
-}
-
-/** A person hurt who called from a station picks another place on their phone: a new call from there takes the place of the one at the station. */
-export async function callFromElsewhere(caller: CommandCaller, old: CallRow, where: Whereabouts, place: string): Promise<void> {
-  const context = floorOf(caller)
-  const clientEventId = newId()
-  const key = keyOf(context, clientEventId)
-  const site = await caller.withClient((db) => siteOf(db, context.siteId))
-  const type = await safetyTypeOf(caller, { id: context.siteId, companyId: old.station.companyId }, key)
-  const stationId = where.picked?.id ?? (await routedStationOf(caller, context, { bundleId: null, typeId: type.id, lineId: where.lineId }))
-  const station = await caller.withClient((db) => stationOf(db, stationId))
-  if (!site || !station) return
-  await command(caller, { name: 'production.sendCall', idempotencyKey: key, input: { callId: old.id, place } }, async (tools) => ({
-    callId: await raiseCallInCommand(tools, { context, site, station, elsewhere: { place }, type, deviceStationId: where.deviceStationId, body: { clientEventId }, occurredAt: null, instead: old }),
-  }))
 }
 
 // ---- owr-s5-1 (the floor chat's @, one path): the call written inside a command ---------------------------------------------------
@@ -378,11 +402,7 @@ export interface RaiseInput {
   readonly deviceStationId: string | null
   readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity' | 'askTo'>
   readonly occurredAt: Date | null
-  /** The open call of the same person hurt that this one takes the place of: they are somewhere else now. */
-  readonly instead?: CallRow | undefined
-  /** The old calls of the same person that were closed for this one (./ring.ts lapseOldCalls): they lead to it. */
-  readonly after?: readonly string[] | undefined
-  /** For another person than the open call's, on a device where nobody is signed in: its own call, also within the minute. */
+  /** For another person than the open calls': its own call, also within the minute. */
   readonly another?: boolean | undefined
   /** owr-ov-c5 (C52): a call for another station than the sender's — where it was sent from (the sender's station; null: none). */
   readonly sentFromStationId?: string | null | undefined
@@ -397,11 +417,7 @@ export interface RaiseInput {
 export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<string> {
   const { tx } = tools
   const { context, site, station, type, occurredAt } = input
-  const before = input.instead ? await lockCall(tx, input.instead.id) : null
-  const left = before && isOpenCall(before.status) ? before : null
-  if (left) await giveWayInCommand(tools, left, 'The person called again from another place.')
-  // What was said of the person goes with them.
-  const body = left ? { ...input.body, note: input.body.note ?? left.note ?? undefined, workOrderId: input.body.workOrderId ?? left.workOrderId ?? undefined, bundleId: input.body.bundleId ?? left.bundleId ?? undefined } : input.body
+  const { body } = input
   const pressedBy = input.pressedBy === undefined ? context.actorId : input.pressedBy
   const named = pressedBy === null ? null : await namedWorker(tx, station.siteId, pressedBy)
   const sentAt = sentAtOf(occurredAt, tools.now)
@@ -443,8 +459,6 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     },
     select: { id: true },
   })
-  const led = [...(left ? [left.id] : []), ...(input.after ?? [])]
-  if (led.length > 0) await tx.helpCall.updateMany({ where: { id: { in: led }, outcomeRecordType: null }, data: { outcomeRecordType: 'HelpCall', outcomeRecordId: id } })
   const scope = { companyId: station.companyId, siteId: station.siteId }
   tools.audit({
     recordType: 'HelpCall',
@@ -526,13 +540,14 @@ export async function stepInCommand(
   tools: CommandTools,
   callId: string,
   step: CallStep,
-  input: { readonly expectedVersion?: number | undefined; readonly at: Date; readonly takerId: string | null; readonly actor: 'RESPONDER' | 'STATION'; readonly resolutionCode?: string | undefined; readonly resolutionNote?: string | undefined; readonly reason?: string | undefined },
+  input: { readonly expectedVersion?: number | undefined; /** A person hurt: when the end was said, and the last press its screen knew. */ readonly said?: EndSaid | undefined; readonly at: Date; readonly takerId: string | null; readonly actor: 'RESPONDER' | 'STATION'; readonly resolutionCode?: string | undefined; readonly resolutionNote?: string | undefined; readonly reason?: string | undefined },
 ): Promise<CallRow> {
   const { tx, now, context } = tools
   const call = (await lockCall(tx, callId))!
   const state = { status: call.status as CallStatus, sentAt: call.sentAt, seenAt: call.seenAt, onTheWayAt: call.onTheWayAt }
   const refusal = stepRefusal(state, step)
   if (refusal) refuse(refusal)
+  if (call.perPerson && (step === 'SOLVED' || step === 'CANCELLED') && calledAgainSince(call, input.said ?? {})) refuse(CALL_REFUSALS.CALLED_AGAIN)
   if (input.expectedVersion !== undefined && input.expectedVersion !== call.version) throw new StaleVersionError('HelpCall', call.id, call.version, input.expectedVersion)
   const change = stepChange(state, step, { at: afterComers(call, input.at), takerId: input.takerId, actor: input.actor, resolutionCode: input.resolutionCode ?? null, resolutionNote: input.resolutionNote ?? null })
   // A person hurt: the first who came is written to the call's own times when it closes (./comers.ts).
@@ -566,7 +581,7 @@ export async function stepInCommand(
 }
 
 /** POST /production/calls/station/:callId/solve | cancel: the station closes its own call. */
-export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined }, key?: string, saidAt: Date | null = null) {
+export async function closeAtStation(caller: CommandCaller, callId: string, step: 'SOLVED' | 'CANCELLED', body: { readonly version?: number | undefined; readonly occurredAt?: string | undefined; readonly sawPressAt?: string | undefined }, key?: string, saidAt: Date | null = null) {
   const context = floorOf(caller)
   const known = await stationsCall(caller, context, callId)
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
@@ -576,7 +591,7 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const named = await namedWorker(tools.tx, known.siteId, context.actorId)
-    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, at: sentAtOf(saidAt ?? occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
+    const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, said: { at: saidAt, sawPressAt: body.sawPressAt ? parseInstant(body.sawPressAt) : null }, at: sentAtOf(saidAt ?? occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
     return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   })
   return { ...(await callAfter(caller, context, result)), replayed }

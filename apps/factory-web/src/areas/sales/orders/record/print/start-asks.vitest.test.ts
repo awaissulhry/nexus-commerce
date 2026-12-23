@@ -39,8 +39,13 @@ describe('the print window names what is missing', () => {
     // A print that is stopped asks no yes: it would change nothing.
     expect(text).not.toContain('Go on')
   })
+  it('what no order counts is named, so that nobody reads it as "there is enough"', () => {
+    const named = { orderId: 'so-1', planned: true, missing: [], notCounted: [{ id: 'a', name: 'Sewing thread' }, { id: 'b', name: 'Reflective tape' }] }
+    expect(textOf(body('ready', 'en', { materials: named }))).toContain('Not counted for orders: Sewing thread, Reflective tape.')
+    expect(textOf(body('ready', 'en', { materials: { ...named, notCounted: [] } }))).not.toContain('Not counted for orders')
+  })
   it('the products have no list of materials: said, never "nothing is missing"', () => {
-    expect(textOf(body('ready', 'en', { materials: { orderId: 'so-1', planned: false, missing: [] } }))).toContain('No list of materials')
+    expect(textOf(body('ready', 'en', { materials: { orderId: 'so-1', planned: false, missing: [], notCounted: [] } }))).toContain('No list of materials')
     expect(textOf(body('ready'))).not.toContain('No list of materials')
   })
   it('the pages and the card wait folded; no key is left as a word, in both languages', () => {

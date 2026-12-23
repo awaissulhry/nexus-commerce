@@ -5,7 +5,7 @@ import { CalendarCheck, CopyPlus, GitCompare } from 'lucide-react'
 import { Card, SummaryTable } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import type { PriceListDetail } from '../../api'
-import { nextVersionHeld } from '../../model'
+import { manageHeldKey, nextVersionHeld } from '../../model'
 import { useDay, useValidity, useWords, VersionPill } from '../../parts'
 import type { PriceListRecordActions, PriceListRecordModel } from '../record-model'
 
@@ -46,7 +46,7 @@ export function VersionsTab({ list, model, actions }: { list: PriceListDetail; m
           {version.status === 'DRAFT' && (
             <Button
               size="sm"
-              heldReason={!model.can.manage ? t('held.noManage') : list.status === 'ARCHIVED' ? t('held.archived') : version.entries === 0 ? t('activate.held.noPrices') : busyHeld}
+              heldReason={!model.can.manage ? t(manageHeldKey(model.can)) : list.status === 'ARCHIVED' ? t('held.archived') : version.entries === 0 ? t('activate.held.noPrices') : busyHeld}
               onClick={() => actions?.onDialog?.({ kind: 'activate', validFrom: '', validTo: version.validTo ?? '' })}
             >
               <CalendarCheck size={13} aria-hidden /> {t('versions.activate')}

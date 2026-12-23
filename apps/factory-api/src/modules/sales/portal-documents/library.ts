@@ -26,6 +26,8 @@ import {
 } from '@nexus/factory-domain/sales/portal-documents/library'
 import { PORTAL_CUSTOMER_DOCUMENTS_CONFORMITY, PORTAL_CUSTOMER_DOCUMENTS_FINANCE, PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-pr-4
+import { shownNamesFor } from '../../../platform/files/shown-names'
+import { unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
 import { withoutDraftFiles } from '../../../platform/files/draft-read' // s2-draft-files
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
@@ -59,6 +61,7 @@ import {
   type SharedFileRow,
 } from './store'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
+import { papersOnShipments } from '../../shipping/documents/read'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import { actorOf, requireContext } from '../../../core/context'
 import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
@@ -104,6 +107,8 @@ export interface ForRecord {
   readonly type: string
   readonly id: string
   readonly label: string | null
+  /** The label in both languages, when it holds a word (a shipment by its delivery note). */
+  readonly words?: Words
   readonly order: OrderRef | null
 }
 
@@ -143,6 +148,8 @@ export interface LibraryEntry {
   readonly withdrawn: { readonly replacedBy: Replacement | null } | null
   /** Filled after all entries are known. */
   replacedById: string | null
+  /** A paper that was wrong and was taken back on that day (YYYY-MM-DD). */
+  readonly notValidSince: string | null
   isNew: boolean
   readonly search: readonly string[]
 }
@@ -189,7 +196,13 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // 1. The partner's own.
   const own = await request.withClient(async (client) => {
     // of-fx6s (B-OF-005): no priced file without prices; s2-draft-files: a draft's only for who reads that draft.
-    const files = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price, reader.session.person.locale))
+    // By their shown names from here on: a title and the search are made of them too.
+    const shared = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price))
+    // What one of their people wrote in a chat and that has not gone: its papers are theirs alone until then.
+    const unsent = await reader.inTenant((tenant) => unsentPortalFiles(tenant, shared.map((file) => file.id)))
+    const listed = shared.filter((file) => !unsent.has(file.id))
+    const shown = await shownNamesFor(request, listed.map((file) => file.id))
+    const files = listed.map((file) => ({ ...file, originalName: shown.get(file.id)?.shown ?? file.originalName }))
     const invoices = await readInvoices(client, companyId)
     const shipments = await readShipments(client, uniq(files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId)))
     const quotes = await readQuotes(client, uniq(files.filter((file) => file.recordType === 'Quote').map((file) => file.recordId)))
@@ -216,6 +229,14 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   const invoiceFileIds = uniq(own.invoices.flatMap((invoice) => [invoice.pdfFileId, invoice.xmlFileId]))
   const tenant = await reader.inTenant(async (client) => {
     const sources = await readSources(client, fileIds)
+    // A shipment's copy of a paper that was wrong and was taken back: marked, as on the shipment's link, and it names the right one beside it.
+    // One filed in the wrong place first is named by the paper it stands for now.
+    const papers = await papersOnShipments(client, own.files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId))
+    const wrong = new Map(papers.wrong.map((paper) => [paper.fileId, paper]))
+    for (const [fileId, documents] of papers.standsFor) {
+      const source = sources.get(fileId)
+      if (source?.recordType === 'ComplianceDocument' && !documents.includes(source.recordId)) sources.set(fileId, { ...source, recordId: documents[0]! })
+    }
     const compliance = await readComplianceDocuments(client, uniq([...sources.values()].filter((source) => source.recordType === 'ComplianceDocument').map((source) => source.recordId)))
     const generated = await readGenerated(client, uniq([...fileIds, ...[...sources.values()].map((source) => source.id)]))
     const creations = await readCreations(client, fileIds)
@@ -232,7 +253,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     // record, a copy of a copy …) is never listed, counted or opened — left out as if it were not there.
     // N22 (session 6): and, for a designer, a shipment's papers unless the Admin shares the addresses.
     const walled = new Set([...(await contentWalledFor(client, reader.session.partyId, fileIds)), ...(await shippingPapersHeld(client, { actor: reader.actor, partyId: reader.session.partyId }, fileIds))])
-    return { sources, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
+    return { sources, wrong, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
   })
   // The DDTs the shipment copies are of (the partner reads its own DDTs).
   const ddtIds = uniq([...tenant.creations.values()].filter((created) => created.details.documentKind === 'DDT').map((created) => text(created.details.documentId)))
@@ -255,9 +276,9 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     ddtOfShipment: await liveDdts(client, shipmentIds),
     officeNumberOf: new Map((shipmentIds.length > 0 ? await client.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number] as const)),
   }))
-  const shipmentRef = (shipmentId: string): string | null => {
+  const shipmentRef = (shipmentId: string): string | Words | null => {
     const ddt = ddtOfShipment.get(shipmentId)
-    return ddt ? `DDT ${ddt.number}` : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
+    return ddt ? { it: `DDT ${ddt.number}`, en: `Delivery note ${ddt.number}` } : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
   }
   const orderRef = (id: string | null | undefined): OrderRef | null => {
     const order = id ? orderOf.get(id) : undefined
@@ -326,6 +347,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
       shipmentId: file.recordType === 'Shipment' ? file.recordId : null,
       compliance: compliance && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? { styleId: compliance.styleId, revision: compliance.revision, certificateId: compliance.certificateId } : null,
       withdrawn: compliance?.status === 'WITHDRAWN' ? { replacedBy: null } : null,
+      notValidSince: tenant.wrong.get(file.id)?.on ?? null,
       replacedById: null,
       isNew: false,
       // fix-portal-numbers-1: the office's order and quote numbers are only matched (printed on the papers the customer holds).
@@ -341,13 +363,19 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // Versions: each earlier version names the current one of its series.
   const replaced = replacementsOf(entries.filter((entry) => !entry.withdrawn).map((entry) => ({ id: entry.id, series: entry.series, order: entry.version, superseded: entry.superseded })))
   for (const entry of entries) entry.replacedById = replaced.get(entry.id) ?? null
+  // A wrong paper names the right one of the same product and kind on the same shipment, once that is there: in its language, else in the one there is.
+  for (const entry of entries) {
+    const paper = tenant.wrong.get(entry.id)
+    const right = paper ? entries.filter((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.compliance?.styleId === paper.styleId) : []
+    if (paper) entry.replacedById = (right.find((other) => other.language === paper.language) ?? right[0])?.id ?? null
+  }
   // A withdrawn declaration names the newest issued revision of its style, kind and language (its copy when shared).
   for (const [index, entry] of entries.entries()) {
     if (!entry.withdrawn) continue
     const source = tenant.compliance.find((row) => row.id === tenant.sources.get(entry.id)?.recordId)
     entries[index] = { ...entry, withdrawn: { replacedBy: source ? newerDeclaration(source, tenant.issued, entries) : null } }
   }
-  for (const entry of entries) entry.isNew = !entry.withdrawn && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
+  for (const entry of entries) entry.isNew = !entry.withdrawn && entry.notValidSince === null && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
   const orders = new Map(own.orders.flatMap((order) => { const ref = orderRef(order.id); return ref ? [[order.id, ref] as const] : [] }))
   return { reader, access, entries, lastVisitAt: tenant.lastVisitAt, orders }
 }
@@ -400,7 +428,7 @@ function forOf(
   facts: {
     readonly shipmentOf: Map<string, { readonly number: string; readonly salesOrderId: string }>
     /** owb-po-f1b: a shipment as the customer names it (its DDT, else its order's own number), never the office's SH-…. */
-    readonly shipmentRef: (shipmentId: string) => string | null
+    readonly shipmentRef: (shipmentId: string) => string | Words | null
     readonly orderRef: (id: string | null | undefined) => OrderRef | null
     readonly quote: { readonly id: string; readonly number: string; readonly customerSeq: number | null } | null
     readonly orderOfQuote: OrderRow | null
@@ -421,7 +449,8 @@ function forOf(
     // ---- end B-PR-44
     case 'Shipment': {
       const shipment = facts.shipmentOf.get(file.recordId)
-      return { ...base, label: facts.shipmentRef(file.recordId) /* owb-po-f1b: never the office's SH-… */, order: facts.orderRef(shipment?.salesOrderId) }
+      const named = facts.shipmentRef(file.recordId) // owb-po-f1b: never the office's SH-…
+      return { ...base, label: named === null || typeof named === 'string' ? named : named.it, ...(named !== null && typeof named === 'object' ? { words: named } : {}), order: facts.orderRef(shipment?.salesOrderId) }
     }
     case 'SalesOrder': {
       const order = facts.orderRef(file.recordId)
@@ -479,6 +508,7 @@ function invoiceEntry(
       shipmentId: null,
       compliance: null,
       withdrawn: null,
+      notValidSince: null,
       replacedById: null,
       isNew: false,
       search: [invoice.number, credited?.number, order?.number, order?.customerRef].filter((value): value is string => typeof value === 'string'),
@@ -514,7 +544,8 @@ export function documentView(entry: LibraryEntry, entries: ReadonlyMap<string, L
     sha256: entry.sha256,
     fingerprint: fingerprintOf(entry.sha256),
     language: entry.language,
-    current: entry.replacedById === null,
+    current: entry.replacedById === null && entry.notValidSince === null,
+    notValidSince: entry.notValidSince,
     replacedBy: replacedBy ? { id: replacedBy.id, title: replacedBy.title, version: replacedBy.version } : null,
     new: entry.isNew,
     expiresOn: entry.expiresOn,
@@ -539,8 +570,10 @@ export interface ListQuery {
 
 const LIVE = { events: ['partner_notification.created'] }
 
-/** The entries the person may see (never a withdrawn one). */
-export const visibleEntries = (library: Library): LibraryEntry[] => library.entries.filter((entry) => !entry.withdrawn && maySee(library.access, entry.group))
+/** What the documents page itself lists: also a paper that was wrong, marked (never a withdrawn one). Only a page that draws the mark asks this. */
+export const markedEntries = (library: Library): LibraryEntry[] => library.entries.filter((entry) => !entry.withdrawn && maySee(library.access, entry.group))
+/** The entries the person may see and use: never a withdrawn one, never one that was wrong. The order's page, the ZIP and every other reader ask this. */
+export const visibleEntries = (library: Library): LibraryEntry[] => markedEntries(library).filter((entry) => entry.notValidSince === null)
 
 /** GET /portal/customer-documents: the library with its chips (the groups the person sees), newest first. */
 export async function listDocuments(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
@@ -550,7 +583,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
   const groups = groupsFor(library.access)
   if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', message: 'Not one of the groups your role sees.' }])
   const byId = new Map(library.entries.map((entry) => [entry.id, entry]))
-  const searched = visibleEntries(library).filter(
+  const searched = markedEntries(library).filter(
     (entry) =>
       (query.versions === 'all' || entry.replacedById === null) &&
       (!query.orderId || entry.orderIds.includes(query.orderId)) &&
@@ -580,7 +613,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
 /** N33: the choices of the library's bar — the library read as the list reads it, the session's party, only what this person sees. */
 export async function documentChoiceFacts(app: FastifyInstance, request: FastifyRequest, now: Date): Promise<DocumentChoiceFacts> {
   const library = await readLibrary(app, request, now)
-  return documentChoicesOf(visibleEntries(library), library.orders)
+  return documentChoicesOf(markedEntries(library), library.orders)
 }
 
 /** The entry a file of the library belongs to (a document's PDF or XML), or null. */
@@ -613,7 +646,7 @@ export async function oneDocument(app: FastifyInstance, request: FastifyRequest,
   const entry = entryOfFile(library, fileId)
   if (entry && maySee(library.access, entry.group)) {
     if (entry.withdrawn) return { document: null, withdrawn: { title: entry.title, version: entry.version, replacedBy: entry.withdrawn.replacedBy }, versions: [], live: LIVE }
-    const versions = entry.series ? visibleEntries(library).filter((other) => other.series === entry.series).sort((a, b) => b.version - a.version || byNewest(a, b)) : [entry]
+    const versions = entry.series ? markedEntries(library).filter((other) => other.series === entry.series).sort((a, b) => b.version - a.version || byNewest(a, b)) : [entry]
     return { document: documentView(entry, byId), withdrawn: null, versions: versions.map((other) => documentView(other, byId)), live: LIVE }
   }
   if (!entry) {

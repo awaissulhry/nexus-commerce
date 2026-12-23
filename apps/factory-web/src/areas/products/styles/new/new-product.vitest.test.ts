@@ -5,7 +5,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay } from './model'
+import { coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -21,9 +21,11 @@ const like = { ...withProduct(newForm(), RACE), name: 'Race suit 2027' }
 const nothing = () => undefined
 const actions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onClose: nothing }
 const kinds = [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' as const }]
-const model = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds, customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
+const model = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds, lists: [{ id: 'l1', name: 'EU', codes: ['48', '50', '52', '54'] }], heldAt: 'NAME', customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
 const drawn = (over: Partial<NewProductModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(NewProductWindow, { model: model(over), actions }), locale))
 const NONE = { kinds: 1, scales: 1 }
+/** The window's button shows that it works: it takes no press now, and says so. */
+const BUSY = /<button[^>]*aria-busy="true"/
 
 describe('like one we make', () => {
   it('opens on it, everything ticked but the pictures; a picked product brings its customer and its kind', () => {
@@ -129,6 +131,30 @@ describe('empty', () => {
     expect(heldOf({ ...form, name: 'New hood', kindId: 'k' }, OFFER, { kinds: 1, scales: 0 })).toBe('held.scale')
     expect(drawn({ form })).not.toContain('Comes along from')
   })
+
+  it('what its fields show is what it gets: the first size list with its middle as the base, or made to measure with no size', () => {
+    const form = withWay(newForm(), 'EMPTY', OFFER)
+    const lists = [{ id: 'l1', name: 'EU', codes: ['48', '50', '52', '54'] }, { id: 'l2', name: 'Letters', codes: ['S', 'M', 'L'] }]
+    expect(sizingOf(form, lists)).toEqual({ sizeScaleId: 'l1', sizes: ['48', '50', '52', '54'], baseSize: '50', mtmAllowed: false })
+    expect(sizingOf({ ...form, sizing: 'l2' }, lists)).toMatchObject({ sizes: ['S', 'M', 'L'], baseSize: 'M' })
+    expect(sizingOf({ ...form, sizing: TO_MEASURE }, lists)).toEqual({ sizeScaleId: 'l1', sizes: [], baseSize: null, mtmAllowed: true })
+    expect(sizingOf(form, [])).toBeNull()
+    expect(drawn({ form })).toContain('48 to 54')
+    expect(coloursOf('Black, rosso corsa,, black ; Rosso-corsa')).toEqual([{ code: 'BLACK', name: 'Black' }, { code: 'ROSSOCORSA', name: 'rosso corsa' }, { code: 'ROSSOCORSA2', name: 'Rosso-corsa' }])
+  })
+
+  it('while its lists come the button shows that it works, so no press is lost; the other ways need no list', () => {
+    const form = { ...withWay(newForm(), 'EMPTY', OFFER), name: 'New hood', kindId: 'k' }
+    const act = (over: Partial<NewProductModel>) => render(createElement(NewProductWindow, { model: model(over), actions }), 'en')
+    expect(act({ form, lists: null, reading: true })).toMatch(BUSY)
+    expect(act({ form, reading: false })).not.toMatch(BUSY)
+    expect(act({})).not.toMatch(BUSY)
+  })
+
+  it('says what is missing at its own field', () => {
+    const form = { ...withWay(newForm(), 'EMPTY', OFFER), name: 'New hood' }
+    expect(drawn({ form, tried: true, held: 'Choose its kind first.', heldAt: 'KIND' })).toMatch(/Kind.*Choose its kind first\./s)
+  })
 })
 
 describe('what is said after the press', () => {
@@ -143,7 +169,7 @@ describe('what is said after the press', () => {
 
 describe('what is still open on a product', () => {
   const card = (over: Partial<Parameters<typeof StillOpenCard>[0]> = {}, locale: 'en' | 'it' = 'en') =>
-    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing }, ...over }), locale))
+    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing, onColour: nothing }, ...over }), locale))
 
   it('each thing says what it stops and who solves it: a button, a press that asks, or a name', () => {
     const text = card()
@@ -163,8 +189,11 @@ describe('what is still open on a product', () => {
   })
 
   it('every thing has a place where it is filled in', () => {
-    for (const code of ['CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'ROUTE'] as const) expect(placeOf({ code }, '/w/demo', 's1'), code).toMatch(/^\/w\/demo\//)
-    expect(placeOf({ code: 'RELEASE' }, '/w/demo', 's1')).toBeNull()
+    for (const code of ['SIZES', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'ROUTE'] as const) expect(placeOf({ code }, '/w/demo', 's1'), code).toMatch(/^\/w\/demo\//)
+    expect(placeOf({ code: 'SIZES' }, '/w/demo', 's1')).toContain('tab=sizes')
+    expect(placeOf({ code: 'LEATHER' }, '/w/demo', 's1')).toContain('tab=made')
+    // The page's own windows: a colour, and putting it into use.
+    for (const code of ['RELEASE', 'COLOURWAY'] as const) expect(placeOf({ code }, '/w/demo', 's1')).toBeNull()
   })
 })
 

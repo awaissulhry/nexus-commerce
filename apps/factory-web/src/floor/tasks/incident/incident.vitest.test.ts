@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import { readFileSync } from 'node:fs'
@@ -18,7 +17,6 @@ import { hurtWaiting, pressHurt } from '../help/hurt'
 import { sendPayload } from '../help/model'
 import { offerIncident, takeIncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   hurtCallOf,
   isKnownRefusal,
@@ -59,8 +57,11 @@ const draft = (extra: Partial<IncidentDraft> = {}): IncidentDraft => ({ ...EMPTY
 const person = (who: PersonDraft['who'], extra: Partial<PersonDraft> = {}): PersonDraft => ({ id: `p-${who}`, who, name: who === 'OUTSIDE' ? 'Autista Demo' : 'Ada Demo', involvement: 'INJURED', ...extra })
 
 describe('someone hurt first', () => {
-  it('a number shows before any read: the common one, until the device said the one of its site', () => {
-    expect(EMERGENCY).toBe(COMMON_EMERGENCY_NUMBER)
+  it('a device that knows no number says to call the ambulance, big, with nothing to press; never the number of another country', () => {
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(EmergencyBanner, { model: { number: null, dials: true, firstAiders: null, help: { kind: 'send', label: 'Safety', failed: true } }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'h' })))
+    expect(html).toContain('the ambulance')
+    expect(html).toContain('Call the ambulance, and call out loud.')
+    expect(html).not.toMatch(/tel:|112/)
   })
 
   it('the tiles are Incident (someone hurt) · Near miss · Hazard, in factory-domain’s words in both languages', () => {
@@ -122,6 +123,11 @@ describe('sending: three taps, held with the reason', () => {
       { who: 'WORKER', workerId: 'w-2', involvement: 'INVOLVED' },
       { who: 'OUTSIDE', outsideName: 'Autista Demo', involvement: 'INJURED' },
     ])
+    // A colleague by hand, and one not named yet: never as somebody from outside.
+    expect(reportBody(draft({ kind: 'INJURY', where: { kind: 'here' }, people: [person('COLLEAGUE', { name: ' Nina ' }), person('COLLEAGUE', { name: '' })] }), 'it').people).toEqual([
+      { who: 'COLLEAGUE', outsideName: 'Nina', involvement: 'INJURED' },
+      { who: 'COLLEAGUE', involvement: 'INJURED' },
+    ])
     expect(peopleAsked('INJURY')).toBe(true)
     expect(peopleAsked('HAZARD')).toBe(false)
     expect(reportBody(draft({ kind: 'HAZARD', where: { kind: 'here' }, people }), 'it')).not.toHaveProperty('people')
@@ -161,10 +167,12 @@ describe('without a name: a near miss or a hazard, naming nobody, never queued',
 
 describe('people and photos', () => {
   it('me once, another worker from the tablet’s list (never me, never twice), someone from outside by name, twenty at most', () => {
-    const facts = { meId: 'w-me', roster: 3 }
+    const facts = { meId: 'w-me' }
     expect(personHeld(draft(), 'ME', facts)).toBeNull()
     expect(personHeld(draft({ people: [person('ME', { workerId: 'w-me' })] }), 'ME', facts)).toBe('held.meAdded')
-    expect(personHeld(draft(), 'WORKER', { meId: 'w-me', roster: 0 })).toBe('held.noRoster')
+    // No list of names is no reason any more: a colleague is written by hand, or not named yet.
+    expect(personHeld(draft(), 'WORKER', { meId: 'w-me' })).toBeNull()
+    expect(personHeld(draft(), 'COLLEAGUE', { meId: 'w-me' })).toBeNull()
     expect(personHeld(draft({ people: Array.from({ length: INCIDENT_LIMITS.people }, (_, at) => person('OUTSIDE', { id: `o${at}` })) }), 'OUTSIDE', facts)).toBe('held.peopleFull')
     expect(workerHeld(draft(), 'w-me', 'w-me')).toBe('held.thatIsMe')
     expect(workerHeld(draft({ people: [person('WORKER', { workerId: 'w-2' })] }), 'w-2', 'w-me')).toBe('held.personAdded')
@@ -253,7 +261,7 @@ describe('the wiring', () => {
     const page = readFileSync(new URL('./Incident.tsx', import.meta.url), 'utf8')
     expect(page).toContain("case 'callHelp':\n        return void callHelp()")
     const press = page.slice(page.indexOf('const callHelp = async'), page.indexOf('/** Where the person is, told'))
-    expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued })')
+    expect(press).toContain('await pressHurt({ api, queue, waiting: hurtQueued, another })')
     expect(press).not.toMatch(/router|station/)
     // The place told after it is the call's, never the report's own "somewhere else" (two acts, two names).
     expect(page).toContain("case 'hurtPlace':\n        return void sayPlace(action.departmentId)")
@@ -276,6 +284,17 @@ describe('the wiring', () => {
       expect(waits, ticks).not.toMatch(/Help (is )?called/)
     }
     expect(html({ kind: 'queued', label: 'Safety', ticks: 'recorded', refusal: null })).toMatch(/Help is called: Safety\.(?![^]*NOT SENT YET)/)
+  })
+
+  it('who is not in the list of names is a colleague all the same: the list has a way to write one by hand; the names go with the sign-out', async () => {
+    const { designScreen } = await import('./fixtures')
+    const { STARTS, forgetIncidentStart } = await import('./starts')
+    const pick = designScreen.cases.find((entry) => entry.id === 'details-pick-worker')!
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...FLOOR_NAMESPACES]) }, createElement(designScreen.view as never, { model: pick.model })))
+    expect(html).toContain('Not in this list')
+    STARTS.keep('start', { colleagues: [{ id: 'w', name: 'Made-up' }] } as never)
+    forgetIncidentStart()
+    expect(STARTS.get('start')).toBeNull()
   })
 
   it('the tile’s page, its catalogue, the offline move, the machine report’s hook, the handoff taken once', () => {

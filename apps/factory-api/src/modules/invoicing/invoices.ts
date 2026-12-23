@@ -9,10 +9,13 @@ import { actorOf } from '../../core/context'
 import { paymentTermsOf } from './facts'
 // B-W2b-401 (FIN-095): self-invoices hold purchase amounts: listed only for a person who sees costs.
 import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { underpaymentsWrittenOff } from '../payments/write-offs/sums'
 import { balanceOf, filesPending, invoiceDetail, officeContextOf, officeInvoice, type InvoiceDetail } from './store'
 // N33: the filter bar above the list.
 import { INVOICE_FILTERS, invoiceDueOf, invoicePaymentOf } from '@nexus/factory-domain/views/filters/lists/finance'
 import { dayPasses, type Ask } from '@nexus/factory-domain/views/filters/spec'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
+import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/ledger'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 
@@ -101,6 +104,7 @@ const LIST_COLUMNS = {
   vatTotal: true,
   grossTotal: true,
   depositRequestId: true,
+  seller: true,
   xmlFileId: true,
   pdfFileId: true,
   paymentTerms: true,
@@ -109,7 +113,7 @@ const LIST_COLUMNS = {
   salesOrder: { select: { number: true } }, // F-CM-S8: the order's number (its row says "of SEED-SO-0002")
   version: true,
   createdAt: true,
-  buyer: { select: { legalName: true } },
+  buyer: { select: { legalName: true, tradeName: true } },
 } as const satisfies Prisma.InvoiceSelect
 
 /** Each invoice with what is paid, credited and still open on it, and its first due day. */
@@ -122,6 +126,7 @@ async function withMoney(client: FactoryClient, rows: readonly Prisma.InvoiceGet
           new Map((await client.paymentAllocation.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: ids } }, _sum: { amount: true } })).map((entry) => [entry.invoiceId!, entry._sum.amount ?? 0])),
           new Map((await client.invoice.groupBy({ by: ['creditOfId'], where: { creditOfId: { in: ids }, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } })).map((entry) => [entry.creditOfId!, entry._sum.grossTotal ?? 0])),
         ]
+  const writtenOff = await underpaymentsWrittenOff(client, ids)
   return rows.map((row) => {
     const paidAmount = paid.get(row.id) ?? 0
     const creditedAmount = credited.get(row.id) ?? 0
@@ -129,7 +134,7 @@ async function withMoney(client: FactoryClient, rows: readonly Prisma.InvoiceGet
       row,
       paidAmount,
       creditedAmount,
-      openAmount: balanceOf(row, paidAmount, creditedAmount).open,
+      openAmount: balanceOf(row, paidAmount, creditedAmount, 0, writtenOff.get(row.id) ?? 0).open,
       due: paymentTermsOf(row.paymentTerms)?.installments.find((installment) => typeof installment.dueDate === 'string')?.dueDate ?? null,
     }
   })
@@ -159,7 +164,7 @@ export async function listInvoices(caller: CommandCaller, query: ListInvoicesQue
     for (let cursor = query.cursor; ; ) {
       const rows = await client.invoice.findMany({ where: { AND: [where, cursor ? { id: { lt: cursor } } : {}] }, orderBy: { id: 'desc' }, take, select: LIST_COLUMNS })
       const views = await withMoney(client, rows)
-      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due })) : views))
+      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due: due ?? (row.issueDate ? addDays(businessDate(row.issueDate, 'UTC'), DAYS_WITHOUT_TERMS) : null) })) : views))
       if (!passes || rows.length < take || out.length > query.limit) return out
       cursor = rows[rows.length - 1]!.id
     }
@@ -174,7 +179,7 @@ export async function listInvoices(caller: CommandCaller, query: ListInvoicesQue
       issueDate: row.issueDate ? row.issueDate.toISOString().slice(0, 10) : null,
       companyId: row.companyId,
       buyerPartyId: row.buyerPartyId,
-      partyName: row.buyer.legalName,
+      partyName: partyNameOf(row.buyer),
       currency: row.currency,
       netTotal: asMoney('price', row.netTotal),
       vatTotal: asMoney('price', row.vatTotal),

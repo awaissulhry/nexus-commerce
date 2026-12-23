@@ -27,6 +27,8 @@ export interface FinanceSettingsModel {
   bank: Part<BankDetails> | null
   /** The bank card is being edited. */
   editingBank: boolean
+  /** Its form just closed: the keyboard goes back to "Edit". */
+  bankClosed?: boolean
   busy: boolean
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
   bankProblem: Phrase | null
@@ -41,12 +43,14 @@ export interface FinanceSettingsModel {
   /** The topic the address asks for (`?topic=`). */
   topic?: string | null
   /** Design cases: what the bank form holds typed. */
-  draft?: { accountHolder?: string; iban?: string; bic?: string; bankName?: string }
+  draft?: { accountHolder?: string; iban?: string; accountNumber?: string; bic?: string; bankName?: string }
 }
 
 export interface BankInput {
   accountHolder: string
   iban: string
+  /** In place of the IBAN, for a bank of a country without one. */
+  accountNumber: string
   bic: string
   bankName: string
 }

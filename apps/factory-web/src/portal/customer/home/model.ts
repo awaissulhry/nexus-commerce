@@ -1,11 +1,13 @@
 import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { IN_WORK } from '../orders/sheet/in-work'
 import type { Locale } from '../../../lib/i18n/locales'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
 import { rowNameOf, rowTitleOf } from '../orders/sheet/model' // owr-s2-31 (look S2-23b): the Sheet's and the List's ONE name rule
 import { isLook, type Ask } from '../answers/model'
-import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
+import { payDepositHref } from '../documents/model'
+import type { ApprovalRead, HomeLine, HomeOrder, HomeOrdersRead } from './api'
 
 // The document pop-up's rules are the documents' own (lifted by B-W2b-195); the Waiting for you page reads them from here.
 export { isPdf, isPicture, neighbourOf } from '../documents/preview/model'
@@ -22,8 +24,8 @@ export { isPdf, isPicture, neighbourOf } from '../documents/preview/model'
 export const NS = 'portal-customer-home'
 
 // ── the orders' life ───────────────────────────────────────────────────────────────────────────────────────────────────
-/** In work = draft + sent + confirmed + in production + ready (the prototype's tab "In work"; the tile, the cards and the tab count the same). */
-export const WORK_LIVES: readonly OrderLife[] = Object.freeze(['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+/** What has a card under the tiles: what is in work, and the drafts still to send (each says that it is one). */
+const CARD_LIVES: readonly OrderLife[] = Object.freeze(['DRAFT', ...IN_WORK])
 /** Shipped = on the way, or at the factory's warehouse. */
 export const SHIPPED_LIVES: readonly OrderLife[] = Object.freeze(['SHIPPED', 'AT_OUR_WAREHOUSE'])
 /** The leather and the sizes are asked only while they can still be used: not of a draft (its own window lists it), nor of pieces that are made. */
@@ -106,14 +108,13 @@ export function orderCountsOf(read: HomeOrdersRead | null): OrderCounts {
   const lives = read.items.map(lifeOfRow)
   const count = (set: readonly OrderLife[]) => lives.filter((life) => life !== null && set.includes(life)).length
   const listed = read.items.filter((row) => row.kind !== 'DRAFT').length
-  if (listed >= read.count) return { work: count(WORK_LIVES), shipped: count(SHIPPED_LIVES), delivered: count(['DELIVERED']) }
+  if (listed >= read.count) return { work: count(IN_WORK), shipped: count(SHIPPED_LIVES), delivered: count(['DELIVERED']) }
   const chip = (name: string): number | null => read.chips.find((entry) => entry.chip === name)?.count ?? null
   const open = ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY'].reduce<number | null>((sum, name) => {
     const value = chip(name)
     return sum === null || value === null ? null : sum + value
   }, 0)
-  const drafts = read.items.filter((row) => row.kind === 'DRAFT').length
-  return { work: open === null ? null : open + drafts, shipped: chip('SHIPPED'), delivered: chip('DELIVERED') }
+  return { work: open, shipped: chip('SHIPPED'), delivered: chip('DELIVERED') }
 }
 
 /** The tab of Orders a tile opens. */
@@ -144,6 +145,8 @@ export interface WorkCard {
   readonly late: boolean
   /** owb-po-lm1b: the department bar (each department of the route by its number and where the work stands); null: no bar. */
   readonly departments: readonly DepartmentStep[] | null
+  /** The board's word for its stage, while no department is shared. */
+  readonly stage: string | null
 }
 
 /** One segment of an order's department bar: a department by its number, its work done, here now, or to come. */
@@ -173,8 +176,8 @@ export function newestOf(read: HomeOrdersRead | null, prefix: string, locale: Lo
 export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale: Locale): WorkCard[] {
   return (read?.items ?? []).flatMap((row): WorkCard[] => {
     const life = lifeOfRow(row)
-    if (life === null || !WORK_LIVES.includes(life)) return []
-    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), draft: draftOfRow(row), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
+    if (life === null || !CARD_LIVES.includes(life)) return []
+    return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), draft: draftOfRow(row), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), stage: row.stage?.[locale] ?? null, departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
   })
 }
 
@@ -194,6 +197,8 @@ export interface WaitingTask {
    */
   readonly yours?: { readonly kind: 'ORDER' | 'QUOTE' | 'REQUEST' | 'RETURN' | 'COMPLAINT'; readonly seq: number; readonly words: Readonly<Record<Locale, string>> } | null
   readonly detail?: Readonly<Record<Locale, string>> | null
+  /** The deposit it asks to pay. */
+  readonly depositRequestId?: string
 }
 
 export type WaitingRow<T extends WaitingTask = WaitingTask> =
@@ -215,6 +220,15 @@ export type WaitingRow<T extends WaitingTask = WaitingTask> =
 /** The Lines tab of a row's order, where the leather and the sizes are told. */
 const linesOf = (href: string): string => `${href}?tab=lines`
 
+/** The first line of each product: a question about a product is asked once (a line in the customer's own words is its own). */
+function onePerProduct(lines: readonly HomeLine[]): HomeLine[] {
+  const seen = new Set<string>()
+  return lines.filter((line) => {
+    const key = line.product?.code ?? line.id
+    return seen.has(key) ? false : Boolean(seen.add(key))
+  })
+}
+
 /**
  * What the orders still need from the customer, order by order in the read's order: one row for the lines whose leather is not told, else
  * whose sizes are not (a free-text line asks nothing), then "Send the shipping label" when the factory's warehouse waits for it.
@@ -227,9 +241,9 @@ export function orderWaitsOf(read: HomeOrdersRead | null, prefix: string, locale
     const picture = pictureOfRow(row)
     const number = numberOfRow(row, locale)
     const asked = DETAIL_LIVES.includes(life) ? (row.lines ?? []).filter((line) => line.model.kind !== 'TEXT') : []
-    const noLeather = asked.filter((line) => line.material === null)
-    const open = noLeather.length > 0 ? noLeather : asked.filter((line) => line.sizes === null)
-    const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? open[0]!.model.words : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
+    const noLeather = onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('leather') : line.material === null)))
+    const open = noLeather.length > 0 ? noLeather : onePerProduct(asked.filter((line) => (line.toTell ? line.toTell.includes('sizes') : line.sizes === null)))
+    const detail: WaitingRow<never>[] = open.length > 0 ? [{ kind: 'detail', key: `detail:${row.id}`, href: linesOf(href), picture, what: open.length === 1 ? (open[0]!.product?.name ?? open[0]!.model.words) : null, lines: open.length, open: noLeather.length > 0 ? 'leather' : 'sizes', number, subject: subjectOfRow(row) }] : []
     const label: WaitingRow<never>[] = LABEL_LIVES.includes(life) && waits(row, 'SEND_LABEL') ? [{ kind: 'label', key: `label:${row.id}`, href, picture, number }] : []
     return [...detail, ...label]
   })
@@ -355,11 +369,13 @@ export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { 
       return { kind: 'question', key: `ask:${ask.id}`, ask, picture: row ? pictureOfRow(row) : null }
     })
   // The list names each approval by its request: the ask stands for it. Without the asks (not read, not theirs) the task stays.
-  const tasks = input.asks ? input.tasks.filter((row) => row.kind !== 'task' || approvalOfTask(row.task) === null) : input.tasks
+  // An open deposit has its own row, with its day: its task is the same thing.
+  const owed = new Set((input.deposits ?? []).filter((deposit) => deposit.orderId).map((deposit) => deposit.depositRequestId))
+  const tasks = input.tasks.filter((row) => row.kind !== 'task' || !((input.asks && approvalOfTask(row.task) !== null) || (row.task.depositRequestId && owed.has(row.task.depositRequestId))))
   const deposits = (input.deposits ?? []).flatMap((deposit): WaitingRow<T>[] => {
     const row = deposit.orderId ? rowOf(deposit.orderId) : undefined
     return row || deposit.orderId
-      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: `${pageHrefOf(prefix, row ? pageOfRow(row) : { kind: 'order', id: deposit.orderId! })}?tab=money`, picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
+      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: payDepositHref(prefix, deposit.depositRequestId), picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
       : []
   })
   const prices: WaitingRow<T>[] = input.prices ? [{ kind: 'prices', key: 'prices', href: `${prefix}/agreed-prices?year=${input.prices.year}`, count: input.prices.count, year: input.prices.year }] : []

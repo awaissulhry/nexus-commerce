@@ -66,6 +66,8 @@
     "sheet": "Sheet"
   },
   "board": {
+    "sent": "Sent, we read it",
+    "sentOn": "Sent {date}",
     "notStarted": "Not started",
     "ready": "Ready to send",
     "here": "{count} of {of}",

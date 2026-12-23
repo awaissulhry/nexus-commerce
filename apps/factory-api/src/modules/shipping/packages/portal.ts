@@ -22,13 +22,13 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { knownToCustomerOf } from '../../../platform/threads/chat/known-people'
 import { portalSees } from '../../brand-privacy/facts'
 import { portalReader, type PortalReader } from '../../sales/portal-orders/access'
-import { linePicturesFor, type LinePicture } from '../../sales/portal-orders/line-pictures'
 import { portalBoxReader } from '../box-receipt/portal'
 import { legsOf } from '../warehouse-leg/store'
 import { answerChange, askToStop, changeAsk, makePackage, takeBackAsk, undoLast } from './acts'
 import { planAsk, type AskBody } from './ask'
-import { customerPieces, pieceNames, warehouseBoxes, type PieceOf } from './pieces'
-import { ruleOf, transportFor } from './rule'
+import { boxShareOf, customerPieces, freeInBox, pieceNames, warehouseBoxes, wholeIsFree } from './pieces'
+import { customerPicturesOf, madeForOf } from './made-for'
+import { payerOpenOf, ruleOf, transportFor } from './rule'
 import { boxesOfPackages, lockCustomer, readPackage, readPackages, recordStep, refused, stageOfPackage, type Actor, type Locale, type PackageRow } from './store'
 import { factsOf, lineIdsOf, portalOrders, portalPieceView, portalShipments, portalView, type PortalFacts } from './views'
 
@@ -80,18 +80,16 @@ async function portalFacts(request: FastifyRequest, { reader, place, maySend }: 
     const company = await client.company.findUnique({ where: { id: place.companyId }, select: { currency: true } })
     return {
       names,
+      madeFor: await madeForOf(client, place.partyId, lineIds),
       ownPeople: new Set(people.filter((person) => person.partyId === place.partyId).map((person) => person.id)),
       people: new Map(people.filter((person) => person.partyId === place.partyId || (person.partyId === null && given.has(person.id))).map((person) => [person.id, person.displayName])),
       shipments: await portalShipments(client, shipmentIds, place.partyId, portalBoxReader(reader)),
       currency: company?.currency ?? 'EUR',
     }
   })
-  const pictures = await picturesOf(request, reader, read.names)
-  return { ...read, pictures, seesAddress: sees.address, maySend }
+  const pictures = await customerPicturesOf(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), place.partyId, read.names)
+  return { ...read, pictures, payerOpen: new Set(), seesAddress: sees.address, maySend }
 }
-
-const picturesOf = (request: FastifyRequest, reader: PortalReader, names: ReadonlyMap<string, Omit<PieceOf, 'size'>>): Promise<Map<string, LinePicture>> =>
-  linePicturesFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, [...names.values()].map((name) => ({ id: name.salesOrderLineId, styleId: name.styleId, colourwayId: name.colourwayId })))
 
 async function viewsOf(request: FastifyRequest, open: Door, packs: readonly PackageRow[]) {
   const facts = await open.reader.inTenant((client) => factsOf(client, packs, serverClock.now(), { where: false }))
@@ -102,7 +100,8 @@ async function viewsOf(request: FastifyRequest, open: Door, packs: readonly Pack
     [...facts.values()].flatMap((fact) => fact.boxes.map((box) => box.shipmentId)),
     [...facts.values()].flatMap((fact) => [fact.pack.answeredById, ...fact.steps.map((step) => step.byUserId)].filter((id): id is string => id !== null)),
   )
-  return packs.map((pack) => portalView(facts.get(pack.id)!, own))
+  const payerOpen = await open.reader.inTenant((client) => payerOpenOf(client, open.place, [...facts.values()]))
+  return packs.map((pack) => portalView(facts.get(pack.id)!, { ...own, payerOpen }))
 }
 
 async function oneView(request: FastifyRequest, open: Door, packageId: string) {
@@ -135,12 +134,15 @@ export async function portalPackages(app: FastifyInstance, request: FastifyReque
     const pieces = await customerPieces(client, place)
     const legs = await legsOf(client, own.sent)
     // A shipment that lies in our warehouse is in "Ready to send"; one a package asks for shows as that package.
-    const asked = new Set(packs.flatMap((pack) => (pack.state === 'CONFIRMED' ? pack.lines.flatMap((line) => (line.warehouseShipmentId && line.answer !== 'LEFT_OUT' ? [line.warehouseShipmentId] : [])) : [])))
+    const asked = new Set(packs.flatMap((pack) => (pack.state === 'CONFIRMED' ? pack.lines.flatMap((line) => (line.warehouseShipmentId && !line.boxPieces && line.answer !== 'LEFT_OUT' ? [line.warehouseShipmentId] : [])) : [])))
+    // Single pieces that left our warehouse with a package stand in that package: a shipment shows only the rest of itself.
+    const withPackages = new Map<string, number>()
+    for (const pack of packs) for (const line of pack.lines) if (line.warehouseShipmentId && line.warehousePartId) withPackages.set(`${line.warehouseShipmentId}|${pieceKey(line)}`, (withPackages.get(`${line.warehouseShipmentId}|${pieceKey(line)}`) ?? 0) + line.quantity)
     const others = own.sent.filter((id) => !asked.has(id) && !(legs.get(id)?.arrivedAt && !legs.get(id)?.forwardedAt))
     const rows = others.length > 0 ? await client.shipment.findMany({ where: { id: { in: others }, partyId: place.partyId }, select: { id: true, status: true, shipTo: true, lines: { select: { salesOrderLineId: true, size: true, quantity: true, parcelId: true } } }, orderBy: { id: 'desc' } }) : []
     const warehouses = new Map((await client.site.findMany({ where: { id: { in: [...new Set([...legs.values()].map((leg) => leg.warehouseSiteId))] } }, select: { id: true, name: true } })).map((site) => [site.id, site.name]))
     const inWarehouse = await warehouseBoxes(client, place, pieces.packages)
-    return { packs, boxes, legs, warehouses, others: rows, ready: pieces.rows.filter((row) => row.ready > 0).length + pieces.rows.filter((row) => row.soon > 0 && row.readyOn !== null).length + inWarehouse.filter((box) => box.inPackage === null).length }
+    return { packs, boxes, legs, warehouses, others: rows.map((row) => ({ ...row, lines: summed(row.lines).flatMap((share) => { const quantity = share.quantity - (withPackages.get(`${row.id}|${pieceKey(share)}`) ?? 0); return quantity > 0 ? [{ ...share, quantity }] : [] }) })).filter((row) => row.lines.length > 0), ready: pieces.rows.filter((row) => row.ready > 0).length + pieces.rows.filter((row) => row.soon > 0 && row.readyOn !== null).length + inWarehouse.filter((box) => box.lines.some((line) => freeInBox(box, line) > 0)).length }
   })
   const running = read.packs.filter((pack) => isRunning(stageOfPackage(pack, read.boxes.get(pack.id) ?? [])))
   const sentStage = (row: (typeof read.others)[number]) => {
@@ -233,7 +235,8 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
       placeCity: box.placeCity,
       since: toUtcIso(box.since),
       pieces: box.lines.reduce((sum, line) => sum + line.quantity, 0),
-      shares: box.lines.map((line) => ({ piece: portalPieceView(facts, line), quantity: line.quantity })),
+      whole: wholeIsFree(box, changing),
+      shares: box.lines.map((line) => ({ piece: portalPieceView(facts, line), quantity: line.quantity, ...boxShareOf(box, line, changing) })),
       inPackage: box.inPackage && box.inPackage.packageId !== changing ? { id: box.inPackage.packageId, seq: box.inPackage.seq } : null,
     })),
     couriers: [...read.rule.couriers],
@@ -247,7 +250,7 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
 export async function portalPrice(app: FastifyInstance, request: FastifyRequest, body: { readonly lines: readonly string[]; readonly courier: PackageCourier }) {
   const open = await door(app, request)
   const transport = await open.reader.inTenant(async (client) => transportFor(client, { ...open.place, rule: await ruleOf(client, open.place.companyId, open.place.partyId), courier: body.courier, salesOrderLineIds: body.lines }))
-  return { payer: transport.payer, price: asMoney('price', transport.price), currency: transport.currency }
+  return { payer: transport.payer, decided: transport.decided, price: asMoney('price', transport.price), currency: transport.currency }
 }
 
 // ---- the acts ------------------------------------------------------------------------------------------------------------------------------

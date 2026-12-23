@@ -24,7 +24,8 @@ const call: HurtCall = {
   dueAt: '2026-12-02T09:42:00.000Z',
   law: 'DPR 1124/1965 art. 53',
   callerKnown: true,
-  closedByNobody: false,
+  stillOpen: false,
+  calledTwice: false,
   calledOff: false,
   takenBack: false,
   canOpen: false,
@@ -40,6 +41,11 @@ const call: HurtCall = {
 const draw = (over: Partial<HurtCall> = {}, now = '2026-12-01T10:00:00.000Z', calls: HurtCall[] = [{ ...call, ...over }]) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'lists', 'records']) }, createElement(WithMessages, { namespaces: INCIDENT_NAMESPACES, children: createElement(HurtCallsView, { model: { calls, more: false, busy: null, problem: null, now } }) }))).replace(/<!-- -->/g, '')
 
 describe('the calls for a hurt person without a report', () => {
+  it('says how many, in words', () => {
+    expect(draw()).toContain('A call for a hurt person has no report yet')
+    expect(draw({}, undefined, [call, { ...call, id: 'second' }])).toContain('2 calls for a hurt person have no report yet')
+  })
+
   it('say when, where and until when, with the three ways on', () => {
     const html = draw()
     for (const words of ['Stitching 3', 'Seed plant', 'DPR 1124/1965 art. 53', 'It is INC-2026-0012', 'Make the report…', 'No report…']) expect(html).toContain(words)
@@ -53,8 +59,12 @@ describe('the calls for a hurt person without a report', () => {
     const html = draw()
     expect(html).toMatch(/Came: Sara Seed \d\d:43 \(there \d\d:45\), somebody of the floor \d\d:44/)
     expect(html).not.toContain('Omar Seed')
-    expect(html).not.toContain('Nobody closed it')
-    expect(draw({ closedByNobody: true, came: [] })).toContain('Nobody closed it')
+    expect(html).not.toMatch(/nobody closed it|Called twice/)
+    // Nobody closed it: first that, and no report of a call that is still open.
+    const open = draw({ stillOpen: true, came: [] })
+    for (const words of ['Still open: nobody closed it', 'It is over: close the call']) expect(open).toContain(words)
+    expect(open).not.toMatch(/Make the report…|No report…|It is INC/)
+    expect(draw({ calledTwice: true })).toContain('Called twice, then taken back')
     expect(draw({ calledOff: true })).toContain('Somebody else closed it as a mistake')
     expect(draw({})).not.toContain('as a mistake')
   })
@@ -86,11 +96,11 @@ describe('the opened call', () => {
     for (const words of ['Sara Seed', 'cut in the hand', 'bandaged', 'Photo 1', 'Voice note 2', 'This opening was recorded.']) expect(html).toContain(words)
   })
   it('a call nobody was signed in for, and one whose health is gone, say so', () => {
-    expect(show({ state: 'open', value: { calls: [{ ...said, caller: null, files: [] }], recorded: true } })).toContain('Nobody was signed in on the tablet')
+    expect(show({ state: 'open', value: { calls: [{ ...said, caller: null, files: [] }], recorded: true } })).toContain('This call names nobody')
     const gone = show({ state: 'open', value: { calls: [{ ...said, caller: null, words: null, answer: null, files: [], erased: true }], recorded: false } })
     expect(gone).toContain('erased after their time')
     expect(gone).toContain('Nothing is left to read.')
-    expect(gone).not.toContain('Nobody was signed in')
+    expect(gone).not.toContain('names nobody')
   })
   it('a read that fails says why', () => {
     expect(show({ state: 'error', problem: 'problem.read' })).toMatch(/role="(alert|status)"/)

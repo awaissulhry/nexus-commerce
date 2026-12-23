@@ -100,7 +100,9 @@
       "LEFT": "Not taken back: the mail has already left.",
       "NOT_SENT": "Not taken back: the mail did not go, so there is nothing to undo.",
       "NOT_YOURS": "Not taken back: only the person who sent this mail can undo it."
-    }
+    },
+    "notThisCompany": "Not sent: your role may not send mail in the name of that company. The yellow box says who may.",
+    "otherCompanyPaper": "Not sent: a file is a paper of another of our companies, and it never goes in the name of this one. Take it off, or open the customer under that company."
   },
   "namesPrice": {
     "note": "This message names a price. People who do not see prices read this thread too. Use the Amount field, or send it anyway.",

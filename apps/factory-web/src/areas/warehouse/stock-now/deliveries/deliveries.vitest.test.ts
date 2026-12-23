@@ -6,7 +6,7 @@ import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
 import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
-import { bodyOf, cameHeld, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, supplierReads, troubleOf, type CameDraft } from './model'
+import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
 
@@ -68,10 +68,12 @@ describe('the list', () => {
   })
 
   it('"that is all" stands last with who and when, and only with its way back', () => {
-    const said = (over = {}) => render(createElement(DeliveriesView, { model: model(WAREHOUSE, { list: deliveries({ coming: [], fromCustomers: [customerRow({ saidAll: { at: '2026-12-22T10:00:00.000Z', by: 'Seed Walter' }, ...over })] }) }), onAction: nothing }))
+    const said = (over = {}) => render(createElement(DeliveriesView, { model: model(WAREHOUSE, { list: deliveries({ coming: [], fromCustomers: [customerRow({ saidAll: { at: '2026-12-22T10:00:00.000Z', by: 'Seed Walter' }, waits: false, ...over })] }) }), onAction: nothing }))
     for (const text of ['That is all, said Seed Walter on', 'nothing more comes', 'More comes after all']) expect(said()).toContain(text)
     expect(said()).not.toContain('It came…')
     expect(said({ mayReceive: false })).not.toContain('More comes after all')
+    // Something else of the order is still to come: both, and it says of what it was said.
+    for (const text of ['It came…', 'For the rest: That is all, said Seed Walter on', 'More comes after all']) expect(said({ waits: true })).toContain(text)
     expect(said({ saidAll: { at: '2026-12-22T10:00:00.000Z', by: null } })).toContain('That is all, said on')
   })
 
@@ -155,14 +157,15 @@ describe('leather', () => {
 })
 
 describe('a customer who sends less', () => {
-  const lines = [{ item: { id: 'it-logo', code: 'LOGO', name: 'Their logo', tracking: 'LOT' }, colour: null, uom: 'ROLL' as const, open: '50.0000', place: null }]
+  const lines = [{ item: { id: 'it-logo', code: 'LOGO', name: 'Their logo', tracking: 'LOT' }, colour: null, uom: 'ROLL' as const, open: '50.0000', came: true, place: null }]
   const state = (over: Partial<CustomerState> = {}): CustomerState => ({ orderId: 'so-112', facts: { order: { id: 'so-112', number: 'SEED-SO-0112', companyId: 'co-a' }, customer: { id: 'cu-1', name: 'Seed Racing' }, site: { id: 's-1', code: 'A1', name: 'Seed plant' }, lines, places: [{ id: 'p-1', code: 'A4-1', name: 'Rack' }] }, readFailed: false, came: ['48'], thatIsAll: false, placeId: 'p-1', paper: '', busy: false, problem: null, ...over })
   const html = (over: Partial<CustomerState> = {}, locale: 'en' | 'it' = 'en') => {
     const now = state(over)
-    return render(createElement(CustomerWindow, { state: now, held: null, short: comesShort(lines, now.came), onCame: nothing, onNext: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }), locale)
+    return render(createElement(CustomerWindow, { state: now, held: null, short: comesShort(now.facts!.lines, now.came), asked: staysAsked(now.facts!.lines, now.came).map((line) => line.item.name), onCame: nothing, onNext: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }), locale)
   }
   it('is asked only when less is typed than was due', () => {
     expect([['48'], ['50'], ['50,0'], [''], ['60'], ['x']].map((came) => comesShort(lines, came))).toEqual([true, false, false, true, false, true])
+    expect([['48'], ['50,0'], [''], ['60'], ['x']].map((came) => comesOver(lines, came))).toEqual([false, false, false, true, false])
     expect(html()).toContain('That is all: nothing more comes for this order')
     expect(html({ came: ['50'] })).not.toContain('That is all')
     expect(html({}, 'it')).toContain('È tutto: per questo ordine non arriva altro')
@@ -170,6 +173,13 @@ describe('a customer who sends less', () => {
   it('with nothing today the button says what it does', () => {
     expect(html({ came: [''], thatIsAll: true })).toContain('That is all, go on')
     expect(html({ came: ['48'], thatIsAll: true })).not.toContain('That is all, go on')
+  })
+  it('says what stays asked: a material of which nothing came', () => {
+    const both = { ...state().facts!, lines: [...lines, { ...lines[0]!, item: { ...lines[0]!.item, id: 'it-zip', name: 'Their zip' }, open: '30.0000', came: false }] }
+    expect(html({ facts: both, came: ['48', ''], thatIsAll: true })).toContain('Nothing of this came: Their zip. It is still asked from the customer.')
+    expect(html({ facts: both, came: ['48', '30'], thatIsAll: true })).not.toContain('Nothing of this came')
+    expect(html({ facts: both, came: ['48', ''] })).not.toContain('Nothing of this came')
+    expect(staysAsked(both.lines, ['', '0']).map((line) => line.item.id)).toEqual(['it-zip'])
   })
 })
 

@@ -30,7 +30,8 @@
     "stayed_other": "{count} orders keep their version: {orders}.",
     "check": "{name} has a card to check the certificate.",
     "checkNobody": "The check of the certificate waits for somebody who may do it.",
-    "checkFailed": "The card for the check of the certificate was not made: tell Quality."
+    "checkFailed": "The card for the check of the certificate was not made: tell Quality.",
+    "took": "{order} takes version {version}."
   },
   "old": {
     "title": "Version {version} is not in use any more",
@@ -103,7 +104,15 @@
       "name": "Type a material first.",
       "pick": "Pick a material from the list.",
       "amount": "Type how much one piece needs."
-    }
+    },
+    "another": "Another material…",
+    "anotherFor": "Another material instead of {name}",
+    "keepOld": "Keep {name}",
+    "insteadOf": "instead of {name}",
+    "leaveIt": "Leave it",
+    "otherUnit": "It is counted in another unit. Take this one out and add the new one.",
+    "noColour": "No colour yet",
+    "colourOf": "Colour of {name}"
   },
   "patterns": {
     "title": "Patterns",
@@ -128,7 +137,11 @@
     "waiting_other": "{count} orders that are not printed yet",
     "certificate": "This changes what certificate {numbers} covers",
     "checker": "{name} gets a card to check it. Until then the label is refused, and the print asks first.",
-    "noChecker": "Quality must check it. Until then the label is refused, and the print asks first."
+    "noChecker": "Quality must check it. Until then the label is refused, and the print asks first.",
+    "older_one": "{count} order stands on an older version",
+    "older_other": "{count} orders stand on an older version",
+    "take": "Take version {version}",
+    "takeOf": "{order} takes version {version}"
   },
   "bar": {
     "label": "Your changes",
@@ -146,7 +159,10 @@
     "lookFirst": "Look at who gets the change, then press again.",
     "certificateOrders_one": "It changes what certificate {numbers} covers: {count} order waits for the check.",
     "certificateOrders_other": "It changes what certificate {numbers} covers: {count} orders wait for the check.",
-    "who": "Which ones?"
+    "who": "Which ones?",
+    "empty": "Still empty: {things}. It goes into use all the same.",
+    "asks": "The press asks you why: {words}",
+    "stops": "It cannot go into use yet: {words}"
   },
   "held": {
     "wrong": "An amount is not a number above 0."
@@ -158,7 +174,8 @@
     "amount": "{name} {from} → {to}",
     "sizes": "{name}: sizes {sizes}",
     "materialIn": "{name} is new",
-    "materialOut": "{name} goes out"
+    "materialOut": "{name} goes out",
+    "swap": "{from} → {to}"
   },
   "more": {
     "label": "All about how it is made",
@@ -184,6 +201,15 @@
     "ROUTE_GONE": "Its own route is not in the new version. It stays on version {version}.",
     "PLANNED": "Its work is planned already. It stays on version {version}.",
     "TOGETHER": "Its work is prepared together with an order that stays. It stays on version {version}.",
-    "LEFT": "It stays on version {version}."
+    "LEFT": "It stays on version {version}.",
+    "OVER": "The order is finished: nothing of it changes.",
+    "HELD": "Its prepared work is on hold. It stays on version {version}."
+  },
+  "empty": {
+    "MATERIALS": "materials",
+    "AMOUNTS": "how much of a material",
+    "COLOUR": "the colour of a material",
+    "ROUTE": "the route",
+    "MINUTES": "the minutes of a department"
   }
 }

@@ -248,15 +248,24 @@ export const pieceRef = (piece: PackagePiece) => ({ salesOrderLineId: piece.sale
 export const nameOf = (person: Person | null): string | null => person?.name ?? null
 export const samePerson = (a: Person | null, b: Person | null): boolean => a !== null && b !== null && a.name === b.name && a.others === 0 && b.others === 0
 
-/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more. */
-export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'failed'
+/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more; `old`: the box, its address or its
+ * label changed since; `madePdf`: no printer says anything of a PDF: only who stands at the box knows. */
+export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'madePdf' | 'old' | 'failed'
 /** A label comes out in a few seconds; after this the page says what to look at. */
 export const LABEL_COMES_MS = 20_000
-export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number }): LabelState {
+export function labelState(input: { readonly current: boolean; readonly job: JobStatus | 'PDF' | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number; /** A label of it was printed at some time. */ readonly before?: boolean }): LabelState {
   if (input.problem || input.job === 'FAILED') return 'failed'
   if (input.job === 'QUEUED' || input.job === 'SENT') return (input.ms ?? 0) < LABEL_COMES_MS ? 'printing' : input.job === 'QUEUED' ? 'slow' : 'sent'
-  return input.job === 'PRINTED' || input.current ? 'printed' : 'failed'
+  if (input.job === 'PRINTED') return 'printed'
+  // A good label without a print job was made as a PDF.
+  return input.job === 'PDF' || input.current ? 'madePdf' : input.before ? 'old' : 'failed'
 }
+
+/**
+ * An older label of the box may still come out: how the person knows it. By its turn only when the good one is on its way or printed at the same
+ * printer (`first`); when the good one did not print, or nobody printed it yet, the only one that comes out is the old one.
+ */
+export const oldLabelSays = (label: LabelState, first: boolean): 'done.twoPdf' | 'done.two' | 'done.oldComes' => (label === 'madePdf' ? 'done.twoPdf' : first && label !== 'failed' && label !== 'old' ? 'done.two' : 'done.oldComes')
 
 /** Why a label did not print, by the server's code: the words are the phone's. */
 export const LABEL_PROBLEMS = ['validation_failed', 'invalid_state', 'forbidden', 'conflict'] as const

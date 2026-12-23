@@ -36,6 +36,9 @@
     "CHANGE_words": "“{words}”",
     "YES": "Design: {customer} ha detto sì",
     "YES_sub": "Versione {version} · {when}",
+    "BEFORE": "Design: il sì era per l’immagine precedente",
+    "BEFORE_sub": "{customer} ha detto sì {when} · l’ordine ora ha un’altra immagine",
+    "again": "Chiedi di nuovo…",
     "give": "Dallo a {name}",
     "givePick": "Dallo a un designer…",
     "look": "Guarda e manda…",
@@ -50,6 +53,10 @@
     "nobody": "nessuno",
     "SET": "Prezzo: indicato",
     "SET_sub": "Il cliente non è stato interpellato.",
+    "LIST": "Prezzo: dal listino",
+    "LIST_sub": "{customer} lo legge con la conferma.",
+    "COLOUR": "Prezzo: arriva con il colore",
+    "COLOUR_sub": "Nel listino ogni colore ha il suo prezzo.",
     "AGREED": "Prezzo: concordato",
     "AGREED_sub": "Come nei prezzi dell’anno.",
     "WAITS": "Prezzo: {customer} deve rispondere",
@@ -63,7 +70,9 @@
     "again": "Indica un nuovo prezzo…",
     "change": "Cambia…",
     "remind": "Ricorda",
-    "lines": "Vedi le righe"
+    "lines": "Vedi le righe",
+    "OFFER": "Prezzo: la nostra offerta, non hanno ancora detto sì",
+    "OFFER_sub": "Non hanno ancora risposto all’offerta: con la conferma leggono questo prezzo."
   },
   "pieces": {
     "ready_one": "Pezzi e taglie: {count} pezzo",

@@ -262,7 +262,7 @@
     "warehouse": {
       "area": "Magazzino",
       "inbound": "In entrata",
-      "receipts": "Ricevimenti",
+      "receipts": "Consegne",
       "outbound": "In uscita",
       "shipments": "Spedizioni",
       "settings": "Impostazioni",
@@ -271,7 +271,7 @@
       "stock": "Giacenze",
       "hides": "Pelli",
       "lots": "Lotti e tracciabilità",
-      "moves": "Movimenti",
+      "moves": "Storia",
       "locations": "Ubicazioni",
       "inTheWarehouse": "In magazzino",
       "picking": "Prelievi e kit",
@@ -313,11 +313,11 @@
     "signOut": "Esci",
     "bell": {
       "label": "Notifiche",
-      "count_one": "Notifiche: {count} da leggere",
-      "count_other": "Notifiche: {count} da leggere",
-      "countMore": "Notifiche: più di {count} da leggere",
-      "none": "Notifiche: niente da leggere",
-      "unknown": "Notifiche: il numero ora non è disponibile",
+      "count_one": "{count} messaggio da leggere",
+      "count_other": "{count} messaggi da leggere",
+      "countMore": "Più di {count} messaggi da leggere",
+      "none": "Nessun messaggio da leggere",
+      "unknown": "Messaggi: il numero ora non è disponibile",
       "open": "Apri le tue notifiche"
     },
     "chat": {
@@ -635,7 +635,16 @@
     "connect": "Collega la tua casella",
     "goOn": "Fai riprendere la posta",
     "ask": "Il titolare o un amministratore può collegare la casella.",
-    "look": "Vai a Connessioni"
+    "look": "Vai a Connessioni",
+    "notYours": {
+      "title": "Il tuo ruolo non può mandare email per {company}",
+      "who": "Chi può: {names}.",
+      "ask": "Chiedi al titolare.",
+      "goesOn": "La risposta continua a nome di {company}, perché la prima email è partita da lì.",
+      "other": "O apri il cliente sotto una società dove puoi."
+    },
+    "inName": "Continua a nome di {company}.",
+    "noAddress": "{company} non ha ancora un indirizzo email: non parte"
   },
   "start": {
     "withThis": "Inizia da questa pagina",

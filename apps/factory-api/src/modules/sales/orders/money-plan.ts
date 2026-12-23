@@ -278,7 +278,7 @@ async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRe
   const resolve = (ref: string | null): string | null => (ref === null ? null : (made.get(ref) ?? ref))
   const requestRows = new Map(read.requests.map((row) => [row.id, row]))
   // 1. The requests made, with the customer's fiscal decision now.
-  const profile = plan.newRequests.length > 0 ? await profileNow(tx, order.partyId, now) : null
+  const profile = plan.newRequests.length > 0 ? await profileNow(tx, order.partyId, now, order.companyId) : null
   for (const planned of plan.newRequests) {
     const id = newId()
     const fiscal = depositFiscalOf(planned.kind as DepositKind, profile)

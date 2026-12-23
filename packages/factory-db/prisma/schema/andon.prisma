@@ -64,8 +64,8 @@ enum HelpCallKind {
 /// unique indexes — HelpCall_one_open_per_station_type for a call about no basket, one per station and type as before, and
 /// HelpCall_one_open_per_station_type_basket for a call about a basket): a second tap shows the open one; two baskets are two
 /// calls. Two kinds of call never wait behind another person's (…_production_help_call_place_guards): one whose sender does not
-/// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), one open per
-/// person (one that names nobody: only a second tap within the minute is the same call). A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
+/// stand at the station (`standsElsewhere`), one open per device, type and person; and a SAFETY call (`perPerson`), which
+/// only a second tap within ten seconds shares: who calls may call for two people. A team leader's ask (`teamId`) is one open per team (the API). What it led to (a maintenance job, an NCR, a material request) as recordType + recordId.
 model HelpCall {
   id                String         @id @db.Uuid
   tenantId          String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -80,8 +80,11 @@ model HelpCall {
   standsElsewhere   Boolean        @default(false)
   /// Where the sender is, as they or their phone said it (a department, a line, a station's code and name; one line); told
   /// when it is sent or while the call is open. null: not said yet, or (standsElsewhere false) the station is the place.
-  /// At a station only for a person hurt: where they may be since (called again from a phone whose department was picked before).
+  /// Of a person hurt: where that person is, never where who called for them went since (`callerPlace`).
   place             String?
+  /// A person hurt (SAFETY) only: where who called is since, when that is another place than the call's. They may not be the one who is hurt,
+  /// so it moves nothing: whoever comes reads both. Told while the call is open; it goes with the call's health.
+  callerPlace       String?
   /// One open call per PERSON, also at one station: two people hurt at one station are two calls. True for the SAFETY type; the
   /// database sets it (HelpCall_place), whoever writes the call.
   perPerson         Boolean        @default(false)
@@ -140,8 +143,7 @@ model HelpCall {
   /// came cannot come), and how often in all.
   rungAt            DateTime?      @db.Timestamptz(3)
   rungCount         Int            @default(0)
-  /// The system closed it (CANCELLED, by nobody): nobody had closed it, there was no sign of life for half an hour, and the person called
-  /// anew. The office reads "Not closed by anybody".
+  /// It gave way to another call (CANCELLED, by nobody): who called said that both are about one person hurt. What it led to names that call.
   lapsedAt          DateTime?      @db.Timestamptz(3)
   /// What it led to: a MaintenanceJob, a Nonconformance, a material request … (both or neither).
   outcomeRecordType String?
@@ -265,19 +267,27 @@ model LineTarget {
 
 /// The handover note of one line for the next shift (MES-033; floor.supervisor "Handover note", floor.signin "the
 /// line's handover note if new since your last shift"): topic tiles and a short text, by the team leader (who wrote it:
-/// createdById). One per line, day and shift (the shift's label, as the site's shift pattern names it).
+/// createdById). One per line, day, shift (the shift's label, as the site's shift pattern names it) and writer. A team that has no
+/// line has its own, the same way.
 model HandoverNote {
   id          String          @id @db.Uuid
   tenantId    String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
   siteId      String          @db.Uuid
-  lineId      String          @db.Uuid
-  /// The site's day of the shift it was written in, and the shift's label ("A", "Morning").
+  /// The line it is of; null: the note of a team that has no line (teamId). One of the two, never both.
+  lineId      String?         @db.Uuid
+  /// The team it is of, when that team has no line.
+  teamId      String?         @db.Uuid
+  /// The site's day of the writer's own shift (a note of just after its end is of it; a night shift is of the day it began), and the shift's label ("A", "Morning").
   shiftDate   DateTime        @db.Date
   shiftLabel  String
   /// Distinct topics (at least a topic or a text).
   topics      HandoverTopic[] @default([])
   /// A short text, at most 1000 characters.
   text        String?
+  /// When the next leader said "Seen" (never who: the writer reads only that it was read). A new save of the note is unread again.
+  seenAt      DateTime?       @db.Timestamptz(3)
+  /// Its writer took it back before anybody read it: nobody reads it; saved again in the shift it stands again.
+  takenBackAt DateTime?       @db.Timestamptz(3)
   /// The floor device it was written on (null: the office).
   deviceId    String?         @db.Uuid
   version     Int             @default(1)
@@ -285,11 +295,15 @@ model HandoverNote {
   updatedAt   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
   createdById String?         @db.Uuid
 
-  line   Line    @relation(fields: [tenantId, siteId, lineId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  line   Line?   @relation(fields: [tenantId, siteId, lineId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and siteId.
   device Device? @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and siteId.
+  team   Team?   @relation(fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([tenantId, lineId, shiftDate, shiftLabel])
+  // One for each writer: a second person writes a second note, never over somebody's words.
+  @@unique([tenantId, lineId, shiftDate, shiftLabel, createdById])
+  @@unique([tenantId, teamId, shiftDate, shiftLabel, createdById])
 }
 
 enum HandoverTopic {

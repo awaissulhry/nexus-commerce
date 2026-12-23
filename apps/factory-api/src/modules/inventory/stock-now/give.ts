@@ -111,9 +111,12 @@ async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, ite
   for (const [lotId, quantity] of await inRollsOf(tx, usable, baseUom)) if (lots.has(lotId)) lots.set(lotId, lots.get(lotId)!.minus(quantity))
   for (const row of held) if (row.lotId !== null && lots.has(row.lotId)) lots.set(row.lotId, lots.get(row.lotId)!.minus(openOf(row)))
   // What others reserved of any lot is kept back from the newest, so the oldest still goes first.
+  // Nobody else can have what the customer gave, so nothing is kept back from it.
+  const theirs = new Set(usable.filter((part) => part.lot?.ownerPartyId != null).map((part) => part.balance.lotId))
   let kept = held.filter((row) => row.lotId === null).reduce<Decimal>((sum, row) => sum.plus(openOf(row)), ZERO)
   const free = [...lots].map(([lotId, quantity]) => ({ lotId, quantity: quantity.gt(0) ? quantity : ZERO }))
   for (const lot of [...free].reverse()) {
+    if (theirs.has(lot.lotId)) continue
     const back = Dec.min(kept, lot.quantity)
     lot.quantity = lot.quantity.minus(back)
     kept = kept.minus(back)
@@ -154,7 +157,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       let given = ZERO
       let over = ZERO
       const moves: { id: string; workOrderId: string; number: string; baseQuantity: string }[] = []
-      const issue = async (to: GiveWork, what: { readonly lotId?: string; readonly itemId?: string; readonly itemColourId?: string | null; readonly hideId?: string; readonly quantity?: string; readonly fromLocationId?: string }, isOver: boolean) => {
+      const issue = async (to: GiveWork, what: { readonly lotId?: string; readonly itemId?: string; readonly itemColourId?: string | null; readonly hideId?: string; readonly quantity?: string; readonly fromLocationId?: string; readonly ours?: boolean }, isOver: boolean) => {
         part += 1
         const { issue: done } = await issueInCommand(tools, to.id, { ...what, ...(isOver && reason ? { overIssueReason: reason } : {}), ...(what.hideId && body.shadeReason?.trim() ? { shadeOverrideReason: body.shadeReason.trim() } : {}) }, `${key}:${part}`)
         given = given.plus(done.baseQuantity)
@@ -182,7 +185,9 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           needs.set(target.id, needs.get(target.id)!.minus(entry.balance.onHand))
         }
       } else {
-        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort(oldestFirst)
+        const theirsFirst = (a: Lying, b: Lying) => Number(b.lot?.ownerPartyId != null) - Number(a.lot?.ownerPartyId != null)
+        // What the customer gave for its own orders goes first (nobody else's is in the list), then ours, the oldest first.
+        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort((a, b) => theirsFirst(a, b) || oldestFirst(a, b))
         let usable = usableOf(lying)
         let read = moves.length
         let left = asked!
@@ -192,7 +197,8 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           if (needs.gt(0)) total = total.plus(needs)
         }
         if (asked!.gt(total) && (!reason || !mayOver(work.at(-1)!))) tooMuch(total)
-        const what = (lotId: string | null) => (lotId === null ? { itemId: item.id, itemColourId } : { lotId })
+        // Without a lot it is ours: said, so that nobody reads it as the customer's.
+        const what = (lotId: string | null) => (lotId === null ? { itemId: item.id, itemColourId, ours: true } : { lotId })
         for (const [index, row] of work.entries()) {
           const last = index === work.length - 1
           if (!left.gt(0)) break

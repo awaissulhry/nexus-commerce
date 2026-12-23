@@ -30,6 +30,10 @@ const companySettings = output({
   goLive: output({ allowed: z.boolean(), problems: z.array(output({ code: z.enum(GO_LIVE_PROBLEMS), message: z.string() })), words: z.string() }),
   /** By how many days an issued invoice is at the tax office: To do names the day. */
   sendWithinDays: z.number().int(),
+  /** The company's accountant gives the invoices to the tax office, not the app: nobody is asked for each invoice. */
+  accountantSends: z.boolean(),
+  /** What has its number and is not at the tax office: at the press for the accountant a person says who gives these in. Null: not theirs to press, or the accountant has it. */
+  notSent: output({ count: z.number().int(), numbers: z.array(z.string()) }).nullable(),
   /** Sends simulated in test mode (they never reached SDI). */
   testSent: z.number().int(),
   simulateOptions: z.array(output({ outcome: z.enum(SIMULATED_OUTCOMES), words: z.string() })),
@@ -47,6 +51,6 @@ export const putTestModeContract = defineContract({
 
 export const putDepthRulesContract = defineContract({
   params: companyParams,
-  body: input({ version: version.optional(), selfInvoicesOn: z.boolean().optional(), sendWithinDays: z.number().int().min(SEND_WITHIN_DAYS.least).max(SEND_WITHIN_DAYS.most).optional() }),
+  body: input({ version: version.optional(), selfInvoicesOn: z.boolean().optional(), sendWithinDays: z.number().int().min(SEND_WITHIN_DAYS.least).max(SEND_WITHIN_DAYS.most).optional(), accountantSends: z.boolean().optional(), notSent: input({ who: z.enum(['ACCOUNTANT', 'APP']), count: z.number().int().min(1) }).optional() }),
   response: { 200: output({ company: companySettings }) },
 })

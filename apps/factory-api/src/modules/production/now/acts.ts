@@ -70,16 +70,14 @@ const NEWER_CALL = { code: 'NEWER_CALL', message: 'They called again for the sam
 const NOT_SOLVED = { code: 'NOT_SOLVED', message: 'Only a solved call is opened again.', fix: 'Read the call again.' }
 
 /**
- * The open call that stands for the same help as this one, as the database counts it (…_production_help_call_place_guards): a SAFETY call is
- * one person's, wherever they press; one that names nobody is a call of its own (it may be somebody else's); a team leader's ask is the
+ * The open call that stands for the same help as this one, as the database counts it (…_production_help_call_place_guards): a SAFETY call is a call
+ * of its own, whoever sent others (who calls may call for two people); a team leader's ask is the
  * team's; a call from no station is the device's and the person's; every other one is the station's, or the basket's.
  */
 async function newerTwinOf(tx: CommandTx, call: CallRow): Promise<boolean> {
   const teamId = (await tx.helpCall.findUnique({ where: { id: call.id }, select: { teamId: true } }))?.teamId ?? null
-  if (call.perPerson && call.workerId === null) return false
-  const same: Prisma.HelpCallWhereInput = call.perPerson
-    ? { perPerson: true, workerId: call.workerId }
-    : teamId !== null
+  if (call.perPerson) return false
+  const same: Prisma.HelpCallWhereInput = teamId !== null
       ? { teamId }
       : call.bundleId !== null
         ? { stationId: call.stationId, bundleId: call.bundleId }

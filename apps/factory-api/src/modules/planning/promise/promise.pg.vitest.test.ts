@@ -264,6 +264,19 @@ describe("a quote's suggested dates (PLN-169)", { timeout: 120_000 }, () => {
     await refused('viewer', 'GET', `/planning/promise/quotes/${A.q2}`, undefined, 403)
     await refused('planner', 'GET', `/planning/promise/quotes/${newId()}`, undefined, 404)
   })
+
+  it('a made-to-measure line of a product without a size to start from has its date too, as the order’s line has', async () => {
+    const fixture = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [line] = await admin<{ id: string; style: string; size: string | null; base: string | null; quantity: number }>(`SELECT l.id::text AS id, l."styleId"::text AS style, l."baseSize" AS size, s."baseSize" AS base, l.quantity FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "Style" s ON s.id = l."styleId" WHERE v."quoteId" = $1 AND l.kind = 'SIZE_GRID' ORDER BY v.revision DESC, l.seq LIMIT 1`, [A.q2])
+    try {
+      await fixture(`UPDATE "Style" SET "baseSize" = NULL WHERE id = '${line!.style}'; UPDATE "QuoteLine" SET kind = 'MADE_TO_MEASURE', "baseSize" = NULL, quantity = 1 WHERE id = '${line!.id}'`)
+      const answer = await ok('sales', 'GET', `/planning/promise/quotes/${A.q2}`)
+      expect((answer.skipped as Json[]).map((entry) => entry.lineId)).not.toContain(line!.id)
+      expect((answer.lines as Json[]).find((entry) => entry.lineId === line!.id)?.answer.sizes).toHaveLength(1)
+    } finally {
+      await fixture(`UPDATE "Style" SET "baseSize" = ${line!.base === null ? 'NULL' : `'${line!.base}'`} WHERE id = '${line!.style}'; UPDATE "QuoteLine" SET kind = 'SIZE_GRID', "baseSize" = ${line!.size === null ? 'NULL' : `'${line!.size}'`}, quantity = ${line!.quantity} WHERE id = '${line!.id}'`)
+    }
+  })
 })
 
 describe("an order line's promise per size (PLN-171, PLN-179)", { timeout: 180_000 }, () => {
@@ -281,6 +294,24 @@ describe("an order line's promise per size (PLN-171, PLN-179)", { timeout: 180_0
     expect(view.sizes.find((entry: Json) => entry.size === '54')).toMatchObject({ state: 'NOT_CERTIFIED', proposed: null })
     await refused('noOrders', 'GET', `/planning/promise/order-lines/${A.so2Blk}`, undefined, 404)
     await refused('viewer', 'GET', `/planning/promise/order-lines/${A.so2Blk}`, undefined, 403)
+  })
+
+  it('a made-to-measure line is promised when the certificate covers made to measure, whatever sizes it names; else not', async () => {
+    const fixture = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [line] = await admin<{ quantity: number; size: string | null }>('SELECT quantity, "baseSize" AS size FROM "SalesOrderLine" WHERE id = $1', [A.so2Blk])
+    const covers = await admin<{ id: string; sizes: string[]; allows: boolean }>('SELECT id, sizes, "allowsMadeToMeasure" AS allows FROM "CertificateCoverage" WHERE "styleId" = $1', [A.jkt02])
+    const states = async (sizes: string, toMeasure: boolean) => {
+      await fixture(`UPDATE "CertificateCoverage" SET sizes = '${sizes}', "allowsMadeToMeasure" = ${toMeasure} WHERE "styleId" = '${A.jkt02}'`)
+      return ((await ok('reader', 'GET', `/planning/promise/order-lines/${A.so2Blk}`)).sizes as Json[]).map((entry) => entry.state === 'NOT_CERTIFIED')
+    }
+    try {
+      await fixture(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = '52', quantity = 1 WHERE id = '${A.so2Blk}'`)
+      expect(await states('{50}', true)).toEqual([false])
+      expect(await states('{}', false)).toEqual([true])
+    } finally {
+      await fixture(`UPDATE "SalesOrderLine" SET kind = 'SIZE_GRID', "measurementProfileId" = NULL, "baseSize" = ${line!.size === null ? 'NULL' : `'${line!.size}'`}, quantity = ${line!.quantity} WHERE id = '${A.so2Blk}'`)
+      for (const cover of covers) await fixture(`UPDATE "CertificateCoverage" SET sizes = '{${cover.sizes.join(',')}}', "allowsMadeToMeasure" = ${cover.allows} WHERE id = '${cover.id}'`)
+    }
   })
 
   it('records sizes apart: the typed date becomes the FIRST, a size on another day a RE_PROMISE; once only; only certified sizes', async () => {

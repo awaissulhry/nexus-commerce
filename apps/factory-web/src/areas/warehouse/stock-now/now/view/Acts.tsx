@@ -35,5 +35,11 @@ export function ActBackButton({ act, prefix, say, undoing, onUndo, onTakeBack }:
   return word ? <span className="fw-bn-hint">{t(word)}</span> : null
 }
 
-/** When it was, and who did it (a worker only where the plant shows its workers' names). */
-export const actUnder = (act: Act, say: Say): string => [act.isBack ? say.t('undo.isBack') : null, say.when(act.at), act.by].filter(Boolean).join(' · ')
+/** Who did it; a count that somebody else wrote into the stock names both (a worker only where the plant shows its workers' names). */
+export function actWho(act: Act, say: Say): string | null {
+  const counted = act.isBack ? [] : (act.count?.countedBy ?? [])
+  if (counted.length === 0 || (counted.length === 1 && counted[0] === act.by)) return act.by
+  return say.t(act.by ? 'act.countedAndWritten' : 'act.countedBy', { counted: counted.join(', '), by: act.by ?? '' })
+}
+/** When it was, and who did it. */
+export const actUnder = (act: Act, say: Say): string => [act.isBack ? say.t('undo.isBack') : null, say.when(act.at), actWho(act, say)].filter(Boolean).join(' · ')

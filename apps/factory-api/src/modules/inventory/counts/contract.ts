@@ -80,7 +80,9 @@ const action = output({ allowed: z.boolean(), reason: z.string().nullable() })
 
 export const countRecordView = countView.extend({
   /** Who did what, by name, inside this one record only (never in the list, a filter or a figure per person). */
-  people: output({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person }),
+  people: output({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person, takenBackBy: person }),
+  /** Its differences were written and taken back again: the stock is as before it. */
+  takenBackAt: instant().nullable(),
   summary: output({
     lines: z.number().int(),
     counted: z.number().int(),
@@ -130,6 +132,8 @@ export const lineView = output({
   item: output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(ITEM_TRACKINGS), uom: z.enum(UOMS) }),
   colour: ref.nullable(),
   lot: lotRef.nullable(),
+  /** Whose it is, when a customer gave it: it has no cost of ours. */
+  owner: z.string().nullable(),
   hide: output({ id: id(), code: z.string(), area: quantity() }).nullable(),
   origin: z.enum(COUNT_LINE_ORIGINS),
   expected: quantity(),
@@ -363,10 +367,18 @@ export const recountContract = defineContract({
   response: { 200: output({ lines: z.array(lineView) }) },
 })
 
+const appliedMove = output({ id: id(), lineId: id(), seq: z.number().int(), direction: z.enum(['IN', 'OUT']), baseQuantity: quantity() })
+
 export const approveCountContract = defineContract({
   params: countParams,
-  body: input({ version, note: z.string().trim().min(1).max(COUNT_LIMITS.note).optional() }),
-  response: { 200: output({ count: countRecordView }) },
+  body: input({
+    version,
+    note: z.string().trim().min(1).max(COUNT_LIMITS.note).optional(),
+    /** One press: the same person approves and writes the differences in the stock (needs the right to correct the stock too). */
+    write: z.boolean().optional(),
+    periodLockOverride: periodLockOverride.optional(),
+  }),
+  response: { 200: output({ count: countRecordView, moves: z.array(appliedMove) }) },
 })
 
 export const sendBackContract = defineContract({
@@ -388,7 +400,7 @@ export const applyCountContract = defineContract({
   response: {
     200: output({
       count: countRecordView,
-      moves: z.array(output({ id: id(), lineId: id(), seq: z.number().int(), direction: z.enum(['IN', 'OUT']), baseQuantity: quantity() })),
+      moves: z.array(appliedMove),
     }),
   },
 })

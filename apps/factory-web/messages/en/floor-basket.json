@@ -54,9 +54,16 @@
     "sentBack": "Sent back"
   },
   "measure": {
-    "chip": "Made to measure",
     "paper": "Made to measure: the measurements are on the paper in the basket.",
     "noPaper": "Made to measure: look for the paper with the measurements. Not there? Ask your team leader.",
+    "show": "Show the measures",
+    "hide": "Hide the measures",
+    "height": "Height",
+    "startFirst": "Start this basket: then its measures open here.",
+    "notConfirmed": "Not confirmed yet: ask your team leader before you cut.",
+    "nameLeftOut": "(a name was left out)",
+    "offline": "No network. The measures are on the paper in the basket.",
+    "failed": "The measures do not open now. Look at the paper in the basket.",
     "base": "The pattern starts from size {size}."
   },
   "dept": {
@@ -65,7 +72,7 @@
     "all": "All departments",
     "title": "Department",
     "note": "This device stands in one department. Tap to change it.",
-    "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
+    "noteWorker": "Tap the department where you work now.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
     "offline": "No network: the department changes when it is back.",
@@ -111,16 +118,16 @@
     "RESTRICTED": "Only a named worker opens this basket.",
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
-    "helpTake": "Help: take it",
+    "helpTake": "Take it for the other team",
+    "helpTeam": "Help this team today",
+    "helps": "You help {team} today",
+    "helpsStop": "Stop helping",
     "pickDepartment": "Pick your department first.",
     "asked": "Asked",
     "takeAnyway": {
       "title": "Take it anyway?",
-      "warning": "Your skills do not fully cover this step yet. Say why you take it anyway: the reason is kept with the take.",
-      "reason": "Why",
-      "send": "Take it anyway",
-      "back": "Back",
-      "needsReason": "Write why first."
+      "warning": "Your skills do not fully cover this step yet. Why do you take it anyway? The answer is kept.",
+      "send": "Take it anyway"
     }
   },
   "stepBar": {
@@ -135,6 +142,8 @@
   "dock": {
     "label": "The next step",
     "start": "Start",
+    "inspect": "Check: final inspection",
+    "waitsInspection": "Waits for its final inspection",
     "pause": "Pause",
     "done": "Done",
     "passed": "Passed",
@@ -203,6 +212,7 @@
     },
     "leaderBack": "Only the team leader moves a basket back.",
     "packFirst": "Pack it first: Packed at Packing makes it ready to ship.",
+    "countWaits": "A new count waits for your yes or no: the basket’s page has it. Moved now, it goes with the old count.",
     "leaderRoute": "Only the team leader changes the route.",
     "stay_one": "{count} stays: this step is not on its route",
     "stay_other": "{count} stay: this step is not on their route",
@@ -260,16 +270,46 @@
       "takenBack": "Taken back",
       "startedFor": "Started for",
       "doneFor": "Done for",
-      "released": "is released"
+      "released": "is released",
+      "shared_one": "is given",
+      "shared_other": "are given",
+      "sharedKept_one": "waits on this phone",
+      "sharedKept_other": "wait on this phone",
+      "told": {
+        "late": "the office is told",
+        "lateKept": "not sent yet",
+        "handover": "is handed over",
+        "handoverKept": "not sent yet"
+      }
     },
     "float": {
       "takenBack": "{code}: taken back from {name}",
       "startedFor": "{code}: started for {name}",
       "doneFor": "{code}: done for {name}",
-      "released": "{code} is passed and released"
+      "released": "{code} is passed and released",
+      "shared_one": "{count} basket is given",
+      "shared_other": "{count} baskets are given",
+      "sharedKept_one": "{count} basket is not sent yet: it goes when the network is back",
+      "sharedKept_other": "{count} baskets are not sent yet: they go when the network is back",
+      "told": {
+        "late": "{code}: the office is told",
+        "lateKept": "{code}: not sent yet. It goes when the network is back",
+        "handover": "Handed over. The next leader sees it first",
+        "handoverKept": "The note is not sent yet. It goes when the network is back"
+      }
     },
     "releaseLate": "Too late to undo here. Quality takes the release back in the office.",
-    "labelNotPrinted": "Its garment label did not print. Print it again from Labels."
+    "labelNotPrinted": "Its garment label did not print. Print it again from Labels.",
+    "handover": "The note",
+    "answered": "The office has answered already. Read its answer.",
+    "read": "The next leader has read it already. Change the note and hand over again.",
+    "stays": "Nothing was taken back: the work has begun, or somebody changed it.",
+    "part": {
+      "named_one": "{done} taken back. {names} stays: its work has begun, or somebody changed it.",
+      "named_other": "{done} taken back. {names} stay: their work has begun, or somebody changed them.",
+      "count_one": "{done} taken back. {count} basket stays: its work has begun, or somebody changed it.",
+      "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
+    }
   },
   "give": {
     "whom": "Give it to whom?",
@@ -342,7 +382,7 @@
     "more": "The team has more than 600 baskets: this list shows the first 600.",
     "tapPerson": "Tap a person: give, take back, start or finish their work. Names only, never a count of one person.",
     "you": "You",
-    "away": "Not signed in today",
+    "away": "Not here today",
     "hasWorking": "Working: {codes}",
     "hasPaused": "Paused: {codes}",
     "hasGiven": "Given: {codes}",
@@ -391,6 +431,11 @@
   },
   "refused": {
     "ALREADY_REPORTED": "This step is done already. Tap Change to move the basket on, or ask your team leader.",
+    "COUNT_STANDS": "This basket came back, and its count here stands already. Correct that count instead.",
+    "ASKED_ALREADY": "The team leader has the new count of this basket already. It goes on after their yes.",
+    "WAITS_INSPECTION": "This basket waits for its final inspection. When it passes, the basket goes on by itself.",
+    "NOT_CHECKED": "Not checked yet. Bring the basket back to Quality.",
+    "COUNT_WAITS": "A new count waits for your yes or no: it stands on this page.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
     "takeOver": "You cannot take over this basket now. Someone works on it, or it is with another team.",
     "ALREADY_RUNNING": "You are working on this basket already.",
@@ -419,7 +464,8 @@
       "PACK_FIRST": "Pack it first: Packed makes it ready to ship.",
       "NOT_A_BASKET": "This is not a basket of this site.",
       "HELD": "The basket is on hold. Ask your team leader.",
-      "RELEASED": "The basket is released. Take the release back first, then send it back."
+      "RELEASED": "The basket is released. Take the release back first, then send it back.",
+      "COUNT_WAITS": "A new count waits for the team leader. The basket stays until then."
     },
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
@@ -472,6 +518,7 @@
       "takeOver": "Take over",
       "takeOverRunning": "Pause for them and take over",
       "readyToShip": "Ready to ship anyway",
+      "move": "Move it anyway",
       "give": "Give it to {name}",
       "giveRunning": "Pause for them and give it to {name}",
       "noPhoto": "Sign: no photo"
@@ -483,12 +530,14 @@
     "cancel": "Cancel"
   },
   "check": {
+    "pinHolds_one": "Quality: {name}, {count} minute left. The next check asks no PIN.",
+    "pinHolds_other": "Quality: {name}, {count} minutes left. The next check asks no PIN.",
     "size": "Size",
     "sizeWords": "size {size}",
     "back": "Back",
     "allGood": "All good",
     "takeOff": "Take the tick off",
-    "pointsLook": "Look at each point on the garment. Then tick.",
+    "pointsLook": "Look at each point on the garment. Then press All good.",
     "pointsOther": "Someone else ticked this. You sign it, so look at each point yourself.",
     "pointsDone": "You looked at these points.",
     "notOnIt": "Not on this garment",
@@ -509,11 +558,19 @@
     "statementWhy": "The records here name no worker. Only a person who did not make this garment may release it.",
     "statement": "I did not make these garments",
     "notGoodTitle": "Not good: what is wrong?",
-    "notGoodLine": "One tap sends {code} back to {dept}. They read your word on the basket.",
+    "notGoodLine": "One tap sends {code} back. The word says who mends it; they read it on the basket.",
+    "sendTo": "Send it to somebody else",
     "showFirst": "Show it first, if you want",
     "photo": "Photo",
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
+    "waitsInspection": "Final inspection first",
+    "waitsInspectionLine": "Press the big button to check it. When it passes, this basket goes on by itself.",
+    "notChecked": "Not checked yet",
+    "notCheckedLine": "Bring the basket back to Quality. It is packed after its check.",
+    "bringBack": "Bring it back to Quality",
+    "countNo": "Your team leader said no to the new count",
+    "countNoLine": "Count again, or press Done.",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",
@@ -566,6 +623,10 @@
       "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
       "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
       "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
+      "NO_PERSON_MEASURES": "It is made to measure, and a body measure is missing. The office adds it.",
+      "PERSON_NO_POINT": "It is made to measure, and a body measure is missing. The office adds it.",
+      "PERSON_TO_CHECK": "It is made to measure. The office looks at the measures first.",
+      "PERSON_CHANGED": "It is made to measure. The office says first which measures it is cut to.",
       "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
       "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
       "RETIRED": "It was put away. The office makes a new one.",
@@ -580,6 +641,7 @@
     "withoutOwn": "In your words",
     "withoutTake": "Take this reason",
     "withoutHeld": "Pick a reason, or write a few words.",
-    "goesWithout": "It goes without the garment label"
+    "goesWithout": "It goes without the garment label",
+    "labelToCome": "It comes later. Look at it when it is sewn in."
   }
 }

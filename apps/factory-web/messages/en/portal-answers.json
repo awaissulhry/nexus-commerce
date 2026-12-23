@@ -12,8 +12,10 @@
     "FABRIC": "Fabric",
     "TRIM": "Trim",
     "REPROMISE": "New date",
-    "COUNTER_OFFER": "Our suggestion"
+    "COUNTER_OFFER": "Our suggestion",
+    "ORDER_PRICE": "Price"
   },
+  "kindOf": "{kind}: {name}",
   "strip": {
     "open": "Look at {name}, {about}",
     "design_one": "{count} design needs your yes.",
@@ -31,6 +33,7 @@
   "row": {
     "REPROMISE": "A new date: is it fine for you?",
     "COUNTER_OFFER": "Our suggestion: is it fine for you?",
+    "ORDER_PRICE": "A new price: is it fine for you?",
     "REVISED_ORDER": "Your order changed: is it right so?",
     "CONCESSION": "A question about quality",
     "SIGNATURE": "A document to sign",
@@ -72,7 +75,15 @@
     "fileFailed": "{name} could not be opened.",
     "again": "Try again",
     "reading": "Reading…",
-    "readFailed": "It could not be read."
+    "readFailed": "It could not be read.",
+    "left_one": "Then {count} more.",
+    "left_other": "Then {count} more.",
+    "notSeen": "A picture could not be opened: press “Try again”.",
+    "openFirst": "Open the file first.",
+    "cannotShow": "{name} opens on your own device.",
+    "opened": "{name} is on your device.",
+    "openFile": "Open it",
+    "notSeenOf": "A picture could not be opened: press “Try again”, or take its tick off."
   },
   "said": {
     "yesTo": "You said yes to {name}. The factory gets it in 10 seconds.",
@@ -83,10 +94,23 @@
     "change_other": "You asked for {count} changes. The factory gets them in 10 seconds.",
     "both": "Yes to {yes}, change {change}. The factory gets it in 10 seconds.",
     "undone": "Taken back. It waits for you again.",
-    "some": "{count} could not be sent: {why}"
+    "some": "{count} could not be sent: {why}",
+    "someBack_one": "{count} is taken back. The rest not: {why}",
+    "someBack_other": "{count} are taken back. The rest not: {why}"
   },
   "error": {
     "send": "It did not go. Try again.",
-    "gone": "This no longer waits for you."
+    "gone": "This no longer waits for you.",
+    "unknown": "No answer came from the factory’s side. Press again: it goes only once."
+  },
+  "colleague": {
+    "why": "A price is in it: {names} can say yes or no.",
+    "nobody": "A price is in it: a colleague who sees prices answers it.",
+    "ask": "Ask {name}",
+    "askThem": "Ask them",
+    "told": "{names} can read it now.",
+    "already": "{names} got it today already.",
+    "done": "Asked.",
+    "failed": "It did not work. Nobody was asked."
   }
 }

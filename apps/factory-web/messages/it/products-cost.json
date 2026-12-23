@@ -13,7 +13,7 @@
     "under_other": "**{count} di {total} prezzi concordati** sono sotto l'obiettivo del {target} %.",
     "allKeep_one": "Il prezzo concordato rispetta l'obiettivo del {target} %.",
     "allKeep_other": "Tutti i {count} prezzi concordati rispettano l'obiettivo del {target} %.",
-    "frozen": "La revisione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
+    "frozen": "La versione {revision} è rilasciata: la lista dei materiali e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
     "keptIn": "**Costo standard {amount}** per un pezzo in {leather} · versione {version}.",
     "roughAmount": "**Costo standard {amount}** per un pezzo · lo standard indicativo del suo tipo.",
     "roughAmountIn": "**Costo standard {amount}** per un pezzo in {leather} · lo standard indicativo del suo tipo.",
@@ -27,12 +27,12 @@
   },
   "now": {
     "title": "Costo di un pezzo, oggi",
-    "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
+    "intro": "Quanto costa UN pezzo oggi nella taglia {size}: la lista dei materiali, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
     "mtm": "Su misura: il costo è calcolato nella taglia di mezzo.",
-    "introMtm": "Quanto costa UN capo oggi, nella taglia di mezzo {size}: la distinta materiali, il lavoro del ciclo, le spese generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
-    "introNoSize": "Quanto costa UN pezzo oggi: la distinta, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
+    "introMtm": "Quanto costa UN capo oggi, nella taglia di mezzo {size}: la lista dei materiali, il lavoro del percorso, le spese generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
+    "introNoSize": "Quanto costa UN pezzo oggi: la lista dei materiali, il lavoro del percorso, i costi generali e gli altri costi. Si muove quando si muove un prezzo, un minuto o una tariffa.",
     "failed": "Non è stato possibile calcolare il costo attuale",
-    "empty": "Niente da calcolare: la distinta o il percorso sono vuoti.",
+    "empty": "Niente da calcolare: la lista dei materiali o il percorso sono vuoti.",
     "barLabel": "Le parti del costo: {parts}",
     "col": {
       "part": "Parte",
@@ -41,8 +41,8 @@
       "share": "Quota"
     },
     "how": {
-      "materials_one": "{count} riga della distinta, con lo scarto",
-      "materials_other": "{count} righe della distinta, con lo scarto",
+      "materials_one": "{count} materiale, con lo scarto",
+      "materials_other": "{count} materiali, con lo scarto",
       "work": "{minutes} minuti del percorso × il costo di un minuto ÷ l'efficienza",
       "overheadPct": "{pct} % sui materiali e sul lavoro: affitto, energia, chi non cuce",
       "overhead": "Una percentuale sui materiali e sul lavoro",

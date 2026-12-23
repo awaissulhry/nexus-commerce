@@ -4,14 +4,18 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { draftDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
 import type { VatSummaryEntry } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { sellerAbroadOf } from './abroad'
 // B-W2b-401 (FIN-095): a self-invoice holds a purchase's amounts (cost) and asks the supplier for no payment.
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { underpaymentWrittenOff } from '../payments/write-offs/sums'
+import { partyRef } from '../payments/store'
 
 /**
  * The invoicing module's reads (factory-db money.prisma Invoice, InvoiceLine): the columns every read names, the views
@@ -163,7 +167,8 @@ export const lineView = (line: LineRow) => ({
 })
 
 /** An issued invoice whose XML or PDF is not stored yet (the worker makes them, or POST …/files). */
-export const filesPending = (invoice: Pick<InvoiceRow, 'status' | 'xmlFileId' | 'pdfFileId'>): boolean => invoice.status !== 'DRAFT' && (invoice.xmlFileId === null || invoice.pdfFileId === null)
+export const filesPending = (invoice: Pick<InvoiceRow, 'status' | 'xmlFileId' | 'pdfFileId' | 'seller'>): boolean =>
+  invoice.status !== 'DRAFT' && ((invoice.xmlFileId === null && !isAbroadSeller(invoice.seller)) || invoice.pdfFileId === null)
 
 /** The header as JSON (dates as strings), money marked. */
 export function headerView(invoice: InvoiceRow) {
@@ -208,24 +213,26 @@ export function headerView(invoice: InvoiceRow) {
  * What an invoice still asks or owes (B-W1-51; A2 SCR-081 "Payments": the balance): its gross (after the deposits it
  * deducts) less its issued credit notes less what is paid on it. A TD02 is paid through its deposit request: a credit
  * note on it is money to give back. A credit note asks nothing. B-W2a-61: what PAID refunds of its credit notes gave
- * back (`refunded`) is no longer paid on it.
+ * back (`refunded`) is no longer paid on it. A small difference written off on it (the bank kept it) is asked no more, and is
+ * never money to give back.
  */
-export function balanceOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'grossTotal'>, paid: number, credited: number, refunded = 0): { open: number; refundDue: number } {
+export function balanceOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'grossTotal'>, paid: number, credited: number, refunded = 0, writtenOff = 0): { open: number; refundDue: number } {
   // B-W2b-401: a self-invoice (TD16-TD19) is the company's own VAT document of a purchase: nothing is paid on it.
   if (invoice.status === 'DRAFT' || invoice.docType === 'TD04' || isSelfInvoiceDocType(invoice.docType)) return { open: 0, refundDue: 0 }
   if (invoice.docType === 'TD02') return { open: 0, refundDue: Math.max(0, credited - refunded) }
   const rest = invoice.grossTotal - credited - (paid - refunded)
-  return { open: Math.max(0, rest), refundDue: Math.max(0, -rest) }
+  return { open: Math.max(0, rest - writtenOff), refundDue: Math.max(0, -rest) }
 }
 
 /**
  * A DRAFT TD01/TD24 of shipped goods: its legal deadline (B-W2a-54, FIN-065; the record's countdown), from the DDTs its
  * lines name. Null for an issued invoice, another type, or a draft without a DDT.
  */
-async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 'docType'>, lines: readonly LineRow[]) {
+async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 'docType' | 'companyId'>, lines: readonly LineRow[]) {
   if (invoice.status !== 'DRAFT' || (invoice.docType !== 'TD01' && invoice.docType !== 'TD24')) return null
   const ids = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
-  if (ids.length === 0) return null
+  // The last day to invoice is Italian law: a company outside Italy has none here.
+  if (ids.length === 0 || (await sellerAbroadOf(db, invoice.companyId))) return null
   const ddts = await db.ddt.findMany({ where: { id: { in: ids } }, select: { number: true, documentDate: true } })
   return draftDeadline(invoice.docType, ddts.map((ddt) => ({ number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) })), businessDate(serverClock.now()))
 }
@@ -233,18 +240,20 @@ async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 
 /** The invoice record: header, buyer's name, lines, what is paid and credited on it and its balance. */
 export async function invoiceDetail(db: Reader, invoice: InvoiceRow) {
   const lines = await readLines(db, invoice.id)
-  const party = await db.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { code: true, legalName: true } })
+  const party = await db.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { code: true, legalName: true, tradeName: true } })
   const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
   // B-W2a-61: the refunds paid on its credit notes (receivables.prisma Refund, PAID).
   const refunded = (await db.refund.aggregate({ where: { status: 'PAID', creditNote: { creditOfId: invoice.id } }, _sum: { amount: true } }))._sum.amount ?? 0
-  const balance = balanceOf(invoice, paid, credited, refunded)
+  const writtenOff = await underpaymentWrittenOff(db, invoice.id)
+  const balance = balanceOf(invoice, paid, credited, refunded, writtenOff)
   return {
     ...headerView(invoice),
-    party: party ?? { code: '', legalName: '' },
+    party: partyRef(party),
     lines: lines.map(lineView),
     paidAmount: asMoney('price', paid),
     creditedAmount: asMoney('price', credited),
+    writtenOffAmount: asMoney('price', writtenOff),
     openAmount: asMoney('price', balance.open),
     refundDueAmount: asMoney('price', balance.refundDue),
     deadline: await draftDeadlineOf(db, invoice, lines),

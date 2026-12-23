@@ -1,6 +1,6 @@
 import { CELL_OF_CODE, cellOfIssue } from '../../../../lib/lines-grid/draft/model'
 import type { AskRowInput, LineAskRules } from '../../../../lib/lines-grid/order/asks'
-import { isOrderLine, type OrderAskIn, type OrderLineIn } from '../../../../lib/lines-grid/order/model'
+import { isOrderLine, type OrderAskIn, type OrderLineIn, type Words } from '../../../../lib/lines-grid/order/model'
 import type { OrderGridPrices } from '../../../../lib/lines-grid/order/OrderLinesGrid'
 import { askInOf, productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../lib/lines-grid/order/schema'
 import { isNewKey, type TypedLine } from '../../../../lib/lines-grid/order/typed'
@@ -54,11 +54,18 @@ export function portalLinesIn(record: Pick<OrderRecord, 'lines'>, known: (styleI
 export const portalAsksIn = (asks: readonly PortalLineAsk[], known: (styleId: string) => KnownProduct | null): OrderAskIn[] => asks.map((ask) => askInOf(ask, ask.style ? known(ask.style.id) : null))
 
 // ---- what may be asked --------------------------------------------------------------------------------------------------------------------
+/** The sizes of a line that cannot change any more, each with why. */
+export const fixedSizesOf = (rule: Pick<RuleLine, 'frozen'>): Readonly<Record<string, Words>> => Object.fromEntries((rule.frozen ?? []).filter((entry) => entry.freeze.state === 'BLOCKED').map((entry) => [entry.size, entry.freeze.words]))
+
+/** Whether some size of the order is fixed: the strip over the lines says so. */
+export const someFixed = (rules: Pick<ChangeRules, 'lines'> | null): boolean => (rules?.lines ?? []).some((line) => Object.keys(fixedSizesOf(line)).length > 0)
+
 /** A line's product as the change rules offer it: its sizes, its own colour and the other ones. */
 export function askRulesOf(rule: RuleLine | undefined): LineAskRules | null {
   if (!rule) return null
   const own = rule.colourway ? [{ id: OWN_COLOUR, name: rule.colourway.name || rule.colourway.code }] : []
-  return { sizes: rule.sizes.filter((size) => size.offered || size.quantity > 0).map((size) => size.size), colours: [...own, ...(rule.colourways ?? []).map((colour) => ({ id: colour.id, name: colour.name || colour.code }))] }
+  const fixed = fixedSizesOf(rule)
+  return { ...(Object.keys(fixed).length > 0 ? { fixed } : {}), sizes: rule.sizes.filter((size) => size.offered || size.quantity > 0).map((size) => size.size), colours: [...own, ...(rule.colourways ?? []).map((colour) => ({ id: colour.id, name: colour.name || colour.code }))] }
 }
 
 const verdictOf = (rule: RuleLine, cell: string): Verdict => (cell === 'note' ? (rule.note ?? rule.change) : cell === 'material' ? (rule.material ?? rule.change) : cell === 'deliver' ? (rule.address ?? rule.change) : rule.change)
@@ -90,7 +97,9 @@ export function heldOfCell(row: TypedLine, cell: string, context: HeldContext): 
   const rule = rules?.lines.find((entry) => entry.lineId === row.lineId)
   if (!rules || !rule) return rules && !rules.change.possible ? rules.change.words[locale] : context.reading
   const verdict = verdictOf(rule, cell)
-  return verdict.possible ? null : verdict.words[locale]
+  if (!verdict.possible) return verdict.words[locale]
+  // The size of this row is fixed: its cell says why, before anything is typed.
+  return (cell === 'size' || cell === 'pieces') && row.size !== null ? (fixedSizesOf(rule)[row.size]?.[locale] ?? null) : null
 }
 
 // ---- money: a person with the price right only -----------------------------------------------------------------------------------------------

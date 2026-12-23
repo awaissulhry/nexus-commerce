@@ -4,7 +4,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { CellMark } from '../../../../lib/lines-grid/model'
 import type { asksOf } from '../../../../lib/lines-grid/order/asks'
-import { askRequest, type ChangeBody, type ChangeRequest } from '../api'
+import { askRequest, type AskImpact, type ChangeBody, type ChangeRequest } from '../api'
 import { productionAskRefusal } from '../ask-model'
 import { putAskRows, type LineAsksRead } from './api'
 import { refusedAsk } from './model'
@@ -29,6 +29,18 @@ export interface AsksSent {
   readonly stale: boolean
 }
 
+/** The change of the order's lines as one ask. */
+export function changeBodyOf({ cells, colourways, lineFields }: NonNullable<ReturnType<typeof asksOf>['change']>, why: string): ChangeBody {
+  const note = why.trim()
+  return { kind: 'CHANGE', cells, ...(colourways.length > 0 ? { colourways } : {}), ...(lineFields.length > 0 ? { lineFields } : {}), ...(note ? { note } : {}) }
+}
+
+/**
+ * Whether the person reads what the change means before it goes: a part of it is fixed or has a price, or what it means could not be read. Then
+ * the window opens, and its press sends; everything else goes at once.
+ */
+export const readFirst = (impact: Pick<AskImpact, 'frozen' | 'blocked' | 'priced'> | null): boolean => impact === null || impact.blocked || impact.priced || impact.frozen.length > 0
+
 /**
  * Session 2 PR 4 (N10; design 3) — "Ask the factory": the change of the order's lines first, then the new lines, each with its own answer.
  * A change that is refused stops everything (nothing went); a new line that is refused stays alone, with its words. `keyFor`: the same
@@ -37,9 +49,7 @@ export interface AsksSent {
 export async function sendAsks(api: ApiClient, orderId: string, asked: ReturnType<typeof asksOf>, why: string, keyFor: (body: unknown) => string, locale: Locale): Promise<AsksSent> {
   let sent: AsksSent = { changed: false, request: null, gone: [], made: [], left: [], asks: null, problem: null, stale: false }
   if (asked.change) {
-    const { cells, colourways, lineFields } = asked.change
-    const note = why.trim()
-    const body: ChangeBody = { kind: 'CHANGE', cells, ...(colourways.length > 0 ? { colourways } : {}), ...(lineFields.length > 0 ? { lineFields } : {}), ...(note ? { note } : {}) }
+    const body = changeBodyOf(asked.change, why)
     try {
       const { request } = await askRequest(api, orderId, body, keyFor(body))
       sent = { ...sent, changed: true, request }

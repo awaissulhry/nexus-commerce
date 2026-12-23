@@ -48,6 +48,7 @@ import {
   mayDeleteDraft,
   mayTypeOurs,
   mayTypeOwn,
+  cardEqualOf,
   orderEqualOf,
   orderKey,
   orderNameOf,
@@ -143,6 +144,13 @@ describe('owr-s4-4 4.1 — the factory price’s tag and the equal states', () =
     expect(orderEqualOf(order14)).toEqual({ kind: 'notEqual', unequal: 1, compared: 2 })
     expect(orderEqualOf(byHand)).toEqual({ kind: 'equal' })
     expect(orderEqualOf(draft)).toEqual({ kind: 'none' })
+    // Two products, one of them without our price yet: the two prices that are there agree, the order is not equal.
+    const half = { ...byHand, totals: { ...byHand.totals, compared: 1, unequal: 0, open: 1 } }
+    expect(orderEqualOf(half)).toEqual({ kind: 'partly', open: 1 })
+    expect(cardEqualOf(half)).toEqual({ kind: 'partly', open: 1 })
+    expect(cardEqualOf(byHand)).toEqual({ kind: 'equal' })
+    expect([en('eq.partly', { count: 1 }), en('eq.partly', { count: 3 })]).toEqual(['1 line misses a price', '3 lines miss a price'])
+    expect(textOf(render(createElement(PriceCards, { orders: [half], door: 'portal', t: en, locale: 'en', hrefOf: () => '/x' })))).toContain('1 line misses a price')
     expect(en('eq.someOf', { unequal: 1, compared: 2 })).toBe('≠ 1 of 2')
     expect(en('win.lower.portal')).toBe('yours is lower')
     expect(en('win.lower.office')).toBe('theirs is lower')
@@ -229,12 +237,12 @@ describe('owr-s4-4 — the act column, the design’s acts per state (prototype 
 describe('owr-s4-4 4.2 — KPIs and tabs', () => {
   it('the five tiles in words (singular / plural), the three that filter name their tab (P1, P4)', () => {
     const tiles = kpiTilesOf(PORTAL_PRICES.kpis, 'portal')
-    expect(tiles.map((tile) => en(tile.key, tile.count === undefined ? undefined : { count: tile.count }))).toEqual(['Line not equal', 'Lines not priced yet', 'Lines equal', 'Your own total — your notes', 'Official total — only the factory changes it'])
+    expect(tiles.map((tile) => en(tile.key, tile.count === undefined ? undefined : { count: tile.count }))).toEqual(['Line not equal', 'Lines with a price missing', 'Lines equal', 'Your own total — your notes', 'Official total — only the factory changes it'])
     expect(tiles.map((tile) => tile.tab)).toEqual(['neq', 'open', 'eq', null, null])
     expect(en(kpiTilesOf(OFFICE_PRICES.kpis, 'office')[3]!.key)).toBe('The customer’s own total')
     expect(['all', 'neq', 'open', 'eq'].every((tab) => isPriceTab(tab))).toBe(true)
     expect(isPriceTab('nope')).toBe(false)
-    expect(en('tabs.open')).toBe('Not priced yet')
+    expect(en('tabs.open')).toBe('A price is missing')
   })
 })
 
@@ -462,7 +470,7 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(text).toContain('≠ € 40')
     expect(text).toContain('€ 1,000')
     expect(text).toContain('€ 1,040')
-    expect(text).toContain('Not priced yet')
+    expect(text).toContain('A price is missing')
     expect(render(createElement(PriceCards, { orders: EMPTY_PRICES.orders, door: 'portal', t: en, locale: 'en', hrefOf: () => '' }))).toBe('')
     expect(isCardsRoom(390)).toBe(true)
     expect(isCardsRoom(1440)).toBe(false)
@@ -637,7 +645,7 @@ describe('owr-s4-13 — the Prices page on the shared kit (look S4 K1 note, K3 t
     const icons = [...html.matchAll(/<span class="fw-kpi-ic" aria-hidden="true"><svg[^>]*class="lucide ([a-z-]+)/g)].map((match) => match[1])
     expect(icons).toEqual(['lucide-triangle-alert', 'lucide-hourglass', 'lucide-check', 'lucide-chart-column', 'lucide-lock'])
     // the number first, the words under it; singular at 1
-    expect(textOf(html)).toBe(`1 Line not equal 2 Lines not priced yet 2 Lines equal ${euroWords('1560.00', 'en')} Your own total — your notes ${euroWords('2140.00', 'en')} Official total — only the factory changes it`.replace(/\s+/g, ' '))
+    expect(textOf(html)).toBe(`1 Line not equal 2 Lines with a price missing 2 Lines equal ${euroWords('1560.00', 'en')} Your own total — your notes ${euroWords('2140.00', 'en')} Official total — only the factory changes it`.replace(/\s+/g, ' '))
     for (const tile of html.split('class="fw-kpi ').slice(1)) expect(tile.indexOf('fw-kpi-n')).toBeLessThan(tile.indexOf('fw-kpi-l'))
     const italian = render(createElement(PriceKpis, { kpis: PORTAL_PRICES.kpis, door: 'portal', tab: 'all', onTab: () => undefined, t: it_, locale: 'it' }), 'it')
     expect(textOf(italian)).toContain('1 Riga non uguale')
@@ -1542,7 +1550,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
   it('the bin ASKS first: a press opens "Delete this draft?" for that draft — never a delete on its own', () => {
-    expect(sheet).toContain('const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])')
+    // A page that offers an Undo (the portal's) deletes at once; the office's asks first.
+    expect(sheet).toContain("const onDeleteDraft = useCallback((order: PriceOrder) => (propsRef.current.deletesAtOnce ? void run({ kind: 'deleteDraft', order }) : setDeleting(orderKey(order))), [run])")
     // owr-s4-f7: the bin stays in the context, beside the in-place acts (owr-s4-f2b, pin moved: + the mockup opener after them)
     expect(sheet).toContain('onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}), ...(opensMockup ? { onOpenMockup } : {}) }),')
     // the window stands while the draft is a DRAFT in the read; the delete is its act only
@@ -1550,7 +1559,7 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(sheet).toContain('<DeleteDraftWindow')
     expect(sheet).toContain("onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}")
     expect(sheet).toContain('onClose={() => setDeleting(null)}')
-    expect(sheet.match(/kind: 'deleteDraft'/g)).toHaveLength(1)
+    expect(sheet.match(/kind: 'deleteDraft'/g)).toHaveLength(2)
     expect(cells).not.toContain("kind: 'deleteDraft'")
     // a delete is no typed value: the toolbar's autosave words do not move
     expect(sheet).toContain("const typing = act.kind !== 'deleteDraft'")

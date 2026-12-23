@@ -319,6 +319,7 @@
     "accountChoose": "Choose the account",
     "accountByFile": "The one the file names",
     "accountOff": "switched off",
+    "accountFirst": "Your first file: we ask you if it is from your account.",
     "accountsReading": "Reading the accounts…",
     "read": "Check the file",
     "held": {
@@ -397,6 +398,16 @@
       "REFERENCE_TOO_LONG": "The bank reference is longer than 100 characters."
     },
     "first200": "The first 200 of {count} lines are shown.",
+    "goOurs_one": "Yes, it is ours: read in {count} line",
+    "goOurs_other": "Yes, it is ours: read in {count} lines",
+    "ours": {
+      "file": "This file is from an account at {bank} that is new here. Is it your company’s account?",
+      "settings": "This file names no account. Is it from the account in your settings, at {bank}?",
+      "body": "Look at every number. From now on customers may be asked to pay to this account.",
+      "ask": "Ask {who}: this account is new.",
+      "askOwner": "Ask the Owner: this account is new.",
+      "waits": "Nothing goes in until then. The one you ask opens the same file here and says yes with a code."
+    },
     "go_one": "Import {count} line",
     "go_other": "Import {count} lines",
     "back": "Back",
@@ -411,6 +422,10 @@
       "FILE_NOT_READY": "The file is not ready: upload it again.",
       "NOT_A_STATEMENT_FILE": "This file was not uploaded as a bank statement of this company.",
       "FILE_USED": "This file is imported already.",
+      "NO_ACCOUNT": "The file names no account, and your settings have none. Write your bank account in Settings, Money first.",
+      "ACCOUNT_TO_CONFIRM": "The file is from an account that is not here yet. Say first that it is yours.",
+      "ACCOUNT_NOT_YOURS_TO_ADD": "This account is new here. Who may change the company’s bank account says yes to it first.",
+      "ACCOUNT_OF_ANOTHER_COMPANY": "This file is from an account of another company of yours. Import it there.",
       "ACCOUNT_NEEDED": "The file names no account: choose the bank account it is for.",
       "ACCOUNT_UNKNOWN": "The file is for an account the company does not have (or has switched off).",
       "ACCOUNT_DIFFERS": "The file is for another account than the one chosen.",

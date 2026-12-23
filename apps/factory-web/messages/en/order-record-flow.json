@@ -27,7 +27,8 @@
     "RESTRICTED": "Restricted",
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
-    "REMAKE": "Remake"
+    "REMAKE": "Remake",
+    "DESIGN_BEFORE": "Approved: the picture before"
   },
   "people": {
     "button": "People",
@@ -62,7 +63,11 @@
     "waitsLabel": "It waits for the customer’s shipping label.",
     "printStops_one": "First: {count} thing stops the print. It stands on top, with who solves it.",
     "printStops_other": "First: {count} things stop the print. They stand on top, with who solves them.",
-    "printReading": "We check what the print still needs…"
+    "printReading": "We check what the print still needs…",
+    "release": "Quality releases it: then it is ready to ship.",
+    "shipmentDraft": "Shipment {number} is made: pack its box.",
+    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left.",
+    "printUnread": "We could not read what the print still needs. Open the print: it checks again before anything prints."
   },
   "warehouse": {
     "labelHere": "The label is here. Send it on.",
@@ -137,6 +142,21 @@
       "title": "No price yet",
       "who": "{who} gets a card to set it. No invoice before that.",
       "nobody": "Nobody in the office may set prices yet. No invoice before there is one."
+    },
+    "cost": {
+      "title": "The price",
+      "each": "{price} a piece",
+      "AGREED": "agreed with this customer",
+      "LIST": "from the price list",
+      "HAND": "typed for this order",
+      "rows_one": "Row {seqs}",
+      "rows_other": "Rows {seqs}",
+      "more_one": "and {count} more price",
+      "more_other": "and {count} more prices",
+      "unread": "{customer} read no price yet: the confirmation tells them.",
+      "theCustomer": "The customer",
+      "deposit": "With the confirmation they are asked for a deposit of {amount}.",
+      "OFFER": "our offer, no yes from them yet"
     },
     "stillOpen": {
       "title_one": "{count} detail still open",
@@ -261,7 +281,9 @@
       "words_other": "This button says yes to these addresses too.",
       "readFirst_one": "Nothing was sent yet. Read this address, then press again: the button says yes to it too.",
       "readFirst_other": "Nothing was sent yet. Read these addresses, then press again: the button says yes to them too."
-    }
+    },
+    "elsewhere_one": "Row {seqs} goes to another address",
+    "elsewhere_other": "Rows {seqs} go to another address"
   },
   "cr": {
     "why": {
@@ -455,7 +477,6 @@
     "wordsHint": "The customer reads them with the answer. No amounts.",
     "priceWords": "The words name an amount. Take it out: not everybody at the customer sees prices.",
     "noRequest": "This step has no payment request here. Record the payment in Finance.",
-    "window": "{says}. Check the bank first.",
     "failed": "The notice could not be answered. Try again.",
     "changed": "This notice was answered or changed meanwhile: it was read again.",
     "busy": "Saving…"
@@ -498,8 +519,10 @@
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
-      "CHANGE": "Design: the customer asks a change"
-    }
+      "CHANGE": "Design: the customer asks a change",
+      "BEFORE": "The yes was for the picture before"
+    },
+    "again": "Ask again…"
   },
   "factoryPeople": {
     "title": "Factory people",
@@ -529,7 +552,11 @@
       "allLines": "All lines",
       "allLinesCount": "All {count} lines",
       "inWork_one": "{count} piece in work, {ready} ready.",
-      "inWork_other": "{count} pieces in work, {ready} ready."
+      "inWork_other": "{count} pieces in work, {ready} ready.",
+      "partly_one": "{count} of {total} has left",
+      "partly_other": "{count} of {total} have left",
+      "stillHere_one": "{count} is still here.",
+      "stillHere_other": "{count} are still here."
     },
     "facts": {
       "pieces": "Pieces",
@@ -661,8 +688,11 @@
       "atCutting": "Printed: on this site the basket cards are made at cutting, so there is no basket yet.",
       "allReady": "Every piece is ready.",
       "waitsRelease": "Every piece is made. The quality release is missing.",
+      "waitsFinal": "Every piece is made. The final inspection is missing.",
       "releases_one": "{count} basket waits for its quality release.",
       "releases_other": "{count} baskets wait for their quality release.",
+      "finals_one": "{count} piece waits for the final inspection of its order.",
+      "finals_other": "{count} pieces wait for the final inspection of their order.",
       "openCheck": "Open Quality check",
       "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",
@@ -865,7 +895,9 @@
     },
     "accept": {
       "ask": "Ask {customer} to accept",
-      "noBuyer": "Nobody at the customer can answer: no portal person who sees prices and may approve, and no buyer with an e-mail. Add one on the customer (the Orders role)."
+      "noBuyer": "Nobody at the customer can answer: no portal person who sees prices and may approve, and no buyer with an e-mail. Add one on the customer (the Orders role).",
+      "second": "A second person of the factory answers about the price first. The customer is asked by itself, after their yes.",
+      "secondNo": "The second person said no to this price. Set another price first, then the customer is asked."
     },
     "charge": {
       "info": "Extra costs, like a rush fee or a special logo. Only people who see prices read the amounts.",
@@ -969,7 +1001,8 @@
         "NONE": "Not sent for approval",
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
-        "CHANGE": "The customer asks a change"
+        "CHANGE": "The customer asks a change",
+        "BEFORE": "The yes was for the picture before"
       },
       "chat": "Design change: open the chat"
     },
@@ -1019,7 +1052,8 @@
       "PRINT": "Print and start",
       "CONFIRM": "Order confirmed",
       "CANCEL": "Order cancelled",
-      "CLOSE": "Order closed"
+      "CLOSE": "Order closed",
+      "PRINT_PART": "Print and start: only {of}"
     },
     "title": {
       "PROMISE": "Take back the promise date",
@@ -1128,7 +1162,7 @@
       "OFFICE": "You, on this order",
       "DECIDER": "The second person, in Approvals"
     },
-    "noList": "No list of materials yet: nobody can say what is short",
+    "noList": "No list of materials yet, so nobody can say what is short. Write it on the product’s page.",
     "reading": "We are checking what else it needs…",
     "notRead": "We could not check what else it needs. The print window asks it again."
   },

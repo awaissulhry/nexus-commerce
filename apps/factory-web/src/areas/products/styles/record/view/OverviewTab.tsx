@@ -14,7 +14,7 @@ import { countryName, countryOptions } from '../../../../parties/_shared/model'
 import { PpeFields, settlePpe, type PpeValue } from '../../forms'
 import { decimalText, draftOf, mayEditFacts, releasedOf, revisionChips, VARIANTS_ANCHOR } from '../../model'
 import { agreedText, revisionWords, thingsBeforeRelease } from '../../list/list-model'
-import { isOneSize, isProtective, typeWordOf } from '@nexus/factory-domain/product/sheet/paper'
+import { isOneSize, typeWordOf } from '@nexus/factory-domain/product/sheet/paper'
 import { useSay } from '../../release/words'
 import { gateItemKey } from '../overview/model'
 import { productSheetOf, sheetPartWords } from '../../sheet/sheet-model'
@@ -127,7 +127,7 @@ export function OverviewTab({ style, model, actions, depth, stillOpen }: { style
         </div>
         <div>
           <PictureSection model={model} actions={actions} />
-          <FactsSection style={style} model={model} actions={actions} />
+          <FactsSection style={style} model={model} actions={actions} everyCustomer={depth?.everyCustomer} />
           {has('used') ? <UsedSection model={model} actions={actions} /> : null}
         </div>
       </div>
@@ -234,7 +234,7 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
 }
 
 /** Product facts: what the product is, read; "Change" opens today's identity form in the section (product.styles.manage, or the designer on a draft). */
-function FactsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+function FactsSection({ style, model, actions, everyCustomer }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; /** The tick "For every customer", in the open: nobody looks for it in a closed section. */ everyCustomer?: ReactNode }) {
   const { t, tp, say } = useProductWords()
   const may = mayEditFacts(style, model.can)
   const [editing, setEditing] = useState(Boolean(model.identityDraft) && may)
@@ -249,11 +249,10 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
   // owb-pd-lm2 (look match A4, prototype prodBody "Product facts"): Code, Name, Type, Family, Materials, Protection, Revision — the
   // rest of the facts (season, numbering, customs, SKUs, description) stand in Variants and markets below. owr-s4-14b (look C4; design
   // prod.js:81 kv([...]) and v2.css:883 `.kv` — as many 170 px columns as fit, labels in small capitals): the design's grid
-  // (`fw-pd-kv`, three columns at this width), MATERIALS always (the leathers, else the main line; else "Not chosen yet" for a
-  // protective product, "Fabric" for another — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
+  // (`fw-pd-kv`, three columns at this width), MATERIALS always (the leathers, else the main line; else "Not chosen yet",
+  // never a guess — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
   // the facts (the design has none; who may change them sees "Change").
   const main = materialOf(model)
-  const protective = isProtective(style)
   const ppe = style.ppeCategory !== 'NOT_PPE'
   const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const reading = model.leathers?.status === 'loading' && main === null
@@ -271,12 +270,13 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
             // name, else the kind (factory-domain sheet/paper typeWordOf) — the list, the sheet, its PDF and the Tech pack cover say the same.
             { label: t('sheet.type'), value: say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null }))) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
-            { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t(protective ? 'overview.facts.notChosen' : 'sheet.fabric')}</span>) },
+            { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t('overview.facts.notChosen')}</span>) },
             ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
             { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
         />
       )}
+      {everyCustomer}
     </Section>
   )
 }

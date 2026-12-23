@@ -27,6 +27,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
+import { cellCustomerOf } from '../trace/customer'
 import { itemUnitsOf, readHides, readItems, readLots, type HideRow, type ItemRow, type LotRow } from '../issue/store'
 import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
@@ -187,6 +188,8 @@ interface Demand {
   readonly workOrderId: string | null
   readonly salesOrderLineId: string | null
   readonly partyId: string | null
+  /** Whose work it is: what this customer gave may be kept for it, another's never. */
+  readonly customer: string | null
   readonly needDate: Date | null
   readonly words: string
   /** The work order's planned materials (item|colour), when it plans any. */
@@ -205,6 +208,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
       workOrderId: workOrder.id,
       salesOrderLineId: null,
       partyId: null,
+      customer: await cellCustomerOf(tx, workOrder),
       needDate: workOrder.dueDate,
       words: `work order ${workOrder.number}`,
       planned: materials.length > 0 ? new Set(materials.map((row) => `${row.itemId}|${row.itemColourId ?? '-'}`)) : null,
@@ -221,6 +225,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
     workOrderId: null,
     salesOrderLineId: line.id,
     partyId: line.partyId,
+    customer: line.partyId,
     needDate: line.promiseDate ?? order.promiseDate ?? line.requestedDate,
     words: `order ${order.number} line ${line.seq}`,
     planned: null,
@@ -317,6 +322,7 @@ export async function reserveInCommand(
           ...(options.offersHeld === true && line.lot && isHeld(line.lot.qualityStatus as LotQualityStatus) ? { heldPassed: true } : {}),
           hideCode: line.hide?.code ?? null,
           baseUom: line.item.baseUom,
+          customer: demand.customer,
         }
       })
     for (const request of requests) if (request.heldPassed === true) heldLines.push({ index: request.index, lotCode: request.lotCode })

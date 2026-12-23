@@ -1,11 +1,13 @@
 {
   "tab": {
-    "overview": "Overview",
+    "orders": "Orders",
     "sizes": "Sizes & measurements",
+    "papers": "Tech pack",
+    "samples": "Samples",
+    "change": "Ask for a change",
     "label": "Parts of the product"
   },
   "band": {
-    "order": "Order it again…",
     "own": "Your design",
     "range": "The factory’s range",
     "active": "Active"
@@ -15,24 +17,10 @@
     "failed": "We could not read this product."
   },
   "overview": {
-    "answer": {
-      "own": "Your own design.",
-      "range": "From the factory’s range.",
-      "orders_one": "It is in {count} order of yours.",
-      "orders_other": "It is in {count} orders of yours."
-    },
     "facts": {
-      "title": "Product facts",
-      "info": "What this product is. The factory keeps these facts; ask for a change below.",
-      "type": "Type",
-      "family": "Family",
-      "own": "Your design",
-      "range": "The factory’s range",
       "protection": "Protection",
-      "name": "Name",
       "materials": "Materials",
       "notChosen": "Not chosen yet",
-      "fabric": "Fabric",
       "ceClass": "CE class {class}",
       "noClass": "No class yet"
     },
@@ -41,13 +29,9 @@
       "one": "for one piece.",
       "range": "for one piece, by quantity and material.",
       "none": "No agreed price yet.",
-      "notInRole": "Prices are not part of your access.",
-      "info": "The price you agreed with the factory for this product. Only people who see prices read it.",
       "agreed": "Agreed prices"
     },
     "orders": {
-      "title": "Your orders with it",
-      "info": "Your orders and requests that name this product, newest first (at most six).",
       "none": "None of your orders names it yet."
     },
     "change": {
@@ -175,10 +159,15 @@
     "none": "Nothing here yet.",
     "sizes": "sizes {range}",
     "orderIt": "Order it…",
-    "orderAgain": "Order it again…",
+    "orderAgain": "Order again",
     "inOrders_one": "in {count} order",
     "inOrders_other": "in {count} orders",
-    "worksOnIt": "The factory works on it"
+    "worksOnIt": "The factory works on it",
+    "waitsPrice": "Waits for its price",
+    "last_one": "Last: {order} · {day} · {count} piece",
+    "last_other": "Last: {order} · {day} · {count} pieces",
+    "anOrder": "your order",
+    "oneSize": "one size"
   },
   "newDesign": {
     "title": "A new design",
@@ -202,14 +191,30 @@
     "failed": "The factory could not be asked. Try again."
   },
   "design": {
-    "title": "Design",
-    "info": "The A4 page of the design: front and back. Download the sheet to print it or keep it as a PDF.",
     "download": "Download the sheet",
     "downloaded": "Downloaded: {name}",
     "downloadFailed": "The sheet could not be made."
   },
-  "sheet": {
-    "label": "Product sheet of {name}",
-    "subtitle": "Product sheet"
+  "again": {
+    "done": "A draft with the same colours, sizes and pieces. Change what you want, then send it.",
+    "changed": "It cannot be made exactly as before. Choose the colour and the size.",
+    "failed": "The order could not be started. Try again.",
+    "busy": "The order is being made…"
+  },
+  "find": {
+    "label": "Find a product: name, code or colour",
+    "none": "No product has these words.",
+    "all": "Show all products"
+  },
+  "head": {
+    "colours": "Colours"
+  },
+  "papers": {
+    "sheet": "The sheet of the product: front, back and its facts on one page."
+  },
+  "samples": {
+    "none": "No sample of this product yet.",
+    "failed": "The samples could not be read. Open the page again.",
+    "day": "By {day}"
   }
 }

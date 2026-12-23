@@ -1,3 +1,4 @@
+import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
@@ -12,7 +13,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -23,7 +24,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { actorOf } from '../../../core/context'
-import { yesProblems } from '../one-first/yes'
+import { linesAtStart, startProblems } from '../one-first/yes'
 
 /**
  * GET /production/orders/:orderId/print-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6; the
@@ -42,9 +43,9 @@ import { yesProblems } from '../one-first/yes'
  * owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): each page's `workOrderNumber` — the number its code WILL carry when the
  * line's work order is already made (the print sheet prints that work order's number as the page's code and under it); null: the
  * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
- * number, else the design's form, the order's number and the line's place) · each page's `picture` — the product's own FRONT picture
- * in the line's colour version (store garmentPicturesOf), as its basket cards print it; a line with none: null when it has a design page (the
- * window draws that page in its place, as the card does); null: none (never the order's picture).
+ * number, else the design's form, the order's number and the line's place) · each page's `picture` — of a line without a design
+ * page: its product's picture (store productLooksOf), as its basket cards print it; null: it has a design page (the window draws that page in its
+ * place, as the card does), or there is none (never the order's picture).
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -73,14 +74,17 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
     const basketsByLine = new Map<string, number>()
+    // A line that waits for the yes to its own first piece starts later: no basket of it now.
+    const waits = new Set(extras.flatMap((problem) => (problem.code === FIRST_YES_WAITS ? [problem.params?.line] : [])))
+    const stays = (lineId: string | null): boolean => lineId !== null && waits.has(lineOf.get(lineId)?.seq)
     for (const workOrder of workOrders) {
       // Only the DRAFTs this print releases get baskets (one released before keeps what it has).
       if (!switches.get(workOrder.siteId) || workOrder.status !== 'DRAFT') continue
-      for (const cell of workOrder.cells) if (cell.salesOrderLineId) basketsByLine.set(cell.salesOrderLineId, (basketsByLine.get(cell.salesOrderLineId) ?? 0) + basketsOfCell(workOrder, cell.quantity))
+      for (const cell of workOrder.cells) if (cell.salesOrderLineId && !stays(cell.salesOrderLineId)) basketsByLine.set(cell.salesOrderLineId, (basketsByLine.get(cell.salesOrderLineId) ?? 0) + basketsOfCell(workOrder, cell.quantity))
     }
     for (const group of groups) {
       if (!group.siteId || !switches.get(group.siteId)) continue
-      for (const line of group.lines) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
+      for (const line of group.lines) if (!stays(line.salesOrderLineId)) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
     }
     // owr-ov-b1 (BLOCKS B27): more baskets than one print makes — the press refuses it; the window says it now, before the press.
     const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)
@@ -101,9 +105,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
-    // owr-s3-25 (26A): the picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order).
-    const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
-    const pictureOf = (lineId: string) => garments.get(lineId) ?? null
+    // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
+    // line, which stands beside it as the page; a line without one, its product's.
+    const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
+    const looks = await productLooksOf(db, lines.filter((line) => !files.has(line.id)).map(garmentAsk))
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
@@ -118,12 +123,12 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
         codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
-        picture: pictureOf(line.id),
+        picture: looks.get(line.id) ?? null,
       }
     })
     // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
     const teams = await db.orderTeam.findMany({ where: { salesOrderId: order.id, endedAt: null }, select: { inCharge: true, team: { select: { name: true } } }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
-    const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
+    const design = await designAnswerOf(db, order.id, lines.map((line) => line.id))
     // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
     const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
     const printers = await namesOf(db, agains.map((row) => row.createdById))
@@ -152,11 +157,13 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
-      designWaits,
+      designWaits: design.waits,
+      designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
+      dividedFrom: first ? [] : (dry?.divided ?? []),
     }
   })
 }
@@ -166,6 +173,8 @@ class DryRunAnswer extends Error {
   constructor(
     readonly checks: WorkOrderChecks[],
     readonly extras: ExtraProblem[],
+    /** The prepared work orders that make another order too. */
+    readonly divided: string[] = [],
   ) {
     super('The print preview\'s dry run, rolled back.')
   }
@@ -181,13 +190,14 @@ class DryRunAnswer extends Error {
  * SAME_SIZE_TWICE, else WORK_ORDERS with the create's own words; before, ONE WORK_ORDERS problem the window said as "a making site or a
  * number series is missing" whatever the cause). Anything else the steps refuse in words is WORK_ORDERS in those words.
  */
-async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[] }> {
+async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[]; divided: string[] }> {
   try {
     await command(caller, { name: 'production.printStartPreview', input: { orderId } }, async (tools) => {
       const current = await orderNow(tools.tx, orderId)
       // A printed order: the press refuses it as PRINTED (the state says so); nothing to check.
       if ((await printsOf(tools.tx, current.id)).some((row) => row.kind === 'FIRST')) throw new DryRunAnswer([], [])
-      const lines = await goodsLinesOf(tools.tx, current.id)
+      const at = await linesAtStart(tools.tx, current, await goodsLinesOf(tools.tx, current.id), false)
+      const { lines } = at
       let found: Awaited<ReturnType<typeof printChecksInCommand>>
       try {
         found = await printChecksInCommand(tools, context, current, lines)
@@ -201,7 +211,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems, ...(await yesProblems(tools.tx, current.id))] // vid PR-17
+      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems, ...startProblems(at)] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         const refusal = gate.decision.refusal
@@ -231,10 +241,10 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         tried.add(revisionId)
         for (const stop of await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
       }
-      throw new DryRunAnswer(checks, extras)
+      throw new DryRunAnswer(checks, extras, found.divided.map((entry) => entry.from))
     })
   } catch (error) {
-    if (error instanceof DryRunAnswer) return { checks: error.checks, extras: error.extras }
+    if (error instanceof DryRunAnswer) return { checks: error.checks, extras: error.extras, divided: error.divided }
     throw error
   }
   throw new Error('The print preview\'s dry run ended without its answer.')

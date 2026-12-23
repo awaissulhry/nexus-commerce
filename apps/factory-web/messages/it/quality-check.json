@@ -38,7 +38,8 @@
     "second": "2ª persona",
     "release": "Attende il rilascio",
     "page": "Pagina propria",
-    "part": "Parti"
+    "part": "Parti",
+    "final": "Aspetta il controllo finale"
   },
   "empty": {
     "waiting": "Nessuna tuta attende un controllo.",
@@ -71,7 +72,8 @@
     "ARMOUR": "Protezioni",
     "isDone": "Guardato, va bene.",
     "isOpen": "Non ancora guardato.",
-    "isWrong": "Non va bene."
+    "isWrong": "Non va bene.",
+    "toCome": "Non è ancora sul capo. Guardala una volta quando è cucita: basta un clic."
   },
   "point": {
     "EN17092_CLASS_LABEL": "classe EN 17092",
@@ -149,7 +151,6 @@
   "passedOver": "Passato con un piccolo difetto: {words}",
   "openCheck": "Vedi il controllo",
   "whoCan": "Chi può: {people}.",
-  "youCan": "Puoi risolverlo tu.",
   "forSizes": "Taglia {sizes}:",
   "where": {
     "OFFICE": "{name} (in ufficio)",
@@ -162,6 +163,10 @@
   },
   "wait": {
     "DOCUMENTS": "Manca la dichiarazione UE o il foglio per chi la usa.",
+    "DECLARATION_OF_CONFORMITY": "Manca la dichiarazione UE.",
+    "DECLARATION_OF_CONFORMITY_IN": "Manca la dichiarazione UE in {languages}.",
+    "USER_INFORMATION": "Manca il foglio per chi la usa.",
+    "USER_INFORMATION_IN": "Manca il foglio per chi la usa in {languages}.",
     "CERTIFICATE": "Manca il certificato.",
     "COMPLIANCE": "Manca un documento di sicurezza.",
     "LOTS": "Un materiale attende il suo rilascio.",
@@ -169,19 +174,22 @@
     "SECOND_PERSON": "Deve rilasciarlo una seconda persona.",
     "NO_TEMPLATE": "Questo ordine è partito senza etichetta del capo.",
     "NO_PRINTER": "Qui non c'è una stampante di etichette.",
-    "NOT_PRINTABLE": "La sua etichetta non si può stampare.",
-    "DECLARATION_OF_CONFORMITY": "Manca la dichiarazione UE.",
-    "USER_INFORMATION": "Manca il foglio per l’utilizzatore.",
-    "PAPERS_IN": "Da aggiungere in {languages}: {papers}.",
     "PRINTER_TOO_SMALL": "La stampante di etichette {printer} contiene {holds} mm, questa etichetta è {label} mm.",
     "NO_MEASURES": "La taglia {size} non dice per quale corpo è, e l'etichetta deve dirlo.",
     "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
+    "NO_PERSON_MEASURES": "Questo capo è su misura. All'etichetta serve una misura che manca: {points}.",
+    "PERSON_NO_POINT": "Questo capo è su misura. Il tuo elenco delle misure non ne chiede una che serve all'etichetta: {points}.",
+    "PERSON_INCOMPLETE": "Questo capo è su misura, e manca una misura del corpo per l'etichetta.",
+    "NO_PERSON_RECORD": "Questo ordine non indica misure. Aggiungile all'ordine prima di stampare il prossimo.",
+    "PERSON_TO_CHECK": "Questo capo è su misura, e nessuno ha ancora confermato le misure.",
+    "PERSON_CHANGED": "Le misure sono state prese di nuovo il {day}. Non sono le stesse: {points}. Scrivi una scheda nuova con le misure con cui è tagliato questo capo.",
     "OPEN_MEASURES": "La taglia {size} ha solo un estremo di: {points}. L'etichetta vuole da e a.",
     "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
     "NO_ROOM": "Le parole non entrano nell'etichetta.",
     "RETIRED": "L'etichetta del capo di questo ordine è stata messa via.",
     "LABEL_CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
-    "RULE": "Una regola ferma la sua etichetta."
+    "RULE": "Una regola ferma la sua etichetta.",
+    "NOT_PRINTABLE": "La sua etichetta non si può stampare."
   },
   "do": {
     "CERTIFICATE": "Aggiungi il certificato",
@@ -193,12 +201,16 @@
     "PRINTER_CHANGE": "Cambia la stampante",
     "MEASURES": "Scrivi le misure del corpo",
     "MEASURES_TO_CHECK": "Guardale",
+    "PERSON": "Aggiungi la misura",
+    "PERSON_NO_POINT": "Aggiungi all'elenco",
+    "PERSON_TO_CHECK": "Guarda le misure",
+    "PERSON_CHANGED": "Scrivi la scheda nuova",
     "LABEL": "Apri l'etichetta",
     "CHANGE": "Apri la modifica"
   },
   "page": {
-    "PLAN": "Questo capo si controlla con un piano di campionamento, sulla pagina del controllo.",
-    "OPEN_CHECK": "Un controllo di tutto l'ordine è aperto. Finiscilo sulla sua pagina.",
+    "PLAN": "Questo capo si controlla con un piano di campionamento: un controllo per l’ordine, nella sua pagina. Prima non parte niente.",
+    "OPEN_CHECK": "Un controllo di tutto l’ordine è aperto. Finiscilo nella sua pagina. Prima non parte niente.",
     "PASSED_CHECK": "Un controllo di tutto l'ordine è superato e alcuni capi attendono il rilascio. Rilasciali sulla sua pagina.",
     "OLD_RELEASE": "È già stato rilasciato con un controllo di tutto l'ordine, poi è tornato. Prima riprendi quel rilascio, poi controllalo qui.",
     "PART": "Queste sono parti, non capi finiti. Fatto sul telefono le manda avanti: qui non si rilascia niente.",
@@ -228,13 +240,16 @@
   "longCheck": "Un controllo più lungo…",
   "longCheckBody": "Un campione, i difetti e le foto.",
   "without": {
-    "may": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
-    "title": "Senza l'etichetta: perché?",
+    "title": "Rilasciare senza l'etichetta: perché?",
     "own": "Con parole tue",
     "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
   },
-  "paper": {
-    "DECLARATION_OF_CONFORMITY": "la dichiarazione UE",
-    "USER_INFORMATION": "il foglio per chi la usa"
+  "bodyPoint": {
+    "chest": "torace",
+    "bust": "seno",
+    "waist": "vita",
+    "height": "statura",
+    "hand": "mano",
+    "foot": "piede"
   }
 }

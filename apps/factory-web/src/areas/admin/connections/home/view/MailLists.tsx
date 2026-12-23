@@ -31,6 +31,8 @@ export interface NotSentModel {
 export interface NotSentActions {
   readonly onAgain?: (mail: NotGoneMail) => void
   readonly onNewLink?: (mail: NotGoneMail) => void
+  /** "Block this address": another mail server called it wrong, and a person believes it. */
+  readonly onBlock?: (mail: NotGoneMail) => void
   readonly onStop?: (mail: NotGoneMail) => void
   readonly onMore?: () => void
   readonly onRetry?: () => void
@@ -82,6 +84,10 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
                 ) : mail.again === 'NEW_LINK' ? (
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onNewLink?.(mail)}>
                     {t('notSent.newLink')}
+                  </Button>
+                ) : mail.again === 'BLOCK' ? (
+                  <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onBlock?.(mail)}>
+                    {t('notSent.block')}
                   </Button>
                 ) : mail.again === 'UNBLOCK' ? (
                   <Link href={model.blockedHref}>{t('notSent.blocked')}</Link>

@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
+import { countryOfCompany } from '@nexus/factory-domain/tax/abroad'
 import { isLocked } from '@nexus/factory-domain/auth/lockout/lockout'
 import { hashPassword, passwordProblems, verifyPassword } from '@nexus/factory-domain/auth/password/password'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -61,11 +62,13 @@ function freshCodeOrThrow(auth: OfficeAuth, session: ReturnType<typeof officeSes
   if (until === null || until.getTime() <= auth.clock.now().getTime()) throw new StepUpRequiredError()
 }
 
-const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true } as const
-const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null }) => ({
+const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true, country: true, address: true } as const
+const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null; country: string; address: unknown }) => ({
   id: company.id,
   code: company.code,
   name: company.tradeName ?? company.legalName,
+  /** The country its papers are made in: what the pages ask of a customer follows it. */
+  country: countryOfCompany({ country: company.country, address: company.address as { country?: string | null } | null }),
 })
 
 /** The active companies a person's live roles reach (any role: two-factor not yet proved still lists them). */
@@ -197,12 +200,14 @@ export async function disableTotp(auth: OfficeAuth, request: FastifyRequest, pas
     await recordWrongSecret(auth, context, 'auth.passwordCheckFailed', 'password')
     throw new ValidationError('The password is wrong.', [{ path: 'password', message: 'Wrong password.' }])
   }
-  await auth.command(context, { name: 'auth.totpDisable', input: null }, async ({ tx, audit }) => {
+  await auth.command(context, { name: 'auth.totpDisable', input: null }, async ({ tx, now, audit }) => {
     await tx.user.update({
       where: { id: context.actorId },
       data: { totpSecretEnc: null, totpPendingSecretEnc: null, totpConfirmedAt: null, totpLastStep: null, recoveryCodeHashes: { set: [] } },
     })
-    audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'off' } })
+    // A link that lies in a mailbox was made for an account with two locks: it stops with the second one.
+    const { count } = await tx.passwordReset.updateMany({ where: { userId: context.actorId, usedAt: null }, data: { usedAt: now } })
+    audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'off', ...(count > 0 ? { linksStopped: count } : {}) } })
     return null
   })
   return { status: 'off' }

@@ -7,9 +7,11 @@ import type { MenuItemDef } from '@nexus/ui/components'
 import { PageRefused } from '../../../../list-frame/ListRefused'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
+import { VatCheck } from '../../../_shared/vat-check/VatCheck'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { saveBytes } from '../../../../lib/order-lines/save-bytes'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { sellsAbroad } from '../../../../lib/session/session'
 import { useCameIn } from '../../money/came-in/use-came-in'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { waLink } from '../../../../lib/whatsapp'
@@ -22,17 +24,17 @@ import { getInvoice, invoiceFromDdts, invoiceFromShipment } from '../../_shared/
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { abilitiesOf, readProblem, romeToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
+import { abilitiesOf, namedProblems, readProblem, romeToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
 import { getMoneyNumbers, type MoneyNumbers } from '../../_shared/numbers/api'
 import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, type AgeingRow, type Reminder } from '../../receivables/api'
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
 import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
-import { answerOf, beforeOf, deskAddressOf, failedAt, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
-import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
+import { VatPanel, LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
 
@@ -132,6 +134,28 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     const first = groups.filter((group) => group.kind !== 'press').flatMap((group) => group.rows)[0]
     if (first && (address.pick === null || rowOf(groups, address.pick) === null)) go({ pick: first.key })
   }, [tab, groups, picked, address.q, address.pick, wide, go])
+  // What the keyboard stood on is gone (the pressed button, a row that went out): it goes on at the row that stands open now, else at the
+  // first of the list. A person with a mouse is never moved.
+  const placeLost = useRef(false)
+  const stoodOn = useRef<Element | null>(null)
+  useEffect(() => {
+    const stands = (event: FocusEvent) => (stoodOn.current = event.target instanceof Element && event.target.closest('.fw-ivd-list') ? event.target : null)
+    const mouse = () => (stoodOn.current = null)
+    document.addEventListener('focusin', stands)
+    document.addEventListener('pointerdown', mouse)
+    return () => {
+      document.removeEventListener('focusin', stands)
+      document.removeEventListener('pointerdown', mouse)
+    }
+  }, [])
+  useEffect(() => {
+    if (busy || !(placeLost.current || (stoodOn.current && !stoodOn.current.isConnected))) return
+    const list = document.querySelector('.fw-ivd-list')
+    const next = list?.querySelector<HTMLElement>('.is-current .nds-prow-action, .is-current.nds-prow-action') ?? list?.querySelector<HTMLElement>('button, a')
+    if (!next) return
+    placeLost.current = false
+    if (document.activeElement === document.body) next.focus()
+  }, [busy, groups, picked])
   // "Invoice shipped goods for N" of the orders list: those goods are ticked.
   const started = useRef(false)
   useEffect(() => {
@@ -158,12 +182,26 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     } catch (error) {
       if (asking.current !== goodsKey) return
       const at = failedAt(error)
+      const missing = namedProblems(error)
+      if (missing.length > 0) return setPanel({ ...NO_PANEL, missing })
       setPanel({ ...NO_PANEL, problem: at?.includes('PRICE_TO_FOLLOW') ? 'check.OTHER' : at ? writeProblem(error).key : readProblem(error) })
     }
   }, [api, goodsKey])
   const asking = useRef<string | null>(null)
   asking.current = goodsKey
   useEffect(() => void look(), [look])
+  // An invoice went out and took its number: the open one gets the next, and what a person typed beside it stays.
+  const going = presses.filter((press) => press.kind === 'INVOICE_SEND' && press.status === 'WAITING').length
+  const wereGoing = useRef(0)
+  useEffect(() => {
+    const went = going < wereGoing.current
+    wereGoing.current = going
+    if (!went || !goodsKey) return
+    const { version: _seen, ...goods } = JSON.parse(goodsKey) as Goods
+    lookBefore(api, goods)
+      .then((seen) => asking.current === goodsKey && setPanel((now) => (now.look ? { ...now, look: seen } : now)))
+      .catch(() => undefined)
+  }, [api, going, goodsKey])
 
   const sideKey = picked && (picked.kind === 'late' || picked.kind === 'unsent') ? picked.key : null
   const reminderId = picked?.kind === 'late' ? (picked.row.reminder?.id ?? null) : null
@@ -242,7 +280,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (!goodsPicked || !before || !seen) return
       const key = newIdempotencyKey()
       await ensureFresh('stepUp.sentence.issue')
-      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, seenDay: seen.issueDate, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
       setAnyway(null)
       const row = asked.results[0]!
       if (!row.press) {
@@ -255,6 +293,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       settled(asked, [seen.party.name])
       go({ pick: null })
       await read()
+      placeLost.current = true
     })
 
   /** One reminder, with the person's own words; what may be passed asks why, in the same window as an invoice's. */
@@ -370,7 +409,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const close = () => go({ pick: 'none' })
 
   // Money that came in: written here, on the page where it is asked; the customer's "I paid" is answered with it.
-  const cameIn = useCameIn({ onBooked: () => void read() })
+  const cameIn = useCameIn({ onBooked: () => read() })
 
   const drawSide = () => {
     if (!picked) return null
@@ -393,8 +432,8 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             problem={sideProblem}
             openHref={draft ? invoiceHref(draft.id) : null}
             more={more}
-            partyHref={can.viewParties ? `${prefix}/sales/customers/${picked.row.party.id}` : null}
-            settingsHref={`${prefix}/finance/settings`}
+            linkOf={(fix) => fixLink(fix, { prefix, partyId: picked.row.party.id, companyId: picked.row.companyId, draft: draft ? invoiceHref(draft.id) : null, can })}
+            lookHref={held.has('documents.view') && held.has('documents.templates.manage') ? `${prefix}/admin/documents?view=looks&company=${picked.row.companyId}` : null}
             onBefore={(before: Before) => setPanel((now) => ({ ...now, before }))}
             onGo={() => void invoiceAndSend()}
             onOpen={() => void openDraft()}
@@ -408,6 +447,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         return (
           <LatePanel
             row={row}
+            abroad={sellsAbroad(session.company)}
             reminder={side?.reminder ?? null}
             reading={side?.reading ?? true}
             text={side?.text ?? null}
@@ -463,6 +503,12 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
           />
         )
       }
+      case 'vat':
+        return (
+          <VatPanel row={picked.row} href={`${prefix}/sales/orders/${picked.row.order.id}?tab=money`} onClose={close}>
+            <VatCheck vat={picked.row} onDone={() => void read()} />
+          </VatPanel>
+        )
       case 'refused':
         return <RefusedPanel row={picked.row} href={invoiceHref(picked.row.id, '?tab=sdi')} onClose={close} />
       case 'notSent': {

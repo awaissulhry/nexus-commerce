@@ -20,6 +20,8 @@
     "noPrice": "Prices need the price grain: your role does not have it.",
     "archived": "The list is archived: reactivate it to change it.",
     "noManage": "Changing price lists needs the right to keep them: your role reads them only.",
+    "everyCustomer": "This list prices every customer: a person who has every customer changes it",
+    "notTheirs": "You change the lists of your own customers. A person who keeps every customer’s lists changes this one",
     "noVersion": "The list has no version yet.",
     "activeVersion": "Version {revision} is in force: its rules stay as they are. Make the next version to change them.",
     "activeHasDraft": "Version {revision} is in force and keeps its rules: change them on the draft."

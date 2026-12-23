@@ -31,7 +31,7 @@ import { orderHandlers } from '../../sales/orders/handlers'
 
 /**
  * The picture of a basket: the design of its OWN line. One order holds a red and a black suit, each line with its own A4 PDF: the red baskets show
- * the red PDF, the black ones the black PDF, on the phone and on the board; the printed card too, unless the product has its own front picture. What the floor may open is shared at the print for
+ * the red PDF, the black ones the black PDF, on the phone and on the board and on the printed card, also when the product has a front picture of its own. What the floor may open is shared at the print for
  * every line and again when a design or the order's picture changes; an old design is taken from the floor. The real routes, the real guards of the
  * database, one throwaway database. Every name, file and number is made up.
  */
@@ -321,7 +321,7 @@ describe('one order, two products and two colours: every place shows the right o
     // The order's page: "Progress by line" and each basket of it take the picture of the line.
     const lines = picturesIn(await ok('sales', 'GET', `/sales/orders/${order.id}`), 'id')
     for (const [lineId, fileId] of [[order.red, designs.red], [order.black, designs.black], [jackets, jacket]] as const) expect(['order page', lineId, [...(lines.get(lineId) ?? [])]]).toEqual(['order page', lineId, [fileId]])
-    // The printed card (its field is the file's id): these products have no front picture of their own, so it shows the design of the line.
+    // The printed card (its field is the file's id).
     const sheet = await ok('sales', 'GET', `/production/orders/${order.id}/print-sheet`)
     shows('card', (sheet.cards as Json[]).map((card) => ({ bundleId: card.bundleId, picture: { fileId: card.pictureFileId } })))
     // The final check: every basket brought to the quality step.
@@ -398,12 +398,12 @@ describe('what never goes to the floor', () => {
   })
 })
 
-describe('the printed card and the piece in the print window have their own order: the product’s front first, else the design of the line', () => {
+describe('the printed card and the piece in the print window: the design of the line first, else the product’s own picture', () => {
   let order: MadeOrder
   let red = ''
   let black = ''
   const pieceOf = async (lineId: string) => ((await ok('sales', 'GET', `/production/orders/${order.id}/print-start`)).pages as Json[]).find((page) => page.salesOrderLineId === lineId)!
-  const pictureOnCards = async (lineId: string) => [...new Set((await cardsOf(order, lineId)).map((card) => card.pictureFileId))]
+  const pictureOnCards = async (lineId: string, of = order) => [...new Set((await cardsOf(of, lineId)).map((card) => card.pictureFileId))]
 
   beforeAll(async () => {
     order = await orderOf('SO-CARD-FRONT')
@@ -417,17 +417,40 @@ describe('the printed card and the piece in the print window have their own orde
     expect(await pieceOf(order.red)).toMatchObject({ fileId: red, picture: null })
   })
 
-  it('the product has a front picture in the red colour: the red card and piece show it, the black ones keep their design, and the phone the design of the line', async () => {
+  it('the product has a front picture in the red colour: the card, the piece and the phone still show the design of the line; a line without a design shows the front', async () => {
     const front = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'front.png', { contentType: 'image/png', category: null })
     await replica(
       `INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, view)
        SELECT $1, "tenantId", "styleId", NULL, "colourwayId", $2, 'PHOTO', 0, 'FRONT' FROM "SalesOrderLine" WHERE id = $3`,
       [newId(), front, order.red],
     )
-    expect([await pictureOnCards(order.red), await pictureOnCards(order.black)]).toEqual([[front], [black]])
-    expect((await pieceOf(order.red)).picture).toEqual({ fileId: front, contentType: 'image/png' })
+    expect([await pictureOnCards(order.red), await pictureOnCards(order.black)]).toEqual([[red], [black]])
+    expect(await pieceOf(order.red)).toMatchObject({ fileId: red, picture: null })
+    const bare = await orderOf('SO-CARD-BARE')
+    const pieces = (await ok('sales', 'GET', `/production/orders/${bare.id}/print-start`)).pages as Json[]
+    expect(pieces.find((page) => page.salesOrderLineId === bare.red)).toMatchObject({ fileId: null, picture: { fileId: front, contentType: 'image/png' } })
+    await print(bare)
+    expect(await pictureOnCards(bare.red, bare)).toEqual([front])
     expect((await pieceOf(order.black)).picture).toBeNull()
     const [basket] = await basketsOf(order.red)
     expect((await ok('worker', 'GET', `/production/baskets/${basket!.id}`)).picture.fileId).toBe(red)
+  })
+
+  it('an order with no design of a product whose picture has no side marked: phone and card show that picture, not an empty shirt; a back never stands for it', async () => {
+    const plain = await orderOf('SO-PLAIN')
+    await print(plain)
+    const [basket] = await basketsOf(plain.black)
+    const shown = async () => (await ok('worker', 'GET', `/production/baskets/${basket!.id}`)).picture?.fileId ?? null
+    const styleImage = async (fileId: string, view: 'BACK' | null, isMain: boolean) =>
+      replica(`INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, view, "isMain") SELECT $1, "tenantId", "styleId", NULL, NULL, $2, 'PHOTO', 5, $4::"StyleImageView", $5 FROM "SalesOrderLine" WHERE id = $3`, [newId(), fileId, plain.black, view, isMain])
+    const back = await fileOn(plain, { type: 'SalesOrder', id: plain.id }, 'back.png', { contentType: 'image/png', category: null })
+    await styleImage(back, 'BACK', false)
+    const before = await shown()
+    expect(before).not.toBe(back)
+    const main = await fileOn(plain, { type: 'SalesOrder', id: plain.id }, 'main.png', { contentType: 'image/png', category: null })
+    await styleImage(main, null, true)
+    expect([await shown(), await pictureOnCards(plain.black, plain)]).toEqual([main, [main]])
+    // An order with its own design keeps it.
+    expect([await pictureOnCards(order.black)]).toEqual([[black]])
   })
 })

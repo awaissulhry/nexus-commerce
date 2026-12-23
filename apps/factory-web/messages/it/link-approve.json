@@ -84,7 +84,7 @@
       "net": "Totale netto (IVA esclusa)",
       "gross": "Totale IVA inclusa",
       "vat": "IVA",
-      "vatLater": "L’IVA sarà aggiunta in seguito",
+      "vatLater": "L’IVA arriva con la fattura",
       "netMoved": "La vostra accettazione precedente decade se cambia il valore netto: approvando confermate il nuovo totale.",
       "noPrices": "Gli importi non sono mostrati qui.",
       "header": {

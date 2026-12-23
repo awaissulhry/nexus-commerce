@@ -86,7 +86,7 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
         {missing && (
           <Banner
             tone="warning"
-            title={t(`useIt.unsaid.${missing.language}`)}
+            title={t(`useIt.unsaid.${missing.language}`, { paper: t(`paper.${missing.paper}`) })}
             action={
               <Button size="sm" onClick={() => actions?.onWriteOther?.(missing)}>
                 {t(`useIt.write.${missing.language}`)}

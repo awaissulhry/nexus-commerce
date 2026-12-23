@@ -1,13 +1,13 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, ClipboardPen, Eye, Hand, Layers, Mic, Shirt, TriangleAlert, Wrench } from 'lucide-react'
+import { ClipboardPen, Eye, Hand, Layers, Mic, Shirt, Wrench } from 'lucide-react'
 import { FloorButton, FloorList, FloorListRow } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { useFloorLanguage } from '../../../../lib/floor-words/provider'
 import { useT } from '../../../../lib/i18n/provider'
 import { PICTURE_TONE, type Picture, type PictureTile, type CallOffer } from '../six'
+import { HurtButton } from './HurtButton'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../help.css'
@@ -22,14 +22,18 @@ const ICON: Readonly<Record<Picture, ReactNode>> = { machine: <Wrench />, materi
 export interface MoreCall {
   readonly typeId: string
   readonly name: string
+  /** The same in English, small beside it, where the page is in another alphabet; absent: none. */
+  readonly english?: string | null
   readonly icon: ReactNode
   /** Its open call's state, in words; null: none. */
   readonly state: string | null
 }
 
-export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, onPicture, onMore }: {
+export function SixPictures({ six, more, online, stateOf, hurtState, onHurt, onDanger, onPicture, onMore, onBasket }: {
   readonly six: readonly PictureTile<CallOffer>[]
   readonly more: readonly MoreCall[]
+  /** The office can be reached now. */
+  readonly online: boolean
   /** What is known of the call behind a picture ("Seen", "Saved on this tablet"); null: nothing yet. */
   readonly stateOf: (typeId: string) => string | null
   /** The call for a person hurt waits here: not sent yet; null: none waits. */
@@ -40,20 +44,15 @@ export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, o
   readonly onDanger: () => void
   readonly onPicture: (tile: PictureTile<CallOffer>) => void
   readonly onMore: (typeId: string) => void
+  /** What is about a basket: scan it first. Absent: the basket is known, or nothing here is about one. */
+  readonly onBasket?: (() => void) | undefined
 }) {
   const t = useT('floor-help')
   const fw = useFloorWords('floor-help')
-  const rtl = useFloorLanguage() === 'ur'
   return (
     <div className="fw-floor-stack">
-      <FloorButton size="lg" variant="danger" block className="fw-six-hurt" icon={<TriangleAlert />} onClick={onHurt}>
-        <span className="fw-six-hurt-words">
-          <span className="fw-six-hurt-title">{fw('six.hurt')}</span>
-          <span className="fw-six-hurt-line">{hurtState ?? t('six.hurtLine')}</span>
-        </span>
-        {rtl ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-      </FloorButton>
-      {six.length > 0 ? (
+      <HurtButton online={online} onPress={onHurt} state={hurtState} />
+      {six.length > 0 || onBasket ? (
         <div className="fw-six" role="group" aria-label={t('six.title')}>
           {six.map((tile) => {
             const state = tile.type ? stateOf(tile.type.id) : null
@@ -64,6 +63,11 @@ export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, o
               </FloorButton>
             )
           })}
+          {onBasket ? (
+            <FloorButton size="lg" variant="secondary" className={`fw-six-tile ${departmentToneClass('pink')}`} data-picture="basket" icon={<Shirt />} onClick={onBasket}>
+              <span className="fw-six-word">{fw('six.basket')}</span>
+            </FloorButton>
+          ) : null}
         </div>
       ) : (
         <p className="fw-floor-lead">{t('tiles.none')}</p>
@@ -75,7 +79,7 @@ export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, o
       {more.length > 0 ? (
         <FloorList label={t('six.more')}>
           {more.map((call) => (
-            <FloorListRow key={call.typeId} icon={call.icon} title={call.name} meta={call.state ?? t('tiles.oneTap')} onPress={() => onMore(call.typeId)} />
+            <FloorListRow key={call.typeId} icon={call.icon} title={call.name} meta={[call.english, call.state ?? t('tiles.oneTap')].filter(Boolean).join(' · ')} onPress={() => onMore(call.typeId)} />
           ))}
         </FloorList>
       ) : null}

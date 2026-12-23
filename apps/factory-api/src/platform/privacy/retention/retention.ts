@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { PRIVACY_RETENTION_MANAGE } from '@nexus/factory-domain/privacy/retention/permissions'
@@ -192,9 +192,7 @@ async function readRule(caller: CommandCaller, ruleId: string): Promise<{ contex
 export async function listRetention(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeOf(caller)
   const visible = scopeWhere(actorOf(context), PRIVACY_VIEW, { company: 'companyId' }) as Prisma.RetentionRuleWhereInput
-  // Prisma drops an empty filter inside OR: every company's rules are a plain `{}`.
-  const everyCompany = Object.keys(visible).length === 0
-  const where: Prisma.RetentionRuleWhereInput = query.companyId ? { OR: [{ companyId: null }, { AND: [visible, { companyId: query.companyId }] }] } : everyCompany ? {} : { OR: [{ companyId: null }, visible] }
+  const where: Prisma.RetentionRuleWhereInput = query.companyId ? { OR: [{ companyId: null }, { AND: [visible, { companyId: query.companyId }] }] } : (anyOf([{ companyId: null }, visible as WhereClause]) as Prisma.RetentionRuleWhereInput)
   const rules = await caller.withClient(async (client) => {
     const rows = await client.retentionRule.findMany({ where, select: RULE_SELECT, orderBy: [{ recordType: 'asc' }, { companyId: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }] })
     const lasts = new Map<string, SweepRow>()
@@ -296,7 +294,7 @@ export async function changeRule(caller: CommandCaller, ruleId: string, body: Ch
   const type = retentionTypeOf(rule.recordType)
   if (!type) throw new InvalidStateError(RULE_HELD_WORDS.UNKNOWN_TYPE)
   const next = { keepMonths: body.keepMonths ?? rule.keepMonths, thenAction: body.thenAction ?? (rule.thenAction as RetentionAction), legalReason: body.legalReason ?? rule.legalReason }
-  refuse(ruleProblems(next, type.actions), 'The rule is not valid.')
+  refuse(ruleProblems({ ...next, recordType: rule.recordType }, type.actions), 'The rule is not valid.')
   // "Shortening needs the Owner (fresh code)"; another action while the rule applies changes what the sweep does to records.
   if (isShortening(rule.keepMonths, next.keepMonths) || (rule.applyOn && next.thenAction !== rule.thenAction)) writes.stepUp()
   await command(caller, { name: 'privacy.retentionChange', idempotencyKey: writes.idempotencyKey, input: { ruleId, ...body }, record: { type: 'RetentionRule', id: ruleId, expectedVersion: body.version } }, async (tools) => {
@@ -346,7 +344,7 @@ export async function setRuleApply(caller: CommandCaller, ruleId: string, body: 
 export async function sweepNow(caller: CommandCaller, ruleId: string) {
   const { context, rule } = await readRule(caller, ruleId)
   assertManage(context, rule)
-  const sweepId = await sweepRule(caller, ruleId, { requestedById: context.actorId })
+  const { sweepId } = await sweepRule(caller, ruleId, { requestedById: context.actorId })
   const answer = await ruleAnswer(caller, ruleId)
   const sweep = await caller.withClient(async (client) => {
     const row = await client.retentionSweep.findUniqueOrThrow({ where: { id: sweepId }, select: SWEEP_SELECT })

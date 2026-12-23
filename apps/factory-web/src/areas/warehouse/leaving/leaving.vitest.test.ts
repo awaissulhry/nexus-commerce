@@ -2,26 +2,21 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { answerFor, BACK_STOPS, backLines, byCustomer, LEAVING_NS, nextQuestion, numbers, oldNotes, passedWith, WHO_TOOK, warningsOf, type Waiting, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
 const refused = (kind: ConstructorParameters<typeof ApiError>[0], message: string, issues: { path: string; message?: string }[] = []) => new ApiError(kind, kind === 'forbidden' ? 403 : 409, 'invalid_state', message, 'req-1', issues as never)
 
 describe('what stops it', () => {
-  it('a payment that is due is asked, and passed by its own list', () => {
-    const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'The balance is due.' }]))
-    expect(stopped).toEqual({ kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'The balance is due.' }] })
-    if (stopped.kind === 'ask') expect(passedWith(stopped, { reason: 'They pay tomorrow', codes: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
-  })
-  it('a stop the person may pass goes back with the reason, and keeps what was passed before', () => {
-    const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'override/MATERIAL', message: 'A piece is not released.' }]))
-    expect(stopped).toMatchObject({ kind: 'ask', unpaid: false })
-    const override = { reason: 'The customer knows', codes: ['MATERIAL'] }
-    if (stopped.kind === 'ask') expect(passedWith(stopped, override, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override })
-  })
-  it('a paper of the law is never asked: it says which', () => {
-    expect(stoppedOf(refused('conflict', 'The declaration of the gloves is missing.', [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }]))).toEqual({ kind: 'papers', words: 'The declaration of the gloves is missing.' })
+  it('all the door asks is read from one refusal, each with how it is answered; a paper of the law is a stop', () => {
+    const stops = doorStopsOf(refused('conflict', 'x', [{ path: 'check/PPE_PAPERS_NOT_ON_FILE', message: 'The declaration is missing.' }, { path: 'override/GARMENT_LABELS_OWED', message: '2 garments have no label yet.' }, { path: 'override/PACK_WITHOUT_WEIGHTS' }, { path: `override/${WHO_TOOK}` }, { path: 'warning/PAYMENT_DUE_AT_SHIP' }]))
+    expect(stops?.map((stop) => [stop.code, stop.way])).toEqual([['PPE_PAPERS_NOT_ON_FILE', 'STOP'], ['GARMENT_LABELS_OWED', 'WORDS'], ['PACK_WITHOUT_WEIGHTS', 'TICK'], [WHO_TOOK, 'WHO'], ['PAYMENT_DUE_AT_SHIP', 'PASS']])
+    expect(stoppedOf(refused('conflict', 'x', [{ path: 'warning/PAYMENT_DUE_AT_SHIP' }]))).toMatchObject({ kind: 'ask' })
+    // Something the window has no line for is said in the server's words, and nothing of it is asked.
+    expect(doorStopsOf(refused('conflict', 'x', [{ path: 'warning/PAYMENT_DUE_AT_SHIP' }, { path: 'check/SOMETHING_ELSE' }]))).toBeNull()
+    expect(doorStopsOf(refused('conflict', 'On hold.'))).toBeNull()
   })
   it('somebody else changed it, the role does not do it, no answer came: each its own sentence', () => {
     expect(stoppedOf(refused('conflict', 'x', [{ path: 'body/version' }]))).toMatchObject({ key: 'problem.moved' })
@@ -31,38 +26,86 @@ describe('what stops it', () => {
   })
 })
 
-describe('ten boxes and one driver', () => {
-  const row = (number: string, customer: string) => ({ id: number, number, version: 1, customer })
-  const unpaid = (number: string, customer = 'Brand Alpha'): Waiting => ({ row: row(number, customer), passed: {}, stopped: { kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'due' }] } })
-  const other = (number: string, ...codes: string[]): Waiting => ({ row: row(number, 'Brand Beta'), passed: { overrides: ['PAYMENT_DUE_AT_SHIP'] }, stopped: { kind: 'ask', unpaid: false, warnings: codes.map((code) => ({ code, words: `${code}.` })) } })
+describe('ten boxes and one driver: one window', () => {
+  const WAYS = { PPE_PAPERS_NOT_ON_FILE: 'STOP', GARMENT_LABELS_OWED: 'WORDS', BOX_LABEL_AGAIN: 'WORDS', PACK_WITHOUT_WEIGHTS: 'TICK', [WHO_TOOK]: 'WHO', PAYMENT_DUE_AT_SHIP: 'PASS', PRICE_TO_FOLLOW: 'PASS' } as const
+  const item = (number: string, customer: string, ...codes: (keyof typeof WAYS)[]): DoorItem => ({ id: number, number, customer, stops: codes.map((code) => ({ code, words: `${code}.`, way: WAYS[code] })) })
+  const law = (yes: boolean, reason: string) => ({ yes, reason, name: 'Paper of the law' })
+  const said = (over: Partial<DoorDraft>): DoorDraft => ({ ...EMPTY_DRAFT, ...over })
 
-  it('every open payment is one question, every other stop the next one; nothing waits: no question', () => {
-    const waiting = [unpaid('SH-1'), other('SH-2', 'PACK_WITHOUT_WEIGHTS'), unpaid('SH-3', 'Brand Beta')]
-    const first = nextQuestion(waiting)!
-    expect([first.question, first.items.map((one) => one.row.number), first.later.map((one) => one.row.number)]).toEqual(['UNPAID', ['SH-1', 'SH-3'], ['SH-2']])
-    expect(nextQuestion(first.later)).toMatchObject({ question: 'OTHER', later: [] })
-    // Goods the customer fetches: who took them; with another stop beside it, each with its own yes.
-    expect(nextQuestion([other('SH-4', WHO_TOOK)])).toMatchObject({ question: 'WHO_TOOK' })
-    expect(nextQuestion([other('SH-4', WHO_TOOK, 'A')])).toMatchObject({ question: 'OTHER' })
-    expect(nextQuestion([])).toBeNull()
-    expect(byCustomer(waiting.map((one) => one.row)).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
+  it('each stop stands once, the most important first, with all it is about; one put right is done', () => {
+    const items = [item('SH-1', 'Brand Alpha', 'PAYMENT_DUE_AT_SHIP', 'BOX_LABEL_AGAIN'), item('SH-2', 'Brand Beta', 'PRICE_TO_FOLLOW', 'PAYMENT_DUE_AT_SHIP', 'GARMENT_LABELS_OWED'), item('SH-3', 'Brand Beta', 'PPE_PAPERS_NOT_ON_FILE')]
+    expect(doorLines(items, EMPTY_DRAFT).map((line) => [line.code, line.of.map((one) => one.item.number), line.done])).toEqual([
+      ['PPE_PAPERS_NOT_ON_FILE', ['SH-3'], false],
+      ['GARMENT_LABELS_OWED', ['SH-2'], false],
+      ['BOX_LABEL_AGAIN', ['SH-1'], false],
+      ['PAYMENT_DUE_AT_SHIP', ['SH-1', 'SH-2'], false],
+      ['PRICE_TO_FOLLOW', ['SH-2'], false],
+    ])
+    expect(doorLines(items, said({ solved: [solvedKey({ id: 'SH-1' }, 'BOX_LABEL_AGAIN')] })).find((line) => line.code === 'BOX_LABEL_AGAIN')).toMatchObject({ done: true })
+    expect(byCustomer(items).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
   })
 
-  it('one answer goes to each with only what stopped it; of several each stop says which shipment', () => {
-    const items = [other('SH-1', 'A', 'PACK_WITHOUT_WEIGHTS'), other('SH-2', 'A')]
-    expect(warningsOf(items).map((warning) => warning.words)).toEqual(['SH-1: A.', 'SH-1: PACK_WITHOUT_WEIGHTS.', 'SH-2: A.'])
-    expect(warningsOf([items[1]!])[0]!.words).toBe('A.')
-    const said = { reason: 'They know', codes: ['A', 'PACK_WITHOUT_WEIGHTS'], ticked: ['PACK_WITHOUT_WEIGHTS'] }
-    expect(answerFor(items[0]!, said)).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override: said })
-    expect(answerFor(items[1]!, said)).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override: { reason: 'They know', codes: ['A'] } })
-    expect(answerFor(unpaid('SH-3'), { reason: '', codes: [] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
+  it('one that waits for a paper of the law stays, the others go; alone it goes when the paper is there', () => {
+    const law = item('SH-3', 'Brand Beta', 'PPE_PAPERS_NOT_ON_FILE', 'PAYMENT_DUE_AT_SHIP')
+    const items = [item('SH-1', 'Brand Alpha', 'PAYMENT_DUE_AT_SHIP'), law]
+    expect(mayGo(items, EMPTY_DRAFT).map((one) => one.number)).toEqual(['SH-1'])
+    expect([doorHeld(items, EMPTY_DRAFT), doorHeld([law], EMPTY_DRAFT)]).toEqual([null, 'door.held.papers'])
+    const made = said({ solved: [solvedKey({ id: 'SH-3' }, 'PPE_PAPERS_NOT_ON_FILE')] })
+    expect([doorHeld([law], made), passedOf(law, made)]).toEqual([null, { overrides: ['PAYMENT_DUE_AT_SHIP'] }])
   })
 
-  it('every word of the two windows is there, in both languages', () => {
-    const code = ['./view/UnpaidWindow.tsx', './view/WhoTookWindow.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
-    const said = [...[...code.matchAll(/'((?:unpaid|took)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!), 'took.reason']
-    expect(said.length).toBeGreaterThan(12)
-    for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known.startsWith(`${key}_`)), `${locale} ${key}`).toBe(true)
+  it('a label is printed, or it leaves with a reason; printed, no reason is asked and none is sent', () => {
+    const items = [item('SH-1', 'Brand Alpha', 'BOX_LABEL_AGAIN')]
+    expect([doorHeld(items, EMPTY_DRAFT), asksWhy(items, EMPTY_DRAFT)]).toEqual(['door.held.why', true])
+    const why = said({ reason: ' The address was put right by hand ' })
+    expect([doorHeld(items, why), passedOf(items[0]!, why)]).toEqual([null, { override: { reason: 'The address was put right by hand', codes: ['BOX_LABEL_AGAIN'] } }])
+    const printed = said({ solved: [solvedKey({ id: 'SH-1' }, 'BOX_LABEL_AGAIN')] })
+    expect([doorHeld(items, printed), asksWhy(items, printed), passedOf(items[0]!, printed)]).toEqual([null, false, {}])
+  })
+
+  it('a paper of the LAW has a tick and words of its own: the word about a label never passes it, and the history tells them apart', () => {
+    expect(doorStopsOf(refused('conflict', 'x', [{ path: 'override/PPE_PAPERS_NOT_ON_FILE', message: 'The declaration is missing.' }]))).toMatchObject([{ code: 'PPE_PAPERS_NOT_ON_FILE', way: 'LAW' }])
+    const both: DoorItem = { id: 'SH-7', number: 'SH-7', stops: [{ code: 'PPE_PAPERS_NOT_ON_FILE', words: 'x', way: 'LAW' }, { code: 'GARMENT_LABELS_OWED', words: 'y', way: 'WORDS' }] }
+    expect(doorHeld([both], said({ reason: 'The customer puts the labels on' }))).toBe('door.held.law')
+    expect(doorHeld([both], said({ reason: 'The customer puts the labels on', law: law(true, ' ') }))).toBe('door.held.law')
+    expect(doorHeld([both], said({ law: law(true, 'It comes tomorrow by mail') }))).toBe('door.held.why')
+    const answered = said({ reason: 'The customer puts the labels on', law: law(true, 'It comes tomorrow by mail') })
+    expect([doorHeld([both], answered), passedOf(both, answered)]).toEqual([null, { override: { reason: 'Paper of the law: It comes tomorrow by mail · The customer puts the labels on', codes: ['PPE_PAPERS_NOT_ON_FILE', 'GARMENT_LABELS_OWED'] } }])
+    // Of two, one that nobody may let go stays; the other one is still asked for its own yes.
+    const stops: DoorItem = { id: 'SH-8', number: 'SH-8', stops: [{ code: 'PPE_PAPERS_NOT_ON_FILE', words: 'x', way: 'STOP' }] }
+    expect([asksLaw([stops, both], EMPTY_DRAFT), asksLaw([stops], EMPTY_DRAFT), mayGo([stops, both], EMPTY_DRAFT).map((one) => one.number)]).toEqual([true, false, ['SH-7']])
+    // Alone it needs no name in front.
+    expect(passedOf({ ...both, stops: [both.stops[0]!] }, answered)).toEqual({ override: { reason: 'It comes tomorrow by mail', codes: ['PPE_PAPERS_NOT_ON_FILE'] } })
+  })
+
+  it('asked again, no line stays green: who fetched them stays, a reason only for the very same question', () => {
+    const before = said({ reason: 'By hand', who: { name: 'Seed Driver', plate: '' }, solved: ['SH-1.GARMENT_LABELS_OWED'], ticks: { PACK_WITHOUT_WEIGHTS: true } })
+    expect(nextDraft(before, true)).toEqual({ ...before, solved: [], stuck: ['SH-1.GARMENT_LABELS_OWED'] })
+    expect(nextDraft(before, false)).toEqual(said({ who: before.who, stuck: before.solved }))
+    // Orders that are no shipment yet have a name each: what is put right for one is not put right for the other.
+    const [one, two] = ['o-1', 'o-2'].map((id): DoorItem => ({ id: '', orderIds: [id], number: id, stops: [{ code: 'GARMENT_LABELS_OWED', words: 'x', way: 'WORDS' }] }))
+    expect([nameOf(one!), nameOf({ id: '', orderIds: ['o-1', 'o-2'] })]).toEqual(['o-1', 'o-1+o-2'])
+    expect(doorHeld([one!, two!], said({ solved: [solvedKey(one!, 'GARMENT_LABELS_OWED')] }))).toBe('door.held.why')
+  })
+
+  it('who fetched them is asked by name; a tick has its own yes; each goes with only what stopped it and what was passed before', () => {
+    const fetched = item('SH-4', 'Brand Beta', WHO_TOOK, 'PACK_WITHOUT_WEIGHTS')
+    expect(doorHeld([fetched], EMPTY_DRAFT)).toBe('took.nameFirst')
+    expect(doorHeld([fetched], said({ who: { name: 'Seed Driver', plate: '??' } }))).toBe('took.plateWrong')
+    expect(doorHeld([fetched], said({ who: { name: 'Seed Driver', plate: 'ab 123 cd' } }))).toBe('door.held.tick')
+    const yes = said({ who: { name: 'Seed Driver', plate: '' }, ticks: { PACK_WITHOUT_WEIGHTS: true } })
+    expect(doorHeld([fetched], yes)).toBeNull()
+    expect(passedOf(fetched, yes, { overrides: ['PAYMENT_DUE_AT_SHIP'] }, 'The signed note comes later')).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override: { reason: 'The signed note comes later', codes: ['PACK_WITHOUT_WEIGHTS', WHO_TOOK], ticked: ['PACK_WITHOUT_WEIGHTS'] } })
+    // Asked again after a first answer: that answer stays with it.
+    expect(passedOf(item('SH-5', 'Brand Beta', 'GARMENT_LABELS_OWED'), said({ reason: 'They sew them on' }), { override: { reason: 'By hand', codes: ['BOX_LABEL_AGAIN'] } })).toEqual({ override: { reason: 'By hand · They sew them on', codes: ['BOX_LABEL_AGAIN', 'GARMENT_LABELS_OWED'] } })
+    expect(doorItems([{ row: { id: 'a', number: 'SH-9', version: 1, customer: 'Brand Alpha' }, stops: [], passed: {} }])).toEqual([{ id: 'a', number: 'SH-9', customer: 'Brand Alpha', stops: [] }])
+  })
+
+  it('every word of the window is there, in both languages', () => {
+    const code = ['./DoorWindow.tsx', './door.ts', './use-door.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
+    const keys = [...code.matchAll(/'((?:unpaid|took|open|door|act)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
+    expect(new Set(keys).size).toBeGreaterThan(25)
+    for (const locale of ['en', 'it'] as const) for (const key of keys) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known.startsWith(`${key}_`)), `${locale} ${key}`).toBe(true)
   })
 })
 
@@ -98,5 +141,120 @@ describe('the way back', () => {
     const said = [...code.matchAll(/'((?:act|done|undo|problem|back)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
     expect(said.length).toBeGreaterThan(10)
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
+  })
+})
+
+describe('a label sent to the printer', () => {
+  /** A printer that says these, one read after the other (the last one again and again), on a clock that a sleep moves on. */
+  const at = (answers: readonly (readonly { parcelId: string; state: 'WAITS' | 'PRINTED' | 'FAILED' }[] | 'lost')[], stopsAt = Infinity) => {
+    let clock = 0
+    let reads = 0
+    const read = async () => {
+      const answer = answers[Math.min(reads++, answers.length - 1)]!
+      if (answer === 'lost') throw new Error('no network')
+      return answer
+    }
+    return { says: printerSays(['one', 'two'], read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => clock >= stopsAt }), clock: () => clock }
+  }
+  const [waits, one, both] = [[{ parcelId: 'one', state: 'WAITS' as const }], [{ parcelId: 'one', state: 'PRINTED' as const }, { parcelId: 'two', state: 'WAITS' as const }], [{ parcelId: 'one', state: 'PRINTED' as const }, { parcelId: 'two', state: 'PRINTED' as const }]]
+
+  it('is on paper only when the printer says all of them are printed', async () => {
+    expect([printSaid(['one', 'two'], waits), printSaid(['one', 'two'], one), printSaid(['one', 'two'], both), printSaid(['one'], [{ parcelId: 'one', state: 'FAILED' }])]).toEqual(['WAITS', 'WAITS', 'PRINTED', 'FAILED'])
+    expect(await at([waits, 'lost', one, both]).says).toBe('PRINTED')
+  })
+  it('did not come out when it failed, or when nothing came in twenty seconds; a printer that is off is never a yes', async () => {
+    expect(await at([waits, [{ parcelId: 'one', state: 'FAILED' }]]).says).toBe('LATE')
+    const off = at([waits])
+    expect(await off.says).toBe('LATE')
+    expect(off.clock()).toBeGreaterThanOrEqual(COMES_WITHIN_MS)
+  })
+  it('thirty boxes need their time: while labels come out one after the other nobody hears that they did not', async () => {
+    const boxes = Array.from({ length: 30 }, (_, index) => `box-${index}`)
+    let clock = 0
+    // One label every two seconds; the last one after a minute.
+    const read = async () => boxes.map((parcelId, index) => ({ parcelId, state: clock >= (index + 1) * 2_000 ? ('PRINTED' as const) : ('WAITS' as const) }))
+    expect(await printerSays(boxes, read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => false })).toBe('PRINTED')
+    expect(clock).toBeGreaterThan(2 * COMES_WITHIN_MS)
+  })
+  it('is not waited for any more when the person took the PDF', async () => {
+    expect(await at([waits, both], 3_000).says).toBe('STOPPED')
+  })
+})
+
+describe('what a person says of one line', () => {
+  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'BOX_LABEL_NOT_OUT', words: 'did not come out', way: 'WORDS' }] }
+  const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'BOX_LABEL_NOT_OUT')]: { words: 'The label is on the box', code: 'BOX_LABEL_NOT_OUT' } } }
+
+  it('"The label is on the box" is no answer about the garments without a label', () => {
+    expect(doorLines([item], said).map((line) => [line.code, line.done])).toEqual([['GARMENT_LABELS_OWED', false], ['BOX_LABEL_NOT_OUT', true]])
+    expect([asksWhy([item], said), doorHeld([item], said)]).toEqual([true, 'door.held.why'])
+  })
+  it('each goes into the history with its own words', () => {
+    expect(passedOf(item, { ...said, reason: 'The customer puts the labels on' })).toEqual({ override: { reason: 'The customer puts the labels on · The label is on the box', codes: ['GARMENT_LABELS_OWED', 'BOX_LABEL_NOT_OUT'] } })
+    const alone: DoorItem = { ...item, stops: [item.stops[1]!] }
+    expect([doorHeld([alone], said), passedOf(alone, said)]).toEqual([null, { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } }])
+  })
+  it('printed after all, it needs no words any more; another question begins without them', () => {
+    expect(passedOf({ ...item, stops: [item.stops[1]!] }, { ...said, solved: [solvedKey(item, 'BOX_LABEL_NOT_OUT')] })).toEqual({})
+    expect(nextDraft(said, false).said).toEqual({})
+  })
+})
+
+describe('a label on the box that is not true any more', () => {
+  const old: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'BOX_LABEL_AGAIN', words: 'not true any more', way: 'LABEL' }] }
+  const other: DoorItem = { ...old, id: 'sh-2', number: 'SH-2' }
+  const line = (...items: DoorItem[]) => doorLines(items, EMPTY_DRAFT)[0]!
+  it('nobody may say "it is on the box" of it: only of a new one that this window sent, for every box of the line', () => {
+    expect([mayBeOnBox(line(old), []), mayBeOnBox(line(old), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1', 'sh-2'])]).toEqual([false, true, false, true])
+    expect(mayBeOnBox(line({ ...old, stops: [{ code: 'BOX_LABEL_NOT_OUT', words: 'did not come out', way: 'WORDS' }] }), [])).toBe(true)
+  })
+  it('"the new label is on the box" goes as an answer of its own: the server looks whether a new one was sent', () => {
+    const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(old, 'BOX_LABEL_AGAIN')]: { words: 'The new label is on the box', code: 'BOX_LABEL_NEW_ON' } } }
+    expect(passedOf(old, said)).toEqual({ override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON', 'BOX_LABEL_NOT_OUT'] } })
+  })
+  it('a reason about the garments never passes it: the press waits for the label, or for a word about it', () => {
+    const both: DoorItem = { ...old, stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, ...old.stops] }
+    const garments: DoorDraft = { ...EMPTY_DRAFT, reason: 'The customer puts the labels on' }
+    expect([doorHeld([both], garments), asksWhy([old], EMPTY_DRAFT)]).toEqual(['door.held.box', false])
+    expect(passedOf(both, garments).override?.codes).toEqual(['GARMENT_LABELS_OWED'])
+    const byHand: DoorDraft = { ...garments, said: { [solvedKey(both, 'BOX_LABEL_AGAIN')]: { words: 'The address was put right by hand', code: 'BOX_LABEL_BY_HAND' } } }
+    expect([doorHeld([both], byHand), passedOf(both, byHand)]).toEqual([null, { override: { reason: 'The customer puts the labels on · The address was put right by hand', codes: ['GARMENT_LABELS_OWED', 'BOX_LABEL_BY_HAND'] } }])
+  })
+  it('asked about the old label once more, the word about the new one is gone', () => {
+    const keys = ['BOX_LABEL_AGAIN', 'BOX_LABEL_NOT_OUT'].map((code) => solvedKey(old, code))
+    const next = nextDraft({ ...EMPTY_DRAFT, printed: ['sh-1'], said: { [keys[0]!]: { words: 'new one', code: 'BOX_LABEL_NEW_ON' }, [keys[1]!]: { words: 'on it', code: 'BOX_LABEL_NOT_OUT' } } }, true)
+    expect([next.said, next.printed]).toEqual([{ [keys[1]!]: { words: 'on it', code: 'BOX_LABEL_NOT_OUT' } }, []])
+  })
+  it('a label sent to a printer that never answered moved the goods on too: the press names the version they have now', () => {
+    expect([movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, solved: ['sh-1.BOX_LABEL_AGAIN'] }, 'sh-1'), movedByAnswer({ ...EMPTY_DRAFT, printed: ['sh-1'] }, 'sh-2')]).toEqual([true, true, false])
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(read('./use-leaving.tsx')).toContain('movedByAnswer(draft, row.id) ? (await getShipment(api, row.id)).version')
+    expect(read('./use-door.tsx')).toContain('draft.printed.length > 0')
+  })
+})
+
+describe('the boxes a press at the door prints', () => {
+  const due = (...ids: string[]) => ids.map((parcelId) => ({ parcelId }))
+  const says = (state: 'WAITS' | 'PRINTED' | 'FAILED', ...ids: string[]) => ids.map((parcelId) => ({ parcelId, state }))
+  it('the printer never answered: "Open it as a PDF" and "Try the printer again" mean the boxes of the first press', () => {
+    const first = boxesToPrint({ due: due('b1', 'b2'), prints: [] }, [])
+    expect(first).toEqual(['b1', 'b2'])
+    // Sent: the server's list is empty now, and the printer is silent.
+    const second = boxesToPrint({ due: [], prints: says('WAITS', 'b1', 'b2') }, first)
+    expect(second).toEqual(['b1', 'b2'])
+    expect(boxesToPrint({ due: [], prints: says('WAITS', 'b1', 'b2') }, second)).toEqual(['b1', 'b2'])
+  })
+  it('of several, only those that did not come out; one that is due again is printed again', () => {
+    expect(boxesToPrint({ due: [], prints: [...says('PRINTED', 'b1'), ...says('FAILED', 'b2')] }, ['b1', 'b2'])).toEqual(['b2'])
+    expect(boxesToPrint({ due: due('b1'), prints: says('PRINTED', 'b1') }, ['b1'])).toEqual(['b1'])
+  })
+  it('sent by somebody else a moment ago: those; all came out: nothing is left to print', () => {
+    expect(boxesToPrint({ due: [], prints: says('WAITS', 'b1') }, [])).toEqual(['b1'])
+    expect([boxesToPrint({ due: [], prints: says('PRINTED', 'b1') }, ['b1']), boxesToPrint({ due: [] }, [])]).toEqual([[], []])
+  })
+  it('both buttons ask this one rule, and never the list of the server alone', () => {
+    const window = readFileSync(new URL('./DoorWindow.tsx', import.meta.url), 'utf8')
+    expect(window.match(/await chosen\(\)/g)).toHaveLength(2)
+    expect(window).not.toContain('.due')
   })
 })

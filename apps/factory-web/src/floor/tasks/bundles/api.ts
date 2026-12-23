@@ -136,7 +136,7 @@ export function voidBundle(api: ApiClient, bundleId: string, reason: string, ide
  * B-W2a-75 (design floor.bundles "Split a bundle"): `quantity` garments off into a child bundle with its own ticket,
  * printed where a reprint prints (the station's printer, else the site's only one). Online only, as reprint and void.
  */
-export function splitBundle(api: ApiClient, bundleId: string, body: { quantity: number; reason: SplitReason; language?: 'it' | 'en' }, idempotencyKey: string): Promise<TaskOutcome<SplitDone>> {
+export function splitBundle(api: ApiClient, bundleId: string, body: { quantity: number; reason: SplitReason; language?: 'it' | 'en'; labelled?: number; asksLabels: true }, idempotencyKey: string): Promise<TaskOutcome<SplitDone>> {
   return floorWrite(api, 'POST', `/production/bundles/${seg(bundleId)}/split`, { body, schema: splitAnswer, idempotencyKey })
 }
 

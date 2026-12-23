@@ -11,13 +11,16 @@ import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { ADVANCE_STEP_KINDS } from '@nexus/factory-domain/sales/orders/schedule'
 import { STANDARD_VAT_RATE } from '@nexus/factory-domain/tax/vat-rates'
-import { decideVatTreatment, type CustomerTaxProfile, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
+import { HOME_TAX_RATE_PATH, homeTaxName, isTaxName, type SaleAbroad } from '@nexus/factory-domain/tax/abroad'
+import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
+import { decideVatTreatment, type CustomerTaxProfile, type VatTreatment, taxedAbroad } from '@nexus/factory-domain/tax/vat-treatment'
 import { TaxRuleError } from '@nexus/factory-domain/tax/rules'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { billToFrom, depositInvoicedGross, partyFacts } from './facts'
 import { lineKeysOf, paperWordsOf } from './paper-facts'
+import { depositPlacesOf } from '../payments/deposit-waiting'
 import { orderTermsSource, sourceTyped, storedSourceOf, termsJsonOf, type TermsSource } from './terms'
 import { assertMay, invoiceDetail, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow } from './store'
 // B-W2b-392: tax rules as data on every draft.
@@ -92,7 +95,7 @@ export function decidedVat(profile: CustomerTaxProfile | null, kind: 'GOODS' | '
   try {
     return decideVatTreatment({ customer: profile, supply: kind === 'SERVICE' ? 'SERVICES' : 'GOODS', rate: STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment
   } catch (error) {
-    if (error instanceof TaxRuleError) return { path, message: error.message }
+    if (error instanceof TaxRuleError) return { path: error.path ?? path, message: error.message }
     throw error
   }
 }
@@ -100,10 +103,25 @@ export function decidedVat(profile: CustomerTaxProfile | null, kind: 'GOODS' | '
 const isIssue = (value: VatTreatment | Issue): value is Issue => 'path' in value
 
 /** The VAT a line states itself (a rate, or a Natura with its law), or undefined when it leaves it to the rules. */
-function ownVat(line: LineInput, at: string): VatTreatment | Issue | undefined {
+function ownVat(line: LineInput, at: string, profile: CustomerTaxProfile | null): VatTreatment | Issue | undefined {
   if (line.vatRatePct === undefined && line.vatNature === undefined) return undefined
+  if (profile?.abroad) return ownAbroad(line, at, profile.abroad)
   const stored = { vatRatePct: line.vatRatePct ?? '0', vatNature: blankToNull(line.vatNature), vatLegalRef: blankToNull(line.vatLegalRef) }
   return treatmentOf(stored) ?? { path: `${at}/vatRatePct`, message: 'A VAT rate of 22, 10, 5 or 4, or 0 with its Natura (N1 … N7) and the law that says why.' }
+}
+
+/** The tax a line of a company outside Italy states itself: its rate, with the words why there is none; the name of the tax when nothing is said. */
+function ownAbroad(line: LineInput, at: string, sale: SaleAbroad): VatTreatment | Issue | undefined {
+  if (line.vatRatePct === undefined || line.vatRatePct === null) return undefined
+  const rate = parseDecimal(line.vatRatePct)
+  if (rate === null || rate.lt(0) || rate.gt(100)) return { path: `${at}/vatRatePct`, message: 'A tax rate from 0 to 100 percent.' }
+  const reason = blankToNull(line.vatLegalRef)
+  if (reason === null && rate.isZero()) {
+    if (sale.goodsTo !== sale.sellerCountry) return undefined
+    return { path: `${at}/vatLegalRef`, message: 'Say in words why this line carries no tax.' }
+  }
+  // A rate typed over an export keeps no "0 %" words beside it.
+  return taxedAbroad(rate.toFixed(2), reason !== null && (rate.isZero() || isTaxName(reason)) ? reason : homeTaxName(sale.sellerCountry))
 }
 
 /**
@@ -115,7 +133,7 @@ export function prepareLines(lines: readonly LineInput[], profile: CustomerTaxPr
   if (lines.length > MAX_INVOICE_LINES) issues.push({ path, message: `At most ${MAX_INVOICE_LINES} lines.` })
   const goodsVat = lines.flatMap((line, index) => {
     if ((line.kind ?? 'GOODS') !== 'GOODS') return []
-    const vat = ownVat(line, `${path}/${index}`) ?? decidedVat(profile, 'GOODS', `${path}/${index}/vatRatePct`)
+    const vat = ownVat(line, `${path}/${index}`, profile) ?? decidedVat(profile, 'GOODS', `${path}/${index}/vatRatePct`)
     return isIssue(vat) ? [] : [vat]
   })
   const prepared = lines.map((line, index): PreparedLine | null => {
@@ -131,7 +149,7 @@ export function prepareLines(lines: readonly LineInput[], profile: CustomerTaxPr
       issues.push(...chargeIssues)
       return null
     }
-    const vat = ownVat(line, at) ?? (kind === 'CHARGE' ? chargeVat(goodsVat, decidedVat(profile, 'GOODS', `${at}/vatRatePct`)) : decidedVat(profile, kind, `${at}/vatRatePct`))
+    const vat = ownVat(line, at, profile) ?? (kind === 'CHARGE' ? chargeVat(goodsVat, decidedVat(profile, 'GOODS', `${at}/vatRatePct`)) : decidedVat(profile, kind, `${at}/vatRatePct`))
     if (isIssue(vat)) {
       issues.push(vat)
       return null
@@ -298,7 +316,7 @@ export async function insertDraft(
   lines = await taxedLines(tools.tx, draft, lines, draft.priceBasis, businessDate(tools.now))
   const totals = computeInvoiceTotals(lines.map((line) => line.core), draft.priceBasis, draft.currency)
   refuseNegative(totals)
-  const facts = await partyFacts(tools.tx, draft.buyerPartyId, businessDate(tools.now), tools.now)
+  const facts = await partyFacts(tools.tx, draft.buyerPartyId, businessDate(tools.now), tools.now, draft.companyId)
   const billTo = facts ? billToFrom(facts).billTo : null
   // B-W2a-54: the office's payment wins, else the source the flow names (the order's or customer's terms, an advance).
   const source = draft.payment ? await sourceTyped(tools.tx, draft.companyId, draft.payment) : (draft.termsSource ?? null)
@@ -358,7 +376,7 @@ export async function createDraft(caller: CommandCaller, body: CreateDraftInput,
       if (!order || order.companyId !== body.companyId || order.partyId !== body.buyerPartyId) throw new ValidationError('Not an order of this customer and company.', [{ path: 'body/salesOrderId', message: 'Expected an order of this customer and company.' }])
       currency = order.currency
     }
-    const facts = await partyFacts(client, body.buyerPartyId, businessDate(serverClock.now()), serverClock.now())
+    const facts = await partyFacts(client, body.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), body.companyId)
     return { currency, profile: facts?.profile ?? null }
   })
   const lines = prepareLines(body.lines, plan.profile)
@@ -404,9 +422,9 @@ export async function depositNotInvoiced(db: CommandTx, depositRequestId: string
  * goods are for the buyer (factory-domain invoicing/deposit). Returns its id.
  */
 export async function insertDepositDraft(tools: CommandTools, request: { id: string; companyId: string; partyId: string; currency: string; depositPct: string | null; orderId: string | null }, amount: number, paidOn: string): Promise<string> {
-  const facts = await partyFacts(tools.tx, request.partyId, businessDate(tools.now), tools.now)
+  const facts = await partyFacts(tools.tx, request.partyId, businessDate(tools.now), tools.now, request.companyId)
   const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: NO_TAX_DETAILS }
-  if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: 'party/taxIdentity', message: treatment.problem }])
+  if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: facts?.abroad ? HOME_TAX_RATE_PATH : 'party/taxIdentity', message: treatment.problem }])
   const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { orderDate: true, customerRef: true, customerSeq: true } }) : null
   // owr-s3-11 (lead decision): the TD02 line cites the customer's order reference (its PO, else its own number), never our number.
   const draft = depositInvoiceDraft({ amount, currency: request.currency, treatment: treatment.treatment, paidOn, depositPct: request.depositPct, order: order ? { customerRef: order.customerRef, customerSeq: order.customerSeq, date: order.orderDate.toISOString().slice(0, 10) } : null })
@@ -461,7 +479,10 @@ export async function createDepositDraft(caller: CommandCaller, body: { depositR
     const drafts = await tools.tx.invoice.count({ where: { depositRequestId: current.id, status: 'DRAFT' } })
     if (drafts > 0) throw new DomainError('conflict', 'This deposit request has a draft deposit invoice already: issue or delete it first.')
     if (paid - invoiced <= 0 || lastPaidOn === null) throw new DomainError('conflict', 'Nothing paid on this deposit request is waiting for a deposit invoice.')
-    const id = await insertDepositDraft(tools, current, paid - invoiced, lastPaidOn)
+    // Money that belongs on the goods' invoice gets no invoice of its own: it would be asked for twice.
+    const elsewhere = (await depositPlacesOf(tools.tx, current.id)).filter((place) => place.goes !== 'OWN_INVOICE').reduce((sum, place) => sum + place.amount, 0)
+    if (elsewhere >= paid - invoiced) throw new DomainError('conflict', 'The goods left or were invoiced before this money: it goes onto the invoice of the goods, not on an invoice of its own.', [{ path: 'refusal/ON_GOODS_INVOICE', message: 'The money goes onto the invoice of the goods.' }])
+    const id = await insertDepositDraft(tools, current, paid - invoiced - elsewhere, lastPaidOn)
     return { invoice: await invoiceDetail(tools.tx, (await readInvoice(tools.tx, id))!) }
   })
   return result
@@ -488,7 +509,7 @@ export async function refreshDraft(tools: CommandTools, current: InvoiceRow, lin
   lines = await taxedLines(tools.tx, current, lines, basis, businessDate(tools.now))
   const totals = computeInvoiceTotals(lines.map((line) => line.core), basis, current.currency)
   refuseNegative(totals)
-  const facts = await partyFacts(tools.tx, current.buyerPartyId, businessDate(tools.now), tools.now)
+  const facts = await partyFacts(tools.tx, current.buyerPartyId, businessDate(tools.now), tools.now, current.companyId)
   const billTo = facts ? billToFrom(facts).billTo : null
   const terms = await termsJsonOf(tools.tx, current.companyId, source, totals.grossTotal, businessDate(tools.now))
   await writeLines(tools, current, lines, totals)
@@ -505,7 +526,7 @@ export async function refreshDraft(tools: CommandTools, current: InvoiceRow, lin
 /** invoices.manage: replaces a draft's goods, services and charge lines (the totals follow); its deposit deductions stay. */
 export async function replaceLines(caller: CommandCaller, invoiceId: string, body: { version?: number | undefined; lines: readonly LineInput[] }, idempotencyKey?: string): Promise<{ invoice: InvoiceDetail }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now()))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
   const lines = prepareLines(body.lines, profile)
   return onDraft(caller, invoice, { name: 'invoices.replaceLines', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     // B-W2a-61: a credit note from a return credits what the return's decision says; typed lines would lose that link.

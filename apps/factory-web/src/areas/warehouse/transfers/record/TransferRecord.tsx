@@ -20,6 +20,9 @@ import {
   receiveTransfer,
   removeLine,
   settleLine,
+  prepareTransfer,
+  leaveTransfer,
+  leaveTransferBack,
   shipTransfer,
   updateLine,
   updateTransfer,
@@ -129,11 +132,11 @@ function Container({ transferId }: { transferId: string }) {
 
   /** One write of the band or a tab: busy while it runs, the answer shown, a refusal said. */
   const write = useCallback(
-    async (run: () => Promise<TransferView>, done?: Phrase) => {
+    async (run: () => Promise<TransferView>, done?: Phrase | null) => {
       setBusy(true)
       try {
         show(await run())
-        if (done) setNotice({ ...done, tone: 'success' })
+        setNotice(done ? { ...done, tone: 'success' } : null)
         setLines([])
         return true
       } catch (error) {
@@ -145,6 +148,17 @@ function Container({ transferId }: { transferId: string }) {
     },
     [show, refused],
   )
+
+  // Undo of "It left" stands until its minutes are over (a little less: the way to the office takes a moment).
+  const [leftUndo, setLeftUndo] = useState(false)
+  useEffect(() => {
+    // The server counts: from the moment its answer is shown.
+    const left = ((transfer?.leftUndoSeconds ?? 0) - 5) * 1_000
+    setLeftUndo(left > 0)
+    if (left <= 0) return
+    const over = window.setTimeout(() => setLeftUndo(false), left)
+    return () => window.clearTimeout(over)
+  }, [transfer])
 
   // ---- the lines -----------------------------------------------------------------------------------------------------------
   const onQuantity = useCallback(
@@ -240,19 +254,20 @@ function Container({ transferId }: { transferId: string }) {
     if (!problem.stale) keys.current[step] = null
   }
 
-  const onShip = useCallback(async () => {
+  const send = useCallback(async (paperOnly: boolean) => {
     const now = dialogRef.current
     const value = current.current
     if (now?.kind !== 'ship' || !value || now.busy) return
     setDialog({ ...now, busy: true, notice: null, lines: [] })
     try {
-      const answer = await shipTransfer(api, transferId, shipBodyOf(now.draft, value.version), keyOf('ship'))
-      keys.current.ship = null
+      const step = paperOnly ? 'prepare' : 'ship'
+      const answer = await (paperOnly ? prepareTransfer : shipTransfer)(api, transferId, shipBodyOf(now.draft, value.version), keyOf(step))
+      keys.current[step] = null
       show(answer.transfer)
       setDialog(null)
-      setNotice(answer.pdfProblem ? { key: 'ship.donePdfMissing', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'warning' } : { key: 'ship.done', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'success' })
+      setNotice(answer.pdfProblem ? { key: paperOnly ? 'ship.paperPdfMissing' : 'ship.donePdfMissing', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'warning' } : { key: paperOnly ? 'ship.paperDone' : 'ship.done', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'success' })
     } catch (error) {
-      dialogRefused(error, 'ship')
+      dialogRefused(error, paperOnly ? 'prepare' : 'ship')
     }
     // keyOf and dialogRefused read refs only.
   }, [api, transferId, show])
@@ -321,7 +336,7 @@ function Container({ transferId }: { transferId: string }) {
 
   return (
     <TransferRecordView
-      model={{ prefix, can, tab, today, loaded, live, notice, lines, busy, stale, cells, dialog, toPlaces }}
+      model={{ prefix, can, tab, today, loaded, live, notice, lines, busy, leftUndo, stale, cells, dialog, toPlaces }}
       actions={{
         onRetry: () => void load(),
         onReload: () => void load(),
@@ -355,7 +370,14 @@ function Container({ transferId }: { transferId: string }) {
           void write(() => updateTransfer(api, transferId, { version: transfer.version, ...patch }, newIdempotencyKey()), { key: 'transit.saved' })
         },
         onDialog: openDialog,
-        onShip: () => void onShip(),
+        onShip: () => void send(false),
+        onPrepare: () => void send(true),
+        onLeave: () => {
+          if (transfer) void write(() => leaveTransfer(api, transferId, transfer.version, newIdempotencyKey()), null)
+        },
+        onLeaveBack: () => {
+          if (transfer) void write(() => leaveTransferBack(api, transferId, transfer.version, newIdempotencyKey()), { key: 'record.leftBack' })
+        },
         onReceive: () => void onReceive(),
         onSettle: () => void onSettle(),
         onCancel: () => void onCancel(),

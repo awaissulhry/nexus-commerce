@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCapa, type CapaSeed } from '../../../../../packages/factory-db/seed/capa'
@@ -168,6 +171,10 @@ describe('a sample asked on an order, answered by link with changes and a marked
 
   it('the office asks: the request, its APPROVAL link, the partner\'s APPROVE task and the mail, in one command', async () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up sample front.png')
+    // As an upload leaves its row (the row itself never changes afterwards): somebody of the office put it there, by hand.
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "createdById" = (SELECT id FROM "User" WHERE "tenantId" = $2 AND audience = 'OFFICE' LIMIT 1), "createdAt" = "createdAt" - interval '4 seconds' WHERE id = $1`, [photo, tenant])
+    await admin('SET session_replication_role = DEFAULT')
     const refused = await as(owner, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the stitching of the sample.', send: true, language: 'en' }, 400)
     expect(pathsOf(refused)).toEqual(['body/fileIds'])
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the stitching of the sample.', fileIds: [photo], send: true, language: 'en' }, 201)
@@ -207,7 +214,9 @@ describe('a sample asked on an order, answered by link with changes and a marked
   it('REFUSED in words: changes without saying which; the answer then signs, marks the photo and closes the link', async () => {
     const empty = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: '', typedName: 'Anna Demo' }, 400)
     expect(pathsOf(empty)).toEqual(['body/answer'])
-    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
+    // The yes of a page that showed other files is none.
+    await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo', files: [newId()] }, 409)
+    const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Darker thread on the collar.', typedName: 'Anna Demo', files: [photoCopy], markup: { fileId: photoCopy, page: null, shapes: [ARROW], note: 'Here.' } })
     expect(answered.request.decided).toMatch(/^Approved with changes — signed by Anna Demo at /)
     expect(answered.may.answer).toBe(false)
     expect(answered.receipt).toBe('SENT')
@@ -220,6 +229,8 @@ describe('a sample asked on an order, answered by link with changes and a marked
     const message = await one(`SELECT m.direction, m."authorName", m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [pricing.money.sales.orderId])
     expect(message).toMatchObject({ direction: 'INBOUND', authorName: 'Anna Demo' })
     expect(message.bodyText).toContain('Darker thread on the collar.')
+    // The marked picture by the name the customer reads, never the one it was uploaded with.
+    expect(message.bodyText).toMatch(/\nMarked on the photo: Photo 1( of your order \d+)?\.png$/)
     expect(textOf(lastMail('approvals.receipt', BRAND_QA)!.raw)).toContain('Your words: Darker thread on the collar.')
     // ---- fix-pr-10 (B-TH-303): the receipt and the answer on the order's thread (the customer's own) name the customer's OWN order
     // number (the seed's order may have none yet: "—"), never the office's series; the revision words of a revised order stay.
@@ -392,11 +403,73 @@ describe('withdrawn and expired requests open nothing', () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up colour card.png')
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the red.', fileIds: [photo], send: false }, 201)
     const token = tokenOf(made.url)
+    const sent = made.request.files[0].id as string
+    await as(quality, 'GET', `/files/${sent}`)
     await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version + 1 }, 409)
     const done = await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'The customer chose by phone.' })
     expect(done.request).toMatchObject({ status: 'WITHDRAWN', withdrawn: { reason: 'The customer chose by phone.' } })
     expect((await taskOf(made.request.id)).status).toBe('CANCELLED')
     await viaLink(token, 'GET', '/link/approval', undefined, 404)
+    // A wall: what was sent by mistake opens for the customer no more, by its id, its look or its download, and no page of theirs names it.
+    for (const path of [`/files/${sent}`, `/files/${sent}/preview`, `/files/${sent}/download`]) await as(quality, 'GET', path, undefined, 404)
+    const theirs = (await as(quality, 'GET', '/portal/approvals?state=DONE')).items.find((item: Json) => item.id === made.request.id)
+    expect(theirs?.files ?? []).toEqual([])
+    // The office keeps it, for its history.
+    expect(done.request.files.map((file: Json) => file.id)).toEqual([sent])
+  })
+
+  it('an answered question: its files are taken back by one press, or by themselves when a design’s next one is asked after a no; the answer stays, and the customer opens nothing of it', async () => {
+    const orderId = pricing.money.sales.orderId
+    const asks = async (name: string, kind = 'COLOUR') => (await as(owner, 'POST', '/approvals-out', { kind, recordType: 'SalesOrder', recordId: orderId, question: `Made-up: ${name}?`, fileIds: [await photoOf('SalesOrder', orderId, `Made-up ${name}.png`)], send: false }, 201)).request as Json
+    const says = (ask: Json, decision: string) => as(quality, 'POST', `/portal/approvals/${ask.id}/answer`, { decision, typedName: 'Made-up Person', version: ask.version, ...(decision === 'REFUSED' ? { answer: 'Made-up: this is not ours.' } : {}) })
+    const opens = async (ask: Json) => (await quality.send('GET', `/files/${ask.files[0].id}`)).status
+    const now = async (ask: Json) => (await as(owner, 'GET', `/approvals-out/${ask.id}`)).request as Json
+
+    const yes = await asks('orange')
+    expect(yes.may.takeFilesBack).toBe(false) // it waits: the whole question is taken back
+    await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: yes.version }, 409)
+    await says(yes, 'APPROVED')
+    expect(await opens(yes)).toBe(200)
+    const answered = await now(yes)
+    expect(answered.may.takeFilesBack).toBe(true)
+    await as(quality, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version }, 401) // a door of the office
+    const taken = (await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version })).request
+    expect(taken).toMatchObject({ status: 'APPROVED', answer: { typedName: 'Made-up Person' }, files: [{ id: yes.files[0].id }], may: { takeFilesBack: false } })
+    expect(await opens(yes)).toBe(404)
+    expect(await one(`SELECT "after" FROM "AuditLog" WHERE action = 'partners.approvals.takeFilesBack' AND "recordId" = $1`, [yes.id])).toEqual({ after: { filesTakenBack: 1 } })
+
+    // A second press (a colleague was first): said in words, nothing is written.
+    expect((await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version }, 409)).error).toMatchObject({ message: 'They are back already.', issues: [{ path: 'refusal/BACK_ALREADY' }] })
+
+    // A design's next one takes its place; a colour can be about something else of the same order, so its picture stays with their no.
+    for (const [kind, status] of [['ARTWORK', 404], ['COLOUR', 200]] as const) {
+      const no = await asks(`${kind} one`, kind)
+      await says(no, 'REFUSED')
+      expect(await opens(no)).toBe(200)
+      const anew = await asks(`${kind} two`, kind)
+      expect([await opens(no), await opens(anew)], kind).toEqual([status, 200])
+      expect(await now(no)).toMatchObject({ status: 'REFUSED', answer: { words: 'Made-up: this is not ours.' } })
+      await as(owner, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
+    }
+  })
+
+  it('a deleted file of a question changes no more: the question is taken back all the same, and the step for the questions taken back before goes over it', async () => {
+    const photos = [await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up blue card.png'), await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up green card.png')]
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Made-up: blue or green?', fileIds: photos, send: false }, 201)
+    const [kept, deleted] = made.request.files.map((file: Json) => file.id as string) as [string, string]
+    /** Planted: no door deletes a file of a question today; one could before. */
+    const planted = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    const shared = () => admin<{ id: string; seen: string; party: string | null }>(`SELECT id::text AS id, array_to_string(visibility, ',') AS seen, "partyId"::text AS party FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[kept, deleted]]).then((rows) => Object.fromEntries(rows.map((row) => [row.id, [row.seen, row.party === null]])))
+    await planted(`UPDATE "StoredFile" SET status = 'DELETED', "deletedAt" = now() WHERE id = '${deleted}'`)
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version })
+    const after = await shared()
+    expect(after[kept]).toEqual(['OFFICE', true])
+    expect(after[deleted]![1]).toBe(false)
+    // As a question that was taken back before the app did this: its file still the customer's, beside the deleted one.
+    await planted(`UPDATE "StoredFile" SET visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = (SELECT "partyId" FROM "ApprovalRequest" WHERE id = '${made.request.id}') WHERE id = '${kept}'`)
+    expect((await shared())[kept]).toEqual(['OFFICE,PARTNER', false])
+    await admin(readFileSync(fileURLToPath(new URL('../../../../../packages/factory-db/prisma/migrations/202612250710_taken_back_questions_files_guards/migration.sql', import.meta.url)), 'utf8'))
+    expect(await shared()).toEqual(after)
   })
 
   it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {
@@ -552,6 +625,17 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       }
       await as(owner, 'POST', `/approvals-out/${id}/withdraw`, { version: officeRead.version, reason: 'Made-up: asked again later.' })
     }
+  })
+
+  it('a question the app wrote itself: its mail is in the language the ask names, whatever language the question is kept in', async () => {
+    const orderId = pricing.money.sales.orderId
+    const photo = await photoOf('SalesOrder', orderId, 'Made-up artwork again.png')
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, email: BRAND_QA, question: revisedQuestion(3, 'it'), fileIds: [photo], send: true, language: 'en' }, 201)
+    const mail = textOf(lastMail('approvals.request', BRAND_QA)!.raw)
+    expect(mail).toContain(revisedQuestion(3, 'en'))
+    expect(mail).not.toContain(revisedQuestion(3, 'it'))
+    const { request } = await as(owner, 'GET', `/approvals-out/${made.request.id}`)
+    await as(owner, 'POST', `/approvals-out/${request.id}/withdraw`, { version: request.version, reason: 'Made-up: asked again later.' })
   })
 })
 // ---- end F-PR-16

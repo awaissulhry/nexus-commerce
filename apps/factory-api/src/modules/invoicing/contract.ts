@@ -76,7 +76,7 @@ export const invoiceView = output({
   version: z.number().int(),
   companyId: id(),
   buyerPartyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   docType,
   status,
   numberSeriesId: id().nullable(),
@@ -109,6 +109,8 @@ export const invoiceView = output({
   paidAmount: money.price(z.number().int()),
   /** B-W1-51: the gross of its issued credit notes; what it still asks (gross less credits less paid); a refund due. */
   creditedAmount: money.price(z.number().int()),
+  /** Small differences written off on it (the bank kept them): asked no more. */
+  writtenOffAmount: money.price(z.number().int()),
   openAmount: money.price(z.number().int()),
   refundDueAmount: money.price(z.number().int()),
   /** B-W2a-54 (FIN-065): a DRAFT TD01/TD24 of shipped goods — the last day to issue it, counted down; else null. */
@@ -312,6 +314,8 @@ export const settingsContract = defineContract({
               vatNumber: z.string().nullable(),
               fiscalCode: z.string().nullable(),
               regimeFiscale: z.string().nullable(),
+              /** A company outside Italy: the rate of a sale inside its own country; null: not typed, or a company in Italy. */
+              homeTaxRatePct: z.string().nullable(),
               reaOffice: z.string().nullable(),
               reaNumber: z.string().nullable(),
               shareCapital: z.string().nullable(),

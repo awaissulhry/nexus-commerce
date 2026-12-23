@@ -353,7 +353,12 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   if (!record)
     return (
       <RecordFrame recordType="PortalOrderRequest" personId={null} threadLabel={t('thread.title')} thread={null} band={{ back, title: to('newOrder.pageTitle') }}>
-        {page}
+        {/* The same places as below: when the first word makes the draft, the lines stay on the screen and the keyboard stays in its cell. */}
+        <BandDoorsContext.Provider value={null}>
+          {null}
+          {page}
+        </BandDoorsContext.Provider>
+        {null}
       </RecordFrame>
     )
   // ---- owb-of-lm14 (LOOK MATCH B11; prototype rec.js orderBody for a Sent order): on the real page (the picture's ports are there) the
@@ -363,7 +368,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const linesHref = `${pageHref}&tab=lines`
   // Three tabs before the Confirm: production, changes, shipments and money begin with it (an old address of theirs opens the Overview).
   const shownTabs: readonly RecordTab[] = (model.tabs ?? ['overview', 'lines']).filter((id) => BEFORE_CONFIRM_TABS.includes(id))
-  const asked = params?.get('tab') ?? 'overview'
+  // Just made on the start page, its address not changed yet: still the lines.
+  const asked = params?.get('tab') ?? (model.start ? 'lines' : 'overview')
   const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))

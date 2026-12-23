@@ -26,6 +26,7 @@ export const shippedNotInvoicedContract = defineContract({
           partyId: id(),
           companyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           /** B-W2a-54: how the customer is invoiced (Party.invoiceTiming) and the type its goods get by default. */
           invoiceTiming: z.enum(INVOICE_TIMINGS),
@@ -64,9 +65,9 @@ export const shippedNotInvoicedContract = defineContract({
               depositPaidAmount: money.price(z.number().int()),
               drafts: z.array(id()),
               /** The DDT's own limit as an immediate invoice (12 days). */
-              immediate: deadline,
-              /** B-W2a-54 (FIN-065): its deadline by the customer's preset — the day the date timers count down to. */
-              deadline,
+              immediate: deadline.nullable(),
+              /** B-W2a-54 (FIN-065): its deadline by the customer's preset — the day the date timers count down to; null: a company outside Italy, no last day. */
+              deadline: deadline.nullable(),
               /** B-W2a-54 (FIN-060): its shipment's freight (null: not decided), and whether an invoice or a draft bills it. */
               freight: output({ amount: money.price(z.number().int().nullable()), currency: z.string(), billed: z.boolean() }),
             }),
@@ -99,8 +100,8 @@ export const shippedNotInvoicedContract = defineContract({
               valueAmount: money.price(z.number().int()),
               depositPaidAmount: money.price(z.number().int()),
               drafts: z.array(id()),
-              /** Its immediate invoice's limit: 12 days after it left. B-OP-033: made elsewhere with a paper DDT — by the customer's terms (TD24 by the 15th of the next month, else TD01 within 12 days of the DDT). */
-              deadline,
+              /** Its immediate invoice's limit: 12 days after it left. B-OP-033: made elsewhere with a paper DDT — by the customer's terms (TD24 by the 15th of the next month, else TD01 within 12 days of the DDT); null: a company outside Italy. */
+              deadline: deadline.nullable(),
               /** B-OP-033 (order page N5): recorded as made elsewhere, the paper DDT it left with (its invoice cites it); null: none. */
               paperDdt: output({ number: z.string(), date: z.string() }).nullable(),
               freight: output({ amount: money.price(z.number().int().nullable()), currency: z.string() }),
@@ -190,6 +191,7 @@ export const deferredContract = defineContract({
           companyId: id(),
           partyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           invoiceTiming: z.enum(INVOICE_TIMINGS),
           month: z.string(),
@@ -270,11 +272,11 @@ export const settlementContract = defineContract({
              */
             paymentState: z.enum(INVOICE_PAYMENT_STATES),
             // ── B-OP-022 (order page plan N3; 13-backend §3): this order's part of it (the invoice's whole is grossTotal, its open openAmount) ──
-            /** This order's share of the invoice's goods: its gross less its freight, split by the net each order's lines carry on it. */
+            /** This order's share of the invoice: its gross with the charges on it, split by the net each order's lines carry on it. */
             share: money.price(z.number().int()),
             /** What of that share is still open: less its share of the credit notes and of what is paid (never below 0). */
             openShare: money.price(z.number().int()),
-            /** The invoice's freight, VAT included: in no order. */
+            /** Of that share, the transport and the other charges, VAT included: they are in no line of the order. */
             freight: money.price(z.number().int()),
             /** The other orders it bills — of the invoice's own buyer only — that the reader reaches (orders.view), by number. */
             otherOrders: z.array(output({ id: id(), number: z.string() })),
@@ -342,7 +344,7 @@ export const settlementContract = defineContract({
          * B-OP-022 (order page plan N3): Money = this order's share, by the rule the orders list reads (its row's paid and balance):
          * paid (its deposit requests' payments and its share of its invoices' payments, less refunds), still to pay (its gross less
          * what will never be billed, its credit notes' share and what is paid; never below 0), its share of the issued invoices less
-         * their credit notes (freight apart), the deposits received.
+         * their credit notes, the deposits received.
          */
         thisOrder: output({
           paid: money.price(z.number().int()),
@@ -399,6 +401,7 @@ export const fromDdtsCandidatesContract = defineContract({
           partyId: id(),
           companyId: id(),
           code: z.string(),
+          name: z.string(),
           legalName: z.string(),
           month: z.string(),
           currency: z.string(),

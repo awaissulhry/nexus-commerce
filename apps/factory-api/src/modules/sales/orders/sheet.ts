@@ -1,6 +1,8 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
 import { waitsOfOrders } from '../orders-depth/approval'
+import { whoseYesOf } from '../orders-depth/whose-yes'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -8,6 +10,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import { SALES_MTM_REVIEW } from '@nexus/factory-domain/sales/mtm/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { daysLate, piecesKept, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -19,10 +22,11 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
+import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
 import { unreadCounts } from '../../../platform/threads/reads'
 import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
-import { piecesByOrderOf } from '../../shipping/shipments/orders-of'
+import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 import { draftStillOpen, piecesOfLine, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
 import { orderDepartmentsIn, type OrderDepartment } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
 import { requestDepartmentsIn } from '../portal-orders/request-departments' // owr-s2-26: the portal's rule for a Draft and Sent order's bar
@@ -32,6 +36,7 @@ import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr
 import { styleLeatherNamesOf } from '../portal-ordering/choice-leather' // owr-s5-f1011 (row 38): the leathers a style offers, by name
 import { materialsOf } from '../portal-ordering/materials' // owr-s5-f1011 (row 38): the leathers a "New: <kind>" line may pick
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
+import { typedFor } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
@@ -68,7 +73,7 @@ import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-f
  *   - numbers: a REQUEST row carries its own number (RQ-…), never an office number (an ACCEPTED request is listed as its order).
  *   - body data: a line's size sheet (a MEASUREMENTS file) is named only to a reader of measurements over the customer.
  * The filter bar (`f`, N33): ./sheet-filter.ts.
- * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (no drafts, no withdrawn) · drafts · incoming (Sent) ·
+ * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (the drafts too; no withdrawn) · drafts · incoming (Sent) ·
  * confirmed · production · ready · shipped · delivered · withdrawn (only on ask). `q`: number, subject, customer reference, the
  * customer (name or code), a line's style code. The tiles count the reader's whole scope under `partyId` and `q` (not `life`).
  *
@@ -324,6 +329,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const lastChanges = await lastChangesOf(client, page)
   const yesWaits = await waitsOfOrders(client, orderRows.filter((row) => row.status === 'PENDING_APPROVAL').map((row) => row.id))
   const yesIsOurs = new Set([...yesWaits].flatMap(([id, reasons]) => (reasons.length === 1 && reasons[0] === 'NO_REQUEST' ? [id] : [])))
+  // Who must say yes is said to who confirms orders, so it is looked up for their orders alone.
+  const managed = new Set(orderRows.filter((row) => mayOn(context, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId })).map((row) => row.id))
+  const whoseYes = await whoseYesOf(client, { tenantId: context.tenantId, id: context.actorId, decides: (companyId) => can(actor, APPROVALS_DECIDE, { companyId }) }, new Map([...yesWaits].filter(([id]) => managed.has(id))), serverClock.now())
   // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
   const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
@@ -347,8 +355,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         id: row.id,
         version: row.version,
         number: row.number,
-        subject: row.portalOrderRequests[0]?.subject ?? null,
-        snippet: snippetOf(row.portalOrderRequests[0]?.note), // N32
+        subject: typedFor(actor, scope, row.portalOrderRequests[0]?.subject ?? null),
+        snippet: snippetOf(typedFor(actor, scope, row.portalOrderRequests[0]?.note ?? null)), // N32
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
@@ -380,7 +388,10 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         restricted: row.floorRestricted,
         customerOnHold,
         pieces: facts.pieces,
-        may: { confirm: false, deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
+        // Its confirm was taken back, and nobody else is asked: every list of orders offers the Confirm, as its own page does.
+        waitsFor: whoseYes.get(row.id) ?? null,
+        measuresToReview: yesWaits.get(row.id)?.includes('MEASUREMENTS') === true && mayOn(context, SALES_MTM_REVIEW, scope),
+        may: { confirm: mayManage && yesIsOurs.has(row.id), deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
         lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
         lastChange: lastChanges.get(row.id) ?? null,
@@ -395,8 +406,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       id: row.id,
       version: row.version,
       number: row.number,
-      subject: row.subject,
-      snippet: snippetOf(row.note), // N32
+      subject: typedFor(actor, scope, row.subject),
+      snippet: snippetOf(typedFor(actor, scope, row.note)), // N32
       party,
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand
@@ -428,6 +439,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       pieces: facts.pieces,
       // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`): a SENT request's cells
       // are typed as a draft's by the office with orders.manage (the right the confirmed row's AMEND reads too).
+      waitsFor: null,
+      measuresToReview: false,
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
       departments: requestDepartments.get(row.id) ?? null, // owr-s2-26: the request's bar (above)
@@ -467,7 +480,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const of = new Map<string, OrderFacts>()
   const lines = new Map<string, SheetLineView[]>()
   const firstStyle = new Map<string, string>()
-  const design = new Map<string, 'WAITS' | 'APPROVED' | 'CHANGE'>()
+  const design = new Map<string, 'WAITS' | 'APPROVED' | 'BEFORE' | 'CHANGE'>()
   const remakeOf = new Map<string, { id: string; number: string }>()
   const printAgain = new Set<string>()
   const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their order's customer
@@ -484,10 +497,12 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   // "Printed" = an OrderPrint FIRST row exists (S3 writes it at "Print and start the work").
   const printed = new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: ids }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   // The shipments that left (the life word: delivered once every one that left was delivered) and the shipped pieces.
-  const shipments = await client.shipment.findMany({ where: { salesOrderId: { in: ids }, status: { in: [...LEFT] } }, select: { id: true, salesOrderId: true, status: true } })
+  // One shipment may carry two orders: it counts for each order it carries, never only for the one it was made for.
+  const shipments = await client.shipment.findMany({ where: { AND: [shipmentsOfOrdersWhere(ids), { status: { in: [...LEFT] } }] }, select: { id: true, salesOrderId: true, status: true } })
   const shippedPieces = await piecesByOrderOf(client, shipments.map((row) => row.id), ids)
   // Our warehouse way: a leg that arrived and was not sent on (life AT_OUR_WAREHOUSE; the label received or awaited).
-  const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: { salesOrderId: { in: ids } }, arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { salesOrderId: true } } } })
+  const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: shipmentsOfOrdersWhere(ids), arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { id: true, salesOrderId: true } } } })
+  const carries = await orderIdsOfShipments(client, [...shipments, ...legs.map((leg) => leg.shipment)])
   const production = await orderProductionColumns(client, actor, context.actorId, rows.map((row) => ({ id: row.id, companyId: row.companyId, partyId: row.partyId, status: row.status as SalesOrderStatus })), today)
   // A READY order whose baskets are not all packed yet: its word says so.
   const packing = await ordersStillPacking(client, rows.flatMap((row) => (row.status === 'READY' ? [row.id] : [])))
@@ -509,8 +524,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const leathers = await orderLineLeatherNames(client, lineRows.filter((line) => sheetLineKindOf(line.kind)).map((line) => line.id))
   for (const row of rows) {
     const mine = lineRows.filter((line) => line.orderId === row.id)
-    const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
-    const atWarehouse = legs.filter((leg) => leg.shipment.salesOrderId === row.id)
+    const left = shipments.filter((shipment) => carries.get(shipment.id)?.includes(row.id))
+    const atWarehouse = legs.filter((leg) => carries.get(leg.shipment.id)?.includes(row.id))
     const ordered = mine.reduce((sum, line) => sum + line.quantity, 0)
     // Next round 2026-12-18 (B11): PIECES = ordered less closed short (a customer's cancel closes a line short; its quantity stays) — the
     // ONE rule of both order pages (factory-domain piecesKept). The life note ("shipped of total") keeps the pieces ordered, as before.
@@ -576,15 +591,20 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const designRecords = await orderDesignRecords(client, ids, { lines: lineRows })
   const approvals = await client.approvalRequest.findMany({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: designRecords.where },
-    select: { recordType: true, recordId: true, status: true },
+    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
+  const yeses = new Map<string, (typeof approvals)[number]>()
   for (const approval of approvals) {
     const orderId = designRecords.orderOf(approval)
     if (!orderId || design.has(orderId)) continue
     const state = approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
     if (state) design.set(orderId, state)
+    if (state === 'APPROVED') yeses.set(orderId, approval)
   }
+  // A yes for the picture before is no yes for what the order shows now, as on its own page.
+  const before = await yesesForBefore(client, [...yeses.values()])
+  for (const [orderId, approval] of yeses) if (before.has(approval.id)) design.set(orderId, 'BEFORE')
   // Remake of: the order is the replacement an RMA made for another order of the customer — named only when the reader sees it.
   const remakes = await client.returnAuthorisation.findMany({ where: { replacementOrderId: { in: ids }, salesOrderId: { not: null } }, select: { replacementOrderId: true, salesOrderId: true } })
   const originals = unique(remakes.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])))

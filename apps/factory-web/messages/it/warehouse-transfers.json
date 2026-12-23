@@ -97,6 +97,7 @@
   },
   "lifecycle": {
     "DRAFT": "Bozza",
+    "PREPARED": "DDT pronto, non partito",
     "IN_TRANSIT": "In viaggio",
     "PARTLY_RECEIVED": "Ricevuto in parte",
     "RECEIVED": "Ricevuto",
@@ -149,7 +150,7 @@
     "TOO_MANY_LINES": "Un trasferimento ha al massimo 200 righe.",
     "NO_PICK_PLACE": "Ogni riga ha bisogno dell’ubicazione di prelievo.",
     "NOT_ENOUGH_STOCK": "Una riga prende più di quanto c’è ora nell’ubicazione.",
-    "LOT_NOT_SENT": "Un lotto bloccato o respinto non viaggia.",
+    "LOT_NOT_SENT": "È bloccato: prima lo libera la Qualità.",
     "LOT_REQUIRED": "Questo materiale è gestito a lotti: scegli il lotto.",
     "HIDE_REQUIRED": "Questo materiale è gestito pelle per pelle: una riga per pelle.",
     "NOT_TRACKED": "Questo materiale non ha lotti.",
@@ -167,9 +168,12 @@
     "NO_TRANSFER_SERIES": "L’azienda di partenza non ha una serie per i trasferimenti: la imposta un amministratore nella numerazione.",
     "NO_LOT_SERIES": "L’azienda di arrivo non ha una serie lotti: la imposta un amministratore nella numerazione.",
     "DDT_NOT_PRINTABLE": "Il DDT non si può stampare così: completa i dati legali e gli indirizzi delle aziende.",
-    "NO_DDT": "Nessun DDT: si emette quando il trasferimento parte.",
+    "NO_DDT": "Ancora nessun DDT: si fa alla spedizione, o prima.",
     "NO_RIGHT_FROM": "Lo fa solo il magazzino della sede di partenza.",
-    "NO_RIGHT_TO": "Lo fa solo il magazzino della sede di arrivo."
+    "NO_RIGHT_TO": "Lo fa solo il magazzino della sede di arrivo.",
+    "PAPER_MADE": "Il suo DDT è fatto: non cambia più niente. Se è sbagliato, annulla il trasferimento e scrivine uno nuovo.",
+    "NO_PAPER": "Fai prima il DDT.",
+    "UNDO_OVER": "Lo annulla solo chi ha detto “È partito”, entro cinque minuti."
   },
   "problem": {
     "invalid": "Alcuni campi non vanno: vedi sotto.",
@@ -278,7 +282,12 @@
     "stale": "Modificato da un’altra persona alle {time}.",
     "reload": "Ricarica",
     "cancelledBanner": "Annullato: {reason}",
-    "lateBanner": "In ritardo: era atteso il {day}."
+    "lateBanner": "In ritardo: era atteso il {day}.",
+    "leave": "È partito",
+    "left": "È partito.",
+    "paperBanner": "Il DDT {ddt} è pronto. La merce è ancora qui e nessuno la tiene da parte: mettila da parte finché parte.",
+    "undo": "Annulla",
+    "leftBack": "Annullato. Il DDT e la merce sono come prima."
   },
   "tab": {
     "lines": "Righe",
@@ -366,7 +375,8 @@
     "saveTracking": "Salva tracciamento",
     "saved": "Salvato.",
     "openTracking": "Apri la pagina di tracciamento",
-    "draftTracking": "Furgone o vettore, colli e peso si indicano alla spedizione."
+    "draftTracking": "Furgone o vettore, colli e peso si indicano alla spedizione.",
+    "waits": "Il DDT è fatto: né lui né le righe cambiano più. L’autista scrive a mano l’ora di partenza."
   },
   "ship": {
     "title": "Spedisci {number}",
@@ -392,7 +402,11 @@
     "languageEn": "Inglese",
     "submit": "Spedisci ed emetti DDT",
     "done": "Spedito con DDT {ddt}.",
-    "donePdfMissing": "Spedito con DDT {ddt}; il PDF non è ancora salvato: ristampalo."
+    "donePdfMissing": "Spedito con DDT {ddt}; il PDF non è ancora salvato: ristampalo.",
+    "paperOnly": "Fai solo il DDT",
+    "paperOnlyHint": "Parte più tardi? Fai ora solo il DDT: il magazzino dice “È partito” sul telefono quando la merce va via.",
+    "paperDone": "Il DDT {ddt} è pronto. La merce è ancora qui e nessuno la tiene da parte: mettila da parte finché parte.",
+    "paperPdfMissing": "Il DDT {ddt} è fatto; il PDF non è ancora salvato: ristampalo. La merce è ancora qui."
   },
   "receive": {
     "title": "Ricevi {number}",
@@ -458,6 +472,7 @@
     "body": "Una bozza mai partita si annulla; resta nell’elenco.",
     "reason": "Perché",
     "submit": "Annulla trasferimento",
-    "done": "Annullato."
+    "done": "Annullato.",
+    "bodyPaper": "Non è mai partito. Il DDT {ddt} si annulla con lui e il suo numero non si riusa."
   }
 }

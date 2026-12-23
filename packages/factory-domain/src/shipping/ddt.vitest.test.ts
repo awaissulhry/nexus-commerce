@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { composeDocument } from '../documents/compose'
 import type { CompanyLegal } from '../documents/model'
 import { canTransition } from '../state/machine'
-import { usualAppearance, cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, goodsDescription, invoicesOfDdt, issueStateProblems, SHIPMENT_DDT_REASONS, type DdtFacts, type DdtGoods, type DdtRequest } from './ddt'
+import { usualAppearance, cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, goodsDescription, invoicesOfDdt, issueStateProblems, SHIPMENT_DDT_REASONS, type DdtFacts, type DdtGoods, type DdtRequest , noteGoesTo } from './ddt'
 import { ddtReasonOf, type DdtLegFacts } from './ddt' // owb- (S3 ss1)
 import { ddtNotNeededWords, ddtRequiredRefusal } from './ddt' // B-OS-017
 import { handOverTimeProblems } from './shipments' // B-OS-014
@@ -403,3 +403,23 @@ describe('a shipment to our warehouse first: the TRANSFER DDT, then the sale DDT
   })
 })
 // ---- end owb- (S3 ss1)
+
+describe('the place a note names, and where the goods go now', () => {
+  const place = { line1: 'Demo Road 1', postalCode: '20121', city: 'Milano', country: 'IT' }
+  const buyer = { name: 'Made-up Shops S.r.l.', address: { ...place, line1: 'Office Road 9' } }
+
+  it('is the same one when street, postal code, town and country are, however they are typed', () => {
+    const note = { recipient: buyer, destination: { name: 'Shop North', ...place } }
+    expect(noteGoesTo(note, { name: 'shop  north', ...place, line1: 'DEMO  road 1' })).toBe(true)
+    expect(noteGoesTo(note, { name: 'Shop North', ...place, line1: 'Demo Road 2' })).toBe(false)
+  })
+  it('two shops at one street number are two places; a name that one of them leaves out is no other place', () => {
+    const note = { recipient: buyer, destination: { name: 'Shop North', ...place } }
+    expect(noteGoesTo(note, { name: 'Shop South', ...place })).toBe(false)
+    expect(noteGoesTo(note, place)).toBe(true)
+  })
+  it('without a place of its own the note goes to the buyer', () => {
+    expect(noteGoesTo({ recipient: buyer, destination: null }, { name: 'Any name', ...buyer.address })).toBe(true)
+    expect(noteGoesTo({ recipient: buyer, destination: null }, { name: 'Shop North', ...place })).toBe(false)
+  })
+})

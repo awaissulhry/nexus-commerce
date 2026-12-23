@@ -17,6 +17,7 @@ import { shownPictures } from './pictures'
 import { BASKETS_MAX, basketFacts, basketPlacesOf, liveBasketIds, type BasketFact } from './board-store'
 import { needSecondPerson, wentOnSince } from './check-list-store'
 import { garmentsNow, readFinalHeader } from './check-state'
+import { finalChecksOf } from './final-inspection'
 import { readMoves } from './store'
 
 /**
@@ -36,7 +37,8 @@ export async function basketChecks(caller: CommandCaller) {
   const now = serverClock.now()
   const scope: Prisma.WorkOrderWhereInput = workOrderWhere(actorOf(context), QUALITY_INSPECTIONS_VIEW)
   return systemView(caller).withClient(async (db: Reader) => {
-    // ---- which baskets: at the quality step, sent back from it, or checked with the release still to come ----
+    // ---- which baskets: at the quality step, past it with the final inspection of their order still to come, sent back from it, or checked with
+    //      the release still to come ----
     const liveIds = await liveBasketIds(db, { workOrder: { is: scope } })
     const places = await basketPlacesOf(db, liveIds)
     const quality = new Set((await db.workOrderOperation.findMany({ where: { workOrderId: { in: [...new Set([...places.values()].map((place) => place.workOrderId))] }, workCentre: { kind: 'INSPECTION' } }, select: { id: true } })).map((row) => row.id))
@@ -49,7 +51,8 @@ export async function basketChecks(caller: CommandCaller) {
         return move && !atQuality.has(bundleId) && move.fromOperationId !== null && quality.has(move.fromOperationId) ? [[bundleId, move] as const] : []
       }),
     )
-    const wanted = [...new Set([...atQuality, ...sentBack.keys(), ...signed.map((row) => row.bundleId!)])]
+    const finals = await finalChecksOf(db, [...places.values()].map((place) => place.workOrderId))
+    const wanted = [...new Set([...atQuality, ...finals.keys(), ...sentBack.keys(), ...signed.map((row) => row.bundleId!)])]
     const { facts } = await basketFacts(db, { id: { in: wanted }, workOrder: { is: scope } }, now, { profiles: true }, true)
 
     // ---- what a row says ----
@@ -74,7 +77,7 @@ export async function basketChecks(caller: CommandCaller) {
         return check?.release ? [] : [{ bundleId: fact.bundleId, workOrderId: fact.workOrderId, workOrderSizeId: fact.workOrderSizeId, overridden: Boolean(check?.overrideReason) }]
       }),
     )
-    const waiting = facts.filter((fact) => fact.waitsRelease || (atQuality.has(fact.bundleId) && !checks.get(fact.bundleId)?.release))
+    const waiting = facts.filter((fact) => fact.waitsRelease || finals.has(fact.bundleId) || (atQuality.has(fact.bundleId) && !checks.get(fact.bundleId)?.release))
     const ways = new Map<string, CheckWay>()
     const old = new Map<string, string>()
     for (const workOrderId of new Set(waiting.map((fact) => fact.workOrderId))) {
@@ -124,7 +127,7 @@ export async function basketChecks(caller: CommandCaller) {
       code: fact.code,
       size: fact.size,
       toMeasure: fact.toMeasure !== null,
-      garments: fact.quantity,
+      garments: fact.garments,
       label: fact.label,
       picture: pictures.get(fact.workOrderSizeId) ?? null,
       serials: serials.flatMap((serial) => (serial.bundleId === fact.bundleId ? [serial.serial] : [])),
@@ -149,7 +152,7 @@ export async function basketChecks(caller: CommandCaller) {
           // Released with a check of the whole order before, and back since: that release is taken back first (a check under way comes before it).
           const order = ways.get(fact.workOrderId)
           const before = old.get(fact.bundleId)
-          const way: CheckWay | undefined = before !== undefined && order?.way === 'TILES' ? { way: 'PAGE', why: 'OLD_RELEASE', inspectionId: before } : order
+          const way: CheckWay | undefined = before !== undefined && order?.way === 'TILES' ? { way: 'PAGE', why: 'OLD_RELEASE', inspectionId: before } : finals.has(fact.bundleId) ? { way: 'PAGE', ...finals.get(fact.bundleId)! } : order
           return {
             ...row(fact),
             garments: check?.lotSize ?? garments.get(fact.bundleId) ?? fact.quantity,
@@ -165,7 +168,7 @@ export async function basketChecks(caller: CommandCaller) {
           const move = sentBack.get(fact.bundleId)
           // Not one that a hand took on past the check since: it is not being mended any more.
           const mended = fact.operationId !== null && (seqOf.get(fact.operationId) ?? 0) < (seqOf.get(move?.fromOperationId ?? '') ?? 0)
-          return move && mended && !fact.waitsRelease ? [{ ...row(fact), note: move.note, sentAt: toUtcIso(move.serverTime) }] : []
+          return move && mended && !fact.waitsRelease && !finals.has(fact.bundleId) ? [{ ...row(fact), note: move.note, sentAt: toUtcIso(move.serverTime) }] : []
         })
         .sort((a, b) => (a.sentAt < b.sentAt ? 1 : -1)),
       released: releases.map((release) => ({

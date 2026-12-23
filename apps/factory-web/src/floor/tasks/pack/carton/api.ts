@@ -41,7 +41,10 @@ const cartonSchema = z.object({
   /** A label of it was printed at some time (so an outdated one is printed again). */
   marksPrintedBefore: z.boolean(),
   /** The print job of the label that is good now: sent is not printed yet. Null: none, or a PDF. */
-  marksJob: z.object({ id: z.string(), status: z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED']), at: instant }).nullable(),
+  marksJob: z.object({ id: z.string(), status: z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED']), ageMs: z.number() }).nullable(),
+  /** Its old label is at the printer already: it may still come out. */
+  oldLabelMayCome: z.boolean(),
+  oldLabelFirst: z.boolean(),
   labelled: z.boolean(),
   packagingType: z.object({ id: z.string(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
   grossWeightKg: z.string().nullable(),

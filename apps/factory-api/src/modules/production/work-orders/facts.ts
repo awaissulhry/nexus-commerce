@@ -1,6 +1,6 @@
-import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
+import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { COMMITTED_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import {
   batchCheck,
@@ -36,9 +36,10 @@ import { gateRequirements } from '../../compliance/requirements/store'
 import type { UnusableReason } from '@nexus/factory-domain/planning/usable'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
 import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { gateRequestFor } from '../../compliance/certificates/gate'
+import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
+import { uncountedItems } from '../../planning/counted'
 import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
 import { readLines, readMaterials, type LineRecord, type MaterialFacts } from '../../product/bom/store'
 import { readSteps, type StepRecord } from '../../product/routing/read'
@@ -182,6 +183,9 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
     plannedBy.set(key, { ...entry, quantity: entry.quantity.plus(row.baseQuantity) })
   }
   if (plannedBy.size === 0) return []
+  // What no order can be short of (sewing thread, tape by the metre) stops no release either.
+  const uncounted = await uncountedItems(db, workOrder.siteId, [...plannedBy.values()].map((entry) => entry.itemId))
+  for (const [key, entry] of plannedBy) if (uncounted.has(entry.itemId)) plannedBy.delete(key)
   const itemIds = [...new Set([...plannedBy.values()].map((entry) => entry.itemId))]
 
   const issued = await readIssued(db, workOrder.siteId, [workOrder.id])
@@ -240,21 +244,19 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
 
 // ---- certificate and deposit --------------------------------------------------------------------------------------------
 
-/** The certificate gate for every cell on the day (one read of the style's coverages, then the domain gate per cell). */
+/** The certificate gate for every cell on the day (compliance/certificates/of-cell: one read of the style's coverages). */
 export async function readGates(db: Reader, styleId: string, cells: readonly CellRow[], date: BusinessDate): Promise<CellGate[]> {
-  if (cells.length === 0) return []
-  const first = cells[0]!
-  const { request } = await gateRequestFor(db, { styleId, colourwayId: first.colourwayId, size: first.size }, date)
+  const answers = await certificatesOfCells(db, new Map(cells.map((cell) => [cell.id, { ...cell, styleId }])), date)
   return cells.map((cell) => {
-    const result = certificateGate({ ...request, colourwayId: cell.colourwayId, size: cell.size })
+    const result = answers.get(cell.id)!
     return {
       cellId: cell.id,
       label: cellLabel(cell),
       outcome: result.outcome,
-      certificateNumber: result.outcome === 'covered' ? result.certificate.number : null,
-      validTo: result.outcome === 'covered' ? result.certificate.validTo : null,
-      reasons: result.outcome === 'refused' ? result.reasons.map((reason) => reason.message) : [],
-      message: result.outcome === 'not_required' ? result.message : null,
+      certificateNumber: result.certificate?.number ?? null,
+      validTo: result.certificate?.validTo ?? null,
+      reasons: result.reasons.map((reason) => reason.message),
+      message: result.message,
     }
   })
 }
@@ -357,7 +359,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
         spec.operations.map((op) => ({ seq: op.seq, code: op.code, name: op.name, workCentreKind: op.workCentreKind, workCentreCode: op.workCentreCode, workCentreStatus: op.workCentreId ? (centreOf.get(op.workCentreId)?.status ?? null) : null })),
       ),
       repairNotRequired('BOM'),
-      cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: style.sizes.includes(cell.size) }))),
+      cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: sizeFitsStyle(cell.size, style) }))),
       repairNotRequired('MATERIAL'),
       batchCheck(facts.batchSeries),
       holdsCheck(facts.workOrder.number, facts.blockers.holds),
@@ -372,7 +374,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
     // B-W2b-368: a unit's measures confirmed by the factory review and made-to-measure on, as problems of CELLS.
     unitCellsCheck(
       scopedCellsCheck(
-        cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: style.sizes.includes(cell.size) }))),
+        cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: sizeFitsStyle(cell.size, style) }))),
         facts.scope,
         cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), colourwayId: cell.colourwayId, size: cell.size })),
       ),

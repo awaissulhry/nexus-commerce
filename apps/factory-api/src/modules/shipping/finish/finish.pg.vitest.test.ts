@@ -8,6 +8,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
@@ -107,9 +108,8 @@ describe('one press in the office', () => {
   })
 
   it('gives label and note as one PDF', async () => {
-    const answer = await w.office('warehouse', 'POST', path(shipment.id, 'papers'), {}).catch((error: unknown) => error)
-    // The helper reads JSON; a PDF is none: the bytes say what it is.
-    expect(String(answer)).toMatch(/PDF|JSON|Unexpected/)
+    const answer = await w.office('warehouse', 'POST', path(shipment.id, 'papers'), {})
+    expect([answer.status, answer.text.slice(0, 5)]).toEqual([200, '%PDF-'])
     const file = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = $1`, [shipment.id])
     expect(file[0]!.marksPrintedAt).not.toBeNull()
   })
@@ -246,7 +246,7 @@ describe('what the Shipping page reads of a packed shipment', () => {
     }
     expect(await leaves()).toEqual({ status: 409, asks: ['warning/PAYMENT_DUE_AT_SHIP'], now: 'PACKED' })
     expect(await leaves(['PAYMENT_DUE_AT_SHIP'])).toEqual({ status: 200, asks: [], now: 'SHIPPED' })
-    // The same with a new note for another day; and taken back after it, it is still not asked again.
+    // The same with a new note for another day. Taken back after it, it is asked again: why it came back may be just the payment.
     const later = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
     const packed = await post('warehouse', path(later.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], overrides: ['PAYMENT_DUE_AT_SHIP'], transport: { kind: 'OUR_DRIVER' } })
     expect(packed.status, packed.text).toBe(200)
@@ -255,14 +255,54 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect([fresh.status, fresh.body.left], fresh.text).toEqual([200, true])
     expect((await post('warehouse', `/shipping/shipments/${later.id}/undo-shipped`, { override: { reason: 'The wrong box was marked', codes: ['SHIP_UNDO'] } })).status).toBe(200)
     const again = await post('warehouse', `/shipping/shipments/${later.id}/ship`, {})
-    expect(again.status, again.text).toBe(200)
+    expect([again.status, again.body.error?.issues.map((issue: Json) => issue.path)], again.text).toEqual([409, ['warning/PAYMENT_DUE_AT_SHIP']])
+    expect((await post('warehouse', `/shipping/shipments/${later.id}/ship`, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).status).toBe(200)
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+  })
+
+  it('what is open about the price is asked at the same moment: said before the press, passed with it, kept in the history; never a stop', async () => {
+    const line = w.lines.alpha2.BLK
+    const [before] = (await w.admin<Json>(`SELECT "unitPrice", "netAmount", "vatAmount" FROM "SalesOrderLine" WHERE id = $1`, [line])) as [Json]
+    const task = newId()
+    await w.force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0 WHERE id = $1`, [line])
+    await w.force(`INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", status) SELECT $1, "tenantId", 'SALES_ORDER', 'SalesOrder', id, "companyId", 'A price', '{"changes": []}', repeat('a', 64), $3, 'PENDING' FROM "SalesOrder" WHERE id = $2`, [task, w.orders.alpha2, newId()])
+    try {
+      const asks = ['PRICE_YES_WAITS', 'PRICE_TO_FOLLOW']
+      const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const look = await get('warehouse', path(shipment.id, 'finish'))
+      expect(look.body, look.text).toMatchObject({ leavingAsks: asks, notPaid: [] })
+      // Packed without a word about it: only the leaving asks.
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      expect((await get('warehouse', `/shipping/shipments/${shipment.id}`)).body.shipment).toMatchObject({ paymentDue: false, leavingAsks: asks })
+      const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, {})
+      expect([asked.status, asked.body.error.issues.map((issue: Json) => issue.path)]).toEqual([409, asks.map((kind) => `warning/${kind}`)])
+      // Half of it passed asks the other half; a sum is never in the words.
+      const half = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: ['PRICE_TO_FOLLOW'] })
+      expect(half.body.error.issues).toEqual([{ path: 'warning/PRICE_YES_WAITS', message: expect.not.stringMatching(/\d/) }])
+      const gone = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: asks })
+      expect(gone.status, gone.text).toBe(200)
+      const [kept] = (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.ship' ORDER BY at DESC LIMIT 1`, [shipment.id])) as [Json]
+      expect(kept.after.passedWarnings).toEqual(asks)
+      // A second person said no, and no rule asks for their yes any more: nothing of it is left to say (with a rule: sales/order-price).
+      await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OTHER', "rejectReason" = 'Too low' WHERE id = $1`, [task, newId()])
+      const next = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      expect((await get('warehouse', path(next.id, 'finish'))).body.leavingAsks).toEqual(['PRICE_TO_FOLLOW'])
+    } finally {
+      await w.force(`DELETE FROM "ApprovalTask" WHERE id = $1`, [task])
+      await w.force(`UPDATE "SalesOrderLine" SET "priceToFollow" = false, "unitPrice" = $2, "netAmount" = $3, "vatAmount" = $4 WHERE id = $1`, [line, before.unitPrice, before.netAmount, before.vatAmount])
+    }
   })
 
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
     for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
-    expect(String(await post('warehouse', path(one.id, 'papers'), { and: [two.id] }).catch((error: unknown) => error))).toMatch(/PDF|JSON|Unexpected/)
+    // The label printer took the labels: only the notes come, and no box is said to have a label from here.
+    const marked = () => w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[]) AND "marksPrintedAt" IS NOT NULL`, [[one.id, two.id]])
+    const notes = await post('warehouse', path(one.id, 'papers'), { and: [two.id], labels: false })
+    expect([notes.status, notes.text.slice(0, 5), (await marked()).length], notes.text.slice(0, 300)).toEqual([200, '%PDF-', 0])
+    const paper = await post('warehouse', path(one.id, 'papers'), { and: [two.id] })
+    expect([paper.status, paper.text.slice(0, 5)]).toEqual([200, '%PDF-'])
     const printed = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[])`, [[one.id, two.id]])
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
@@ -285,7 +325,7 @@ describe('a paper that can not be printed now', () => {
 
     useFiles(files)
     const caller = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf('warehouse')!.permissions], companies: 'all', sites: 'all', parties: 'all' }] })
-    const { pdf } = await papersPdf(files, { caller, system: w.system } as never, [shipment.id])
+    const { pdf } = await papersPdf(files, { caller, system: (tenantId) => callerFor(w.h.database, systemContext(tenantId, 'papers-test')) }, [shipment.id])
     const [note] = await w.admin<Json>(`SELECT count(*)::int AS n FROM "GeneratedDocument" g JOIN "Ddt" d ON d.id = g."recordId" WHERE d."shipmentId" = $1`, [shipment.id])
     // The label and the note.
     expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length, JSON.stringify(note)).toBeGreaterThanOrEqual(2)

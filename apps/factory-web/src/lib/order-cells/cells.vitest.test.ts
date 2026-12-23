@@ -59,6 +59,14 @@ describe('pg-w1: the office\'s markup, as the Orders sheet drew it', () => {
     expect(dense).not.toContain('lucide-hourglass')
   })
 
+  it('the state chip of an order in the work says the board’s word, one look for all of the work, and its tip says both; the life’s own tail stays', () => {
+    const chip = draw(createElement(StateChip, { life: 'CONFIRMED', stage: 'Preparing' }))
+    expect(text(chip)).toBe('Preparing')
+    expect(chip).toContain('title="Confirmed · Preparing"')
+    expect(text(draw(createElement(StateChip, { life: 'IN_PRODUCTION', stage: null })))).toBe('In production')
+    expect(text(draw(createElement(StateChip, { life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 2, total: 7 }, stage: 'Cutting' })))).toBe('Shipped · 2 of 7')
+  })
+
   it('the door cell: a link with its tip, held words with the reason, plain words', () => {
     const linked = draw(createElement(DoorCell, { door, t: sheet, children: '04/12/2026' }))
     expect(linked).toMatch(/^<a class="fw-sheet-door"[^>]*>04\/12\/2026<\/a>$/)

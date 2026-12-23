@@ -59,9 +59,13 @@
     "which": "Cosa è stato trovato"
   },
   "fix": {
+    "terms": "Imposta quando pagano",
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
-    "party": "Apri il cliente"
+    "party": "Apri il cliente",
+    "bank": "Scrivi il conto bancario",
+    "companyPage": "Apri la nostra azienda",
+    "look": "Date il vostro aspetto"
   },
   "front": {
     "again": "Inviala di nuovo…",
@@ -131,7 +135,8 @@
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
     "until": "entro il {day}",
     "words": "Aggiungi parole…",
-    "wrong": "C’è qualcosa di sbagliato?"
+    "wrong": "C’è qualcosa di sbagliato?",
+    "writtenOff": "Abbuonato: nessuno lo chiede"
   },
   "go": {
     "credit": "Fai e invia",
@@ -157,7 +162,8 @@
     "refused": "Il fisco ha detto no · {count}",
     "said": "Dicono: ho pagato · {count}",
     "unsent": "Ha il numero, l’e-mail non è partita · {count}",
-    "notSent": "Non ancora all’Agenzia · {count}"
+    "notSent": "Non ancora all’Agenzia · {count}",
+    "vat": "L’IVA di un acconto non è chiara · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -167,6 +173,8 @@
     "repair": "Fai prima quello che sta sopra il documento."
   },
   "late": {
+    "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
+    "weCount": "nessun giorno concordato: contiamo 30 giorni",
     "approved": "Qualcuno ha detto sì a questo sollecito. Parte quando i solleciti sono accesi.",
     "call": "Il prossimo passo è una telefonata. Scrivi cosa hanno detto nella pagina dei solleciti.",
     "days_one": "1 giorno di ritardo",
@@ -197,7 +205,7 @@
       "SWITCHED_OFF": "I solleciti sono spenti.",
       "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura.",
       "SAID_PAID": "Dicono di aver pagato. Cerca i soldi e rispondi.",
-      "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta."
+      "SENT_TODAY": "Oggi è già partito un sollecito, o aspetta di partire. Uno al giorno basta."
     },
     "write": "Scrivi un sollecito",
     "notDue": "Altri {amount} non sono ancora scaduti. Il sollecito non li chiede.",
@@ -210,6 +218,7 @@
     "who": "A chi va l’e-mail",
     "why": {
       "BOUNCED": "Non inviata: questo indirizzo è già tornato indietro. Correggilo sul cliente.",
+      "CAME_BACK": "L’e-mail è tornata indietro: questo indirizzo non la accetta. Correggilo dal cliente e inviala di nuovo.",
       "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
       "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
@@ -294,12 +303,18 @@
     "yes": "È arrivato e registrato"
   },
   "side": {
+    "plain": "I vostri documenti non hanno ancora un aspetto: questo è il foglio semplice che riceve il cliente.",
+    "noTerms": "La fattura non dice entro quando pagare: “Quando devono pagare?” non è impostato.",
     "back": "Torna alla lista",
     "credit": "Nota di credito per {customer}",
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",
     "depositFirstPlain": "Prima la fattura d’acconto {number} riceve il suo numero. Questa fattura la toglie.",
+    "depositKept": "Del loro acconto restano {amount} per la prossima fattura. L’e-mail lo dice.",
+    "depositNotHere": "{amount} del loro acconto non sono su questa fattura. L’e-mail lo dice.",
+    "depositOver": "Hanno pagato {amount} in più di quanto chiede l’ordine. L’e-mail chiede: restituirli, o tenerli per il prossimo ordine?",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",
+    "importVat": "Il cliente paga l’IVA all’importazione alla dogana: {country}. Non è su questa fattura.",
     "invoice": "Fattura per {customer}",
     "more": "Altro",
     "noNumber": "Nessuna serie di numeri per quest’anno",
@@ -307,6 +322,7 @@
     "number": "Prenderà il numero {number}",
     "open": "Apri",
     "openInvoice": "Apri la fattura",
+    "paidBefore": "Hanno già pagato {amount} per questa merce. Va su questa fattura, e l’e-mail chiede solo il resto.",
     "paper": "La fattura per {customer} come apparirà",
     "payBy": "da pagare entro il {day}",
     "reading": "Lettura…",
@@ -321,10 +337,14 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "accountant": "La manda al fisco il tuo commercialista. Trova il file della fattura elettronica sulla fattura.",
+    "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
+    "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
+    "depositsWait": "Nessuno ha ancora inviato la fattura d’acconto {numbers} all’Agenzia delle Entrate.",
     "file": "il file della fattura elettronica",
     "name": "Fisco",
     "none": "Nessun collegamento con il fisco. Il file della fattura elettronica lo invia il commercialista: lo trovi sulla fattura.",
-    "practice": "solo prova: non parte niente"
+    "practice": "non collegato. Prova: non parte nulla"
   },
   "tick": {
     "all": "Scegli tutte",
@@ -359,6 +379,7 @@
     "ALREADY": "Qualcuno l’ha già fatto.",
     "CHANGED": "È cambiata dopo il tuo clic. Guardala di nuovo.",
     "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo.",
+    "DAY_CHANGED": "Intanto è cambiato il giorno: avrebbe un’altra data e un altro numero di quelli visti. Guardala di nuovo.",
     "FAILED": "Non è riuscito e non è partito niente. Premi di nuovo.",
     "FINAL": "È già partito o è chiuso.",
     "GONE": "Non c’è più.",
@@ -375,7 +396,7 @@
     "PRESSED_ALREADY": "Qualcuno l’ha appena premuta: sta partendo.",
     "PRICE_TO_FOLLOW": "Una riga non ha ancora il prezzo.",
     "SEEN_CHANGED": "L’importo è cambiato da quando hai guardato. Guardala di nuovo.",
-    "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta.",
+    "SENT_TODAY": "Oggi è già partito un sollecito, o aspetta di partire. Uno al giorno basta.",
     "SOFT_LOCKED": "Il mese è chiuso. Apri la bozza e scrivi perché ci entra.",
     "SWITCHED_OFF": "I solleciti sono spenti.",
     "VERSION": "Qualcuno l’ha appena cambiata. Guardala di nuovo."
@@ -399,5 +420,13 @@
     "ask": "Amministrazione dice quando è partita.",
     "said_one": "{number} è partita.",
     "said_other": "{count} fatture sono partite."
+  },
+  "vat": {
+    "NOT_CHECKED": "l’ordine dice IVA 0, la partita IVA non è controllata",
+    "NOT_VALID": "l’ordine dice IVA 0, la partita IVA non è valida",
+    "CHANGED": "l’ordine dice IVA 0, i dati fiscali sono cambiati",
+    "AGREES": "l’IVA è giusta",
+    "waits": "aspetta te",
+    "order": "Apri l’ordine"
   }
 }

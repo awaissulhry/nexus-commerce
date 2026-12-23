@@ -123,7 +123,8 @@ const sheetRow = output({
     sentAsText: z.boolean(),
     remakeOf: output({ id: id(), number: z.string() }).nullable(),
     withDesigner: z.boolean(),
-    design: z.enum(['WAITS', 'APPROVED', 'CHANGE']).nullable(),
+    /** BEFORE: the customer's yes was for the picture before. */
+    design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
     problems: z.number().int(),
     late: z.boolean(),
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),
@@ -147,6 +148,11 @@ const sheetRow = output({
   pieces: z.number().int(),
   /** editLines: DRAFT — the cells save in place (a draft; owb-of-wf5: a SENT request too, the office's); AMEND — a confirmed order's
    * line sizes go to Review and save; null — read only. */
+  /** Whose yes a waiting order waits for (orders-depth/whose-yes.ts), only for who manages it; null: it waits for nobody's yes. `asked` false:
+   * nobody asked for it yet, null: not looked up. `changed`: the order changed since, so it must be asked again, or taken back (`takeBack`). */
+  waitsFor: output({ what: z.enum(['CREDIT', 'YES', 'MEASUREMENTS', 'MORE_MEASURES']), asked: z.boolean().nullable(), changed: output({ by: z.string().nullable(), mine: z.boolean(), takeBack: z.boolean() }).nullable(), role: output({ key: z.string(), name: z.string() }).nullable(), people: z.array(z.string()) }).nullable(),
+  /** The order waits for the factory to look at a rider's measures, and the reader is one who does (sales.mtm.review). */
+  measuresToReview: z.boolean(),
   may: output({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLine),
   /**

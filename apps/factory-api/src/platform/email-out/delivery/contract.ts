@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { DELIVERY_STATES, UNBLOCK_REASON_MAX, UNBLOCK_REASON_MIN } from '@nexus/factory-domain/email-delivery/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS } from '@nexus/factory-domain/email/mailbox'
+import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from '@nexus/factory-domain/email/rules'
 
 /**
@@ -40,10 +41,14 @@ export const deliveryView = output({
   problem: z.string().nullable(),
   /** Why it did not go, as a code a page has words for (null: it went, or only `problem` says it). */
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
+  /** It came back: a wrong address, a full mailbox, or their mail server refused it; null: it did not come back. */
+  back: z.enum(RETURN_REASONS).nullable(),
+  /** No mail goes to one of its addresses now. */
+  blocked: z.boolean(),
   /** In the queue, and why it must wait there (the factory's own mailbox); null: it does not wait. */
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
-  /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address. */
-  again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(),
+  /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address; BLOCK: another mail server called its address wrong, and this reader may block it. */
+  again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK', 'BLOCK']).nullable(),
   /** It waits for the mailbox and this reader may say "Do not send". */
   mayStop: z.boolean(),
   /** Only of a mail this reader can stop or send again, and whose conversation they read: two mails to one person are told apart. Else null. */
@@ -139,4 +144,6 @@ export const sendAgainContract = defineContract({
   response: { 200: output({ id: id(), from: z.string() }) },
 })
 
+/** "Block this address": how many were blocked now. */
+export const blockWrongAddressContract = defineContract({ params: input({ mailId: id() }), response: { 200: output({ id: id(), blocked: z.number().int() }) } })
 export const stopWaitingContract = defineContract({ params: input({ mailId: id() }), response: { 200: output({ id: id() }) } })

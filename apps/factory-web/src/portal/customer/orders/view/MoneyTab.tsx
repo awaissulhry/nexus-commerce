@@ -1,15 +1,16 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
+import { Undo2, Banknote, BarChart3, Check, Clock, FileText, Hourglass, List, Send } from 'lucide-react'
 import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
 import type { OrderRecord } from '../api'
-import { countedLinesOf, orderTitleOf } from '../model'
-import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
+import { todayIn } from '../../../../lib/order-draft/model'
+import { countedLinesOf, orderTitleOf, pricesToComeOf } from '../model'
+import { askedOf, dueHintOf, dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
@@ -17,6 +18,7 @@ import { Loading } from './parts'
 import { PriceCheckDialog, PriceCheckSection } from './PriceCheck'
 import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTone } from './sections'
 import './order-tabs.css'
+import { PayFacts } from '../../documents/pay/view/PayFacts'
 import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
 
 /**
@@ -77,6 +79,7 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
   const legal = (minor: number) => (read.currency ? formatLegalMoney(minor / 100, read.currency, words.locale) : money(minor))
   const day = (iso: string | null) => (iso ? words.day(iso.slice(0, 10)) : '—')
   const stand = moneyStandOf(read, record.order.status)
+  const today = todayIn(new Date(record.asOf))
   const stepLabel = (step: PlanStep) => {
     const name = stepNameOf(read.plan, step)
     return page(`money.step.${name.key}`, { n: name.n })
@@ -85,10 +88,10 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
   return (
     <div className="fw-pord-tab is-lm">
       <AnswerLine icon={<Banknote aria-hidden />} tone={moneyToneOf(read, stand)}>
-        <MoneyHead read={read} stand={stand} money={money} day={day} />
+        <MoneyHead read={read} stand={stand} money={money} day={day} today={today} />
       </AnswerLine>
-      <Totals read={read} record={record} stand={stand} money={money} />
-      <Payments model={model} read={read} stand={stand} money={money} legal={legal} day={day} stepLabel={stepLabel} actions={actions} />
+      <Totals read={read} record={record} stand={stand} money={money} day={day} today={today} />
+      <Payments model={model} read={read} stand={stand} money={money} legal={legal} day={day} today={today} stepLabel={stepLabel} actions={actions} />
       {check ? (
         <Flow>
           <Invoices read={read} money={legal} day={day} wide={false} />
@@ -104,7 +107,7 @@ function MoneyBody({ model, record, read, actions }: { model: OrderRecordViewMod
 }
 
 /** The tab's ONE sentence: each step of the plan in words (prototype `moneyHead`), or settled · cancelled · no price yet. */
-function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string }) {
+function MoneyHead({ read, stand, money, day, today }: { read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string; today: string }) {
   const page = usePageWords()
   if (stand !== 'open') {
     return (
@@ -113,9 +116,9 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
       </>
     )
   }
-  const parts = headPartsOf(read.plan).map((part) => {
+  const parts = headPartsOf(read, today).map((part) => {
     const name = stepNameOf(read.plan, part.step)
-    return page(`money.part.${part.key}`, { name: page(`money.part.name.${name.key}`, { n: name.n }), amount: money(part.step.amount), open: money(part.open), date: day(part.date) })
+    return page(`money.part.${part.key}`, { name: page(`money.part.name.${name.key}`, { n: name.n }), amount: money(part.step.state === 'DUE' || part.step.state === 'LATE' ? part.open : part.step.amount), open: money(part.open), date: day(part.date) })
   })
   const told = read.notices.some((notice) => notice.state === 'OPEN')
   if (parts.length === 0) return <>{rich(page('money.totalsAnswer.open'))}</>
@@ -128,9 +131,10 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
 }
 
 /** Totals: its answer, "How it adds up", the four tiles (Order total · Invoiced · Paid · Still to pay, each with its line). */
-function Totals({ read, record, stand, money }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string }) {
+function Totals({ read, record, stand, money, day, today }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string; day: (iso: string | null) => string; today: string }) {
   const page = usePageWords()
   const [adds, setAdds] = useState(false)
+  const toCome = pricesToComeOf(record).all
   const notFinal = countedLinesOf(record.lines).filter((line) => line.unitPrice === null).length
   const left = stepsLeftOf(read.plan)
   const answer =
@@ -149,10 +153,10 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const invoices = read.invoices.filter((invoice) => invoice.kind === 'INVOICE').length
   const depositInvoices = read.invoices.filter((invoice) => invoice.kind === 'DEPOSIT_INVOICE').length // PR-22: never "No invoice yet" beside one
   const payments = read.totals.payments
-  const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
+  const due = dueHintOf(read, today)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
-    { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
+    { label: page('money.order'), value: toCome ? page('money.toFollow') : money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
     { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
@@ -161,8 +165,8 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
     },
     {
       label: page('money.stillToPay'),
-      value: <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
-      hint: dueNow > 0 ? page('money.tile.dueNow', { amount: money(dueNow) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
+      value: toCome ? <span className="fw-pord-fig">{page('money.toFollow')}</span> : <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
+      hint: toCome ? page('money.toFollowWhy') : due.key !== 'notDue' ? page(`money.tile.${due.key}`, { amount: money(due.amount), date: day(due.date) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
     },
   ]
   return (
@@ -186,6 +190,7 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
       {stand === 'noPrice' ? null : (
         <>
           <MetricStrip metrics={metrics} minTileWidth={150} />
+          {read.transport ? <p className="fw-pord-hint">{page(`money.transport.${read.transport.per}`, { amount: money(read.transport.amount) })}</p> : null}
           {adds ? (
             <div id="fw-pord-adds-up" className="fw-pord-adds">
               <KeyValue items={addsUpItems(read, money, page)} />
@@ -224,7 +229,7 @@ export function addsUpItems(read: MoneyRead, money: (minor: number) => string, p
 }
 
 /** Payments: ONE plan, a row per step (the step that is due carries "I paid: tell the factory…"), then what you told the factory. */
-function Payments({ model, read, stand, money, legal, day, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; legal: (minor: number) => string; day: (iso: string | null) => string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
+function Payments({ model, read, stand, money, legal, day, today, stepLabel, actions }: { model: OrderRecordViewModel; read: MoneyRead; stand: MoneyStand; money: (minor: number) => string; legal: (minor: number) => string; day: (iso: string | null) => string; today: string; stepLabel: (step: PlanStep) => string; actions?: OrderRecordActions }) {
   const words = useOrderWords()
   const page = usePageWords()
   const due = dueStepOf(read.plan)
@@ -238,7 +243,8 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
             const isDue = due?.id === step.id && read.may.notify
             const told = step.noticeOpen ? toldOn(read, step.id) : null
             const percent = stepPercentOf(step, read.totals.order)
-            const when = stepDueOf(step)
+            const when = stepDueOf(step, today)
+            const asked = askedOf(read, step)
             const Icon = STATE_ICON[step.state]
             return (
               <Row
@@ -255,7 +261,7 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                         </Pill>
                       ) : (
                         <Button size="sm" variant="secondary" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions?.onNotify?.(step.id)}>
-                          <Send size={14} aria-hidden /> {page('money.notify')}
+                          <Check size={14} aria-hidden /> {page('money.notify')}
                         </Button>
                       )
                     ) : null}
@@ -265,18 +271,29 @@ function Payments({ model, read, stand, money, legal, day, stepLabel, actions }:
                 <b>{stepLabel(step)}</b>
                 {percent !== null ? <span className="is-muted"> · {page('money.percent', { percent })}</span> : null} · <b>{money(step.amount)}</b>
                 <small>
+                  {asked > 0 && asked < stepOpen(step) ? `${page('money.dueWords.invoiced', { amount: money(asked) })} · ` : ''}
                   {page(`money.dueWords.${when.key}`, { date: day(when.date) })}
                   {step.state === 'PART_PAID' ? ` · ${page('money.dueWords.partly', { paid: money(step.paid), open: money(stepOpen(step)) })}` : ''}
                 </small>
+                {isDue && !step.noticeOpen && actions?.onNotifyPart ? (
+                  <button type="button" className="fw-pdoc-linkbtn" onClick={() => actions.onNotifyPart?.(step.id)}>
+                    {page('money.notifyPart')}
+                  </button>
+                ) : null}
               </Row>
             )
           })}
         </RowGroup>
       ) : null}
+      {read.pay && read.totals.stillToPay > 0 ? (
+        <RowGroup title={page('money.where')}>
+          {read.pay.bank ? <PayFacts bank={read.pay.bank} reference={read.pay.reference} onCopy={actions?.onCopyText} /> : <p className="is-muted">{page('money.noAccount')}</p>}
+        </RowGroup>
+      ) : null}
       {read.notices.length > 0 ? (
         <RowGroup title={page('money.noticesTitle')} count={read.notices.length}>
           {read.notices.map((notice) => (
-            <Row key={notice.id} icon={<Send aria-hidden />} end={<Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>}>
+            <Row key={notice.id} icon={<Send aria-hidden />} end={<><Pill tone={NOTICE_TONE[notice.state]}>{page(`money.noticeState.${notice.state}`)}</Pill>{notice.state === 'OPEN' && read.may.notify && actions?.onNoticeBack ? <Button size="sm" heldReason={model.offlineSince ? words.t('held.offline') : null} onClick={() => actions.onNoticeBack?.(notice.id)}><Undo2 size={14} aria-hidden /> {page('money.takeBack')}</Button> : null}</>}>
               {rich(page('money.notice', { amount: legal(notice.amount), date: day(notice.paidOn) }))}
               {notice.state !== 'DISMISSED' ? <small>{page(`money.noticeLine.${notice.state}`)}</small> : null}
             </Row>

@@ -77,7 +77,7 @@ describe('the side a picture shows (owr-s4-32, 21A)', () => {
 
   it('Details… on a released revision’s picture: said, only the side live (what it is, caption, colourway and revision held)', () => {
     const markup = html('edit-frozen')
-    expect(textOf(markup)).toContain('Revision 2 is released: only the side changes here.')
+    expect(textOf(markup)).toContain('Version 2 is released: only the side changes here.')
     expect(group(markup, 'Side it shows')).not.toContain('disabled')
     expect(group(markup, 'What it is')).toContain('disabled')
     expect(markup).toMatch(/<input[^>]*disabled/)

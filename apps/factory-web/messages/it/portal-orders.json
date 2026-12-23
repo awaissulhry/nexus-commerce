@@ -342,7 +342,7 @@
     "amount": "Importo",
     "net": "Imponibile",
     "vat": "IVA",
-    "vatLater": "L’IVA sarà aggiunta in seguito",
+    "vatLater": "L’IVA arriva con la fattura",
     "gross": "Totale IVA inclusa",
     "totalNoVat": "Totale senza IVA",
     "depositPaid": "Acconto pagato",
@@ -389,11 +389,9 @@
     "cancel": "Annulla"
   },
   "change": {
-    "reviewStep": "Passo 2 di 2: controllate e inviate",
     "failed": "Non è stato possibile leggere cosa si può cambiare",
     "line": "Riga {seq} · {style} · {colour}",
-    "back": "Indietro",
-    "sendKeys": "⌘ Invio invia."
+    "back": "Indietro"
   },
   "cancel": {
     "title": "Chiedete di annullare · {number}",
@@ -411,7 +409,7 @@
     "note": "Nota",
     "noteHint": "Qualcosa che dobbiamo sapere (facoltativo).",
     "noteNeeded": "Scriveteci qualche parola: questo motivo lo richiede.",
-    "send": "Invia la richiesta di annullamento",
+    "send": "Chiedete di annullare",
     "problem": {
       "lines": "Scegliete almeno una riga che si può annullare.",
       "reason": "Scegliete un motivo.",
@@ -545,8 +543,6 @@
         "label": "Capi rilasciati dal controllo qualità, per riga",
         "line": "Riga",
         "released": "Rilasciati",
-        "reversed": "Ripresi",
-        "reversedHint": "Ripresi: capi già rilasciati che abbiamo ripreso per controllarli di nuovo.",
         "shared": "{line}: {words}",
         "sizesOf": "{title}: per taglia"
       },
@@ -703,18 +699,12 @@
       "why": "Perché volete mettere in pausa?",
       "whyHint": "Bastano poche parole."
     },
-    "review": {
-      "hint": "Controllate cosa chiedete e cosa comporta. Nulla cambia finché non rispondiamo.",
-      "what": "Chiedete",
-      "first": "Parte prima",
-      "cell": "Riga {seq}, taglia {size}: {count}"
-    },
     "impact": {
       "title": "Cosa comporta",
-      "nothingFrozen": "Nulla di ciò che chiedete è bloccato.",
-      "frozen": "Una parte di ciò che chiedete è bloccata: diventa una modifica con prezzo.",
+      "nothingFrozen": "Tutto quello che chiedete si può ancora cambiare.",
+      "frozen": "Una parte di quello che chiedete è già fatta: cambiarla ha un prezzo.",
       "blocked": "Una parte di ciò che chiedete non si può più cambiare.",
-      "frozenLabel": "Cosa è bloccato",
+      "frozenLabel": "Che cosa è già fatto",
       "state": {
         "BLOCKED": "Non modificabile",
         "CHANGE_REQUEST": "Modifica con prezzo"
@@ -739,7 +729,7 @@
       "failed": "Non siamo riusciti a leggere cosa comporta.",
       "reading": "Stiamo ancora leggendo cosa comporta…",
       "failedHeld": "Prima leggete cosa comporta: riprovate qui sopra.",
-      "blockedHeld": "Una parte di ciò che chiedete non si può più cambiare: tornate indietro e cambiate la richiesta."
+      "blockedHeld": "Una parte di ciò che chiedete è fissata: la nota qui sopra dice quale e perché."
     },
     "design": {
       "lines": "Righe",
@@ -778,15 +768,14 @@
         "fileGone": "Un file scelto ora non può andare con la richiesta: toglietelo e inviate di nuovo."
       },
       "impact": {
-        "priced": "Bloccato dal taglio: una modifica del design ha un prezzo.",
+        "priced": "Il taglio è iniziato: una modifica del design ha un costo.",
         "notCut": "Niente di queste righe è ancora tagliato.",
         "date": "Vi diamo la data con la nostra risposta.",
         "linesLabel": "A che punto è ogni riga"
       },
       "review": {
         "files_one": "{count} file",
-        "files_other": "{count} file",
-        "noFiles": "Nessun file"
+        "files_other": "{count} file"
       }
     }
   },
@@ -858,7 +847,7 @@
     "deposit": "Acconto da pagare entro il {date}"
   },
   "money": {
-    "sent": "Abbiamo avvisato la fabbrica. Registra il pagamento quando arriva."
+    "notSent": "Non ha funzionato. Non è stato inviato nulla."
   },
   "look": {
     "life": {
@@ -996,6 +985,7 @@
       "waitYou_one": "{count} cosa aspetta voi.",
       "waitYou_other": "{count} cose aspettano voi.",
       "waitNoneYou": "Niente aspetta voi.",
+      "waitLater": "Oggi non c’è nulla di urgente. Qui sotto c’è ciò che potete già fare.",
       "waitFactory": "La fabbrica lavora al resto.",
       "accept": "La fabbrica ha cambiato il vostro ordine: accettatelo, per favore",
       "fileAsked": "La fabbrica vi chiede un file",
@@ -1043,11 +1033,15 @@
       "cancelledCharges": "costi extra annullati − {amount}",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
-      "vatLater": "L’IVA sarà aggiunta in seguito",
+      "vatLater": "L’IVA arriva con la fattura",
       "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "notEqual": "Diverso dal vostro prezzo",
       "equal": "Uguale al vostro prezzo",
-      "answers": "La fabbrica risponde con il suo prezzo."
+      "answers": "La fabbrica risponde con il suo prezzo.",
+      "toFollow": "Il prezzo seguirà",
+      "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare.",
+      "waiting_one": "{count} riga aspetta ancora il suo prezzo.",
+      "waiting_other": "{count} righe aspettano ancora il loro prezzo."
     },
     "quality": {
       "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",

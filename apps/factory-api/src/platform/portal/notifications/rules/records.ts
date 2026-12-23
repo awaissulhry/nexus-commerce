@@ -1,3 +1,4 @@
+import { pricesToldOf } from '../../../../modules/sales/order-price/told'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -109,6 +110,13 @@ async function toldConfirmed(tx: CommandTx, orderId: string): Promise<boolean> {
 // record keeps its label.
 const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })
 
+/** The confirmed news with what it says about the price (never an amount): the customer who read none hears that it is there now, or still comes. */
+async function confirmedNamed(tx: CommandTx, order: Parameters<typeof orderNamed>[0]) {
+  const named = orderNamed(order)
+  const prices = await pricesToldOf(tx, order.id)
+  return { ...named, params: { ...named.params, ...(prices ? { prices } : {}) } }
+}
+
 /** The customer's own number of an order (the chip and the sentence's params). */
 export function orderNamed(order: { readonly id: string; readonly customerSeq: number | null }) {
   return { record: { type: 'SalesOrder', id: order.id, label: customerRefOf('ORDER', order.customerSeq) ?? '—' }, params: { yourKind: 'ORDER', yourSeq: order.customerSeq } }
@@ -136,7 +144,7 @@ function draft(input: Omit<PartnerDraft, 'forReader'>, forReader: (draft: { comp
   return { ...input, forReader: forReader(input) }
 }
 
-const PART_TOLD = { partyId: true, companyId: true, shipmentId: true, carrierName: true, sentAt: true, takenBackAt: true, shipment: { select: { salesOrder: { select: { id: true, customerSeq: true } } } } } as const
+const PART_TOLD = { partyId: true, companyId: true, shipmentId: true, carrierName: true, sentAt: true, takenBackAt: true, packageLines: { select: { id: true }, take: 1 }, shipment: { select: { salesOrder: { select: { id: true, customerSeq: true } } } } } as const
 
 export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
   {
@@ -166,7 +174,7 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // ── end B-TH-006 ──
       // Made confirmed, and the yes was taken back (or the order cancelled) before this notice was made: nothing is told.
       if (!(await yesStands(context.tx, order, context.event))) return []
-      return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
+      return [draft({ partyId: order.partyId, companyId: order.companyId, ...(await confirmedNamed(context.tx, order)), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
   // ── B-TH-006 (L2-G06): the yes on a waiting order (credit, a SALES_ORDER rule, measures checked) is the confirmed news. ──
@@ -179,7 +187,7 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // The party from the record, never from the event (W06).
       const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, customerSeq: true } })
       if (!order || !(await yesStands(context.tx, order, context.event))) return []
-      return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
+      return [draft({ partyId: order.partyId, companyId: order.companyId, ...(await confirmedNamed(context.tx, order)), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
   // ── end B-TH-006 ──
@@ -265,7 +273,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     async drafts(context, raw) {
       const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_sent', raw)
       const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
-      if (!part || part.takenBackAt !== null) return []
+      // Pieces a package asked for: the package is told instead (packages.ts).
+      if (!part || part.takenBackAt !== null || part.packageLines.length > 0) return []
       const named = orderNamed(part.shipment.salesOrder)
       return [draft({ partyId: part.partyId, companyId: part.companyId, record: { type: 'Shipment', id: part.shipmentId, label: named.record.label }, messageKey: 'portal.shipment.part_sent', params: { ...named.params, carrier: part.carrierName }, anchor: null })]
     },
@@ -275,8 +284,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.partNotSent',
     events: ['shipment.part_taken_back'],
     async drafts(context, raw) {
-      const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_taken_back', raw)
-      const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
+      const event = payload<{ partId: string; packageId?: string | null }>(shippingEvents, 'shipment.part_taken_back', raw)
+      const part = event.packageId ? null : await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
       if (!part) return []
       const told = await context.tx.notification.findFirst({ where: { recordType: 'Shipment', recordId: part.shipmentId, partyId: { not: null }, messageKey: 'portal.shipment.part_sent', createdAt: { gte: part.sentAt } }, select: { id: true } })
       if (!told) return []

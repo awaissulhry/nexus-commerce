@@ -187,6 +187,12 @@ describe('the page "To buy"', () => {
 
   it('an empty list says what the app does by itself, only when it does', () => {
     expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [] }), onAction: nothing }))).toContain('The app looks every morning at 05:00')
+    // What is never asked for here is said, each with the page where a number is written on it; once, what the last plan does not ask any more.
+    const notCounted = { things: Array.from({ length: 8 }, (_, n) => ({ id: `m-${n}`, name: `Demo thread ${n}` })), stopped: [{ id: 'm-0', name: 'Demo thread 0', quantity: '400.0000', uom: 'M' }] }
+    const beside = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [], notCounted }), onAction: nothing }))
+    for (const said of ['No order counts these', 'products/materials/m-5?tab=stock', 'and 2 more', 'Demo thread 0 400 m', 'how many you always want']) expect(beside, said).toContain(said)
+    expect(beside).not.toContain('products/materials/m-6')
+    expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [], notCounted: { things: [], stopped: [] } }), onAction: nothing }))).not.toContain('No order counts these')
     const alone = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [], runTime: null }), onAction: nothing }))
     expect(alone).toContain('does not count by itself yet')
     expect(alone).not.toContain('every morning')

@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { accountWords } from '@nexus/factory-domain/sales/deposits/deposits'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -43,9 +44,7 @@ const localeOf = (language: string | null | undefined): OnlineLocale => (languag
 /** The bank transfer of a target (W1's words for a deposit; the invoice's IBAN or the company's account for an invoice). */
 export async function bankTransferOf(db: Reader, facts: TargetFacts, locale: OnlineLocale) {
   if (facts.deposit) {
-    const document = facts.orderNumber ?? facts.quoteDocument ?? ''
-    // B-OM-009 (order money tab M3-B7): the reference names the order when the document is its number.
-    const instructions = await instructionsFor(db, { companyId: facts.companyId, amount: facts.open > 0 ? facts.open : facts.total, currency: facts.currency, dueDate: facts.deposit.dueDate, kind: facts.deposit.kind as Parameters<typeof instructionsFor>[1]['kind'] }, document, locale, facts.orderNumber ? 'ORDER' : 'QUOTE')
+    const instructions = await instructionsFor(db, { ...facts.deposit, id: facts.id, companyId: facts.companyId, amount: facts.open > 0 ? facts.open : facts.total, currency: facts.currency, kind: facts.deposit.kind as Parameters<typeof instructionsFor>[1]['kind'] }, locale)
     return { method: 'BANK_TRANSFER' as const, amount: asMoney('price', instructions.amount), currency: instructions.currency, dueDate: instructions.dueDate, reference: instructions.reference, bank: instructions.bank, text: instructions.text }
   }
   const company = await companyBankDetails(db, facts.companyId)
@@ -53,7 +52,7 @@ export async function bankTransferOf(db: Reader, facts: TargetFacts, locale: Onl
   const bank = facts.iban ? { accountHolder: company?.accountHolder ?? legal?.legalName ?? '', iban: facts.iban, bic: facts.iban === company?.iban ? company.bic : null, bankName: facts.iban === company?.iban ? company.bankName : null } : company
   const reference = locale === 'it' ? `Fattura ${facts.number ?? ''}` : `Invoice ${facts.number ?? ''}`
   const amount = `${(facts.open / 100).toFixed(2)} ${facts.currency}`
-  const to = bank ? (locale === 'it' ? ` sul conto intestato a ${bank.accountHolder}, IBAN ${bank.iban}` : ` to the account of ${bank.accountHolder}, IBAN ${bank.iban}`) : ''
+  const to = bank ? (locale === 'it' ? ` sul conto intestato a ${bank.accountHolder}, ${accountWords(bank, locale)}` : ` to the account of ${bank.accountHolder}, ${accountWords(bank, locale)}`) : ''
   const text =
     locale === 'it'
       ? `Bonifico bancario di ${amount}${facts.dueDate ? ` entro il ${facts.dueDate.split('-').reverse().join('/')}` : ''}${to}, causale «${reference}».${bank ? '' : ' Le coordinate bancarie sono sulla fattura.'}`

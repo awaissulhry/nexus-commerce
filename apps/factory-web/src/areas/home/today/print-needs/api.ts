@@ -16,6 +16,8 @@ const needsSchema = z.object({
       stopsPrint: z.boolean(),
       /** The reader may solve it; else the row says who does, without a button. */
       maySolve: z.boolean(),
+      /** The roles that solve it, where the reader may not; none: nobody can yet. */
+      solvedBy: z.array(z.object({ key: z.string(), name: z.string() })),
     }),
   ),
 })

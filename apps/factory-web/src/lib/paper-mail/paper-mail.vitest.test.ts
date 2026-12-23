@@ -9,7 +9,7 @@ import { PaperMailLine } from './view/PaperMailLine'
 /** Beside "sent" on a record: nothing while it is true, and the reason when the mail waits or did not go. */
 
 const draw = (mail: Partial<PaperMail> | null, locale: 'en' | 'it' = 'en', href: string | null = '/w/A/admin/connections?view=not-sent', type = 'SalesOrder') =>
-  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['connections-home']) } as never, createElement(PaperMailLine, { model: { mail: mail && { id: 'm', state: 'WENT', code: null, waitingFor: null, at: '2026-12-22T12:00:00.000Z', ...mail }, type, href } }))).replace(/<!-- -->/g, '')
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['connections-home']) } as never, createElement(PaperMailLine, { model: { mail: mail && { id: 'm', back: null, blocked: false, state: 'WENT', code: null, waitingFor: null, at: '2026-12-22T12:00:00.000Z', ...mail }, type, href } }))).replace(/<!-- -->/g, '')
 
 describe('the mail that carried a paper', () => {
   it('says nothing while the mail is on its way, went, or never was', () => {
@@ -22,6 +22,11 @@ describe('the mail that carried a paper', () => {
     expect(draw({ state: 'NOT_GONE', code: 'ADDRESS_REFUSED' })).toContain('Look for a wrong letter')
     expect(draw({ state: 'NOT_GONE', code: null })).toContain('The mail service did not take it.')
     expect(draw({ state: 'NOT_SURE', code: 'NOT_SURE' })).toContain('may not have arrived')
+    // It came back: the paper is not "sent", and what to do depends on why.
+    expect(draw({ state: 'CAME_BACK', back: 'WRONG_ADDRESS', blocked: true })).toContain('the address does not work. It is blocked now.')
+    expect(draw({ state: 'CAME_BACK', back: 'WRONG_ADDRESS' })).toContain('It is not blocked.')
+    expect(draw({ state: 'CAME_BACK', back: 'FULL' })).toContain('the mailbox there is full')
+    expect(draw({ state: 'CAME_BACK', back: 'REFUSED' }, 'it')).toContain('Contattali in un altro modo')
     expect(draw({ state: 'STOPPED' })).toContain('Somebody of us pressed “Do not send”.')
     expect(draw({ state: 'NOT_GONE', code: 'NOT_DUE' }, 'it')).toContain('Intanto è stato pagato')
     // Each record names its paper; one we do not know is "the paper".

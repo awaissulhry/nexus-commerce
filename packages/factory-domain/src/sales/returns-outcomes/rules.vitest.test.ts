@@ -118,7 +118,7 @@ describe('a remake asked with photos (SAL-298)', () => {
     expect(remakeReasonOf(new Set(['DEFECT', 'OTHER']))).toBe('OTHER')
     expect(remakeReasonOf(new Set(['WRONG_SIZE', 'OTHER']))).toBe('WRONG_SIZE')
     expect(remakeReasonOf(new Set(['DEFECT']))).toBeNull()
-    expect(remakeSentWords('RMA-2026-0007', '2026-11-16')).toEqual({ en: 'Remake request RMA-2026-0007 opened. We answer by 2026-11-16.', it: 'Richiesta di rifacimento RMA-2026-0007 aperta. Rispondiamo entro il 16/11/2026.' })
+    expect(remakeSentWords('RMA-2026-0007', '2026-11-16')).toEqual({ en: 'Remake request RMA-2026-0007 opened. We answer by 16 Nov.', it: 'Richiesta di rifacimento RMA-2026-0007 aperta. Rispondiamo entro il 16 nov.' })
     expect(remakeHeld({ status: 'INSPECTED', asked: false })).toMatch(/before its lines are decided/)
     expect(remakeHeld({ status: 'AUTHORISED', asked: true })).toBe('A remake was asked on this return already.')
     expect(remakeHeld({ status: 'RECEIVED', asked: false })).toBeNull()

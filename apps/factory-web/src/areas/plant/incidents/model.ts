@@ -6,9 +6,10 @@ import {
   BODY_PARTS,
   INAIL_RULE,
   INCIDENT_KINDS,
-  INCIDENT_LIMITS,
+  INCIDENT_LIMITS, UNNAMED_COLLEAGUE,
   INCIDENT_REFUSALS,
   INCIDENT_SEVERITIES,
+  severityOfKind,
   INCIDENT_STATUSES,
   type BodyPart,
   type BodySide,
@@ -186,7 +187,7 @@ export function deadlineTone(countdown: { late: boolean; under24h: boolean } | n
 export const FILING_TONE: Readonly<Record<FilingState, Tone>> = Object.freeze({ NOT_NEEDED: 'neutral', WAITING_CERTIFICATE: 'info', DUE: 'warning', OVERDUE: 'danger', FILED: 'success' })
 export const STATUS_TONE: Readonly<Record<IncidentStatus, Tone>> = Object.freeze({ OPEN: 'warning', CLOSED: 'success', CANCELLED: 'neutral' })
 export const KIND_TONE: Readonly<Record<IncidentKind, Tone>> = Object.freeze({ INJURY: 'danger', NEAR_MISS: 'warning', HAZARD: 'info' })
-export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger' })
+export const SEVERITY_TONE: Readonly<Record<IncidentSeverity, Tone>> = Object.freeze({ NONE: 'neutral', FIRST_AID: 'warning', LOST_DAYS: 'danger', FATAL: 'danger' })
 
 // ---- where it happened ------------------------------------------------------------------------------------------------------
 
@@ -208,8 +209,8 @@ export function reportHeldFirst(can: IncidentsCan, companyId: string | null): st
 export const filingsWaiting = (record: Pick<IncidentRecord, 'inail'>): number => record.inail.deadlines.filter((deadline) => deadline.status === 'WAITING_CERTIFICATE' || deadline.status === 'DUE').length
 export const actionsOpen = (record: Pick<IncidentRecord, 'actions'>): number => record.actions.filter((action) => action.status === 'OPEN').length
 
-/** Close (design pop:close "Held while actions are open or a filing is due"). */
-export function closeHeld(record: IncidentRecord): string | null {
+/** What holds the close and the cancelling alike: the right, a report that is over, an open action, a filing that waits. */
+function waitsHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
@@ -217,14 +218,28 @@ export function closeHeld(record: IncidentRecord): string | null {
   return null
 }
 
+/** Cancel (a report made by mistake or twice, with the reason): never what INAIL holds, nor what is written as lost days or fatal (the server's rule). */
+export function cancelHeld(record: IncidentRecord): string | null {
+  const waits = waitsHeld(record)
+  if (waits) return waits
+  if (record.inail.deadlines.some((deadline) => deadline.status === 'FILED')) return 'refusal.CANCEL_INAIL_HAS_IT'
+  return record.severity === 'LOST_DAYS' || record.severity === 'FATAL' ? 'refusal.CANCEL_SERIOUS' : null
+}
+
+/** Close (design pop:close): while nobody said how serious an injury is, somebody who was hurt is not named, or INAIL is still owed an answer, held. */
+export function closeHeld(record: IncidentRecord): string | null {
+  const waits = waitsHeld(record)
+  if (waits) return waits
+  if (record.kind === 'INJURY' && record.severity === null) return 'refusal.NO_SEVERITY'
+  if (record.people.unnamed > 0) return 'refusal.PERSON_NOT_NAMED'
+  return record.inail.question ? `refusal.OWES_${record.inail.question}` : null
+}
+
 export function reopenHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'CLOSED') return 'held.notClosed'
   return null
 }
-
-/** Cancel (a report made by mistake, with the reason): held as close is. */
-export const cancelHeld = (record: IncidentRecord): string | null => closeHeld(record)
 
 /** Edit the report (EditModeBar for the safety roles): manage, while OPEN. */
 export function editHeld(record: IncidentRecord): string | null {
@@ -269,7 +284,7 @@ export function filingHeld(record: IncidentRecord): string | null {
 
 export interface PersonDraft {
   readonly key: string
-  readonly who: 'EMPLOYEE' | 'OUTSIDE'
+  readonly who: 'EMPLOYEE' | 'COLLEAGUE' | 'OUTSIDE'
   readonly employeeId: string | null
   readonly employeeName: string | null
   readonly outsideName: string
@@ -299,9 +314,10 @@ export interface ReportDraft {
 
 export const newReportDraft = (now: string): ReportDraft => ({ kind: null, what: '', occurredAt: now, stationId: null, machineId: null, place: '', immediateAction: '', people: [] })
 
-export const newPersonDraft = (key: string, kind: IncidentKind | null): PersonDraft => ({
+/** `canPick`: this reader has the staff list; else a colleague is written by hand. */
+export const newPersonDraft = (key: string, kind: IncidentKind | null, canPick = true): PersonDraft => ({
   key,
-  who: 'EMPLOYEE',
+  who: canPick ? 'EMPLOYEE' : 'COLLEAGUE',
   employeeId: null,
   employeeName: null,
   outsideName: '',
@@ -345,7 +361,7 @@ export function personBody(person: PersonDraft): PersonBody {
   const injured = person.involvement === 'INJURED'
   return {
     involvement: person.involvement,
-    ...(person.who === 'EMPLOYEE' && person.employeeId ? { employeeId: person.employeeId } : { outsideName: person.outsideName.trim() }),
+    ...(person.who === 'EMPLOYEE' && person.employeeId ? { employeeId: person.employeeId } : person.who === 'COLLEAGUE' ? { outsideName: person.outsideName.trim() || UNNAMED_COLLEAGUE, colleague: true } : { outsideName: person.outsideName.trim() }),
     ...(injured ? { bodyParts: [...person.bodyParts], bodySide: person.bodyParts.length > 0 ? person.bodySide : null, nature: person.nature, firstAidGiven: person.firstAidGiven, sentToHospital: person.sentToHospital } : {}),
   }
 }
@@ -414,7 +430,8 @@ export function editDraftHeld(record: IncidentRecord, draft: EditDraft): string 
   if (!draft.what.trim()) return 'held.report.what'
   if (draft.kind !== 'INJURY' && record.people.injured > 0) return 'refusal.STAYS_INJURY'
   if (!record.station && !record.machine && !record.area && !draft.place.trim()) return 'refusal.WHERE_MISSING'
-  return null
+  const wrongKind = draft.kind === record.kind && draft.severity === record.severity ? null : severityOfKind(draft.kind, draft.severity)
+  return wrongKind ? `refusal.${wrongKind}` : null
 }
 
 export const EDIT_SEVERITIES = INCIDENT_SEVERITIES
@@ -494,8 +511,15 @@ export interface FilingDraft {
   readonly fatal: boolean
 }
 
-export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[]): FilingDraft {
-  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal: false }
+/**
+ * The filing as it is typed. `fatal`: nobody wrote whose report of the fatal accident it is, so a new one is that until the person says otherwise.
+ * The one hurt person who has no answer yet is chosen; whose LIFE it is, is never guessed: chosen only when nobody else was hurt (`hurt`: all of
+ * them, also from outside).
+ */
+export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false, hurt = injured.length): FilingDraft {
+  const open = injured.filter(notAnswered)
+  const [one] = fatal ? (hurt === 1 ? injured : []) : injured.length === 1 ? injured : open.length === 1 ? open : []
+  if (!filing) return { filingId: 'new', personId: one?.id ?? null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
   return {
     filingId: filing.id,
     personId: filing.personId,
@@ -521,16 +545,53 @@ export function filingTypeFor(absence: string): 'STATISTICAL' | 'INSURANCE' | nu
   return null
 }
 
+// ---- "Say who it was" ----------------------------------------------------------------------------------------------------------
+
+export type WhoSaid = { readonly employee: { readonly id: string; readonly name: string } } | { readonly outsideName: string; readonly colleague: boolean }
+
+/** The first person who was hurt and has no staff record: INAIL's report cannot name them yet. */
+export const firstWithoutRecord = (people: readonly IncidentPerson[]): IncidentPerson | null => people.find((person) => person.involvement === 'INJURED' && person.employee === null) ?? null
+
+/** The whole person as the API takes them: who they are changes, the injury stays as it was read. */
+export function whoBody(person: IncidentPerson, said: WhoSaid, version: number): PersonBody & { readonly version: number } {
+  const injured = person.involvement === 'INJURED'
+  return {
+    version,
+    involvement: person.involvement,
+    ...('employee' in said ? { employeeId: said.employee.id } : { outsideName: said.outsideName, colleague: said.colleague }),
+    ...(injured ? { bodyParts: [...person.bodyParts], bodySide: person.bodySide, nature: person.nature, firstAidGiven: person.firstAidGiven, sentToHospital: person.sentToHospital } : {}),
+  }
+}
+
+/** The person after it was said, as the record would show them read again. */
+export const saidWho = (person: IncidentPerson, said: WhoSaid, version: number): IncidentPerson =>
+  'employee' in said
+    ? { ...person, employee: said.employee, outsideName: null, colleague: false, version }
+    : { ...person, employee: null, outsideName: said.outsideName, colleague: said.colleague, noDaysReport: person.noDaysReport && said.colleague, version }
+
 /** The injured people of the company a filing is for (FILING_NOT_EMPLOYEE otherwise). */
-export const filingPeople = (people: readonly IncidentPerson[]): IncidentPerson[] => people.filter((person) => person.involvement === 'INJURED' && person.employee !== null)
+/** Who is asked: the hurt people of ours, also a colleague without a staff record (0 days is an answer for them too). */
+export const filingPeople = (people: readonly IncidentPerson[]): IncidentPerson[] => people.filter((person) => person.involvement === 'INJURED' && (person.employee !== null || person.colleague))
+const notAnswered = (person: IncidentPerson): boolean => person.filings === 0 && !person.noDaysReport
+
+/** Who must get a name before the filing opens: whoever is still asked is a colleague nobody named, or nobody who was hurt is one of ours. */
+export function whoFirst(people: readonly IncidentPerson[]): IncidentPerson | null {
+  const ours = filingPeople(people)
+  if (ours.length === 0) return firstWithoutRecord(people)
+  const open = ours.filter(notAnswered)
+  return open.length > 0 && open.every((person) => person.employee === null && person.outsideName === UNNAMED_COLLEAGUE) ? open[0]! : null
+}
 
 /** Record filing (design pop:filing): the holds in our words, the same order as the API. */
-export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, facts: { occurredAt: string; now: Date }): string | null {
+export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, facts: { occurredAt: string; now: Date; people?: readonly IncidentPerson[] }): string | null {
+  // INAIL's report names a staff record; only "0 days" needs none.
+  const byHand = draft.filingId === 'new' && facts.people?.find((person) => person.id === draft.personId)?.employee === null
   // A filing recorded as filed takes only INAIL's receipt now.
   if (filing?.status === 'FILED') return draft.receipt ? null : 'refusal.FILING_FILED'
   // B-W2b-GF2: a fatal accident's report runs from the accident: no absence, no certificate; sent after the accident.
   if (draft.fatal) {
     if (draft.filingId === 'new' && !draft.personId) return 'held.filing.person'
+    if (byHand) return 'held.filing.who'
     if (draft.expectedAbsenceDays.trim() || draft.actualAbsenceDays.trim() || draft.certificateReceivedAt || draft.certificateReference.trim()) return 'refusal.FATAL_NO_CERTIFICATE'
     if (draft.filedAt || draft.protocolNumber.trim()) {
       if (!draft.filedAt) return 'held.filing.filedAt'
@@ -545,7 +606,9 @@ export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, 
     if (!draft.personId) return 'held.filing.person'
     const absence = days(draft.expectedAbsenceDays)
     if (absence === null) return 'held.filing.absence'
-    if (filingTypeFor(draft.expectedAbsenceDays) === null) return 'refusal.NO_FILING_NEEDED'
+    if (absence > 0 && byHand) return 'held.filing.who'
+    // 0 is an answer: no day was lost, so there is nothing to send and nothing else to write.
+    if (absence === 0) return draft.certificateReceivedAt || draft.certificateReference.trim() || draft.filedAt || draft.protocolNumber.trim() || draft.receipt ? 'refusal.NO_FILING_NEEDED' : null
   } else {
     if (draft.expectedAbsenceDays.trim() && days(draft.expectedAbsenceDays) === null) return 'held.filing.absence'
     if (draft.actualAbsenceDays.trim() && days(draft.actualAbsenceDays) === null) return 'held.filing.absence'
@@ -570,6 +633,8 @@ export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, 
 
 /** The calls a recorded filing makes, in order: the absence and the certificate, then the filing, then the receipt. */
 export interface FilingPlan {
+  /** 0 days: the person's answer, kept on the person; no filing. */
+  readonly none: { readonly personId: string } | null
   readonly add: { incidentPersonId: string; expectedAbsenceDays: number; certificateReference?: string; certificateReceivedAt?: string } | { incidentPersonId: string; fatal: true } | null
   readonly edit: { expectedAbsenceDays?: number | null; actualAbsenceDays?: number | null; certificateReference?: string | null; certificateReceivedAt?: string } | null
   readonly file: { filedAt: string; protocolNumber: string } | null
@@ -580,8 +645,10 @@ export function filingPlan(draft: FilingDraft, filing: InailFiling | null): Fili
   const file = draft.filedAt && draft.protocolNumber.trim() && filing?.status !== 'FILED' ? { filedAt: new Date(draft.filedAt).toISOString(), protocolNumber: draft.protocolNumber.trim() } : null
   if (draft.filingId === 'new' || !filing) {
     // B-W2b-GF2: a fatal accident's report: the person only (the API makes it due 24 hours after the accident).
-    if (draft.fatal) return { add: { incidentPersonId: draft.personId ?? '', fatal: true }, edit: null, file, receipt: draft.receipt }
+    if (draft.fatal) return { none: null, add: { incidentPersonId: draft.personId ?? '', fatal: true }, edit: null, file, receipt: draft.receipt }
+    if (days(draft.expectedAbsenceDays) === 0) return { none: { personId: draft.personId ?? '' }, add: null, edit: null, file: null, receipt: null }
     return {
+      none: null,
       add: {
         incidentPersonId: draft.personId ?? '',
         expectedAbsenceDays: days(draft.expectedAbsenceDays) ?? 0,
@@ -600,11 +667,11 @@ export function filingPlan(draft: FilingDraft, filing: InailFiling | null): Fili
   if (actual !== filing.actualAbsenceDays) edit.actualAbsenceDays = actual
   if (draft.certificateReference.trim() !== (filing.certificateReference ?? '')) edit.certificateReference = draft.certificateReference.trim() || null
   if (draft.certificateReceivedAt && (!filing.certificateReceivedAt || new Date(draft.certificateReceivedAt).getTime() !== new Date(filing.certificateReceivedAt).getTime())) edit.certificateReceivedAt = new Date(draft.certificateReceivedAt).toISOString()
-  return { add: null, edit: filing.status === 'FILED' || Object.keys(edit).length === 0 ? null : edit, file, receipt: draft.receipt }
+  return { none: null, add: null, edit: filing.status === 'FILED' || Object.keys(edit).length === 0 ? null : edit, file, receipt: draft.receipt }
 }
 
 /** Nothing to send. */
-export const planEmpty = (plan: FilingPlan): boolean => !plan.add && !plan.edit && !plan.file && !plan.receipt
+export const planEmpty = (plan: FilingPlan): boolean => !plan.none && !plan.add && !plan.edit && !plan.file && !plan.receipt
 
 // ---- the API's refusals in our words ----------------------------------------------------------------------------------------
 
@@ -671,4 +738,5 @@ export function incidentOfChange(change: { readonly type: string; readonly field
 
 // ---- people in words (only what a protected read handed the page) ----------------------------------------------------------
 
-export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName'>): string => person.employee?.name ?? person.outsideName ?? ''
+export const personName = (person: Pick<IncidentPerson, 'employee' | 'outsideName' | 'colleague'>, t: (key: string) => string): string =>
+  person.employee?.name ?? (person.colleague && person.outsideName === UNNAMED_COLLEAGUE ? t('person.unnamed') : person.outsideName) ?? ''

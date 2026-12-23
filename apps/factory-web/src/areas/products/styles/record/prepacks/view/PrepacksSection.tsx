@@ -207,7 +207,7 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
     </>
   )
   const addButton = (
-    <Button size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
+    <Button key="add" size="sm" heldReason={addHeld} onClick={() => actions?.onDialog?.({ kind: 'prepack', prepackId: null })} aria-keyshortcuts="p">
       <Plus size={13} aria-hidden /> {t('prepacks.add')}
     </Button>
   )

@@ -15,6 +15,7 @@
   },
   "refusal": {
     "DATABASE": "Someone changed this at the same moment: it was read again, try once more.",
+    "NOT_SENT": "Invoices are not at the tax office yet: say who gives them in.",
     "SWITCH_OFF": "This waits for the accountant: its switch is off (Finance settings › Tax set-up).",
     "IN_FORCE": "A code in force is never edited: make a new version from a later day.",
     "OVERLAP": "Another version of this code covers some of these days: change its days first.",
@@ -748,6 +749,22 @@
     "stepUp": "Change how the company sends its e-invoices: type the code from your authenticator app.",
     "wentLive": "The company is live: invoices now go to SDI for real.",
     "backInTest": "The company is back in test mode: nothing goes to SDI.",
+    "gives": {
+      "title": "Who gives our invoices to the tax office?",
+      "app": "The app",
+      "appSays": "Every invoice goes there with your press.",
+      "appNotLinked": "The app is not connected yet. Until then every invoice stands in To do, and you say for each one that it went.",
+      "accountant": "Our accountant",
+      "accountantSays": "They take the e-invoice files from the app. Nobody is asked for a new invoice any more. One the tax office refused stays in To do.",
+      "savedAccountant": "Saved. What you issue from now on goes with your accountant.",
+      "savedApp": "Saved. The app gives them in from now on. What was issued while your accountant had it went with them.",
+      "waiting_one": "{count} invoice is not at the tax office yet: {numbers}",
+      "waiting_other": "{count} invoices are not at the tax office yet: {numbers}",
+      "waitingAsk": "Who gives this in? What you issue from now on goes with your accountant.",
+      "waitingAccountant": "Our accountant, this too",
+      "waitingApp": "The app: keep it in To do",
+      "waitingCancel": "Cancel"
+    },
     "days": {
       "title": "By when is it at the tax office?",
       "explain": "To do shows every invoice that has its number and is not there yet, with its last day. A monthly invoice always has the 15th of the next month.",

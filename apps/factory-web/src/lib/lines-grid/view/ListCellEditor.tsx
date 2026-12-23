@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { Pencil, Plus, Search } from 'lucide-react'
-import { Input } from '@nexus/ui/primitives'
+import { Button, Input } from '@nexus/ui/primitives'
 import { ListboxPanel } from '../../i18n/ds-parts'
 import type { ListboxPanelOption } from '@nexus/ui/components'
 import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
-import { filterChoices } from '../choices'
+import { filterChoices, isCurrent, takesRow } from '../choices'
 
 /** The editor's words (the grid's catalogue, passed in: the popup is drawn under the page's body). */
 export interface ListEditorWords {
@@ -19,6 +19,16 @@ export interface ListEditorWords {
   /** "use your own words: “suit t”" */
   readonly otherWords: (typed: string) => string
   readonly none: string
+  /** "Other" pressed first: what the field asks for, the button that takes it, and the way back to the list. */
+  readonly ownWords: string
+  readonly takeWords: string
+  readonly backToList: string
+  /** What a screen reader hears of the open list: how to choose, and how to leave it. */
+  readonly spoken: string
+  /** The same in a phone's sheet, which Escape closes. */
+  readonly spokenSheet: string
+  /** While the choices are read. */
+  readonly reading: string
 }
 
 export interface ListCellEditorProps {
@@ -27,6 +37,11 @@ export interface ListCellEditorProps {
   readonly onValueChange?: (value: unknown) => void
   readonly stopEditing?: (cancel?: boolean) => void
   readonly options: readonly GridListOption[]
+  /** The choices as they are now, and whether they are still being read: an open list fills itself when they come. */
+  readonly reading?: boolean
+  readonly live?: { readonly options: () => readonly GridListOption[]; readonly loading: () => boolean }
+  /** Tab on a list nobody typed or moved in: true when it went on to the control beside the grid, else the grid opens its next cell. */
+  readonly onPass?: (backwards: boolean) => boolean
   /** Other: the person's own words are taken. */
   readonly words?: boolean
   /** New…: the host's small window. */
@@ -50,17 +65,35 @@ const typedStart = (key: string | null | undefined): string => (key && key.lengt
  * the typed words as its start) and Other (the typed words as the cell's value). The design system's Input + ListboxPanel inside the
  * grid's own custom editor — factory code never imports the grid engine (check-ag-grid-import-boundary): like the orders sheet's day
  * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row; Esc
- * leaves the cell as it was.
+ * leaves the cell as it was. Tab takes a row only when the person typed or moved in the list: who only passes by takes nothing.
  */
-export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
+export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options: given, reading: readingNow = false, live, onPass, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
+  const [waits, setReading] = useState(() => live?.loading() ?? false)
+  const reading = waits || readingNow
+  useEffect(() => {
+    if (!waits || !live) return
+    const timer = setInterval(() => (live.loading() ? undefined : setReading(false)), 200)
+    return () => clearInterval(timer)
+  }, [waits, live])
+  // Once read, the newest choices: the list was opened before they were there.
+  const options = useMemo(() => (live ? live.options() : given), [live, given, waits])
   const [query, setQuery] = useState(() => typedStart(eventKey))
-  const [active, setActive] = useState(0)
+  const current = typeof value === 'string' ? value : ''
+  // The list opens on the cell's own value; an empty cell's on the first row.
+  const [active, setActive] = useState(() => (typedStart(eventKey) === '' ? Math.max(0, options.findIndex((option) => isCurrent(option, current))) : 0))
+  // The person typed or moved in the list: only then a row is meant.
+  const [moved, setMoved] = useState(false)
+  const id = useId()
+  // "Other" pressed before a word is typed: the same field asks for the words, and a button takes them.
+  const [asks, setAsks] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    input.current?.focus()
-  }, [])
+    // In a phone's sheet the keyboard would cover the choices: it comes when the field is touched.
+    if (!inSheet) input.current?.focus()
+  }, [inSheet])
   const typed = query.trim()
   const panel = useMemo<ListboxPanelOption[]>(() => {
+    if (asks) return []
     const found = filterChoices(query, options).map((option) => ({
       value: option.value,
       label: option.label,
@@ -74,8 +107,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       ...(words ? [{ value: OTHER, label: labels.other, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
     ]
     return [...found, ...more]
-  }, [query, typed, options, offersNew, words, labels])
-  const current = typeof value === 'string' ? value : ''
+  }, [asks, query, typed, options, offersNew, words, labels])
 
   /** What a row reports: a pick, New… with the typed words, or the typed words (Other without words reports nothing). */
   const reportOf = (chosen: string): string | null => {
@@ -86,8 +118,10 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
   const choose = (chosen: string) => {
     const report = reportOf(chosen)
     if (report === null) {
-      if (chosen === OTHER) input.current?.focus()
-      else stopEditing?.(true)
+      if (chosen === OTHER) {
+        setAsks(true)
+        input.current?.focus()
+      } else stopEditing?.(true)
       return
     }
     onValueChange?.(report)
@@ -98,34 +132,54 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       event.stopPropagation()
+      setMoved(true)
       const last = panel.length - 1
       setActive((at) => (event.key === 'ArrowDown' ? Math.min(last, at + 1) : Math.max(0, at - 1)))
       return
     }
     if (event.key === 'Enter' || event.key === 'Tab') {
       const row = panel[active]
-      const report = row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
+      const meant = moved || typed !== ''
+      if (event.key === 'Tab' && !meant && onPass?.(event.shiftKey)) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      const report = !takesRow(event.key, { meant, own: row !== undefined && isCurrent(row, current) }) ? null : row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
       if (report !== null) onValueChange?.(report)
       if (inSheet && event.key === 'Enter') stopEditing?.()
     }
   }
   return (
-    <div className="fw-lg-listeditor" role="group" aria-label={label}>
+    <div className={inSheet ? 'fw-lg-listeditor is-sheet' : 'fw-lg-listeditor'} role="group" aria-label={label}>
       <Input
         ref={input}
         size="sm"
-        leadingIcon={<Search size={14} aria-hidden />}
-        suffix={<span className="fw-lg-quiet">{labels.keysHint}</span>}
+        leadingIcon={asks ? <Pencil size={14} aria-hidden /> : <Search size={14} aria-hidden />}
+        {...(inSheet || asks ? {} : { suffix: <span className="fw-lg-quiet">{labels.keysHint}</span> })}
         value={query}
-        aria-label={labels.search}
-        placeholder={labels.search}
+        aria-label={asks ? labels.ownWords : labels.search}
+        {...(asks ? {} : { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list' as const, 'aria-controls': `${id}-listbox`, 'aria-describedby': `${id}-how`, ...(panel.length > 0 ? { 'aria-activedescendant': `${id}-o${active}` } : {}) })}
+        placeholder={asks ? labels.ownWords : labels.search}
         onChange={(event) => {
           setQuery(event.target.value)
           setActive(0)
         }}
         onKeyDownCapture={onKeyDownCapture}
       />
-      <ListboxPanel
+      {asks ? (
+        <span className="fw-lg-listown">
+          <Button size="sm" variant="primary" heldReason={typed ? null : labels.ownWords} onClick={() => choose(OTHER)}>
+            {labels.takeWords}
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => setAsks(false)}>
+            {labels.backToList}
+          </Button>
+        </span>
+      ) : null}
+      {asks ? null : <span id={`${id}-how`} className="fw-sr-only">{inSheet ? labels.spokenSheet : labels.spoken}</span>}
+      {asks ? null : <ListboxPanel
+        idPrefix={id}
         options={panel}
         value={current}
         query=""
@@ -138,8 +192,9 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         emptyLabel={undefined}
         ariaLabel={label}
         className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
-      />
-      {panel.length === 0 ? <p className="fw-lg-quiet">{labels.none}</p> : null}
+      />}
+      {reading && !asks ? <p className="fw-lg-quiet" role="status">{labels.reading}</p> : null}
+      {panel.length === 0 && !asks && !reading ? <p className="fw-lg-quiet">{labels.none}</p> : null}
     </div>
   )
 }

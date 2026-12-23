@@ -123,6 +123,16 @@
   background: var(--nds-primary-soft);
 }
 
+/* ── who pays the transport ── */
+.fw-opk-payer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
 /* ── the pictures ── */
 .fw-opk-pics {
   display: inline-flex;
@@ -348,6 +358,10 @@
   align-items: center;
   gap: var(--nds-space-12);
   padding: var(--nds-space-8) var(--nds-space-6);
+}
+/* A single piece of a box in our warehouse: under its box, a step to the right. */
+.fw-opk-list li.is-single {
+  padding-left: var(--nds-space-24);
 }
 .fw-opk-list li + li {
   border-top: 1px solid var(--nds-border-subtle);

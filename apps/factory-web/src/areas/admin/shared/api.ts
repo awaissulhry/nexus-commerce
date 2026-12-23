@@ -64,6 +64,8 @@ export const companySchema = z.object({
   locale: z.string(),
   fiscalYearStartMonth: z.number(),
   documentFooter: z.string().nullable(),
+  /** A company outside Italy: the tax rate of a sale inside its own country. */
+  homeTaxRatePct: z.string().nullable().optional(),
   status: masterStatus,
   invoicing: z.object({ ready: z.boolean(), issues: z.array(z.object({ path: z.string(), message: z.string() })) }),
   version: z.number(),
@@ -206,6 +208,10 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
       /** With `link`: none can go, or this address is blocked. */
       because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
       link: z.string().optional(),
+      /** With `sent` from the factory's own mailbox: the code to tell this person by voice, once. */
+      code: z.string().optional(),
+      /** With `already_sent`: the first answer showed the code, and it is kept nowhere. */
+      codeGone: z.boolean().optional(),
     }),
   })
 
@@ -218,7 +224,7 @@ export const signInLink = (api: ApiClient, userId: string, idempotencyKey: strin
   api.post(`/auth/users/${encodeURIComponent(userId)}/sign-in-link`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional() }),
+    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional(), /** With `already_sent`: that code is kept nowhere. */ codeGone: z.boolean().optional() }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 

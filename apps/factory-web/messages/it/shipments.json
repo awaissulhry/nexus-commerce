@@ -424,7 +424,8 @@
       "ok_one": "{count} collo imballato",
       "ok_other": "{count} colli imballati",
       "open_one": "{count} cosa ancora da imballare",
-      "open_other": "{count} cose ancora da imballare"
+      "open_other": "{count} cose ancora da imballare",
+      "ready": "È tutto dentro. La spedizione non è ancora segnata come imballata."
     },
     "ddt": {
       "name": "DDT emesso",
@@ -975,14 +976,15 @@
       "NO_SETTINGS": "Il sito non ha impostazioni di spedizione, quindi nessuna regola: scrivi il trasporto a mano.",
       "CUSTOMER_COLLECTS": "Il cliente ritira la merce: nessun trasporto addebitato.",
       "BUYER_INCOTERM": "Le condizioni del cliente lasciano il trasporto al cliente: nessun trasporto addebitato.",
-      "NO_PRICE": "L’ordine non ha un prezzo (deve ancora arrivare, o è un ordine di sostituzione): la regola non addebita il trasporto.",
+      "NO_PRICE": "L’ordine non ha un prezzo, come un ordine di sostituzione: la regola non addebita il trasporto.",
       "OTHER_CURRENCY": "L'ordine è in un'altra valuta rispetto alla regola del sito: scrivi il trasporto a mano.",
       "RULE_NONE": "Il sito non addebita il trasporto di base.",
       "FREE_FROM": "L'ordine raggiunge il valore di porto franco del sito: il trasporto è gratuito.",
       "PER_SHIPMENT": "La regola del sito addebita un importo per spedizione.",
       "PER_PARCEL_one": "La regola del sito addebita un importo per collo ({parcels} collo).",
       "PER_PARCEL_other": "La regola del sito addebita un importo per ciascuno dei {parcels} colli.",
-      "NO_PARCELS": "La regola del sito addebita per collo e la spedizione non ha ancora colli."
+      "NO_PARCELS": "La regola del sito addebita per collo e la spedizione non ha ancora colli.",
+      "PRICE_TO_FOLLOW": "Il prezzo deve ancora arrivare: fino ad allora la regola non addebita il trasporto."
     }
   },
   "invoice": {
@@ -1225,6 +1227,11 @@
     "reason": {
       "label": "Motivo",
       "held": "Scrivi il motivo (almeno 3 lettere)"
+    },
+    "toProve": {
+      "label": "Ancora da provare",
+      "line_one": "{count} capo per {who}, partito il {day}: aggiungi i documenti che è arrivato.",
+      "line_other": "{count} capi per {who}, partiti il {day}: aggiungi i documenti che sono arrivati."
     }
   },
   "export": {

@@ -1,0 +1,134 @@
+{
+  "orders": {
+    "summary": {
+      "vat": "Tax",
+      "vatLater": "Tax comes with the invoice",
+      "grossConsumer": "Total, tax included",
+      "totalNoVat": "Total without tax"
+    },
+    "lines": {
+      "vatNature": "Tax {nature}",
+      "col": {
+        "unitGross": "Unit price (tax incl.)",
+        "vat": "Tax"
+      }
+    },
+    "docType": {
+      "TD01": "Invoice",
+      "TD02": "Deposit invoice",
+      "TD04": "Credit note",
+      "TD24": "Deferred invoice",
+      "TD05": "Debit note"
+    },
+    "newOrder": {
+      "customerHint": "Name, code or tax number.",
+      "noTax": "No tax details yet: the prices are without tax, and tax comes with the invoice."
+    },
+    "priceCheck": {
+      "col": {
+        "value": "Without tax"
+      },
+      "valueOf": "{line}: the customer's price without tax"
+    },
+    "moneyTab": {
+      "totals": {
+        "tile": {
+          "total": "Order total · tax incl.",
+          "totalNoVat": "Order total · without tax"
+        },
+        "hint": {
+          "netVat": "{net} + tax {vat}"
+        },
+        "transport": {
+          "ALL": "transport {amount} without tax comes on the invoice",
+          "DELIVERY": "transport comes on the invoice: {amount} without tax for each delivery",
+          "BOX": "transport comes on the invoice: {amount} without tax for each box"
+        }
+      },
+      "hand": {
+        "REPLACE_DEPOSIT": {
+          "never": "A deposit's amount is never edited: the old request stays as it was, with its own history."
+        }
+      },
+      "price": {
+        "info": "Our price beside the customer's own price (their PO, their portal, or typed by us), line by line, without tax, to the cent. It is not a price-list check. A difference accepted by hand opens again by itself when either price changes.",
+        "exact": "Without tax, exact to the cent. Difference = our price minus the customer's."
+      }
+    },
+    "problem": {
+      "write": {
+        "issue": {
+          "company": "The invoice can’t be issued yet: the company’s data for invoices is not complete (tax number, address). Nothing was recorded."
+        }
+      }
+    }
+  },
+  "finance": {
+    "action": {
+      "downloadPdf": "Download the PDF"
+    },
+    "basis": {
+      "GROSS": "Prices with tax",
+      "NET": "Prices without tax"
+    },
+    "check": {
+      "LINE": "A line is not complete (description, quantity, price or tax)."
+    },
+    "col": {
+      "vat": "Tax"
+    },
+    "credit": {
+      "amount": "Amount with tax",
+      "body": "A credit note corrects an issued invoice: it is a new draft you check and issue like any invoice. Amounts are positive.",
+      "modes": {
+        "amountHint": "An amount with its tax included (a price reduction)."
+      }
+    },
+    "csv": {
+      "vat": "Tax"
+    },
+    "docs": {
+      "draft": {
+        "body": "The paper is made when the invoice gets its number."
+      },
+      "pdf": "{number} (PDF)",
+      "pdfWhat": "The invoice, to read, print and send"
+    },
+    "lines": {
+      "col": {
+        "vat": "Tax"
+      }
+    },
+    "money": {
+      "deductedHere": "Deducted on this invoice: {amount} (tax included)"
+    },
+    "record": {
+      "sendCopyHint": "Write to the customer from the thread and attach the PDF"
+    },
+    "recordPay": {
+      "customerHint": "Name, code or tax number"
+    },
+    "settings": {
+      "company": {
+        "vat": "Tax number"
+      }
+    },
+    "tab": {
+      "lines": "Lines & tax"
+    },
+    "totals": {
+      "col": {
+        "vat": "Tax"
+      },
+      "summary": "Tax summary",
+      "vat": "Tax"
+    },
+    "vat": {
+      "whyLabel": "Why no tax: {code}",
+      "whyTitle": "Why no tax?"
+    },
+    "fromDdts": {
+      "valueHint": "Without tax; the draft adds the tax"
+    }
+  }
+}

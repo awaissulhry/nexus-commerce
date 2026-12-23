@@ -105,6 +105,8 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *   PO_NUMBER_REQUIRED     the customer's own order number is not there yet: "Without it". The invoice asks for it again.
  *   MATERIAL               a material is short when the work is printed and started: "Start anyway".
  *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
+ *   NO_START_SIZE          a made-to-measure piece names no size its pattern starts from: the product's own is used, by name.
+ *   MEASURES_NOT_COMPARED  some measures of the person were not compared with the certificate; when no main one was, it is asked in words.
  *   PACKAGE_CHANGE_WAITS   the customer has not answered our change of its package, and the goods leave: "Send as last agreed". What both
  *                          sides agreed on goes, our change ends, and the customer is told.
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
@@ -114,11 +116,14 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *   PRINT_TICK_CODES       the normal stops of Print and start (above)
  *
  *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
+ *   SIZE_ADDED             a product in use gets one more size: nothing that is there changes. Taking one out, or another base, asks for words.
  *
  * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
- * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
+ * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall. One stands near
+ * the law on purpose: MEASURES_NOT_COMPARED (a made-to-measure piece whose certificate covers it: a main measure was compared,
+ * another place was not). The certificate's own answer is no tick, and without one main measure it asks for words (NO_MEASURE_COMPARED).
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

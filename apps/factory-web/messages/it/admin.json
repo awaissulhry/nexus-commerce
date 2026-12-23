@@ -81,6 +81,7 @@
     "title": "Conferma con un codice nuovo",
     "confirm": "Conferma",
     "sentence": {
+      "country": "Un altro paese cambia l’imposta di ogni fattura. Scrivi il codice di 6 cifre della tua app di autenticazione.",
       "default": "Inserisci il codice di 6 cifre dall'app di autenticazione per fare questa modifica.",
       "invite": "Invitare persone (e dar loro ruoli) richiede un codice nuovo dall'app di autenticazione.",
       "workerRoles": "Dare ruoli di reparto a un operatore richiede un codice nuovo dall'app di autenticazione.",
@@ -147,7 +148,8 @@
     "fixFirst_one": "Correggi prima 1 problema",
     "fixFirst_other": "Correggi prima {count} problemi",
     "unsaved_one": "1 modifica non salvata",
-    "unsaved_other": "{count} modifiche non salvate"
+    "unsaved_other": "{count} modifiche non salvate",
+    "percent": "Un’aliquota da 0 a 100, per esempio 18."
   },
   "grains": {
     "label": "Vede i soldi",
@@ -418,6 +420,30 @@
       "title": "Valori predefiniti",
       "hint": "Valori con cui iniziano i nuovi record di questa società.",
       "where": "Il dominio di invio delle e-mail di questa società si imposta in Sistema › Connessioni e API; le sue numerazioni in Sistema › Documenti e numerazioni."
+    },
+    "country": {
+      "ask": {
+        "OUT": { "title": "{name} non è un’azienda italiana?", "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia." },
+        "IN": { "title": "{name} è un’azienda italiana?", "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane." },
+        "yes": "Sì, cambia il paese"
+      },
+      "stop": {
+        "INVOICES": "Questa azienda ha già emesso fatture, quindi il suo paese resta. Crea una nuova azienda per l’altro paese.",
+        "TAX_OFFICE": "Questa azienda è collegata al Sistema di Interscambio. Prima chiudi il collegamento.",
+        "REGIME": "Questa azienda ha un regime fiscale italiano. Svuota anche quel campo, poi salva di nuovo.",
+        "VAT_NUMBER": "Questa azienda ha una partita IVA italiana. Svuota anche quel campo, o scrivi il suo numero, poi salva di nuovo."
+      }
+    },
+    "abroad": {
+      "identityHint": "Quello che ogni fattura e bolla di questa azienda stampa.",
+      "register": "Numero nel registro delle società",
+      "registerHint": "Come lo dà il vostro registro; vuoto se non c’è.",
+      "homeRate": "Aliquota per una vendita dentro {country} (%)",
+      "homeRateHint": "Chiedete al vostro consulente. La merce che lascia il paese porta lo 0 %.",
+      "homeRateNone": "Non ancora scritta",
+      "invoices": "Fatture",
+      "invoicesHint": "Il PDF è la fattura. Niente va a un ufficio delle imposte.",
+      "numberMissing": "Il numero fiscale"
     }
   },
   "site": {
@@ -626,12 +652,15 @@
         "link_blocked": "bloccato, lì non parte nessuna email: il link è qui sotto",
         "sent": "inviato",
         "already_sent": "già inviato prima",
-        "not_sent": "non inviato: nessuna e-mail è partita",
+        "not_sent": "non inviato",
         "refused": "rifiutato",
         "link": "il link è qui sotto: dallo tu",
-        "link_given": "il suo link è stato mostrato prima (non conservato)"
+        "link_given": "il suo link è stato mostrato prima (non conservato)",
+        "code": "inviato. Di’ a questa persona il codice",
+        "codeGone": "già inviato. Il codice non è conservato: premi di nuovo per un nuovo link e codice"
       },
-      "notSent": "Nessuno ha ricevuto un link: ora non può partire nessuna e-mail. Resta con lo stato Invitato.",
+      "notSent": "L’e-mail non è partita, o non è sicuro. Resta con lo stato Invitato: invita di nuovo quando la posta funziona. Contano solo il link e il codice più nuovi.",
+      "codes": "La sola e-mail non apre l’accesso. Di’ a ogni persona il suo codice a voce, non per e-mail. Lo scrive nella pagina del link. Lo vedi una volta sola: annotalo prima di chiudere. Codice perso: invita di nuovo la persona. Conta solo il codice più nuovo.",
       "done_one": "1 invito inviato.",
       "done_other": "{count} inviti inviati.",
       "byHand": {
@@ -833,10 +862,11 @@
       "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta, finché il server tiene questo indirizzo. Si vede solo ora.",
       "linkFor": "Link di accesso per {name}",
       "until": "Funziona fino al {when}.",
-      "notSent": "Nessuna e-mail è partita: riprova più tardi.",
+      "notSent": "L’e-mail non è partita, o non è sicuro: crea un nuovo link più tardi. Conta solo il più nuovo.",
       "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo.",
+      "codeGone": "Il link è già partito. Il codice non è conservato: premi di nuovo per un nuovo link e codice.",
       "codeTitle": "Il link è andato per e-mail. Di’ a {name} questo codice",
-      "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail."
+      "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail. Codice perso: crea un nuovo link. Conta solo il codice più nuovo."
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",
@@ -1398,7 +1428,7 @@
       "ARCHIVED": "Archiviata"
     },
     "relay": {
-      "FAKE": "Prova (non stampa niente)"
+      "FAKE": "Stampante di prova (non esce carta)"
     },
     "empty": {
       "title": "Nessuna stampante",
@@ -1413,7 +1443,7 @@
         "LABEL_ZPL": "Stampante di etichette {n}",
         "A4_PDF": "Stampante ufficio {n}"
       },
-      "practice": "Per ora è una prova: le etichette si registrano, e dalla stampante non esce niente.",
+      "practice": "È una stampante di prova: non esce carta. Dopo un attimo l’app dice “stampata”, come con una vera. Per vedere una stampante che non risponde, fai iniziare il suo indirizzo con “off” (in Per il tecnico).",
       "technician": "Per il tecnico",
       "target": "Indirizzo della stampante",
       "targetHint": "Il suo indirizzo o nome in rete. Vuoto: il suo codice.",
@@ -1705,6 +1735,7 @@
     "inventory_adjust": "Rettificare le giacenze con un motivo",
     "inventory_transfer": "Spostare merce tra ubicazioni",
     "inventory_transfers_manage": "Trasferimenti tra sedi: preparare, spedire con il DDT, ricevere nell’altra sede, sistemare una differenza",
+    "inventory_transfers_hand": "Pallet tra le nostre sedi, sul telefono del magazzino: dire che uno è arrivato, e che è partito quello con il DDT già fatto dall’ufficio; annullare quello che si è detto",
     "inventory_scrap": "Scartare merce con un motivo",
     "inventory_reverse": "Stornare un movimento sbagliato",
     "inventory_issue": "Prelevare e consegnare merce a un ordine di lavoro",

@@ -313,6 +313,7 @@ const SHIPMENT_DETAIL = {
   carrierName: true,
   manualTrackingNumber: true,
   /* F-OP-135 */ manualTrackingUrl: true,
+  integrationAccountId: true,
   expectedDeliveryAt: true,
   // ── B-OS-001 (order shipments tab; 13-backend §1): its customer (for the rights), why it was cancelled, the shipment it was split
   // from, whether a DDT travels with it, when it was packed. No value, no freight (the price grain's columns are never read here).
@@ -414,7 +415,7 @@ async function readMergedInto(db: Reader, cancelledIds: readonly string[]): Prom
 // ── end B-OS-001 ──
 
 /**
- * The detail of the order's shipments (read by `Shipment.salesOrderId`, as the chain is today; set C reads the orders of its lines):
+ * The detail of the order's shipments (those it is the first order of and those that carry its garments: shipmentsOfOrderWhere):
  * its version, site, how it travels, the carrier, the typed tracking number, the expected delivery, its parcels' labels and its live
  * DDT. The view decides what each reader may see of it.
  */

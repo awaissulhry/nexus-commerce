@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { useDepartments } from '../../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
@@ -12,13 +13,13 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useToast } from '@nexus/ui/components'
-import { findMaterials, type BomView, type MaterialRow, type RoutingView, type StyleView } from '../api'
+import { findMaterials, getMaterial, type BomView, type MaterialRow, type RoutingView, type StyleView } from '../api'
 import { decimalText, revisionInView } from '../model'
 import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
 import { readTemplates, type RouteTemplate } from '../routing/builder/api'
-import { readWhoGetsIt, saveAndUse, versionAgain, type Saved, type WhoGetsIt } from './api'
-import { added, changesOf, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type Ticks } from './model'
+import { readWhoGetsIt, saveAndUse, takeVersion, versionAgain, type Saved, type WhoGetsIt } from './api'
+import { added, changesOf, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
 import { useLook } from './use-look'
 import { MadeView, type MadeActions } from './view/MadeView'
 
@@ -60,7 +61,7 @@ export function useVersionPress(onNewer?: () => void) {
   const newer = useRef(onNewer)
   newer.current = onNewer
   const press = useCallback(
-    async (name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Saved>, done: (answer: Saved) => void, sent: Parameters<typeof refusedBecause>[2] = null, override: OverrideInput | null = null): Promise<void> => {
+    async <Answer,>(name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Answer>, done: (answer: Answer) => void, sent: Parameters<typeof refusedBecause>[2] = null, override: OverrideInput | null = null): Promise<void> => {
       const request = keys.current.keyed({ method: 'POST' as const, path: name, body: { ...body, override }, schema: undefined as never })
       setBusy(true)
       setStops([])
@@ -92,10 +93,17 @@ export function useVersionPress(onNewer?: () => void) {
   return { busy, stops, press, window, clear: () => setStops([]) }
 }
 
+/** Why an Undo was refused, in the server's own words (somebody saved after it). */
+const said409 = (error: unknown, locale: 'en' | 'it'): string | null => {
+  const [first] = refusedBecause(error, locale, null) ?? []
+  return typeof first === 'string' ? first : null
+}
+
 /** "Go back to this one", and the Undo of a save: the old version is in use again. */
 export function useVersionAgain(host: { readonly styleId: string; readonly onChanged: () => void }) {
   const api = useOfficeApi()
   const t = useT(MADE_NS)
+  const locale = useLocale()
   const { doneWithUndo } = useUndo()
   const { busy, stops, press, window } = useVersionPress(host.onChanged)
   const { styleId, onChanged } = host
@@ -105,7 +113,8 @@ export function useVersionAgain(host: { readonly styleId: string; readonly onCha
     const was = answer.was
     doneWithUndo({
       message: [t('said.again', { version: revision, now: answer.version.revision }), ...savedWords(answer).map((one) => t(one.key, one.params))].join(' '),
-      undo: async (key) => void (was && (await versionAgain(api, styleId, was.id, words(was.revision), null, key))),
+      undo: async (key) => void (was && (await versionAgain(api, styleId, was.id, { ...words(was.revision), instead: answer.version.id }, null, key))),
+      refusal: (error) => said409(error, locale),
       onAnswer: onChanged,
     })
   }
@@ -127,10 +136,11 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
   const [draft, setDraft] = useState<Draft>(NO_CHANGE)
   const [ticks, setTicks] = useState<Ticks>({})
-  const [lookFirst, setLookFirst] = useState(false)
+  const [lookFirst, setLookFirst] = useStateOf([draft, ticks], false)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
   const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
   const [found, setFound] = useState<readonly MaterialRow[] | null>(null)
+  const [colours, setColours] = useState<{ readonly itemId: string; readonly colours: readonly MaterialColour[] } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const revision = revisionInView(style.revisions, revisionId)
   const bomValue = bom.status === 'ready' && bom.value.revision.id === revision?.id ? bom.value : null
@@ -166,7 +176,6 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const bodyOf = (use: boolean) => ({ ...saveOut(draft, facts, { revisionId: revision?.id ?? '', version: count }, use, t('ask', { name: style.name })), ...(use ? { ...ticksOut(ticks), checkAsk: t('checkAsk', { name: style.name }) } : {}) })
   const mayLook = revision !== null && revision.status !== 'OBSOLETE' && count > 0 && who?.may.use === true && wrong.length === 0 && (changes.length > 0 || revision.status === 'DRAFT')
   const { look, now } = useLook(style.id, mayLook ? bodyOf(true) : null)
-  useEffect(() => setLookFirst(false), [draft, ticks])
 
   const base = tilesOf(routingValue)
   const route = draft.route ?? base
@@ -196,11 +205,28 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
       const words = [t('said.saved', { version }), ...savedWords(answer).map((one) => t(one.key, one.params))].join(' ')
       const was = answer.was
       if (!was) return toast(words, 'success')
-      doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, { note: t('note.again', { version: was.revision }), checkAsk: t('checkAskAgain', { version: was.revision }) }, null, key)), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
+      doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, { note: t('note.again', { version: was.revision }), checkAsk: t('checkAskAgain', { version: was.revision }), instead: answer.version.id }, null, key)), refusal: (error) => said409(error, locale), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
     }, { out: body, nameOf: (lineId) => bomValue?.lines.find((line) => line.id === lineId)?.item.name ?? '', added: draft.add.map((row) => row.name) })
   }
 
+  /** An order on an older version takes the one in use after all; its Undo puts it back on the one it had. */
+  const inUse = style.revisions.find((one) => one.status === 'RELEASED') ?? null
+  const take = (order: { readonly id: string; readonly number: string }) => {
+    if (!inUse) return
+    void press('take', { versionId: inUse.id, orders: [order.id] }, t('who.take', { version: inUse.revision }), (key) => takeVersion(api, style.id, inUse.id, [order.id], key), (answer) => {
+      onChanged()
+      const [moved] = answer.moved
+      const [stayed] = answer.stayed
+      if (!moved) return toast(stayed ? `${stayed.number}: ${t(`stay.${stayed.why}`, { version: stayed.why === 'YES' ? (stayed.yesTo ?? stayed.version) : stayed.version })}` : t('failed'), 'warning')
+      doneWithUndo({ message: t('said.took', { order: moved.number, version: inUse.revision }), undo: async (key) => void (await takeVersion(api, style.id, moved.from, [moved.id], key)), refusal: (error) => said409(error, locale), onAnswer: onChanged })
+    })
+  }
+
+  /** The colours a material comes in; it could not be read: none, and the foot of the page says that the colour is empty. */
+  const coloursOf = (itemId: string): Promise<readonly MaterialColour[]> => getMaterial(api, itemId).then((material) => material.colours.filter((colour) => colour.status === 'ACTIVE').map(({ id, name }) => ({ id, name }))).catch(() => [])
+
   const actions: MadeActions = {
+    onTake: take,
     onRetry: onChanged,
     onSelect: setSelected,
     onMove: (key, by) => route && turn(moved(route, key, by)),
@@ -210,7 +236,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     onTemplates: () => void (templates ?? readTemplates(api).then((all) => setTemplates(all.filter((one) => one.status === 'OPEN'))).catch(() => setTemplates([]))),
     onTemplate: (id) => {
       const template = templates?.find((one) => one.id === id)
-      if (template && base) turn(taken(base, template.steps.map((step) => step.departmentId), newKey))
+      if (template && base) turn(taken(base, template.steps, newKey))
     },
     onAmount: (lineId, typed) => setDraft((current) => ({ ...current, amounts: { ...current.amounts, [lineId]: typed } })),
     onSizeAmount: (lineId, size, typed) => setDraft((current) => ({ ...current, sizes: { ...current.sizes, [lineId]: { ...current.sizes[lineId], [size]: typed } } })),
@@ -225,6 +251,16 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
       setDraft((current) => ({ ...current, add: [...current.add, { ...row, key: newKey() }] }))
       setFound(null)
     },
+    onPicked: (itemId) => {
+      setColours(null)
+      void coloursOf(itemId).then((list) => setColours({ itemId, colours: list }))
+    },
+    onSwap: (line, material) => {
+      setFound(null)
+      if (!material) return setDraft((current) => ({ ...current, swaps: Object.fromEntries(Object.entries(current.swaps).filter(([id]) => id !== line.id)) }))
+      void coloursOf(material.id).then((list) => setDraft((current) => ({ ...current, swaps: { ...current.swaps, [line.id]: swapOf(line, material, list) } })))
+    },
+    onSwapColour: (lineId, colourId) => setDraft((current) => (current.swaps[lineId] ? { ...current, swaps: { ...current.swaps, [lineId]: { ...current.swaps[lineId], colourId } } } : current)),
     onDropNew: (key) => setDraft((current) => ({ ...current, add: current.add.filter((row) => row.key !== key) })),
     onUndoAll: () => {
       setDraft(NO_CHANGE)
@@ -252,11 +288,13 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
           wrong,
           who,
           look,
+          inUse: inUse?.revision ?? null,
           ticks,
           lookFirst,
           departments,
           templates,
           found,
+          colours,
           selected,
           patterns,
           busy: busy || back.busy,

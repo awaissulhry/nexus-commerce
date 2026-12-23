@@ -31,7 +31,8 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { carryOptionsAfterYes } from './copy'
-import { artworkOf, orderLinesArtwork } from './artwork' // gh-s1-reads (F13)
+import { artworkOf } from './artwork'
+import { orderLinesArtwork } from './line-designs' // gh-s1-reads (F13)
 
 /**
  * B-W2b-340 on the local stack, with the app's real routes (a throwaway PostgreSQL 17 database from the migrations, the

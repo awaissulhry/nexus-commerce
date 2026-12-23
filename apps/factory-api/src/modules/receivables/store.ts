@@ -11,6 +11,8 @@ import { REMINDER_REFUSALS, type InterestRule, type KnownReminder, type OpenInvo
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { depositsToCarry } from '../payments/deposit-money'
+import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;
@@ -163,7 +165,9 @@ const ibanOf = (terms: unknown): string | null => {
  * UNDERPAYMENT write-offs, the same sums as payments' open items), oldest first, each with its instalments and what is open on them. Row-level security
  * keeps them the tenant's; the caller filters by its grants (can()).
  *
- * B-W2b-21 (B-W2a-61's note): `depositToCarry` marks an invoice of an order (its own salesOrderId, or the order of one of
+ * `depositToCarry` (payments' `depositsToCarry`): also money of a deposit that came after the goods left or were invoiced; not on an invoice a
+ * person took that money off again: it does not go onto it by itself, so its reminders do not wait for it.
+ * B-W2b-21 (B-W2a-61's note): it marks an invoice of an order (its own salesOrderId, or the order of one of
  * its lines) that has a PAID deposit request issuing no deposit invoice (NONE: an EU business with a VIES proof) whose
  * allocations still hold money — the deposit is not carried onto an invoice yet (payments' carry reverses the request's
  * allocation and places the same money on the invoice, netting the request to 0). The ladder holds such an invoice.
@@ -193,7 +197,7 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
        AND (${ids}::uuid[] IS NULL OR i.id = ANY(${ids}::uuid[]))
        AND i."grossTotal" - coalesce(c.credited, 0) - coalesce(a.allocated, 0) - coalesce(w.written, 0) > 0
      ORDER BY i."issueDate", i.number, i.id`
-  const carrying = await ordersWithDepositToCarry(db, rows.flatMap((row) => [...(row.salesOrderId ? [row.salesOrderId] : []), ...(row.lineOrderIds ?? [])]))
+  const carrying = await depositsToCarry(db, rows.flatMap((row) => [...(row.salesOrderId ? [row.salesOrderId] : []), ...(row.lineOrderIds ?? [])]))
   return rows.map((row) => {
     const issueDate = businessDate(row.issueDate, 'UTC')
     const settled = Number(row.credited ?? 0n) + Number(row.allocated ?? 0n) + Number(row.written ?? 0n)
@@ -212,21 +216,9 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
       instalments: openInstalments(instalments, settled),
       salesOrderId: row.salesOrderId,
       iban: ibanOf(row.paymentTerms),
-      depositToCarry: [row.salesOrderId, ...(row.lineOrderIds ?? [])].some((orderId) => orderId !== null && carrying.has(orderId)),
+      depositToCarry: [row.salesOrderId, ...(row.lineOrderIds ?? [])].some((orderId) => orderId !== null && (carrying.get(orderId) ?? []).some((entry) => !entry.notOnto.has(row.id))),
     }
   })
-}
-
-/** The orders with a PAID NONE deposit request whose allocations still hold money (not carried onto an invoice yet). */
-async function ordersWithDepositToCarry(db: Reader, orderIds: readonly string[]): Promise<Set<string>> {
-  const wanted = [...new Set(orderIds)]
-  if (wanted.length === 0) return new Set()
-  // One query at a time: a transaction client runs one statement at a time.
-  const requests = await db.depositRequest.findMany({ where: { orderId: { in: wanted }, fiscalDocument: 'NONE', status: 'PAID' }, select: { id: true, orderId: true } })
-  if (requests.length === 0) return new Set()
-  const held = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((request) => request.id) } }, _sum: { amount: true } })
-  const holding = new Set(held.filter((entry) => (entry._sum.amount ?? 0) > 0).map((entry) => entry.depositRequestId!))
-  return new Set(requests.filter((request) => holding.has(request.id)).map((request) => request.orderId!))
 }
 
 // ---- reminders -------------------------------------------------------------------------------------------------------------
@@ -261,7 +253,37 @@ export const REMINDER_COLUMNS = {
 } as const satisfies Prisma.PaymentReminderSelect
 export type ReminderRow = Prisma.PaymentReminderGetPayload<{ select: typeof REMINDER_COLUMNS }>
 
-export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'>): KnownReminder => ({
+type ReminderMail = Pick<KnownReminder, 'mail' | 'leftOn'>
+
+/**
+ * What became of the mails of reminders that were sent: one that still waits (the mailbox rests, the day's number is reached), one that never
+ * reached the customer (it failed, came back or was taken back), and the day one left when that was later than the press. A reminder without
+ * a word here went as it was sent.
+ */
+export async function reminderMailsOf(db: Reader, reminders: readonly Pick<ReminderRow, 'id' | 'status' | 'action' | 'sentAt'>[]): Promise<Map<string, ReminderMail>> {
+  const sent = reminders.filter((row) => row.status === 'SENT' && row.action === 'EMAIL')
+  const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, status: true, sentAt: true, failureCode: true, to: true, cc: true, bcc: true } })
+  const known = new Map<string, ReminderMail>()
+  for (const row of sent) {
+    // The newest: a mail that failed may have been sent again.
+    const mail = mails.filter((entry) => entry.recordId === row.id).at(-1)
+    if (!mail) continue
+    if (mail.status === 'QUEUED' || mail.status === 'SENDING') known.set(row.id, { mail: 'WAITS' })
+    // No answer came: it may have arrived. A person decides; it is never asked again by itself.
+    else if (mail.status === 'FAILED' && mail.failureCode === 'NOT_SURE') continue
+    // One of several addresses was wrong: who got it is not asked the same again. The mail says so, and goes to the corrected address only.
+    else if (mail.status === 'FAILED' || mail.status === 'WITHDRAWN' || (mail.status === 'BOUNCED' && !(await reachedSomebody(db, mail)))) known.set(row.id, { mail: 'NOT_HEARD' })
+    else {
+      const leftOn = mail.sentAt ? businessDate(mail.sentAt) : null
+      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt)) known.set(row.id, { leftOn })
+    }
+  }
+  return known
+}
+
+export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'> & { readonly sentAt?: Date | null }, mail?: ReminderMail): KnownReminder => ({
+  ...mail,
+  ...(row.sentAt ? { sentOn: businessDate(row.sentAt) } : {}),
   id: row.id,
   level: row.level,
   status: row.status as ReminderStatus,
@@ -326,4 +348,4 @@ export async function senderOf(db: Reader, context: OfficeContext) {
 }
 
 export const COMPANY_REF = { id: true, code: true, legalName: true, currency: true } as const
-export const PARTY_REF = { id: true, code: true, legalName: true, language: true, companyId: true } as const
+export const PARTY_REF = { id: true, code: true, legalName: true, tradeName: true, language: true, companyId: true } as const

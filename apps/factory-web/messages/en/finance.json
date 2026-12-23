@@ -23,12 +23,18 @@
     "problem": {
       "both": "The holder and the IBAN go together (both empty removes the account).",
       "iban": "An IBAN: two letters, two check digits and the account (spaces allowed).",
-      "ibanCheck": "The IBAN’s check digits do not match: check it against the bank’s."
+      "ibanCheck": "The IBAN’s check digits do not match: check it against the bank’s.",
+      "bothNumber": "The holder goes together with the IBAN or the account number (all empty removes the account).",
+      "one": "The IBAN or the account number, not both.",
+      "bank": "Name the bank: an account number alone finds no bank."
     },
     "save": "Save the bank account",
     "stepUp": "Saving asks a fresh code from your authenticator app.",
     "title": "Bank account",
-    "updated": "Updated"
+    "updated": "Updated",
+    "number": "Account number",
+    "numberHint": "Only when your bank has no IBAN.",
+    "swift": "SWIFT / BIC"
   },
   "basis": {
     "GROSS": "Prices with VAT",
@@ -85,7 +91,22 @@
     "SELF_INVOICE_OFF": "Self-invoices wait for the accountant: their switch is off (Finance settings › Tax set-up).",
     "SELF_INVOICE_KIND": "The app cannot make this kind of self-invoice.",
     "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
-    "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself."
+    "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself.",
+    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice. Type it. Or press on, and say that they have none: you are asked only once.",
+    "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
+    "COMPANY_REGIME": "Our company still has an Italian tax regime, but its country is not Italy. Correct one of the two.",
+    "COMPANY_VAT_NUMBER": "Our company still has an Italian VAT number, but its country is not Italy. Correct one of the two.",
+    "GOODS_START": "The goods left from another country than the one the company stands in. Ask your adviser how this sale is taxed; the app does not decide it.",
+    "GOODS_START_COUNTRY": "The site the goods left from has no country yet. Type its address: that country decides the tax.",
+    "HOME_TAX_CHANGED": "The tax rate of our company changed since this draft was made. Delete the draft and make it again.",
+    "HOME_TAX": "A sale inside our own country needs its tax rate. Who manages the company types it once.",
+    "BANK_MISSING": "The invoice does not say where to pay: our company has no bank account yet.",
+    "DEPOSIT_TWICE": "The goods left or were invoiced before this money. This invoice would ask for it twice: delete the draft. The money goes onto the invoice of the goods.",
+    "PRICE_ZERO": "Goods stand on it at a price of zero: a gift, or a price nobody typed?",
+    "TERMS_DIFFER": "The orders on this invoice are paid by different terms: it falls due by the customer’s own. Look at the day.",
+    "VAT_CHANGED": "These lines have VAT 0 as for a business in another EU state, and the customer is none by its tax details of today. Make the draft again from the goods, or give the lines their VAT.",
+    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this.",
+    "VAT_ZERO_HOME": "The goods were delivered in Italy, and this invoice has VAT 0 on them. Ask the adviser first, or say why it is right."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",
@@ -515,6 +536,8 @@
     },
     "creditNotesTitle": "Credit notes of this invoice",
     "creditOf": "This credit note corrects invoice",
+    "byLaw": "no day was agreed: 30 days, as the law says",
+    "weCount": "no day was agreed: we count 30 days",
     "credited": "Credit notes",
     "deductedHere": "Deducted on this invoice: {amount} (VAT included)",
     "deposit": "{kind} · order {order}",
@@ -548,7 +571,8 @@
     "td02Draft": "Deposit invoice (draft)",
     "td02PaidBy": "A deposit invoice is paid through its deposit request.",
     "td02Waits": "The deposit invoice waits for the payment",
-    "title": "Deposits & payments"
+    "title": "Deposits & payments",
+    "writtenOff": "{amount} written off"
   },
   "natura": {
     "N1": "Excluded from VAT (art. 15)",
@@ -742,6 +766,9 @@
       "reference": "This bank reference was recorded already: a transfer counts once.",
       "signed_out": "Your session ended: sign in again.",
       "state": "Its state does not allow this now: it is read again.",
+      "sdiAnotherWay": "This invoice went to the tax office another way already. To send it all the same, open the invoice and press Send.",
+      "sdiDepositNotSent": "The invoice of the deposit did not reach the tax office, so this one stays here too. Try again in a few minutes.",
+      "sdiDepositRefused": "The tax office refused the invoice of the deposit. Repair that one first, then send this one.",
       "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "step_up": "A fresh authenticator code is needed.",
@@ -964,6 +991,10 @@
   "send": {
     "body": "The invoice of {date} goes to SDI through the intermediary. Its answer comes by itself.",
     "bodyAgain": "The last send did not finish. We ask the intermediary first, so the invoice of {date} is never sent twice.",
+    "depositsFirst": "The invoice of the deposit {numbers} goes there first, with this press.",
+    "wentAnotherWay": "This invoice went to the tax office another way already: your accountant gave it in, or somebody said so. Send it all the same?",
+    "allTheSame": "Send it all the same",
+    "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
     "sending": "Sending…",
     "title": "Send {number} to SDI?",
     "titleAgain": "Send {number} again?"
@@ -1197,6 +1228,7 @@
     },
     "sentence": {
       "bank": "This account goes on your invoices: type the code from your authenticator app.",
+      "newAccount": "Customers may be asked to pay to this account: type the code from your authenticator app.",
       "costing": "Choosing the costing method for this company is the accountant’s decision: type the code from your authenticator app.",
       "fix": "Correcting a rejected invoice and sending it again: type the code from your authenticator app.",
       "issue": "Issuing an invoice gives it its number for good: type the code from your authenticator app.",
@@ -1245,7 +1277,8 @@
     "summary": "VAT summary",
     "taxable": "Taxable amount",
     "title": "Totals",
-    "vat": "VAT"
+    "vat": "VAT",
+    "writtenOff": "Written off"
   },
   "vat": {
     "otherCode": "Reason {code} (see the law printed on the invoice).",
@@ -1253,5 +1286,15 @@
     "vies": "The customer’s VAT number was valid at VIES on {date}.",
     "whyLabel": "Why no VAT: {code}",
     "whyTitle": "Why no VAT?"
+  },
+  "homeTax": {
+    "title": "Tax on your invoices",
+    "type": "Type the rate",
+    "change": "Change the rate",
+    "leaves": "The goods leave {country}",
+    "stays": "The goods stay in {country}",
+    "export": "0 %, and the invoice says “Export of goods”",
+    "none": "No rate yet: such an invoice waits for it",
+    "who": "The Owner types it on the company’s page."
   }
 }

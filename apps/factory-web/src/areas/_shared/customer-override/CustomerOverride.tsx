@@ -1,6 +1,6 @@
 'use client'
 
-import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Copy, ExternalLink, Gavel, Paperclip, Undo2 } from 'lucide-react'
@@ -567,7 +567,7 @@ export function DecideDialog({
       <div className="fw-cov-form" onKeyDown={sendKeys(heldText, onSend)}>
         {dialog.problem && <Banner tone="danger" title={t(dialog.problem.key, { customer, ...dialog.problem.params })} />}
         <p className="fw-cov-text">{t('decide.body', { customer })}</p>
-        {request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: inLanguage(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
+        {request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: questionIn(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
         <fieldset className="fw-cov-radios">
           <legend className="fw-cov-legend">{t('decide.legend')}</legend>
           {decisionsFor(request.kind).map((decision) => (

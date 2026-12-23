@@ -1,12 +1,14 @@
 import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { Prisma } from '@nexus/factory-db'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { CHECK_CLASS, stopsThePrint, type PrintCheckCode } from '@nexus/factory-domain/production/print-start/checks'
 import { askWords } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { ASK_RULES, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { rolesThatMay, type NamedRole } from '../../../platform/auth/roles/who'
 import { officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { countryOf } from '../../compliance/gates/facts'
 import { missingFor } from '../../planning/readiness/missing'
@@ -29,7 +31,8 @@ import { openAsksOf, STANDING_PRINT } from './store'
  * order only within the reader's own reach of that right; never an amount.
  *
  * What STOPS the print is said to whoever starts it too, over the orders they may print: nobody reads "Print and start the work" for something
- * that cannot be printed. `maySolve` says if the row is theirs to solve; a reader who may not learns that it is missing, and nothing else of it.
+ * that cannot be printed. `maySolve` says if the row is theirs to solve; a reader who may not learns that it is missing and which role solves it,
+ * and nothing else of it.
  */
 export const PRINT_NEEDS = ['CUSTOMER_ASKS', 'CERTIFICATE', 'PRODUCT', 'MATERIAL'] as const
 export type PrintNeed = (typeof PRINT_NEEDS)[number]
@@ -42,11 +45,9 @@ const KEEPS_ROLES: Permission = 'roles.assign'
 /** The orders one read looks through, those with the nearest day first. */
 export const NEED_ORDERS_MAX = 40
 
-/**
- * What the print cannot start without: the customer's answer to what they asked, the certificate the law asks and a released version. A material that is short passes with a reason (./start).
- * Today asks it here to say what can be done now: the thing that stops the print, or the print.
- */
-export const stopsThePrint = (kind: PrintNeed): boolean => kind !== 'MATERIAL'
+/** What the print's own checks call each of them: Today says what stops the print by the same rule as the order's page (a short material passes with a reason). */
+const CHECK = { CUSTOMER_ASKS: 'CUSTOMER_ASKS', CERTIFICATE: 'CERTIFICATE', PRODUCT: 'REVISION', MATERIAL: 'MATERIAL' } as const satisfies Record<PrintNeed, PrintCheckCode>
+const stops = (kind: PrintNeed): boolean => stopsThePrint({ code: CHECK[kind], class: CHECK_CLASS[CHECK[kind]] })
 
 export interface PrintNeedRow {
   readonly kind: PrintNeed
@@ -60,6 +61,8 @@ export interface PrintNeedRow {
   readonly count: number
   readonly stopsPrint: boolean
   readonly maySolve: boolean
+  /** The roles that solve it, by name, where the reader may not; none: nobody can yet. */
+  readonly solvedBy: NamedRole[]
 }
 
 const COLUMNS = { company: 'companyId', party: 'partyId' } as const
@@ -93,23 +96,34 @@ export async function printNeeds(caller: CommandCaller): Promise<{ rows: PrintNe
       })
     }
     const toPrint = prints ? await within(PRODUCTION_PRINT_START) : []
-    const rows: PrintNeedRow[] = []
+    const rows: Writable[] = []
+    const answers = new Map<string, Permission>()
     const asks = await openAsksOf(client, toPrint.map((order) => order.id))
     for (const order of toPrint) {
       for (const ask of asks.get(order.id) ?? []) {
+        answers.set(ask.id, ASK_RULES[ask.kind].answeredWith)
         const maySolve = can(actor, ASK_RULES[ask.kind].answeredWith, { companyId: order.companyId, partyId: order.partyId })
-        rows.push({ kind: 'CUSTOMER_ASKS', on: { id: ask.id, name: '' }, said: askWords(ask), amount: null, orders: [{ id: order.id, number: order.number }], count: 1, stopsPrint: stopsThePrint('CUSTOMER_ASKS'), maySolve })
+        rows.push({ kind: 'CUSTOMER_ASKS', on: { id: ask.id, name: '' }, said: askWords(ask), amount: null, orders: [{ id: order.id, number: order.number }], count: 1, stopsPrint: stops('CUSTOMER_ASKS'), maySolve, solvedBy: [] })
       }
     }
     for (const kind of SOLVED) {
       const own = mine.includes(kind) ? await within(RIGHT[kind]) : []
       const seen = new Set(own.map((order) => order.id))
-      const others = stopsThePrint(kind) ? toPrint.filter((order) => !seen.has(order.id)) : []
+      const others = stops(kind) ? toPrint.filter((order) => !seen.has(order.id)) : []
       const solves = (order: OrderRow) => can(actor, RIGHT[kind], { companyId: order.companyId, partyId: order.partyId })
       for (const [maySolve, orders] of [[true, [...own, ...others.filter(solves)]], [false, others.filter((order) => !solves(order))]] as const) {
-        if (orders.length > 0) rows.push(...(await NEEDS[kind](client, orders, now)).map((row) => ({ ...row, maySolve })))
+        if (orders.length > 0) rows.push(...(await NEEDS[kind](client, orders, now)).map((row) => ({ ...row, maySolve, solvedBy: [] })))
       }
     }
+    const companies = new Map(toPrint.map((order) => [order.id, order.companyId]))
+    // Which right solves it: of a wish its own, of the rest the one of its kind.
+    const told = rows.flatMap((row) => {
+      const [order] = row.orders
+      const companyId = order ? companies.get(order.id) : undefined
+      return row.maySolve || companyId === undefined ? [] : [{ row, companyId, right: row.kind === 'CUSTOMER_ASKS' ? answers.get(row.on.id)! : RIGHT[row.kind] }]
+    })
+    const named = await rolesThatMay(client, told, now)
+    for (const { row, right, companyId } of told) row.solvedBy = named(right, companyId)
     return { rows }
   })
 }
@@ -121,8 +135,10 @@ async function withoutOthers(client: Parameters<typeof officePeopleWhoEach>[0], 
   return kinds.filter((kind) => others[kind].length === 0)
 }
 
+type Writable = Omit<PrintNeedRow, 'solvedBy'> & { solvedBy: NamedRole[] }
+
 /** A row before it is known who reads it. */
-type Thing = Omit<PrintNeedRow, 'maySolve'>
+type Thing = Omit<PrintNeedRow, 'maySolve' | 'solvedBy'>
 
 /** One row for a thing, with every order that waits for it. */
 class Rows {
@@ -134,7 +150,7 @@ class Rows {
     this.found.set(on.id, known)
   }
   all(): Thing[] {
-    return [...this.found.values()].map(({ row, amount, orders }) => ({ ...row, said: null, amount, orders: [...orders].map(([id, number]) => ({ id, number })), count: orders.size, stopsPrint: stopsThePrint(row.kind) }))
+    return [...this.found.values()].map(({ row, amount, orders }) => ({ ...row, said: null, amount, orders: [...orders].map(([id, number]) => ({ id, number })), count: orders.size, stopsPrint: stops(row.kind) }))
   }
 }
 

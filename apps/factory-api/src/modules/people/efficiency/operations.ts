@@ -6,7 +6,7 @@ import { serverClock } from '../../../core/time'
 import { rangeOf, siteFor } from '../attendance/access'
 import { officeOf } from '../employees/access'
 import { hideSmallGroups } from '../privacy/groups'
-import { refuseAnyPerson, requireLine, reviewWindow, type PersonKeys } from './access'
+import { refuseAnyPerson, requireLine, reviewWindow, siteOfEveryCustomer, type PersonKeys } from './access'
 import { reviewFacts } from './review'
 import { reviewRuleFor } from './rule'
 import { operationRefOf, readSamples, siteLines, stepOfSite, styleRefOf, stylesById, type Reader, type RoutingStep, type StepSamples } from './store'
@@ -45,7 +45,7 @@ export async function listOperations(caller: CommandCaller, query: Query) {
   refuseAnyPerson(query)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const site = await siteFor(db, context, query.siteId, [PEOPLE_EFFICIENCY_VIEW])
+    const site = await siteOfEveryCustomer(db, context, query.siteId, PEOPLE_EFFICIENCY_VIEW)
     const setup = await siteLines(db, site)
     requireLine(setup, query.lineId)
     const range = rangeOf(query, site.timezone, now)
@@ -85,7 +85,7 @@ export async function operationDetail(caller: CommandCaller, routingOperationId:
   const context = officeOf(caller)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const site = await siteFor(db, context, query.siteId, [PEOPLE_EFFICIENCY_VIEW])
+    const site = await siteOfEveryCustomer(db, context, query.siteId, PEOPLE_EFFICIENCY_VIEW)
     const found = await stepOfSite(db, site, routingOperationId)
     if (!found) throw new NotFoundError('Operation not found.')
     const { step, styles } = found

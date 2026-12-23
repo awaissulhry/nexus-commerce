@@ -22,7 +22,7 @@ import {
   type ReportedProblem,
   type StageCounts,
 } from '@nexus/factory-domain/production-brand/portal-read'
-import { nextStageOf, type BrandStage, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
+import { nextStageOf, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
 import { brandList, usedOf, type UrgencyRow } from '@nexus/factory-domain/production-brand/urgency'
 import { brandSideOf, type Waiting } from '@nexus/factory-domain/production-brand/waiting'
 import {
@@ -49,6 +49,7 @@ import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
 import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
+import { customerStageOf, liveStagesOf } from './stage'
 import { GOODS_LINE_KINDS, hasProductionPart, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
 import {
@@ -157,20 +158,6 @@ export interface ProductionRead {
 
 export const goodsOf = (lines: readonly PortalLine[]): PortalLine[] => lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
 
-/** The facts of orders with no production row yet (the keeper writes it when the order is confirmed; read live meanwhile). */
-async function factsOf(reader: PortalReader, request: FastifyRequest, orderIds: readonly string[], now: Date) {
-  const facts = new Map<string, { stage: OrderStage | null; waiting: Waiting }>()
-  if (orderIds.length === 0) return facts
-  const context = keeperPlanningContext(reader.session.tenantId, String(request.id))
-  await reader.inTenant(async (client) => {
-    for (const orderId of orderIds) {
-      const read = await readOrderProductionFacts(client, context, orderId, now, { health: false })
-      if (read && read.order.partyId === reader.session.partyId) facts.set(orderId, { stage: read.stage, waiting: read.waiting })
-    }
-  })
-  return facts
-}
-
 /** Everything a production read needs about these orders (all of them the session's party's, read in its scope first). */
 export async function readProduction(app: FastifyInstance, request: FastifyRequest, now: Date, scope: { readonly orderIds?: readonly string[]; readonly facts?: boolean; readonly cuts?: boolean } = {}): Promise<ProductionRead> {
   const reader = portalReader(app, request)
@@ -194,7 +181,7 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
     const cuts = scope.cuts === false ? new Set<string>() : new Set((await liveCutsOf(client, wanted)).keys())
     return { settings, problems, work, gates, planned, cuts }
   })
-  const facts = scope.facts === false ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>() : await factsOf(reader, request, wanted.filter((orderId) => !partner.rows.has(orderId)), now)
+  const facts = scope.facts === false ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>() : await liveStagesOf(reader, request, wanted.filter((orderId) => !partner.rows.has(orderId)), now)
   const answeredIn = [...new Set(tenant.problems.flatMap((problem) => (problem.answeredInOrderId && problem.answeredInOrderId !== problem.orderId ? [problem.answeredInOrderId] : [])))]
   const names = await request.withClient((client) => readOwnOrderNames(client, answeredIn))
   return { reader, partyId, today: businessDate(now), ...tenant, orders, rows: partner.rows, lines: partner.lines, requests: partner.requests, facts, names }
@@ -203,11 +190,11 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
 // ---- one order's parts ------------------------------------------------------------------------------------------------------
 
 function stageOf(read: ProductionRead, orderId: string) {
-  const row = read.rows.get(orderId)
-  const code: BrandStage | null = row ? row.stage : (read.facts.get(orderId)?.stage?.stage ?? null)
-  if (code === null) return null
+  const stage = customerStageOf(read.rows.get(orderId), read.facts.get(orderId))
+  if (stage === null) return null
+  const { code, since } = stage
   const next = nextStageOf(code)
-  return { code, words: STAGE_WORDS[code], since: row ? businessDate(row.stageAt) : null, next: next === null ? null : { code: next, words: STAGE_WORDS[next] } }
+  return { code, words: STAGE_WORDS[code], since, next: next === null ? null : { code: next, words: STAGE_WORDS[next] } }
 }
 
 /** The chip the customer reads: computed, raised to At risk by a standing raise with its reason code; never the office's note. */
@@ -323,7 +310,7 @@ async function listRowOf(read: ProductionRead, styles: Styles, order: BrandOrder
   const lines = read.lines.filter((line) => line.orderId === order.id)
   const goods = goodsOf(lines)
   const stage = stageOf(read, order.id)
-  const counts = shares(level, 'progress') && stage !== null ? countsOf((await progressFor(read.reader, order.id, lines, now)).view.whole) : null
+  const counts = shares(level, 'progress') && stage !== null ? countsOf((await progressFor(read.reader, order.id, lines, now)).shown.whole) : null
   const milestone = nextMilestoneOf({ level, stage: stage?.code ?? null, counts, gates: read.gates.get(order.id) ?? [], planned: read.planned.get(order.id) ?? null })
   const next = milestone.next
   const promiseDate = dayOrNull(order.promiseDate)
@@ -554,14 +541,14 @@ async function progressSection(reader: PortalReader, orderId: string, lines: rea
     asOf: toUtcIso(answer.computedAt),
     refreshSeconds: PROGRESS_REFRESH_SECONDS,
     stages: PROGRESS_STAGES.map((key) => ({ key, words: PROGRESS_STAGE_WORDS[key] })),
-    lines: answer.view.lines.map((line) => {
+    lines: answer.shown.lines.map((line) => {
       const own = lineOf.get(line.lineId)
       const style = own ? names.styles.get(own.styleId) : undefined
       const colourway = own ? names.colourways.get(own.colourwayId) : undefined
       return { ...line, sizes: [...line.sizes], style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null }
     }),
-    whole: answer.view.whole,
-    percent: answer.view.percent,
+    whole: answer.shown.whole,
+    percent: answer.shown.percent,
   }
 }
 
@@ -597,14 +584,14 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     rows: own.row ? new Map<string, PartnerProductionRow>([...read.rows, [order.id, own.row]]) : read.rows,
     lines: own.lines,
     work: tenant.work,
-    facts: facts ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>([[order.id, { stage: facts.stage, waiting: facts.waiting }]]) : read.facts,
+    facts: facts ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>([[order.id, { stage: facts.farthest, waiting: facts.waiting }]]) : read.facts,
   }
   const brandOrder: BrandOrderRow = read.orders.find((entry) => entry.id === order.id) ?? { ...order, createdAt: new Date(0) }
   const level = view.settings.level
   const work = workOf(view.work, order.id)
   const stage = stageOf(view, order.id)
   // "1 line ahead" and "sewing not counted here" from the live facts, when they agree with the stage the customer reads.
-  const live = facts?.stage && stage && facts.stage.stage === stage.code ? facts.stage : null
+  const live = facts?.farthest && stage && facts.farthest.stage === stage.code ? facts.farthest : null
   const seqOf = new Map(own.lines.map((line) => [line.id, line.seq]))
   const promiseDate = dayOrNull(order.promiseDate)
   const originalPromiseDate = dayOrNull(order.originalPromiseDate)

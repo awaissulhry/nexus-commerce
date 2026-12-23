@@ -141,6 +141,9 @@ describe('the proforma of a deposit request (prepayment) and of samples', () => 
     expect(treatmentOfStored('22.00', null)).toEqual(taxable(22))
     expect(treatmentOfStored('0.00', 'N3.1')).toEqual(nonTaxable('N3.1', 'N3.1'))
     expect(treatmentOfStored('19.00', null)).toBeNull()
+    // From a company outside Italy its own rate is printed as it was typed.
+    const home = proformaDocument({ ...SHIPMENT, lines: [{ ...SHIPMENT.lines[0]!, quantity: 1, unitPrice: '100', treatment: treatmentOfStored('17.50', null, true) }] })
+    expect(home.totals).toEqual({ netMinor: 10000, vat: [{ rate: '17.5', nature: null, taxableMinor: 10000, vatMinor: 1750 }], grossMinor: 11750 })
     expect(treatmentOfStored('0.00', 'X9')).toBeNull()
   })
 

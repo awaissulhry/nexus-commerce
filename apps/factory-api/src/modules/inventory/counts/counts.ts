@@ -59,7 +59,7 @@ import {
   type LineChanges,
   type LineRow,
 } from './store'
-import { factsOf, lineViews, peopleNames, recordView, scopeOf } from './views'
+import { factsOf, lineViews, peopleNames, recordView, scopeOf, takenBackOf } from './views'
 // B-W2b-289 (SCM-181): a count of a place blocks it (and the places inside) while it counts.
 import { blockForCount, releaseForCount } from '../locations-depth/blocks'
 // B-W2b-299 (SCM-226, SCM-227, SCM-229, SCM-293): an ABC class's materials, the yes of kind COUNT_VARIANCE, the counter rule as
@@ -132,7 +132,7 @@ export async function countRecord(caller: CommandCaller, countId: string): Promi
 const dayOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null)
 const toDay = (value: string): Date => new Date(`${value}T00:00:00.000Z`)
 
-export function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED', previousStatus: CountRow['status'] | null, lines: number): void {
+export function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED' | 'TAKEN_BACK', previousStatus: CountRow['status'] | null, lines: number): void {
   tools.emit({
     type: 'inventory.count_changed',
     subject: row.id,
@@ -490,8 +490,9 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
           area = hide.baseArea.toString()
         }
       } else if (body.hideId) issues.push({ path: 'body/hideId', message: `${item.code} is not counted by hide.` })
-      if (item.tracking === 'LOT' || item.tracking === 'HIDE') {
-        const lot = lotId ? await tx.lot.findUnique({ where: { id: lotId }, select: { siteId: true, itemId: true, itemColourId: true } }) : null
+      // A customer's own goods are always a lot of theirs, also of a thing we keep without lots.
+      const lot = lotId ? await tx.lot.findUnique({ where: { id: lotId }, select: { siteId: true, itemId: true, itemColourId: true, ownerPartyId: true } }) : null
+      if (item.tracking === 'LOT' || item.tracking === 'HIDE' || (lot !== null && lot.ownerPartyId !== null)) {
         if (!lotId) issues.push({ path: 'body/lotId', message: `${item.code} is tracked by lot: name the lot.` })
         else if (!lot || lot.siteId !== count.siteId || lot.itemId !== item.id) issues.push({ path: 'body/lotId', message: 'Not a lot of this item at this site.' })
         else if (colourId && colourId !== lot.itemColourId) issues.push({ path: 'body/itemColourId', message: 'The lot is of another colour.' })
@@ -678,10 +679,17 @@ export async function submitInCommand(tools: CommandTools, row: CountRow, actorI
 }
 
 /** inventory.counts.approve: the differences approved; over the limit never by a person who counted one of them. */
-export async function approveCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly note?: string | undefined }, idempotencyKey?: string): Promise<CountRecordView> {
+export async function approveCount(
+  caller: CommandCaller,
+  countId: string,
+  body: { readonly version: number; readonly note?: string | undefined; /** The same person writes the differences in the stock, in the same command. */ readonly write?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined },
+  idempotencyKey?: string,
+): Promise<{ count: CountRecordView; moves: AppliedMove[] }> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_APPROVE)
-  must(context, INVENTORY_COUNTS_APPROVE, await visibleCount(caller, countId))
-  await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
+  const seen = await visibleCount(caller, countId)
+  must(context, INVENTORY_COUNTS_APPROVE, seen)
+  if (body.write) must(context, INVENTORY_ADJUST, seen, "Posting a count's differences needs the right to adjust stock.")
+  const { result } = await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
     if (row.status !== 'SUBMITTED') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_SUBMITTED', 'Only a SUBMITTED count is approved.')
     const lines = await readLines(tools.tx, countId)
@@ -691,9 +699,9 @@ export async function approveCount(caller: CommandCaller, countId: string, body:
     if (own.length > 0) throw new CountRefusedError(`You cannot approve count ${row.number}.`, own)
     const written = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: body.note ?? null })
     changed(tools, written, 'APPROVED', row.status, lines.length)
-    return { countId }
-  })
-  return countRecord(caller, countId)
+    return { countId, moves: body.write ? (await applyInCommand(tools, written, context.actorId, body.periodLockOverride, 'inventory.counts.apply')).moves : [] }
+  }, body.write === true)
+  return { count: await countRecord(caller, countId), moves: result.moves }
 }
 
 /** inventory.counts.sendBack: back to COUNTING with the reason (the submission cleared), lines to recount asked at once. */
@@ -773,7 +781,7 @@ export async function applyCount(caller: CommandCaller, countId: string, body: {
 }
 
 /** The apply inside the caller's command, on a locked count (also "Count…" of the page Stock). */
-export async function applyInCommand(tools: CommandTools, count: CountRow, actorId: string, periodLockOverride?: PeriodLockOverride): Promise<{ readonly row: CountRow; readonly moves: AppliedMove[] }> {
+export async function applyInCommand(tools: CommandTools, count: CountRow, actorId: string, periodLockOverride?: PeriodLockOverride, action?: string): Promise<{ readonly row: CountRow; readonly moves: AppliedMove[] }> {
   let row = count
   // B-W2b-299 (SCM-229): while a yes is asked in Approvals, the differences wait for it.
   await refuseWhileInApprovals(tools, row)
@@ -826,7 +834,7 @@ export async function applyInCommand(tools: CommandTools, count: CountRow, actor
     await updateLine(tools, line, { moveId: move.id }, undefined, { action: 'inventory.counts.apply' })
     moves.push({ id: move.id, lineId: line.id, seq: line.seq, direction: move.fromLocationId ? 'OUT' : 'IN', baseQuantity: move.baseQuantity })
   }
-  const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: actorId })
+  const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: actorId }, action ? { action } : undefined)
   // B-W2b-299 (SCM-227): the schedules this count covered move on (their next date, their open COUNT task done).
   await closeSchedulesInCommand(tools, written)
   tools.emit({
@@ -862,6 +870,7 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
     })
     return countRecord(caller, countId)
   }
+  if (await caller.withClient((client) => takenBackOf(client, row))) throw refuse(`Inventory ${row.number} cannot be signed off.`, 'TAKEN_BACK', 'It was taken back: its differences are in the stock no more.')
   if (row.version !== body.version) throw new StaleVersionError('StockCount', countId, row.version, body.version)
   const problems = signOffProblems(row, body.phrase)
   if (problems.length === 1 && problems[0]!.code === 'PHRASE') throw new ValidationError(problems[0]!.message, [{ path: 'body/phrase', message: problems[0]!.message }])

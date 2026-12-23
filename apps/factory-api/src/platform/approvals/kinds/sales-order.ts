@@ -1,9 +1,10 @@
+import { afterPriceYesInCommand } from '../../../modules/sales/order-price/after-yes'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // B-W2b-303: what the order does with the decision (CONFIRMED with the yes; CANCELLED with the no).
-import { approvedInCommand, orderShapeOf, rejectedInCommand, SUBJECT_COLUMNS } from '../../../modules/sales/orders-depth/approval'
+import { approvedInCommand, orderShapeOf, priceWholeOf, rejectedInCommand, SUBJECT_COLUMNS, wholeShapeOf } from '../../../modules/sales/orders-depth/approval'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
 /**
@@ -28,10 +29,13 @@ const HELD_GONE_ON = (number: string, status: string) => `${number} is ${status}
 async function readSubject(client: Reader, orderId: string): Promise<ApprovalSubject | null> {
   const order = await client.salesOrder.findUnique({ where: { id: orderId }, select: SUBJECT_COLUMNS })
   if (!order) return null
-  const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, netAmount: true, priceSteps: true } })
+  // An order that goes on asks about its price alone, whole: a part split off it meanwhile is still in the question (priceWholeOf).
+  const goesOn = order.status !== 'PENDING_APPROVAL'
+  const whole = goesOn ? await priceWholeOf(client, orderId) : [orderId]
+  const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: whole } }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, netAmount: true, priceSteps: true } })
   const sizes = lines.length === 0 ? [] : await client.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, orderBy: [{ lineId: 'asc' }, { size: 'asc' }], select: { lineId: true, size: true, quantity: true, unitPrice: true } })
   const party = await client.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true } })
-  const shape = await orderShapeOf(client, order)
+  const shape = goesOn ? await wholeShapeOf(client, orderId) : await orderShapeOf(client, order)
   const pieces = lines.filter((line) => line.kind !== 'FEE').reduce((sum, line) => sum + line.quantity, 0)
   const customer = party?.legalName ?? 'customer'
   return {
@@ -40,10 +44,9 @@ async function readSubject(client: Reader, orderId: string): Promise<ApprovalSub
     label: `${order.number} · ${customer}`,
     summary: `${order.number} for ${customer}: ${lines.length === 1 ? '1 line' : `${lines.length} lines`}, ${pieces} pieces, waits for a yes before it goes on`.slice(0, 500),
     facts: salesOrderFacts(shape),
-    snapshot: {
+    snapshot: goesOn ? { number: order.number, stage: 'GOES_ON', partyId: order.partyId, currency: order.currency, prices: pricesAsked(lines, sizes) } : {
       number: order.number,
-      // An order whose price came later goes on while the yes is asked: its next step makes no request stale.
-      stage: order.status === 'PENDING_APPROVAL' ? 'WAITING' : 'GOES_ON',
+      stage: 'WAITING',
       partyId: order.partyId,
       currency: order.currency,
       netAmount: fromMinorUnits(order.netAmount, order.currency).toFixed(),
@@ -70,6 +73,32 @@ async function readSubject(client: Reader, orderId: string): Promise<ApprovalSub
   }
 }
 
+interface AskedLine {
+  readonly id: string
+  readonly kind: string
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+  readonly quantity: number
+  readonly unitPrice: { toString(): string }
+}
+/**
+ * What is asked while the order goes on: how many pieces of what at which price. Its next step, another day or address, or the same pieces on two
+ * orders change nothing of it; another price, or other pieces, is another question (sales/order-price/after-yes asks it anew).
+ */
+function pricesAsked(lines: readonly AskedLine[], sizes: readonly { readonly lineId: string; readonly size: string; readonly quantity: number; readonly unitPrice: { toString(): string } | null }[]) {
+  const pieces = new Map<string, number>()
+  const add = (line: AskedLine, size: string, price: { toString(): string }, quantity: number) => {
+    const key = [line.kind, line.styleId ?? '', line.colourwayId ?? '', size, Number(price.toString()).toFixed(6)].join('|')
+    if (quantity > 0) pieces.set(key, (pieces.get(key) ?? 0) + quantity)
+  }
+  for (const line of lines) {
+    const own = sizes.filter((size) => size.lineId === line.id)
+    for (const size of own) add(line, size.size, size.unitPrice ?? line.unitPrice, size.quantity)
+    add(line, '', line.unitPrice, line.quantity - own.reduce((sum, size) => sum + size.quantity, 0))
+  }
+  return [...pieces].sort(([one], [other]) => (one < other ? -1 : 1)).map(([what, quantity]) => ({ what, quantity }))
+}
+
 export const SALES_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
   kind: 'SALES_ORDER',
   recordType: 'SalesOrder',
@@ -85,6 +114,8 @@ export const SALES_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
     const rows = await client.salesOrder.findMany({ where: companyId ? { companyId } : {}, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)
   },
-  onApproved: (tools: CommandTools, task: TaskRef) => approvedInCommand(tools, task),
+  async onApproved(tools: CommandTools, task: TaskRef) {
+    if (await approvedInCommand(tools, task)) await afterPriceYesInCommand(tools, task.recordId)
+  },
   onRejected: (tools: CommandTools, task: TaskRef) => rejectedInCommand(tools, task),
 })

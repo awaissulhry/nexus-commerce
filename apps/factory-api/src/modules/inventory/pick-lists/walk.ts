@@ -5,7 +5,7 @@ import { qualityOf, type QualityState } from '@nexus/factory-domain/inventory/bi
 import { quantityText, type Balance } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { binWalkOrder, MAX_WALK_ORDERS, placesOf, takeInWalkOrder, walkOrder, type BinPlace, type PlacedBin, type StopSource } from '@nexus/factory-domain/inventory/pick-lists/walk'
-import { STANDING_STATUSES } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { STANDING_STATUSES, standsFor } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { NOT_COUNTED_WORDS, usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -119,7 +119,9 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
     const lineKey = keyOf(line.itemId, line.itemColourId)
     const bomLineIds = new Set(line.rows.map((row) => row.bomLineId))
     const mine = views.filter((view) => bomLineIds.has(view.line.id))
-    const substituted = mine.filter((view) => view.status === 'APPROVED' || view.status === 'ISSUED').reduce((sum, view) => sum.plus(dec(view.replaces?.quantity)), ZERO)
+    const substituted = mine
+      .filter((view) => view.status === 'APPROVED' || view.status === 'ISSUED')
+      .reduce((sum, view) => sum.plus(standsFor({ replaces: view.replaces?.quantity ?? null, left: view.left, ownInLineColour: view.kind === 'OWN_MATERIAL' && (view.substitute.colour?.id ?? null) === line.itemColourId })), ZERO)
     const toPick = Dec.max(ZERO, new Dec(line.toIssue).minus(substituted))
     const common = { workOrderId: header.id, workOrderNumber: header.number, lineKey, itemId: line.itemId, itemCode: line.itemCode, itemName: line.itemName, colourCode: line.colourCode, baseUom: line.baseUom, tracking: line.tracking }
     // RESERVED: the open part of each ACTIVE reservation, where its stock lies (in walking order).
@@ -188,7 +190,8 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
     const view = views.find((entry) => entry.id === row.id)
     const lying = stock.filter((balance) => balance.itemId === row.toItemId && balance.itemColourId === row.toItemColourId && (row.toLotId ? balance.lotId === row.toLotId : true))
     const usable = lying.filter((balance) => row.toLotId !== null || qualityFor(balance, lots, holds.holds(balance), bins.get(balance.locationId)).issuable)
-    let left = dec(row.baseQuantity)
+    // A part of it may be given already: the rest.
+    let left = dec(view?.left)
     const lineKey = sheet.lines.find((line) => line.rows.some((entry) => entry.bomLineId === row.bomLineId))
     for (const balance of [...usable].sort((a, b) => (bins.get(a.locationId)?.rank ?? Number.MAX_SAFE_INTEGER) - (bins.get(b.locationId)?.rank ?? Number.MAX_SAFE_INTEGER))) {
       if (left.lte(ZERO)) break

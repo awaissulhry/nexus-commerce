@@ -29,8 +29,9 @@ import { ownColumnsOfRecord } from '../../../../lib/order-lines/model'
 import type { OwnColumnsPort } from '../../../../lib/order-lines/api'
 import type { OwnValue } from '../../../../lib/order-lines/schema'
 import { useModelStyles } from '../../catalogue/use-model-styles'
-import { putBackPortalFile, removePortalFile, renamePortalFile, replacePortalFile, type ChangeRules, type OrderRecord } from '../api'
-import { uploadFailureOf } from '../ask-model'
+import { fetchImpact, putBackPortalFile, removePortalFile, renamePortalFile, replacePortalFile, type ChangeRules, type OrderRecord } from '../api'
+import { impactHeld, impactShown, impactViewOf, productionAskRefusal, uploadFailureOf } from '../ask-model'
+import { useLiveImpact } from '../use-live-impact'
 import { countedLinesOf, orderTitleOf } from '../model'
 import { linesModeOf } from '../order-lines'
 import { usePageWords } from '../page-words'
@@ -40,8 +41,8 @@ import { ReviewAskWindow } from '../view/ReviewAskWindow'
 import { useOrderWords } from '../words'
 import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
-import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
-import { sendAsks, type AsksSent } from './send-asks'
+import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, someFixed, type HeldContext } from './model'
+import { changeBodyOf, readFirst, sendAsks, type AsksSent } from './send-asks'
 import { useProductMaterials } from './use-product-materials'
 
 /** What the order's page gives its Lines tab. */
@@ -252,6 +253,17 @@ function Lines(host: PortalLinesHost): ReactElement {
   }
   const asked = asksOf(read.rows, lines.cells, context)
   const adds = asked.change !== null && Boolean(rules.read?.addsTo)
+  // What a change of the lines means, read when its window stands: which part is fixed or has a price, and why.
+  const { impact, again } = useLiveImpact({
+    body: review && asked.change ? changeBodyOf(asked.change, '') : null,
+    read: (body, signal) => fetchImpact(api, orderId, body, signal).then((answer) => impactViewOf('CHANGE', answer.impact, { seesPrices: record.seesPrices, fee: null, money: (minor) => words.money(minor, record.order.currency), sizesAsked: false })),
+    refused: (error) => {
+      const refusal = productionAskRefusal(error)
+      if (refusal.reread) void now.current.reread()
+      return isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid') ? refusal.key : null
+    },
+  })
+  const impactWaits = impactHeld(impact)
   const openReview = async () => {
     if (await settled.settled('ask')) setReview({ why: '', busy: false, problem: null })
   }
@@ -265,10 +277,17 @@ function Lines(host: PortalLinesHost): ReactElement {
   const [asking, setAsking] = useState(false)
   /** `from`: the open window with its words, or the bar, which asks at once (what stops it opens the window, where everything typed stands). */
   const send = async (from: 'bar' | 'window') => {
-    if (asking || stopped !== null || (from === 'window' && (!review || review.busy))) return
+    if (asking || stopped !== null || (from === 'window' && (!review || review.busy || impactWaits))) return
     if (from === 'bar' && !(await settled.settled('ask'))) return
     const why = from === 'window' ? (review?.why ?? '') : ''
     setAsking(true)
+    if (from === 'bar' && asked.change) {
+      const means = await fetchImpact(api, orderId, changeBodyOf(asked.change, '')).then((answer) => answer.impact, () => null)
+      if (readFirst(means)) {
+        setAsking(false)
+        return setReview({ why: '', busy: false, problem: null })
+      }
+    }
     if (from === 'window') setReview((open) => (open ? { ...open, busy: true, problem: null } : open))
     const sent = await sendAsks(api, orderId, asksOf(read.rows, lines.cells, context), why, keyFor, locale)
     setAsking(false)
@@ -281,7 +300,8 @@ function Lines(host: PortalLinesHost): ReactElement {
     const { problem } = sent
     if (problem) {
       if (went) void now.current.reread()
-      return setReview((open) => ({ why: open?.why ?? '', busy: false, problem: 'key' in problem ? words.t(problem.key) : (problem.words ?? t('save.failed')) }))
+      again() // the order moved on while the window stood: what the change means is read once more, so the refusal is said there
+      return setReview((open) => ({ why: open?.why ?? '', busy: false, problem: 'key' in problem ? (problem.key === 'ask.impact.blockedHeld' ? null : words.t(problem.key)) : (problem.words ?? t('save.failed')) })) // a fixed part is named by what it means
     }
     keys.current.clear()
     setReview(null)
@@ -402,7 +422,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   const total = prices ? countedLinesOf(record.lines).reduce((sum, line) => sum + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) : null
   const count = [t('bar.confirmed', { count: counts.confirmed }), t('bar.pieces', { count: counts.pieces }), ...(total !== null ? [words.money(total, record.order.currency)] : []), ...(counts.waiting > 0 ? [t('bar.waits', { count: counts.waiting })] : [])].join(' · ')
   const typesPrice = prices?.typesBrand === true && check?.held === null
-  const [asksBefore, asksAfter = ''] = page('lines.strip.asks', { ask: '\u0000' }).split('\u0000')
+  const [asksBefore, asksAfter = ''] = page(someFixed(rules.read) ? 'lines.strip.asksSome' : 'lines.strip.asks', { ask: '\u0000' }).split('\u0000')
   const strip: ReactNode = !may.ask ? (
     page(record.seesPrices ? 'lines.strip.readsPrices' : 'lines.strip.reads', { customer: host.customer })
   ) : shipped ? (
@@ -521,11 +541,12 @@ function Lines(host: PortalLinesHost): ReactElement {
             why: asked.change ? review.why : null,
             adds: asked.change ? (rules.read?.addsTo?.words[locale] ?? null) : null,
             note: page(typesPrice ? 'review.note' : 'review.notePlain'),
-            held: stopped,
+            impact: impactShown(impact, (view) => view.frozen.length === 0),
+            held: stopped ?? (impactWaits ? words.t(impactWaits) : null),
             busy: review.busy,
-            problem: review.problem,
+            problem: review.problem ?? (impact?.problem ? words.t(impact.problem) : null),
           }}
-          actions={{ onWhy: (why) => setReview((open) => (open ? { ...open, why, problem: null } : open)), onSend: () => void send('window'), onClose: closeReview, onDiscard: discard }}
+          actions={{ onRetryImpact: again, onWhy: (why) => setReview((open) => (open ? { ...open, why, problem: null } : open)), onSend: () => void send('window'), onClose: closeReview, onDiscard: discard }}
         />
       ) : null}
       {filesAsk ? (

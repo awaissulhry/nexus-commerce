@@ -114,6 +114,17 @@ export async function seed(context: SeedContext): Promise<CarriersSeed> {
   }
   const { contractIds: C, secretIds: S, pickupIds: P, manifestIds: M } = result
 
+  // --- the box labels: each plant's label printer takes one (100 × 150 mm), and Shipping prints on it ------------------------
+  // On every run, for a practice copy made before: only the size this seed gave (100 × 50), only where nobody chose a printer.
+  await db.withScope(office, (client) =>
+    client.$transaction(async (tx) => {
+      for (const [siteId, printerId] of [[siteA, result.labelPrinterA1], [siteB, id('print:printer:B1:LBL')]] as const) {
+        await tx.printer.updateMany({ where: { id: printerId, labelWidthMm: 100, labelHeightMm: 50 }, data: { labelHeightMm: 150, version: { increment: 1 }, updatedAt: T.setup } })
+        await tx.shippingSettings.updateMany({ where: { id: siteId, labelPrinterId: null }, data: { labelPrinterId: printerId, version: { increment: 1 }, updatedAt: T.setup } })
+      }
+    }),
+  )
+
   if (await db.withScope(office, (client) => client.carrierAccount.findUnique({ where: { id: C.oldA1 }, select }))) return result
 
   const secret = (secretId: string, purpose: string, key: string) =>

@@ -63,7 +63,7 @@ export const unappliedContract = defineContract({
         output({
           id: id(),
           partyId: id(),
-          party: output({ id: id(), code: z.string(), legalName: z.string() }),
+          party: output({ id: id(), code: z.string(), name: z.string(), legalName: z.string() }),
           receivedOn: z.string(),
           externalRef: z.string(),
           currency: z.string(),

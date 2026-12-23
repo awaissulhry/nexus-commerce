@@ -99,7 +99,7 @@ export const basketWorkerView = output({ name: z.string(), mine: z.boolean() })
  * on the basket's order line (factory-domain baskets/own-facts): a TEXT its words (the phone's "The customer says: …" line); a
  * YES_NO only a Yes ('yes': the chip reads the column's name); a CHOICE the choice; a NUMBER its text, never money; a DATE its day.
  */
-export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string() })
+export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind: z.enum(OWN_COLUMN_KINDS), value: z.string(), /** Made to one person's measures: their name stood in it, and "…" stands there now. */ nameLeftOut: z.boolean().optional() })
 
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
@@ -144,8 +144,12 @@ export const basketView = output({
     worker: basketWorkerView.nullable(),
     /** owb-fl-lm13 (look row 4): the line's own columns, in the order's column order (basketOwnFactView); [] on a restricted basket. */
     ownColumns: z.array(basketOwnFactView),
-    /** Made to measure for one rider (./to-measure.ts): its size is only the one the pattern starts from; null: a standard size. */
-    toMeasure: toMeasureView.nullable(),
+    /**
+     * `words.toMeasure`, with whether the paper with the measures was printed; null: a size of the range. `measures`: OPEN, this person may read them here
+     * now (POST …/measures); START_FIRST, once they have started the basket; null: they are on the paper. `nameLeftOut`: the person's name stood in the words
+     * of this page, and "…" stands there now.
+     */
+    toMeasure: toMeasureView.extend({ measures: z.enum(['OPEN', 'START_FIRST']).nullable(), nameLeftOut: z.boolean() }).nullable(),
     /** owr-s5-6 (F5; P/floor.js floorBasket head `restrictedW`): its order is restricted on the floor (need to know) — the head's chip. */
     restricted: z.boolean(),
     /** owr-s5-6 (F4; P/floor.js `nPh`): how many photos the floor sent about it (problems' photos, the Photo button's), a number only. */
@@ -228,8 +232,22 @@ export const basketView = output({
   }).nullable(),
   /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
   check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
+  /**
+   * Its product has a final inspection on a page of its own (quality/final/waits-inspection.ts): WAITS at the quality step, that inspection writes its
+   * Done; NOT_CHECKED behind it, it goes back first. Null: neither.
+   */
+  inspection: z.enum(['WAITS', 'NOT_CHECKED']).nullable(),
+  /** It is another team's, and the reader helps that team today (./helped-team.ts): it opens as their own. */
+  helpsTeam: z.boolean(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
   sentBack: output({ note: z.string().nullable() }).nullable(),
+  /**
+   * It came back and something was found bad: its new count at this step waits for a yes (`POST /production/scans/floor/corrections/:requestId/
+   * approve` with `version`), and it stays until then. `mine`: this reader asked it, so another person answers. Null: none.
+   */
+  countWaits: output({ requestId: id(), version: z.number().int(), good: z.number().int(), scrap: z.number().int(), rework: z.number().int(), lines: z.array(output({ kind: z.enum(['SCRAP', 'REWORK']), reason: z.string(), quantity: z.number().int() })), mine: z.boolean() }).nullable(),
+  /** The answer to the new count was no: count again, or press Done as it stands. */
+  countRefused: z.boolean(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
@@ -312,6 +330,8 @@ export const homeView = output({
   }).nullable(),
   /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
   otherTeam: z.number().int().nonnegative(),
+  /** The team this person helps today (./helped-team.ts): its baskets stand in these lists too. */
+  helpsTeam: output({ id: id(), name: z.string() }).nullable(),
   /** How many baskets stand in this department that only the people they were given to may open: a number only, never which ones. */
   onlyNamed: z.number().int().nonnegative(),
 })
@@ -461,7 +481,7 @@ export const basketDesignView = output({
   front: pictureView.nullable(),
   back: pictureView.nullable(),
   measurements: z.array(designMeasureView),
-  /** Made to one person's measures (null: a size of the range): body data, never on a phone. Then `measurements` is empty (the size's own table would be the wrong one). */
+  /** Made to one person's measures (null: a size of the range): body data, never in this answer. Then `measurements` is empty (the size's own table would be the wrong one). */
   toMeasure: toMeasureView.nullable(),
   /** owr-s5-20 step 16: `pieces` the ORDER LINE's quantity (P `it.qty`), a number only; null: the basket has no order line. */
   details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int().nullable() }),

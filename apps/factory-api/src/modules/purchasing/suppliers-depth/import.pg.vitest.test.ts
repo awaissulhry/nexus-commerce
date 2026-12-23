@@ -59,16 +59,18 @@ const RECORDS: Permission[] = ['parties.view', 'parties.manage', 'purchasing.vie
 interface Person {
   readonly permissions: readonly Permission[]
   readonly companies: ScopeSet
+  readonly parties?: readonly string[]
 }
 const PEOPLE: Record<string, Person> = {
   buyer: { permissions: [...IMPORTS, ...RECORDS, 'purchasing.suppliers.status', 'money.cost'], companies: 'all' },
   clerk: { permissions: [...IMPORTS, ...RECORDS], companies: 'all' },
   companyA: { permissions: [...IMPORTS, ...RECORDS, 'money.cost'], companies: [companyA] },
+  oneParty: { permissions: [...IMPORTS, ...RECORDS, 'money.cost'], companies: 'all', parties: [newId()] },
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, person]) => {
-    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: 'all' }
+    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: person.parties ?? 'all' }
     return [key, { audience: 'office', tenantId: tenant, actorId: IDS[key]!, grants: [grant] }]
   }),
 )
@@ -113,13 +115,14 @@ beforeAll(async () => {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [IDS[key], tenant, `${key}.311@example.com`, key])
     const grains = person.permissions.filter((permission) => permission.startsWith('money.')).map((permission) => permission.slice('money.'.length))
     await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, grains) VALUES ($1, $2, $3, $4, $5, $6)`, [roleId, tenant, `custom.${key.toLowerCase()}`, key, person.permissions.filter((permission) => !permission.startsWith('money.')), grains])
-    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day')`, [
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, $7, now() - interval '1 day')`, [
       newId(),
       tenant,
       IDS[key],
       roleId,
       person.companies === 'all',
       person.companies === 'all' ? [] : person.companies,
+      person.parties ?? [],
     ])
   }
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
@@ -223,6 +226,12 @@ describe('a supplier’s price list from a sheet (SCM-289)', () => {
     expect(await apply('buyer', update)).toMatchObject({ status: 'APPLIED', appliedCount: 1 })
     const leather = ((await call('buyer', 'GET', `/purchasing/supplier-items?partyId=${S1}&companyId=${companyA}`)).json().items as Json[]).find((source) => source.item.code === 'SEED-LEA-100')!
     expect(leather).toMatchObject({ unitPrice: '205', supplierArticleCode: 'VACCHETTA-12', version: 2 })
+  })
+
+  it('asks whose supplier it is: beyond the customers and suppliers of the person a code is one nobody has, and no name is said', async () => {
+    const sheet = csv(['Fornitore;Articolo;Colore;Lead time', 'SEED-S1;SEED-LIN-200;*;9', 'SEED-C1;SEED-LIN-200;*;9', 'NOPE;SEED-LIN-200;*;9'])
+    const rows = await rowsOf('oneParty', (await upload('oneParty', 'purchasing.supplierPrices', sheet, { companyId: companyA })).id)
+    expect(rows.map((row) => [row.action, row.before, row.errors])).toEqual(['SEED-S1', 'SEED-C1', 'NOPE'].map((code) => ['ERROR', null, [{ column: 'supplier', message: `No supplier has the code ${code}.` }]]))
   })
 
   it('refuses a price column without the cost grain, and a list for every company without a role over every company', async () => {

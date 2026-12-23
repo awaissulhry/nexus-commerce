@@ -35,6 +35,7 @@ const doc = (n: number, over: Partial<LinkDocument>): LinkDocument => ({
   sha256: String(n),
   availableAt: '2026-11-12T15:00:00.000Z',
   annulled: false,
+  replacedOn: null,
   ...over,
 })
 
@@ -62,6 +63,10 @@ describe('the documents of the link (SCR-101)', () => {
   it('finds the same document in other languages: same kind, style and revision; never for a DDT or another file', () => {
     expect(languageVersions(ALL, DOC_IT).map((entry) => entry.language)).toEqual(['en', 'it'])
     expect(languageVersions(ALL, OLD_DOC).map((entry) => entry.fileId)).toEqual(['f5'])
+    // A paper that was replaced is no language of the right one: a row of its own, the last.
+    const replaced = doc(9, { ...DOC_IT, fileId: 'f9', replacedOn: '2026-11-20' })
+    expect(languageVersions([...ALL, replaced], DOC_IT).map((entry) => entry.fileId)).not.toContain('f9')
+    expect(documentRows([replaced, ...ALL], 'en').at(-1)!.versions.map((entry) => entry.fileId)).toEqual(['f9'])
     expect(languageVersions(ALL, INFO_EN).map((entry) => entry.fileId)).toEqual(['f4'])
     expect(languageVersions(ALL, DDT)).toEqual([DDT])
     expect(languageVersions(ALL, OTHER)).toEqual([OTHER])

@@ -1,11 +1,13 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
+import { theOneHurt } from '@nexus/factory-domain/safety/incidents/owed'
 import { certificateRefusal, dueAtOf, fatalDueAtOf, fileRefusal, filingsToAdd, filingTypeFor, INAIL_REMINDER_HOURS, INAIL_TIMER_KIND, INCIDENT_LIMITS, refusalOf, reminderPlan, type FilingStatus, type FilingType } from '@nexus/factory-domain/safety/incidents/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { cancelTimerInCommand, cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
+import { isOurs, keepFatalBell, OURS } from './owed'
 
 /**
  * The INAIL filings (B-W2b-125; QHS-268 "the INAIL reporting deadline tracker", D.Lgs. 81/2008 art. 18 c.1 r; design
@@ -33,9 +35,12 @@ import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access
  * true): DUE at once, due 24 hours after the incident happened (DPR 1124/1965 art. 53, by any means that proves it was sent),
  * with no absence and no certificate (FATAL_NO_CERTIFICATE); its reminders as any DUE filing's (the 24-hour stage has passed
  * when it is added: it fires at once). The incident's time corrected moves the deadline of a FATAL filing still open
- * (lifecycle.ts editIncident → `moveFatalDeadlines`).
+ * (lifecycle.ts editIncident → `moveFatalDeadlines`). The severity FATAL starts it by itself (`startFatalReport`); another severity ends one
+ * that nobody sent.
  */
 
+/** A fatal accident's report runs from the accident: no absence, no certificate. */
+const NO_CERTIFICATE = { expectedAbsenceDays: null, certificateReference: null, certificateReceivedAt: null } as const
 const PEOPLE_WORDS = 'The INAIL filings are kept by the safety roles and HR.'
 const TIMER_RECORD = 'InailFiling'
 
@@ -145,7 +150,7 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
   const receivedAt = body.certificateReceivedAt ? toDate(body.certificateReceivedAt, 'certificateReceivedAt') : null
   const { result, replayed } = await command(caller, { name: 'safety.addInailFiling', idempotencyKey, input: { incidentId, ...body } }, async (tools) => {
     const incident = await lockedIncident(tools.tx, incidentId)
-    const person = isUuid(body.incidentPersonId) ? await tools.tx.incidentPerson.findFirst({ where: { id: body.incidentPersonId, incidentId }, select: { id: true, involvement: true, employeeId: true } }) : null
+    const person = isUuid(body.incidentPersonId) ? await tools.tx.incidentPerson.findFirst({ where: { id: body.incidentPersonId, incidentId }, select: { id: true, involvement: true, employeeId: true, noDaysReportAt: true } }) : null
     if (!person) throw new NotFoundError('Person not found.')
     if (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || person.employeeId === null) refuse(refusalOf('FILING_NOT_EMPLOYEE', 'incidentPersonId'))
     const existing = (await tools.tx.inailFiling.findMany({ where: { incidentPersonId: person!.id }, select: { type: true } })).map((row) => row.type as FilingType)
@@ -153,7 +158,9 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
     if (body.fatal === true) {
       if (body.expectedAbsenceDays !== undefined || body.certificateReference !== undefined || receivedAt) refuse(refusalOf('FATAL_NO_CERTIFICATE', body.expectedAbsenceDays !== undefined ? 'expectedAbsenceDays' : 'certificateReceivedAt'))
       if (existing.includes('FATAL')) refuse(refusalOf('FILING_EXISTS', 'fatal'))
-      return { filings: await insertFilings(tools, incident, person!.id, ['FATAL'], { expectedAbsenceDays: null, certificateReference: null, certificateReceivedAt: null }) }
+      const filings = await insertFilings(tools, incident, person!.id, ['FATAL'], NO_CERTIFICATE)
+      await keepFatalBell(tools, incident)
+      return { filings }
     }
     if (body.expectedAbsenceDays === undefined) throw new ValidationError('Say how many days of absence the certificate gives, or that the accident was fatal.', [{ path: 'body/expectedAbsenceDays', message: 'Expected the days of absence.' }])
     const absenceDays = body.expectedAbsenceDays
@@ -162,7 +169,37 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
     const types = filingsToAdd(absenceDays, existing)
     if (types.length === 0) refuse(refusalOf('FILING_EXISTS', 'expectedAbsenceDays'))
     const filings = await insertFilings(tools, incident, person!.id, types, { expectedAbsenceDays: absenceDays, certificateReference: body.certificateReference?.trim().slice(0, INCIDENT_LIMITS.certificate) || null, certificateReceivedAt: receivedAt })
+    // The days are written: the answer "no report by days is needed" no longer stands.
+    if (person!.noDaysReportAt !== null) await tools.tx.incidentPerson.update({ where: { id: person!.id }, data: { noDaysReportAt: null, noDaysReportById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+    await keepFatalBell(tools, incident)
     return { filings }
+  })
+  return { ...result, replayed }
+}
+
+/**
+ * POST …/people/:personId/no-days-report | …/days-report-open: one truthful answer for one hurt person of ours. No day was lost, so INAIL needs
+ * no report by days (a filing of 0 days is no filing); after a fatal accident: no normal report either. It is the person's own row, not a word on
+ * the whole accident: one may stay at home and another have a scratch. Taken back, the question is asked again.
+ */
+export async function answerDays(caller: CommandCaller, incidentId: string, personId: string, none: boolean, body: { readonly version: number }, idempotencyKey?: string) {
+  await guard(caller, incidentId)
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
+  const { result, replayed } = await command(caller, { name: none ? 'safety.noDaysReport' : 'safety.daysReportOpen', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
+    const incident = await lockedIncident(tools.tx, incidentId)
+    const person = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, ...OURS, noDaysReportAt: true, inailFilings: { where: { type: { not: 'FATAL' } }, select: { id: true } } } })
+    if (!person) throw new NotFoundError('Person not found.')
+    assertVersion('person', person.version, body.version)
+    if (none && (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || !isOurs(person))) refuse(refusalOf('FILING_NOT_EMPLOYEE'))
+    // A report by days stands: it is marked "not needed" itself.
+    if (none && person.inailFilings.length > 0) refuse(refusalOf('FILING_EXISTS'))
+    const same = (person.noDaysReportAt !== null) === none
+    if (!same) await tools.tx.incidentPerson.update({ where: { id: personId }, data: { noDaysReportAt: none ? tools.now : null, noDaysReportById: none ? actorIdOf(tools.context) : null, version: person.version + 1, updatedAt: tools.now }, select: { id: true } })
+    // Whose answer, never what it says of their health: that stands on the person and goes with it.
+    tools.audit({ action: none ? 'safety.noDaysReport' : 'safety.daysReportOpen', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, answered: none, ...(same ? { already: true } : {}) } })
+    await keepFatalBell(tools, incident)
+    tools.emit({ type: 'incident.changed', subject: incident.id, companyId: incident.companyId, siteId: incident.siteId, payload: { incidentId: incident.id, number: incident.number, change: 'PEOPLE_CHANGED', status: 'OPEN' } })
+    return { person: { id: personId, version: person.version + (same ? 0 : 1) } }
   })
   return { ...result, replayed }
 }
@@ -266,9 +303,51 @@ export async function setNeeded(caller: CommandCaller, incidentId: string, filin
     const filing = { id: row.id, status, dueAt: row.dueAt }
     await syncReminders(tools, incident, filing, 'The filing was marked not needed.')
     filingEvent(tools, incident, filing, needed ? 'NEEDED' : 'NOT_NEEDED')
+    await keepFatalBell(tools, incident)
     return { filing: { id: row.id, version: row.version + 1, status, dueAt: row.dueAt?.toISOString() ?? null } }
   })
   return { ...result, replayed }
+}
+
+// ---- the worst severity: the report of a fatal accident starts with it --------------------------------------------------
+
+/** A fatal accident's report runs again, or is not needed: the severity said so (the same row, event and reminders as the person's own press). */
+async function turnFatal(tools: CommandTools, incident: Incident, row: { readonly id: string; readonly status: string; readonly version: number }, needed: boolean): Promise<void> {
+  const status: FilingStatus = needed ? 'DUE' : 'NOT_NEEDED'
+  const dueAt = fatalDueAtOf(incident.occurredAt)
+  const data = needed ? { notNeededAt: null, notNeededById: null } : { notNeededAt: tools.now, notNeededById: actorIdOf(tools.context) }
+  await tools.tx.inailFiling.update({ where: { id: row.id }, data: { ...data, status, dueAt, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
+  tools.audit({ action: needed ? 'safety.needInailFiling' : 'safety.skipInailFiling', recordType: 'InailFiling', recordId: row.id, companyId: incident.companyId, siteId: incident.siteId, before: { status: row.status }, after: { status, bySeverity: true } })
+  await syncReminders(tools, incident, { id: row.id, status, dueAt }, 'The severity of the accident changed.')
+  filingEvent(tools, incident, { id: row.id, status, dueAt }, needed ? 'NEEDED' : 'NOT_NEEDED')
+}
+
+/**
+ * The accident is fatal, or a life is in danger: the 24 hours run from the accident, so they start here and not when somebody thinks of the
+ * report. The ONE hurt person has it at once, when they are of the company. Of several, also with one from outside, nobody but a person can say
+ * whose life it is: Today asks (./owed.ts). `said`: the severity was said now; else a person was written down.
+ */
+export async function startFatalReport(tools: CommandTools, incident: Incident, said: boolean): Promise<void> {
+  const people = await tools.tx.incidentPerson.findMany({ where: { incidentId: incident.id, involvement: 'INJURED' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, ...OURS, inailFilings: { where: { type: 'FATAL' }, select: { id: true, status: true, version: true } } } })
+  if (said) {
+    // Said again: what the severity itself ended runs again, for each of them; what a person marked "not needed" stays theirs.
+    const ended = people.flatMap((person) => person.inailFilings).filter((filing) => filing.status === 'NOT_NEEDED')
+    const words = ended.length === 0 ? [] : await tools.tx.auditLog.findMany({ where: { recordType: 'InailFiling', recordId: { in: ended.map((filing) => filing.id) }, action: { in: ['safety.skipInailFiling', 'safety.needInailFiling'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { recordId: true, after: true } })
+    const again = ended.filter((filing) => (words.find((word) => word.recordId === filing.id)?.after as { bySeverity?: boolean } | null)?.bySeverity === true)
+    for (const filing of again) await turnFatal(tools, incident, filing, true)
+    if (again.length > 0) return
+  }
+  const person = theOneHurt(people.map((row) => ({ ...row, ours: isOurs(row) })))
+  // A report names a staff record: a colleague who has none yet is named first, and then it starts (./people.ts).
+  if (!person?.employeeId) return
+  const [own] = person.inailFilings
+  if (!own) await insertFilings(tools, incident, person.id, ['FATAL'], NO_CERTIFICATE)
+  else if (said && own.status === 'NOT_NEEDED') await turnFatal(tools, incident, own, true)
+}
+
+/** The severity was corrected: a report of a fatal accident that nobody sent is not needed (it stands there, and runs again with the severity). */
+export async function endFatalReport(tools: CommandTools, incident: Incident): Promise<void> {
+  for (const row of await tools.tx.inailFiling.findMany({ where: { incidentId: incident.id, type: 'FATAL', status: 'DUE' }, select: { id: true, status: true, version: true } })) await turnFatal(tools, incident, row, false)
 }
 
 // ---- B-W2b-GF2: the incident's time corrected moves a fatal accident's deadline -------------------------------------

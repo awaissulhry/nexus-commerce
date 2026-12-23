@@ -27,14 +27,19 @@ export const uploadDocumentContract = defineContract({
   body: uploadDocumentBody,
   response: { 201: output({ document: complianceDocumentView, file: fileView, upload: presignedView }) },
 })
-export const completeDocumentFileContract = defineContract({ params: documentFile, response: { 200: output({ document: complianceDocumentDetail, file: fileView }) } })
-/** A wrong file taken back, or put back again. `wentOut` (only when it was taken back): the shipments that left with a copy of it. */
+/** The shipments that left with a copy of a file that is no longer the paper in force, and how many more the reader does not see. */
+const wentOut = output({ shipments: z.array(output({ id: id(), number: z.string(), pieces: z.number().int() })), others: z.number().int() }).nullable()
+/** `wentOut`: a new version took the place of one that left with these shipments; null when there was none before. */
+export const completeDocumentFileContract = defineContract({ params: documentFile, response: { 200: output({ document: complianceDocumentDetail, file: fileView, wentOut }) } })
+/** A wrong file taken back, or put back again. `wentOut`: only when it was taken back. */
 export const takeBackDocumentFileContract = defineContract({
   params: documentFile,
   response: {
     200: output({
       document: complianceDocumentDetail,
-      wentOut: output({ shipments: z.array(output({ id: id(), number: z.string(), pieces: z.number().int() })), others: output({ shipments: z.number().int(), pieces: z.number().int() }) }).nullable(),
+      wentOut,
+      /** This file is the one in force now; false after a put-back too, when a newer signed paper is in force. */
+      inForce: z.boolean(),
     }),
   },
 })

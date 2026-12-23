@@ -23,7 +23,7 @@ import { deliveryAddress } from './delivery-addresses'
 import { changeOrderApproval } from './change-orders'
 import { smvChange } from './smv-changes'
 import { planVersion } from './plan-versions'
-import { approvalTask } from './approval-tasks'
+import { approvalTask, yesAgain } from './approval-tasks'
 // B-W2b-385 (NT1:02): inquiries waiting for us over a working day.
 import { inquiryWaiting } from './inquiries'
 // B-W2b-386: shipments at risk of missing their promise.
@@ -34,10 +34,12 @@ import { reminders } from './reminders'
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
 import { floorAsks } from './floor-asks'
+import { accidentsReported, inailDeadlines } from './accidents'
 import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { finalInspections } from './final-inspections'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -92,6 +94,11 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   MACHINE_BROKEN: machinesBroken,
   // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).
   MAIL_STOPPED: mailStopped,
+  // Accidents to read or to judge, and the hours the law gives for the report to INAIL.
+  ACCIDENT_REPORTED: accidentsReported,
+  INAIL_DEADLINE: inailDeadlines,
+  FINAL_INSPECTION: finalInspections,
+  YES_AGAIN: yesAgain,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.

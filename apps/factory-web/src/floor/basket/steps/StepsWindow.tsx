@@ -215,7 +215,15 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       const sent = await moveBaskets(api, queue, online, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) }, note)
       let groupId: string | null = null
       if (!sent.kept) {
-        if (!sent.answer.ok) return sent.answer.problem
+        if (!sent.answer.ok) {
+          // A warning the team leader may pass (a new count waits for them): the window asks why, then the same move goes with the reason.
+          const warnings = packFirstWarningsOf(sent.answer.problem, tb)
+          if (!warnings) return sent.answer.problem
+          feedback('warning')
+          const body: MoveBody = { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) }
+          setAnyway({ body, clientEventId: newIdempotencyKey(), note, row, from: from ?? null, warnings })
+          return null
+        }
         if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(sent.answer.value.stayWords[0], tb), fix: null }
         groupId = sent.answer.value.groupId
       }
@@ -486,7 +494,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         open={open && anyway !== null}
         onClose={() => setAnyway(null)}
         warnings={anyway?.warnings ?? []}
-        act={{ words: tb('anyway.act.readyToShip'), icon: <Package />, busy: anywayBusy, run: (override) => void sendAnyway(override) }}
+        act={{ words: tb(anyway?.body.toOperationId === null ? 'anyway.act.readyToShip' : 'anyway.act.move'), icon: <Package />, busy: anywayBusy, run: (override) => void sendAnyway(override) }}
       />
     </>
   )

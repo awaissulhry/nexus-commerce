@@ -1,11 +1,13 @@
 {
   "tab": {
-    "overview": "Panoramica",
+    "orders": "Ordini",
     "sizes": "Taglie e misure",
+    "papers": "Scheda tecnica",
+    "samples": "Campioni",
+    "change": "Chiedete una modifica",
     "label": "Parti del prodotto"
   },
   "band": {
-    "order": "Ordinatelo di nuovo…",
     "own": "Il vostro design",
     "range": "La gamma della fabbrica",
     "active": "Attivo"
@@ -15,24 +17,10 @@
     "failed": "Non siamo riusciti a leggere questo prodotto."
   },
   "overview": {
-    "answer": {
-      "own": "Il vostro design.",
-      "range": "Dalla gamma della fabbrica.",
-      "orders_one": "È in {count} dei vostri ordini.",
-      "orders_other": "È in {count} dei vostri ordini."
-    },
     "facts": {
-      "title": "Dati del prodotto",
-      "info": "Cos'è questo prodotto. La fabbrica tiene questi dati; chiedete una modifica qui sotto.",
-      "type": "Tipo",
-      "family": "Famiglia",
-      "own": "Il vostro design",
-      "range": "La gamma della fabbrica",
       "protection": "Protezione",
-      "name": "Nome",
       "materials": "Materiali",
       "notChosen": "Non ancora scelto",
-      "fabric": "Tessuto",
       "ceClass": "Classe CE {class}",
       "noClass": "Ancora nessuna classe"
     },
@@ -41,13 +29,9 @@
       "one": "per un pezzo.",
       "range": "per un pezzo, secondo la quantità e il materiale.",
       "none": "Ancora nessun prezzo concordato.",
-      "notInRole": "I prezzi non fanno parte del vostro accesso.",
-      "info": "Il prezzo concordato con la fabbrica per questo prodotto. Lo legge solo chi vede i prezzi.",
       "agreed": "Prezzi concordati"
     },
     "orders": {
-      "title": "I vostri ordini con questo prodotto",
-      "info": "I vostri ordini e richieste che nominano questo prodotto, dai più recenti (al massimo sei).",
       "none": "Nessuno dei vostri ordini lo nomina ancora."
     },
     "change": {
@@ -175,10 +159,15 @@
     "none": "Ancora niente qui.",
     "sizes": "taglie {range}",
     "orderIt": "Ordinatelo…",
-    "orderAgain": "Ordinatelo di nuovo…",
+    "orderAgain": "Ordina di nuovo",
     "inOrders_one": "in {count} ordine",
     "inOrders_other": "in {count} ordini",
-    "worksOnIt": "La fabbrica ci lavora"
+    "worksOnIt": "La fabbrica ci lavora",
+    "waitsPrice": "Aspetta il suo prezzo",
+    "last_one": "Ultimo: {order} · {day} · {count} pezzo",
+    "last_other": "Ultimo: {order} · {day} · {count} pezzi",
+    "anOrder": "il vostro ordine",
+    "oneSize": "taglia unica"
   },
   "newDesign": {
     "title": "Un nuovo design",
@@ -202,14 +191,30 @@
     "failed": "Non è stato possibile chiedere alla fabbrica. Riprovate."
   },
   "design": {
-    "title": "Disegno",
-    "info": "La pagina A4 del disegno: davanti e dietro. Scaricate la scheda per stamparla o tenerla come PDF.",
     "download": "Scarica la scheda",
     "downloaded": "Scaricato: {name}",
     "downloadFailed": "Non è stato possibile creare la scheda."
   },
-  "sheet": {
-    "label": "Scheda prodotto di {name}",
-    "subtitle": "Scheda prodotto"
+  "again": {
+    "done": "Una bozza con gli stessi colori, taglie e pezzi. Cambiate quello che volete, poi inviatela.",
+    "changed": "Non si può fare esattamente come prima. Scegliete il colore e la taglia.",
+    "failed": "Non è stato possibile iniziare l’ordine. Riprovate.",
+    "busy": "L’ordine è in preparazione…"
+  },
+  "find": {
+    "label": "Trovate un prodotto: nome, codice o colore",
+    "none": "Nessun prodotto ha queste parole.",
+    "all": "Mostra tutti i prodotti"
+  },
+  "head": {
+    "colours": "Colori"
+  },
+  "papers": {
+    "sheet": "La scheda del prodotto: davanti, dietro e i suoi dati in una pagina."
+  },
+  "samples": {
+    "none": "Ancora nessun campione di questo prodotto.",
+    "failed": "Non è stato possibile leggere i campioni. Aprite di nuovo la pagina.",
+    "day": "Entro il {day}"
   }
 }

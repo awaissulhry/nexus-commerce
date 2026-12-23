@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bankDetailsOf, maskIban, normaliseIban } from './bank'
+import { newId } from '../../core/ids'
 import { customerPaperNumber, quoteDocumentNumber } from '../quotes/document'
-import { CAPARRA_RULE, depositReference, depositRequestFor, paymentInstructions } from './deposits'
+import { CAPARRA_RULE, depositCode, depositReference, depositRequestFor, paymentInstructions } from './deposits'
 
 /**
  * The deposit request of an accepted quote (B-W1-24; SAL-195, FIN-066; Q12), pure. Amounts made up: a gross of
@@ -41,29 +42,29 @@ describe('the deposit request of an accepted version', () => {
 })
 
 describe('how to pay it (Q12: bank transfer)', () => {
-  it('amount, due date, the reference naming the quote, the company account', () => {
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: 'Q-2026-0001 v2', bank: EXAMPLE_BANK, language: 'it' })
-    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto offerta Q-2026-0001 v2', bank: EXAMPLE_BANK })
+  const ID = '0190f0e2-1111-7000-8000-00000000002a'
+  const REFERENCE = depositReference(ID, { quote: null, order: 'SO-0012' }, 'it')
+  it('amount, due date, the reference, the company account', () => {
+    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', reference: REFERENCE, bank: EXAMPLE_BANK, language: 'it' })
+    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto ordine SO-0012 D00000042', bank: EXAMPLE_BANK })
     expect(instructions.text).toBe(
-      "Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto offerta Q-2026-0001 v2».",
+      'Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto ordine SO-0012 D00000042».',
     )
   })
 
   it('without bank details on record, the page says they follow', () => {
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', documentNumber: 'Q-2026-0001 v2', bank: null, language: 'en' })
+    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', reference: 'Deposit quotation QT-2026-0007 v2 D00000042', bank: null, language: 'en' })
     expect(instructions.bank).toBeNull()
-    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quotation Q-2026-0001 v2". Our bank details will follow separately.')
-    expect(depositReference('Q-1 v1', 'en')).toBe('Deposit quotation Q-1 v1')
+    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quotation QT-2026-0007 v2 D00000042". Our bank details will follow separately.')
   })
 
   // B-OM-009 (order money tab M3-B7): a request made on an order names the order, never a quotation.
-  it('a request made on an order: the reference names the order', () => {
-    expect(depositReference('SO-0012', 'it', 'ORDER')).toBe('Acconto ordine SO-0012')
-    expect(depositReference('SO-0012', 'en', 'ORDER')).toBe('Deposit order SO-0012')
-    expect(depositReference('Q-1 v1', 'it', 'QUOTE')).toBe('Acconto offerta Q-1 v1')
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: 'SO-0012', documentKind: 'ORDER', bank: null, language: 'it' })
-    expect(instructions.reference).toBe('Acconto ordine SO-0012')
-    expect(instructions.text).toContain('causale «Acconto ordine SO-0012»')
+  it('the reference: the quote and version, or the order of a request made on an order; then the code of this one deposit', () => {
+    expect(depositReference(ID, { quote: 'QT-2026-0007 v2', order: 'SO-0012' }, 'it')).toBe('Acconto offerta QT-2026-0007 v2 D00000042')
+    expect(depositReference(ID, { quote: 'QT-2026-0007 v2', order: null }, 'en')).toBe('Deposit quotation QT-2026-0007 v2 D00000042')
+    expect(depositReference(ID, { quote: null, order: 'SO-0012' }, 'it')).toBe('Acconto ordine SO-0012 D00000042')
+    expect(depositReference(ID, { quote: null, order: 'SO-0012' }, 'en')).toBe('Deposit order SO-0012 D00000042')
+    expect(depositReference(ID, { quote: null, order: null }, 'it')).toBe('Acconto D00000042')
   })
 
   // Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): every paper the customer reads names the quote by the
@@ -74,13 +75,18 @@ describe('how to pay it (Q12: bank transfer)', () => {
     expect(office).toBe('QT-2026-0007 v2')
     expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
     for (const language of ['it', 'en'] as const) {
-      const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: office, bank: EXAMPLE_BANK, language })
-      expect(instructions.reference).toBe(language === 'it' ? 'Acconto offerta QT-2026-0007 v2' : 'Deposit quotation QT-2026-0007 v2')
+      const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', reference: depositReference(ID, { quote: office, order: null }, language), bank: EXAMPLE_BANK, language })
+      expect(instructions.reference).toBe(language === 'it' ? 'Acconto offerta QT-2026-0007 v2 D00000042' : 'Deposit quotation QT-2026-0007 v2 D00000042')
       expect(instructions.text).toContain(instructions.reference)
       expect(instructions.reference).not.toContain('#3')
     }
-    // Two customers' quote 3 version 2 read the same on their papers; their references differ.
-    expect(depositReference(quoteDocumentNumber('QT-2026-0007', 2), 'it')).not.toBe(depositReference(quoteDocumentNumber('QT-2026-0011', 2), 'it'))
+  })
+
+  it('a deposit keeps its code; two deposits have two', () => {
+    expect(depositCode(ID)).toBe('D00000042')
+    const codes = new Set(Array.from({ length: 200 }, () => depositCode(newId())))
+    expect(codes.size).toBe(200)
+    for (const code of codes) expect(code).toMatch(/^D\d{8}$/)
   })
 })
 
@@ -100,8 +106,16 @@ describe("the company's bank account (Q12; stored with a step-up)", () => {
     const issues = (input: Parameters<typeof bankDetailsOf>[0]) => ('issues' in bankDetailsOf(input) ? (bankDetailsOf(input) as { issues: { path: string; message: string }[] }).issues : [])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT61X0542811101000000123456', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'The IBAN check digits do not match: check it again.' }])
     expect(issues({ accountHolder: 'X S.r.l.', iban: 'IT60X054281110100000012345', bic: null, bankName: null })).toEqual([{ path: 'body/iban', message: 'An IBAN of IT has 27 characters.' }])
-    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('Not an IBAN of a country that has IBANs.')
+    expect(issues({ accountHolder: 'X S.r.l.', iban: 'US60X0542811101000000123456', bic: null, bankName: null })[0]!.message).toBe('This country has no IBAN: type the account number instead.')
     expect(issues({ accountHolder: null, iban: 'IT60X0542811101000000123456', bic: 'EXMP', bankName: null }).map((issue) => issue.path)).toEqual(['body/accountHolder', 'body/bic'])
+  })
+
+  it('takes the IBAN of every country that has one, else the number of the account with its bank', () => {
+    expect(bankDetailsOf({ accountHolder: 'Seed Proof Leathers', iban: 'PK36 SCBL 0000 0011 2345 6702', bic: null, bankName: 'Seed Bank' })).toMatchObject({ value: { iban: 'PK36SCBL0000001123456702' } })
+    expect(bankDetailsOf({ accountHolder: 'Seed Proof Leathers', iban: null, accountNumber: ' 0011-223344 ', bic: 'scblpkkx', bankName: 'Seed Bank' })).toEqual({ value: { accountHolder: 'Seed Proof Leathers', iban: null, accountNumber: '0011-223344', bic: 'SCBLPKKX', bankName: 'Seed Bank' } })
+    const paths = (input: Parameters<typeof bankDetailsOf>[0]) => ((bankDetailsOf(input) as { issues: { path: string }[] }).issues ?? []).map((issue) => issue.path)
+    expect(paths({ accountHolder: 'X', iban: null, accountNumber: '1', bic: null, bankName: null })).toEqual(['body/accountNumber', 'body/bankName', 'body/accountHolder'])
+    expect(paths({ accountHolder: 'Seed', iban: 'IT60X0542811101000000123456', accountNumber: '123456', bic: null, bankName: null })).toEqual(['body/accountNumber'])
   })
 
   it('every field empty removes the account; a holder without an IBAN is refused', () => {

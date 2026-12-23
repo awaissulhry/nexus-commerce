@@ -130,6 +130,22 @@ export function previousStepOf(view: Pick<BasketView, 'route'>): BasketStep | nu
   return null
 }
 
+/** Who may mend what Quality found: the departments this basket passed before the check, each once (its last step there), in their order. */
+export interface Mender {
+  readonly operationId: string
+  readonly dept: Department
+  readonly departmentNumber: number
+}
+export function mendersOf(view: Pick<BasketView, 'route'>, locale: string): Mender[] {
+  const steps = counted(view.route.steps)
+  const at = steps.findIndex((step) => step.state === 'HERE')
+  const passed = (at < 0 ? [] : steps.slice(0, at)).flatMap((step): Mender[] => {
+    const dept = step.state === 'DONE' ? deptOf(step.department, locale) : null
+    return dept ? [{ operationId: step.operationId, dept, departmentNumber: dept.no }] : []
+  })
+  return passed.filter((one, index) => passed.findLastIndex((other) => other.departmentNumber === one.departmentNumber) === index)
+}
+
 // ---- the quality check: the ticks and the photos ("Passed" waits for all of them) ----------------------------------------------
 
 export interface QualityProgress {
@@ -187,6 +203,10 @@ export type Dock =
       /** "Not good" stands beside it in the dock (else it is the quality card's low button). */
       readonly notGood?: boolean
     }
+  /**
+   * It waits for its final inspection (a page of its own): the inspection writes its Done, so none stands here. `pause`: who works on it may pause.
+   */
+  | { readonly kind: 'inspection'; readonly pause: boolean }
   /** Checked, and its release waits (the page says what for): on to the next basket. */
   | { readonly kind: 'nextBasket' }
 
@@ -217,7 +237,9 @@ export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.
 export function dockOf({ view, scanned, leader, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
   if (view.restricted === 'RESTRICTED') return { kind: 'none' }
   // Who checks opens a basket whose signed check still waits, wherever it stands: what it waits for, and the next basket.
-  if (waitingCheckOf(view.check) && (readyOf(view.route.steps) || elsewhereOf(view))) return { kind: 'nextBasket' }
+  // On a phone with no department picked too, for who signed it: the step after the check is not theirs to start.
+  const signed = waitingCheckOf(view.check)
+  if (signed && (readyOf(view.route.steps) || elsewhereOf(view) || (signed.mine && view.here.departmentId === null))) return { kind: 'nextBasket' }
   if (readyOf(view.route.steps)) return { kind: 'none' }
   // owr-s5-f4 (look18 N5; P floor.js:50-53): another team's basket HERE is its card's "Help: take it" (no dock); in ANOTHER department it is
   // P's `felse` card — Take it here (the server's can.moveForward says it may), else its next step and Ask your team leader.
@@ -229,6 +251,9 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     return view.here.takeHereOperationId && view.can.moveForward ? { kind: 'takeHere', operationId: view.here.takeHereOperationId } : { kind: 'none' }
   }
   if (view.hold) return view.basket.onHold === true ? onHoldDockOf(view, view.hold.kind, leader) : { kind: 'hold', hold: view.hold.kind, words: view.hold.words }
+  if (view.inspection === 'WAITS') return { kind: 'inspection', pause: view.work.state === 'WORKING' && (view.work.mine || leader) }
+  // Past its check by hand: Packing does not take it (the page says where it goes).
+  if (view.inspection === 'NOT_CHECKED') return { kind: 'none' }
   if (view.work.state !== 'WORKING') {
     if (designPending) return { kind: 'sawDesign' }
     // owr-s5-17 (F) → owr-s5-41 (full list row 5, the Owner's yes of 2026-12-02; look W-6 `otherpaused`; P/fplus.js:137 floorDock,
@@ -296,6 +321,8 @@ export interface HomeLists {
   readonly released?: readonly ReleasedToday[] | null
   /** How many baskets of another team wait here for hands (0: no line): a number, never which ones. */
   readonly otherTeam?: number
+  /** The team this person helps today, by name. */
+  readonly helpsTeam?: string | null
   /** How many baskets stand here that only the people they were given to may open (0: no line): a number, never which ones. */
   readonly onlyNamed?: number
 }
@@ -329,6 +356,7 @@ export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonl
     next: home.comingNext.filter((row) => !first.has(row.bundleId)).sort((a, b) => a.code.localeCompare(b.code)),
     ...(home.checks ? { toCheck: check ? { rows: check.rows } : null, released: home.checks.released } : {}),
     otherTeam: home.otherTeam ?? 0,
+    helpsTeam: home.helpsTeam?.name ?? null,
     onlyNamed: home.onlyNamed ?? 0,
   }
 }

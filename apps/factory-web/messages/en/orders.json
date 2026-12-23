@@ -234,6 +234,7 @@
       "heldBare": "The order is on hold",
       "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
+      "designBefore": "The customer’s yes was for the picture before",
       "designWaits": "The design waits for the customer’s approval",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
@@ -405,7 +406,7 @@
     "linesValue": "{lines} lines · {units} pieces",
     "net": "Net",
     "vat": "VAT",
-    "vatLater": "VAT is added later",
+    "vatLater": "VAT comes with the invoice",
     "gross": "Gross",
     "grossConsumer": "Total, VAT included",
     "totalNoVat": "Total without VAT",
@@ -821,7 +822,7 @@
     "alsoBills": "Also bills",
     "alsoBillsHidden_one": "and {count} more order you cannot open",
     "alsoBillsHidden_other": "and {count} more orders you cannot open",
-    "freight": "Freight {amount} is on the invoice, in no order",
+    "freight": "With {amount} of transport and other charges",
     "allMoney": "All money of {customer} ›"
   },
   "docType": {
@@ -886,37 +887,6 @@
     "revoked_one": "The older page stopped opening.",
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"
-  },
-  "payment": {
-    "title": "Record the deposit payment · {number}",
-    "body": "Type the bank transfer as it reached the account. It is placed on this deposit, never more than it still asks.",
-    "amount": "Amount received",
-    "amountHint": "Still to pay: {left}",
-    "receivedOn": "Received on",
-    "reference": "Bank reference (CRO / TRN)",
-    "referenceHint": "As the bank statement shows it; one reference is recorded once.",
-    "note": "Note for the office (optional)",
-    "issue": "Issue the deposit invoice (TD02) now",
-    "issueHint": "The TD02 gets its number now; your authenticator code is asked.",
-    "untick": "To record the payment now, untick “Issue the deposit invoice (TD02) now”: the payment goes in, and the TD02 is issued once the reason above is fixed.",
-    "issueOff": "The payment is recorded now; the TD02 follows by itself a moment later (if its checks refuse it, finance issues it from the deposit).",
-    "issueByFinance": "The TD02 follows by itself a moment after the payment; if its checks refuse it, a person with the right to issue invoices issues it.",
-    "noInvoice": "No deposit invoice follows this deposit (its VAT rule).",
-    "over": "More than is left: {left} goes on the deposit, the rest stays on the payment.",
-    "go": "Record {amount}",
-    "goEmpty": "Record the payment",
-    "doneFull": "{amount} recorded ({reference}): the deposit is paid.",
-    "donePart": "{amount} recorded ({reference}): part of the deposit is still to pay.",
-    "td02Issued": "Deposit invoice {number} issued.",
-    "td02FilesPending": "Deposit invoice {number} issued; its files are still being made.",
-    "td02Later": "The deposit invoice (TD02) follows by itself in a moment; if its checks refuse it, finance issues it from the deposit.",
-    "td02NotNeeded": "No deposit invoice follows.",
-    "problem": {
-      "amount": "Type an amount above zero, e.g. 1872,00",
-      "date": "Choose the day it arrived",
-      "future": "A payment is recorded once it arrived",
-      "reference": "Type the bank's reference"
-    }
   },
   "sdiSend": {
     "title": "Send {number} to SDI",
@@ -1021,7 +991,6 @@
     "title": "Confirm it's you",
     "confirm": "Confirm",
     "sentence": {
-      "td02": "Issuing the deposit invoice gives it its number for good. Type the code from your authenticator app.",
       "sdi": "Sending an invoice to SDI cannot be undone. Type the code from your authenticator app.",
       "waive": "Waiving a payment the customer owes in advance is the owner’s decision. Type the code from your authenticator app."
     },
@@ -1044,6 +1013,9 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
+      "sdiAnotherWay": "This invoice went to the tax office another way already. To send it all the same, open the invoice and press Send.",
+      "sdiDepositNotSent": "The invoice of the deposit did not reach the tax office, so this one stays here too. Try again in a few minutes.",
+      "sdiDepositRefused": "The tax office refused the invoice of the deposit. Repair that one first, then send this one.",
       "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "issue": {
@@ -1061,7 +1033,13 @@
       "rate_limited": "Too many requests: wait a moment.",
       "unavailable": "The factory server is not answering: nothing was changed.",
       "step_up": "Your authenticator code is needed.",
-      "internal": "Something went wrong on the server: nothing was changed."
+      "internal": "Something went wrong on the server: nothing was changed.",
+      "second": {
+        "ASK_WAITS": "A second person of the factory is asked about the price first. The customer is asked by itself, after their yes.",
+        "ASK_NO": "The second person of the factory said no to this price. Set another price first, then the customer is asked.",
+        "PAPER_WAITS": "A second person of the factory is asked about the price first. The paper is made after their yes.",
+        "PAPER_NO": "The second person of the factory said no to this price. Set another price first, then the paper is made."
+      }
     }
   },
   "amend": {
@@ -1465,7 +1443,7 @@
     "change": "Choose another customer",
     "code": "Code",
     "taxMode": "Tax mode",
-    "noTax": "No tax details yet: the prices are without VAT, and VAT is added later.",
+    "noTax": "No tax details yet: the prices are without VAT, and VAT comes with the invoice.",
     "terms": "Payment terms",
     "termsNone": "The customer's default",
     "warnings_one": "The customer has {count} warning: see their record.",
@@ -2225,20 +2203,20 @@
     "reading": "Reading what quality released…",
     "readFailed": "What quality released could not be read.",
     "retry": "Try again",
-    "paper": "The paper DDT",
-    "ddtNumber": "External DDT number",
-    "ddtDate": "DDT date",
-    "invoiceInstead": "An immediate invoice travelled instead of a DDT",
-    "noNexusDdt": "No Nexus DDT number is issued: the paper DDT that went with the goods is the document",
-    "notCitable": "The e-invoice cites a DDT number of at most 20 plain characters: this shipment is invoiced by hand.",
+    "paper": "The paper delivery note",
+    "ddtNumber": "External delivery note number",
+    "ddtDate": "Date of the delivery note",
+    "invoiceInstead": "An immediate invoice travelled instead of a delivery note",
+    "noNexusDdt": "No number of ours is issued: the paper delivery note that went with the goods is the document",
+    "notCitable": "The e-invoice cites a delivery note number of at most 20 plain characters: this shipment is invoiced by hand.",
     "leftOn": "Left on",
     "beforeRelease": "Not before the garments were released ({date})",
     "future": "Not in the future",
     "tooOld": "At most {days} days back",
-    "ddtRequired": "Type the number and date of the paper DDT, or say that an immediate invoice travelled instead",
+    "ddtRequired": "Type the number and date of the paper delivery note, or say that an immediate invoice travelled instead",
     "ddtNumberRule": "1 to {max} characters on one line, as printed",
-    "ddtAfter": "The DDT is dated on or before the day the goods left",
-    "ddtUsed": "That DDT number and date are already recorded.",
+    "ddtAfter": "The delivery note is dated on or before the day the goods left",
+    "ddtUsed": "That delivery note number and date are already recorded.",
     "notReleased": "Only released garments ship: not more than this size can still ship",
     "serialsMissing": "Name the serial of each garment ({count} of {total})",
     "noLines": "Choose at least one garment",
@@ -2263,11 +2241,11 @@
     "doneClose": "Done",
     "open": "Open {number} ›",
     "warnings": "Recorded without every PPE document on file (a line is on the order's thread):",
-    "chip": "Made elsewhere · DDT {ddt}",
+    "chip": "Made elsewhere · delivery note {ddt}",
     "chipInvoice": "Made elsewhere · immediate invoice",
     "held": {
       "state": "Only an open order records a shipment made elsewhere",
-      "noRight": "A warehouse person records it: it needs the rights to manage shipments and issue DDTs",
+      "noRight": "A warehouse person records it: it needs the rights to manage shipments and issue delivery notes",
       "reading": "Checking what the shipment would say…",
       "problems": "Fix what the fields say first",
       "customer": "{customer} is on hold: a person who may release holds records it, with the reason",
@@ -2391,8 +2369,8 @@
       "cancelled_other": "{count} cancelled"
     },
     "ship": {
-      "lastDdt": "last DDT {number}",
-      "noDdt": "no DDT yet",
+      "lastDdt": "last delivery note {number}",
+      "noDdt": "no delivery note yet",
       "cancelled_one": "{count} cancelled",
       "cancelled_other": "{count} cancelled"
     },
@@ -2801,7 +2779,7 @@
         "HOLD": "on hold until Product decides"
       },
       "partStyle": "the style {code}",
-      "versions": "Versions & changes ›",
+      "versions": "Versions ›",
       "askChange": "Ask for a design change…",
       "moreStyles_one": "{count} more style: open it on its page.",
       "moreStyles_other": "{count} more styles: open them on their pages.",
@@ -2822,7 +2800,7 @@
       "place": "Where the goods go",
       "placePick": "Pick the place",
       "noPlace": "This site has no goods-in dock or store place.",
-      "ddt": "Their delivery note no. (DDT)",
+      "ddt": "The number of their delivery note",
       "ddtDate": "Delivery note date",
       "col": {
         "quantity": "Arrived now",
@@ -2840,7 +2818,7 @@
       },
       "refused": {
         "hide": "{material} is tracked hide by hide: it is received through a purchase receipt, not as the customer's lot.",
-        "lot": "{material} is not tracked by lot: it cannot be the customer's own lot.",
+        "lot": "{material} is kept piece by piece: it cannot come in as the customer's own.",
         "quantity": "{material}: a quantity above 0 with at most 4 decimals.",
         "place": "That place takes no stock now: pick another.",
         "right": "Recording the customer's goods at this site needs the right to receive goods."
@@ -3040,7 +3018,8 @@
       "until": "Until they answer, the row waits under Waiting on {customer}.",
       "go": "Ask {customer}",
       "doneEmail": "Asked {customer}: an e-mail went to {email}, and the task is in its portal.",
-      "donePortal": "Asked in {customer}'s portal: no e-mail address on file."
+      "donePortal": "Asked in {customer}'s portal: no e-mail address on file.",
+      "doneAfterYes": "A second person of the factory answers about the price first. {customer} is asked by itself, after their yes."
     },
     "menu": {
       "label": "More for this row",
@@ -3156,12 +3135,16 @@
       "chargeWaitsYes": "Charge added · the total went up: the order now waits for {customer}'s yes. Ask {customer} on Changes › Customer's agreement.",
       "plainEmail": "Saved · asked {customer} by e-mail.",
       "plainPortal": "Saved · asked in {customer}'s portal: no e-mail address on file.",
+      "plainAfterYes": "Saved. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "changedEmail": "Saved · {changed} changed · asked {customer} by e-mail.",
       "changedPortal": "Saved · {changed} changed · asked in {customer}'s portal: no e-mail address on file.",
+      "changedAfterYes": "Saved · {changed} changed. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "waitsEmail": "Saved · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "waitsPortal": "Saved · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "waitsAfterYes": "Saved · waiting for production: {waits} — decide on this page. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "bothEmail": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "bothPortal": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "bothAfterYes": "Saved · {changed} changed · waiting for production: {waits} — decide on this page. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "askedAlready": "{customer} is asked already: the ask waits under Waiting on {customer}."
     },
     "request": {
@@ -3247,7 +3230,9 @@
         "cancelled": "the order is cancelled",
         "writtenOff": "{amount} written off",
         "next": "next: {what}, {date}",
-        "due": "due {date}"
+        "due": "due {date}",
+        "charged": "with {amount} of transport and other charges",
+        "and": "{first} · {second}"
       },
       "adds": {
         "title": "How it adds up",
@@ -3260,7 +3245,8 @@
         "writtenOff": "Written off",
         "paidTooMuch": "Paid too much",
         "still": "Still to pay",
-        "freight": "Freight on the invoices, in no order"
+        "lines": "What was ordered",
+        "charged": "Transport and other charges on the invoices"
       },
       "fact": {
         "terms": "{terms}",
@@ -3280,6 +3266,11 @@
         "depositDueWords": "Open, due {date}",
         "notNeededExtra": "Not needed · extra {amount} open, due {date}",
         "notNeededExtraWords": "Not needed · an extra deposit is open, due {date}"
+      },
+      "transport": {
+        "ALL": "transport {amount} without VAT comes on the invoice",
+        "DELIVERY": "transport comes on the invoice: {amount} without VAT for each delivery",
+        "BOX": "transport comes on the invoice: {amount} without VAT for each box"
       }
     },
     "payments": {
@@ -3802,9 +3793,9 @@
       "basedOn": {
         "quote": "Based on: the cost at quote",
         "none": "Based on: no cost sheet behind the quote",
-        "both": "Based on: cost at quote {date} · rev {revision}",
+        "both": "Based on: cost at quote {date} · version {revision}",
         "date": "Based on: cost at quote {date}",
-        "rev": "Based on: cost sheet rev {revision}"
+        "rev": "Based on: cost sheet of version {revision}"
       },
       "final": "The order is closed: its margin is final.",
       "held": {
@@ -4012,7 +4003,7 @@
       "stock": "Stock",
       "work": "Work orders and baskets",
       "shipments": "Shipments",
-      "ddt": "DDT and tracking",
+      "ddt": "Delivery note and tracking",
       "money": "Invoices and payments",
       "door": {
         "stock": "Warehouse › Stock",

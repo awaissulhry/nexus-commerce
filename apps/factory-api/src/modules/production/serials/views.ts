@@ -9,15 +9,16 @@ import { gateRefusal, workOrderRefusal, type LabelRefusal } from '@nexus/factory
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { certificateGateFor } from '../../compliance/certificates/gate'
+import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { labelView } from '../../compliance/labels/preview'
 import {
+  asTenantSystem,
   batchIdentification,
   floorReadyRefusal,
   labelFacts,
   labelSize,
   labelWorkOrder,
-  languagesOf,
+  forWhomOf,
   mayLabel,
   officeOf,
   printDay,
@@ -94,9 +95,12 @@ export async function cellStateView(caller: CommandCaller, header: LabelHeader) 
 export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: string, query: { readonly cellId?: string | undefined }) {
   const context = workerOf(caller)
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
-  const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const garments = await caller.withClient((client) => readCells(client, header.id))
+  const forWhom = await forWhomOf(caller, header, garments)
   const floorReady = context.audience === 'floor' ? await floorReadyRefusal(caller, header.siteId) : null
   const date = printDay(serverClock.now())
+  // Its measures are read as the tenant's system: the floor's own role may not see them.
+  const gates = await (context.audience === 'floor' ? asTenantSystem(caller) : caller).withClient((client) => certificatesOfCells(client, new Map(garments.map((cell) => [cell.id, { ...cell, styleId: header.styleId }])), date))
   return caller.withClient(async (db) => {
     const facts = await labelFacts(db, header)
     if (query.cellId !== undefined && !facts.cells.some((cell) => cell.cellId === query.cellId)) throw new ValidationError('Not a cell of this work order.', [{ path: 'querystring/cellId', message: 'Pick a cell of this work order.' }])
@@ -106,14 +110,14 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
     const cells = []
     let preview = null
     for (const cell of facts.cells) {
-      const gate = await certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, date)
+      const gate = gates.get(cell.cellId)!
       const words =
         gate.outcome === 'covered' && gate.certificate
           ? `${gate.certificate.standard}${gate.certificate.ppeClass ? ` class ${gate.certificate.ppeClass}` : ''} · certificate ${gate.certificate.number} valid until ${gate.certificate.validTo}.`
           : gate.outcome === 'not_required'
             ? (gate.message ?? 'No certificate is needed for this style.')
             : gate.reasons.map((reason) => reason.message).join(' ')
-      const label = blocked || !header.labelTemplateId ? null : await renderCell(db, header, cell, identification, date, languages)
+      const label = blocked || !header.labelTemplateId ? null : await renderCell(db, header, cell, identification, date, forWhom)
       const refusal = label ? gateRefusal(cell, label) : null
       if (label && cell.cellId === query.cellId) preview = labelView(label)
       cells.push({

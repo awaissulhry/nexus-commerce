@@ -7,7 +7,6 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { render } from '../../lib/record-thread/parts/testing'
 import { designScreen as orderScreen } from '../customer/orders/record/fixtures'
 import { designScreen } from './fixtures'
-import { phoneBarOf, portalNavFor } from './nav/portal-nav'
 import { initialsOf } from '../../lib/initials/initials' // owr-b-3: moved to the shared lib (both doors)
 
 /**
@@ -22,7 +21,6 @@ const draw = (id: string, locale: 'it' | 'en' = 'en') => {
   return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
 }
 const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
-const CUSTOMER = { can: () => true, kinds: ['CUSTOMER'] as const, prices: true }
 
 describe('owb-po-lm5 — the top bar', () => {
   it('a square logo tile with the company’s first letter, the company’s name, a thin line, the customer — never "portal"', () => {
@@ -33,12 +31,12 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(html).not.toMatch(/fw-ptop-name">[^<]* portal</)
   })
 
-  it('Chat WITH its word and a red count badge; a PLAIN bell (owr-s1-4); the letters avatar and the name, no person icon, no chevron', () => {
+  it('Chat WITH its word and a red count badge; the bell with its number; the letters avatar and the name, no person icon, no chevron', () => {
     const html = draw('customer')
     expect(html).toMatch(/class="[^"]*fw-ptop-chat[^"]*"[^>]*>.*?<span class="fw-ptop-chat-words">Chat<\/span><span class="fw-ptop-badge" aria-hidden="true">2<\/span>/)
-    // owr-s1-4 (moved pin; design: the red count is Chat's): no badge on the bell; its name keeps the unread count in words.
-    const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</span>', html.indexOf('fw-ptop-bell')))
-    expect(bell).not.toContain('nds-tbtn-badge')
+    // The Owner, 2026-12-23: how many are not read stands on the bell, in the kit's own count; the red one is Chat's.
+    const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</button>', html.indexOf('fw-ptop-bell')))
+    expect(bell).toContain('nds-tbtn-badge')
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
@@ -77,28 +75,20 @@ describe('owb-po-lm5 — the teal accent (design `.app.portal.brand`), DS tokens
   })
 })
 
-describe('owb-po-lm5 — the phone: four tabs, no More; More’s places in the person menu', () => {
-  it('the bar keeps Home · Orders · New order · Account; Products, People and Documents move to the person menu', () => {
-    const nav = portalNavFor(CUSTOMER)
-    const { bar, moved } = phoneBarOf(nav)
-    expect(bar.areas.map((area) => area.id)).toEqual(['home', 'orders', 'account'])
-    expect(bar.areas.find((area) => area.id === 'orders')!.sections!.flatMap((section) => section.items).some((item) => item.phone === 'more')).toBe(false)
-    expect(moved.map((place) => place.id)).toEqual(expect.arrayContaining(['products', 'people', 'documents']))
-    // Nothing is lost: every area of the rail is a tab or a moved place.
-    for (const area of nav.areas) expect(bar.areas.some((entry) => entry.id === area.id) || moved.some((place) => place.id === area.id), area.id).toBe(true)
-    const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
-    expect(shell).toContain('const phonePlaces = useMemo(() => (phone ? phoneBarOf(nav).moved : []), [phone, nav])')
+describe('the phone: a search button, four tabs and More', () => {
+  it('the bar reads the person’s whole navigation: the DS bar puts what has no tab under More; the person menu holds no places', () => {
     const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('nav={phoneBar}')
-    expect(view).toContain("...(places.length > 0 ? [...places, { id: 'sep-places', separator: true }] : []),")
+    expect(view).toContain("        nav={barNavOf(nav, t)}\n")
+    expect(view).not.toContain('sep-places')
+    expect(draw('customer')).toContain('aria-label="More"')
   })
 
-  it('the phone’s top bar: the logo tile and the customer, Chat’s icon and badge, the bell, the letters — no search icon (owr-s1-4)', () => {
+  it('the phone’s top bar: the logo tile and the customer, the search button, Chat’s icon and badge, the bell, the letters; the field on a wide screen', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 719px) {'))
-    expect(phone).toMatch(/\.fw-ptop-name,\s*\.fw-ptop-sep,\s*\.fw-ptop-chat-words,\s*\.fw-pmenu-name,/)
-    // owr-s1-4 (moved pin): the compact search button went ("/" still opens search).
-    expect(draw('customer')).not.toContain('fw-ptop-search-compact')
-    expect(css).not.toContain('fw-ptop-search-compact')
+    expect(phone).toMatch(/\.fw-ptop-name,\s*\.fw-ptop-sep,\s*\.fw-ptop-chat-words,\s*\.fw-pmenu-name,\s*\.fw-ptop-search \{\s*display: none;/)
+    expect(phone).toMatch(/\.fw-ptop-find \{\s*display: inline-flex;/)
+    expect(css.slice(0, css.indexOf('@media (max-width: 719px) {'))).toMatch(/\.fw-ptop-find \{\s*display: none;/)
+    expect(draw('customer')).toContain('fw-ptop-find')
   })
 })
 

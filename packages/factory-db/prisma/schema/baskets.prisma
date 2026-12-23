@@ -218,11 +218,13 @@ enum FloorLateReason {
   REDO
 }
 
-/// Where a late warning stands (owb-b1): OPEN → KEPT (the date holds) | CHANGED (the promise moves). The last two are final.
+/// Where a late warning stands (owb-b1): OPEN → KEPT (the date holds) | CHANGED (the promise moves), and TAKEN_BACK by who told it, while
+/// the office has not answered (final: nobody reads it as a warning any more; the row stays).
 enum FloorLateState {
   OPEN
   KEPT
   CHANGED
+  TAKEN_BACK
 }
 
 // ── owb-fl0 (order workflow build, schema wave "floor baskets 2"; LF _owb-fl-common.md § 1-4, build/briefs/owb-fl0.md rows 3-4)

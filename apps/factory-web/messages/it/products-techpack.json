@@ -25,15 +25,15 @@
     },
     "held": {
       "noMake": "Il tuo ruolo non crea PDF delle schede tecniche: lo fa il responsabile di produzione o il buyer.",
-      "noRevision": "Il prodotto non ha ancora una revisione.",
+      "noRevision": "Il prodotto non ha ancora una versione.",
       "offline": "Non in linea: il PDF lo crea il server. Riprova quando torna la connessione.",
       "busy": "Il PDF è in preparazione."
     },
     "tab": {
       "noRevision": {
-        "title": "Ancora nessuna revisione"
+        "title": "Ancora nessuna versione"
       },
-      "answerHead": "La scheda tecnica della revisione {revision}",
+      "answerHead": "La scheda tecnica della versione {revision}",
       "answerDraft": " (bozza)",
       "answerComplete": "Completa:",
       "answerOf": "{done} su {total}"
@@ -43,19 +43,19 @@
       "lineOther": "v{version} · {language}"
     },
     "banner": {
-      "draft": "La revisione {revision} è una bozza: può cambiare prima del rilascio.",
-      "obsolete": "La revisione {revision} è obsoleta.",
-      "obsoleteInForce": "La revisione {revision} è obsoleta: è in vigore la revisione {inForce}."
+      "draft": "La versione {revision} è una bozza: può cambiare prima del rilascio.",
+      "obsolete": "La versione {revision} è obsoleta.",
+      "obsoleteInForce": "La versione {revision} è obsoleta: è in vigore la versione {inForce}."
     },
     "notice": {
       "made": "Versione {version} creata ({code}): si è aperta in una nuova scheda.",
-      "same": "Nulla è cambiato dalla versione {version} ({code}): si è riaperta quella versione."
+      "same": "Nulla è cambiato dalla copia {version} ({code}): si è riaperta quella copia."
     },
     "problem": {
       "read": {
         "signed_out": "La sessione è scaduta: accedi di nuovo.",
         "forbidden": "Il tuo ruolo non può leggere questa scheda tecnica.",
-        "not_found": "Questo prodotto o questa revisione non esiste più.",
+        "not_found": "Questo prodotto o questa versione non esiste più.",
         "unavailable": "Il server non ha risposto. Riprova tra poco.",
         "rate_limited": "Troppe richieste: attendi un momento e riprova.",
         "contract": "La risposta non corrisponde a questa schermata: ricarica la pagina.",
@@ -66,9 +66,9 @@
         "sections": "Una sezione richiesta non è tra quelle che il tuo ruolo può vedere, oppure è richiesta due volte.",
         "company": "Indica quale azienda conserva questa copia: il prodotto è di tutte le aziende.",
         "invalid": "Il PDF è stato rifiutato così com'è: controlla per chi è e le sezioni.",
-        "meanwhile": "Nel frattempo è stata creata un'altra versione di questa revisione: crea di nuovo il PDF.",
+        "meanwhile": "Nel frattempo è stata creata un'altra copia di questa versione: crea di nuovo il PDF.",
         "forbidden": "Il tuo ruolo non crea PDF delle schede tecniche per questa azienda.",
-        "notFound": "Questo prodotto o questa revisione non esiste più.",
+        "notFound": "Questo prodotto o questa versione non esiste più.",
         "signed_out": "La sessione è scaduta: accedi di nuovo.",
         "rate_limited": "Troppe richieste: attendi un momento e riprova.",
         "unavailable": "Il server non ha risposto: nessun PDF è stato creato. Riprova tra poco.",
@@ -83,7 +83,7 @@
     },
     "docState": {
       "CURRENT": "Valido",
-      "OLDER_REVISION": "Solo per una revisione precedente",
+      "OLDER_REVISION": "Solo per una versione precedente",
       "MISSING": "Mancante"
     },
     "docKind": {
@@ -109,13 +109,13 @@
       "some": "{covered} su {count} combinazioni variante × taglia attive coperte; {notCovered} non coperte."
     },
     "window": {
-      "title": "Scheda tecnica {code} · rev {revision} · v{version}",
-      "titleNoVersion": "Scheda tecnica {code} · rev {revision}",
+      "title": "Scheda tecnica {code} · versione {revision} · copia {version}",
+      "titleNoVersion": "Scheda tecnica {code} · versione {revision}",
       "titlePlain": "PDF scheda tecnica",
       "reading": "Lettura…",
       "opening": "Apertura del PDF…",
-      "revision": "Revisione",
-      "revisionOption": "Revisione {revision} · {status}",
+      "revision": "Versione",
+      "revisionOption": "Versione {revision} · {status}",
       "version": "Versione",
       "make": "Crea nuova versione",
       "made": "{audience} · {code} · creata il {at} da {by}",
@@ -124,25 +124,25 @@
       "pdfFailed": "Impossibile aprire questo PDF",
       "forbidden": {
         "title": "Non hai accesso alle schede tecniche",
-        "body": "Le schede tecniche si aprono ai ruoli che leggono la distinta: il responsabile di produzione, il buyer, l'ufficio prodotto."
+        "body": "Le schede tecniche si aprono ai ruoli che leggono la lista dei materiali: il responsabile di produzione, il buyer, l'ufficio prodotto."
       },
       "none": {
-        "title": "Ancora nessun PDF della revisione {revision}",
+        "title": "Ancora nessun PDF della versione {revision}",
         "body": "Crea il primo: indica per chi è, la lingua e le sezioni.",
         "bodyNoMake": "Lo crea il responsabile di produzione o il buyer."
       }
     },
     "scan": {
       "scanned": "Pagina scansionata {code}",
-      "CURRENT": "Questa pagina è valida: versione {version} della revisione {revision}, la revisione in vigore.",
-      "DRAFT": "Questa pagina è la copia più recente (versione {version} della revisione {revision}), ma la revisione {revision} è ancora una bozza: può cambiare prima del rilascio.",
-      "NEWER_VERSION": "Esiste una versione più recente: la versione {newer} della revisione {revision}. Questa pagina è la versione {version}: non lavorare con questa.",
-      "NEWER_REVISION": "Esiste una scheda tecnica più recente: è in vigore la revisione {inForce} (la sua copia più recente è la versione {newer}). Questa pagina è la versione {version} della revisione {revision}: non lavorare con questa.",
-      "NEWER_REVISION_NONE": "Esiste una scheda tecnica più recente: è in vigore la revisione {inForce}, ancora senza una copia di questo tipo. Questa pagina è la versione {version} della revisione {revision}: non lavorare con questa.",
-      "OBSOLETE": "Questa pagina è la versione {version} della revisione {revision}, che è obsoleta, e nessuna revisione è in vigore: chiedi all'ufficio prima di lavorare con questa.",
-      "nowShowing": "Qui è mostrata la versione {version} della revisione {revision}.",
-      "openNewer": "Apri la versione {version} della revisione {revision}",
-      "openRevision": "Apri la revisione {revision}",
+      "CURRENT": "Questa pagina è valida: copia {version} della versione {revision}, la versione in vigore.",
+      "DRAFT": "Questa pagina è la copia più recente (copia {version} della versione {revision}), ma la versione {revision} è ancora una bozza: può cambiare prima del rilascio.",
+      "NEWER_VERSION": "Esiste una copia più recente: la copia {newer} della versione {revision}. Questa pagina è la copia {version}: non lavorare con questa.",
+      "NEWER_REVISION": "Esiste una scheda tecnica più recente: è in vigore la versione {inForce} (la sua copia più recente è la copia {newer}). Questa pagina è la copia {version} della versione {revision}: non lavorare con questa.",
+      "NEWER_REVISION_NONE": "Esiste una scheda tecnica più recente: è in vigore la versione {inForce}, ancora senza una copia di questo tipo. Questa pagina è la copia {version} della versione {revision}: non lavorare con questa.",
+      "OBSOLETE": "Questa pagina è la copia {version} della versione {revision}, che è obsoleta, e nessuna versione è in vigore: chiedi all'ufficio prima di lavorare con questa.",
+      "nowShowing": "Qui è mostrata la copia {version} della versione {revision}.",
+      "openNewer": "Apri la copia {version} della versione {revision}",
+      "openRevision": "Apri la versione {revision}",
       "failed": "Impossibile verificare questa pagina",
       "notFound": {
         "title": "Nessuna pagina di scheda tecnica ha questo codice",
@@ -189,7 +189,7 @@
       "pinsHeld": "Questo prodotto è archiviato, oppure il tuo ruolo non mette punti. I punti restano come sono.",
       "gap": {
         "noCe": "Nessuna classe CE scelta",
-        "bomEmpty": "La distinta materiali è vuota",
+        "bomEmpty": "La lista dei materiali è vuota",
         "noMaterial": "Nessun materiale scelto",
         "noSize": "Nessuna taglia scelta",
         "noProtector": "Nessuna protezione impostata",
@@ -220,7 +220,7 @@
         "pdf": "PDF {label}",
         "parts_one": "{count} parte",
         "parts_other": "{count} parti",
-        "draft": "Revisione in bozza",
+        "draft": "Versione in bozza",
         "superseded": "Superato",
         "newest": "Il più recente",
         "download": "Scarica",
@@ -248,7 +248,7 @@
         "name": "Nome",
         "code": "Codice",
         "type": "Tipo",
-        "revision": "Revisione",
+        "revision": "Versione",
         "revisionDraft": "{revision} · bozza",
         "madeFor": "Realizzato per",
         "customerName": "{name}",
@@ -260,7 +260,6 @@
         "sizesRange": "da {from} a {to}",
         "mtm": "Su misura",
         "notChosen": "Non ancora scelto",
-        "fabric": "Tessuto",
         "material": "Materiale",
         "or": " o ",
         "ce": "Classe CE",
@@ -365,7 +364,7 @@
         "answer_other": "{count} righe di materiale per un capo, nella taglia base {base}.",
         "answerNoBase_one": "{count} riga di materiale per un capo.",
         "answerNoBase_other": "{count} righe di materiale per un capo.",
-        "empty": "La distinta materiali è vuota.",
+        "empty": "La lista dei materiali è vuota.",
         "col": {
           "material": "Materiale",
           "part": "Parte",
@@ -468,7 +467,7 @@
         "ceClass": "classe {class}",
         "ceWaits": "Aspetta la classe CE",
         "packing": "Imballaggio",
-        "noPacking": "Nessuna riga di imballaggio nella distinta",
+        "noPacking": "Nessuna riga di imballaggio nella lista dei materiali",
         "lastStep": "Ultima fase del percorso"
       },
       "comp": {
@@ -490,13 +489,13 @@
       },
       "log": {
         "none": "Ancora nessuna modifica.",
-        "revision": "Revisione {revision}",
-        "more_one": "{count} riga più vecchia è in “Versioni e modifiche”.",
-        "more_other": "{count} righe più vecchie sono in “Versioni e modifiche”."
+        "revision": "Versione {revision}",
+        "more_one": "{count} riga più vecchia è in “Versioni”.",
+        "more_other": "{count} righe più vecchie sono in “Versioni”."
       },
       "pdf": {
         "title": "Prepara il PDF della scheda tecnica",
-        "revision": "revisione {revision}",
+        "revision": "versione {revision}",
         "next": "sarà la versione {label}",
         "language": "Lingua",
         "urdu": "Urdu",
@@ -515,7 +514,7 @@
         "complete": "Completa: {done} su {total}.",
         "missing_one": "Manca {count} cosa. Puoi preparare il PDF adesso: dice che cosa manca.",
         "missing_other": "Mancano {count} cose. Puoi preparare il PDF adesso: dice che cosa manca.",
-        "scan": "Ogni pagina ha un’intestazione (prodotto, revisione, versione, lettore) e un codice da scansionare: “Scansiona per la versione più recente”. Nessuna pagina ha un prezzo o un costo.",
+        "scan": "Ogni pagina ha un’intestazione (prodotto, versione, copia, lettore) e un codice da scansionare: “Scansiona per la versione più recente”. Nessuna pagina ha un prezzo o un costo.",
         "cancel": "Annulla",
         "go": "Prepara il PDF",
         "noPart": "Spunta almeno una parte. Un PDF senza parti non si prepara.",

@@ -88,6 +88,8 @@ export interface BundleCard {
 export type Opening =
   /** The ticket or its work order is refused (REPLACED, VOIDED, WORK_ORDER_NOT_OPEN …) or the station has nothing to do. */
   | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null }
+  /** Nothing is wrong and nothing is to press: the basket stands at quality until its final inspection passes. */
+  | { readonly kind: 'waits'; readonly code: string; readonly message: string; readonly fix: string | null }
   /** Two or more operations fit this station: the picker (first in sequence first). */
   | { readonly kind: 'pick'; readonly options: readonly CardOperation[] }
   /** The counts at this operation. */
@@ -127,6 +129,7 @@ export function openingOf(card: BundleCard, picked: string | null = null): Openi
     const operation = doneHere(card)
     if (operation?.report) return { kind: 'already', operation, report: operation.report }
   }
+  if (card.hint?.code === 'WAITS_INSPECTION') return { kind: 'waits', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   if (card.hint) return { kind: 'refused', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   return { kind: 'refused', code: 'NO_OPERATION_HERE', message: '', fix: null }
 }
@@ -380,6 +383,9 @@ export type CorrectionReason = (typeof CORRECTION_REASONS)[number]
 
 /** The refusal codes the screen has its own words for (the others show the API's). */
 export const KNOWN_REFUSALS = [
+  // a product with a final inspection on a page of its own
+  'WAITS_INSPECTION',
+  'NOT_CHECKED',
   'REPLACED',
   'VOIDED',
   'WORK_ORDER_NOT_OPEN',

@@ -66,7 +66,11 @@ export const benchSchema = output({
       /** A label of it was printed at some time (so an outdated one is printed again), on a printer or as a PDF. */
       marksPrintedBefore: z.boolean(),
       /** The print job of the label that is good now: sent is not printed yet. Null: none (never printed, out of date, or a PDF). */
-      marksJob: output({ id: id(), status: z.enum(PRINT_JOB_STATUSES), at: instant() }).nullable(),
+      marksJob: output({ id: id(), status: z.enum(PRINT_JOB_STATUSES), /** How old it is, by the server's clock: a phone's may be minutes off. */ ageMs: z.number().int() }).nullable(),
+      /** An older label of it is at the printer already and nobody said that it came out: it may still come, beside the good one. */
+      oldLabelMayCome: z.boolean(),
+      /** The good one comes after it out of the same printer: the last one is right. Else nobody knows which comes last. */
+      oldLabelFirst: z.boolean(),
       labelled: z.boolean(),
       packagingType: output({ id: id(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
       grossWeightKg: z.string().nullable(),

@@ -82,19 +82,39 @@ export function depositRequestFor(version: DepositVersionFacts, acceptedOn: Busi
 /** The company's account the deposit is paid to (Q12: by bank transfer). */
 export interface BankDetails {
   readonly accountHolder: string
-  readonly iban: string
+  /** Null: an account without one, by its number. */
+  readonly iban: string | null
+  readonly accountNumber?: string | null | undefined
   readonly bic: string | null
   readonly bankName: string | null
 }
 
-/** B-OM-009 (order money tab M3-B7): what the reference names — the quote and version, or the order (a request made on an order). */
-export type DepositDocumentKind = 'QUOTE' | 'ORDER'
+/** The account as a sentence names it: its IBAN, or its number. */
+export const accountWords = (bank: Pick<BankDetails, 'iban' | 'accountNumber'>, language: DocumentLanguage): string => (bank.iban ? `IBAN ${bank.iban}` : `${language === 'it' ? 'numero di conto' : 'account number'} ${bank.accountNumber ?? ''}`)
 
-/** The reference (causale) the customer writes on the transfer: the quote and version it pays for, or (B-OM-009) the order. */
-export function depositReference(documentNumber: string, language: DocumentLanguage, kind: DepositDocumentKind = 'QUOTE'): string {
-  // B-OM-009: a request made on an order names the order ("Acconto ordine SO-…"), never a quotation it is not.
-  if (kind === 'ORDER') return language === 'it' ? `Acconto ordine ${documentNumber}` : `Deposit order ${documentNumber}`
-  return language === 'it' ? `Acconto offerta ${documentNumber}` : `Deposit quotation ${documentNumber}`
+/** A bank takes letters, digits and these signs in a transfer's words; anything else becomes a space. */
+export const bankWords = (text: string): string => text.replace(/[^A-Za-z0-9/\-?:().,'+ ]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+
+/**
+ * The short code of one deposit ("D48213907"), made from its id: always the same, and in the bank's words it names this deposit alone. A customer
+ * copies it into the transfer; the bank matching finds it (payments/matching). It is no number of a series: it says nothing about how many there are.
+ */
+export const depositCode = (requestId: string): string => `D${(BigInt(`0x${requestId.replace(/-/g, '').slice(-12)}`) % 100_000_000n).toString().padStart(8, '0')}`
+
+/** What a deposit is asked on, by the office's own numbers: its quote with the version (quoteDocumentNumber), else its order. */
+export interface DepositDocument {
+  readonly quote: string | null
+  readonly order: string | null
+}
+
+/**
+ * The reference (causale) the customer writes on the transfer. Q2 = A: it alone KEEPS the office's number,
+ * the quote and version it pays for, or the order a request was made on, so the factory's bank can tell every payment apart. Then the code of
+ * this one deposit: two deposits of one order have two. Every other word a customer reads names the order by its own number.
+ */
+export function depositReference(requestId: string, document: DepositDocument, language: DocumentLanguage): string {
+  const words = language === 'it' ? { deposit: 'Acconto', order: 'ordine', quote: 'offerta' } : { deposit: 'Deposit', order: 'order', quote: 'quotation' }
+  return [words.deposit, ...(document.quote ? [words.quote, document.quote] : document.order ? [words.order, document.order] : []), depositCode(requestId)].join(' ')
 }
 
 export interface PaymentInstructions {
@@ -115,24 +135,22 @@ export function paymentInstructions(input: {
   readonly currency: CurrencyCode
   readonly dueDate: BusinessDate
   readonly kind: DepositKind
-  readonly documentNumber: string
+  readonly reference: string
   readonly bank: BankDetails | null
   readonly language: DocumentLanguage
-  /** B-OM-009: what the document number is (absent: a quote). */
-  readonly documentKind?: DepositDocumentKind | undefined
 }): PaymentInstructions {
-  const reference = depositReference(input.documentNumber, input.language, input.documentKind ?? 'QUOTE')
+  const { reference } = input
   const amount = formatMoney(input.amount, input.currency, input.language)
   const due = formatDate(input.dueDate, input.language)
   const bank = input.bank
   let text: string
   if (input.language === 'it') {
     const what = input.kind === 'CAPARRA' ? 'una caparra confirmatoria' : 'un acconto'
-    const to = bank ? ` sul conto intestato a ${bank.accountHolder}, IBAN ${bank.iban}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
+    const to = bank ? ` sul conto intestato a ${bank.accountHolder}, ${accountWords(bank, input.language)}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
     text = `Vi chiediamo ${what} di ${amount} entro il ${due}, con bonifico bancario${to}, causale «${reference}».${bank ? '' : ' Le coordinate bancarie vi saranno comunicate a parte.'}`
   } else {
     const what = input.kind === 'CAPARRA' ? 'a confirmatory deposit (caparra confirmatoria)' : 'an advance payment'
-    const to = bank ? ` to the account of ${bank.accountHolder}, IBAN ${bank.iban}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
+    const to = bank ? ` to the account of ${bank.accountHolder}, ${accountWords(bank, input.language)}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
     text = `We ask for ${what} of ${amount} by ${due}, by bank transfer${to}, reference "${reference}".${bank ? '' : ' Our bank details will follow separately.'}`
   }
   return { method: 'BANK_TRANSFER', amount: input.amount, currency: input.currency, dueDate: input.dueDate, reference, bank, text }

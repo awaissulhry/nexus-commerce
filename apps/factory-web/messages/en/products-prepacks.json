@@ -3,7 +3,7 @@
     "title": "Prepacks",
     "failed": "Couldn't load the prepacks",
     "intro": "Fixed size mixes dealers order as one unit: this product's own, and those of every product of size scale {scale}.",
-    "rule": "A prepack is not part of a revision: releasing or starting a revision does not change it. A size with no pieces reads “—”.",
+    "rule": "A prepack is not part of a version: releasing or starting a version does not change it. A size with no pieces reads “—”.",
     "add": "New prepack",
     "table": "Prepacks",
     "count": "{count} active · {usable} this product can sell",
@@ -111,8 +111,8 @@
   "protectors": {
     "title": "Protectors",
     "failed": "Couldn't load the protector placement",
-    "rule": "Each pocket takes one protector per size. The list is checked against the revision's BOM and the certificates; what does not agree is said here, it never blocks.",
-    "inBom": "in the BOM",
+    "rule": "Each pocket takes one protector per size. The list is checked against the version's list of materials and the certificates; what does not agree is said here, it never blocks.",
+    "inBom": "in the list of materials",
     "level": "Level {level}",
     "offline": "Offline: {count} change(s) wait on this page and go when the connection is back.",
     "position": {
@@ -157,7 +157,7 @@
     },
     "held": {
       "noManage": "Your role can see the protector placement, not change it.",
-      "frozen": "The revision in view is frozen: change the placement in a draft revision.",
+      "frozen": "The version in view is frozen: change the placement in a draft version.",
       "archived": "This product is archived: reactivate it before changing its protector placement.",
       "rule": "The product's lifecycle state does not allow changes to its draft now (see Overview).",
       "noChoice": "No protector material can be placed: add a PROTECTOR material in Materials & trims first."
@@ -174,12 +174,12 @@
       "ITEM_BLOCKED": "{item} is blocked for use: placement {seq} ({pocket}) needs another protector.",
       "ITEM_STANDARD": "{item} is tested to {itemStandard}; placement {seq} ({pocket}) asks {standard}.",
       "ITEM_LEVEL": "{item} is a level {level} protector; the {pocket} pocket asks level {asked}.",
-      "NOT_IN_BOM": "{item} ({pocket}) is not in the BOM of this revision.",
-      "NOT_IN_BOM_SIZES": "The BOM has no {item} for sizes {sizes}, where the {pocket} pocket places it.",
+      "NOT_IN_BOM": "{item} ({pocket}) is not in the list of materials of this version.",
+      "NOT_IN_BOM_SIZES": "There are no {item} for sizes {sizes}, where the {pocket} pocket places it.",
       "NO_ITEM_CERTIFICATE": "No valid certificate covers {item} (placement {seq}, {pocket}).",
       "ITEM_CERTIFICATE_LEVEL": "Certificate {certificate} covers {item} to {certificateStandard} level {level}; the {pocket} pocket asks level {asked}.",
-      "BOM_NOT_PLACED": "{item} is in the BOM for sizes {sizes}, but no pocket places it there.",
-      "BOM_NOT_PLACED_ALL": "{item} is in the BOM (line {seq}), but no pocket places it.",
+      "BOM_NOT_PLACED": "{item} is in the list of materials for sizes {sizes}, but no pocket places it there.",
+      "BOM_NOT_PLACED_ALL": "{item} is in the list of materials (line {seq}), but no pocket places it.",
       "STYLE_CERTIFICATE_LEVEL": "Certificate {certificate} was granted with a level {level} {pocket} protector; placement {seq} asks level {asked}.",
       "STYLE_CERTIFICATE_POCKET": "Certificate {certificate} was granted with a {pocket} protector (level {level}); no pocket places one."
     },
@@ -197,13 +197,13 @@
       "invalid": "The placement was refused: check its fields."
     },
     "dialog": {
-      "addTitle": "Add a placement to revision {revision}",
+      "addTitle": "Add a placement to version {revision}",
       "editTitle": "Placement {seq}",
       "add": "Add placement",
       "save": "Save",
       "pick": "Pick a protector",
-      "inBom": "This protector is in the revision's BOM.",
-      "notInBom": "This protector is not in the revision's BOM yet: it will be pointed out.",
+      "inBom": "This protector is in the version's list of materials.",
+      "notInBom": "This protector is not in the version's list of materials yet: it will be pointed out.",
       "standardHint": "As the certified type asks it, with its edition. Filled from the protector when it says it.",
       "levelHint": "Level 2 protects more; a level 1 protector does not serve where 2 is asked.",
       "positionHint": "Where the pocket sits, as the sewing room and the user information read it."
@@ -211,7 +211,7 @@
     "remove": {
       "title": "Remove {count} placement(s)",
       "confirm": "Remove {count}",
-      "body": "They leave the draft revision {revision}; add them again to bring them back."
+      "body": "They leave the draft version {revision}; add them again to bring them back."
     },
     "notice": {
       "added": "Placement added.",
@@ -224,7 +224,7 @@
       "answer_other": "{have} of {count} zones have a protector.",
       "levels": "The protector at the {pocket}",
       "none": "None",
-      "empty": "No protector is placed in this revision."
+      "empty": "No protector is placed in this version."
     },
     "zoneName": {
       "SHOULDER": "Shoulders",

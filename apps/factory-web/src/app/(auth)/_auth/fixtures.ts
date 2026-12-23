@@ -60,6 +60,8 @@ export const designScreen = defineDesignScreen<OfficeAuthViewModel>({
     { id: 'change-expired', label: 'New password: time ran out', model: { screen: filled, problem: 'changeExpired' }, note: 'The 15 minutes for the new password ran out: back to sign-in.' },
     { id: 'forgot', label: 'Forgot password', model: { screen: { kind: 'forgot', company: 'demo', email: '' } } },
     { id: 'forgot-sent', label: 'Reset link sent', model: { screen: { kind: 'forgot-sent', email: EMAIL } }, note: 'The same answer for every address (the API\'s rule).' },
+    { id: 'invite-code', label: 'Invitation from the factory’s own mailbox: it asks the code the office told', model: { screen: { ...invite, code: true } as AuthScreen } },
+    { id: 'invite-code-wrong', label: 'Invitation: not this code', model: { screen: { ...invite, code: true } as AuthScreen, problem: 'officeCode' } },
     { id: 'reset', label: 'New password from the link', model: { screen: { kind: 'reset' } } },
     { id: 'reset-code', label: 'New phone: the link asks the code the office told', model: { screen: { kind: 'reset', code: true } } },
     { id: 'reset-code-wrong', label: 'New phone: not this code', model: { screen: { kind: 'reset', code: true }, problem: 'officeCode' }, note: 'Five wrong codes end the link; then it says that it is not valid any more.' },

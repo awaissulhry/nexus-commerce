@@ -34,7 +34,7 @@
   "refusal": {
     "SAME_STATE": "È già in questo stato.",
     "MOVE_NOT_ALLOWED": "Questo passaggio non è consentito dal suo stato.",
-    "NEEDS_RELEASED_REVISION": "Prima rilascia una revisione: la produzione richiede una revisione rilasciata.",
+    "NEEDS_RELEASED_REVISION": "Prima rilascia una versione: la produzione richiede una versione rilasciata.",
     "REASON_NEEDED": "Un passaggio all'indietro richiede il motivo.",
     "STYLE_ARCHIVED": "Il prodotto è archiviato: riattivalo prima.",
     "REPLACEMENT_NOT_HERE": "Solo un prodotto in uscita o dismesso indica il prodotto che lo sostituisce.",
@@ -42,8 +42,8 @@
     "REPLACEMENT_UNUSABLE": "Quel prodotto non può sostituirlo: è archiviato, dismesso o di un'altra azienda.",
     "REPLACEMENT_CIRCLE": "Quel prodotto è a sua volta sostituito da questo: niente sostituzioni in cerchio.",
     "EDIT_BLOCKED": "In questo stato non cambia nulla: portalo prima in un altro stato.",
-    "NEEDS_NEW_REVISION": "La sua scheda cambia solo con una nuova revisione: avviane una prima.",
-    "NEEDS_CHANGE_ORDER": "Solo con un ordine di modifica approvato, con una nuova revisione.",
+    "NEEDS_NEW_REVISION": "La sua scheda cambia solo con una nuova versione: avviane una prima.",
+    "NEEDS_CHANGE_ORDER": "Solo con un ordine di modifica approvato, con una nuova versione.",
     "DRAFT_UNDER_CHANGE_ORDER": "La sua bozza è la modifica proposta da un ordine di modifica: ora non cambia.",
     "other": "Le regole del prodotto ora non lo consentono."
   },
@@ -70,16 +70,16 @@
     },
     "means": {
       "CONCEPT": "Un'idea, prima dello sviluppo.",
-      "DEVELOPMENT": "In sviluppo: cartamodello, distinta e ciclo prendono forma.",
+      "DEVELOPMENT": "In sviluppo: cartamodello, lista dei materiali e percorso prendono forma.",
       "SAMPLING": "Si fanno e si valutano i campioni.",
-      "APPROVED": "Approvato: va in produzione quando una revisione è rilasciata.",
-      "IN_PRODUCTION": "In produzione: gli ordini di lavoro usano la sua revisione rilasciata.",
+      "APPROVED": "Approvato: va in produzione quando una versione è rilasciata.",
+      "IN_PRODUCTION": "In produzione: gli ordini di lavoro usano la sua versione rilasciata.",
       "PHASE_OUT": "In uscita: il lavoro aperto si conclude; indica il prodotto che lo sostituisce.",
       "DISCONTINUED": "Dismesso: in questo stato non cambia nulla."
     },
     "rule": {
       "FREE": "Modifica libera",
-      "NEW_REVISION": "Serve una nuova revisione",
+      "NEW_REVISION": "Serve una nuova versione",
       "CHANGE_ORDER": "Serve un ordine di modifica",
       "BLOCKED": "Bloccato"
     },
@@ -91,9 +91,9 @@
     "kind": {
       "DETAILS": "Nome, nomi per lingua, descrizione, stagione, GTIN",
       "SPEC": "La scheda: taglie, varianti colore, DPI, tipo di prodotto, marchio privato",
-      "NEW_REVISION": "Avviare una nuova revisione",
-      "DRAFT": "Modificare la revisione in bozza (distinta, ciclo, pezzi)",
-      "RELEASE": "Rilasciare una revisione"
+      "NEW_REVISION": "Avviare una nuova versione",
+      "DRAFT": "Modificare la versione in bozza (lista dei materiali, percorso, pezzi)",
+      "RELEASE": "Rilasciare una versione"
     },
     "held": {
       "noRight": "Il tuo ruolo non sposta i prodotti nel loro ciclo di vita.",
@@ -109,7 +109,7 @@
     "title": "Porta {code} a {state}",
     "confirm": "Porta a {state}",
     "after": "Dopo il passaggio la sua regola di modifica è: {rule}.",
-    "production": "Da ora i suoi ordini di lavoro usano la revisione rilasciata.",
+    "production": "Da ora i suoi ordini di lavoro usano la versione rilasciata.",
     "reasonBack": "Un passaggio all'indietro richiede il motivo: resta nella storia del prodotto.",
     "held": {
       "reason": "Scrivi perché torna indietro."
@@ -255,7 +255,25 @@
     "shownToLabel": "Chi lo vede nel portale",
     "shown": {
       "BRAND_ONLY": "Solo le persone di {brand}",
-      "EVERY_CUSTOMER": "Ogni cliente a cui il catalogo lo offre"
+      "EVERY_CUSTOMER": "Tutti i clienti",
+      "WHO_HAS_IT": "Chi lo ha in un listino, ha un prezzo concordato o lo ha ordinato"
+    },
+    "every": {
+      "title": "Per tutti i clienti",
+      "yes": "Sì: ogni cliente lo trova",
+      "no": "No",
+      "what": "Con la spunta ogni cliente lo trova e può chiederlo, anche senza listino: poi il prezzo lo dici tu.",
+      "who_one": "{count} cliente ha un portale oggi: {names}.",
+      "who_other": "{count} clienti hanno un portale oggi: {names}.",
+      "on": "Ora ogni cliente lo trova.",
+      "off": "Non è più per tutti i clienti. Ciò che è ordinato resta ordinato.",
+      "stop": {
+        "BRAND": "È fatto per un solo marchio: lo vede solo quel marchio.",
+        "DRAFT": "È una bozza: prima rendilo attivo.",
+        "ARCHIVED": "È archiviato: non è offerto a nessuno."
+      },
+      "only": "Finora ce l'ha solo {name}. È il suo? Allora dagli il suo marchio, non questa spunta.",
+      "onlyOne": "Finora ce l'ha un solo cliente. È il suo? Allora dagli il suo marchio, non questa spunta."
     },
     "soldUnder": "Venduto con il nostro nome",
     "soldToggle": "Venduto con il nostro nome",
@@ -297,7 +315,7 @@
   },
   "score": {
     "completeness": "Completezza",
-    "atRelease": "Punteggio al rilascio della revisione {revision}",
+    "atRelease": "Punteggio al rilascio della versione {revision}",
     "completenessOf": "Completezza {value}",
     "nothingOpen": "Nulla di aperto prima del rilascio.",
     "open_one": "{count} cosa prima del rilascio · bloccanti: {blockers}",
@@ -305,8 +323,8 @@
     "first": "prima: {item} — {state}",
     "fix": "Correggi",
     "item": {
-      "BOM": "Materiali (distinta)",
-      "ROUTING": "Operazioni (ciclo)",
+      "BOM": "Materiali",
+      "ROUTING": "Percorso",
       "SMV": "Minuti standard",
       "MATERIALS": "Materiali approvati",
       "PRICES": "Ogni materiale con prezzo",

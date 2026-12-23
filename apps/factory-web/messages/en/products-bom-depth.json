@@ -8,13 +8,13 @@
     "tree": "Tree"
   },
   "depth": {
-    "failed": "Couldn't load the BOM's structure and alternates: the lines show without them."
+    "failed": "Couldn't load the materials' structure and alternates: the lines show without them."
   },
   "hold": {
-    "noManage": "Your role reads this BOM; changing it needs the BOM edit right.",
-    "loading": "Wait until the BOM's structure is read.",
-    "archived": "The product is archived: reactivate it to change its BOM.",
-    "frozen": "This revision is not a draft: start a new revision to change it.",
+    "noManage": "Your role reads this list; to change it, it needs the right to change materials.",
+    "loading": "Wait until the materials' structure is read.",
+    "archived": "The product is archived: reactivate it to change its materials.",
+    "frozen": "This version is not a draft: start a new version to change it.",
     "offline": "Offline — nothing is sent until the connection is back.",
     "busy": "Wait for the change being saved."
   },
@@ -129,7 +129,7 @@
     "addFirst": "Add the first material",
     "MATERIAL_BLOCKED": "Line {line}: the material {material} is blocked (refused for use). Choose another material.",
     "ALTERNATE_BLOCKED": "Line {line}: the alternate {alternate} is blocked. Remove it or choose another.",
-    "SUB_ASSEMBLY_NOT_RELEASED": "Line {line}: the sub-assembly {sub} is not released. Release it, or take its released revision.",
+    "SUB_ASSEMBLY_NOT_RELEASED": "Line {line}: the sub-assembly {sub} is not released. Release it, or take its released version.",
     "SUB_ASSEMBLY_NOT_MADE": "Line {line}: {material} is no longer a component we make in pieces, pairs or sets (or a customer sends it). Change the line or take the sub-assembly off.",
     "SUB_ASSEMBLY_CIRCLE": "Line {line}: the sub-assembly {sub} contains this product again (a circle). Take another sub-assembly.",
     "SUB_ASSEMBLY_TOO_DEEP": "Line {line}: the sub-assemblies go deeper than 10 levels.",
@@ -145,7 +145,7 @@
     "add": "Add a material",
     "views": "Next view (Lines, By size, By colourway, Tree)",
     "move": "Move the line up or down (Alt+↑ / Alt+↓)",
-    "openSub": "Open the sub-assembly's BOM"
+    "openSub": "Open the sub-assembly's list of materials"
   },
   "line": {
     "title": "Line {line}",
@@ -171,29 +171,29 @@
     "sectionKindHint": "Shown under its material's section ({kind}) until you file it.",
     "sectionFiled": "Filed by hand.",
     "group": "Grouped under",
-    "groupHint": "A line of this BOM it belongs to (a kit, a pocket, an insert).",
+    "groupHint": "A line of this list it belongs to (a kit, a pocket, an insert).",
     "groupRow": "Lines {lines} are grouped under it.",
     "notGrouped": "Not grouped",
     "sub": {
       "title": "Sub-assembly",
       "none": "No sub-assembly.",
       "remove": "Take it off",
-      "another": "Take another revision or product",
+      "another": "Take another version or product",
       "change": "Choose another",
       "search": "Product of the sub-assembly",
-      "searchHint": "Another product's BOM that line {line} takes (a removable liner, an armour insert).",
+      "searchHint": "Another product's list of materials that line {line} takes (a removable liner, an armour insert).",
       "placeholder": "Liner, insert, cuff…",
-      "reading": "Reading the product's revisions…",
-      "failed": "Couldn't read that product's revisions.",
-      "revision": "Revision",
-      "revisionHint": "Released first; a draft stops this BOM's release until it is released.",
-      "noRevision": "That product has no revision yet.",
-      "take": "Take revision {revision}",
+      "reading": "Reading the product's versions…",
+      "failed": "Couldn't read that product's versions.",
+      "revision": "Version",
+      "revisionHint": "Put into use first; a draft stops this product until it is in use.",
+      "noRevision": "That product has no version yet.",
+      "take": "Take version {revision}",
       "held": {
         "notComponent": "Line {line} takes a bought material: a sub-assembly line takes the component we make. Choose that component as the line's material first.",
         "unit": "Line {line} is not counted in pieces, pairs or sets: change its unit first.",
         "customer": "A customer sends line {line}: a sub-assembly is one we make.",
-        "revision": "Choose a revision."
+        "revision": "Choose a version."
       }
     },
     "supply": {
@@ -253,34 +253,34 @@
     "count_other": "{count} sub-assemblies · {levels} levels",
     "inside": "Inside the sub-assembly above",
     "level": "Level {level} · line {seq}",
-    "makes": "its BOM makes {qty} {unit}",
-    "revision": "Revision {revision} ({status})",
+    "makes": "its materials makes {qty} {unit}",
+    "revision": "Version {revision} ({status})",
     "itsBom": "{lines} lines · {subs} sub-assemblies",
-    "open": "Open its BOM",
-    "openOne": "Open the BOM of {code} revision {revision}",
+    "open": "Open its materials",
+    "openOne": "Open the list of materials of {code} version {revision}",
     "col": {
       "part": "Part",
       "qty": "Quantity",
       "sub": "Sub-assembly",
-      "revision": "Revision",
-      "bom": "Its BOM",
+      "revision": "Version",
+      "bom": "Its materials",
       "open": "Open"
     },
     "empty": {
       "title": "No sub-assemblies",
-      "body": "A component we make (a liner, an armour insert) can take another product's revision: open its line and choose the sub-assembly."
+      "body": "A component we make (a liner, an armour insert) can take another product's version: open its line and choose the sub-assembly."
     }
   },
   "usedIn": {
     "title": "Used as a sub-assembly in",
-    "intro": "The revisions of other products that take {code} as a sub-assembly.",
+    "intro": "The versions of other products that take {code} as a sub-assembly.",
     "loading": "Reading where it is used…",
     "failed": "Couldn't read where it is used.",
     "none": "No other product takes it as a sub-assembly.",
     "line": "Line {seq} · {qty} {unit}",
     "col": {
       "style": "Product",
-      "revision": "Its revision",
+      "revision": "Its version",
       "line": "Line",
       "takes": "Takes"
     }

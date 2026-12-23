@@ -3,11 +3,10 @@ import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
-import { fatturaPaInputOf, invoiceCopyOf, type BillTo, type IssuedInvoice, type StoredLine } from '@nexus/factory-domain/invoicing/document'
+import { fatturaPaInputOf, invoiceCopyOf, isAbroadSeller, type BillTo, type InvoiceSeller, type IssuedInvoice, type StoredLine } from '@nexus/factory-domain/invoicing/document'
 // B-W2b-374: the options of the order lines billed, on the copy.
 import { orderLinesPrinted } from '../sales/configurator/printed'
 import { citedDdts, buildFatturaPa } from '@nexus/factory-domain/invoicing/fatturapa/build'
-import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { command, type CommandCaller } from '../../core/command'
 import { ApiError } from '../../core/errors'
@@ -17,6 +16,7 @@ import type { EventHandler } from '../../platform/outbox/dispatch'
 import { defineHandler } from '../../platform/outbox/dispatch'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../platform/files/files'
 import { processFiles, type FilesRuntime } from '../../platform/files/service'
+import { sellerAbroadOf } from './abroad'
 import { paymentTermsOf, purchaseOrdersOf, storedLineOf } from './facts'
 import { invoiceDetail, officeInvoice, readInvoice, readLines, type InvoiceDetail, type Reader } from './store'
 // B-W2b-392: the declaration of intent on the XML.
@@ -26,7 +26,8 @@ import { languageAndRateOf, printedCausale } from './language-currency/store'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
 import { depthRelatedOf } from './self-invoices/hooks'
 import { lineKeysOf, paperFactsOf } from './paper-facts'
-import { dressAsIssued, keptPaperOf, paperSaid, seatOf, type KeptPaper } from './paper-kept'
+import { paidBeforeOf } from './deposit-paid'
+import { dressAsIssued, keptPaperOf, paidBeforeKept, paperSaid, seatOf, type KeptPaper } from './paper-kept'
 
 /**
  * The files of an issued invoice (B-W1-28 steps b and c; FIN-057: the XML is the invoice, the PDF a courtesy copy; DM
@@ -67,7 +68,9 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
   const billTo = invoice.billTo as unknown as BillTo
   // A draft of a customer without tax details names no buyer yet.
   if (!billTo.address) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.')
-  const paper = await paperFactsOf(db, invoice.id, lines, seatOf(billTo))
+  // A company outside Italy: as the invoice was issued; a draft, as the company is now.
+  const abroad = invoice.seller ? isAbroadSeller(invoice.seller) : (await sellerAbroadOf(db, invoice.companyId)) !== null
+  const paper = await paperFactsOf(db, invoice.id, lines, seatOf(billTo), abroad)
   const { documentLookId, paperKept } = (await db.invoice.findUnique({ where: { id: invoice.id }, select: { documentLookId: true, paperKept: true } }))!
   const kept = keptPaperOf(paperKept)
   const said = await paperSaid(db, invoice, kept, paperLanguage, { deliverTo: paper.deliverTo, sent: paper.sent })
@@ -85,7 +88,8 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
       paper: { ...paper.lines[index]!, ...(was ? { colour: was.colour, hsCode: was.hsCode, ddtNumber: was.ddtNumber, orderNumber: was.orderNumber, counts: was.counts } : {}) },
     }
   })
-  const rate = printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null
+  // The total in euro beside another currency is an Italian invoice's.
+  const rate = !abroad && printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null
   const issued: IssuedInvoice = {
     id: invoice.id,
     docType: invoice.docType,
@@ -93,7 +97,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
     issueDate: standIn?.issueDate ?? day(invoice.issueDate!),
     currency: invoice.currency,
     priceBasis: invoice.priceBasis,
-    seller: invoice.seller as unknown as FatturaPaSeller,
+    seller: invoice.seller as unknown as InvoiceSeller,
     billTo,
     lines: storedLines,
     netTotal: invoice.netTotal,
@@ -105,6 +109,8 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
     // The paper alone: its own language, the terms in words and the account they ask to pay to (the XML takes none of it).
     paperCausale: printedCausale(invoice.causale, invoice, rate, paperLanguage),
     ...said,
+    // Kept at the issue; a draft shows what is paid now.
+    paidBefore: kept ? paidBeforeKept(kept) : standIn ? await paidBeforeOf(db, invoice, lines) : undefined,
     purchaseOrders: purchaseOrdersOf(invoice.documentRefs),
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),
@@ -121,13 +127,15 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
  * Makes and names the issued invoice's XML and PDF when they are missing (b + c). The caller is an office session that
  * may issue it, or the worker's system context. Returns the two file ids.
  */
-export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCaller, invoiceId: string, causationId?: string): Promise<{ xmlFileId: string; pdfFileId: string }> {
+export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCaller, invoiceId: string, causationId?: string): Promise<{ xmlFileId: string | null; pdfFileId: string }> {
   const found = await caller.withClient((client) => issuedInvoiceOf(client, invoiceId))
   if (!found) throw new NotFoundError('Invoice not found.')
-  if (found.xmlFileId && found.pdfFileId) return { xmlFileId: found.xmlFileId, pdfFileId: found.pdfFileId }
+  // A company outside Italy has no e-invoice: its PDF is the invoice.
+  const abroad = isAbroadSeller(found.issued.seller)
+  if ((found.xmlFileId || abroad) && found.pdfFileId) return { xmlFileId: found.xmlFileId, pdfFileId: found.pdfFileId }
   const { issued, companyId } = found
-  const doc = buildFatturaPa(fatturaPaInputOf(issued))
-  if (doc.totals.total.toFixed(2) !== fromMinorUnits(issued.grossTotal, issued.currency).toFixed(2)) {
+  const doc = abroad ? null : buildFatturaPa(fatturaPaInputOf(issued))
+  if (doc && doc.totals.total.toFixed(2) !== fromMinorUnits(issued.grossTotal, issued.currency).toFixed(2)) {
     throw new ApiError('internal_error', `The XML of invoice ${issued.number} does not total what the invoice says; its files are not made.`)
   }
   const language = paperLanguageOf(found.language)
@@ -136,7 +144,7 @@ export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCal
   const composed = composeDocument({ ...invoiceCopyOf(issued, language), company, sample: false })
   const pdf = await renderDocumentPdf(composed)
   const base = { companyId, recordType: 'Invoice', recordId: issued.id, kind: 'FISCAL_ARCHIVE' as const, priced: true /* B-CP-015: the FatturaPA XML and the invoice copy show prices */ }
-  const xmlFile: PreparedGeneratedFile | null = found.xmlFileId ? null : await putGeneratedFile(runtime, caller, { ...base, originalName: doc.fileName, contentType: 'application/xml', body: Buffer.from(doc.xml, 'utf8') })
+  const xmlFile: PreparedGeneratedFile | null = found.xmlFileId || !doc ? null : await putGeneratedFile(runtime, caller, { ...base, originalName: doc.fileName, contentType: 'application/xml', body: Buffer.from(doc.xml, 'utf8') })
   const pdfFile: PreparedGeneratedFile | null = found.pdfFileId ? null : await putGeneratedFile(runtime, caller, { ...base, originalName: documentFileName(composed), contentType: 'application/pdf', body: pdf })
   // ---- B-W2b-GB02 (G153; B-W1-06's race: the worker's first try failed with StaleVersionError beside "Issue and send"):
   // naming the files edits none of the invoice's own fields, so this command does not compare-and-set the invoice's version
@@ -152,13 +160,13 @@ export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCal
       const current = (await readInvoice(tools.tx, invoiceId))!
       const details = { documentType: issued.docType, number: issued.number }
       const xmlFileId = current.xmlFileId ?? (xmlFile ? (await recordGeneratedFile(tools, xmlFile, { details: { ...details, file: 'FatturaPA XML' } })).id : null)
-      const pdfFileId = current.pdfFileId ?? (pdfFile ? (await recordGeneratedFile(tools, pdfFile, { details: { ...details, file: 'courtesy copy', layout: composed.layout } })).id : null)
-      if (!xmlFileId || !pdfFileId) throw new ApiError('internal_error', 'An invoice file was not made.')
+      const pdfFileId = current.pdfFileId ?? (pdfFile ? (await recordGeneratedFile(tools, pdfFile, { details: { ...details, file: abroad ? 'invoice' : 'courtesy copy', layout: composed.layout } })).id : null)
+      if ((!xmlFileId && !abroad) || !pdfFileId) throw new ApiError('internal_error', 'An invoice file was not made.')
       if (xmlFileId !== current.xmlFileId || pdfFileId !== current.pdfFileId) {
         await tools.tx.invoice.update({ where: { id: invoiceId }, data: { xmlFileId, pdfFileId }, select: { id: true } })
         tools.emit({ type: 'invoice.files_attached', subject: invoiceId, companyId, payload: { invoiceId, xmlFileId, pdfFileId, partyId: current.buyerPartyId /* B-SA-004 */ } })
       }
-      tools.audit({ recordType: 'Invoice', recordId: invoiceId, companyId, before: { xmlFileId: current.xmlFileId, pdfFileId: current.pdfFileId }, after: { xmlFileId, pdfFileId, fileName: doc.fileName } })
+      tools.audit({ recordType: 'Invoice', recordId: invoiceId, companyId, before: { xmlFileId: current.xmlFileId, pdfFileId: current.pdfFileId }, after: { xmlFileId, pdfFileId, fileName: doc?.fileName ?? documentFileName(composed) } })
       return { xmlFileId, pdfFileId }
     },
   )

@@ -11,8 +11,9 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 import { usePortalTasks } from '../../shell/PortalShell'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
-import { asksOf, isTyped, NS as ANSWERS_NS, type Ask } from '../answers/model'
+import { asksOf, colleagueAsksOf, isTyped, NS as ANSWERS_NS, type Ask } from '../answers/model'
 import { useAnswers } from '../answers/use-answers'
+import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { fetchOpenItems, type OpenItemsRead } from '../documents/api'
 import { decideOf } from '../waiting/model'
 import { fetchWaiting, type WaitingApproval } from '../waiting/api'
@@ -189,7 +190,7 @@ function HomeContainer() {
     }
     const page = current.page
     setApprove({ ...current, answer: 'busy', problem: null, field: null })
-    answerApproval(api, page.request.id, { decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: page.request.version })
+    answerApproval(api, page.request.id, { decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: page.request.version, files: page.files.map((file) => file.id) })
       .then((answered) => {
         setApprove((now) => (now?.requestId === page.request.id ? { ...now, page: answered, answer: 'done' } : now))
         frame.refreshTasks()
@@ -235,6 +236,7 @@ function HomeContainer() {
 
   // ── the window with one yes for all ──
   const asks = useMemo(() => asksOf(approvals.items, locale), [approvals.items, locale])
+  const colleagueAsks = useMemo(() => colleagueAsksOf(approvals.items, locale), [approvals.items, locale])
   const answers = useAnswers({
     held: preview ? t('held.preview') : offline ? t('held.offline') : null,
     onChanged: () => {
@@ -298,7 +300,7 @@ function HomeContainer() {
         tiles: seesOrders ? { state: orders.state, items: tilesOf({ counts: orderCountsOf(orders.value), ordersHref: ordersBuilt ? `${prefix}/orders` : null }) } : null,
         newest: seesOrders ? newestOf(orders.value, prefix, locale) : null,
         work: seesOrders ? { state: orders.state, items: work.cards, all: work.all, drafts: mayDraft ? work.drafts : 0, ordersHref: ordersBuilt ? `${prefix}/orders` : null } : null,
-        waiting: { state: waitingState, looks: waits.looks, items: waitingRows, count: waits.count + packages, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
+        waiting: { state: waitingState, looks: waits.looks, colleagues: colleagueAsks.length > 0 ? <ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /> : null, items: waitingRows, count: waits.count + packages, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
         pictures,
         slow,
         approve: approve

@@ -13,7 +13,6 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { depositLinkMail, depositOrderWords, depositQuoteWords } from '@nexus/factory-domain/payments/deposit-link'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
-import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, COMMAND_SETTINGS, type CommandCaller, type CommandTools } from '../../core/command'
 import { companyLegalOf } from '../../platform/documents/documents'
@@ -294,15 +293,14 @@ export async function depositLinkView(request: FastifyRequest) {
       // B-W2b-16: a request made on an order (no quote version) shows its order; one with neither has no page.
       if (!row.quoteVersionId && !row.orderId) throw linkUnavailable()
       const version = row.quoteVersionId ? await tenant.quoteVersion.findUniqueOrThrow({ where: { id: row.quoteVersionId }, select: { revision: true, language: true, quoteId: true } }) : null
-      const quote = version ? await tenant.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { number: true, customerSeq: true } }) : null
-      const order = row.orderId ? await tenant.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, customerRef: true, customerSeq: true, language: true } }) : null
+      const quote = version ? await tenant.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { customerSeq: true } }) : null
+      const order = row.orderId ? await tenant.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerRef: true, customerSeq: true, language: true } }) : null
       if (!quote && !order) throw linkUnavailable()
       const company = await tenant.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
       const language = (version?.language ?? order?.language) === 'it' ? 'it' : 'en'
       // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); the page
       // names the quote and the order by the customer's own numbers below.
-      const document = version && quote ? quoteDocumentNumber(quote.number, version.revision) : order!.number
-      const instructions = await instructionsFor(tenant, row, document, language, version && quote ? 'QUOTE' : 'ORDER') // B-OM-009: an order's request names the order
+      const instructions = await instructionsFor(tenant, row, language)
       return {
         deposit: {
           kind: row.kind,

@@ -1,5 +1,5 @@
 import { CHARGE_KINDS, TYPED_CHARGE_KINDS, type ChargeKind, type Invoice, type InvoiceLine, type LineInput, type QueueDdt } from '../../_shared/api'
-import { ddtHeld, lineInputsOf, parsePrice, parseQuantity, PAYABLE, type FinanceAbilities, type Phrase } from '../../_shared/model'
+import { ddtHeld, knownName, lineInputsOf, parsePrice, parseQuantity, PAYABLE, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Deferred, DeferredGroup, ReturnCredit, ReturnCreditSkip } from './api'
 
 /**
@@ -76,7 +76,7 @@ export function bulkWords(picked: ReadonlyArray<{ ddtId: string; partyId: string
   const first = picked[0]
   const one = !!first && picked.every((row) => row.partyId === first.partyId)
   const ids = deferredDdtIds(deferred)
-  if (one && picked.every((row) => ids.has(row.ddtId))) return phrase('deferred.bulk', { count: picked.length, customer: first.customer.legalName })
+  if (one && picked.every((row) => ids.has(row.ddtId))) return phrase('deferred.bulk', { count: picked.length, customer: knownName(first.customer) })
   return phrase('deferred.bulkPlain', { count: picked.length })
 }
 
@@ -88,9 +88,9 @@ type ShownDeadline = NonNullable<QueueDdt['deadline']>
  * The deadline a DDT counts down to (B-W2a-54: by the customer's preset — TD24 → the 15th of the next month; TD01 → its 12
  * days, then the 15th once they passed), else W1's own rule (its 12 days, the month's once they passed).
  */
-export function ddtDeadline(ddt: Pick<QueueDdt, 'immediate' | 'deadline'>, monthDeadline: ShownDeadline | null): ShownDeadline {
+export function ddtDeadline(ddt: Pick<QueueDdt, 'immediate' | 'deadline'>, monthDeadline: ShownDeadline | null): ShownDeadline | null {
   if (ddt.deadline) return ddt.deadline
-  return ddt.immediate.state !== 'LATE' || !monthDeadline ? ddt.immediate : monthDeadline
+  return !ddt.immediate || ddt.immediate.state !== 'LATE' || !monthDeadline ? ddt.immediate : monthDeadline
 }
 
 /** What a DDT's freight adds to its invoice: an amount (with the price grain), "not decided yet", none, or billed. */

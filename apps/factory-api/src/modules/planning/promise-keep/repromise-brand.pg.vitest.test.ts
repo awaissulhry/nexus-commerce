@@ -120,7 +120,8 @@ describe('B-PR-28 sales accepts a new date asking the customer', { timeout: SLOW
     // The question: a REPROMISE on the sales order, the customer's, OPEN; its partner task and link; one event.
     const request = await one(`SELECT kind::text AS kind, "recordType", "recordId", "partyId", status::text AS status, question FROM "ApprovalRequest" WHERE id = $1`, [asked.requestId])
     expect(request).toMatchObject({ kind: 'REPROMISE', recordType: 'SalesOrder', recordId: order.orderId, partyId: world.ids.a, status: 'OPEN' })
-    expect(request.question).toMatch(new RegExp(`(New date for order|Nuova data per l'ordine) ${order.number}`))
+    expect(request.question).toMatch(/^(New date for your order|Nuova data per il vostro ordine) /)
+    expect(request.question).not.toContain(order.number)
     expect(await one<{ n: number }>(`SELECT count(*)::int AS n FROM "PartnerTask" WHERE "sourceKey" = $1 AND status = 'OPEN'`, [`ApprovalRequest:${asked.requestId}`])).toEqual({ n: 1 })
     expect(await one<{ n: number }>(`SELECT count(*)::int AS n FROM "OneOffLink" WHERE purpose = 'APPROVAL' AND "recordId" = $1 AND "revokedAt" IS NULL`, [asked.requestId])).toEqual({ n: 1 })
     expect((await outbox('approval_request.asked')).map((row) => row.payload).filter((payload) => payload.requestId === asked.requestId)).toEqual([
@@ -157,11 +158,13 @@ describe('B-PR-28 sales accepts a new date asking the customer', { timeout: SLOW
     const page = await as(anna.browser, 'GET', `/portal/approvals/${refusedRequest}`)
     expect(page.request).toMatchObject({ kind: 'REPROMISE', status: 'OPEN' })
     expect(page.may).toMatchObject({ answer: true, withChanges: false })
-    expect((page.content.facts as Json[]).map((fact) => fact.label)).toEqual(['Order', 'Line', 'Size 50', 'Reason', 'Please note'])
+    expect((page.content.facts as Json[]).map((fact) => fact.label)).toEqual(['Order', 'Product', 'Size 50', 'Reason', 'Please note'])
     // fix-pr-5: the reason it reads is the customer's curated list (sales/portal-orders PROMISE_REASON_WORDS: "Production capacity"
     // for the CAPACITY asked here), never a figure of ours; the rest names no minutes, lane, load, capacity or other customer.
     const shown = JSON.stringify(page).replaceAll(PROMISE_REASON_WORDS.CAPACITY.en, '').replaceAll(PROMISE_REASON_WORDS.CAPACITY.it, '')
     expect(shown).not.toMatch(/\bminutes\b|\blanes?\b|\bload\b|capacity|Brand Beta|SEED-SO-B/i)
+    // Never our own number of their order.
+    expect(shown).not.toContain(order.number)
     // A refusal says why (the engine's rule).
     await as(anna.browser, 'POST', `/portal/approvals/${refusedRequest}/answer`, { decision: 'REFUSED', answer: '', typedName: 'Anna Alpha', version: 1 }, 400)
     await as(anna.browser, 'POST', `/portal/approvals/${refusedRequest}/answer`, { decision: 'REFUSED', answer: 'Too late for our shop opening.', typedName: 'Anna Alpha', version: 1 })

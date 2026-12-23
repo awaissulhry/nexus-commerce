@@ -17,6 +17,14 @@
   min-height: 32px;
 }
 
+/* The whole name, on as many lines as it needs: this is who paid. */
+.fw-mci-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: start;
+}
+
 .fw-mci-found,
 .fw-mci-list {
   display: grid;
@@ -54,4 +62,14 @@
   display: grid;
   flex: 1;
   min-width: 0;
+}
+
+.fw-mci-which {
+  display: grid;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
 }

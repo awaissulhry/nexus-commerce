@@ -1,6 +1,8 @@
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
+import type { Compared } from '../../compliance/cert-gate/gate'
+import { pointWords } from '../../compliance/cert-gate/points'
 
 /**
  * Made-to-measure rules (B-W2b-248; PRD-017, PRD-201, PRD-202, PRD-203, PRD-204), pure: ONE check of a rider's measures
@@ -679,10 +681,16 @@ export function styleFindings(style: StyleFacts, template: { readonly id: string
 
 // ---- the one check ---------------------------------------------------------------------------------------------------
 
+/** "Not compared with the certificate: waist, height."; null: everything was, or it was not asked. */
+export const notComparedWords = (compared: Compared | null | undefined): string | null =>
+  !compared || (compared.main && compared.not.length === 0) ? null : compared.not.length === 0 ? 'The sizes say no body measures: nothing was compared with the certificate.' : `Not compared with the certificate: ${compared.not.map((point) => pointWords(point).en).join(', ')}.`
+
 export interface CertificateFacts {
   readonly allowed: boolean
   readonly outcome: string
   readonly reasons: readonly { readonly code: string; readonly message: string; readonly point?: string | undefined }[]
+  /** What of the measures was compared with the covered sizes (cert-gate Compared). */
+  readonly compared?: Compared | null | undefined
 }
 
 export interface MtmCheckInput {
@@ -776,16 +784,24 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
     }
   }
 
+  const notCompared = notComparedWords(input.certificate?.compared)
+  if (notCompared) warnings.push({ kind: 'CERTIFICATE', ref: 'not_compared', message: notCompared, words: null })
+
   let consumption: ConsumptionRow[] | null = null
   if (style && input.lines !== null) {
     if (baseFacts) consumption = consumptionOf(input.lines, template.points, baseFacts, measures)
     else notes.push('No base size: the consumption is not scaled (type one, or turn the rules on to have one suggested).')
   }
 
-  // The certified range is not known while its sizes say numbers nobody looked at: neither inside nor outside (the block above says so).
-  const rangeUnknown = input.certificate?.allowed === false && input.certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at')
-  const known = template.rulesOn && style !== null && baseFacts !== null && !rangeUnknown
-  const insideCertifiedRange = known ? !alterations.some((row) => row.outcome === 'BEYOND') && (input.certificate === null || input.certificate.allowed) : null
+  // Inside the certified range is a word of the law: only when a certificate covers it and every place its sizes name was compared. There is
+  // nothing to be inside of (null) when no certificate was asked or none is needed, when a place was not compared, and when the sizes say
+  // nothing or numbers nobody looked at: what stands above says which. Beyond an alteration limit is outside whatever the certificate says.
+  const beyond = alterations.some((row) => row.outcome === 'BEYOND')
+  const certificate = input.certificate
+  const refused = certificate !== null && !certificate.allowed && !certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at')
+  const inside = certificate?.outcome === 'covered' && Boolean(certificate.compared) && notCompared === null
+  const known = template.rulesOn && style !== null && baseFacts !== null
+  const insideCertifiedRange = !known ? null : beyond || refused ? false : inside ? true : null
   const verdict: Verdict = blocks.length > 0 ? 'BLOCK' : warnings.length > 0 ? 'WARN' : 'OK'
   return { rulesOn: template.rulesOn, rules, baseSize: { ...suggestion, used, typed }, alterations, consumption, insideCertifiedRange, blocks, warnings, verdict, notes }
 }

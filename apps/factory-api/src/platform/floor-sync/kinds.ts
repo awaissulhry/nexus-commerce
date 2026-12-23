@@ -4,7 +4,7 @@ import { id } from '@nexus/factory-domain/core/contracts'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { badEventRefusal, errorRefusal, moduleRefusal, type ModuleRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
-import type { CommandCaller } from '../../core/command'
+import type { CommandCaller, CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { BundleRefusedError, makeBundles } from '../../modules/production/bundles/bundles'
 import { makeBundlesContract } from '../../modules/production/bundles/contract'
@@ -53,6 +53,8 @@ import { startFor } from '../../modules/production/onbehalf/start'
 import { DispatchRefusedError } from '../../modules/production/dispatch/access'
 import { writeHandoverBody } from '../../modules/production/dispatch/contract'
 import { writeHandover } from '../../modules/production/dispatch/handover'
+import { seeHandover } from '../../modules/production/baskets/handovers'
+import { applyShareOut } from '../../modules/production/dispatch/give-queued'
 // B-W2b-96: a machine request's progress from the floor's queue.
 import { queuedProgressBody } from '../../modules/plant/requests/contract-depth'
 import { stepRequest } from '../../modules/plant/requests/depth'
@@ -69,7 +71,10 @@ import { scanRepair } from '../../modules/production/repair/station'
 // B-W2b-125: an incident reported with the worker's name, kept offline.
 import { IncidentRefusedError } from '../../modules/safety/incidents/access'
 import { floorReportBody } from '../../modules/safety/incidents/contract'
+import { floorOf, refuse } from '../../modules/safety/incidents/access'
+import { pressSoFar, standsStill } from '../../modules/safety/incidents/refused-reports'
 import { reportFromFloor } from '../../modules/safety/incidents/report'
+import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 // B-W2b-116: a lay at the cutting table from the floor's queue.
 import { LayRefusedError } from '../../modules/production/lays/access'
 import { addRollContract, countLayContract, undoRollContract } from '../../modules/production/lays/contract'
@@ -258,7 +263,8 @@ async function applyScan(caller: CommandCaller, event: QueuedEvent, sentAt: stri
   const answer = (await sendBatch(caller, { ...(sentAt ? { sentAt } : {}), items: [item.value as BatchItem] })).items[0]!
   if (answer.status === 'refused') return refusedBy(moduleRefusal(answer.refusal!), { type: 'FloorScanRefusal', id: answer.refusal!.refusalId })
   // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan, no request).
-  const result = answer.scan ? { type: 'OperationScan', id: answer.scan.id } : answer.movedGroupId ? { type: 'BasketMove', id: answer.movedGroupId } : { type: 'ScanCorrectionRequest', id: answer.request!.id }
+  // The final inspection wrote this Done: the tablet's row says so and leaves the queue.
+  const result = answer.inspectionId ? { type: 'Inspection', id: answer.inspectionId } : answer.scan ? { type: 'OperationScan', id: answer.scan.id } : answer.movedGroupId ? { type: 'BasketMove', id: answer.movedGroupId } : { type: 'ScanCorrectionRequest', id: answer.request!.id }
   return { status: answer.status, result }
 }
 
@@ -348,6 +354,14 @@ async function applyHandover(caller: CommandCaller, event: QueuedEvent, key: str
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HandoverNote', id: result.note.id } }
 }
 
+/** The next leader read a note while the network was gone. */
+async function applyHandoverSeen(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+  const body = parsed(z.strictObject({ noteId: z.uuid(), version: z.number().int().positive().optional() }), event.payload)
+  if (!body.ok) return refusedBy(body.refusal)
+  const result = await seeHandover(caller, body.value.noteId, body.value.version, key)
+  return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HandoverNote', id: result.note.id } }
+}
+
 /** B-W2b-33: a clock action kept offline, through the clock's own command (its key: `<device>.<client event id>`). */
 async function applyClock(caller: CommandCaller, event: QueuedEvent, key: string, sentAt: string | undefined): Promise<Applied> {
   const body = parsed(queuedClockBody, { ...event.payload, clientEventId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
@@ -378,8 +392,9 @@ async function applyOnBehalf(caller: CommandCaller, event: QueuedEvent): Promise
   const body = parsed(onBehalfBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
   const result = await reportOnBehalf(caller, body.value, { queued: true })
-  // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan), as applyScan answers it.
-  return { status: result.replayed ? 'duplicate' : 'accepted', result: result.scan === null ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'OperationScan', id: result.scan.id } }
+  // owb-fl2 (S5): a second Done answers a basket's FORWARD move, or the ask for its new count (no scan), as applyScan answers it.
+  const wrote = result.scan ? { type: 'OperationScan', id: result.scan.id } : result.movedGroupId ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'ScanCorrectionRequest', id: result.countRequestId! }
+  return { status: result.replayed ? 'duplicate' : 'accepted', result: wrote }
 }
 
 /** S5 N25: a queued start for a person: the START through onbehalf's own checks (the client event id is its clientScanId). */
@@ -436,11 +451,32 @@ async function applyRepairScan(caller: CommandCaller, event: QueuedEvent, key: s
 }
 
 /** B-W2b-125: a queued incident report, through the incidents' own command (its key: `<device>.<client event id>`). */
-async function applyIncidentReport(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+/** Something was said of this press while the queue was sending it: asked again. */
+class PressMoved extends Error {}
+
+async function applyIncidentReport(caller: CommandCaller, event: QueuedEvent, queued: QueuedContext, tries = 5): Promise<Applied> {
+  const { tenantId, deviceId } = floorOf(caller)
+  const system = queued.system?.(tenantId)
+  const press = { deviceId, clientEventId: event.clientEventId }
+  // One press, one incident: it may be here already, or settled by the safety people since it was refused.
+  const before = system ? await pressSoFar(system, press) : null
+  if (before?.end) {
+    if (before.end.incidentId === null) refuse(refusalOf('REFUSED_REPORT_DONE'))
+    return { status: 'duplicate', result: { type: 'Incident', id: before.end.incidentId! } }
+  }
   const body = parsed(floorReportBody, { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await reportFromFloor(caller, body.value, key, { queued: true })
-  return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'Incident', id: result.incident.id } }
+  // Somebody of the office may press "Make the report" at this very moment: behind the lock of its refused lines nobody did.
+  const stillOpen = async (tx: CommandTx) => {
+    if (before && !(await standsStill(tx, press, before.stand))) throw new PressMoved()
+  }
+  try {
+    const result = await reportFromFloor(caller, body.value, queued.key, { queued: true, pressedBy: queued.pressedBy ?? null, system, stillOpen })
+    return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'Incident', id: result.incident.id } }
+  } catch (error) {
+    if (error instanceof PressMoved && tries > 0) return applyIncidentReport(caller, event, queued, tries - 1)
+    throw error
+  }
 }
 
 /** B-W2b-116: a queued roll, undo or count of a lay, through the lays' own commands (the key: `<device>.<client event id>`). */
@@ -600,6 +636,8 @@ export interface QueuedContext {
   readonly sentAt?: string | undefined
   /** The device's tenant acting as the system (platform/files systemCallerOf): what a module reads for the floor beyond its role. */
   readonly system?: ((tenantId: string) => CommandCaller) | undefined
+  /** The report of an accident: who pressed it (null: nobody knows). Never simply who is signed in now. */
+  readonly pressedBy?: string | null | undefined
 }
 
 /**
@@ -655,7 +693,7 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.repair.scan':
         return await applyRepairScan(caller, event, context.key)
       case 'safety.incident.report':
-        return await applyIncidentReport(caller, event, context.key)
+        return await applyIncidentReport(caller, event, context)
       // B-W2b-116
       case 'production.lay.roll':
       case 'production.lay.undo':
@@ -705,6 +743,11 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.baskets.move':
       case 'production.baskets.moveUndo':
         return await applyBasketMove(caller, event, context.key)
+      case 'andon.handover.seen':
+        return await applyHandoverSeen(caller, event, context.key)
+      // The team leader's share-out.
+      case 'production.dispatch.give':
+        return await applyShareOut(caller, event, context.key)
     }
   } catch (error) {
     const refusal = refusalOfError(error)

@@ -5,13 +5,13 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { readProblem } from '../../_shared/model'
-import { eInvoicingTouched, getCopies, getEInvoicing, makeCopies, putDepthRules, putTestMode, type CompanyEInvoicing, type Readiness, type SendCopy, type SimulatedOutcome } from '../../invoices/test-mode/api'
+import { eInvoicingTouched, getCopies, getEInvoicing, makeCopies, putDepthRules, putTestMode, type CompanyEInvoicing, type Readiness, type SendCopy, type SimulatedOutcome, type NotSentWord } from '../../invoices/test-mode/api'
 import { depthProblem, scoped, type DepthProblem } from '../../invoices/test-mode/depth'
 import { DepthStepUp } from '../../invoices/test-mode/view/DepthStepUp'
 import { EInvoicingCards, type EInvoicingModel } from './view/EInvoicingCards'
 
 /** The refusal codes of the e-invoicing settings this step words. */
-const SDI_REFUSALS = ['GO_LIVE', 'DATABASE', 'COPY_FILES'] as const
+const SDI_REFUSALS = ['GO_LIVE', 'NOT_SENT', 'DATABASE', 'COPY_FILES'] as const
 
 /**
  * Finance settings › E-invoicing in depth, the container (B-W2b-417 on B-W2b-401's API), for the company the settings page
@@ -53,7 +53,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
   )
 
   /** A settings write after a fresh code: the pop-up closed, a notice; a refusal said on the card (the pop-up closed too). */
-  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome } | { sendWithinDays: number }, done: EInvoicingModel['notice']) => {
+  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome } | { sendWithinDays: number } | { accountantSends: boolean; notSent?: NotSentWord }, done: EInvoicingModel['notice']) => {
     const current = company.value
     if (busy || !current) return
     const key = newIdempotencyKey()
@@ -63,7 +63,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
     void (async () => {
       try {
         await ensureFresh(scoped('sdi.stepUp'))
-        const saved = await guard(scoped('sdi.stepUp'), () => ('sendWithinDays' in body ? putDepthRules : putTestMode)(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
+        const saved = await guard(scoped('sdi.stepUp'), () => ('sendWithinDays' in body || 'accountantSends' in body ? putDepthRules : putTestMode)(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
         setCompany({ value: saved, problem: null })
         setConfirm(null)
         setNotice(done)
@@ -94,6 +94,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
           onBackToTest: () => settingsWrite({ testMode: true }, { tone: 'success', words: { key: 'sdi.backInTest' } }),
           onSimulate: (outcome) => settingsWrite({ simulateOutcome: outcome }, { tone: 'success', words: { key: `sdi.simulated.${outcome}` } }),
           onDays: (days) => settingsWrite({ sendWithinDays: days }, { tone: 'success', words: { key: 'sdi.days.saved', params: { count: days } } }),
+          onWho: (accountantSends, notSent) => settingsWrite({ accountantSends, ...(notSent ? { notSent } : {}) }, { tone: 'success', words: { key: accountantSends ? 'sdi.gives.savedAccountant' : 'sdi.gives.savedApp' } }),
           onMakeCopies: () => {
             if (busy) return
             setBusy(true)

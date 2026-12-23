@@ -1,9 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
-import { CALL_ANSWER_KIND, CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { SUGGESTED_KEEP_MONTHS } from '@nexus/factory-domain/privacy/retention/retention'
 import type { CommandTx } from '../../../../core/command'
-import { hurtRefusals } from '../../../floor-sync/hurt'
+import { HURT_KINDS, hurtRefusals } from '../../../floor-sync/hurt'
 import type { Reader, RetentionType } from './type'
 
 /**
@@ -14,8 +13,8 @@ import type { Reader, RetentionType } from './type'
  * when, at which station it hung, who came. Never due: an open call; one that an accident's report was made of (kept with the report, as long as the accident
  * papers are kept); one with a file on legal hold or kept until a later day (it is due again when that ends).
  *
- * A closed refused one (a call that never arrived, a refused answer to one: platform/floor-sync/hurt.ts) goes whole after the same term: it is
- * no record of the call, and it cannot be without its device. The earlier calls of an accident are kept as long as the last one's report.
+ * A refused one that is over (a call that never arrived, a refused answer to one: platform/floor-sync/hurt.ts) goes whole after the same term,
+ * whether somebody closed it or not: it is no record of the call, and it cannot be without its device. The earlier calls of an accident are kept as long as the last one's report.
  *
  * Its files are deleted in the same step; the hourly purge (../../requests/purge.ts) takes them out of the store. The history of the call
  * keeps who pressed what, as for every record; it never held the words (production/calls historyWords).
@@ -49,7 +48,7 @@ async function erase(tx: CommandTx, id: string, now: Date): Promise<number> {
       "seenById" = nullif("seenById", coalesce("workerId", "createdById")), "onTheWayById" = nullif("onTheWayById", coalesce("workerId", "createdById")),
       "solvedById" = nullif("solvedById", coalesce("workerId", "createdById")), "cancelledById" = nullif("cancelledById", coalesce("workerId", "createdById")),
       "workerId" = NULL, "employeeId" = NULL, "createdById" = NULL, "note" = NULL, "resolutionNote" = NULL, "deviceId" = NULL, "clientEventId" = NULL,
-      "workOrderId" = NULL, "bundleId" = NULL, "place" = NULL, "healthErasedAt" = ${now}, "version" = "version" + 1, "updatedAt" = ${now}
+      "workOrderId" = NULL, "bundleId" = NULL, "place" = NULL, "callerPlace" = NULL, "healthErasedAt" = ${now}, "version" = "version" + 1, "updatedAt" = ${now}
     WHERE "id" = ${id}::uuid AND "healthErasedAt" IS NULL`
   if (count === 0) return 0
   await tx.offStandardEntry.updateMany({ where: { helpCallId: id }, data: { helpCallId: null, source: 'SYSTEM', version: { increment: 1 }, updatedAt: now } })
@@ -68,20 +67,19 @@ async function reportedCalls(db: Reader): Promise<string[]> {
   return rows.map((row) => row.id)
 }
 
-/** The refused ones, closed before this day. */
+/** The refused ones that were over before this day (platform/floor-sync/hurt.ts), whether somebody closed them or not. */
 async function refusedDue(db: Reader, scope: Parameters<RetentionType['due']>[1], before: Date): Promise<string[]> {
   const rows = await db.floorRefusedAction.findMany({
     where: {
       ...(scope.companyId !== null ? { companyId: scope.companyId } : scope.exceptCompanies.length > 0 ? { companyId: { notIn: [...scope.exceptCompanies] } } : {}),
-      kind: { in: [CALL_SEND_KIND, CALL_ANSWER_KIND] },
-      status: { not: 'OPEN' },
-      OR: [{ discardedAt: { lt: before } }, { discardedAt: null, resolvedAt: { lt: before } }],
+      kind: { in: [...HURT_KINDS] },
+      serverTime: { lt: before },
     },
     select: { id: true },
     orderBy: [{ serverTime: 'asc' }, { id: 'asc' }],
   })
   const hurt = await hurtRefusals(db, rows.map((row) => row.id))
-  return rows.filter((row) => hurt.has(row.id)).map((row) => row.id)
+  return rows.filter((row) => { const ended = hurt.get(row.id)?.endedAt; return ended !== undefined && ended !== null && ended.getTime() < before.getTime() }).map((row) => row.id)
 }
 
 const hurtCalls: RetentionType = {
@@ -91,7 +89,7 @@ const hurtCalls: RetentionType = {
   countsFrom: `the time a call for a hurt person was closed (never due: an open call, one an accident report was made of, one with a file on hold, and every other kind of call; suggested period ${SUGGESTED_KEEP_MONTHS.HelpCall} months, as the accident records, unverified)`,
   does: {
     ANONYMISE:
-      'Erases the health in a closed call for a hurt person — who called and from which device, the words, the photos and voice notes — for good; when it was, at which station, and who came stay. A refused call or answer of this kind, closed as long ago, goes whole. The history keeps what was pressed and when, never the words, and shows nobody any more who pressed.',
+      'Erases the health in a closed call for a hurt person — who called and from which device, the words, the photos and voice notes — for good; when it was, at which station, and who came stay. A refused call or answer of this kind, and a refused report of an accident, goes whole after the same time. The history keeps what was pressed and when, never the words. The id of who pressed stays in the history: it is hidden from every reader, not erased.',
   },
   holdsAll: null,
   async due(db, scope, cut, now, take) {

@@ -11,18 +11,26 @@ import { z } from 'zod'
 export const agreedRefSchema = z.object({ styleId: z.string(), materialValueId: z.string().nullable() })
 export type AgreedRef = z.infer<typeof agreedRefSchema>
 
+/** The server leaves a price out for a person who may not read prices: read as no price. */
+const orNull = z
+  .string()
+  .nullish()
+  .transform((price) => price ?? null)
+
 export const agreedCellSchema = z.object({
   stepId: z.string(),
   priceId: z.string().nullable(),
   /** The price for one piece at this step (a decimal string), or null: no price yet. */
-  price: z.string().nullable(),
+  price: orNull,
   /** AGREED (both said yes) · OFFER (the factory's price, waits for the customer's yes) · null (no price). */
   state: z.enum(['AGREED', 'OFFER']).nullable(),
   /** While a new price waits: the one agreed before, which counts until the customer says yes. */
   standing: z.string().nullable().optional(),
   /** The customer's open ask on this cell: a wished price (a decimal string) or none ("price asked"). */
-  ask: z.object({ id: z.string(), wish: z.string().nullable(), at: z.string() }).nullable(),
+  ask: z.object({ id: z.string(), wish: orNull, at: z.string() }).nullable(),
   version: z.number().nullable(),
+  /** The customer's own read: a yes waits some seconds on it and can be taken back. */
+  yesWaits: z.boolean().optional(),
 })
 export type AgreedCell = z.infer<typeof agreedCellSchema>
 

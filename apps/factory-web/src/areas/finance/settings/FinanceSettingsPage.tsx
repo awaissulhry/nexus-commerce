@@ -60,6 +60,7 @@ function SettingsContainer() {
   const [companyId, setCompanyId] = useState<string | null>(session.company?.id ?? null)
   const [bank, setBank] = useState<Part<BankDetails> | null>(can.viewBank ? { value: null, problem: null } : null)
   const [editingBank, setEditingBank] = useState(false)
+  const [bankClosed, setBankClosed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<FinanceSettingsModel['notice']>(null)
   const [bankProblem, setBankProblem] = useState<FinanceSettingsModel['bankProblem']>(null)
@@ -166,18 +167,26 @@ function SettingsContainer() {
     async (input: BankInput) => {
       const current = bank?.value
       if (busy || !current || !companyId) return
+      const blank = (value: string) => (value.trim() === '' ? null : value.trim())
+      const typed = { accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), accountNumber: blank(input.accountNumber), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }
+      // Nothing was changed: the form just closes.
+      if ((Object.keys(typed) as (keyof typeof typed)[]).every((field) => typed[field] === (current.bank?.[field] ?? null))) {
+        setEditingBank(false)
+        setBankClosed(true)
+        return setBankProblem(null)
+      }
       setBusy(true)
       setBankProblem(null)
       const key = newIdempotencyKey()
-      const blank = (value: string) => (value.trim() === '' ? null : value.trim())
       try {
         await ensureFresh('stepUp.sentence.bank')
         const saved = await guard('stepUp.sentence.bank', () =>
-          saveBankDetails(api, companyId, { version: current.version, accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }, key),
+          saveBankDetails(api, companyId, { version: current.version, ...typed }, key),
         )
         setBank({ value: saved, problem: null })
         void readTopics()
         setEditingBank(false)
+        setBankClosed(true)
         setNotice({ tone: 'success', words: { key: 'notice.bankSaved' } })
       } catch (error) {
         if (isStepUpCancelled(error)) return
@@ -258,6 +267,7 @@ function SettingsContainer() {
     companyId,
     bank,
     editingBank,
+    bankClosed,
     busy,
     notice,
     bankProblem,
@@ -285,10 +295,12 @@ function SettingsContainer() {
         onCompany: (id) => {
           setCompanyId(id)
           setEditingBank(false)
+          setBankClosed(false)
         },
         onTopic: (topic) => router.replace(`${pathname}${withParams(params.toString(), { topic })}`, { scroll: false }),
         onEditBank: (editing) => {
           setEditingBank(editing)
+          setBankClosed(!editing)
           setBankProblem(null)
         },
         onSaveBank: (input) => void saveBank(input),

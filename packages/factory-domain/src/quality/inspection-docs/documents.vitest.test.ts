@@ -42,6 +42,9 @@ describe('inspectionReport', () => {
     expect(measures[0]![4]).toBe('58.6 [A1]')
     expect(measures[1]![5]).toBe('Fail: over by 0.8 cm')
     expect(document.sections[3]!.lines[0]).toBe('Batch: passed · Batch B-0001 checked.')
+    // No garment had a label yet: that is said, in the language of the paper, and not "not finished".
+    const later = { mode: 'BATCH' as const, ok: null, words: 'x', later: true }
+    expect([inspectionReport(report({ identity: later })), inspectionReport(report({ identity: later, language: 'it' }))].map((paper) => paper.sections[3]!.lines[0])).toEqual(['The labels come after this inspection. A person looks at each one when it is sewn in.', 'Le etichette arrivano dopo questa ispezione. Una persona guarda ognuna quando è cucita.'])
     expect(document.sections[4]!.table!.rows[0]![2]).toBe('Left elbow')
     expect(document.sections[5]!.photos).toHaveLength(1)
     expect(document.sections[5]!.lines[0]).toMatch(/1 photo is not printed/)

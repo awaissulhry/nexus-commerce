@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore, EXAMPLE_IBAN_IT } from '../../../../../../packages/factory-db/seed/_core'
@@ -311,7 +312,7 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
         dueDate: addDays(today, 7),
         fiscalDocument: 'TD02',
         status: 'OPEN',
-        instructions: { method: 'BANK_TRANSFER', amount: 228384, reference: `Acconto offerta ${first.number} v1`, bank: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' } },
+        instructions: { method: 'BANK_TRANSFER', amount: 228384, reference: `Acconto offerta ${first.number} v1 ${depositCode(accepted.body.deposit.id)}`, bank: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' } },
       },
     })
     const version = (await versionsOf(first.id))[0]!
@@ -331,11 +332,13 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
     expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'deposit_request.created' AND payload->>'versionId' = $1`, [first.current.id]))[0]!.n).toBe(1)
     // The confirmation: a record mail (no link) the worker sends, with the PDF and the deposit's instructions.
     const confirmation = await one(`SELECT o.status, o.subject, m."bodyText", m."attachmentFileIds" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [first.id])
-    // Q2 = A: the acceptance mail names the customer's own number; the bank's reference in it KEEPS the office number (unique).
+    // Q2 = A: the acceptance mail names the customer's own number; the bank's reference in it KEEPS the office number (unique), then the deposit's code.
     const own = await ownOf(first.id)
     expect(confirmation).toMatchObject({ status: 'QUEUED', subject: `Conferma di accettazione dell'offerta ${own} v1`, attachmentFileIds: [firstSent.sent.documentFileId] })
     expect(confirmation.bodyText).toContain(`dell'offerta ${own} v1`)
-    expect(confirmation.bodyText).toContain(`causale «Acconto offerta ${first.number} v1»`)
+    const reference = `Acconto offerta ${first.number} v1 ${depositCode(accepted.body.deposit.id)}`
+    expect(confirmation.bodyText).toContain(`causale «${reference}»`)
+    for (const text of [JSON.stringify(accepted.body.deposit), confirmation.bodyText]) expect(text.replaceAll(reference, '')).not.toMatch(/\b(QT|SO)-\d/)
     expect(confirmation.bodyText).toContain(`IBAN ${EXAMPLE_IBAN_IT}`)
   })
 
@@ -621,17 +624,17 @@ describe('a customer without tax details: sent, accepted and frozen without VAT'
     for (const style of styles) await admin('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, style.brandPartyId])
   })
 
-  it('is sent: the mail, the PDF text and the link page say that VAT is added later', async () => {
+  it('is sent: the mail, the PDF text and the link page say that VAT comes with the invoice', async () => {
     const party = (await as(sales, 'POST', '/parties', { code: 'T-NICK', legalName: 'Nick', roles: ['CUSTOMER'], language: 'en', addresses: [{ kinds: ['BILL_TO', 'SHIP_TO'], line1: 'Via Finta 1', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT' }], contacts: [{ name: 'Nick', email: NICK, roles: ['ORDERS'] }] }, 201)).party
     quote = await newQuote({ partyId: party.id })
     expect((await as(owner, 'GET', quoteUrl(quote.id))).quote.current).toMatchObject({ taxMode: null, netAmount: 624000, vatAmount: 0, grossAmount: 624000 })
     const check = await as(sales, 'GET', `${quoteUrl(quote.id)}/send-check`)
     expect(check).toMatchObject({ ready: true, checks: [expect.objectContaining({ code: 'VAT_UNDECIDED', severity: 'WARNING' })] })
-    expect(check.message).toContain('The prices are without VAT: VAT is added later.')
+    expect(check.message).toContain('The prices are without VAT: VAT comes with the invoice.')
     ;({ answer, token } = await send(quote, { message: 'Hi Nick, as agreed.' }))
     tokens.push(token)
     expect(answer.delivery).toBe('sent')
-    expect(textOf(h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!.raw)).toContain('The prices are without VAT: VAT is added later.')
+    expect(textOf(h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!.raw)).toContain('The prices are without VAT: VAT comes with the invoice.')
     // Frozen as it is: no tax mode and no tax ids, never a guessed one.
     const [version] = await versionsOf(quote.id)
     expect(version!.billTo).toMatchObject({ legalName: 'Nick', taxMode: null, country: 'IT' })
@@ -639,7 +642,7 @@ describe('a customer without tax details: sent, accepted and frozen without VAT'
     const view = (await link(token, 'GET', '/link/quote')).body
     expect(view).toMatchObject({ state: 'OPEN', quote: { priceBasis: 'NET', totals: { net: 624000, vat: [], gross: 624000 } } })
     expect(view.quote.lines.map((line: Json) => [line.vatRatePct, line.vatNature])).toEqual([[null, null], [null, null]])
-    expect(JSON.stringify(view.quote.terms)).toContain('VAT is added later')
+    expect(JSON.stringify(view.quote.terms)).toContain('VAT comes with the invoice')
   })
 
   it('tax details added after the send change nothing of what was sent; it is accepted as sent', async () => {

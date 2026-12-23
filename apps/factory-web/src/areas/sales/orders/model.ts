@@ -1,3 +1,4 @@
+import { heldForSecond } from '@nexus/factory-domain/sales/order-price/second-first'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { YES_REFUSALS } from './depth/model' // F-OP-101
 import { bannerYesOf, yesDoorOf } from './depth/model' // F-OP-102
@@ -1079,11 +1080,6 @@ export function paymentHeld(request: DepositRequest, can: OrderAbilities): Phras
   return null
 }
 
-/** Whether the payment dialog may issue the TD02 now: the request's rule asks one and the person may issue. */
-export function mayIssueDepositInvoice(request: Pick<DepositRequest, 'fiscalDocument'>, can: OrderAbilities): boolean {
-  return request.fiscalDocument === 'TD02' && can.issueInvoices
-}
-
 /** A typed amount in either language's way ("1.872,00", "1872.00", "1872") as minor units, or null. */
 export function parseAmount(text: string): number | null {
   const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '').replace(/€$/, '')
@@ -1096,18 +1092,6 @@ export function parseAmount(text: string): number | null {
 
 /** Minor units as a plain number to type over ("1872.00" / "1872,00"). */
 export const amountText = (minor: number, locale: Locale): string => (minor / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.')
-
-/** Problems of a typed payment, as message keys. */
-export function paymentProblems(input: { amount: string; receivedOn: string; reference: string; today: string; left: number | null }): { amount?: string; receivedOn?: string; reference?: string; over?: boolean } {
-  const problems: { amount?: string; receivedOn?: string; reference?: string; over?: boolean } = {}
-  const amount = parseAmount(input.amount)
-  if (amount === null) problems.amount = 'payment.problem.amount'
-  else if (input.left !== null && amount > input.left) problems.over = true
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn)) problems.receivedOn = 'payment.problem.date'
-  else if (input.receivedOn > input.today) problems.receivedOn = 'payment.problem.future'
-  if (input.reference.trim() === '') problems.reference = 'payment.problem.reference'
-  return problems
-}
 
 /** Why "Send to SDI" waits for this person, or null. */
 export function sdiSendHeld(can: OrderAbilities, canSend: boolean): Phrase | null {
@@ -1143,6 +1127,9 @@ export interface WriteProblem extends Phrase {
 /** A refused write as words (never the API's English): a moved record, a state that does not allow it, no right… */
 export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
+  // Our own second person answers about the price first: neither a question nor a paper goes to the customer before.
+  const second = heldForSecond(error.message)
+  if (second) return { key: `problem.write.second.${second.what}_${second.open}`, reload: false }
   // F-OP-101: the approval engine's refusal of a yes or a no decided here (`refusal/STALE` …): its own words, and the order read again
   // (W39-02's seeded request answers STALE on a yes — its no still clears it).
   // F-OP-116: only the approval engine's own codes — another route's refusal (PRODUCTION_DOES_THIS, CUT_PIECES …) keeps its words.
@@ -1163,6 +1150,9 @@ export function writeProblem(error: unknown): WriteProblem {
     // never "the order moved on meanwhile".
     if (paths.includes('period/SOFT_LOCKED')) return { key: 'problem.write.softLocked', reload: false }
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/WENT_ANOTHER_WAY')) return { key: 'problem.write.sdiAnotherWay', reload: false }
+    if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
+    if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     // (I3) an invoice the write issues (the TD02 with a payment) cannot be issued yet: its reason, and nothing was written.
     if (paths.includes('numbering')) return { key: 'problem.write.issue.numbering', reload: false }

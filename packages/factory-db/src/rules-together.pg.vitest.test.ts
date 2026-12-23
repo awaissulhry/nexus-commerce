@@ -166,11 +166,13 @@ describe('the deposit of an order and its step: open again with a cancel taken b
     const of = await order('CONFIRMED')
     const asked = await deposit(of, 'PAID', { paidAt: now })
     const step = await stepOf(of, asked, 'PAID', { paidAt: now })
+    // Only the command that says so opens a paid deposit again.
+    expect(await refusalOf(changeOf('DepositRequest')(asked, `status = 'OPEN', "paidAt" = NULL`))).toMatch(/is PAID; it never changes/)
     // Its deposit still says paid: the step stays paid.
     expect(await refusalOf(changeOf('SalesOrderMilestone')(step, `status = 'OPEN', "paidAt" = NULL`))).toMatch(/is PAID; it never changes/)
     for (const [table, id] of [['DepositRequest', asked], ['SalesOrderMilestone', step]] as const) {
       expect(await refusalOf(changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL, amount = amount + 1`)), table).toMatch(/is PAID; it never changes/)
-      expect(await changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL`), table).toBe(1)
+      expect(await changeOf(table)(id, `status = 'OPEN', "paidAt" = NULL`, 'TAKE_BACK_PAID'), table).toBe(1)
     }
   })
 })
@@ -191,20 +193,26 @@ describe('an order a customer sends: our no taken back, a draft that is deleted'
   })
 })
 
+/** Said by the table's own check, else by the guard. */
+const ONLY_WHILE_IT_WAITS = /AgreedPrice_standing_check|only while a new one waits for a yes/
+
 describe('an agreed price: the one before counts while a new one waits, and a yes can wait some seconds', () => {
   it('the price agreed before stands with its day and its person, all three or none, only while the new one waits', async () => {
     const id = prices.prices.jkt01From1
     expect((await priceNow(id)).state).toBe('AGREED')
-    expect(await refusalOf(price(office(), id, '"standingPrice" = 10, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById"'))).toMatch(/only while a new one waits for a yes/)
+    expect(await refusalOf(price(office(), id, '"standingPrice" = 10, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById"'))).toMatch(ONLY_WHILE_IT_WAITS)
     const before = (await priceNow(id)).price
+    // Only what was agreed can stand before a new price: with its own price, its own day and its own person.
+    expect(await refusalOf(price(office(), id, `state = 'OFFER', "agreedAt" = NULL, "agreedById" = NULL, "unitPrice" = 501, "offeredAt" = clock_timestamp(), "standingPrice" = 7, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById"`))).toMatch(/is the one that was agreed, with who and when/)
+    expect(await refusalOf(run(customer(), 'SELECT "standingAgreedById" FROM "AgreedPrice" WHERE id = $1::uuid', id)), 'the customer never reads who of the factory agreed').toMatch(/permission denied/)
     expect(await offerOver(id, 501)).toBe(1)
     expect(await priceNow(id)).toEqual({ state: 'OFFER', price: 501, standing: before, held: null })
-    expect(await refusalOf(price(office(), id, '"standingAgreedById" = NULL'))).toMatch(/only while a new one waits for a yes/)
+    expect(await refusalOf(price(office(), id, '"standingAgreedById" = NULL'))).toMatch(ONLY_WHILE_IT_WAITS)
   })
 
   it('the customer says yes over a price agreed before: the yes counts, the one before is gone; kept beside the yes it is refused', async () => {
     const id = prices.prices.jkt01From1
-    expect(await refusalOf(price(customer(), id, YES, prices.buyerId))).toMatch(/only while a new one waits for a yes/)
+    expect(await refusalOf(price(customer(), id, YES, prices.buyerId))).toMatch(ONLY_WHILE_IT_WAITS)
     expect(await refusalOf(price(customer(), id, `${YES}, ${NONE_BEFORE}, "unitPrice" = 1`, prices.buyerId))).toMatch(/only says yes to an offer/)
     expect(await price(customer(), id, `${YES}, ${NONE_BEFORE}`, prices.buyerId)).toBe(1)
     expect(await priceNow(id)).toEqual({ state: 'AGREED', price: 501, standing: null, held: null })
@@ -224,7 +232,7 @@ describe('an agreed price: the one before counts while a new one waits, and a ye
   it('the yes that waited becomes the yes also over a price agreed before: both the waiting and the one before are gone', async () => {
     const id = prices.prices.jkt01From1
     expect(await price(office(), id, HOLD, prices.buyerId)).toBe(1)
-    expect(await refusalOf(price(customer(), id, `${YES}, ${NO_HOLD}`, prices.buyerId))).toMatch(/only while a new one waits for a yes/)
+    expect(await refusalOf(price(customer(), id, `${YES}, ${NO_HOLD}`, prices.buyerId))).toMatch(ONLY_WHILE_IT_WAITS)
     expect(await price(customer(), id, `${YES}, ${NO_HOLD}, ${NONE_BEFORE}`, prices.buyerId)).toBe(1)
     expect(await priceNow(id)).toEqual({ state: 'AGREED', price: 503, standing: null, held: null })
   })

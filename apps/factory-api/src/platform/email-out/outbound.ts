@@ -69,14 +69,17 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 // Session 5 N23 (the money wall): no email goes out of a chat with the floor.
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
+import { madePapersOf } from '../files/made'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
+import { assertMaySendAs, assertOwnPapers, goesOnIn, mailNamesOf, noNames } from './in-whose-name'
 import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
 import { isOldMail, notTrueAnyMore, writtenForIn } from './mailbox/still-true'
+import { shownNamesIn } from '../files/shown-names'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -321,6 +324,11 @@ export interface ThreadMailInput {
    * held until then. Only the thread composer's Send (sendFromThread); a module's document mail leaves at once.
    */
   readonly undoWindow?: boolean | undefined
+  /**
+   * The company the writer works in now, for a conversation that belongs to none (a customer all companies share): the mail leaves from
+   * there, as the page says before the press. Only the thread composer's Send; a paper names its own company's sender (`identityId`).
+   */
+  readonly workingIn?: string | null | undefined
   // ---- B-TH-050: the shared message it answers ("Reply"), or the mail of ours it corrects ("Correct"), one at most.
   readonly replyToMessageId?: string | null | undefined
   readonly correctsMessageId?: string | null | undefined
@@ -344,7 +352,10 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   const { tx, now, context } = tools
   const { thread } = await ensureThread(tools, input.record, input.sender.userId)
   if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.')
-  const identity = await sendingIdentity(tx, thread.companyId, input.identityId, 'CONVERSATION')
+  // In whose name (in-whose-name.ts): what it answers or corrects says it, else the page.
+  const linked = input.correctsMessageId ?? input.replyToMessageId ?? null
+  const goesOn = thread.companyId === null && linked !== null ? ((await goesOnIn(tx, thread.id, linked)).get(linked) ?? null) : null
+  const identity = await sendingIdentity(tx, thread.companyId ?? goesOn ?? (input.identityId ? null : (input.workingIn ?? null)), input.identityId, 'CONVERSATION')
 
   const recipients: Recipients = normalizeRecipients(input)
   const bodyText = cleanBody(input.body)
@@ -372,6 +383,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   // B-SA-061: what it is about — a part of this order (one neutral sentence otherwise), never a work order.
   if (input.about) problems.push(...(await aboutProblems(tx, actorOf(context), thread, input.about, 'PARTNER')))
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
+  if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
   const writtenFor = await writtenForIn(tx, thread.partyId, recipients)
@@ -494,10 +506,12 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     const user = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     if (!user) throw new NotFoundError('Your user was not found.')
     // B-TH-048: the composer's Send waits 10 s, so its sender can take it back (POST …/emails/:emailId/undo).
-    const sent = await sendEmail(tools, { ...body, record, sender: { userId: context.actorId, name: user.displayName, email: user.email }, undoWindow: true })
+    const sent = await sendEmail(tools, { ...body, record, sender: { userId: context.actorId, name: user.displayName, email: user.email }, undoWindow: true, workingIn: context.companyId ?? null })
     await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
     // The thread as it is now (made by this command or a racing one): its scope decides.
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()
+    // The company the mail goes from, however it was chosen: the page's, a named sender's, or the mail's it answers.
+    await assertMaySendAs(tools.tx, context, sent.outbound.companyId, sent.thread.partyId, tools.now)
     return { thread: threadViewOf(sent.thread), messageId: sent.messageId, email: emailViewOf(sent.outbound, tools.now) }
   })
   return result
@@ -512,7 +526,11 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     const { thread, scope } = await officeRecord(client, record)
     if (!(await mayOnConversation(client, context, THREADS_READ, record, scope))) throw new NotFoundError('Record not found.')
     // The designer's wall: a mail names addresses, and its words are the customer's conversation: none of it for a factory designer, at any step.
-    if (!thread || designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null }
+    if (designerStepOf(actorOf(context), record.type, scope) !== null) return { emails: [], nextCursor: null, ...noNames() }
+    const now = new Date()
+    // A customer all companies share: in whose name the next mail goes, and who may write it.
+    const names = scope.companyId === null ? await mailNamesOf(client, context, { threadId: thread?.id ?? null, partyId: scope.partyId ?? null }, now) : noNames()
+    if (!thread) return { emails: [], nextCursor: null, ...names }
     const rows = await client.emailOutbound.findMany({
       where: { AND: [{ threadId: thread.id }, afterCursor(cursor, 'queuedAt') as Prisma.EmailOutboundWhereInput] },
       orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }],
@@ -521,8 +539,7 @@ export async function listThreadEmails(caller: CommandCaller, record: RecordRef,
     })
     const shown = rows.slice(0, page.limit)
     const last = shown.at(-1)
-    const now = new Date()
-    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null }
+    return { emails: shown.map((row) => emailViewOf(row, now)), nextCursor: rows.length > page.limit && last ? encodeCursor({ at: last.queuedAt, id: last.id }) : null, ...names }
   })
 }
 
@@ -776,7 +793,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     // What the mailbox's mail service said (it no longer lets us in, the day is full), or that nobody answers: this mail waits, and so do
     // the others. Our own limits (too many mails in this minute) hold it back too, and say nothing about the mailbox.
     const said = unanswered ? 'NOT_SURE' : own && (error instanceof GatewayCallFailed || refused === 'circuit_open') ? saidOf(error) : null
-    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : said === 'NOT_NOW' ? 'NOT_NOW' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
+    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : said === 'NOT_NOW' || said === 'TOO_FAST' ? 'NOT_NOW' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
     failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor, code: error instanceof PhotoKeepsPlace ? 'PHOTO_PLACE' : null }
   }
   // The mail service took it: from here on it went, whatever happens to our own note of it.
@@ -876,6 +893,19 @@ async function customerSeqOf(client: FactoryClient, recordType: string, id: stri
   return row?.customerSeq ?? null
 }
 
+/** No two files of one mail go by the same name. */
+function oneEach(names: readonly string[]): string[] {
+  const used = new Set<string>()
+  return names.map((name) => {
+    const dot = name.lastIndexOf('.')
+    const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+    let out = name
+    for (let n = 2; used.has(out); n += 1) out = `${stem} (${n})${end}`
+    used.add(out)
+    return out
+  })
+}
+
 /**
  * The files a record mail attaches, with their bytes and the names they go by (factory-domain email/attached.ts: a photo without its place and
  * camera, always from the file itself; a neutral name, but for our own papers): each still AVAILABLE, of the thread's record and shared with its
@@ -911,11 +941,15 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   if (keeps) throw new PhotoKeepsPlace(`attachment ${keeps.id} is a photo or a film that cannot be cleaned of its place`)
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
-  const { papers, customerSeq } = await caller.withClient(async (client) => ({
-    papers: new Set((await client.generatedDocument.findMany({ where: { fileId: { in: files.map((file) => file.id) } }, select: { fileId: true } })).map((paper) => paper.fileId)),
+  const { papers, customerSeq, shown } = await caller.withClient(async (client) => ({
+    // A customer reads ours by the name its portal says, a maker a customer's by our product (files/shown-names); every other one is neutral.
+    shown: await shownNamesIn(client, fileIds, { partyId: thread.partyId!, locale }),
+    // The papers the app made (an invoice's too) keep their name.
+    papers: new Set([...(await madePapersOf(client, files.map((file) => file.id)))].flatMap(([id, paper]) => (paper.made === 'GENERATED' || paper.made === 'INVOICE' ? [id] : []))),
     customerSeq: await customerSeqOf(client, thread.recordType, thread.recordId),
   }))
-  const names = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })
+  const neutral = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })
+  const names = oneEach(files.map((file, index) => shown.get(file.id)?.shown ?? neutral[index]!))
   const attached: MimeAttachment[] = []
   for (const [index, file] of files.entries()) {
     const stored = await runtime.files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)

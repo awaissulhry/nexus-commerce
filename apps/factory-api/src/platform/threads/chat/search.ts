@@ -8,6 +8,7 @@ import { decodeCursor, encodeCursor, type TimelineCursor } from '@nexus/factory-
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { walledForOutside } from '../../files/content-wall'
+import { shownNamesFor } from '../../files/shown-names'
 import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments, POST_ACTION } from '../partner/service'
 import { heldThreadIds } from '../designer-wall' // the designer's wall
@@ -108,11 +109,12 @@ function fileWallsOf(reader: ChatReader): (client: FactoryClient, fileIds: reado
   return (client, fileIds) => partnerVisibleAttachments(client, reader.caller, fileIds)
 }
 
-/** The portal's walled files left out (the content wall reads as the tenant's system: outside the partner's own transaction). */
+/** The portal's walled files left out, the others by the name they have outside: a search never finds an uploaded name (both read as the tenant's system: outside the partner's own transaction). */
 async function withoutWalled(reader: ChatReader, files: Map<string, AttachmentView>): Promise<Map<string, AttachmentView>> {
   if (reader.door === 'office' || files.size === 0) return files
   const walled = await walledForOutside(reader.request as unknown as CommandCaller, [...files.keys()])
   for (const id of walled) files.delete(id)
+  for (const [id, name] of await shownNamesFor(reader.request, files.keys())) files.set(id, { ...files.get(id)!, originalName: files.get(id)!.locked === undefined ? name.shown : '' })
   return files
 }
 

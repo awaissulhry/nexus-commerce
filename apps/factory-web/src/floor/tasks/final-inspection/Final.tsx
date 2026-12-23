@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useStaysFresh } from '../../frame/stays-fresh'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
 import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
@@ -50,6 +51,11 @@ import {
   passItem,
   releaseHeld,
   finishedOrPieces,
+  allTaken,
+  firstPicked,
+  lotOfPicks,
+  lotPicksOf,
+  pickTapped,
   suggestedLot,
   suggestedPlan,
   withDefect,
@@ -135,14 +141,14 @@ import type { BenchAction, BenchModel, ChoiceModel } from './plan/view/PlanBench
 type Stage =
   | { kind: 'pick' }
   | { kind: 'gate' }
-  | { kind: 'plan'; plan: Plan; field: PlanField | null; key: string }
+  | { kind: 'plan'; plan: Plan; field: PlanField | null; picked: ReadonlySet<string>; key: string }
   | { kind: 'checklist'; group: ChecklistGroup; failing: string | null }
   | { kind: 'sign'; result: 'PASS' | 'FAIL'; statement: boolean; key: string }
   | { kind: 'release'; cellId: string; quantity: number; signing: boolean; refused: Check[]; key: string }
   | { kind: 'labels'; cellId: string; jobs: PrintJob[]; refused: string | null; key: string; from: 'gate' | 'release' }
   | { kind: 'done'; cell: string; quantity: number; releaseNumber: string | null; secondPerson: boolean }
   // B-W2b-109: open on the plan that applies; the bench on its plan; its signature; a code that leads to several.
-  | { kind: 'planOpen'; planId: string; plan: { code: string; number: number; name: string }; lotSize: number; maxLot: number; sample: ReturnType<typeof sampleOf>; editing: boolean; key: string }
+  | { kind: 'planOpen'; picked: ReadonlySet<string>; planId: string; plan: { code: string; number: number; name: string }; lotSize: number; maxLot: number; sample: ReturnType<typeof sampleOf>; editing: boolean; key: string }
   | { kind: 'bench'; section: BenchSection; pick: BenchModel['pick']; value: BenchModel['value']; measure: MeasureDraft | null; photo: string | null }
   | { kind: 'benchSign'; decision: 'PASS' | 'FAIL'; statement: boolean; key: string }
   | { kind: 'choose'; code: string; choices: ChoiceModel[] }
@@ -163,6 +169,21 @@ const listMemory = new AsOfMemory<BenchRow[]>(1)
 /** B-W2a-75: Hold lot asks why from the tenant's HOLD list, in the floor's one reason picker (B-W2a-F6). */
 const HOLD_LISTS = ['HOLD'] as const
 const POLL_MS = 3_000
+
+/** The start of an inspection: every basket that waits and nobody looks at is picked (nothing known of baskets: the finished garments not yet released). */
+function firstLot(row: BenchRow): { readonly picked: ReadonlySet<string>; readonly lotSize: number } {
+  const picks = lotPicksOf(row)
+  const picked = firstPicked(picks)
+  // Every basket is in another inspection: the page still opens and says so; nothing can be started.
+  const lot = allTaken(picks) ? new Set(picks.map((pick) => pick.id)) : picked
+  return { picked, lotSize: picks.length > 0 ? lotOfPicks(picks, lot).lotSize : suggestedLot(row) }
+}
+
+/** The baskets the opening names; none where none is known. */
+function named(row: BenchRow, picked: ReadonlySet<string>): { readonly basketIds?: readonly string[] } {
+  const { basketIds } = lotOfPicks(lotPicksOf(row), picked)
+  return basketIds.length > 0 ? { basketIds } : {}
+}
 
 export function FloorFinal() {
   const store = useFloor()
@@ -213,7 +234,7 @@ export function FloorFinal() {
 
   // ---- reads ------------------------------------------------------------------------------------------------------------
 
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (quiet = false) => {
     const answer = await listBench(api)
     if (answer.ok) {
       listMemory.keep('rows', answer.value.workOrders)
@@ -222,6 +243,7 @@ export function FloorFinal() {
       return
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
+    if (quiet) return
     const kept = listMemory.get('rows')
     if (kept && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable')) {
       setRows(kept.value)
@@ -232,13 +254,15 @@ export function FloorFinal() {
   }, [api, sessionEnded])
 
   const loadOrder = useCallback(
-    async (row: BenchRow): Promise<Loaded | null> => {
+    async (row: BenchRow, quiet = false): Promise<Loaded | null> => {
+      const before = loadedRef.current
       const final = await readFinal(api, row.id)
       if (!final.ok) {
         if (final.problem.kind === 'signedOut') {
           void sessionEnded()
           return null
         }
+        if (quiet) return null
         const kept = memory.get(row.id)
         if (kept && (final.problem.kind === 'offline' || final.problem.kind === 'unavailable')) {
           setLoaded(kept.value)
@@ -255,6 +279,8 @@ export function FloorFinal() {
       if (read?.ok && sheet?.ok) keepModel(read.value.inspection.id, { final: read.value, sheet: sheet.value })
       const keptSheet = read?.ok && read.value.inspection.planVersion && !sheet?.ok ? (keptModel(read.value.inspection.id)?.value.sheet ?? null) : null
       const next: Loaded = { row, final: final.value, read: read?.ok ? read.value : null, sheet: sheet?.ok ? sheet.value : keptSheet }
+      // A quiet read never takes the place of what the person did meanwhile, and never of an inspection that did not come with it.
+      if (quiet && (loadedRef.current !== before || (open && !read?.ok))) return null
       memory.keep(row.id, next)
       setLoaded(next)
       setAsOf(null)
@@ -323,6 +349,13 @@ export function FloorFinal() {
     const code = store.takeScan()
     if (code) void onScan(code, true)
   }, [me, can.view, loadList, onScan, store])
+
+  // Another tablet prints the labels, another person releases: the order that is open, and the list, read themselves again.
+  useStaysFresh({
+    enabled: Boolean(me) && online && can.view,
+    held: busy || (stage.kind !== 'gate' && stage.kind !== 'pick'),
+    read: () => void (stage.kind === 'gate' && loaded ? loadOrder(loaded.row, true) : stage.kind === 'pick' ? loadList(true) : undefined),
+  })
 
   // Print jobs move queued → sent → printed or failed: read them again while one is on its way.
   useEffect(() => {
@@ -806,7 +839,7 @@ export function FloorFinal() {
   /** Start: the plan that applies (B-W2b-97), with the sample of the lot from the API; none applies: W1's typed plan. */
   const startOnPlan = async (current: Loaded): Promise<boolean> => {
     if (!online) return false
-    const lotSize = suggestedLot(current.row)
+    const { picked, lotSize } = firstLot(current.row)
     setBusy(true)
     const answer = await readPlans(api, current.row.id, lotSize)
     setBusy(false)
@@ -816,15 +849,16 @@ export function FloorFinal() {
     }
     const plan = suggestedPlanOf(answer.value)
     if (!plan?.approved) return false
-    setStage({ kind: 'planOpen', planId: plan.id, plan: { code: plan.code, number: plan.approved.number, name: plan.name }, lotSize, maxLot: Math.max(1, Math.min(current.row.pieces, finishedOrPieces(current.row)) - current.row.released), sample: sampleOf(answer.value), editing: false, key: freshKey() })
+    setStage({ kind: 'planOpen', picked, planId: plan.id, plan: { code: plan.code, number: plan.approved.number, name: plan.name }, lotSize, maxLot: Math.max(1, Math.min(current.row.pieces, finishedOrPieces(current.row)) - current.row.released), sample: sampleOf(answer.value), editing: false, key: freshKey() })
     return true
   }
 
   /** The lot changed: its sample is read again (the API's, never computed here); the last answer for this lot wins. */
-  const planLot = async (value: number) => {
+  const planLot = async (value: number, picked: ReadonlySet<string> | null = null) => {
     if (stage.kind !== 'planOpen' || !loaded) return
-    const lotSize = Math.max(1, Math.min(stage.maxLot, Math.round(value)))
-    setStage({ ...stage, lotSize, sample: null })
+    // Picked baskets say the lot themselves (opened under a new key); a typed one is at most what is finished.
+    const lotSize = picked ? value : Math.max(1, Math.min(stage.maxLot, Math.round(value)))
+    setStage({ ...stage, ...(picked ? { picked, key: freshKey() } : {}), lotSize, sample: null })
     const answer = await readPlans(api, loaded.row.id, lotSize)
     setStage((now) => (now.kind === 'planOpen' && now.lotSize === lotSize ? { ...now, sample: answer.ok ? sampleOf(answer.value) : null } : now))
   }
@@ -833,7 +867,7 @@ export function FloorFinal() {
     if (stage.kind !== 'planOpen' || !loaded || !online || busy) return
     setBusy(true)
     setNotice(null)
-    const opened = await openOnPlan(api, { workOrderId: loaded.row.id, lotSize: stage.lotSize, planId: stage.planId }, stage.key)
+    const opened = await openOnPlan(api, { workOrderId: loaded.row.id, lotSize: stage.lotSize, planId: stage.planId, ...named(loaded.row, stage.picked) }, stage.key)
     if (!opened.ok) {
       setBusy(false)
       ended(opened)
@@ -993,9 +1027,12 @@ export function FloorFinal() {
         if (order.main === 'continue' && inspection?.planVersion) return setProblem({ problem: { kind: online ? 'unavailable' : 'offline' }, code: inspection.inspectionNumber ?? loaded.row.number })
         if (order.main === 'continue' && inspection) return setStage({ kind: 'checklist', group: nextGroup(inspection.checklist, groups), failing: null })
         // owr-ov-d1 (BLOCKS D5): another inspector's open inspection is a warning on the gate; Start opens a second one.
-        const starts = order.main === 'start' || order.main === 'othersOpen'
+        const starts = action.next === true || order.main === 'start' || order.main === 'othersOpen'
         if (starts && (await startOnPlan(loaded))) return
-        if (starts) return setStage({ kind: 'plan', plan: suggestedPlan(suggestedLot(loaded.row)), field: null, key: freshKey() })
+        if (starts) {
+          const { picked, lotSize } = firstLot(loaded.row)
+          return setStage({ kind: 'plan', plan: suggestedPlan(lotSize), field: null, picked, key: freshKey() })
+        }
         if (order.main === 'release') {
           const cell = order.cells.find((entry) => entry.held === null) ?? order.cells.find((entry) => entry.releasable > 0)
           if (cell) return setStage({ kind: 'release', cellId: cell.id, quantity: Math.max(1, cell.releasable), signing: false, refused: [], key: freshKey() })
@@ -1010,7 +1047,7 @@ export function FloorFinal() {
         if (stage.kind !== 'plan' || !loaded || !online) return
         setBusy(true)
         setNotice(null)
-        const answer = await openInspection(api, { workOrderId: loaded.row.id, ...stage.plan }, stage.key)
+        const answer = await openInspection(api, { workOrderId: loaded.row.id, ...stage.plan, ...named(loaded.row, stage.picked) }, stage.key)
         if (!answer.ok) {
           setBusy(false)
           ended(answer)
@@ -1091,6 +1128,14 @@ export function FloorFinal() {
         return onBench(action.action)
       case 'plan-lot':
         return planLot(action.value)
+      // Another basket in or out: the lot is what is picked.
+      case 'pick-basket': {
+        if ((stage.kind !== 'plan' && stage.kind !== 'planOpen') || !loaded) return
+        const picked = pickTapped(stage.picked, action.id)
+        const { lotSize } = lotOfPicks(lotPicksOf(loaded.row), picked)
+        if (stage.kind === 'planOpen') return planLot(lotSize, picked)
+        return setStage({ ...stage, picked, plan: withPlanValue(stage.plan, 'lotSize', lotSize), key: freshKey() })
+      }
       case 'plan-edit':
         return stage.kind === 'planOpen' ? setStage({ ...stage, editing: action.editing }) : undefined
       case 'open-on-plan':
@@ -1229,6 +1274,7 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
   return {
     id: row.id,
     number: final.workOrder.number,
+    looks: read?.inspection.status === 'OPEN' ? read.inspection.baskets : undefined,
     batchNumber: final.workOrder.batchNumber,
     style: `${row.style.code} · ${row.style.name}`,
     status: final.workOrder.status,
@@ -1241,6 +1287,7 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
     cells,
     inspections: final.inspections.map((entry) => ({ label: entry.label, status: entry.status })),
     open: openInspection ? { label: openInspection.label, yours: read?.yours ?? false } : null,
+    waits: context.can.record && !made && passed ? lotPicksOf(row).filter((pick) => pick.code !== null && !pick.open).length : 0,
     main: mainAction({ open: openInspection ? { yours: read?.yours ?? false } : null, passed, made }, context.can),
     holds: final.holds.map((hold) => ({ id: hold.id, reason: holdReasonWords(hold, context.language ?? 'it'), since: hold.placedAt, ncr: hold.ncrNumber })),
     holdHeld: holdHeld({ online: context.online, mayRecord: context.can.record, holds: final.holds.length }),
@@ -1288,7 +1335,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
     case 'gate':
       return { kind: 'gate', order }
     case 'plan':
-      return { kind: 'plan', order, plan: stage.plan, field: stage.field, maxLot: Math.max(1, Math.min(loaded.row.pieces, finishedOrPieces(loaded.row))) }
+      return { kind: 'plan', order, plan: stage.plan, field: stage.field, ...(loaded.row.waiting ? { picks: lotPicksOf(loaded.row) } : {}), picked: stage.picked, maxLot: Math.max(1, Math.min(loaded.row.pieces, finishedOrPieces(loaded.row))) }
     case 'checklist':
       return loaded.read ? { kind: 'checklist', order, inspection: inspectionModel(loaded.read), group: stage.group, failing: stage.failing } : { kind: 'gate', order }
     case 'sign':
@@ -1305,7 +1352,7 @@ function stepOf(stage: Stage, order: OrderModel, loaded: Loaded, bench: BenchCon
       return { kind: 'done', order, cell: stage.cell, quantity: stage.quantity, releaseNumber: stage.releaseNumber, secondPerson: stage.secondPerson }
     // B-W2b-109
     case 'planOpen':
-      return { kind: 'planOpen', order, open: { plan: stage.plan, lotSize: stage.lotSize, maxLot: stage.maxLot, sample: stage.sample, editing: stage.editing } }
+      return { kind: 'planOpen', order, open: { ...(loaded.row.waiting ? { picks: lotPicksOf(loaded.row) } : {}), picked: stage.picked, plan: stage.plan, lotSize: stage.lotSize, maxLot: stage.maxLot, sample: stage.sample, editing: stage.editing } }
     case 'bench':
       return loaded.sheet
         ? {

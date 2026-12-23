@@ -59,9 +59,13 @@
     "which": "What was found"
   },
   "fix": {
+    "terms": "Set when they pay",
     "company": "Open Settings › Money",
     "draft": "Open the draft",
-    "party": "Open the customer"
+    "party": "Open the customer",
+    "bank": "Type the bank account",
+    "companyPage": "Open our company",
+    "look": "Give it your look"
   },
   "front": {
     "again": "Send it again…",
@@ -131,7 +135,8 @@
     "theirPrice": "{what}: they say {theirs}, we say {ours}",
     "until": "until {day}",
     "words": "Add words…",
-    "wrong": "Something is wrong with it?"
+    "wrong": "Something is wrong with it?",
+    "writtenOff": "Written off: nobody asks it"
   },
   "go": {
     "credit": "Make it and send",
@@ -157,7 +162,8 @@
     "refused": "The tax office said no · {count}",
     "said": "They say: I paid · {count}",
     "unsent": "Has its number, the mail did not go · {count}",
-    "notSent": "Not at the tax office yet · {count}"
+    "notSent": "Not at the tax office yet · {count}",
+    "vat": "The VAT of a deposit is not clear · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -167,6 +173,8 @@
     "repair": "Do first what stands above the paper."
   },
   "late": {
+    "byLaw": "no day was agreed: 30 days, as the law says",
+    "weCount": "no day was agreed: we count 30 days",
     "approved": "Somebody said yes to this reminder. It goes when reminders are on.",
     "call": "The next step is a call. Write down what they said on the reminders page.",
     "days_one": "1 day late",
@@ -197,7 +205,7 @@
       "SWITCHED_OFF": "Reminders are switched off.",
       "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet.",
       "SAID_PAID": "They say they paid. Look for the money and answer them.",
-      "SENT_TODAY": "A reminder went today already. One a day is enough."
+      "SENT_TODAY": "A reminder went today already, or waits to go. One a day is enough."
     },
     "write": "Write a reminder",
     "notDue": "{amount} more is not due yet. The reminder does not ask for it.",
@@ -210,6 +218,7 @@
     "who": "Who gets the mail",
     "why": {
       "BOUNCED": "Not sent: this address came back before. Correct it at the customer.",
+      "CAME_BACK": "The mail came back: this address does not take it. Correct it at the customer and send it again.",
       "NO_CONTACT": "Not sent: the customer has no person with an e-mail address.",
       "NO_MAILBOX": "Not sent: no mailbox is connected yet.",
       "NO_PAPER": "Not sent: the PDF is not made yet.",
@@ -294,12 +303,18 @@
     "yes": "It is here, and booked"
   },
   "side": {
+    "plain": "Your papers have no look yet: this is the plain paper the customer gets.",
+    "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",
     "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",
     "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
+    "depositKept": "{amount} of their deposit stays for the next invoice. The mail says so.",
+    "depositNotHere": "{amount} of their deposit is not on this invoice. The mail says so.",
+    "depositOver": "They paid {amount} more than the order asks. The mail asks them: send it back, or keep it for the next order?",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
+    "importVat": "The customer pays the import VAT at the customs in {country}. It is not on this invoice.",
     "invoice": "Invoice for {customer}",
     "more": "More",
     "noNumber": "No number series for this year",
@@ -307,6 +322,7 @@
     "number": "It will get {number}",
     "open": "Open",
     "openInvoice": "Open the invoice",
+    "paidBefore": "They paid {amount} already for these goods. It goes onto this invoice, and the mail asks only for the rest.",
     "paper": "The invoice for {customer} as it will look",
     "payBy": "pay by {day}",
     "reading": "Reading…",
@@ -321,10 +337,14 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "accountant": "Your accountant gives it to the tax office. They find the e-invoice file on the invoice.",
+    "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
+    "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
+    "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",
     "file": "the e-invoice file",
     "name": "Tax office",
     "none": "No connection to the tax office. Your bookkeeper sends the e-invoice file: you find it on the invoice.",
-    "practice": "practice only: nothing leaves"
+    "practice": "not connected. Practice: nothing leaves"
   },
   "tick": {
     "all": "Pick all",
@@ -359,6 +379,7 @@
     "ALREADY": "Somebody did it already.",
     "CHANGED": "It changed after you pressed. Look at it again.",
     "DATABASE_RULE": "A rule of the factory stops it. Look at it again.",
+    "DAY_CHANGED": "The day changed meanwhile: it would have another date and another number than you saw. Look at it again.",
     "FAILED": "It could not be done, and nothing went out. Press again.",
     "FINAL": "It went or was closed already.",
     "GONE": "It is not there any more.",
@@ -375,7 +396,7 @@
     "PRESSED_ALREADY": "Somebody pressed on it just now: it is on its way.",
     "PRICE_TO_FOLLOW": "A line has no price yet.",
     "SEEN_CHANGED": "The sum changed since you looked. Look at it again.",
-    "SENT_TODAY": "A reminder went today already. One a day is enough.",
+    "SENT_TODAY": "A reminder went today already, or waits to go. One a day is enough.",
     "SOFT_LOCKED": "The month is closed. Open the draft and say why it goes in.",
     "SWITCHED_OFF": "Reminders are switched off.",
     "VERSION": "Somebody changed it just now. Look at it again."
@@ -399,5 +420,13 @@
     "ask": "Finance says when it is sent.",
     "said_one": "{number} is sent.",
     "said_other": "{count} invoices are sent."
+  },
+  "vat": {
+    "NOT_CHECKED": "the order says VAT 0, the VAT number is not checked",
+    "NOT_VALID": "the order says VAT 0, the VAT number is not valid",
+    "CHANGED": "the order says VAT 0, their tax details changed",
+    "AGREES": "the VAT is right",
+    "waits": "waits for you",
+    "order": "Open the order"
   }
 }

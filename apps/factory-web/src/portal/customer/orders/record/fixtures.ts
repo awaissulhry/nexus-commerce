@@ -45,7 +45,6 @@ import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { orderActsOf } from '../acts/model'
 import { actMenuItems } from '../acts/view/RowActs'
 import { lifeOfStatus } from '../../../../lib/order-cells/model'
-import type { AskDialogModel } from '../view/AskDialog'
 // ---- end F-PR-13
 // ---- F-CP-148 (the money wall, Owner O4): the customer's own price check on its order, seen as each of its people ----
 import type { PortalPriceCheck } from '../price-check'
@@ -129,7 +128,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
     return {
       // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
       // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
-      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
+      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onAsk: () => undefined, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
       body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */ },
     }
   }
@@ -172,13 +171,13 @@ function askRules(): ChangeRules {
   }
 }
 const RUSH_IMPACT: AskImpact = { kind: 'RUSH', frozen: [], blocked: false, priced: false, earliest: { date: dayAt(12), partial: false, meetsWanted: true }, notes: [say('We look at the date again', 'Rivediamo la data')] }
-function askDialog(over: { step?: AskDialogModel['step']; kind?: StepKind; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
+function askDialog(over: { kind?: StepKind; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
   const rules = askRules()
   const kind = over.kind ?? 'RUSH'
   const impact = over.impact ? { state: 'ready' as const, view: impactViewOf(kind, over.impact, { seesPrices: true, fee: null, money: String, sizesAsked: false }) } : null
   return {
     kind: 'ask',
-    model: { state: 'ready', number: own(RECORD), rules, step: over.step ?? 'details', kind, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, askChoicesOf(rules, []), FACTS), impact, busy: false, problem: over.problem ?? null, today: dayAt(0) },
+    model: { state: 'ready', number: own(RECORD), rules, kind, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, askChoicesOf(rules, []), FACTS), impact, busy: false, problem: over.problem ?? null, today: dayAt(0) },
   }
 }
 /** "Ask the factory": every ask that is open on this order; `waits`: one that was asked before. */
@@ -190,7 +189,7 @@ function askWindow(over: Partial<AskChangeWindowModel> = {}, waits = false): Ask
     subtitle: own(RECORD),
     linesHref: recordHref(PREFIX, RECORD.order.id, 'lines'),
     state: 'ready',
-    doors: askDoorsOf({ choices: askChoicesOf(asked, []), mayAsk: true, mayReport: true, mayChat: true }),
+    doors: askDoorsOf({ choices: askChoicesOf(asked, []), whole: { day: true, address: true }, mayAsk: true, mayReport: true, mayChat: true }),
     takingBack: null,
     ...over,
   }
@@ -419,11 +418,11 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'cancel-mtm', label: 'Ask to cancel: made to measure for a consumer', model: recordCase({ record: MTM, model: () => ({ requests: NO_REQUESTS, dialog: cancelDialog({}, rulesOf({ cancel: { possible: true, code: 'FREE', day: null, words: { it: 'Libero', en: 'Free' } }, noWithdrawal: NO_WITHDRAWAL_WORDS, cancelFee: { pct: null, words: { it: 'Nessuna penale', en: 'No fee' }, currency: 'EUR', wholeOrderFee: 0 } }), own(MTM)) }) }), note: '“No right of withdrawal applies (Codice del Consumo art. 59)”.' },
     // ── pop:reconfirm ──
     // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send
-    { id: 'ask-rush', label: 'I need it sooner: the day', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
-    { id: 'ask-split', label: 'Ship what is ready: the first part', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
-    { id: 'ask-sample', label: 'Another sample first', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
-    { id: 'ask-impact', label: 'An ask with a later day or a cost: shown before it goes', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'impact', kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
-    { id: 'cancel-review', label: 'Ask to cancel: what it means before Send', model: recordCase({ model: () => ({ dialog: (() => { const dialog = cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED', step: 'review' }); return dialog.kind === 'cancel' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CANCEL', { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }, { seesPrices: true, fee: 29550, money: (minor) => `€ ${(minor / 100).toFixed(2)}`, sizesAsked: false }) } } } : dialog })() }) }) },
+    { id: 'ask-rush', label: 'I need it sooner: the day', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
+    { id: 'ask-split', label: 'Ship what is ready: the first part', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
+    { id: 'ask-sample', label: 'Another sample first', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
+    { id: 'ask-impact', label: 'An ask with a later day or a cost: said under the form', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
+    { id: 'cancel-review', label: 'Ask to cancel: what it means, under the form', model: recordCase({ model: () => ({ dialog: (() => { const dialog = cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED' }); return dialog.kind === 'cancel' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CANCEL', { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }, { seesPrices: true, fee: 29550, money: (minor) => `€ ${(minor / 100).toFixed(2)}`, sizesAsked: false }) } } } : dialog })() }) }) },
     // ---- end F-PR-13
     { id: 'reconfirm', label: 'pop:reconfirm — Re-confirm order version 2', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() }, dialog: reconfirm() }) }), note: 'Our message; why it changed; line by line old → new and the totals; Confirm or Decline; the typed name signs.' },
     { id: 'reconfirm-decline', label: 'Re-confirm: decline without a reason', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() }, dialog: reconfirm({ decision: 'REFUSED', problem: 'reconfirm.problem.why' }) }) }) },
@@ -453,7 +452,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
       model: recordCase({ tab: 'lines', model: () => ({ lines: createElement(PortalLines, linesHostOf(RECORD, { typed: typedPieces(RECORD) })) }) }),
       note: 'Nothing changes before the factory answers.',
     },
-    { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid: tell the factory…" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
+    { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid it: tell the factory" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },
     { id: 'lm4-money-settled', label: 'owb-po-lm4 · Money: settled — the deposit and the rest paid, the invoice paid', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: SETTLED_MONEY } }) }) },
     { id: 'lm4-money-empty', label: 'owb-po-lm4 · Money: no price yet (no plan, no invoice)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, totals: { order: 0, invoiced: 0, paid: 0, stillToPay: 0 }, addsUp: [], plan: [] } } }) }) },
@@ -496,13 +495,14 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
 /** owb-po6: a made-up money read (minor units): a deposit due, the rest later, no invoice yet. */
 const PO6_MONEY = {
   currency: 'EUR',
+  transport: null,
   totals: { order: 108000, invoiced: 0, paid: 0, stillToPay: 108000 },
   addsUp: [
     { key: 'LINES' as const, amount: 88525 },
     { key: 'VAT' as const, amount: 19475 },
   ],
   plan: [
-    { id: 'deposit', kind: 'DEPOSIT' as const, percent: 30, amount: 32400, due: dayAt(2), state: 'DUE' as const, paid: 0, noticeOpen: false },
+    { id: 'deposit', kind: 'DEPOSIT' as const, percent: 30, amount: 32400, due: dayAt(0), state: 'DUE' as const, paid: 0, noticeOpen: false },
     { id: 'REST', kind: 'REST' as const, percent: 70, amount: 75600, due: null, state: 'LATER' as const, paid: 0, noticeOpen: false },
   ],
   invoices: [],

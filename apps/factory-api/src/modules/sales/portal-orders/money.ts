@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -7,13 +8,18 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
+import { orderTransferReference, PAID_WORDS } from '@nexus/factory-domain/payments/online/paid-notices'
+import { companyBankDetails } from '../deposits/deposits'
+import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
 import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
+import { lockPaidNotices } from '../../payments/online/paid-notices'
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
+import { transportToCome, type TransportToCome } from '../orders/transport'
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
 
@@ -53,6 +59,8 @@ interface MoneyFacts {
   readonly totals: { readonly order: number; readonly invoiced: number; readonly paid: number; readonly stillToPay: number }
   /** The order total is without VAT, or not yet with all of it: VAT is added later. */
   readonly vatLater: boolean
+  /** The transport no invoice asks yet (sales/orders/transport). */
+  readonly transport: TransportToCome | null
   /** owb-po-lms1: how many payments were recorded on the order (its invoices and deposit requests; a reversed one not). */
   readonly payments: number
   readonly addsUp: { readonly key: AddsUpKey; readonly amount: number }[]
@@ -65,10 +73,13 @@ const day = (value: Date | null): BusinessDate | null => (value === null ? null 
 const percentOf = (value: { toFixed(digits: number): string } | null): number | null => (value === null ? null : Number(value.toFixed(2)))
 
 /** The order's money, read once (see the module's head): the ONE rule's parts, the plan, the documents. */
-async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow, today: BusinessDate): Promise<MoneyFacts> {
+async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found: PortalOrderRow, today: BusinessDate): Promise<MoneyFacts> {
+  // At the prices the customer knows, while our own second person has not said yes to a new one.
+  const counted = (await reader.inTenant((client) => countedPrices(client, [found.id]))).get(found.id) ?? null
+  const order = orderAsCounted(found, counted)
   const deposits = await request.withClient((client) => readDeposits(client, order.id))
   const read = await reader.inTenant(async (client) => {
-    const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
+    const lines = linesAsCounted(await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } }), counted)
     const facts = await orderMoneyFactsOf(client, [order.id], lines)
     const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount })
     const parts = orderMoneyPartsOf({ ...orderFacts, ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
@@ -93,7 +104,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = facts.goodsMoneyOf(order.id, parts)
-    return { vat: facts.vatOf(order.id), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
+    return { vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id), transport: await transportToCome(client, order), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -127,23 +138,35 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
           })
   // The rest: what the steps do not cover of what is owed (the order less what is never billed and credited), and what was paid on it.
   // An order without tax details: its own total is net, its invoices add the VAT.
-  const orderTotal = order.grossAmount + read.vat.invoiced
+  // What the invoices ask beside its lines (transport, a change's fee) is owed too.
+  const orderTotal = order.grossAmount + read.vat.invoiced + read.charged.gross
   const owed = Math.max(0, orderTotal - parts.neverBilled - parts.credited)
   const restAmount = Math.max(0, owed - sum(steps, (step) => step.amount))
   const restPaid = Math.min(restAmount, Math.max(0, parts.paid - sum(steps, (step) => step.paid)))
-  const plan = restAmount > 0 ? [...steps, { id: REST_STEP_ID, kind: 'REST' as const, percent: null, amount: restAmount, due: null, paid: restPaid, state: stepStateOf({ amount: restAmount, paid: restPaid, due: null, settled: false, dueWithoutDay: false }, today), source: { depositRequestId: null, milestoneId: null } }] : steps
+  // It is asked by the invoices still open, from the first of their days (one without a day asks now): the same day the customer reads on
+  // the invoice itself. What no invoice asks yet is due with the next one, also when an earlier one was paid.
   const shareById = new Map(read.shares.map((share) => [share.id, share]))
+  const openOf = (row: { readonly id: string; readonly grossTotal: number }): number => {
+    const share = shareById.get(row.id)
+    return share ? Math.max(0, row.grossTotal - share.placedInAll - share.creditedGross - (share.writtenOff ?? 0)) : 0
+  }
+  const asking = read.invoices.filter((row) => openOf(row) > 0).map(invoiceDueOf)
+  const restDue = asking.includes(null) ? null : ((asking as BusinessDate[]).sort()[0] ?? null)
+  const restState: PlanState =
+    asking.length > 0 ? stepStateOf({ amount: restAmount, paid: restPaid, due: restDue, settled: false, dueWithoutDay: true, asked: true }, today) : restPaid >= restAmount ? 'PAID' : 'LATER'
+  const plan = restAmount > 0 ? [...steps, { id: REST_STEP_ID, kind: 'REST' as const, percent: null, amount: restAmount, due: restDue, paid: restPaid, state: restState, source: { depositRequestId: null, milestoneId: null } }] : steps
   return {
     currency: order.currency,
     vatLater: read.vat.later,
+    transport: read.transport,
     totals: { order: orderTotal, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
     payments: read.payments,
     // Next round 2026-12-18 (A4): + the pieces closed short (never billed), the write-offs and what was paid too much — the ONE rule's
     // parts (domain addsUpOf), so the sum comes to still to pay (it said total − credit notes − paid, and did not add up).
     addsUp: addsUpOf({
       lines: sum(goods, (line) => line.netAmount),
-      charges: sum(fees, (line) => line.netAmount),
-      vat: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced,
+      charges: sum(fees, (line) => line.netAmount) + read.charged.net,
+      vat: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced + read.charged.gross - read.charged.net,
       orderTotal,
       neverBilled: parts.neverBilled,
       neverBilledFees: read.neverBilledFees, // next round Q1 = A: "Cancelled charges", its own row
@@ -160,11 +183,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
         const paid = row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0
         return { id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - paid - credited), documentId: row.pdfFileId }
       }),
-      ...read.invoices.map((row) => {
-        const share = shareById.get(row.id)
-        const open = share ? Math.max(0, row.grossTotal - share.placedInAll - share.creditedGross - (share.writtenOff ?? 0)) : 0
-        return { id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open, documentId: row.pdfFileId }
-      }),
+      ...read.invoices.map((row) => ({ id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: openOf(row), documentId: row.pdfFileId })),
       ...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: 0, documentId: row.pdfFileId })),
     ],
   }
@@ -203,21 +222,29 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const order = await partnerOrder(request, reader, orderId)
   const today = businessDate(now)
   const money = await moneyFactsOf(request, reader, order, today)
-  const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
+  const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id, state: { not: 'TAKEN_BACK' } }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
   // End check (walk T10): a RECORDED notice keeps its step "told" while the step is not paid (recording books no payment; the office
   // records the payment itself), as the order's waits read it (sales/orders/waits.ts): Money does not offer "I paid" for it again.
   const unpaid = new Set(money.plan.filter((step) => step.state !== 'PAID' && step.id !== REST_STEP_ID).map((step) => step.id))
   const open = new Set(notices.filter((row) => row.state === 'OPEN' || (row.state === 'RECORDED' && unpaid.has(row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))).map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
   const notify = !reader.session.preview && can(reader.actor, PORTAL_PAYMENTS_NOTIFY, { companyId: reader.session.company.id, partyId: reader.session.partyId }) && money.totals.stillToPay > 0
+  // What the transfer pays, so that the bank's line finds it: the open invoices by their number, the deposits asked for by their code.
+  const openPapers = [
+    ...money.invoices.flatMap((row) => (row.kind === 'INVOICE' && row.open > 0 && row.number !== '' ? [row.number] : [])),
+    ...money.plan.flatMap((step) => (step.state !== 'PAID' && step.source.depositRequestId !== null ? [depositCode(step.source.depositRequestId)] : [])),
+  ]
   return {
     currency: money.currency,
     totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay), payments: money.payments /* owb-po-lms1: a count */ },
     vatLater: money.vatLater,
+    transport: money.transport && { amount: asMoney('price', money.transport.amount), per: money.transport.per },
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),
     notices: notices.map(noticeView),
     may: { notify },
+    // Where to pay by bank transfer: the company's account (the partner role reads none) and the customer's own words for the transfer.
+    pay: money.totals.stillToPay > 0 ? { bank: await reader.inTenant((client) => companyBankDetails(client, order.companyId)), reference: orderTransferReference(order, openPapers, partnerLocaleOf(reader.session.person.locale)) } : null,
   }
 }
 
@@ -255,14 +282,17 @@ export async function sendPaymentNotice(app: FastifyInstance, request: FastifyRe
   }
   const id = newId()
   const { result } = await commandOn(app, request, { name: 'portalOrders.paymentNotice', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
+    // Told once: the same step, or the rest, that waits for the factory's answer already (from here or from the page "To pay") is not told again.
+    await lockPaidNotices(tools.tx, reader.session.partyId)
+    const target = { depositRequestId: step?.source.depositRequestId ?? null, milestoneId: step?.source.milestoneId ?? null }
+    if (await tools.tx.paymentNotice.findFirst({ where: { partyId: reader.session.partyId, salesOrderId: order.id, invoiceId: null, ...target, state: 'OPEN' }, select: { id: true } })) throw new DomainError('conflict', PAID_WORDS.TOLD[locale], [{ path: 'refusal/TOLD', message: PAID_WORDS.TOLD[locale] }])
     const row = await tools.tx.paymentNotice.create({
       data: {
         id,
         companyId: order.companyId,
         partyId: reader.session.partyId,
         salesOrderId: order.id,
-        depositRequestId: step?.source.depositRequestId ?? null,
-        milestoneId: step?.source.milestoneId ?? null,
+        ...target,
         amount,
         currency: order.currency,
         paidOn: new Date(`${body.paidOn}T00:00:00.000Z`),

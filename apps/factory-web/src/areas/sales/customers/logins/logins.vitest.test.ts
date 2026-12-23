@@ -112,11 +112,22 @@ describe('what is drawn', () => {
     for (const words of ['Seed Moto may sign in', 'Add a person…', 'by Sam · ends 29/12/2026', 'iPhone, Milan', 'Since 19/12/2026 by Otto Owner', 'Admin, with prices', 'Designer, no prices']) expect(one, words).toContain(words)
     expect(draw('card-nobody')).toContain('Give Lars Apex a login…')
     expect(draw('card-supplier')).not.toContain('no prices')
-    expect(draw('card-shut')).toContain('The portal is off for all of them.')
+    expect(draw('card-shut')).toContain('Nobody of them may sign in.')
     expect(draw('card-shut')).not.toContain('Signs in')
     expect(draw('card-blocked')).not.toContain('New link…')
     expect(draw('card-asks-mail')).toContain('Mail works: tell them to press “I forgot my password”.')
     expect(draw('card-read-only')).not.toMatch(/>(?:Pause|New link…|Stop the link)</)
+  })
+  it('a brand with one person is one row: its name above the person, its acts behind theirs; one word for in and out', () => {
+    const one = BRANDS.find((entry) => entry.people.length === 1)!
+    const more = BRANDS.find((entry) => entry.people.length > 1)!
+    const page = draw('list')
+    // The name of a brand stands once; only a brand with more people (or nobody) has a row that counts them.
+    expect(page.split(`>${one.party.name}<`).length - 1).toBe(1)
+    expect(page).toContain(`${more.people.length} people`)
+    expect(page).not.toContain('· 1 person')
+    expect(page).toContain('may sign in')
+    for (const item of designScreen.cases) expect(draw(item.id), item.id).not.toMatch(/portal is (?:on|off)|[Dd]oor/)
   })
   it('who never came in has no green state; the list says the last visit once', () => {
     const page = draw('list')
@@ -148,7 +159,7 @@ describe('what is drawn', () => {
   })
   it('the windows say what happens before it does', () => {
     expect(draw('new-password')).toContain('Vera chooses a new password with it. The old one stops then.')
-    expect(draw('new-link-shut')).toContain('It opens with this: 1 person comes back.')
+    expect(draw('new-link-shut')).toContain('With this they may: 1 person comes back.')
     expect(draw('pause')).toContain('“Let in again” brings Vito back, with the same rights.')
     expect(draw('close-door')).toContain('Links for one paper (an invoice, a parcel) still work.')
     expect(draw('take-away')).toContain('Only for a while? Then press Pause instead.')

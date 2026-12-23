@@ -8,9 +8,9 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
-import { actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -23,13 +23,47 @@ const drawn = (screen: typeof cameInScreen | typeof payScreen, id: string, local
 const problem = (path: string) => new ApiError('conflict', 409, 'conflict', '', null, [{ path, message: '' }])
 
 describe('"Money came in"', () => {
-  it('the app places it, oldest first; the paper it was opened from goes before all', () => {
+  it('the app places it, the one due first; the paper it was opened from goes before all', () => {
     const plan = placedOf(draft(), OPEN_ITEMS, null)
     expect(Object.keys(plan)[0]).toBe(OPEN_ITEMS[0]!.id)
     expect(Object.values(plan).reduce((sum, amount) => sum + amount, 0)).toBe(100_000)
     const last = OPEN_ITEMS[OPEN_ITEMS.length - 1]!
-    expect(inOrder(OPEN_ITEMS, last.id)[0]).toBe(last)
-    expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+    expect(inOrder(OPEN_ITEMS, draft(), last.id).order[0]).toBe(last)
+    expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), draft({ amount: '1,00' }), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+  })
+  it('what the customer wrote with its "I paid" is the start of the bank’s words, only when the server would take it', () => {
+    expect(wordsOf(' Bonifico 4711 ')).toBe('Bonifico 4711')
+    for (const words of [null, undefined, '', '  ', 'pagato ieri € 200!']) expect(wordsOf(words)).toBe('')
+  })
+  it('a paper that asks exactly this amount gets it, whatever is due first; two of the same amount: it asks which, unless the bank’s words say it', () => {
+    const paper = (id: string, open: number, dueDate: string, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[1]!, id, openAmount: open, dueDate, orderNumber: `SO-2026-${id}`, ...over })
+    const papers = [paper('0103', 56_250, '2026-10-20'), paper('0106', 27_000, '2026-10-29'), paper('0107', 90_000, '2026-10-25')]
+    expect(placedOf(draft({ amount: '270,00' }), papers, null)).toEqual({ '0106': 27_000 })
+    // Nothing asks exactly this: those the bank's words name, then the one due first.
+    expect(placedOf(draft({ amount: '300,00', words: 'acconto so-2026-0107' }), papers, null)).toEqual({ '0107': 30_000 })
+    expect(placedOf(draft({ amount: '600,00' }), papers, null)).toEqual({ '0103': 56_250, '0107': 3_750 })
+    const twins = [...papers, paper('0108', 27_000, '2026-10-21')]
+    const same = draft({ amount: '270,00' })
+    expect(whichOf(same, twins, null).map((item) => item.id)).toEqual(['0108', '0106'])
+    expect(placedOf(same, twins, null)).toEqual({})
+    expect(cameInHeld(same, twins, TODAY, null)).toBe('in.need.which')
+    expect(placedOf({ ...same, paper: '0106' }, twins, null)).toEqual({ '0106': 27_000 })
+    expect(cameInHeld({ ...same, paper: '0106' }, twins, TODAY, null)).toBeNull()
+    expect(placedOf(draft({ amount: '270,00', words: 'SO 2026 0108' }), twins, null)).toEqual({ '0108': 27_000 })
+    expect(placedOf(same, twins, '0103')).toEqual({ '0103': 27_000 })
+  })
+  it('the bank kept a little: that paper gets the money, and one tick closes it; more than the limit, or a deposit: no tick', () => {
+    const paper = (id: string, open: number, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[0]!, id, openAmount: open, number: `FT-${id}`, ...over })
+    const papers = [paper('older', 90_000, { dueDate: '2026-10-01' }), paper('short', 100_500)]
+    const plan = placedOf(draft(), papers, null, 500)
+    expect(plan).toEqual({ short: 100_000 })
+    const places = placesOf(papers, plan, draft(), null, 500)
+    expect([bankKept(places, 500), bankKept(places, 499), bankKept(places, null)]).toEqual([500, null, null])
+    expect(bankKept(placesOf([paper('d', 100_500, { target: 'DEPOSIT_REQUEST' })], { d: 100_000 }, draft(), null, 500), 500)).toBeNull()
+    expect(bookOf(draft({ kept: true }), papers, {}, { within: 500 })).toMatchObject({ closeShort: true, allocations: [{ invoiceId: 'short', amount: 100_000 }] })
+    expect(bookOf(draft(), papers, {}, { within: 500 })).not.toHaveProperty('closeShort')
+    // Without the right, or a limit, the money goes on the one due first, as ever.
+    expect(placedOf(draft(), papers, null)).toEqual({ older: 90_000, short: 10_000 })
   })
   it('what is more than all papers ask waits for a place', () => {
     const asked = OPEN_ITEMS.reduce((sum, item) => sum + (item.openAmount ?? 0), 0)
@@ -129,5 +163,32 @@ describe('the pages', () => {
     const source = readFileSync(new URL('./came-in/use-came-in.tsx', import.meta.url), 'utf8')
     expect(source).toContain('takePaymentBack(api, payment.id')
     expect(source).toMatch(/recordPayment\(api, bookOf\([^\n]+key\.current\)/)
+  })
+})
+
+describe('the money of a deposit: where it goes is said before the press', () => {
+  const asked = { target: 'DEPOSIT_REQUEST', fiscalDocument: 'TD02' }
+  it('its own invoice, or the invoice of its goods when they left or are invoiced already', () => {
+    expect(depositGoes([{ target: 'INVOICE' }], '2026-12-22')).toBeNull()
+    expect(depositGoes([{ ...asked, fiscalDocument: 'NONE' }], '2026-12-22')).toBeNull()
+    expect(depositGoes([asked], '2026-12-22')).toEqual({ key: 'deposit', number: '' })
+    expect(depositGoes([{ ...asked, ownInvoice: 'VAT_FIRST' }], '2026-12-22')).toMatchObject({ key: 'depositVat' })
+    expect(depositGoes([{ ...asked, ownInvoice: 'NOT_NEEDED' }], '2026-12-22')).toMatchObject({ key: 'depositNone' })
+    // The bank's day before the goods left: paid in advance, though they are gone.
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-21')).toMatchObject({ key: 'deposit' })
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-22')).toMatchObject({ key: 'depositLeft' })
+    expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-21', goodsInvoice: 'FT-7' }], '2026-12-20')).toEqual({ key: 'depositOnto', number: 'FT-7' })
+  })
+})
+
+describe('credit notes of what we must pay: asked before the bank’s data is copied', () => {
+  const note = (amount: number, hasYes: boolean) => ({ id: 'n', number: 'NC-1', amount, hasYes })
+  it('one without its yes, or more than the invoice: say yes, or pay it whole', () => {
+    expect(creditsAsk({ amount: 10_000, creditNotes: [] })).toBeNull()
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(2_000, true)] })).toBeNull()
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(2_000, false)] })).toBe('CREDIT_NOTE_WAITS')
+    expect(creditsAsk({ amount: 10_000, creditNotes: [note(9_000, true), note(2_000, true)] })).toBe('CREDITS_OVER')
+    // Without the right to see the sums only the missing yes can be known.
+    expect(creditsAsk({ creditNotes: [{ id: 'n', number: 'NC-1', hasYes: true }] })).toBeNull()
   })
 })

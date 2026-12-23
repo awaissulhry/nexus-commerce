@@ -220,6 +220,8 @@ export const boardContract = defineContract({
       lanes: z.array(lane),
       /** The orders of `items` in no lane: not started yet, or in work with no basket of their own to show. */
       unplaced: z.array(id()),
+      /** Pieces of each order that can go into a new package now (quality released them, no package or shipment has them); none: not in the list. */
+      sendable: z.array(output({ orderId: id(), pieces: z.number().int() })),
       /** One order has more work than a board counts: its pieces are not all here. */
       more: z.boolean(),
       live,
@@ -387,12 +389,12 @@ export const undoUrgencyContract = defineContract({
 // ── B-PR-19 ──
 /**
  * B-PR-19: the quality of the customer's own goods (./quality.ts), at the QUALITY level only (below it: 404, the section is not
- * drawn). Per line and size its released and reversed pieces; final inspections and in-process checks only of a work order that is
+ * drawn). Per line and size its released pieces; final inspections and in-process checks only of a work order that is
  * the customer's alone (a line made on a shared one: `sharedWork` with its words); holds by reason code and words; the photos the
  * factory shared on its order. Never a work order, a lot of another's goods, an inspector, a worker, a line or a note.
  */
 const int = z.number().int()
-const sizeFigures = output({ size: z.string().nullable(), ordered: int, released: int, reversed: int })
+const sizeFigures = output({ size: z.string().nullable(), ordered: int, released: int })
 const finalState = z.enum(FINAL_STATES)
 
 export const qualityContract = defineContract({
@@ -403,7 +405,7 @@ export const qualityContract = defineContract({
       level: z.enum(PRODUCTION_SHARE_LEVELS),
       levelWords: words,
       order: output({ id: id(), customerRef: z.string().nullable(), number: officeNumber, yourNumber }),
-      /** Its goods lines: pieces released by quality and taken back, per size, never above what it ordered. */
+      /** Its goods lines: pieces released by quality, per size, never above what it ordered. */
       lines: z.array(
         output({
           lineId: id(),
@@ -412,7 +414,6 @@ export const qualityContract = defineContract({
           colourway: named.nullable(),
           ordered: int,
           released: int,
-          reversed: int,
           sizes: z.array(sizeFigures),
           /** Some of its goods are made on a work order that is not its alone: their results are not shared. */
           sharedWork: z.boolean(),
@@ -631,7 +632,8 @@ export const approvalsToReviewContract = defineContract({
 
 export const approveManyContract = defineContract({
   body: input({
-    items: z.array(input({ requestId: id(), version: z.number().int().min(1) })).min(1).max(BULK_APPROVE_MAX),
+    /** `files`: the question's files that were on the screen (left out: not asked). */
+    items: z.array(input({ requestId: id(), version: z.number().int().min(1), files: z.array(id()).max(APPROVAL_LIMITS.files).optional() })).min(1).max(BULK_APPROVE_MAX),
     /** One typed name signs every approval. */
     typedName: z.string().max(APPROVAL_LIMITS.typedName + 50),
   }),

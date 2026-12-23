@@ -166,6 +166,7 @@
     "keyKeeps_one": "Indirizzo e limite restano. 1 email aspetta: parte con la nuova password.",
     "keyKeeps_other": "Indirizzo e limite restano. {count} email aspettano: partono con la nuova password.",
     "keyStays": "Indirizzo e limite restano. Finché la nuova password non funziona, si usa quella vecchia.",
+    "keyAgain": "Indirizzo e limite restano. La posta riparte quando la nuova password funziona.",
     "other": {
       "title_one": "1 email aspetta {address}",
       "title_other": "{count} email aspettano {address}",
@@ -208,6 +209,8 @@
     "whereLine": "Tre figure, un minuto",
     "show": "Fammi vedere",
     "hide": "Nascondi",
+    "returned": "Cerca le email tornate indietro",
+    "returnedLine": "Solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera. Si spegne con un tocco.",
     "practice": {
       "FAKE": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
       "SANDBOX": "Questo è un server di prova: le email vanno solo a questa casella, mai a un cliente."
@@ -253,11 +256,15 @@
     "from": "D’ora in poi le email partono da {address}. Le risposte arrivano nella stessa casella.",
     "gone_one": "1 email aspettava. Parte ora.",
     "gone_other": "{count} email aspettavano. Partono ora.",
-    "oldKey": "Ora cancella la vecchia password da {service}: fino ad allora apre ancora la tua casella.",
+    "oldKey": "Ora cancella la vecchia password da Google: fino ad allora apre ancora la tua casella.",
     "waited_one": "1 cosa è stata fatta quando non c’era posta. Guardala, poi mandala.",
     "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
     "sendWaited_one": "Guardala…",
-    "sendWaited_other": "Guarda le {count}…"
+    "sendWaited_other": "Guarda le {count}…",
+    "later": "Più tardi",
+    "ask": "Vuoi sapere quando una email non è arrivata?",
+    "askLine": "L’app cerca in questa casella solo le lettere che lo dicono. Non legge nessun’altra lettera. Google non ha una chiave più piccola: la password per le app potrebbe aprire tutta la casella.",
+    "askYes": "Sì, cerca solo queste lettere"
   },
   "problem": {
     "WRONG_PASSWORD": {
@@ -294,6 +301,11 @@
       "title": "{service} dice: basta email per oggi",
       "do": "Questa casella ha finito le email delle 24 ore. Riprova domani.",
       "short": "basta email per oggi"
+    },
+    "TOO_FAST": {
+      "title": "{service} chiede di andare più piano",
+      "do": "Sono partite troppe email insieme. Aspetta qualche minuto, poi riprova.",
+      "short": "troppe email insieme, aspetta un po’"
     },
     "NO_SUCH_SERVER": {
       "title": "Questo server di posta non esiste",
@@ -354,6 +366,17 @@
     "title": "Mettere in pausa la posta?",
     "body": "Nessuna email parte finché qualcuno non preme “Riprendi”. Una email aspetta al massimo 3 giorni."
   },
+  "returned": {
+    "title": "Lasciare che l’app cerchi le email tornate indietro?",
+    "go": "Accendi",
+    "only": "Cerca solo le lettere di un server di posta che dicono «questa email non è arrivata».",
+    "takes": "Ne prende: quale nostra email, quale indirizzo e perché. Non conserva altro.",
+    "never": "Non legge nessun’altra lettera. Non cancella, non sposta e non risponde mai, e non segna niente come letto.",
+    "then": "Chi ha mandato l’email riceve un’attività. Un indirizzo viene bloccato solo se è Google stessa a dire che è sbagliato.",
+    "key": "Google non ha una chiave più piccola: la password per le app potrebbe aprire tutta la casella. L’app chiede solo queste lettere, e si spegne con un tocco.",
+    "on": "L’app cerca le email tornate indietro.",
+    "off": "L’app non cerca più."
+  },
   "stop": {
     "title": "Non mandare questa email?",
     "body": "Non parte mai più. Puoi scriverne una nuova quando vuoi.",
@@ -377,7 +400,8 @@
     "let": "Le email possono andare di nuovo a {address}.",
     "sent_one": "1 è in viaggio.",
     "sent_other": "{count} sono in viaggio.",
-    "sentSome": "{gone} di {count} sono in viaggio. Le altre non sono partite: restano nell’elenco."
+    "sentSome": "{gone} di {count} sono in viaggio. Le altre non sono partite: restano nell’elenco.",
+    "blocked": "A questo indirizzo non va più posta."
   },
   "card": {
     "title": "Posta da {address}",
@@ -414,7 +438,22 @@
     },
     "answers": "Le risposte arrivano nella stessa casella",
     "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge.",
-    "cameBackLine": "Non vediamo le email che tornano indietro: guarda in questa casella."
+    "cameBackLine": "Non vediamo le email che tornano indietro: guarda in questa casella.",
+    "returned": {
+      "on": "L’app cerca le email tornate indietro",
+      "looked": "Ultimo controllo {at}. Tornate indietro in 30 giorni: {count}",
+      "notYet": "Controlla dopo la prossima email",
+      "only": "Solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera.",
+      "practice": "Prova: una email a un indirizzo che comincia con “wrong” o “full” torna indietro.",
+      "onAct": "Spegni",
+      "off": "Nessuno vede le email che tornano indietro",
+      "offLine": "Guarda tu in questa casella, o lascia guardare l’app.",
+      "offAct": "Lascia guardare l’app…",
+      "stopped": "L’app non può cercare le email tornate indietro",
+      "stoppedLine": "Il servizio di posta non la lascia leggere con questa password. Le email partono lo stesso. Guarda tu in questa casella, o riprova.",
+      "noLine": "Il servizio di posta ha detto di no tre volte. Le email partono lo stesso. Guarda tu in questa casella, o riprova.",
+      "stoppedAct": "Riprova…"
+    }
   },
   "waited": {
     "title": "Fatto quando non c’era posta",
@@ -441,6 +480,12 @@
     "ended_one": "1 invito nel frattempo è scaduto. Invita di nuovo la persona dalla sua pagina.",
     "ended_other": "{count} inviti nel frattempo sono scaduti. Invita di nuovo le persone dalla loro pagina."
   },
+  "codes": {
+    "title_one": "Di’ a questa persona il suo codice",
+    "title_other": "Di’ a ogni persona il suo codice",
+    "subtitle": "Lo vedi una volta sola",
+    "why": "L’invito resta in questa casella dopo l’invio, e chi apre la casella può leggerlo. Per questo il link chiede anche 6 numeri. Dilli a voce, non per email. Codice perso: invita di nuovo la persona. Conta solo il codice più nuovo."
+  },
   "notSent": {
     "to": "A",
     "about": "Riguarda",
@@ -457,17 +502,23 @@
     "more": "Mostra altre",
     "waits": "Aspetta",
     "empty": "Tutte le email sono partite",
-    "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella."
+    "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella.",
+    "block": "Blocca questo indirizzo"
   },
   "why": {
-    "cameBack": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+    "back": {
+      "WRONG_ADDRESS": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+      "WRONG_NOT_BLOCKED": "È tornata indietro: un server di posta dice che l’indirizzo non funziona. Non è bloccato. Chiedi a loro.",
+      "FULL": "È tornata indietro: la casella di là è piena. Mandala di nuovo più tardi, o chiama.",
+      "REFUSED": "È tornata indietro: il loro server di posta non l’ha presa. Contattali in un altro modo."
+    },
     "complained": "La persona l’ha segnata come spam. L’indirizzo ora è bloccato.",
     "unknown": "Il servizio di posta non l’ha presa.",
     "waits": {
       "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
       "PAUSED": "La posta è in pausa.",
       "SIGN_IN": "La casella va ricollegata.",
-      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova.",
+      "NO_ANSWER": "Il servizio di posta non risponde, o ha chiesto di andare più piano. L’app riprova.",
       "NOT_NOW": "Il servizio di posta ora non prende questa email. L’app riprova."
     },
     "code": {
@@ -482,6 +533,7 @@
       "NOT_REACHED": "Il servizio di posta non ha risposto.",
       "NOT_SAFE": "Il server di posta non è sicuro.",
       "NOT_NOW": "Il servizio di posta non ha preso questa email in quel momento.",
+      "TOO_FAST": "Sono partite troppe email insieme. Il servizio di posta ha chiuso la linea.",
       "ADDRESS_REFUSED": "Il servizio di posta non ha accettato un indirizzo. Cerca una lettera sbagliata.",
       "TOO_BIG": "L’email è troppo grande. Manda i file con un link.",
       "MAIL_REFUSED": "Il servizio di posta non ha preso questa email.",
@@ -514,7 +566,7 @@
     "since": "Dal",
     "let": "Riapri…",
     "empty": "Nessun indirizzo è bloccato",
-    "emptyLine": "A un indirizzo che appare qui non parte posta. Non vediamo le email che tornano indietro: guarda nella tua casella.",
+    "emptyLine": "A un indirizzo che appare qui non parte posta: da lì è tornata indietro una email, o l’ha fermato uno di noi.",
     "reason": {
       "BOUNCE": "Una email è tornata indietro: l’indirizzo non funzionava",
       "COMPLAINT": "La persona ha segnato la nostra email come spam",
@@ -573,7 +625,8 @@
     "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",
     "SENT_ANEW": "Intanto la stessa è stata mandata di nuovo. Questa arriverebbe una seconda volta.",
     "RECORD_OVER": "Intanto l’ordine è stato annullato. Non è partito nulla.",
-    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
+    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato.",
+    "CANNOT_LOOK": "L’app può cercare le email tornate indietro solo in una casella Google."
   },
   "refused": "Non ha funzionato: {why}",
   "failed": "Non ha funzionato. Riprova.",

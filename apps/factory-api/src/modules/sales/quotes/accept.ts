@@ -6,7 +6,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { evidenceNeeds } from '@nexus/factory-domain/links/evidence'
 import { answerProblem, linkQuoteState, type LinkQuoteFacts } from '@nexus/factory-domain/sales/quotes/acceptance'
-import { customerPaperNumber, quoteDocumentNumber, sizesText } from '@nexus/factory-domain/sales/quotes/document'
+import { customerPaperNumber, sizesText } from '@nexus/factory-domain/sales/quotes/document'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { versionOfLink, type BillToSnapshot, type ShipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
 import { ACCEPTANCE_RETENTION_NOTICE } from '@nexus/factory-domain/sales/quotes/terms'
@@ -108,7 +108,7 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     const language = version.language === 'en' ? 'en' : 'it'
     // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); every other
     // number this page shows is the customer's own.
-    const instructions = deposit ? await instructionsFor(client, deposit, quoteDocumentNumber(quote.number, version.revision), language) : null
+    const instructions = deposit ? await instructionsFor(client, deposit, language) : null
     // B-W2a-19: the deposit clause's days, as the sent PDF printed them (the version's payment terms).
     const terms = await client.quoteVersion.findUnique({ where: { id: version.id }, select: { paymentTermsId: true, priceListVersionId: true } })
     const depositDueDays = await depositDueDaysFor(client, terms?.paymentTermsId ?? null)

@@ -42,6 +42,17 @@ export function kindOfGarment(garmentType: string | null): OtherProductKind | nu
   return key === '' ? null : (OTHER_PRODUCT_KINDS.find((kind) => kind === key || productWordsKey(newProductFacts(kind).typeName) === key) ?? null)
 }
 
+/** Pieces of cloth, and goods that are no garment, as people write them in both languages (whole words, the plural too). */
+const NO_LEATHER = /\b(t ?shirts?|tees?|polos?|hoodies?|sweat ?shirts?|sweaters?|beanies?|caps?|socks?|maglie|maglietta|magliette|felpa|felpe|cappellin[oi]|berrett[oi]|calz[ei]|calzini|labels?|hang ?tags?|stickers?|etichett[ae]|adesiv[oi])\b/
+
+/** Whether these words name a piece that has no leather, so nobody is asked which one. "Leather cap" says itself that it has. */
+export function hasNoLeather(words: string | null, garmentType: string | null = null): boolean {
+  const kind = kindOfGarment(garmentType)
+  if (kind === 'tee' || kind === 'hoodie' || kind === 'goods') return true
+  const key = productWordsKey(`${garmentType ?? ''} ${words ?? ''}`)
+  return NO_LEATHER.test(key) && !/\b(leather|pelle|cuoio|suede)\b/.test(key)
+}
+
 // ---- equal and close words -------------------------------------------------------------------------------------------------
 
 const plain = (text: string): string =>

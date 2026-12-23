@@ -7,6 +7,7 @@ import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOfDay, monthStartOf, pickProblems, runIssuePlan, runMonthProblem, runWords, type RunStatus } from '@nexus/factory-domain/invoicing/runs/runs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -21,6 +22,7 @@ import type { SdiRuntime } from '../sdi/runtime'
 import { mayOn, officeContextOf, type Reader } from '../store'
 import { refusingInWords } from '../tax-codes/store'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
+import { taxOfficeOf } from '../tax-office'
 
 /**
  * The monthly invoice run (B-W2b-396; FIN-068 "Monthly invoice run"; design finance.invoices ⋯ "Monthly invoice run":
@@ -99,7 +101,7 @@ async function pickedElsewhere(db: Reader, run: { readonly id: string | null; re
 
 async function runViewOf(caller: CommandCaller, context: OfficeContext, run: RunRow) {
   const { parties, invoices } = await caller.withClient(async (client) => ({
-    parties: await client.party.findMany({ where: { id: { in: run.partyIds } }, select: { id: true, code: true, legalName: true } }),
+    parties: await client.party.findMany({ where: { id: { in: run.partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } }),
     invoices: await client.invoice.findMany({ where: { invoiceRunId: run.id }, select: { id: true, version: true, buyerPartyId: true, docType: true, status: true, number: true, currency: true, netTotal: true, grossTotal: true, lines: { where: { ddtId: { not: null } }, select: { ddtId: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
   }))
   const checked = new Map<string, IssueProblem[]>()
@@ -111,6 +113,7 @@ async function runViewOf(caller: CommandCaller, context: OfficeContext, run: Run
     return {
       partyId,
       code: party?.code ?? '',
+      name: party ? partyNameOf(party) : '',
       legalName: party?.legalName ?? '',
       invoice: invoice
         ? {
@@ -194,6 +197,7 @@ export async function runCandidates(caller: CommandCaller, query: { companyId: s
     customers: groups.map((group) => ({
       partyId: group.partyId,
       code: group.code,
+      name: group.name,
       legalName: group.legalName,
       invoiceTiming: group.invoiceTiming,
       ddts: group.ddts.length,
@@ -368,6 +372,8 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
   })
   const facts = []
   for (const draft of drafts) facts.push({ invoiceId: draft.id, partyId: draft.buyerPartyId, status: draft.status, problems: (await issueChecks(caller, draft.id)).problems })
+  // The accountant gives them in: the run only issues them.
+  const byAccountant = (await caller.withClient((client) => taxOfficeOf(client, run.companyId))) === 'accountant'
   const plan = runIssuePlan(facts)
   const held = [...plan.held]
   const issued: { invoiceId: string; number: string; filesPending: boolean; sent: boolean; sendProblem: string | null }[] = []
@@ -377,10 +383,11 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
       const outcome = await filesAfterIssue(files, caller, ready.invoiceId)
       let sent = false
       let sendProblem: string | null = null
-      if (body.send !== false) {
+      if (body.send !== false && !byAccountant) {
         try {
-          await sendToSdi(files, sdi(), caller, ready.invoiceId, {}, undefined, () => undefined)
-          sent = true
+          const answer = await sendToSdi(files, sdi(), caller, ready.invoiceId, {}, undefined, () => undefined)
+          sent = answer.sdi.sends.at(-1)?.status !== 'FAILED'
+          if (!sent) sendProblem = 'It did not reach the tax office: send it from the invoice.'
         } catch (error) {
           sendProblem = error instanceof DomainError ? error.message : 'The send to SDI did not start: send it from the invoice.'
         }

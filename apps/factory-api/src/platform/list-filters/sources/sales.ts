@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { anyOf, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
@@ -18,7 +18,8 @@ import { riderWall } from '../../../modules/sales/mtm/profiles'
 import { officeOf as mtmOfficeOf } from '../../../modules/sales/mtm/store'
 import { officeContextOf as ordersDoor, seenOrdersOf, seenRequestsOf } from '../../../modules/sales/orders/access'
 import { ORDER_RECORD, ordersUserIsOn, REQUEST_RECORD, seesOwnOrdersOnly } from '../../../modules/sales/orders/on-the-order'
-import { priceListCustomers, priceListWall } from '../../../modules/sales/pricelists/lists'
+import { priceListCustomers } from '../../../modules/sales/pricelists/lists'
+import { priceListWall } from '../../../modules/sales/pricelists/store'
 import { quoteWall } from '../../../modules/sales/quotes/list-terms'
 import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
 import { officeOf as returnsOfficeOf } from '../../../modules/sales/returns/access'
@@ -87,7 +88,7 @@ const labelChoices: ChoicesRead = async (caller, ask) => {
   const needle = ask.q?.toLowerCase()
   const named = ask.picked.includes('own') || !needle || Object.values(own.names!).some((name) => name.toLowerCase().includes(needle))
   const ours = named && (await caller.db.salesOrder.findFirst({ where: { AND: [orders, { lines: { some: { takenOut: false, style: { brandPartyId: null } } } }] }, select: { id: true } })) !== null
-  const brands = await partyChoices((actor) => ({ AND: [{ OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { salesOrders: { some: orders } }] }, { brandStyles: { some: { salesOrderLines: { some: { takenOut: false, order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
+  const brands = await partyChoices((actor) => ({ AND: [anyOf([scopeWhere(actor, ORDERS_VIEW, { party: 'id' }), { salesOrders: { some: orders } }]) as Prisma.PartyWhereInput, { brandStyles: { some: { salesOrderLines: { some: { takenOut: false, order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
   return { ...brands, choices: [...(ours ? [own] : []), ...brands.choices] }
 }
 

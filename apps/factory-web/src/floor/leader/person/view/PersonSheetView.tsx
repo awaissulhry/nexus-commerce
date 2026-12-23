@@ -1,6 +1,6 @@
 'use client'
 
-import { CloudOff, History, Layers, Package, Undo2 } from 'lucide-react'
+import { CloudOff, History, Layers, LogOut, Package, Undo2 } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -12,6 +12,7 @@ import { basketLine, HAND_ACTS_NS, heldLines, personLine } from '../../../../lib
 import { basketNameOf, deptOf } from '../../../basket/model'
 import { BasketPic } from '../../../basket/parts'
 import { floorTime } from '../../../format'
+import { DAY_NS } from '../../day/model'
 import { DeptDisc, FloorEmpty, ToneChip } from '../../view/parts'
 import '../../../basket/basket.css'
 import '../../leader.css'
@@ -41,6 +42,8 @@ export interface PersonSheetModel {
   readonly locale: string
   /** When the team was read (the pictures' addresses). */
   readonly readAt: number
+  /** They go home, or are not here: their baskets can be offered to the others. */
+  readonly passesOn?: boolean
 }
 
 export type PersonSheetAction =
@@ -48,11 +51,13 @@ export type PersonSheetAction =
   | { readonly type: 'basket'; readonly bundleId: string }
   | { readonly type: 'act'; readonly act: HandAct; readonly bundleId: string }
   | { readonly type: 'takeBackAll' }
+  | { readonly type: 'passOn' }
   | { readonly type: 'giveBasket' }
   | { readonly type: 'giveOrder' }
 
 export function PersonSheetView({ model, onAction }: { readonly model: PersonSheetModel; readonly onAction: (action: PersonSheetAction) => void }) {
   const t = useT(HAND_ACTS_NS)
+  const td = useT(DAY_NS)
   const { person } = model
   const name = person.mine ? t('person.you') : person.label
   const timeOf = (iso: string) => floorTime(iso, { locale: model.locale })
@@ -103,6 +108,11 @@ export function PersonSheetView({ model, onAction }: { readonly model: PersonShe
           <FloorEmpty icon={<Package />} title={person.elsewhere ? t('person.elsewhere') : t('person.nothing')} />
         )}
         {person.baskets.length > 0 && person.elsewhere ? <p className="fw-floor-muted">{t('person.elsewhere')}</p> : null}
+        {model.passesOn ? (
+          <FloorButton size="md" variant="secondary" block icon={<LogOut className="fw-bk-mirror" />} heldReason={wait} onClick={() => onAction({ type: 'passOn' })}>
+            {td('goesHome')}
+          </FloorButton>
+        ) : null}
         {back > 1 ? (
           <FloorButton size="md" variant="quiet" className="fw-ld-pw-back fw-ld-pw-all" icon={<Undo2 />} heldReason={needsNetwork} onClick={() => onAction({ type: 'takeBackAll' })}>
             {t('act.takeBackAll', { count: back })}

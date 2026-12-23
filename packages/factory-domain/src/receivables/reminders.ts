@@ -67,6 +67,12 @@ export interface KnownReminder {
   readonly byHand: boolean
   /** The oldest day it asks for: one by hand from before that day was a friendly note, and asks for all that was open. */
   readonly oldestDueDate?: BusinessDate | undefined
+  /** SENT by mail: WAITS, it has not left yet; NOT_HEARD, it never reached them (it failed, came back or was taken back). Absent: it went. */
+  readonly mail?: 'WAITS' | 'NOT_HEARD' | undefined
+  /** SENT: the business day somebody pressed it. */
+  readonly sentOn?: BusinessDate | undefined
+  /** The day its mail left, when that was later than the day it was sent: the next step keeps its distance from this day. */
+  readonly leftOn?: BusinessDate | undefined
 }
 
 export interface InterestRule {
@@ -112,6 +118,8 @@ export const WAIT_REASONS = {
   OPEN_REMINDER: "A reminder of this level is already waiting for the customer: it goes out (or is skipped) first.",
   UNDER_MINIMUM: "What is due is below the company's minimum amount for a reminder.",
   DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice waits to be placed on this invoice (Payments › carry the deposit): until then the customer may owe less than it shows.',
+  MAIL_WAITS: 'The mail of the last reminder has not left yet: the next one comes after it.',
+  MAIL_LATE: 'The mail of the last reminder left later than the day it was sent: the customer keeps the same number of days before the next one.',
 } as const
 export type WaitReason = keyof typeof WAIT_REASONS
 
@@ -137,6 +145,7 @@ export interface LadderPlan {
 }
 
 export const STALE_REASON = 'Paid or credited since it was prepared: what it asks is no longer what is due. The ladder prepares it again with the open amounts.'
+export const HEARD_REASON = 'The mail of the same step went to the customer after all (somebody sent it again): one of a step is enough.'
 export const SETTLED_REASON = 'Paid or credited since it was prepared: nothing it names is open any more.'
 
 /** The highest step whose day has come for a due date (null: none yet). */
@@ -146,10 +155,13 @@ export function reachedStep(ladder: readonly LadderStep[], dueDate: BusinessDate
   return reached
 }
 
+/** A reminder that counts: not cancelled, and its mail did not fail to reach the customer. */
+const heard = (reminder: KnownReminder): boolean => reminder.status !== 'CANCELLED' && reminder.mail !== 'NOT_HEARD'
+
 /** The highest level of a reminder (not CANCELLED) that names the invoice; 0: none (a reminder by hand's next level). */
 export function coveredLevel(invoiceId: string, reminders: readonly KnownReminder[]): number {
   let level = 0
-  for (const reminder of reminders) if (reminder.status !== 'CANCELLED' && reminder.invoiceIds.includes(invoiceId) && reminder.level > level) level = reminder.level
+  for (const reminder of reminders) if (heard(reminder) && reminder.invoiceIds.includes(invoiceId) && reminder.level > level) level = reminder.level
   return level
 }
 
@@ -160,7 +172,7 @@ const claims = (step: ClaimStep, ladder: readonly LadderStep[], dueDate: Busines
 
 /** Whether a reminder claimed (so covers) the instalment due on `dueDate` of an invoice it names (see the file's comment). */
 export function coversInstalment(reminder: KnownReminder, invoiceId: string, dueDate: BusinessDate, ladder: readonly LadderStep[]): boolean {
-  if (reminder.status === 'CANCELLED' || !reminder.invoiceIds.includes(invoiceId)) return false
+  if (!heard(reminder) || !reminder.invoiceIds.includes(invoiceId)) return false
   return claims(claimStepOf(reminder, ladder), ladder, dueDate, reminder.preparedOn)
 }
 
@@ -169,6 +181,22 @@ export function instalmentCoveredLevel(invoiceId: string, dueDate: BusinessDate,
   let level = 0
   for (const reminder of reminders) if (reminder.level > level && coversInstalment(reminder, invoiceId, dueDate, ladder)) level = reminder.level
   return level
+}
+
+/**
+ * Whether all that an open reminder asks for was asked already by a reminder of the same step that went out or waits to go. (Its
+ * mail failed, the step was prepared again, and somebody sent the failed mail once more.) One by hand is a person's own word: only what left
+ * after it was written, or was pressed after its own mail failed, makes it one too many.
+ */
+export function askedAlready(reminder: KnownReminder, reminders: readonly KnownReminder[], invoices: ReadonlyMap<string, OpenInvoice>, ladder: readonly LadderStep[]): boolean {
+  const gone = reminders.filter((other) => other.id !== reminder.id && other.status === 'SENT' && other.level === reminder.level && other.currency === reminder.currency && (!reminder.byHand || other.mail === 'WAITS' || (other.leftOn ?? '') >= reminder.preparedOn || (reminder.sentOn !== undefined && (other.sentOn ?? '') >= reminder.sentOn)))
+  if (gone.length === 0) return false
+  const step = claimStepOf(reminder, ladder)
+  const asked = reminder.invoiceIds.flatMap((id) => {
+    const invoice = invoices.get(id)
+    return invoice ? claimedInstalments(invoice, step, ladder, reminder.preparedOn).map((instalment) => ({ id, dueDate: instalment.dueDate })) : []
+  })
+  return asked.length > 0 && asked.every(({ id, dueDate }) => gone.some((other) => coversInstalment(other, id, dueDate, ladder)))
 }
 
 /** Late-payment interest at an agreed yearly rate on an amount late `days` days: amount × rate / 100 × days / 365, half up. */
@@ -201,7 +229,8 @@ export function claimLine(invoice: OpenInvoice, step: ClaimStep, ladder: readonl
   const claimed = claimedInstalments(invoice, step, ladder, today)
   if (claimed.length === 0) return null
   const dueDate = claimed[0]!.dueDate
-  const charged = interestOn(claimed, today, interest)
+  // No day to pay stands on it: nothing says from when it is late.
+  const charged = invoice.dueDateKnown ? interestOn(claimed, today, interest) : { amount: null, missing: [] }
   return {
     invoiceId: invoice.id,
     number: invoice.number,
@@ -288,6 +317,10 @@ export function planLadder(input: LadderPlanInput): LadderPlan {
         cancel.push({ reminderId: reminder.id, reason: now === 0 ? SETTLED_REASON : STALE_REASON })
         continue
       }
+      if (askedAlready(reminder, input.reminders, byId, input.ladder)) {
+        cancel.push({ reminderId: reminder.id, reason: HEARD_REASON })
+        continue
+      }
     }
     live.push(reminder)
   }
@@ -308,6 +341,13 @@ export function planLadder(input: LadderPlanInput): LadderPlan {
     const levels = new Map<number, LadderStep>()
     for (const entry of state.get(invoice.id)!) if (entry.reached && entry.reached.level > entry.covered) levels.set(entry.reached.level, entry.reached)
     for (const step of [...levels.values()].sort((a, b) => a.level - b.level)) {
+      // The customer hears one step after the other, with the days of the ladder between them, whenever the mail really left.
+      const last = live.filter((reminder) => reminder.status === 'SENT' && reminder.level < step.level && reminder.invoiceIds.includes(invoice.id))
+      const early = last.some((reminder) => reminder.mail === 'WAITS') ? ('MAIL_WAITS' as const) : last.some((reminder) => reminder.leftOn !== undefined && input.today < addDays(reminder.leftOn, step.offsetDays - (input.ladder.find((entry) => entry.level === reminder.level)?.offsetDays ?? step.offsetDays))) ? ('MAIL_LATE' as const) : null
+      if (early) {
+        waiting.push({ invoiceId: invoice.id, level: step.level, reason: early })
+        continue
+      }
       // B-W2a-61: a deposit paid without a deposit invoice is not placed on it yet: what it shows open may not be owed.
       if (invoice.depositToCarry) {
         waiting.push({ invoiceId: invoice.id, level: step.level, reason: 'DEPOSIT_TO_CARRY' })
@@ -396,7 +436,7 @@ export const HELD_REASONS = {
   STOP_CREDIT_PENDING: 'Reminders of one of its invoices are stopped: a credit note is coming for it.',
   RIBA_IN_COLLECTION: 'One of its instalments is being collected by Ri.Ba.: the bank presents it on its due day.',
   PAYMENT_PROCESSING: 'A payment of one of its invoices is being processed (a card or SEPA payment, or a bank line that surely pays it waits to be accepted).',
-  SENT_TODAY: 'A reminder about one of its invoices went to the customer today already: one a day is enough.',
+  SENT_TODAY: 'A reminder about one of its invoices went to the customer today already, or its mail still waits to go: one a day is enough.',
   SAID_PAID: 'The customer says that they paid, and nobody has answered yet: look for the money first.',
 } as const
 export type HeldReason = keyof typeof HELD_REASONS
@@ -422,7 +462,7 @@ export const REMINDER_REFUSALS = {
   OPEN_AT_LEVEL: 'A reminder of this level is already waiting for this customer: approve, skip or cancel it first.',
   NOTHING_OPEN: 'Nothing is open on these invoices.',
   NOTHING_LATE: 'Nothing is late on these invoices yet: a reminder asks only for what is past its day.',
-  SENT_TODAY: 'A reminder about this went to the customer today already: one a day is enough.',
+  SENT_TODAY: 'A reminder about this went to the customer today already, or its mail still waits to go: one a day is enough.',
   NO_LADDER: "The company has no reminder ladder: set its steps in the receivables settings first.",
   NOT_A_CALL: 'Only a call is recorded with what was said.',
 } as const

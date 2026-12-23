@@ -1,3 +1,4 @@
+import { TO_TELL } from './to-tell'
 import { z } from 'zod'
 import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
@@ -13,7 +14,7 @@ import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } fr
 import { ORDER_GROUPS } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
 import { boxesView } from '../../shipping/box-receipt/contract' // box labels with a QR
-import { PICTURES_MAX } from '../../product/images/small-pictures' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
+import { PICTURES_MAX } from '../../product/images/small-pictures-answer' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
 // owb- po1.4 (order workflow): the customer's own columns (the shared answer shapes).
 import { ownColumn, ownValue, recordOwnColumns } from '../own-columns/schemas'
 // owb- po2.2 (order workflow): the customer's Money tab and its "I paid" notice.
@@ -492,6 +493,8 @@ const sheetLine = output({
   material: z.string().nullable(),
   /** "50 × 2 · 52 × 3"; null: none (a by-person line: its people). */
   sizes: z.string().nullable(),
+  /** What only the customer can still say about it and what still changes something (./to-tell.ts): Home asks these; empty: nothing. */
+  toTell: z.array(z.enum(TO_TELL)),
   pieces: z.number().int(),
   /** columnId → value (the columns ON the row only). */
   ownValues: z.record(z.string(), ownValue),
@@ -586,7 +589,7 @@ export const sheetContract = defineContract({
       // log the customer may read (the faces ALLOW-list: its own people by name, every factory person "The factory"; never a worker, an
       // office note or an office series) — its word key and when; null: none yet. Read over the row's own records (the order or Draft/
       // Sent order, its lines, the request an order came from, its shipments); the order's files' rows are not read here.
-      items: z.array(row.extend({ values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
+      items: z.array(row.extend({ values: z.record(z.string(), portalCell), ...sheetFacts, departments: z.array(output({ no: z.number().int(), state: z.enum(['DONE', 'NOW', 'TO_COME']) })).nullable().optional(), stage: words.nullable().optional().describe('Its stage as the board says it, while no department is shared; null: none, or not in the work.'), lastNews: output({ action: z.enum(ORDER_LOG_ACTIONS), at: instant() }).nullable().optional() })),
       /** owb- po1.1: the customer's own columns any row on the page uses, each once. */
       ownColumns: z.array(ownColumn),
       live,
@@ -623,6 +626,8 @@ export const moneyContract = defineContract({
       totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** No tax details yet: the order total is without VAT, and VAT is added later. */
       vatLater: z.boolean(),
+      /** The transport no invoice asks yet, without VAT: a known sum (ALL), or a price for each delivery or box. */
+      transport: output({ amount: money.price(z.number().int()), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullable(),
       /** How it adds up: lines, charges, VAT, never billed, credit notes, paid, written off (negative), paid too much (next round A4: it comes to still to pay). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */
@@ -631,6 +636,8 @@ export const moneyContract = defineContract({
       invoices: z.array(output({ id: id(), kind: z.enum(MONEY_DOCUMENT_KINDS), number: z.string(), date: z.string(), amount: money.price(z.number().int()), open: amount, documentId: id().nullable() })),
       notices: z.array(notice),
       may: output({ notify: z.boolean() }),
+      /** While something is still to pay: the factory's account (null: none on record) and what to write in the transfer. */
+      pay: output({ bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(), reference: z.string() }).nullable(),
     }),
   },
 })

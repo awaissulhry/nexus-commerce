@@ -69,7 +69,7 @@
     "SOLVED": "Resolved",
     "CANCELLED": "Cancelled",
     "LAPSED": "Not closed by anybody",
-    "MOVED": "Called again from another place"
+    "MOVED": "The same person as another call"
   },
   "chart": {
     "title": "Calls by hour · {site}",
@@ -231,7 +231,9 @@
     "cameOnly": "Said it at {time}",
     "cameNot": "Said it at {time}, then could not come",
     "healthHidden": "Kept for the safety people: it is about somebody’s health.",
-    "report": "Accident report {number}"
+    "report": "Accident report {number}",
+    "openHealth": "Who called and what was said",
+    "openHealthHint": "Each opening is recorded."
   },
   "step": {
     "SENT": "Sent",

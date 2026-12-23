@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
 import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import { FloorButton } from '@nexus/ui/floor'
@@ -12,8 +12,12 @@ import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
-import type { HeardWords } from '../../../calls/heard'
+import { heardLineOf, type HeardWords } from '../../../calls/heard'
+import { AnotherPerson } from '../../../calls/view/AnotherPerson'
+import { AskMistake } from '../../../calls/view/AskMistake'
 import { ComingLines, type ComerLine } from '../../../calls/view/ComingLines'
+import { SamePerson } from '../../../calls/view/SamePerson'
+import type { SamePersonModel } from '../../../calls/same'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
@@ -41,15 +45,16 @@ export type HelpButton =
   | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
   /** Somebody else closed it: who, as a role. */
   | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
-  | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null; readonly sentAt?: string }
+  /** `pressedAt`: when the last one was pressed on this device; `count`: how many wait, one for each person hurt. */
+  | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null; readonly pressedAt?: string | null; readonly count?: number }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly comers?: readonly ComerLine[]; readonly heard?: HeardWords | null; readonly sentAt?: string; /** Their "By mistake" was refused: the call was pressed again since. */ readonly notOver?: boolean }
 
 /** Where the page says what became of the red button. */
 export const HURT_STATE_ID = 'fw-in-hurt-state'
 
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
-  readonly number: string
+  readonly number: string | null
   /** This device can call it: a phone. A tablet shows the number only. */
   readonly dials?: boolean
   /** The site's first aiders in force; null: never read on this tablet (offline since it started). */
@@ -57,18 +62,24 @@ export interface EmergencyModel {
   /** Read earlier, shown from this tablet's memory. */
   readonly asOf?: string | null
   readonly help: HelpButton
+  /** Their two open calls: is it one person? */
+  readonly same?: SamePersonModel | null
   /** The places to tap once the call is out. */
   readonly departments?: readonly Department[]
+  /** Where they stood last and have not said today. */
+  readonly stoodAt?: string | null
   readonly online?: boolean
 }
 
-export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
+export type EmergencyAction = { readonly type: 'callHelp' } | { readonly type: 'callAnother' } | { readonly type: 'openHelp' } | { readonly type: 'hurtPlace'; readonly departmentId: string } | { readonly type: 'hurtMistake' }
 
 /** "Someone badly hurt?": 112 first, the first aiders by name, and the call for help. Before any form. */
 export function EmergencyBanner({ model, t, locale, onAction, headingId }: { model: EmergencyModel; t: Translate; locale: Locale; onAction: (action: EmergencyAction) => void; headingId: string }) {
   const aiders = model.firstAiders
+  // The call is out: the question and the number take one line, so that how the call stands and "Where is the hurt person?" are in sight with their keys.
+  const short = model.help.kind !== 'send' && model.dials === true && model.number !== null
   return (
-    <section className="fw-floor-notice fw-floor-notice-card fw-in-emergency" data-tone="danger" aria-labelledby={headingId}>
+    <section id={HURT_STATE_ID} className="fw-floor-notice fw-floor-notice-card fw-in-emergency" data-tone="danger" data-short={short || undefined} aria-labelledby={headingId}>
       <span className="fw-floor-inline-icon fw-in-emergency-icon" aria-hidden="true">
         <Ambulance />
       </span>
@@ -76,20 +87,28 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
         <h2 id={headingId} className="fw-in-emergency-title">
           {t('emergency.title')}
         </h2>
-        <p className="fw-in-emergency-call">
-          <span className="fw-floor-inline-icon" aria-hidden="true">
-            <PhoneCall />
-          </span>
-          <span>{t('emergency.callFirst')}</span>
-          <strong className="fw-in-emergency-number" aria-label={t('emergency.numberLabel', { number: model.number })}>
-            {model.number}
-          </strong>
-        </p>
-        {model.dials ? (
-          <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={emergencyLink(model.number)}>
-            {t('emergency.callNow')}
-          </FloorButton>
-        ) : null}
+        <div className="fw-in-emergency-first">
+          <p className="fw-in-emergency-call">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <PhoneCall />
+            </span>
+            <span className="fw-in-emergency-words">{t('emergency.callFirst')}</span>
+            {model.number === null ? (
+              <strong>{t('emergency.ambulance')}</strong>
+            ) : (
+              <strong className="fw-in-emergency-number" aria-label={t('emergency.numberLabel', { number: model.number })}>
+                {model.number}
+              </strong>
+            )}
+          </p>
+          {model.dials && model.number !== null ? (
+            <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={emergencyLink(model.number)}>
+              {t('emergency.callNow')}
+            </FloorButton>
+          ) : null}
+        </div>
+        {/* The red button, and what became of it, before the names: on a small phone it must be in sight at once. */}
+        <HelpCall model={model} t={t} onAction={onAction} />
         {aiders === null ? (
           <p className="fw-in-emergency-line">{t('emergency.aidersUnknown')}</p>
         ) : aiders.length === 0 ? (
@@ -110,16 +129,18 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
           </div>
         )}
         {model.asOf ? <p className="fw-floor-muted">{t('emergency.asOf', { time: formatTime(model.asOf, { locale }) })}</p> : null}
-        <HelpCall model={model} t={t} onAction={onAction} />
       </div>
     </section>
   )
 }
 
+/** "It did not go. Call 1122, and call out loud."; a device that knows no number says the ambulance. */
+const failedWords = (t: Translate, number: string | null): string => (number === null ? t('emergency.helpFailedAmbulance') : t('emergency.helpFailed', { number }))
+
 function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate; onAction: (action: EmergencyAction) => void }) {
   const th = useT('floor-help')
-  const tc = useT('floor-calls')
   const tb = useT('floor-help2')
+  const tc = useT('floor-calls')
   const { help } = model
   const sendButton = (label: string, busy = false) => (
     <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
@@ -132,7 +153,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
         <div className="fw-in-help">
           {help.failed ? (
             <p className="fw-in-emergency-line" role="alert">
-              <strong>{t('emergency.helpFailed', { number: model.number })}</strong>
+              <strong>{failedWords(t, model.number)}</strong>
             </p>
           ) : null}
           {sendButton(help.label, help.busy)}
@@ -141,13 +162,13 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'queued':
       return (
-        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
+        <div className="fw-in-help" role="status">
           {help.ticks === 'refused' ? (
             <>
               <p className="fw-in-emergency-line">
                 <strong>{t('emergency.helpRefused', { call: help.label })}</strong> <Ticks state={help.ticks} />
               </p>
-              <p className="fw-in-emergency-line">{help.refusal ?? t('emergency.helpFailed', { number: model.number })}</p>
+              <p className="fw-in-emergency-line">{help.refusal ?? failedWords(t, model.number)}</p>
               {sendButton(help.label)}
             </>
           ) : help.ticks === 'recorded' ? (
@@ -155,38 +176,48 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
               <strong>{t('emergency.helpOpen.SENT', { call: help.label })}</strong> <Ticks state={help.ticks} />
             </p>
           ) : (
-            <NotSentYet number={model.number} ticks={help.ticks} />
+            <>
+              <NotSentYet number={model.number} ticks={help.ticks} count={help.count ?? 1} />
+              {/* No network: a second person hurt is kept too. While it is on its way the card of the call brings this button. */}
+              {help.ticks === 'saved' && help.pressedAt ? <AnotherPerson waits sentAt={help.pressedAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
+            </>
           )}
         </div>
       )
     case 'closed':
       return (
-        <div className="fw-in-help" id={HURT_STATE_ID}>
+        <div className="fw-in-help">
           <ClosedHurt by={help.by} label={t('emergency.helpCall', { call: help.label })} onPress={() => onAction({ type: 'callHelp' })} />
         </div>
       )
-    case 'open':
+    case 'open': {
+      // Nobody knows where the hurt person is: that is asked at once, before who has the call; and nobody has it: what to do now stands before the question.
+      const ask = help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null
+      const nobody = ask !== null && heardLineOf({ status: help.status, heard: help.heard ?? null })?.tone === 'danger'
       return (
-        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
+        <div className="fw-in-help" role="status">
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
+          {help.notOver ? <p className="fw-in-emergency-line" role="alert">{tc('calledAgain')}</p> : null}
+          {nobody ? <p className="fw-in-emergency-line"><strong>{model.number === null ? tc('notSent.doAmbulance') : tc('notSent.do', { number: model.number })}</strong></p> : null}
+          {ask}
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
-          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
+          {help.sentAt ? <AnotherPerson sentAt={help.sentAt} onPress={() => onAction({ type: 'callAnother' })} /> : null}
+          {model.same ? <SamePerson model={model.same} online={model.online ?? true} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}
           </FloorButton>
           {help.status === 'ON_THE_WAY' ? null : (
-            <FloorButton size="md" variant="quiet" icon={<X />} onClick={() => onAction({ type: 'hurtMistake' })}>
-              {tb('card.mistake')}
-            </FloorButton>
+            <AskMistake label={tb('card.mistake')} onYes={() => onAction({ type: 'hurtMistake' })} />
           )}
         </div>
       )
+    }
   }
 }
 
@@ -195,7 +226,7 @@ export function EmergencyLine({ model, t, injury }: { model: EmergencyModel; t: 
   const count = model.firstAiders?.length ?? null
   return (
     <TaskLine tone="danger" icon={<PhoneCall />}>
-      {injury ? t('emergency.lineInjury', { number: model.number }) : t('emergency.line', { number: model.number })}
+      {model.number === null ? t(injury ? 'emergency.lineInjuryAmbulance' : 'emergency.lineAmbulance') : t(injury ? 'emergency.lineInjury' : 'emergency.line', { number: model.number })}
       {count !== null && count > 0 ? ` ${t('emergency.lineAiders', { count })}` : ''}
     </TaskLine>
   )
@@ -245,14 +276,22 @@ export function PickStep({ label, tiles, value, onPick, locale }: { label: strin
 export type PeopleAction =
   | { readonly type: 'addMe' }
   | { readonly type: 'addWorker' }
+  | { readonly type: 'addColleague' }
   | { readonly type: 'addOutside' }
   | { readonly type: 'involvement'; readonly id: string; readonly involvement: 'INJURED' | 'INVOLVED' }
   | { readonly type: 'removePerson'; readonly id: string }
 
-const whoIcon = (who: PersonDraft['who']): ReactNode => (who === 'ME' ? <UserRound /> : who === 'WORKER' ? <UsersRound /> : <UserRoundPlus />)
+const whoIcon = (who: PersonDraft['who']): ReactNode => (who === 'ME' ? <UserRound /> : who === 'WORKER' || who === 'COLLEAGUE' ? <UsersRound /> : <UserRoundPlus />)
 
-/** Who was hurt or there (an incident only): each row hurt or only there, removable; the injury itself is the office's. */
-export function PeopleSection({ people, held, t, onAction }: { people: readonly PersonDraft[]; held: { me: string | null; worker: string | null; outside: string | null }; t: Translate; onAction: (action: PeopleAction) => void }) {
+/** The person as this one report shows them. */
+const nameOf = (person: PersonDraft, t: Translate): string =>
+  person.who === 'ME' ? t('people.me', { name: person.name }) : person.who === 'OUTSIDE' ? t('people.outsideName', { name: person.name }) : person.who === 'COLLEAGUE' && person.name === '' ? t('people.colleague') : person.name
+
+/**
+ * Who was hurt or there (an incident only): each row hurt or only there, removable; the injury itself is the office's. `named`: this device
+ * knows the people of the site by name; else a colleague is written by hand, or not named yet.
+ */
+export function PeopleSection({ people, held, named, t, onAction }: { people: readonly PersonDraft[]; named: boolean; held: { me: string | null; worker: string | null; outside: string | null }; t: Translate; onAction: (action: PeopleAction) => void }) {
   return (
     <section className="fw-floor-section" aria-labelledby="fw-in-people">
       <h3 id="fw-in-people" className="fw-floor-subtitle">
@@ -266,8 +305,8 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
               <span className="fw-floor-inline-icon" aria-hidden="true">
                 {whoIcon(person.who)}
               </span>
-              <span className="fw-in-person-name">{person.who === 'ME' ? t('people.me', { name: person.name }) : person.who === 'OUTSIDE' ? t('people.outsideName', { name: person.name }) : person.name}</span>
-              <span className="fw-in-person-how" role="group" aria-label={t('people.how', { name: person.name })}>
+              <span className="fw-in-person-name">{nameOf(person, t)}</span>
+              <span className="fw-in-person-how" role="group" aria-label={t('people.how', { name: nameOf(person, t) })}>
                 {(['INJURED', 'INVOLVED'] as const).map((involvement) => (
                   <FloorButton
                     key={involvement}
@@ -280,7 +319,7 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
                   </FloorButton>
                 ))}
               </span>
-              <FloorButton size="md" variant="quiet" icon={<Trash2 />} aria-label={t('people.remove', { name: person.name })} onClick={() => onAction({ type: 'removePerson', id: person.id })} />
+              <FloorButton size="md" variant="quiet" icon={<Trash2 />} aria-label={t('people.remove', { name: nameOf(person, t) })} onClick={() => onAction({ type: 'removePerson', id: person.id })} />
             </li>
           ))}
         </ul>
@@ -289,14 +328,13 @@ export function PeopleSection({ people, held, t, onAction }: { people: readonly 
         <FloorButton size="lg" variant="secondary" icon={<UserRound />} heldReason={held.me ? t(held.me) : null} onClick={() => onAction({ type: 'addMe' })}>
           {t('people.addMe')}
         </FloorButton>
-        <FloorButton size="lg" variant="secondary" icon={<UsersRound />} heldReason={held.worker ? t(held.worker) : null} onClick={() => onAction({ type: 'addWorker' })}>
-          {t('people.addWorker')}
+        <FloorButton size="lg" variant="secondary" icon={<UsersRound />} heldReason={held.worker ? t(held.worker) : null} onClick={() => onAction({ type: named ? 'addWorker' : 'addColleague' })}>
+          {t(named ? 'people.addWorker' : 'people.colleague')}
         </FloorButton>
         <FloorButton size="lg" variant="secondary" icon={<UserRoundPlus />} heldReason={held.outside ? t(held.outside) : null} onClick={() => onAction({ type: 'addOutside' })}>
           {t('people.addOutside')}
         </FloorButton>
       </div>
-      {held.worker && held.worker !== 'held.peopleFull' ? <p className="fw-floor-muted">{t(held.worker)}</p> : null}
     </section>
   )
 }

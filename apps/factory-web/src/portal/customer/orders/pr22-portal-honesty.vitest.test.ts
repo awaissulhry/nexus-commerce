@@ -164,7 +164,7 @@ describe('PR-22 item 5 — Money lists the issued deposit invoice the Files tab 
     const deposits = api.indexOf('...read.depositInvoices.map((row) => {')
     expect(deposits).toBeGreaterThan(-1)
     expect(api).toContain("return { id: row.id, kind: 'DEPOSIT_INVOICE' as const")
-    expect(deposits).toBeLessThan(api.indexOf("...read.invoices.map((row) => {"))
+    expect(deposits).toBeLessThan(api.indexOf("...read.invoices.map((row) => ({ id: row.id, kind: 'INVOICE' as const"))
     expect(deposits).toBeLessThan(api.indexOf("...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const"))
     expect(source('./view/MoneyTab.tsx')).toContain("depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice')")
   })

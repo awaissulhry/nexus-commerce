@@ -8,6 +8,7 @@ import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissi
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { documentsInForce } from '../../product/compliance/read'
 import { readDocuments } from '../../shipping/documents/read'
 import { readShipment, type ShipmentHeader } from '../../shipping/store'
 import { assertMayWriteDocument, dateDay, dateOf, declarationsCommand, mayRead, namesFor, officeOf, readVisibleDocument, refused, type Reader } from './common'
@@ -176,9 +177,10 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
     const companyId = order?.companyId ?? document.companyId ?? body.companyId ?? shipment?.companyId ?? null
     if (!companyId) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', message: 'This document is every company\'s: say which company made the batch.' }])
     if (!mayRead(context, companyId)) throw new ValidationError('The record is not valid.', [{ path: 'body/companyId', message: 'Not a company you reach.' }])
-    return { document, order, frozen, shipment, carries, companyId, recordedBefore }
+    const hasFile = (await documentsInForce(db, [document.id])).has(document.id)
+    return { document, order, frozen, shipment, carries, companyId, recordedBefore, hasFile }
   })
-  const { document, order, frozen, shipment, carries, companyId, recordedBefore } = prepared
+  const { document, order, frozen, shipment, carries, companyId, recordedBefore, hasFile } = prepared
   assertMayWriteDocument(context, DECLARATIONS_RECORD, companyId)
   const refusal = recordRefusal({
     document: { styleId: document.styleId, kind: document.kind, revision: document.revision, status: document.status, language: document.language },
@@ -189,6 +191,8 @@ export async function recordBatch(caller: CommandCaller, body: RecordBody, idemp
   })
   // B-W2b-288 (FU2:04): NOT_IN_FORCE — a superseded document and a batch made after it was replaced.
   if (refusal) throw refused(refusal.code === 'NOT_ISSUED' || refusal.code === 'NOT_IN_FORCE' || refusal.code === 'NOT_RELEASED' || refusal.code === 'SHIPMENT_CANCELLED' ? 'invalid_state' : 'conflict', refusal)
+  // What goes with a batch is a signed paper: one that was taken back did not.
+  if (!hasFile) throw refused('invalid_state', { code: 'NO_FILE', message: 'No signed file of this paper is in force: it was taken back. Add the signed one first.' })
   const batchNumber = order ? order.batchNumber! : body.batchNumber!.trim()
   const { result } = await declarationsCommand(
     caller,

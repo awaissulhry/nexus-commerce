@@ -1,8 +1,8 @@
-import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
+import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
-import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
+import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '../approvals/permissions'
 import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_VIEW } from '../product/changes/permissions'
 import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
@@ -24,6 +24,7 @@ import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
+import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
@@ -53,7 +54,7 @@ import { phrase, whyKey, type Phrase, type WordParams } from './words'
  * asked (four eyes), and only with the grain the decision rests on. A row nobody may act on is not shown to a viewer
  * (design: "sources the person cannot see are simply not sources"; never an item without the right to act on it).
  *
- * Rank (stable): severity, then due date (none last), then age (oldest first), then the row's key. Amounts follow the
+ * Rank (stable): where a person was hurt (FIRST_KINDS), then severity, then due date (none last), then age (oldest first), then the row's key. Amounts follow the
  * reader's grains twice: `presentItem` (insights/present) adds an amount to the sentence and to the row only for a reader holding its grain,
  * and the API's grain filter drops the marked fields again (money.<grain> in the contract).
  *
@@ -136,6 +137,15 @@ export const ATTENTION_KINDS = [
   // The factory's own mailbox lets no mail out (its service no longer takes the password, or the day's mails are used up): for who
   // manages the connections, repaired on Connections.
   'MAIL_STOPPED',
+  // An accident that nobody read, or read and did not say how serious it is: for who keeps the accidents of the site.
+  'ACCIDENT_REPORTED',
+  // The hours the law gives for the report to INAIL, from the certificate to the report: for who keeps those reports.
+  'INAIL_DEADLINE',
+  // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
+  // the Quality check page.
+  'FINAL_INSPECTION',
+  // A yes the person asked for, and the thing changed since: nobody can say yes to it any more, so it is asked again.
+  'YES_AGAIN',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
@@ -155,6 +165,12 @@ export const isAttentionKind = (value: unknown): value is AttentionKind => typeo
 export const PERSONAL_KINDS = ['TASK_DUE', 'MENTION', 'RULE_ALERT', /* B-W2b-388 */ 'REMINDER'] as const satisfies readonly AttentionKind[]
 export type PersonalKind = (typeof PERSONAL_KINDS)[number]
 export const isPersonalKind = (kind: AttentionKind): kind is PersonalKind => (PERSONAL_KINDS as readonly string[]).includes(kind)
+
+/**
+ * A person was hurt: these rows stand before every other one, whatever its severity, and each answer of Today carries them beside its page
+ * (`first`), so a page that asks for one category alone still says them.
+ */
+export const FIRST_KINDS: ReadonlySet<AttentionKind> = new Set<AttentionKind>(['INAIL_DEADLINE', 'ACCIDENT_REPORTED', 'HURT_REPORT'])
 
 export const SEVERITIES = ['HIGH', 'MEDIUM', 'LOW'] as const
 export type Severity = (typeof SEVERITIES)[number]
@@ -489,6 +505,47 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['email.mailbox_changed'],
   }),
+  // Accidents nobody read, or without a word on how serious (modules/insights/sources/accidents.ts); opened on the accident. No word of health.
+  ACCIDENT_REPORTED: rule({
+    kind: 'ACCIDENT_REPORTED',
+    category: 'ALERT',
+    label: 'Accidents to read',
+    view: SAFETY_INCIDENTS_VIEW,
+    act: [SAFETY_INCIDENTS_MANAGE],
+    decide: 'OPEN',
+    live: ['incident.reported', 'incident.seen', 'incident.changed'],
+  }),
+  // Reports to INAIL that are due (the same file); who sends them has the right to the people of the accident.
+  INAIL_DEADLINE: rule({
+    kind: 'INAIL_DEADLINE',
+    category: 'ALERT',
+    label: 'Reports to INAIL that are due',
+    view: SAFETY_INCIDENTS_VIEW,
+    act: [SAFETY_INCIDENTS_PEOPLE],
+    decide: 'OPEN',
+    live: ['inail_filing.changed', 'incident.changed'],
+  }),
+  // Garments at the quality step or past it whose order has its final inspection still to come (modules/insights/sources/final-inspections.ts).
+  FINAL_INSPECTION: rule({
+    kind: 'FINAL_INSPECTION',
+    category: 'ALERT',
+    label: 'Finished garments that wait for their final inspection',
+    view: QUALITY_INSPECTIONS_VIEW,
+    act: [QUALITY_INSPECTIONS_RECORD],
+    decide: 'OPEN',
+    live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again,
+  // so it is theirs alone (APPROVAL), never an alert for everybody.
+  YES_AGAIN: rule({
+    kind: 'YES_AGAIN',
+    category: 'APPROVAL',
+    label: 'Your requests that must be asked again',
+    view: APPROVALS_VIEW,
+    act: [APPROVALS_REQUEST],
+    decide: 'OPEN',
+    live: ['approval.requested', 'approval.decided', 'approval.withdrawn', 'approval.stale'],
+  }),
   // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
   HURT_REPORT: rule({
     kind: 'HURT_REPORT',
@@ -513,7 +570,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   PAPER_MISSING: rule({
     kind: 'PAPER_MISSING',
     category: 'ALERT',
-    label: 'Papers that checked pieces wait for',
+    label: 'Papers that pieces or boxes wait for',
     view: CERTIFICATES_VIEW,
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
@@ -646,6 +703,8 @@ export interface AttentionCandidate {
   readonly sentence: Phrase
   readonly blocks: Phrase | null
   readonly due: BusinessDate | null
+  /** Where the law counts hours: the moment itself, so that of two rows of one day the earlier hour stands first. Never sent. */
+  readonly dueAt?: Date
   /** Since when it waits (its age). */
   readonly since: Date
   /** The permissions that act on THIS row, when only some of the kind's do (a style's blockers). */
@@ -746,6 +805,8 @@ export interface AttentionItem {
   /** The figure the sentence quotes, when the reader holds its grain (the web shows it beside the sentence). */
   readonly sentenceFigure: AmountField | null
   readonly due: { readonly date: BusinessDate; readonly days: number; readonly word: 'OVERDUE' | 'TODAY' | 'SOON' | null } | null
+  /** The moment of a due date that has one (AttentionCandidate.dueAt): it ranks, and is never sent. */
+  readonly dueAt?: Date | undefined
   readonly since: Date
   readonly ageDays: number
   readonly decide: DecideMode
@@ -816,10 +877,10 @@ export function matchesScope(row: Pick<AttentionScope, 'companyId' | 'siteId'>, 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = Object.freeze({ HIGH: 0, MEDIUM: 1, LOW: 2 })
 const NO_DUE = '9999-12-31'
 
-/** A row's place in the rank: severity, due date (none last), age (oldest first), key. */
+/** A row's place in the rank: severity (a person was hurt: before all of them), due date, with its hour where the law counts hours (none last), age (oldest first), key. */
 export type RankKey = readonly [number, string, string, string]
 
-export const rankKeyOf = (item: Pick<AttentionItem, 'severity' | 'due' | 'since' | 'key'>): RankKey => [SEVERITY_RANK[item.severity], item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
+export const rankKeyOf = (item: Pick<AttentionItem, 'kind' | 'severity' | 'due' | 'dueAt' | 'since' | 'key'>): RankKey => [FIRST_KINDS.has(item.kind) ? -1 : SEVERITY_RANK[item.severity], item.dueAt?.toISOString() ?? item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
 
 export function compareRankKeys(a: RankKey, b: RankKey): number {
   if (a[0] !== b[0]) return a[0] - b[0]

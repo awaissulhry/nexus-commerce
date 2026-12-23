@@ -18,8 +18,10 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { uploadBody } from '../../../platform/files/testing/office-only'
+import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { hurtCallClosed } from './hurt-calls'
+import { INCIDENT_RULES } from './notices'
 
 /**
  * What a call for a hurt person leaves behind, read by the READY-MADE roles as they stand (never by a session made up for the test): the safety
@@ -58,9 +60,9 @@ type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
 let count = 0
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: object) =>
+const call = (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': `p-${run}-${++count}` }) }, ...(payload ? { payload } : {}) })
-const ok = async (session: string, method: 'GET' | 'POST', url: string, payload?: object): Promise<Json> => {
+const ok = async (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object): Promise<Json> => {
   const response = await call(session, method, url, payload)
   expect([200, 201], `${session} ${url} ${response.body}`).toContain(response.statusCode)
   return response.json()
@@ -157,7 +159,7 @@ describe('what a call for a hurt person leaves behind', () => {
     await ok('helper', 'POST', `/production/calls/${helped}/here`, {})
     await ok('phone', 'POST', `/production/calls/station/${helped}/cancel`, {})
     expect(await hurtCallClosed(system(), { callId: helped })).toBe(true)
-    expect(await waiting('safety_officer', helped)).toMatchObject({ takenBack: true, calledOff: false, closedByNobody: false })
+    expect(await waiting('safety_officer', helped)).toMatchObject({ takenBack: true, calledOff: false, stillOpen: false })
 
     const onTheirWay = await hurt('phone')
     await ok('helper', 'POST', `/production/calls/${onTheirWay}/on-the-way`, {})
@@ -217,8 +219,219 @@ describe('what a call for a hurt person leaves behind', () => {
       expect(one, key).toMatchObject({ worker: null, workerHidden: true, device: null, payload: {} })
       for (const body of [JSON.stringify(one), JSON.stringify(row)]) for (const secret of [A.operator, A.phone, NAME, 'bleeding', 'doctor']) expect(body, key).not.toContain(secret)
     }
+    // Asked for the phone it came from, it is not in the answer: the question itself would name the person.
+    for (const [key, there] of [['production_manager', false], ['owner', true]] as const) {
+      expect(((await ok(key, 'GET', `/floor-sync/refused?status=ALL&deviceId=${A.phone}`)).refused as Json[]).some((entry) => entry.id === refusedId), key).toBe(there)
+    }
     const history = async (key: string) => (await ok(key, 'GET', `/audit/FloorRefusedAction/${refusedId}`)).entries as Json[]
     expect(JSON.stringify(await history('owner'))).toContain(A.operator)
     expect(JSON.stringify(await history('production_manager'))).not.toMatch(new RegExp(`${A.operator}|${A.phone}|doctor`))
+  })
+
+  it('a refused answer is as open as the call it answers; a refused call nobody closed is whole for one day', async () => {
+    const [answerId, oldId, eventId, pauseId] = [newId(), newId(), newId(), newId()]
+    const row = (id: string, kind: string, payload: object, age: string) => `INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "serverTime", status, "updatedAt")
+      VALUES ('${id}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.leadPhone}', '${id}', '${kind}', 1, 'CALL_CLOSED', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${A.lead}', '${A.lead}', now() - interval '${age}', 'OPEN', now());`
+    // A call that arrived and was sent again because its answer was lost: only the ledger of the device says it.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      ${row(answerId, 'andon.call.answer', { callId: solved, step: 'SOLVE', resolutionNote: ANSWER }, '1 minute')}
+      ${row(oldId, 'andon.call.send', { code: 'SAFETY', note: WORDS }, '25 hours')}
+      INSERT INTO "FloorSyncEvent" (id, "tenantId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", "serverTime", outcome, "resultType", "resultId", "requestId")
+      VALUES ('${eventId}', '${A.tenant}', '${A.siteA1}', '${A.phone}', 'made-up-again', 'andon.call.send', 7, now(), 'ACCEPTED', 'HelpCall', '${solved}', 'made-up-again-request');
+      INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", "requestId")
+      VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', now(), 'FLOOR', '${A.operator}', '${A.phone}', 'floorsync.recordEvent', 'FloorSyncEvent', '${eventId}', 'made-up-again-request');
+      INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", "requestId")
+      VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', now(), 'FLOOR', '${A.operator}', '${A.phone}', 'production.bookWaiting', 'OffStandardEntry', '${pauseId}', 'made-up-again-request');
+      END $$`)
+    for (const id of [answerId, oldId]) {
+      expect((await ok('production_manager', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ status: 'OPEN', healthHidden: true, worker: null, device: null, payload: {} })
+      expect((await ok('owner', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ status: 'OPEN', healthHidden: false })
+    }
+    const pressed = async (key: string, url: string) => ((await ok(key, 'GET', url)).entries as Json[]).filter((entry) => entry.requestId === 'made-up-again-request')
+    expect(await pressed('production_manager', '/audit?recordType=FloorSyncEvent')).toMatchObject([{ actorId: null, deviceId: null, recordId: null }])
+    expect(await pressed('production_manager', `/audit?actorId=${A.operator}`)).toEqual([])
+    expect((await pressed('owner', `/audit?actorId=${A.operator}`)).map((entry) => entry.recordId).sort()).toEqual([eventId, pauseId].sort())
+    // The pause the same press booked has a page that names the person: no way to it from the history.
+    const [ledger] = await pressed('production_manager', '/audit?recordType=FloorSyncEvent')
+    expect((await ok('production_manager', 'GET', `/audit/entries/${ledger!.id}`)).siblings).toMatchObject([{ recordType: 'OffStandardEntry', recordId: null }])
+    expect((await ok('owner', 'GET', `/audit/entries/${ledger!.id}`)).siblings).toMatchObject([{ recordType: 'OffStandardEntry', recordId: pauseId }])
+  })
+
+  it('a refused report of an accident says who was hurt to the safety people only, from the moment it came', async () => {
+    const [named, words, plain] = [newId(), newId(), newId()]
+    const report = (id: string, payload: object) => `INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "serverTime", status, "updatedAt")
+      VALUES ('${id}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.phone}', '${id}', 'safety.incident.report', 1, 'INVALID', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${A.operator}', '${A.operator}', now(), 'OPEN', now());`
+    const people = [{ who: 'COLLEAGUE', outsideName: 'Made-up Nina', involvement: 'INVOLVED' }]
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      ${report(named, { kind: 'NEAR_MISS', place: 'Made-up yard', people })}
+      ${report(words, { kind: 'INJURY', place: 'Made-up yard', what: WORDS })}
+      ${report(plain, { kind: 'HAZARD', place: 'Made-up yard', what: 'Made-up: oil on the floor' })}
+      END $$`)
+    for (const id of [named, words, plain]) {
+      const one = (await ok('production_manager', 'GET', `/floor-sync/refused/${id}`)).refused
+      expect(one).toMatchObject({ status: 'OPEN', healthHidden: true, worker: null, device: null, payload: {} })
+      expect(JSON.stringify(one)).not.toMatch(/Nina|bleeding|oil/)
+      expect((await ok('owner', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ healthHidden: false, deviceId: A.phone })
+    }
+  })
+
+  it('one door: the pages of the calls and the file routes show a closed one to nobody of the office, the safety people neither', async () => {
+    for (const key of OFFICE_ROLES.filter((role) => role.permissions.includes('production.calls.view')).map((role) => role.key)) {
+      const { call: seen } = await ok(key, 'GET', `/production/calls/${solved}`)
+      expect(seen, key).toMatchObject({ note: null, resolutionNote: null, caller: null, healthHidden: true, healthOpens: SAFETY_ROLES.includes(key) })
+      expect(JSON.stringify(seen), key).not.toContain(NAME)
+    }
+    for (const key of SAFETY_ROLES) {
+      expect((await call(key, 'GET', `/files/${fileId}`)).statusCode, key).toBe(404)
+      expect(((await ok(key, 'GET', `/files?recordType=HelpCall&recordId=${solved}`)).files as Json[]).length, key).toBe(0)
+      expect((await call(key, 'POST', `/safety/incidents/calls/${solved}/open`)).statusCode, key).toBe(200)
+    }
+  })
+})
+
+describe('a report of an accident that did not arrive', () => {
+  const refusedOf = async (payload: object, extra: { readonly status?: string } = {}) => {
+    const id = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "deviceTime", "serverTime", status, "discardedAt", "discardedBy", "discardReason", "updatedAt")
+      VALUES ('${id}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.phone}', '${id}', 'safety.incident.report', 1, 'INVALID', 'Made-up: the place is gone', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${A.operator}', '${A.operator}', now() - interval '2 hours', now(), '${extra.status ?? 'OPEN'}', ${extra.status ? "now(), 'FLOOR', 'Discarded on the phone'" : 'NULL, NULL, NULL'}, now());
+      END $$`)
+    return id
+  }
+  const HURT_ONE = { kind: 'INJURY', what: 'Made-up: fell from the ladder', machineId: newId(), language: 'en', people: [{ who: 'ME', involvement: 'INVOLVED' }, { who: 'WORKER', workerId: A.lead, involvement: 'INJURED', bodyParts: ['HAND'], nature: 'CUT' }, { who: 'COLLEAGUE', involvement: 'INJURED' }] }
+  const listed = async (key: string, id: string) => ((await ok(key, 'GET', '/safety/incidents/refused')).reports as Json[]).find((row) => row.id === id)
+
+  it('rings for the safety people of that site only, and says neither who nor which device', async () => {
+    const id = await refusedOf(HURT_ONE)
+    // Two people of the office with roles as they stand: one of the safety office, one of production.
+    const office = await Promise.all(
+      ['safety_officer', 'production_manager'].map(async (key) => {
+        const [user, role] = [newId(), newId()]
+        const { permissions } = OFFICE_ROLES.find((entry) => entry.key === key)!
+        await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, $3, $4, 'ACTIVE', 'en')`, [user, A.tenant, `${user}@example.test`, `Made-up bell ${key}`])
+        await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions) VALUES ($1, $2, $3, 'Made up', 'OFFICE', $4::text[])`, [role, A.tenant, `bell_${key}`, permissions])
+        await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '1 day')`, [newId(), A.tenant, user, role])
+        return user
+      }),
+    )
+    const rule = INCIDENT_RULES.find((entry) => entry.name === 'safety.reportRefused')!
+    const ring = (kind: string) => system().withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, A.tenant, new Date()), { refusedId: id, deviceId: A.phone, kind, code: 'INVALID', final: true })))
+    const drafts = await ring('safety.incident.report')
+    expect(drafts.map((draft) => draft.userId)).toContain(office[0])
+    expect(drafts.map((draft) => draft.userId)).not.toContain(office[1])
+    for (const draft of drafts) {
+      expect(draft).toMatchObject({ category: 'ALERT', messageKey: 'notifications.safety.reportRefused', anchor: `refused-report:${id}` })
+      expect(JSON.stringify(draft)).not.toMatch(/Made-up phone|ladder/)
+      expect(JSON.stringify(draft)).not.toContain(NAME)
+    }
+    expect(await ring('production.scan.report')).toEqual([])
+  })
+
+  it('the safety people see that it waits, without a name; they open it, each opening recorded; nobody else finds it', async () => {
+    const id = await refusedOf(HURT_ONE)
+    const lead = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [A.lead]))[0]!.name
+    for (const key of SAFETY_ROLES) {
+      const row = await listed(key, id)
+      expect(row, key).toMatchObject({ kind: 'INJURY', hurt: true, fromOwnPhone: true, thrownAway: false })
+      for (const secret of [NAME, lead, 'ladder', 'Made-up phone']) expect(JSON.stringify(row), key).not.toContain(secret)
+      const { report, recorded } = await ok(key, 'POST', `/safety/incidents/refused/${id}/open`)
+      expect(recorded).toBe(true)
+      expect(report).toMatchObject({ sender: NAME, what: 'Made-up: fell from the ladder', why: 'Made-up: the place is gone' })
+      expect((report.people as Json[]).map((person) => [person.name, person.unnamed, person.involvement])).toEqual([[NAME, false, 'INVOLVED'], [lead, false, 'INJURED'], ['A colleague', true, 'INJURED']])
+      expect(await admin(`SELECT what::text AS what, "employeeId" FROM "ProtectedView" WHERE "recordType" = 'REFUSED_REPORT' AND "recordId" = $1 AND "viewerId" = $2`, [id, USER.get(key)])).toEqual([{ what: 'OPEN', employeeId: null }])
+    }
+    for (const key of OTHERS) {
+      expect((await call(key, 'GET', '/safety/incidents/refused')).statusCode, key).toBe(403)
+      for (const act of ['open', 'report', 'bring-back']) expect([403, 404], `${key} ${act}`).toContain((await call(key, 'POST', `/safety/incidents/refused/${id}/${act}`)).statusCode)
+    }
+    const kept = JSON.stringify([await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope LIKE 'safety.%'`), await admin(`SELECT "before", "after", reason FROM "AuditLog" WHERE action LIKE 'safety.%efused%'`)])
+    expect(kept).not.toMatch(/ladder/)
+    expect((await call('hr', 'POST', `/safety/incidents/refused/${newId()}/open`)).statusCode).toBe(404)
+  })
+
+  it('one press makes the report of it, once, with what still holds; the report taken back as a mistake lets it wait again', async () => {
+    const id = await refusedOf(HURT_ONE, { status: 'DISCARDED' })
+    expect(await listed('safety_officer', id)).toMatchObject({ thrownAway: true })
+    const { incident } = await ok('safety_officer', 'POST', `/safety/incidents/refused/${id}/report`)
+    expect(await listed('safety_officer', id)).toBeUndefined()
+    const second = await call('hr', 'POST', `/safety/incidents/refused/${id}/report`)
+    expect([second.statusCode, second.json().error.issues[0].path]).toEqual([409, 'refusal/REFUSED_REPORT_DONE'])
+    const record = (await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)).incident
+    expect(record).toMatchObject({ kind: 'INJURY', what: 'Made-up: fell from the ladder', people: { count: 3, injured: 2, unnamed: 1 }, reporter: { kind: 'USER' }, place: 'The place named in the report is not there any more' })
+    // Nobody said how serious it is, then somebody who was hurt is not named yet: it cannot be closed, and says why.
+    const closing = async (version: number) => {
+      const close = await call('safety_officer', 'POST', `/safety/incidents/${incident.id}/close`, { version })
+      return [close.statusCode, close.json().error.issues[0].path]
+    }
+    expect(await closing(record.version)).toEqual([409, 'refusal/NO_SEVERITY'])
+    const { version } = (await ok('safety_officer', 'PATCH', `/safety/incidents/${incident.id}`, { version: record.version, severity: 'FIRST_AID' })).incident
+    expect(await closing(version)).toEqual([409, 'refusal/PERSON_NOT_NAMED'])
+    await ok('safety_officer', 'POST', `/safety/incidents/${incident.id}/cancel`, { version, reason: 'Made-up: pressed by mistake' })
+    expect(await listed('safety_officer', id)).toBeDefined()
+  })
+
+  it('put away with one of two reasons, and brought back', async () => {
+    const id = await refusedOf({ kind: 'HAZARD', place: 'Made-up yard', what: 'Made-up: oil on the floor' })
+    expect(await listed('hr', id)).toMatchObject({ kind: 'HAZARD', hurt: false })
+    await ok('hr', 'POST', `/safety/incidents/refused/${id}/put-away`, { reason: 'HERE_ALREADY' })
+    expect(await listed('hr', id)).toBeUndefined()
+    await ok('hr', 'POST', `/safety/incidents/refused/${id}/bring-back`)
+    expect(await listed('hr', id)).toBeDefined()
+    expect((await call('hr', 'POST', `/safety/incidents/refused/${id}/put-away`, { reason: 'made up' })).statusCode).toBe(400)
+  })
+
+  it('who was hurt was there then: a worker switched off before the phone came online is no reason to refuse the report', async () => {
+    const setStatus = (status: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Worker" SET status = '${status}' WHERE id = '${A.lead}'; END $$`)
+    await setStatus('INACTIVE')
+    try {
+      const { incident } = await ok('phone', 'POST', '/safety/floor/incidents', { kind: 'INJURY', place: 'Seed hall', language: 'en', people: [{ who: 'WORKER', workerId: A.lead, involvement: 'INJURED' }] })
+      expect((await ok('hr', 'GET', `/safety/incidents/${incident.id}`)).incident.people).toMatchObject({ injured: 1, unnamed: 0 })
+    } finally {
+      await setStatus('ACTIVE')
+    }
+  })
+})
+
+describe('an accident report from an own phone', () => {
+  it('a colleague is a colleague: picked by name, or written by hand, or not named yet; the record says it came from an own phone, never whose', async () => {
+    const lead = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [A.lead]))[0]!.name
+    const start = await ok('phone', 'GET', '/safety/floor/incidents/start')
+    expect((start.colleagues as Json[]).map((row) => row.id)).toEqual(expect.arrayContaining([A.lead, A.operator]))
+    const { incident } = await ok('phone', 'POST', '/safety/floor/incidents', {
+      kind: 'INJURY', place: 'Seed hall', language: 'en',
+      people: [{ who: 'WORKER', workerId: A.lead, involvement: 'INJURED' }, { who: 'COLLEAGUE', involvement: 'INVOLVED' }, { who: 'COLLEAGUE', outsideName: 'Made-up Nina', involvement: 'INVOLVED' }, { who: 'OUTSIDE', outsideName: 'Made-up driver', involvement: 'INVOLVED' }],
+    })
+    const { people } = await ok('hr', 'POST', `/safety/incidents/${incident.id}/people/open`)
+    const said = (people as Json[]).map((person) => [person.employee?.name ?? person.outsideName, person.employee === null && !person.colleague])
+    expect(said).toEqual(expect.arrayContaining([[lead, false], ['A colleague', false], ['Made-up Nina', false], ['Made-up driver', true]]))
+    // The office says who it was: from the staff list, and back again. Before it the report to INAIL cannot name them, after it it can.
+    const employee = newId()
+    await admin(`INSERT INTO "Employee" (id, "tenantId", "companyId", "siteId", "firstName", "lastName", "displayName", "startDate", "updatedAt") VALUES ($1, $2, $3, $4, 'Made-up', 'Tina', 'Made-up Tina', '2024-01-01', now())`, [employee, A.tenant, A.companyA, A.siteA1])
+    const second = (await ok('phone', 'POST', '/safety/floor/incidents', { kind: 'INJURY', place: 'Seed hall', language: 'en', people: [{ who: 'COLLEAGUE', involvement: 'INJURED', bodyParts: ['HAND'], nature: 'CUT' }] })).incident
+    const opened = async () => ((await ok('hr', 'POST', `/safety/incidents/${second.id}/people/open`)).people as Json[])[0]!
+    const unnamed = await opened()
+    expect(unnamed).toMatchObject({ employee: null, outsideName: 'A colleague', colleague: true })
+    const filing = () => call('hr', 'POST', `/safety/incidents/${second.id}/filings`, { incidentPersonId: unnamed.id, expectedAbsenceDays: 5 })
+    expect((await filing()).statusCode).toBe(409)
+    const injury = { involvement: 'INJURED', bodyParts: unnamed.bodyParts, bodySide: unnamed.bodySide, nature: unnamed.nature, firstAidGiven: false, sentToHospital: false }
+    const named = await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, employeeId: employee, version: unnamed.version })
+    expect(await opened()).toMatchObject({ employee: { id: employee, name: 'Made-up Tina' }, outsideName: null, colleague: false, bodyParts: ['HAND'], nature: 'CUT' })
+    const back = await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, outsideName: 'A colleague', colleague: true, version: named.person.version })
+    expect(await opened()).toMatchObject({ employee: null, outsideName: 'A colleague', colleague: true })
+    await ok('hr', 'PATCH', `/safety/incidents/${second.id}/people/${unnamed.id}`, { ...injury, employeeId: employee, version: back.person.version })
+    expect([200, 201]).toContain((await filing()).statusCode)
+    const { incident: record } = await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)
+    expect(record.reporter).toMatchObject({ kind: 'WORKER', ownPhone: true, device: null })
+    // The phone becomes a station's tablet later: the report still says how it came, never the name the phone had.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Device" SET mode = 'STATION', "personalWorkerId" = NULL WHERE id = '${A.phone}'; END $$`)
+    expect((await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)).incident.reporter).toMatchObject({ ownPhone: true, device: null })
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Device" SET mode = 'PHONE', "personalWorkerId" = '${A.operator}' WHERE id = '${A.phone}'; END $$`)
+    expect(JSON.stringify(record)).not.toContain('Made-up phone of one person')
+    // A site that keeps no names gives none: there it is "a colleague".
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      DELETE FROM "ProductionSettings" WHERE "siteId" = '${A.siteA1}';
+      INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "scanSubject", "updatedAt") VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'STATION', now());
+      END $$`)
+    expect((await ok('phone', 'GET', '/safety/floor/incidents/start')).colleagues).toEqual([])
   })
 })

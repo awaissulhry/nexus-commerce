@@ -1,5 +1,6 @@
 'use client'
 
+import { keepCheckPin } from './basket/check/check-pin'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { floorTimeZone, setFloorTimeZone } from './format'
 import { usePathname, useRouter } from 'next/navigation'
@@ -27,6 +28,7 @@ import { browserStorage } from './queue/storage'
 import { DeviceReporter, readBattery, readNetwork, sendDeviceState } from './queue/report'
 import { AppUpdater, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
 import { shellQueueOf, type ShellQueue } from './shell/banner'
+import { followCall } from './tasks/help/follow'
 import { keptSender } from './tasks/clock/api'
 import { tabletKeeper } from './tasks/sds/keep'
 import { refreshKept } from './tasks/sds/refresh'
@@ -40,6 +42,7 @@ import { basketPath } from './basket/model'
 import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
+import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
@@ -47,7 +50,7 @@ import { NumberLine } from './calls/view/NumberLine'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
-import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
+import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runReleaseUndo } from './basket/undo/release'
 import { runDoneUndo } from './basket/undo/done'
@@ -55,10 +58,15 @@ import { runDoneUndo } from './basket/undo/done'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
+import { WindowHelp } from './frame/view/WindowHelp'
+import { WindowHelpContext, type WindowHelpProps } from '../lib/window-shell/window-help'
 import { guardSamePlace } from './frame/same-place'
+import { EmergencyNumber } from './frame/view/EmergencyLine'
+import { LeaveAsk } from './frame/LeaveAsk'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
+import { forgetIncidentStart } from './tasks/incident/starts'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
 import { FloorChatHost } from './chat/FloorChatHost'
@@ -225,6 +233,8 @@ const CLOCK = '/floor/clock'
 const MY_DAY = '/floor/myday'
 /** B-W2b-70: Call for help (SCR-172), the frame's Help button; the Line view (SCR-168), where a LINE tablet lands. */
 const HELP = '/floor/help'
+/** Pages that are about help themselves: their windows have no second Help. */
+const ABOUT_HELP = new Set([HELP, '/floor/incident'])
 /** The pages that say themselves where the call for a person hurt stands. */
 const SAYS_UNSENT: ReadonlySet<string> = new Set([TASK_ROUTES.help, TASK_ROUTES.incident])
 const LINE_VIEW = '/floor/lineview'
@@ -318,6 +328,16 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
+  // Whose PIN signs a quality check now, and until when: gone with the person (basket/check/check-pin).
+  useEffect(() => keepCheckPin(me ? { name: me.worker.displayName, until: me.session.checkUntil ?? null } : null), [me])
+  // A share-out, or something told, that waited here has its answer: the bar never goes on saying that it waits.
+  const keptShare = undo.entry?.kind === 'give' || undo.entry?.kind === 'told' ? (undo.entry.kept?.clientEventId ?? null) : null
+  const keptAnswer = keptShare === null ? undefined : queueSnapshot.items.find((item) => item.clientEventId === keptShare)
+  useEffect(() => {
+    if (keptShare === null || !keptAnswer) return
+    if (keptAnswer.state === 'recorded' && keptAnswer.result) undoStore.settle(keptShare, keptAnswer.result.id)
+    if (keptAnswer.state === 'refused' && keptAnswer.refusal?.final) undoStore.settle(keptShare, null)
+  }, [keptShare, keptAnswer])
   // owb-fl-lm1: the phone's frame on this page, and the bar page last opened (a basket page marks it; Back goes there).
   // owr-s5-4 (R6 D8): a tablet at a production station takes it on the basket pages too (its station's mode says which station).
   const phoneOn = phoneFrameOn({ mode: me?.device.mode, stationMode: me ? modeOf(me.device.station, me.device.mode) : null, signedIn: me !== null, pinMustChange: Boolean(me?.pinMustChange), permissions: me?.permissions ?? [], path: pathname })
@@ -437,6 +457,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       setSessionLocale(null)
       forgetSessionLocales(sessionMemory) // owr-s5-f4 (N6): never kept after sign-out
       forgetAllDepartments() // N27: a leader's All departments, never kept after sign-out
+      forgetIncidentStart() // the names of the people of the site
       setSwitched(null)
       setArriving(false)
       setCrewStep(null)
@@ -684,6 +705,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
   const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
+  // The number to call for a person hurt: of this device's own site, before the sign-in too, and kept for a start with no network.
+  // The sign-in brings the number (kept on the device); a page that asked the office since knows the newest (tasks/help/kept.ts).
+  const signInNumber = siteNumberOf(me, device)
+  const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
+  const deviceKey = me?.device.id ?? device?.device.id ?? null
+  useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
@@ -721,9 +748,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber) } : null,
-        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id, device.site.emergencyNumber) } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
+        aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
+        deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
+        calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -789,6 +816,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return callsForMe.drawn(action.callId)
           case 'call-basket':
             return router.push(basketPath(action.code))
+          case 'call-own':
+            followCall(action.callId)
+            return router.push(HELP)
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -797,7 +827,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, siteNumber, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -886,16 +916,30 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     appUpdate: { ...updateSnapshot, step },
   }
 
+  // The red Help in the head of every window: a window covers the page's own.
+  const goHelp = useRef<(close: () => void) => void>(() => undefined)
+  goHelp.current = (close) => {
+    if (helpDoor.fromWindow(close)) return
+    if (me) router.push(HELP)
+    else setUi((current) => ({ ...current, help: true }))
+  }
+  const [WindowHelpHere] = useState(() => ({ close }: WindowHelpProps) => <WindowHelp onPress={() => goHelp.current(close)} />)
+
   return (
     <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
-          {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <AlarmKeeper />
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
-          <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
-          {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
-          <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+          <WindowHelpContext.Provider value={ABOUT_HELP.has(pathname) ? null : WindowHelpHere}>
+            <EmergencyNumber number={siteNumber}>
+              {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+              <AlarmKeeper />
+              <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+              <LeaveAsk />
+              <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
+              {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
+              <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+            </EmergencyNumber>
+          </WindowHelpContext.Provider>
         </FloorContext.Provider>
       </FloorWordsProvider>
     </I18nProvider>
@@ -938,10 +982,11 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
+  if (entry.kind === 'told') return undoStore.finish(await runToldUndo(api, queue, online, entry).catch(() => 'failed' as const))
   if (entry.kind === 'release') return undoStore.finish(await runReleaseUndo(api, online, entry).catch(() => 'failed' as const))
-  const hand = entry.kind === 'give' ? runGiveUndo(api, entry) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
+  const hand = entry.kind === 'give' ? (entry.kept ? runKeptShareUndo(api, queue, online, entry) : runGiveUndo(api, entry)) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
   const result = await hand.catch(() => 'failed' as const)
-  if (typeof result === 'object') return undoStore.ask(result)
+  if (typeof result === 'object' && result.kind === 'asks') return undoStore.ask(result)
   undoStore.finish(result)
 }
 

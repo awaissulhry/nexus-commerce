@@ -239,7 +239,7 @@ describe('the face draws its model', () => {
     const held = { key: 'held.released', params: { revision: 2, next: 3 } }
     const html = render(createElement(RouteView, { model: ready({ held, start: { next: 3 }, lock: { revision: 2 } }), actions: { ...actions, onStartRevision: () => undefined } }))
     expect(html).toContain('aria-disabled="true"')
-    expect(textOf(html)).toContain('Revision 2 is released: it is frozen. Start the next revision to change it.')
+    expect(textOf(html)).toContain('Version 2 is released: it is frozen. Start the next version to change it.')
   })
 
   it('owr-s4-11 (look SP-9 / W70): the steps table spans the card — this tab\'s own classes, never the record thread\'s; "Which route" 34 px pills', () => {

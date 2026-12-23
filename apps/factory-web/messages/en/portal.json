@@ -24,7 +24,10 @@
     "deliveries": "Deliveries",
     "profile": "Profile",
     "accounting": "Accounting",
-    "auditRoom": "Audit room"
+    "auditRoom": "Audit room",
+    "moneyPapers": "Money & papers",
+    "papers": "Papers",
+    "moneyShort": "Money"
   },
   "top": {
     "home": "{name} portal: Home",
@@ -51,17 +54,18 @@
       "jobs": "Jobs",
       "pos": "Purchase orders",
       "samples": "Samples",
-      "projects": "Projects"
+      "projects": "Projects",
+      "products": "Products"
     }
   },
   "bell": {
     "label": "Notifications",
     "open": "Open your notifications",
-    "unread_one": "Notifications: {count} unread",
-    "unread_other": "Notifications: {count} unread",
-    "unreadMore_one": "Notifications: more than {count} unread",
-    "unreadMore_other": "Notifications: more than {count} unread",
-    "none": "Notifications: nothing unread",
+    "unread_one": "{count} unread message",
+    "unread_other": "{count} unread messages",
+    "unreadMore_one": "More than {count} unread message",
+    "unreadMore_other": "More than {count} unread messages",
+    "none": "No unread messages",
     "title": "Notifications",
     "markAll": "Mark all as read",
     "marking": "Marking them as read…",

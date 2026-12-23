@@ -21,7 +21,7 @@
   },
   "csv": {
     "style": "Product",
-    "revision": "Revision",
+    "revision": "Version",
     "status": "Status",
     "line": "Line",
     "role": "As",
@@ -32,7 +32,7 @@
   "approval": {
     "title": "Approval status",
     "failed": "Couldn't load the approval",
-    "intro": "Whether the material may go into a garment. A released BOM can't hold a blocked one.",
+    "intro": "Whether the material may go into a garment. A released list of materials can't hold a blocked one.",
     "viewOnly": "You can view, not change: deciding needs the material approval right.",
     "readOnlyArchived": "Read-only: the material is archived. Reactivate it to decide.",
     "decided": "{name} · {time}",
@@ -55,7 +55,7 @@
       "PENDING": "In development: not reviewed yet.",
       "APPROVED": "Approved for use in garments.",
       "CONDITIONAL": "Approved on a condition the people using it read.",
-      "BLOCKED": "Not to be used: no new BOM line, no release of a revision naming it."
+      "BLOCKED": "Not to be used: no new material, no release of a version naming it."
     },
     "noteHint": "Optional, one line: the people who use the material read it.",
     "noteHintRequired": "Required, one line of up to 1000 characters: the people who use the material read it.",
@@ -70,8 +70,8 @@
     },
     "reach": {
       "noStyles": "Where it is used is not in your role.",
-      "none": "No BOM names it now: a decision changes no product.",
-      "words": "Used now in {styles} product(s): {drafts} draft and {released} released revision(s).",
+      "none": "No list of materials names it now: a decision changes no product.",
+      "words": "Used now in {styles} product(s): {drafts} draft and {released} released version(s).",
       "noWorkOrders": "Open work orders are not in your role.",
       "workOrders_one": "{count} open work order makes a released one.",
       "workOrders_other": "{count} open work orders make released ones.",
@@ -79,11 +79,11 @@
     },
     "block": {
       "title": "Block {code}?",
-      "noLine": "No new BOM line takes it.",
-      "drafts_one": "{count} draft revision naming it cannot be released until the material is replaced or approved again.",
-      "drafts_other": "{count} draft revisions naming it cannot be released until the material is replaced or approved again.",
-      "released_one": "{count} released revision keeps it as it is (a released BOM is frozen).",
-      "released_other": "{count} released revisions keep it as they are (a released BOM is frozen).",
+      "noLine": "No new material takes it.",
+      "drafts_one": "{count} draft version naming it cannot be released until the material is replaced or approved again.",
+      "drafts_other": "{count} draft versions naming it cannot be released until the material is replaced or approved again.",
+      "released_one": "{count} released version keeps it as it is (a released list of materials is frozen).",
+      "released_other": "{count} released versions keep it as they are (a released list of materials is frozen).",
       "workOrders_one": "{count} open work order goes on.",
       "workOrders_other": "{count} open work orders go on.",
       "back": "You can approve it again later; the reason stays in its history."
@@ -161,8 +161,8 @@
   },
   "whereUsed": {
     "title": "Where used",
-    "tableLabel": "BOM lines that use the material",
-    "revision": "Rev. {revision}",
+    "tableLabel": "Products that use the material",
+    "revision": "Version {revision}",
     "line": "Line {seq}",
     "everyColourway": "{name}, every colourway",
     "noColour": "No colour",
@@ -170,7 +170,7 @@
     "moreOrders": "+{count}",
     "col": {
       "style": "Product",
-      "revision": "Revision and status",
+      "revision": "Version and status",
       "line": "Line",
       "placement": "Placement",
       "colours": "Colours used",
@@ -181,9 +181,9 @@
       "title": "Products are not in your role",
       "body": "Where the material is used is shown to people who read products."
     },
-    "empty": "Not used in any BOM",
-    "emptyBody": "No revision of any product names this material, as a line or an alternate.",
-    "emptyColour": "No BOM uses this colour",
+    "empty": "Not used in any list of materials",
+    "emptyBody": "No version of any product names this material, as a line or an alternate.",
+    "emptyColour": "No list of materials uses this colour",
     "emptyColourBody": "Pick another colour, or every colour.",
     "more": "Showing the first {count} lines.",
     "count_one": "{count} line",
@@ -195,25 +195,25 @@
     "export_other": "Export {count}",
     "tile": {
       "styles": "Products",
-      "drafts": "Draft revisions",
-      "released": "Released revisions",
+      "drafts": "Draft versions",
+      "released": "Released versions",
       "orders": "Open work orders"
     },
     "tileHint": {
-      "styles": "Products whose draft or released BOM names it",
+      "styles": "Products whose draft or released list of materials names it",
       "drafts": "A block holds their release",
       "released": "They keep it as it is",
-      "orders": "Of the released revisions"
+      "orders": "Of the released versions"
     }
   },
   "styleChecks": {
     "title": "Blocked or unapproved materials",
     "failed": "Couldn't load the material approvals",
-    "intro": "The materials of revision {revision}'s BOM that are blocked, approved on a condition or not reviewed yet.",
-    "blockedDraft_one": "{count} blocked material: this revision cannot be released until it is replaced or approved again.",
-    "blockedDraft_other": "{count} blocked materials: this revision cannot be released until they are replaced or approved again.",
-    "blockedReleased_one": "{count} material of this released revision was blocked later: the revision keeps it; a new revision must replace it.",
-    "blockedReleased_other": "{count} materials of this released revision were blocked later: the revision keeps them; a new revision must replace them.",
+    "intro": "The materials of version {revision} that are blocked, approved on a condition or not looked at yet.",
+    "blockedDraft_one": "{count} blocked material: this version cannot be released until it is replaced or approved again.",
+    "blockedDraft_other": "{count} blocked materials: this version cannot be released until they are replaced or approved again.",
+    "blockedReleased_one": "{count} material of this released version was blocked later: the version keeps it; a new version must replace it.",
+    "blockedReleased_other": "{count} materials of this released version were blocked later: the version keeps them; a new version must replace them.",
     "none_one": "Nothing to check: its {count} material is approved.",
     "none_other": "Nothing to check: its {count} materials are approved.",
     "col": {
@@ -231,13 +231,13 @@
   },
   "materialsList": {
     "view": {
-      "unused": "Not used in any BOM"
+      "unused": "Not used in any list of materials"
     },
     "tile": {
-      "unused": "Not used in any BOM"
+      "unused": "Not used in any list of materials"
     },
     "tileHint": {
-      "unused": "No draft or released BOM names it"
+      "unused": "No draft or released list of materials names it"
     },
     "notUsed": "Not used",
     "usedIn_one": "{count} product",

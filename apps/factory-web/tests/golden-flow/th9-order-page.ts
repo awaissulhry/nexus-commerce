@@ -4,12 +4,13 @@ import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
-import { answerOf, byApi, day, dialog, pickDate, press, routerActivity } from './_harness/ui'
+import { answerOf, byApi, day, dialog, pickDate, png, press, routerActivity } from './_harness/ui'
 import { chooseFromMenu, pdf } from './_harness/ui' // F-OF T.2: a card's ⋯, the made-up files of step 16
 import { exactly, startsWith, words } from './_harness/words'
 import { changesBar, expectNoMoney, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
 import { openOrdersLook } from './_harness/portal-sheet'
 // F-MS-106 (set the stage by hand): the customer's own stage and count words, and the domain's held words (no catalogue key has them).
+import { shownFileName } from '@nexus/factory-domain/files/shown-name'
 import { COUNT_TO_FOLLOW_WORDS } from '@nexus/factory-domain/production-brand/portal-read'
 import { STAGE_SET_REFUSAL_WORDS } from '@nexus/factory-domain/production-brand/stage-set'
 import { READY_UNRELEASED_WORDS } from '@nexus/factory-domain/production-brand/stage-set' // F-SC-W5: Ready to ship by hand, warned
@@ -821,8 +822,19 @@ export default defineStage({
       // owb-of-f3: the Where card is the prototype's (owb-of-lm2): its ONE answer says the order's life in the nine words (L9) — the
       // life the sheet read gives SEED-SO-0002 (CONFIRMED reads "Confirmed: waits for the print"); the old "status · stage" headline went.
       const where = cardOf(page, OD('overview.where'))
-      const so2Life = ((await flow.read(page, `/sales/orders/sheet?q=${encodeURIComponent(world.so2.number)}`)).rows as Json[]).find((row) => row.number === world.so2.number)!.life as string
-      await expect(where.locator('.fw-pt-answer').first()).toHaveText(startsWith(so2Life === 'CONFIRMED' ? LIFE('note.WAITS_FOR_PRINT') : LIFE(`life.${so2Life}`)), { timeout: 60_000 })
+      // An order of which only some pieces left is not "Shipped": the card counts what left and what is still here, by the order's own numbers.
+      const so2Row = ((await flow.read(page, `/sales/orders/sheet?q=${encodeURIComponent(world.so2.number)}`)).rows as Json[]).find((row) => row.number === world.so2.number)!
+      const so2Life = so2Row.life as string
+      let answer = so2Life === 'CONFIRMED' ? LIFE('note.WAITS_FOR_PRINT') : LIFE(`life.${so2Life}`)
+      if (so2Row.factStatus === 'PARTLY_SHIPPED') {
+        const lines = ((await flow.read(page, `/sales/orders/${world.so2.id}`)).order.lines as Json[]).filter((line) => !line.feeKind && !line.takenOut)
+        const sum = (of: 'ordered' | 'shipped' | 'closedShort') => lines.reduce((n, line) => n + Number(line.progress[of]), 0)
+        const [left, all] = [sum('shipped'), sum('ordered') - sum('closedShort')]
+        expect(left, 'some pieces left').toBeGreaterThan(0)
+        expect(left, 'not every piece left').toBeLessThan(all)
+        answer = `${FLOW('lm.where.partly', { count: left, total: all })}. ${FLOW('lm.where.stillHere', { count: all - left })}`
+      }
+      await expect(where.locator('.fw-pt-answer').first()).toHaveText(startsWith(answer), { timeout: 60_000 })
       const strips = where.getByRole('list', { name: OD('where.strips'), exact: true })
       if ((await strips.count()) > 0) {
         const shown = strips.locator('li.fw-so-strip')
@@ -1375,8 +1387,8 @@ export default defineStage({
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       // Two looks wait beside the changed order. The window that answers several at once holds the looks alone, from the order's page and from the
       // list: its one yes never answers the changed order, whose sums are not on that screen.
-      // Sales adds their two files on the Files tab and asks with them.
-      const looks = [pdf('Made-up photos of the sample, TH9'), pdf('Made-up photos of the colour, TH9')]
+      // Sales adds their two pictures on the Files tab and asks with them (an ask with a PDF is not answered with others: it is read alone, whole).
+      const looks = [png('made-up-photo-of-the-sample-th9.png', [120, 72, 40]), png('made-up-photo-of-the-colour-th9.png', [150, 24, 32])]
       await sales.go(`/sales/orders/${world.order.id}?tab=files`)
       const add = sales.page.locator('#files').getByRole('button', { name: FV('tiles.add'), exact: true })
       await seen(add, 60_000)
@@ -1965,7 +1977,12 @@ export default defineStage({
       await flow.shot(page, 'files-ask-accepted')
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.so2.id}?tab=files`) // pp-t: the order's Files tab by its own name (an old ?tab=documents still lands there)
-      await seen(alpha.page.getByText(FILES.second.name).first(), 60_000)
+      // The customer reads what the file is and of which order, never the name it was uploaded with (that one can hold another customer or a price).
+      const { customerSeq } = (await flow.read(page, `/sales/orders/${world.so2.id}`)).order as Json
+      const shown = shownFileName({ contentType: FILES.second.mimeType, originalName: FILES.second.name }, 'DOCUMENT', 1, { kind: 'ORDER', seq: customerSeq }, 'en')
+      await seen(alpha.page.getByText(new RegExp(`^${escape(shown).replace(' 1 ', ' \\d+ ')}$`)).first(), 60_000)
+      const read = await alpha.page.locator('body').innerText()
+      for (const file of [FILES.first, FILES.second]) expect(read, 'the uploaded name stays with the office').not.toContain(file.name)
       await expectNothingOf(alpha.page, BRAND_BETA, world.betaNumbers, 'alpha portal: the accepted file')
 
       // ── Rename… (a new version with the new name) → Versions… → Restore v1 (the old name back as the next version) — the tile's ⋯ ──

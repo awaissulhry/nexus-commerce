@@ -1,6 +1,6 @@
 import { bundleFlow, type Flow, type FlowRework } from '@nexus/factory-domain/production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
-import { readBundleScans } from '../scans/store'
+import { readBundleScans, readOperationsOf } from '../scans/store'
 import type { Reader } from './store'
 
 /**
@@ -21,6 +21,42 @@ interface FlowBundle {
   readonly id: string
   readonly code: string
   readonly quantity: number
+}
+
+/**
+ * The flows of many bundles (the boards): two reads for all of them, and the full read above only of those that were split, split off or sent to
+ * rework. `standing` holds every bundle's own standing scans.
+ */
+export async function bundleFlowsOf<S extends ScanFact>(db: Reader, bundles: readonly (FlowBundle & { readonly workOrderId: string; readonly parentBundleId: string | null })[], operationsOf: ReadonlyMap<string, readonly ScanOperation[]>, standing: ReadonlyMap<string, S>): Promise<Map<string, Pick<Flow<S>, 'quantity' | 'standing'>>> {
+  const ids = bundles.map((bundle) => bundle.id)
+  const split = await db.bundle.findMany({ where: { parentBundleId: { in: ids } }, select: { parentBundleId: true } })
+  const mended = await db.reworkOrder.findMany({ where: { bundleId: { in: ids }, status: { not: 'CANCELLED' } }, select: { bundleId: true } })
+  const own = new Set([...split.map((row) => row.parentBundleId), ...mended.map((row) => row.bundleId), ...bundles.filter((bundle) => bundle.parentBundleId !== null).map((bundle) => bundle.id)])
+  const out = new Map<string, Pick<Flow<S>, 'quantity' | 'standing'>>()
+  for (const bundle of bundles) out.set(bundle.id, own.has(bundle.id) ? await bundleFlowOf(db, bundle, operationsOf.get(bundle.workOrderId) ?? [], new Map([...standing].filter(([, scan]) => scan.bundleId === bundle.id))) : { quantity: bundle.quantity, standing: standing as Map<string, S> })
+  return out
+}
+
+/**
+ * The standing reports that say WHERE these baskets stand: their own, and of a part that was split off also the ones its basket had before (its flow,
+ * as its own page reads it). Every reader of a place asks with this; a part read by its own reports alone stands at the first step.
+ */
+export async function standingWithBasket<S extends ScanFact>(db: Reader, bundles: readonly { readonly id: string }[], operationsOf: ReadonlyMap<string, readonly ScanOperation[]>, standing: ReadonlyMap<string, S>): Promise<Map<string, S>> {
+  const parts = bundles.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: bundles.map((bundle) => bundle.id) }, parentBundleId: { not: null } }, select: { id: true, code: true, quantity: true, workOrderId: true, parentBundleId: true } })
+  return withParts(standing, parts, parts.length === 0 ? new Map() : await bundleFlowsOf(db, parts, operationsOf, standing))
+}
+/** The same, of baskets whose flows were read already. */
+export function withParts<S extends ScanFact>(standing: ReadonlyMap<string, S>, bundles: readonly { readonly id: string; readonly parentBundleId: string | null }[], flows: ReadonlyMap<string, Pick<Flow<S>, 'standing'>>): Map<string, S> {
+  return new Map([...standing, ...bundles.flatMap((bundle) => (bundle.parentBundleId === null ? [] : [...(flows.get(bundle.id)?.standing ?? [])]))])
+}
+
+/** What stands of the parts that were split off, by part: their own reports, and the ones their basket had before the split. A basket that is no part is not here. */
+export async function standingOfParts(db: Reader, bundles: readonly (FlowBundle & { readonly workOrderId: string; readonly parentBundleId: string | null })[]) {
+  const parts = bundles.filter((bundle) => bundle.parentBundleId !== null)
+  const operations = parts.length === 0 ? new Map<string, ScanOperation[]>() : await readOperationsOf(db, [...new Set(parts.map((part) => part.workOrderId))])
+  const out = new Map<string, Flow<Awaited<ReturnType<typeof readBundleScans>>[number]>['standing']>()
+  for (const part of parts) out.set(part.id, (await bundleFlowOf(db, part, operations.get(part.workOrderId) ?? [], standingScans(await readBundleScans(db, part.id)))).standing)
+  return out
 }
 
 async function reworksOf(db: Reader, bundleId: string): Promise<FlowRework[]> {

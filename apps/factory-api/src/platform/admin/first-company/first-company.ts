@@ -10,7 +10,7 @@ import { syncRolesInCommand } from '../../auth/roles/sync'
 import { createPasswordReset } from '../../auth/office/password-reset'
 import { mintToken, tokenHash } from '../../auth/sessions/secrets'
 import { endSessions } from '../../auth/sessions/session-store'
-import { SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
+import { NO_FACTORS, SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
 import { normalizeEmail } from '../../auth/users/email'
 import { addStarterInCommand } from '../../../modules/plant/lists/lists'
 import { missingSeriesInCommand } from '../../numbering/start'
@@ -281,8 +281,9 @@ export async function newOwnerLink(
  * the root of trust already (the first link came from here), so the machine gives the way back:
  *   ownerSignInLink     a single-use 72-hour link to choose a new password (the Admin's "New sign-in link…"), earlier
  *                       links stopped; two-factor stays
- *   ownerResetTwoFactor the authenticator and the recovery codes cleared, every session ended: at the next sign-in the
- *                       Owner sets up a new authenticator (the role requires it)
+ *   ownerResetTwoFactor a lost phone: everything starts anew. The authenticator, the recovery codes and the password are
+ *                       cleared, every earlier link stops, every session ends, and the machine gives the one new link:
+ *                       a new password, then a new authenticator at that sign-in (the role requires it)
  * Only for an ACTIVE office person of the business who holds the Owner role; one command each, audited, as the Owner.
  */
 export interface OwnerRecovery {
@@ -346,30 +347,32 @@ export async function ownerSignInLink(
   return { tenantId, ownerId, expiresAt: result.expiresAt, earlierLinksStopped: result.earlierLinksStopped, link: `${webOrigin}/reset-password#token=${encodeURIComponent(token.value)}` }
 }
 
-export interface OwnerTwoFactorReset extends OwnerRecovery {
+export interface OwnerTwoFactorReset extends OwnerSignInLink {
   readonly sessionsEnded: number
 }
 
 export async function ownerResetTwoFactor(
   database: FactoryDatabase,
-  input: { readonly slug: string; readonly email: string },
+  input: { readonly slug: string; readonly email: string; readonly webOrigin: string },
   settings: CommandSettings = COMMAND_SETTINGS,
 ): Promise<OwnerTwoFactorReset> {
+  const webOrigin = (input.webOrigin ?? '').trim()
+  if (!isOrigin(webOrigin)) throw new FirstCompanyError('No two-factor reset: web origin: an origin such as https://factory.example.com.')
   const slug = (input.slug ?? '').trim()
   const { tenantId, ownerId } = await activeOwner(database, input, 'two-factor reset')
+  const token = mintToken('office-reset', tenantId, ownerId)
   const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-two-factor-${newId()}`)
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerResetTwoFactor', input: { slug } }, async ({ tx, now, audit }) => {
     await stillAnActiveOwner(tx, ownerId, now, slug)
     const before = await tx.user.findUniqueOrThrow({ where: { id: ownerId }, select: { totpConfirmedAt: true } })
-    await tx.user.update({
-      where: { id: ownerId },
-      data: { totpSecretEnc: null, totpPendingSecretEnc: null, totpConfirmedAt: null, totpLastStep: null, recoveryCodeHashes: { set: [] } },
-    })
+    await tx.user.update({ where: { id: ownerId }, data: { ...NO_FACTORS, version: { increment: 1 } }, select: { id: true } })
+    const stopped = await tx.passwordReset.updateMany({ where: { userId: ownerId, usedAt: null }, data: { usedAt: now } })
+    const created = await createPasswordReset(tx, { userId: ownerId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS })
     const sessionsEnded = await endSessions(tx, { userId: ownerId, now, reason: 'ENDED_BY_ADMIN' })
-    audit({ recordType: 'User', recordId: ownerId, before: { twoFactor: before.totpConfirmedAt !== null }, after: { twoFactor: false, recoveryCodes: 0, sessionsEnded, fromTheServer: true } })
-    return { sessionsEnded }
+    audit({ recordType: 'User', recordId: ownerId, before: { twoFactor: before.totpConfirmedAt !== null }, after: { twoFactor: false, recoveryCodes: 0, password: 'none', sessionsEnded, earlierLinksStopped: stopped.count, linkUntil: created.expiresAt, fromTheServer: true } })
+    return { sessionsEnded, expiresAt: created.expiresAt, earlierLinksStopped: stopped.count }
   }, settings)
-  return { tenantId, ownerId, sessionsEnded: result.sessionsEnded }
+  return { tenantId, ownerId, ...result, link: `${webOrigin}/reset-password#token=${encodeURIComponent(token.value)}` }
 }
 
 function isOrigin(value: string): boolean {

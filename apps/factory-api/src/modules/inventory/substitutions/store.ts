@@ -3,14 +3,14 @@ import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
-import { replacesOwn, STATUS_WORDS, type SubstituteKind, type SubstitutionChange, type SubstitutionRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
+import { countsFor, leftToGive, replacesOwn, STATUS_WORDS, type SubstituteKind, type SubstitutionChange, type SubstitutionRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
 import type { AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import type { ItemUnits, Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { StockContext } from '../ledger/access'
 import { sheetOf } from '../issue/kits'
-import type { PickHeader, Reader } from '../issue/store'
+import { readAtWorkOrders, type PickHeader, type Reader } from '../issue/store'
 
 /**
  * Substitutes with a yes (B-W2b-298; MES-139): the reads of MaterialSubstitution (B-W2b-277) and of the line facts an ask
@@ -135,6 +135,43 @@ export const unitsOf = (item: SubstituteItemRow): ItemUnits => ({
 })
 
 /**
+ * What was given of each substitute and is not back (its base unit): of the moves that gave it and are not reversed, what the work order still
+ * holds of that very lot or hide, so what went back to stock unused counts no more. Two substitutes of one lot share what is held, the older
+ * first: a part that came back is missing once, never at neither.
+ */
+export async function givenOf(db: Reader, rows: readonly Pick<SubstitutionRow, 'id' | 'moveIds'>[]): Promise<ReadonlyMap<string, Decimal>> {
+  const ids = rows.flatMap((row) => row.moveIds)
+  if (ids.length === 0) return new Map(rows.map((row) => [row.id, ZERO]))
+  const workOrderIds = unique((await db.stockMove.findMany({ where: { id: { in: ids } }, select: { workOrderId: true }, distinct: ['workOrderId'] })).map((move) => move.workOrderId))
+  const beside = await db.materialSubstitution.findMany({ where: { workOrderId: { in: workOrderIds }, status: { in: ['APPROVED', 'ISSUED'] }, NOT: { moveIds: { isEmpty: true } } }, select: { id: true, moveIds: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  // A row just written in this command counts as it is given here.
+  const all = [...beside.map((row) => rows.find((entry) => entry.id === row.id) ?? row), ...rows.filter((row) => !beside.some((entry) => entry.id === row.id))]
+  const moves = byId(await db.stockMove.findMany({ where: { id: { in: all.flatMap((row) => row.moveIds) }, reversals: { none: {} } }, select: { id: true, workOrderId: true, itemId: true, itemColourId: true, lotId: true, hideId: true, baseQuantity: true } }))
+  const goods = (of: { workOrderId: string | null; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => [of.workOrderId, of.itemId, of.itemColourId, of.lotId, of.hideId].join('|')
+  const held = new Map((await readAtWorkOrders(db, workOrderIds, { itemId: { in: unique([...moves.values()].map((move) => move.itemId)) } })).map((row) => [goods(row), Dec.max(ZERO, dec(row.quantity))]))
+  const given = new Map<string, Decimal>()
+  for (const row of all) {
+    const gave = new Map<string, Decimal>()
+    for (const move of row.moveIds.flatMap((id) => moves.get(id) ?? [])) gave.set(goods(move), (gave.get(goods(move)) ?? ZERO).plus(dec(move.baseQuantity)))
+    let sum = ZERO
+    for (const [of, quantity] of gave) {
+      const part = Dec.min(quantity, held.get(of) ?? ZERO)
+      held.set(of, (held.get(of) ?? ZERO).minus(part))
+      sum = sum.plus(part)
+    }
+    given.set(row.id, sum)
+  }
+  return given
+}
+
+/** "Nobody needs the rest" was said of it: it ended with less given than was asked. It never opens again: the line asks its own material. */
+export async function endedShort(db: Reader, row: Pick<SubstitutionRow, 'status' | 'moveIds' | 'baseQuantity'>): Promise<boolean> {
+  if (row.status !== 'ISSUED') return false
+  const gave = await db.stockMove.aggregate({ where: { id: { in: [...row.moveIds] } }, _sum: { baseQuantity: true } })
+  return dec(gave._sum.baseQuantity).lt(dec(row.baseQuantity))
+}
+
+/**
  * What a list and a record show of a substitution (no money, no name). `requests`: read the state of its request for a yes (the
  * office; a floor session has no grant on the approval tables and reads `approval` as the task id only).
  */
@@ -144,11 +181,20 @@ export async function substitutionViews(db: Reader, rows: readonly SubstitutionR
   const lines = byId(await db.bomLine.findMany({ where: { id: { in: unique(rows.map((row) => row.bomLineId)) } }, select: { id: true, seq: true, placement: true, qty: true, uom: true } }))
   const items = await readItemsOf(db, unique(rows.flatMap((row) => [row.fromItemId, row.toItemId])))
   const colours = byId(await db.itemColour.findMany({ where: { id: { in: unique(rows.map((row) => row.toItemColourId)) } }, select: { id: true, code: true, name: true } }))
-  const lots = byId(await db.lot.findMany({ where: { id: { in: unique(rows.map((row) => row.toLotId)) } }, select: { id: true, code: true, qualityStatus: true } }))
+  // Good for any lot, the row names none: once it is given its moves say which it took (one, else none is named).
+  const took = byId(await db.stockMove.findMany({ where: { id: { in: rows.flatMap((row) => (row.status === 'ISSUED' && row.toLotId === null ? row.moveIds : [])) } }, select: { id: true, lotId: true } }))
+  const lotOf = (row: SubstitutionRow): string | null => {
+    const lotIds = unique(row.moveIds.map((id) => took.get(id)?.lotId))
+    return row.toLotId ?? (row.status === 'ISSUED' && lotIds.length === 1 ? lotIds[0]! : null)
+  }
+  const lots = byId(await db.lot.findMany({ where: { id: { in: unique(rows.map(lotOf)) } }, select: { id: true, code: true, qualityStatus: true } }))
   const alternates = byId(await db.bomLineAlternate.findMany({ where: { id: { in: unique(rows.map((row) => row.alternateId)) } }, select: { id: true, priority: true, allowedWhen: true, qty: true } }))
   const taskIds = unique(rows.map((row) => row.approvalTaskId))
   const tasks = byId(taskIds.length === 0 || options.requests === false ? [] : await db.approvalTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true, dueAt: true } }))
+  const given = await givenOf(db, rows)
   return rows.map((row) => {
+    const status = row.status as SubstitutionStatus
+    const asked = row.baseQuantity.toString()
     const own = items.get(row.fromItemId)
     const substitute = items.get(row.toItemId)
     const line = lines.get(row.bomLineId)
@@ -156,9 +202,9 @@ export async function substitutionViews(db: Reader, rows: readonly SubstitutionR
     const kind = kindOfRow(row)
     const replaces =
       own && substitute && line
-        ? replacesOwn({ kind, lineQty: line.qty.toString(), lineUom: line.uom as Uom, ownUnits: unitsOf(own), alternateQty: alternate?.qty ? alternate.qty.toString() : null, substituteUnits: unitsOf(substitute) }, row.baseQuantity.toString())
+        ? replacesOwn({ kind, lineQty: line.qty.toString(), lineUom: line.uom as Uom, ownUnits: unitsOf(own), alternateQty: alternate?.qty ? alternate.qty.toString() : null, substituteUnits: unitsOf(substitute) }, countsFor(status, asked, given.get(row.id) ?? ZERO).toString())
         : null
-    const lot = row.toLotId ? lots.get(row.toLotId) : undefined
+    const lot = lots.get(lotOf(row) ?? '')
     const colour = row.toItemColourId ? colours.get(row.toItemColourId) : undefined
     const task = row.approvalTaskId ? tasks.get(row.approvalTaskId) : undefined
     return {
@@ -176,6 +222,9 @@ export async function substitutionViews(db: Reader, rows: readonly SubstitutionR
       quantity: quantityText(row.quantity.toString()),
       uom: row.uom,
       baseQuantity: quantityText(row.baseQuantity.toString()),
+      /** Given of it so far, and what is left to give on its yes (the substitute's base unit). */
+      given: quantityText(given.get(row.id) ?? ZERO),
+      left: quantityText(leftToGive(status, asked, given.get(row.id) ?? ZERO)),
       /** What it stands for of the line's own material (its base unit); null when a unit does not convert. */
       replaces: replaces === null ? null : { quantity: quantityText(replaces), uom: own?.baseUom ?? 'PCS' },
       reasonCode: row.reasonCode,

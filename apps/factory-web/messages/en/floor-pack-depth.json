@@ -271,7 +271,7 @@
       "closed": "Good",
       "marksFirst": "Not printed yet",
       "marksDue": "Print it again: the old one is not good any more",
-      "labelled": "Printed; a courier's label is on it"
+      "labelled": "Good. A courier's label is there too"
     },
     "openInPack": "Open this box",
     "shipped": "This shipment has left the bench."

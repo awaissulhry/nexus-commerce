@@ -4,7 +4,7 @@ import { basketRoute } from '../../production/baskets/route'
 import { standingTicks } from '../../production/checklists/rules'
 import type { ScanOperation } from '../../production/scans/rules'
 import { CHECK_ITEMS, PACKING_ITEMS } from './rules'
-import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, leavesPackaging, leavesUnpacked, lotAsksPackaging, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
+import { answersPackaging, CHECK_TILES, checkAnswers, checkedBasketOf, faultOfNote, freshTicks, LABEL_POINTS, labelNotLookedAt, labelStillToCome, leavesPackaging, leavesUnpacked, lotAsksPackaging, noLabelNote, notOnIt, packagingLeavesCheck, PACKING_TILES, passStepOf, pointsTicked, sentBackAt, stepDone, tilePointsProblem, withTiles, type TileStep, type TileTick } from './tiles'
 
 /** The final check on the basket's own page: what a tick answers, whose and since when, and what a signed check may say. Made-up data. */
 
@@ -119,6 +119,17 @@ describe('what a signed check may say', () => {
     expect(open).toMatchObject({ ok: false, code: 'POINTS_OPEN', open: ['CE_MARK'] })
   })
 
+  it('a garment without a label: its points are not there, with why; nobody has to tick them, and a tick says nothing about them', () => {
+    const none = { codes: LABEL_POINTS, note: noLabelNote('The label comes tomorrow') }
+    for (const ticked of [nine, new Map([...nine].filter(([code]) => !(LABEL_POINTS as readonly string[]).includes(code)))]) {
+      const answer = checkAnswers(ticked, [], none)
+      expect(answer.ok).toBe(true)
+      if (!answer.ok) return
+      for (const row of answer.answers) expect(row, row.code).toEqual((LABEL_POINTS as readonly string[]).includes(row.code) ? { code: row.code, ok: null, note: 'Nessuna etichetta · No label: The label comes tomorrow' } : { code: row.code, ok: true, note: null })
+    }
+    expect(noLabelNote(null)).toBe('Nessuna etichetta · No label')
+  })
+
   it('a small fault with its words; a point of the law never', () => {
     const but = new Map([...nine].filter(([code]) => code !== 'ZIPS'))
     const passed = checkAnswers(but, [{ code: 'ZIPS', note: 'Stiff, waxed, runs well.' }])
@@ -165,5 +176,21 @@ describe('"Not good" with one word', () => {
     expect(faultOfNote('Zips: the left pocket sticks', 'it')).toBe('Cerniere: the left pocket sticks')
     expect(faultOfNote('Zips stick', 'it')).toBe('Zips stick')
     expect(faultOfNote('Zips', 'en')).toBe('Zips')
+  })
+})
+
+describe('a garment that is checked before its label is on it', () => {
+  it('the points of the label are "not on this garment", whatever was ticked; the others stay as they are', () => {
+    const answers = labelStillToCome(new Map<string, true | null>([['CE_MARK', true], ['ZIPS', true]]))
+    expect(LABEL_POINTS).toEqual(['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE'])
+    expect(LABEL_POINTS.map((code) => answers.get(code))).toEqual(LABEL_POINTS.map(() => null))
+    expect([answers.get('ZIPS'), answers.has('REFLECTIVES')]).toEqual([true, false])
+  })
+
+  it('its signed check says that nobody looked at the label; one point that was looked at is enough to say that somebody did', () => {
+    const checklist = LABEL_POINTS.map((code) => ({ code: code as string, ok: null as boolean | null }))
+    expect(labelNotLookedAt([...checklist, { code: 'ZIPS', ok: true }])).toBe(true)
+    expect(labelNotLookedAt(checklist.map((answer) => (answer.code === 'SIZE_LABEL' ? { ...answer, ok: true } : answer)))).toBe(false)
+    expect(labelNotLookedAt([])).toBe(false)
   })
 })

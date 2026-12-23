@@ -41,10 +41,13 @@
   color: var(--nds-text-3);
 }
 .fw-ppk-pic img {
+  /* Out of the flow: a tall picture never makes its box taller. The whole piece is seen. */
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  object-fit: cover;
+  object-fit: contain;
 }
 .fw-ppk-pic-count {
   position: absolute;
@@ -111,6 +114,9 @@
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-regular);
 }
+.fw-ppk-fold .nds-disclosure-summary { min-height: 44px; padding-inline: var(--nds-space-14); font-size: var(--nds-font-size-md-minus); }
+.fw-ppk-fold .nds-disclosure-body { padding: 0; }
+.fw-ppk-fold .fw-ppk-foldcount { color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .fw-ppk-group ul,
 .fw-ppk-packs,
 .fw-ppk-inside,
@@ -141,6 +147,13 @@
 }
 .fw-ppk-row.is-box {
   grid-template-columns: 24px auto minmax(0, 1fr) 150px 190px 132px;
+}
+/* A single piece of a box: under its box, a step to the right. */
+.fw-ppk-row.is-single {
+  padding-left: var(--nds-space-40);
+}
+.fw-ppk-row.is-single.is-more {
+  grid-template-columns: minmax(0, 1fr);
 }
 .fw-ppk-row.is-picked {
   background: var(--nds-primary-soft);
@@ -595,6 +608,15 @@
   .fw-ppk-row > .fw-ppk-many {
     grid-row: 1;
     grid-column: 4;
+  }
+  /* While the count can be changed it stands under the name: the name keeps the width. */
+  .fw-ppk-row > .fw-ppk-many:has(.nds-nstep) {
+    grid-row: auto;
+    grid-column: 3 / -1;
+    justify-self: start;
+  }
+  .fw-ppk-row.is-single {
+    padding-left: var(--nds-space-24);
   }
   .fw-ppk-tick .nds-check {
     min-width: 44px;

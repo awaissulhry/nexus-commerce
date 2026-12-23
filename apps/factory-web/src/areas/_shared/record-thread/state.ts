@@ -3,7 +3,8 @@ import type { DraftFile } from '../../../lib/record-thread/attachments/model'
 import { audienceOf, type ComposerDraft, type FloorWork, type SwitchNote } from '../../../lib/record-thread/composer/model'
 import { settleOutbox, type OutboxItem } from '../../../lib/record-thread/model'
 import type { Recipient } from '../../../lib/record-thread/send-check/model'
-import type { ApiMessage } from '../../../record-panels/api'
+import type { MailOf } from '../../../lib/mail-now/view/MailNowLine'
+import type { ApiMessage, MailNames } from '../../../record-panels/api'
 import type { Reading, ThreadHead } from './api'
 import type { OfficeMessage, WaitingMail } from './api' // B-TH-255
 import type { ThreadDone } from './api' // B-TH-288
@@ -232,6 +233,17 @@ export const stepUpOf = (error: unknown): boolean => isApiError(error) && error.
 
 const paths = (error: ApiError) => error.issues.map((issue) => issuePath(issue).replace(/\./g, '/'))
 
+export const NO_MAIL_NAMES: MailNames = Object.freeze({ goesOn: [], companies: [] })
+/**
+ * In whose name the mail in the box goes (a customer that all companies share): the company of the mail it answers, corrects or whose
+ * answer it answers; else the one of this page. Null: the record has its own company, or it is not read yet.
+ */
+export function inWhoseName(names: MailNames, page: string | null, linked: string | null): MailOf | null {
+  const goesOn = linked === null ? undefined : names.goesOn.find((one) => one.messageId === linked)?.companyId
+  const company = names.companies.find((one) => one.id === (goesOn ?? page))
+  return company ? { name: company.name, from: company.from, mayWrite: company.mayWrite, who: company.who, answers: goesOn !== undefined } : null
+}
+
 /** Why a message did not go, as a card says it (a key of record-thread-card `reason.*`). */
 export function sendReason(error: unknown): string {
   if (!isApiError(error)) return 'reason.network'
@@ -263,6 +275,8 @@ export function replyRefusal(error: unknown): string | null {
   const where = paths(error)
   // Glitch hunt C10: no mail can go from here yet (no ready sending address) — the text back in the box, never a Retry that fails the same way.
   if (where.includes('refusal/NO_SENDER')) return 'notice.noSender'
+  if (where.includes('refusal/NOT_THIS_COMPANY')) return 'notice.notThisCompany'
+  if (where.includes('refusal/OTHER_COMPANY_PAPER')) return 'notice.otherCompanyPaper'
   if (error.kind === 'conflict' && where.includes('refusal/OTHER_PARTY')) return 'notice.outside'
   if (error.kind === 'conflict' && where.includes('refusal/HIDDEN_OUTSIDE')) return 'notice.hidden'
   if (error.kind === 'invalid' && where.some((path) => /^body\/(to|cc|bcc)(\/|$)/.test(path))) return 'notice.badRecipient'
@@ -311,7 +325,7 @@ export function refusalCode(error: unknown): string | null {
  */
 export function portalRefusal(error: unknown): string | null {
   const code = refusalCode(error)
-  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || code === 'NO_SHARE_RIGHT' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
+  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || code === 'NO_SHARE_RIGHT' || code === 'SAME_FILE_HERE' || code === 'PICTURE_STAYS' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
   if (isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict')) return 'notice.portal.other'
   return null
 }

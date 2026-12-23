@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Trash2, Truck, Users } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, Scale, ScanLine, Trash2, Truck, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../../lib/i18n/messages'
@@ -8,7 +8,7 @@ import { floorNumber } from '../../../../format'
 import { TaskLine } from '../../../shared/view/TaskParts'
 import type { BenchCarton } from '../../carton/api'
 import type { Box } from '../api'
-import { samePerson, type LabelState } from '../model'
+import { oldLabelSays, samePerson, type LabelState } from '../model'
 import './box.css'
 
 /**
@@ -26,13 +26,15 @@ export interface DoneModel {
   readonly busy: string | null
   /** A press got no answer: the office may still be ending the packing, so nobody is asked to do it by hand yet. */
   readonly settling: boolean
+  /** A closed box without a weight: it is weighed before the office can know that everything is packed. */
+  readonly bare: number | null
   readonly rtl: boolean
   readonly locale: string
   /** Lines to read: a basket whose step stays open, a label problem, why it is not packed. */
   readonly notes: readonly string[]
 }
 
-export type DoneAction = { readonly type: 'photoBack' } | { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
+export type DoneAction = { readonly type: 'weighBare' } | { readonly type: 'photoBack' } | { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
 
 export function DonePart({ model, t, onAction }: { readonly model: DoneModel; readonly t: Translate; readonly onAction: (action: DoneAction) => void }) {
   const { box, boxes } = model
@@ -57,15 +59,18 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
             </span>
             <span>
               <strong>{several ? t('done.closedNo', { box: newest.carton.seq }) : t('done.title')}</strong>
-              <span className="fw-px-sub">{t('done.put')}</span>
+              <span className="fw-px-sub">
+                {newest.carton.grossWeightKg ? <bdi>{`${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg. `}</bdi> : null}
+                {/* No label came out: there is none to put on it, and the red row says what to do. */}
+                {newest.label === 'failed' || newest.label === 'old' ? null : t('done.put')}
+              </span>
             </span>
           </div>
-          {/* What the printed label says, so the right one goes on the right box: its number first. */}
+          {/* What the printed label says, so the right one goes on the right box: its number first. The weight is not on it unless somebody chose it. */}
           <div className="fw-px-label" dir="ltr">
             <strong>{t('done.boxOf', { box: newest.carton.cartonNumber ?? newest.carton.seq, boxes: newest.carton.cartonCount ?? boxes.length })}</strong>
             <span>
               <bdi>{t('home.pieces', { count: newest.carton.garments })}</bdi>
-              {newest.carton.grossWeightKg ? <bdi>{` · ${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg`}</bdi> : null}
             </span>
             <bdi>{`${box.number}-${newest.carton.seq}`}</bdi>
           </div>
@@ -82,10 +87,10 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
             <PackageCheck />
           </span>
           <div>
-            <strong>{t('done.tell')}</strong>
-            <p>{t('done.tellHow')}</p>
-            <FloorButton size="lg" variant="primary" block icon={<PackageCheck />} heldReason={held} onClick={() => onAction({ type: 'markPacked' })}>
-              {t('done.tellDo')}
+            <strong>{model.bare === null ? t('done.tell') : t('done.bare', { box: model.bare })}</strong>
+            <p>{t(model.bare === null ? 'done.tellHow' : 'done.bareHow')}</p>
+            <FloorButton size="lg" variant="primary" block icon={model.bare === null ? <PackageCheck /> : <Scale />} heldReason={held} onClick={() => onAction({ type: model.bare === null ? 'markPacked' : 'weighBare' })}>
+              {model.bare === null ? t('done.tellDo') : t('done.bareDo', { box: model.bare })}
             </FloorButton>
           </div>
         </section>
@@ -94,19 +99,19 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         {boxes.map(({ carton, label, why }) => (
           <Row
             key={carton.id}
-            icon={label === 'failed' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
-            tone={label === 'failed' ? 'bad' : label === 'slow' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
+            icon={label === 'failed' || label === 'old' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
+            tone={label === 'failed' || label === 'old' ? 'bad' : label === 'slow' || label === 'madePdf' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
-            note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
+            note={`${label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}${carton.oldLabelMayCome ? ` ${t(oldLabelSays(label, carton.oldLabelFirst))}` : ''}`}
             end={
               <>
                 {/* A label on its way or waiting at the printer comes out by itself: one more press would make two of it. */}
                 {label === 'printing' || label === 'slow' ? null : (
-                  <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
-                    {t(label === 'failed' ? 'done.print' : 'done.again')}
+                  <FloorButton size="md" variant="secondary" icon={label === 'madePdf' ? <FileText /> : <Printer />} heldReason={held} onClick={() => onAction({ type: label === 'madePdf' ? 'pdf' : 'printAgain', boxId: carton.id })}>
+                    {t(label === 'failed' || label === 'old' ? 'done.print' : 'done.again')}
                   </FloorButton>
                 )}
-                {label === 'failed' || label === 'slow' ? (
+                {label === 'failed' || label === 'old' || label === 'slow' ? (
                   <FloorButton size="md" variant="secondary" icon={<FileText />} heldReason={held} onClick={() => onAction({ type: 'pdf', boxId: carton.id })}>
                     {t('done.pdf')}
                   </FloorButton>

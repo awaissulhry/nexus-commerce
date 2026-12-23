@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../lib/api/client'
 import { useT } from '../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
 import { WithMessages } from '../i18n'
-import { fillUsualMeasures, makeStandardLabel, readLabelPlan, type LabelPlan } from './api'
+import { fillUsualMeasures, makeStandardLabel, readLabelPlan, type LabelAsk, type LabelPlan } from './api'
 import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
 import { StandardLabelView } from './view/StandardLabelView'
 
@@ -29,12 +29,14 @@ export function StandardLabelAct(props: ActProps) {
 interface ActProps {
   readonly styleId: string
   readonly orderId?: string | null
-  /** The page says itself which papers are missing: they are not said twice. */
-  readonly papersSaid?: boolean
+  /** What the page says itself, so that nothing is said twice. */
+  readonly said?: readonly LabelAsk['kind'][]
+  /** The page's own line for the missing label: the act then draws lines of the page's list, that one first, not a panel in a line. */
+  readonly line?: ReactNode
   readonly onMade: () => void
 }
 
-function Act({ styleId, orderId = null, papersSaid = false, onMade }: ActProps) {
+function Act({ styleId, orderId = null, said = [], line, onMade }: ActProps) {
   const t = useT(STANDARD_LABEL_NS)
   const { toast } = useToast()
   const api = useOfficeApi()
@@ -70,9 +72,9 @@ function Act({ styleId, orderId = null, papersSaid = false, onMade }: ActProps) 
     key.current ??= newIdempotencyKey()
     const languages = chosenLanguages(plan, extra)
     try {
-      const said = pressSaid(await makeStandardLabel(api, { styleId, ...(companyId ? { companyId } : {}), ...(orderId ? { orderId } : {}), ...(languages ? { languages } : {}) }, key.current))
+      const done = pressSaid(await makeStandardLabel(api, { styleId, ...(companyId ? { companyId } : {}), ...(orderId ? { orderId } : {}), ...(languages ? { languages } : {}) }, key.current))
       // One product that has its label now shows it by itself: the page goes on.
-      if (said.count + said.open.length > 1) toast([t('said.made', { count: said.count }), ...said.open.map((one) => t('said.open', { name: one.name, why: one.why.map((key) => t(`problem.${key}`)).join(' ') }))].join(' '), said.open.length > 0 ? 'warning' : 'success', said.open.length > 0 ? { duration: 12_000 } : undefined)
+      if (done.count + done.open.length > 1) toast([t('said.made', { count: done.count }), ...done.open.map((one) => t('said.open', { name: one.name, why: one.why.map((key) => t(`problem.${key}`)).join(' ') }))].join(' '), done.open.length > 0 ? 'warning' : 'success', done.open.length > 0 ? { duration: 12_000 } : undefined)
       onMade()
     } catch (error) {
       setProblems(labelProblems(error))
@@ -103,9 +105,10 @@ function Act({ styleId, orderId = null, papersSaid = false, onMade }: ActProps) 
         href: labelsHref(prefix, styleId),
         languages: plan?.languages ?? null,
         extra,
-        asks: plan ? askLines(papersSaid ? plan.asks.filter((ask) => ask.kind !== 'PAPER') : plan.asks, prefix, styleId, askRightsOf(session.permissions)) : [],
+        asks: plan ? askLines(plan.asks.filter((ask) => !said.includes(ask.kind)), prefix, styleId, askRightsOf(session.permissions)) : [],
         products: 1 + (plan?.others.length ?? 0),
         fillFailed,
+        line,
       }}
       onMake={() => void make()}
       onFill={(scaleId) => void fill(scaleId)}

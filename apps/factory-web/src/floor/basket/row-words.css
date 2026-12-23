@@ -88,3 +88,16 @@
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* The number and the size, on one line while both fit. */
+.fw-rw-codeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--nds-space-8);
+  min-width: 0;
+}
+.fw-rw-size {
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+}

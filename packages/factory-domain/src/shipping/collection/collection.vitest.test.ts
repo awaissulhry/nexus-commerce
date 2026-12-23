@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { collectionProblems, collectorOf, incotermFit, leaveRefusal, missingParts, plateOf, recordRefusal } from './rules'
 
-const complete = { status: 'PACKED' as const, transportBy: 'RECIPIENT' as const, collectedByName: 'Made-up Driver', vehiclePlate: 'AB 123 CD', signatureFileId: '0190b3c4-0000-7000-8000-000000000001' }
+const complete = { status: 'PACKED' as const, transportBy: 'RECIPIENT' as const, collectedByName: 'Made-up Driver', vehiclePlate: 'AB 123 CD', signatureFileId: '0190b3c4-0000-7000-8000-000000000001', leavesFrom: 'IT' }
 
 describe("the customer's own carrier collects (LOG-053)", () => {
   it('keeps the plate in capitals and the name on one line', () => {
@@ -31,13 +31,21 @@ describe("the customer's own carrier collects (LOG-053)", () => {
     expect(recordRefusal({ ...complete, status: 'CANCELLED' })?.code).toBe('CANCELLED')
   })
 
-  it('lets the goods leave only with who collected, the plate and the signed DDT', () => {
+  it('from Italy lets the goods leave only with who collected, the plate and the signed DDT', () => {
     expect(leaveRefusal(complete)).toBeNull()
-    expect(missingParts({ collectedByName: null, vehiclePlate: null, signatureFileId: null })).toEqual(['NAME', 'PLATE', 'SIGNATURE'])
+    expect(missingParts({ collectedByName: null, vehiclePlate: null, signatureFileId: null, leavesFrom: 'IT' })).toEqual(['NAME', 'PLATE', 'SIGNATURE'])
     const refusal = leaveRefusal({ ...complete, vehiclePlate: null, signatureFileId: null })
     expect(refusal?.code).toBe('INCOMPLETE')
     expect(refusal?.message).toMatch(/Still missing: the vehicle's plate, the delivery note signed by the driver\.$/)
     expect(leaveRefusal({ ...complete, transportBy: 'CARRIER', collectedByName: null })).toBeNull()
+  })
+
+  it('from any other country the name of who takes them is enough; the plate and the signature may still be kept', () => {
+    const named = { ...complete, vehiclePlate: null, signatureFileId: null, leavesFrom: 'PK' }
+    expect(leaveRefusal(named)).toBeNull()
+    expect(missingParts({ ...named, collectedByName: null })).toEqual(['NAME'])
+    expect(leaveRefusal({ ...named, collectedByName: null })?.message).toBe('The customer fetches these goods: say who takes them before they leave.')
+    expect(recordRefusal(named, { vehiclePlate: 'LEA 1234' })).toBeNull()
   })
 
   it('reads the Incoterms rule: EXW and FCA fit, another rule or none is a warning', () => {

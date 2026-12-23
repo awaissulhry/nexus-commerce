@@ -309,6 +309,14 @@ export function typedMaterial<M extends { code: string; name: string }>(text: st
   return found.find((row) => `${row.code} · ${row.name}`.toLowerCase() === typed) ?? found.find((row) => row.code.toLowerCase() === typed) ?? found.find((row) => row.name.toLowerCase() === typed) ?? null
 }
 
+/** The one material of the found ones that has these words in its code or name; none or more than one: null (the person picks). */
+export function onlyMaterial<M extends { code: string; name: string }>(text: string, found: readonly M[] | null): M | null {
+  const words = text.trim().toLowerCase()
+  if (words.length < 2) return null
+  const rows = (found ?? []).filter((row) => `${row.code} · ${row.name}`.toLowerCase().includes(words))
+  return rows.length === 1 ? rows[0]! : null
+}
+
 /**
  * The leather chip pressed in Main material, as the write it makes: the main line already takes it (nothing); a line of the list
  * takes it (it becomes the main material); the main line is a leather (it takes this leather instead); else a new line with it,

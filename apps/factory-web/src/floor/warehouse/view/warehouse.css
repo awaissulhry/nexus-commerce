@@ -89,10 +89,56 @@ div.fw-wh-line-press {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+/* A thing on a pallet: its picture, its words, and at the end its shelf or "less came". */
+.fw-wh-line.fw-wh-pallet {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-12);
+}
+.fw-wh-pallet .fw-wh-shelf,
+.fw-wh-pallet .fw-wh-shelf bdi {
+  width: max-content;
+  max-width: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+/* A thing that lies on several shelves. */
+.fw-wh-shelves {
+  display: grid;
+  justify-items: end;
+  gap: var(--nds-space-4);
+}
 .fw-wh-shelf > small {
   font-family: var(--nds-font-sans);
   font-size: 12px;
   font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-wh-hole {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-wh-put {
+  display: grid;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-wh-put > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+.fw-wh-code {
+  flex: none;
+  font-family: var(--nds-font-mono);
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
 }
 
 /* ── who waits ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -445,6 +491,10 @@ div.fw-wh-line-press {
 }
 
 /* Urdu letters stand taller than their line: the word over the number keeps clear of it. */
+/* A Latin name in an Urdu list stands where the line starts: at the right. */
+[dir='rtl'] .fw-wh-put .fw-wh-words > bdi {
+  text-align: right;
+}
 [dir='rtl'] .fw-wh-shelf > small {
   padding-block-end: var(--nds-space-4);
 }
@@ -470,11 +520,7 @@ div.fw-wh-line-press {
   font-size: 20px;
 }
 
-/* A substitute's parts, all given together. */
-.fw-wh-gather {
-  display: grid;
-  gap: var(--nds-space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Held until the press has its answer. */
+.fw-wh [inert] {
+  opacity: 0.55;
 }

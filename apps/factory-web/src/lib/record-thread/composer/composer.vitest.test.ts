@@ -48,11 +48,31 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(composerModes(ORDER)).toEqual(['note', 'reply'])
     // The customer's tab carries the customer's own name, and is pressed.
     const reply = composer(ORDER, draft({ mode: 'reply' }))
-    expect(reply).toMatch(new RegExp(`class="fw-rt-cx-tab is-emerald" aria-pressed="true"[^>]*>.*?${BRAND_ALPHA.tradeName}`))
+    expect(reply).toMatch(new RegExp(`class="fw-rt-cx-tab is-emerald is-name" aria-pressed="true"[^>]*>.*?${BRAND_ALPHA.tradeName}`))
     expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
     const beta = textOf(composer({ ...ORDER, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
     expect(beta).toContain(`Send to ${BRAND_BETA.tradeName}`)
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
+  })
+
+  it('who reads it is always whole words: only the customer’s name may get shorter, whole in the hint and for a screen reader', () => {
+    const LONG = 'Seed Brand Golden Eagle Racing Associates' // 41 letters
+    for (const locale of ['en', 'it'] as const) {
+      const html = composer({ ...ORDER, party: { name: LONG } }, draft({ mode: 'reply' }), locale)
+      const tabs = [...html.matchAll(/<button[^>]*class="(fw-rt-cx-tab[^"]*)"[^>]*>(.*?)<\/button>/g)].map((match) => ({ look: match[1]!, inside: match[2]!, whole: match[0]! }))
+      expect(tabs).toHaveLength(3)
+      expect(tabs.map((tab) => tab.look.includes('is-name'))).toEqual([true, false, false])
+      expect(tabs[0]!.inside).toContain(`<span class="fw-rt-cx-tab-name">${LONG}</span>`)
+      expect(tabs[0]!.whole).toContain(`title="${LONG}"`)
+      expect(tabs[1]!.inside).toContain(`<span class="fw-rt-cx-tab-w">${locale === 'it' ? 'Solo ufficio' : 'Office only'}</span>`)
+      expect(tabs[2]!.inside).toContain(`<span class="fw-rt-cx-tab-w">${locale === 'it' ? 'Reparto' : 'Floor'}</span>`)
+    }
+    // What stands behind the name says who reads it too: it never goes with the name.
+    const tab = { id: 'customer', tone: 'emerald' as const, icon: null, pressed: true, onPick: () => undefined, label: `${LONG} and the floor`, name: LONG }
+    expect(render(createElement(ReaderTabs, { label: 'Who reads it', tabs: [tab, { ...tab, id: 'office', label: 'Office only', name: undefined }] }))).toContain(`<span class="fw-rt-cx-tab-name">${LONG}</span><span> and the floor</span>`)
+    const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-rt-cx-tab \{\s*flex: none;/)
+    expect(css).toMatch(/\.fw-rt-cx-tab\.is-name \{\s*flex: 0 1 auto;/)
   })
 
   // tw- W2.3 (10-design §10): the audience chip takes the audience's colour and says it; Send (an arrow) names it for a screen reader.
@@ -62,7 +82,7 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-reader is-yellow has-tabs"')
     const reply = composer(ORDER, draft({ mode: 'reply', body: 'Hi' }))
     expect(reply).toContain('data-mode="reply"')
-    expect(reply).toContain('class="fw-rt-cx-tab is-emerald" aria-pressed="true"')
+    expect(reply).toContain('class="fw-rt-cx-tab is-emerald is-name" aria-pressed="true"')
     expect(reply).toContain('class="fw-rt-cx-reader is-emerald has-tabs"')
     expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
     expect(reply).toContain(`aria-label="Send to ${BRAND_ALPHA.tradeName}"`)
@@ -579,7 +599,7 @@ describe('tw- W1.4 — a reply to an office note never takes its quote to the cu
 // ---- end tw- W1.4
 
 // ---- tw- W2.3 (THE THREAD REBUILD; 10-design §10, S9; P0-B2, D5, Z3, P6): the composer in one row ----------------------------------
-import { enterSends, withoutLink } from './model'
+import { enterSends, hintName, withoutLink } from './model'
 import { ClipMenu } from '../attachments/view/AttachmentTray'
 
 describe('the box at rest: the reader’s tabs, then ONE row — + · the words · the camera · the voice (or Send)', () => {
@@ -714,7 +734,7 @@ describe('tw- fx2 — the composer after the walk', () => {
 
   it('a narrow column: the tabs keep one line and cut a long name, never a scroll sideways; the amount is a chip in the box', () => {
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-rt-cx-tab-w \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/)
+    expect(css).toMatch(/\.fw-rt-cx-tab-w > \.fw-rt-cx-tab-name \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/)
     const amounted = render(createElement(Composer, { context: { ...ORDER, can: { ...ORDER.can, price: true } }, draft: draft({ mode: 'note', amount: '180.00', currency: 'EUR' }), onDraft: () => undefined, onSend: () => undefined }))
     const row = amounted.slice(amounted.indexOf('<div class="fw-rt-cx-chips">'), amounted.indexOf('class="fw-rt-cx-row"'))
     expect(row).toContain('fw-rtm-amount')
@@ -731,7 +751,7 @@ describe('tw- fx2 — the composer after the walk', () => {
 // ---- end tw- fx2
 
 // ---- pt-w1 W1.2 (lane pt-, S3; ONE SHARED THREAD): the composer's ONE row both doors draw — narrow, one key rule ---------------------
-import { ComposerHeld, ComposerRow, composerKeys, type ComposerKeyEvent } from './view/ComposerRow'
+import { ComposerHeld, ComposerRow, composerKeys, ReaderTabs, type ComposerKeyEvent } from './view/ComposerRow'
 
 describe('pt-w1 W1.2 — the shared composer row', () => {
   const row = readFileSync(new URL('./view/ComposerRow.tsx', import.meta.url), 'utf8')
@@ -1028,5 +1048,14 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
     // For everybody: the message itself shows its files to the customer when it goes.
     expect(trayModeOf('portal')).toBe('note')
     expect(trayModeOf('note')).toBe('note')
+  })
+})
+
+describe('the empty box stays one line, however long the customer’s name is', () => {
+  it('whole words of it, never half of one; a short name stays as it is', () => {
+    expect(hintName('Seed Racing')).toBe('Seed Racing')
+    expect(hintName('Seed Grandissima Manifattura Internazionale S.r.l.')).toBe('Seed Grandissima')
+    expect(hintName('Seed & Sons, Outfitters of Seedville')).toBe('Seed & Sons')
+    expect(hintName('Seedverylongnamewithoutanyspace')).toBe('Seedverylongnamewith')
   })
 })

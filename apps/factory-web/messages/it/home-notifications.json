@@ -221,6 +221,12 @@
         "releaseBothPapers": "Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto",
         "releaseCertificate": "Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto"
       },
+      "counts": {
+        "second": "{actor} ti chiede il secondo sì: conteggio {record} di {title}",
+        "apply": "{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza",
+        "approved": "{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza",
+        "takenBack": "{actor} ha annullato il conteggio {record} di {title}: la giacenza è come prima"
+      },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
       "chatNotSent": "Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché",
@@ -285,10 +291,14 @@
         "links": "Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo",
         "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
         "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
+        "connectedLooks": "{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»",
         "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
         "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano",
         "refuses": "Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché",
-        "limitSet": "{actor} ha messo il limite di {title} a {count} email in 24 ore"
+        "limitSet": "{actor} ha messo il limite di {title} a {count} email in 24 ore",
+        "returnsOn": "{actor} ha acceso: l’app cerca in {title} le lettere che dicono «questa email non è arrivata»",
+        "returnsOff": "{actor} ha spento: l’app non cerca più in {title} le email tornate indietro",
+        "returnsStopped": "L’app non può cercare in {title} le email tornate indietro: apri Connessioni. Le email partono lo stesso"
       },
       "security": {
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"
@@ -323,8 +333,13 @@
         "inailLate": "Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}",
         "productReport": "È arrivata la segnalazione di sicurezza {record}: valutala",
         "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità",
+        "fatalOpen": "L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}",
+        "fatalOpenLate": "L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
-        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}"
+        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
+        "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione",
+        "reportRefusedDue": "{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}",
+        "reportRefusedLate": "{record}: una segnalazione di infortunio non arrivata è in ritardo: era da leggere entro {title}"
       },
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"
@@ -335,6 +350,11 @@
         "cameIn": "Primo ingresso nel portale: {title} di {record}",
         "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
+      },
+      "logins": {
+        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail",
+        "passwordByLinkMine": "La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio",
+        "passwordByLink": "La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona"
       },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",
@@ -439,7 +459,9 @@
         "customerRefusedNewDate": "{customer} ha rifiutato la nuova data dell’ordine {record}: la data resta, ora tocca a noi",
         "workOrderChangeProposed": "{actor} propone una modifica dell’ordine di lavoro su {record}",
         "workOrderChangeApplied": "{actor} ha applicato la modifica dell’ordine di lavoro su {record}",
-        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}"
+        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}",
+        "firstYes": "Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto",
+        "firstChange": "Il cliente vuole un cambio sul primo pezzo dell’ordine {record}"
       },
       "orders": {
         "customerApprovedDesign": "{customer} ha approvato il design di {record}",
@@ -466,6 +488,8 @@
         "customerAcceptedPrice": "{customer} ha accettato il prezzo di {record}",
         "customerRefusedPrice": "{customer} trova troppo alto il prezzo di {record}: ora tocca a noi",
         "cameIn": "{customer} ha inviato un ordine: {record}",
+        "priceNotAsked": "{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu",
+        "depositNotAsked": "{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato",
         "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
         "remindPrice": "{record} di {customer} aspetta il prezzo",
         "remindDesign": "{record} di {customer} aspetta il design"

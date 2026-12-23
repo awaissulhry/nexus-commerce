@@ -307,6 +307,38 @@ describe('held stock and a reservation that stands on it count once (walk 2 E24)
   })
 })
 
+describe('what a customer gave', () => {
+  const stock: StockPart[] = [
+    { lotId: null, hideId: null, onHand: '30', held: false },
+    { lotId: 'GAVE', hideId: null, onHand: '20', held: false, ownerPartyId: 'ANNA' },
+  ]
+  const other = reservation({ id: 'R-B', kind: 'QUANTITY', lotId: null, hideId: null, quantity: '30' })
+  const words = { label: 'ZIP', baseUom: 'PCS', lotCode: null, hideCode: null, holderOf: () => 'other work' }
+  const ask = (quantity: string, over: Partial<ReserveRequest> = {}): ReserveRequest => ({ index: 0, kind: 'QUANTITY', lotId: null, hideId: null, baseQuantity: quantity, label: 'ZIP', lotCode: null, lotHeld: false, hideCode: null, baseUom: 'PCS', ...over })
+
+  it('is in no number of ours; a lot that is named counts whoever owns it', () => {
+    expect(availabilityOf(stock, []).onHand.toFixed(0)).toBe('30')
+    expect(availabilityOf(stock, [], { customer: 'ANNA' }).available.toFixed(0)).toBe('50')
+    expect(availabilityOf(stock, [], { customer: 'BIRD' }).available.toFixed(0)).toBe('30')
+    expect(availabilityOf(stock, [other], { lotId: 'GAVE' }).available.toFixed(0)).toBe('20')
+  })
+
+  it('ours that is held for one order is not given to another because a customer’s lies beside it', () => {
+    expect(issueConflict(stock, [other], () => false, { lotId: null, hideId: null, baseQuantity: '20' }, words)).toContain('only 0.0000 PCS is free')
+    // Theirs is held by nobody else: it goes out although all of ours is held.
+    expect(issueConflict(stock, [other], () => false, { lotId: 'GAVE', hideId: null, baseQuantity: '20' }, words)).toBeNull()
+    expect(issueConflict(stock, [other], () => false, { lotId: 'GAVE', hideId: null, baseQuantity: '21' }, words)).toContain('only 20.0000 PCS is free')
+  })
+
+  it('nobody reserves it but their own customer', () => {
+    expect(reserveRefusals(stock, [], [ask('50', { customer: 'BIRD' })], () => '').map((refusal) => refusal.code)).toEqual(['NOT_AVAILABLE'])
+    expect(reserveRefusals(stock, [], [ask('31')], () => '')).toHaveLength(1)
+    expect(reserveRefusals(stock, [], [ask('50', { customer: 'ANNA' })], () => '')).toEqual([])
+    // Ours all held: their own lot is still free for them.
+    expect(reserveRefusals(stock, [other], [ask('20', { customer: 'ANNA', lotId: 'GAVE', lotCode: 'GAVE' })], () => '')).toEqual([])
+  })
+})
+
 describe('FR-1f (review R1; the brand wall): the words for stock held for other work', () => {
   it('keeps the code and names only the own stock: no work order, order, number or figure, in English and Italian', () => {
     expect(Object.keys(OTHER_WORK_WORDS.it)).toEqual(Object.keys(OTHER_WORK_WORDS.en))

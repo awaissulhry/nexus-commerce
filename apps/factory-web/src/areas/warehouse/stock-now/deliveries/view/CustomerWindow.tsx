@@ -7,6 +7,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { CustomerFacts } from '../api'
+import { comesAsLot, comesOver } from '../model'
 import { useStockWords } from '../../words'
 
 export interface CustomerState {
@@ -23,7 +24,7 @@ export interface CustomerState {
 }
 
 /** "It came…" of a customer's own material: the same window, without a supplier to write to; it stays theirs and is kept for their order. */
-export function CustomerWindow({ state, held, short, onCame, onNext, onPress, onRetry, onClose }: { readonly state: CustomerState; readonly held: string | null; /** Less than was due is typed. */ readonly short: boolean; readonly onCame: (index: number, value: string) => void; readonly onNext: (next: { readonly placeId?: string; readonly paper?: string; readonly thatIsAll?: boolean }) => void; readonly onPress: () => void; readonly onRetry: () => void; readonly onClose: () => void }) {
+export function CustomerWindow({ state, held, short, asked, onCame, onNext, onPress, onRetry, onClose }: { readonly state: CustomerState; readonly held: string | null; /** Less than was due is typed. */ readonly short: boolean; /** Nothing of these came at all. */ readonly asked: readonly string[]; readonly onCame: (index: number, value: string) => void; readonly onNext: (next: { readonly placeId?: string; readonly paper?: string; readonly thatIsAll?: boolean }) => void; readonly onPress: () => void; readonly onRetry: () => void; readonly onClose: () => void }) {
   const t = useStockWords()
   const locale = useLocale()
   const { facts } = state
@@ -75,13 +76,13 @@ export function CustomerWindow({ state, held, short, onCame, onNext, onPress, on
                     <tr key={`${line.item.id}-${line.colour?.id ?? ''}-${line.uom}`}>
                       <td>
                         <b>{thing}</b>
-                        {line.item.tracking === 'LOT' ? null : <span className="fw-bn-hint">{t('customer.noLot')}</span>}
+                        {comesAsLot(line.item.tracking) ? null : <span className="fw-bn-hint">{t('customer.noLot')}</span>}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.due')}>
                         {quantity(line.open, locale)} {t(`uom.${line.uom}`)}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.came')}>
-                        <Input size="sm" inputMode="decimal" className="fw-sn-number" disabled={line.item.tracking !== 'LOT'} aria-label={t('came.howManyOf', { thing })} value={state.came[index] ?? ''} onChange={(event) => onCame(index, event.target.value)} />
+                        <Input size="sm" inputMode="decimal" className="fw-sn-number" disabled={!comesAsLot(line.item.tracking)} aria-label={t('came.howManyOf', { thing })} value={state.came[index] ?? ''} onChange={(event) => onCame(index, event.target.value)} />
                       </td>
                     </tr>
                   )
@@ -90,6 +91,8 @@ export function CustomerWindow({ state, held, short, onCame, onNext, onPress, on
             </table>
           </div>
           {short ? <Checkbox checked={state.thatIsAll} onChange={(event) => onNext({ thatIsAll: event.target.checked })} label={t('customer.thatIsAll')} /> : null}
+          {short && state.thatIsAll && asked.length > 0 ? <p className="fw-bn-hint">{t('customer.stillAsked', { things: asked.join('; ') })}</p> : null}
+          {comesOver(facts.lines, state.came) ? <p className="fw-bn-hint">{t('customer.over', { customer: facts.customer.name })}</p> : null}
           <div className="fw-bn-two">
             <Field label={t('customer.place')}>
               <Select value={state.placeId} onChange={(event) => onNext({ placeId: event.target.value })}>

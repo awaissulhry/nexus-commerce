@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { ChevronRight, Eye, Factory, Hourglass, Plus, Users, Tag as PriceTag } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -14,6 +15,9 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { thingWordsOf, waitsCountOf, waitsHrefOf } from '../waits' // owr-s2-19 step 1 (O9)
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-16 moved it; owr-s2-10c (C-O9): the design's flag tones
 import { heldWords, usePortalT } from './parts'
+
+/** What the office reads when a customer has no price list and no price agreed. */
+const OFFER_WORDS = { OWN: 'design.portal.noList', EVERYONE: 'design.portal.onlyEvery', NOTHING: 'design.portal.nothingOffered' } as const
 
 /**
  * owr-s2-10b step 2 (O9; prototype rec.js:246-252, the customer's Portal settings; `LF2/look/S2.md` row C-O9) — the design's four cards,
@@ -67,6 +71,21 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
       ]}
       answer={!access.settings.portalOn ? t('design.portal.off', { name }) : people.length === 0 ? t('design.portal.none') : undefined}
     >
+      {model.waits?.offer && model.waits.offer !== 'LISTED' ? (
+        <Banner
+          tone={model.waits.offer === 'NOTHING' ? 'warning' : 'info'}
+          title={t(OFFER_WORDS[model.waits.offer])}
+          {...(model.waits.priceListsHref
+            ? {
+                action: (
+                  <Button asChild size="sm">
+                    <Link href={model.waits.priceListsHref}>{t('design.portal.priceLists')}</Link>
+                  </Button>
+                ),
+              }
+            : {})}
+        />
+      ) : null}
       {people.length > 0 ? (
         <ul className="fw-pa-d-rows">
           {people.map((person) => (

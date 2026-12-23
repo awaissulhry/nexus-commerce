@@ -12,8 +12,10 @@
     "FABRIC": "Tessuto",
     "TRIM": "Accessorio",
     "REPROMISE": "Nuova data",
-    "COUNTER_OFFER": "La nostra proposta"
+    "COUNTER_OFFER": "La nostra proposta",
+    "ORDER_PRICE": "Prezzo"
   },
+  "kindOf": "{kind}: {name}",
   "strip": {
     "open": "Guardate {name}, {about}",
     "design_one": "{count} disegno aspetta il vostro sì.",
@@ -31,6 +33,7 @@
   "row": {
     "REPROMISE": "Una nuova data: va bene per voi?",
     "COUNTER_OFFER": "La nostra proposta: va bene per voi?",
+    "ORDER_PRICE": "Un nuovo prezzo: va bene per voi?",
     "REVISED_ORDER": "Il vostro ordine è cambiato: è giusto così?",
     "CONCESSION": "Una domanda sulla qualità",
     "SIGNATURE": "Un documento da firmare",
@@ -72,7 +75,15 @@
     "fileFailed": "{name} non si apre.",
     "again": "Riprova",
     "reading": "Lettura in corso…",
-    "readFailed": "Non è stato possibile leggerlo."
+    "readFailed": "Non è stato possibile leggerlo.",
+    "left_one": "Poi ancora {count}.",
+    "left_other": "Poi ancora {count}.",
+    "notSeen": "Un’immagine non si è aperta: premete “Riprova”.",
+    "openFirst": "Prima aprite il file.",
+    "cannotShow": "{name} si apre sul vostro dispositivo.",
+    "opened": "{name} è sul vostro dispositivo.",
+    "openFile": "Apritelo",
+    "notSeenOf": "Un’immagine non si è aperta: premete “Riprova”, o togliete la spunta."
   },
   "said": {
     "yesTo": "Avete detto sì a {name}. La fabbrica lo riceve tra 10 secondi.",
@@ -83,10 +94,23 @@
     "change_other": "Avete chiesto {count} modifiche. La fabbrica le riceve tra 10 secondi.",
     "both": "Sì a {yes}, {change} da cambiare. La fabbrica lo riceve tra 10 secondi.",
     "undone": "Annullato. La vostra risposta serve ancora.",
-    "some": "{count} non inviate: {why}"
+    "some": "{count} non inviate: {why}",
+    "someBack_one": "{count} annullata. Il resto no: {why}",
+    "someBack_other": "{count} annullate. Il resto no: {why}"
   },
   "error": {
     "send": "Non è partito. Potete riprovare.",
-    "gone": "Questo non aspetta più voi."
+    "gone": "Questo non aspetta più voi.",
+    "unknown": "Non è arrivata nessuna conferma. Premete di nuovo: parte una volta sola."
+  },
+  "colleague": {
+    "why": "C’è un prezzo: può rispondere {names}.",
+    "nobody": "C’è un prezzo: risponde un collega che vede i prezzi.",
+    "ask": "Chiedete a {name}",
+    "askThem": "Chiedete a loro",
+    "told": "Ora {names} lo può leggere.",
+    "already": "Oggi l’avete già chiesto a {names}.",
+    "done": "Chiesto.",
+    "failed": "Non ha funzionato. Non è stato chiesto a nessuno."
   }
 }

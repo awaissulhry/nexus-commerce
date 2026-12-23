@@ -30,7 +30,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix, companyPrefixOf } from '../../../lib/session/session'
 import { CHAT_SWITCHES } from '@nexus/factory-domain/threads/chat/waiting'
 import { isDesigner } from '../../../lib/session/designer' // the designer's wall
-import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile } from '../../../record-panels/api'
+import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile, type MailNames } from '../../../record-panels/api'
 import { useLiveChanges } from '../../../record-panels/live'
 import { liveParts } from '../../../record-panels/model'
 import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-panels/store'
@@ -38,7 +38,7 @@ import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { takeBackMail, type MessageLinks } from './api'
 import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
-import { backInBox } from './state'
+import { backInBox, inWhoseName, NO_MAIL_NAMES } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, answerFloorAsk, postFloorNote } from './api'
 import { deletedHere, floorMoved, sendRefusalKey } from './chat-sends'
@@ -174,6 +174,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   const [server, setServer] = useState<ServerThread>(EMPTY_SERVER)
   const [emails, setEmails] = useState<ReadonlyMap<string, ThreadApiEmail>>(new Map())
+  const [mailNames, setMailNames] = useState<MailNames>(NO_MAIL_NAMES)
   const [deliveries, setDeliveries] = useState<ReadonlyMap<string, ThreadApiDelivery>>(new Map())
   const [files, setFiles] = useState<ApiFile[]>([])
   const [filesRead, setFilesRead] = useState(false) // B-TH-300
@@ -282,7 +283,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [api, key, server.cursor])
   const loadEmails = useCallback(async () => {
     try {
-      const { emails: list } = await listEmails(api, key)
+      const { emails: list, goesOn, companies } = await listEmails(api, key)
+      setMailNames({ goesOn, companies })
       setEmails(new Map(list.flatMap((email) => (email.messageId ? [[email.messageId, email] as const] : []))))
     } catch {
       // The mail states are a detail of the cards: without them the messages still show.
@@ -708,8 +710,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
-    // A designer's own files go by the office's look, or with their own words; everybody else needs the right to share files, or the factory's word for it.
-    ...(can.share || isDesigner(session.permissions) || CHAT_SWITCHES.writerSendsOwnFiles ? {} : { showsFiles: false }),
+    // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
+    // other file of the record, and everybody else's, needs the right to share files.
+    ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles && held.has('orders.manage') ? ('OWN' as const) : false }),
     // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
     ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
@@ -769,6 +772,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       context,
       draft: work.draft,
       notes: work.notes,
+      mail: inWhoseName(mailNames, session.company?.id ?? null, work.draft.link?.messageId ?? null),
       sending,
       files: work.files,
       recordFiles,
@@ -1481,7 +1485,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         }
         const files = text.attachments.flatMap((id) => {
           const known = recordFiles.find((file) => file.id === id)
-          return known ? [draftOfRecordFile(known, `record-${id}`)] : []
+          return known ? [{ ...draftOfRecordFile(known, `record-${id}`), source: 'device' as const }] : [] // it stood in the box before: the server says whose it is
         })
         setWork((now) => ({ ...now, draft: { mode: 'reply', body: text.body, forFloor: false, ...(link ? { link } : {}) }, notes: [], to: text.to.map(asRecipient), cc: text.cc.map(asRecipient), subject: text.subject, files }))
         setUndoable((known) => {

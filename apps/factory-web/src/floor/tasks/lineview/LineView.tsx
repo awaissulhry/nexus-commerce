@@ -17,6 +17,7 @@ import { floorStepUp, steppedUp } from '../shared/step-up'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
 import { fetchCard } from '../scans/api'
 import {
+  enteredOf,
   approveBlock,
   approveCorrection,
   approveScrap,
@@ -267,7 +268,7 @@ export function FloorLineView() {
     const call = selectedCall(callRows.rows ?? [], picked)
     if (!call) return
     try {
-      await queue.enqueue(CALL_ANSWER, answerPayload(call.id, step))
+      await queue.enqueue(CALL_ANSWER, answerPayload(call, step))
       feedback('success')
       ownChange.current = true
     } catch {
@@ -365,7 +366,7 @@ export function FloorLineView() {
       }
       pending.current = null
       feedback('success')
-      setStep({ ...shown, busy: false, stage: 'done', entered: { scanId: done.value.scan.id, clientScanId: String(shown.report.clientScanId) }, problem: null })
+      setStep({ ...shown, busy: false, stage: 'done', entered: enteredOf(done.value, String(shown.report.clientScanId)), problem: null })
     }
   }
 
@@ -513,7 +514,7 @@ export function FloorLineView() {
       const done = await reportOnBehalf(api, report, clientScanId)
       if (done.ok) {
         feedback('success')
-        return setStep({ ...shown, busy: false, stage: 'done', entered: { scanId: done.value.scan.id, clientScanId }, problem: null })
+        return setStep({ ...shown, busy: false, stage: 'done', entered: enteredOf(done.value, clientScanId), problem: null })
       }
       if (ended(done.problem)) return
       if (away(done.problem)) return await saveOnTablet()

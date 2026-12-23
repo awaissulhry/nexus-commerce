@@ -14,6 +14,7 @@ import {
   assertWorkerHandlers,
   drain,
   floorWorker,
+  labelsLookedAt,
   linkBrowser,
   linkTokenSentTo,
   ok,
@@ -553,7 +554,7 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
     await drain(w)
   })
 
-  // ---- 18-25 production --------------------------------------------------------------------------------------------------------
+  // ---- 18-26 production --------------------------------------------------------------------------------------------------------
 
   it('18 the planner makes the work order from the order line and releases it: the order follows (IN_PRODUCTION)', async () => {
     const { workOrder } = await ok(P.planner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: G.order.lines[0].id }] }, 201)
@@ -635,23 +636,29 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
     expect(w.printer.jobs.length).toBeGreaterThanOrEqual(made.bundles.length)
   })
 
-  it('23 every bundle is reported through every operation, each at its own station: all garments finished', async () => {
-    const operations = (G.wo.spec.operations as Json[]).filter((op) => op.scanRequired).sort((a, b) => a.seq - b.seq)
-    expect(operations.map((op) => op.workCentreKind)).toEqual(['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'])
-    let n = 0
-    for (const bundle of G.bundles as Json[]) {
-      for (const op of operations) {
-        const clientScanId = `gf-scan-${++n}-${bundle.code}`
-        const scan = await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
-        expect(scan.scan.goodQuantity).toBe(bundle.quantity)
-      }
-    }
-    const wip = await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)
-    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
+  it('23 every bundle is reported through cutting and sewing, each at its own station: it stands at the quality check and waits there for the final inspection', async () => {
+    expect(scannedOps(G.wo).map((op) => op.workCentreKind)).toEqual(['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'])
+    for (const bundle of G.bundles as Json[]) for (const kind of ['CUTTING', 'SEWING']) expect((await report('gf', G.wo, kind, bundle)).scan.goodQuantity).toBe(bundle.quantity)
+    const early = await report('gf-early', G.wo, 'INSPECTION', G.bundles[0], 409)
+    expect(early.error.message).toBe(`Basket ${G.bundles[0].code} waits for the final inspection of its order.`)
     await drain(w)
   })
 
-  it('24 the garment labels (batch number) are printed at the packing bench', async () => {
+  it('24 the final inspection by an inspector who made none of the garments passes: its result is the Done of every basket it looked at', async () => {
+    const before = await ok(P.inspector, 'GET', `/quality/final/work-orders/${G.wo.id}`)
+    expect(before.maker?.made ?? false).toBe(false)
+    const opened = (
+      await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: G.wo.id, lotSize: PIECES, sampleSize: PIECES, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)
+    ).inspection
+    await stepped(w, P.inspector)
+    const decided = (await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })).inspection
+    expect(decided).toMatchObject({ status: 'PASSED', computed: { result: 'PASS' }, overridden: false })
+    keep(opened.id)
+    G.inspection = opened
+    await drain(w)
+  })
+
+  it('25 the garment labels (batch number) are printed at the packing bench', async () => {
     const printed = await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${G.wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
     expect(printed).toMatchObject({ tracking: 'BATCH', refused: [] })
     expect(printed.printed.reduce((sum: number, entry: Json) => sum + entry.count, 0)).toBe(PIECES)
@@ -664,31 +671,25 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
     await drain(w)
   })
 
-  it('25 the planner completes the work order', async () => {
-    const done = (await ok(P.planner, 'POST', `/production/work-orders/${G.wo.id}/complete`, {})).workOrder
-    expect(done.status).toBe('COMPLETED')
-    G.wo = { ...G.wo, ...done, spec: G.wo.spec }
-    await drain(w)
-  })
-
-  it('26 final inspection and release by an inspector who made none of the garments', async () => {
-    const before = await ok(P.inspector, 'GET', `/quality/final/work-orders/${G.wo.id}`)
-    expect(before.maker?.made ?? false).toBe(false)
-    const opened = (
-      await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: G.wo.id, lotSize: PIECES, sampleSize: PIECES, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)
-    ).inspection
-    await stepped(w, P.inspector)
-    const decided = (await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })).inspection
-    expect(decided).toMatchObject({ status: 'PASSED', computed: { result: 'PASS' }, overridden: false })
-    keep(opened.id)
+  it('26 the inspector releases every cell, the bench packs: all garments finished, and the planner completes the work order', async () => {
     G.releases = []
     for (const cell of G.wo.cells as Json[]) {
       await stepped(w, P.inspector)
-      const { release } = await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
+      const { release } = await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: G.inspection.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
       expect(release).toMatchObject({ quantity: cell.quantity, releasedBy: { kind: 'OFFICE', userId: P.inspector.id } })
       G.releases.push(release)
       keep(release.id)
     }
+    await drain(w)
+    // Their labels came after the inspection: no garment leaves before somebody looked at its own.
+    await labelsLookedAt(G.tablets.PACKING, G.wo.id, PIECES)
+    for (const bundle of G.bundles as Json[]) expect((await report('gf', G.wo, 'PACKING', bundle)).scan.goodQuantity).toBe(bundle.quantity)
+    const wip = await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)
+    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
+    await drain(w)
+    const done = (await ok(P.planner, 'POST', `/production/work-orders/${G.wo.id}/complete`, {})).workOrder
+    expect(done.status).toBe('COMPLETED')
+    G.wo = { ...G.wo, ...done, spec: G.wo.spec }
     await drain(w)
   })
 
@@ -847,7 +848,15 @@ const keepEu = (...ids: (string | undefined | null)[]) => ids.forEach((id) => id
 const EU_ORDERS = 'einkauf@kunde-golden.example.com'
 const EU_SIZES = { '52': 2 } as const
 
-/** One more order made on the golden floor, up to its released garments: work order, cut, bundles, scans, labels, inspection. */
+/** The operations of a work order that are reported by scan, in their order. */
+const scannedOps = (wo: Json): Json[] => (wo.spec.operations as Json[]).filter((op) => op.scanRequired).sort((a, b) => a.seq - b.seq)
+/** One basket reported at the operation of this kind, at its own station. */
+function report(key: string, wo: Json, kind: string, bundle: Json, status = 201): Promise<Json> {
+  const clientScanId = `${key}-scan-${kind.toLowerCase()}-${bundle.code}`
+  return ok(G.tablets[kind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: scannedOps(wo).find((op) => op.workCentreKind === kind)!.id, good: bundle.quantity }, status, { 'idempotency-key': clientScanId })
+}
+
+/** One more order made on the golden floor, up to its released garments: work order, cut, bundles, sewn, inspected, labels, released, packed. */
 async function madeOnTheFloor(orderLineId: string, key: string, spare: number): Promise<Json> {
   const { workOrder } = await ok(P.planner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: orderLineId }] }, 201)
   const check = await ok(P.planner, 'GET', `/production/work-orders/${workOrder.id}/release-check`)
@@ -861,23 +870,19 @@ async function madeOnTheFloor(orderLineId: string, key: string, spare: number): 
   await ok(G.tablets.CUTTING, 'POST', `/inventory/picking/work-orders/${wo.id}/issue`, { code: hide.code }, 201)
   await ok(G.tablets.CUTTING, 'POST', `/production/cutting/work-orders/${wo.id}/cuts`, { clientEventId: `gf-${key}-cut-${hide.code}`, code: hide.code, lines: wo.cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })), done: { remnant: null } }, 201)
   const { bundles } = await ok(G.tablets.CUTTING, 'POST', `/production/bundles/work-orders/${wo.id}/bundles`, { bundleSize: 10, printerId: id('print:printer:A1:LBL') }, 201)
-  let n = 0
-  for (const bundle of bundles as Json[]) {
-    for (const op of (wo.spec.operations as Json[]).filter((entry) => entry.scanRequired).sort((a, b) => a.seq - b.seq)) {
-      const clientScanId = `gf-${key}-scan-${++n}-${bundle.code}`
-      await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
-    }
-  }
-  await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
-  await ok(P.planner, 'POST', `/production/work-orders/${wo.id}/complete`, {})
+  for (const bundle of bundles as Json[]) for (const kind of ['CUTTING', 'SEWING']) await report(`gf-${key}`, wo, kind, bundle)
   const pieces = (wo.cells as Json[]).reduce((sum, cell) => sum + cell.quantity, 0)
   const opened = (await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: wo.id, lotSize: pieces, sampleSize: pieces, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
   await stepped(w, P.inspector)
   await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })
+  await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
   for (const cell of wo.cells as Json[]) {
     await stepped(w, P.inspector)
     await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
   }
+  await labelsLookedAt(G.tablets.PACKING, wo.id, pieces)
+  for (const bundle of bundles as Json[]) await report(`gf-${key}`, wo, 'PACKING', bundle)
+  await ok(P.planner, 'POST', `/production/work-orders/${wo.id}/complete`, {})
   await drain(w)
   return wo
 }
@@ -912,7 +917,8 @@ describe('the EU variant: a German business customer, VIES, N3.2, no deposit inv
     const freed = (await ok(P.manager, 'PUT', '/product/settings', { companyId: null, ...(before.version ? { version: before.version } : {}), editRules: { IN_PRODUCTION: 'FREE' }, reason: 'The brand lets the golden jacket join the open range.' })).settings
     const style = (await ok(P.manager, 'GET', `/product/styles/${G.style.id}`)).style
     const lifted = (await ok(P.manager, 'PUT', `/product/styles/${G.style.id}/private-label`, { version: style.version, brandPartyId: null, soldUnderOurName: false, reason: 'The brand lets the golden jacket be sold to other customers.' })).privateLabel
-    expect(lifted).toMatchObject({ shownTo: 'EVERY_CUSTOMER' })
+    // No customer's own any more: who has a price or an order of it sees it; every customer only with its own tick.
+    expect(lifted).toMatchObject({ brand: null, shownTo: 'WHO_HAS_IT' })
     await ok(P.manager, 'PUT', '/product/settings', { companyId: null, version: freed.version, editRules: { IN_PRODUCTION: 'CHANGE_ORDER' }, reason: 'Back to a change order for a style in production.' })
   })
 

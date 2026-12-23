@@ -94,7 +94,8 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   }
   // owr-ov-f (F27): another material than the line's and its alternates' is read here.
   const item = kind === 'OWN_MATERIAL' ? own : (loaded.items.get(body.toItemId) ?? (await readItemsOf(tx, [body.toItemId])).get(body.toItemId))
-  if (!item) throw new ValidationError('Not a material of this business.', [{ path: 'body/toItemId', message: 'A material of the item library.' }])
+  // A finished garment is no material: its answer is the one of an id that is not there.
+  if (!item || item.kind === 'FINISHED') throw new ValidationError('Not a material of this business.', [{ path: 'body/toItemId', message: 'A material of the item library.' }])
   if (kind === 'OWN_MATERIAL' && !body.toLotId) {
     // owr-ov-f (F27): the line's untracked material in another colour than the work order plans, with a reason.
     const otherColour = own.tracking === 'NONE' && typeof body.toItemColourId === 'string' && !line.colourIds.includes(body.toItemColourId)

@@ -61,6 +61,8 @@ export const agreedCellView = output({
   ask: output({ id: id(), wish: money.price(z.string().nullable()), at: instant() }).nullable(),
   /** The price's version (AgreedPrice.version); null: no price yet. */
   version: z.number().int().nullable(),
+  /** The customer's own read only: a yes of its people waits some seconds on it (the office never hears of one that is taken back). */
+  yesWaits: z.boolean().optional(),
 })
 
 /** A quantity step: from how many pieces up to how many in one order (null = and more: the last one). Version 0: not saved yet. */
@@ -170,6 +172,8 @@ export const portalAgreedView = output({
   sheet: agreedSheetView,
   /** What this person may do (portal.salesOrders.ask + the price grain, lead 68 answer 1). */
   may: output({ yes: z.boolean(), ask: z.boolean() }),
+  /** This person's own yeses that still wait their seconds, press by press: a page opened again offers each its Undo. */
+  waiting: z.array(output({ cells: z.array(output({ ref: agreedRef, stepId: id() })), undoSeconds: z.number().int() })),
 })
 export type PortalAgreedView = z.output<typeof portalAgreedView>
 
@@ -179,7 +183,16 @@ const cellRef = input({ ref: refInput, stepId: id() })
 /** POST /portal/pricing/agreed/yes — Yes to one offer, to the ticked rows' offers, or to all. */
 export const yesBody = input({ year: z.number().int(), cells: z.array(cellPick).min(1).max(500) })
 export type YesBody = z.output<typeof yesBody>
-export const yesAnswer = output({ agreed: z.number().int(), sheet: agreedSheetView })
+/** The yeses wait `undoSeconds` on the server, counted by it: until then they can be taken back (null: nothing waits). */
+export const yesAnswer = output({ agreed: z.number().int(), undoSeconds: z.number().int().nullable(), sheet: agreedSheetView })
+
+/** POST /portal/pricing/agreed/yes/undo — Undo of a yes that still waits. */
+export const yesUndoBody = input({ year: z.number().int(), cells: z.array(cellRef).min(1).max(500) })
+export type YesUndoBody = z.output<typeof yesUndoBody>
+
+/** POST /portal/pricing/agreed/asks/take-back — an ask the factory did not answer yet is withdrawn. */
+export const askBackBody = input({ year: z.number().int(), askIds: z.array(id()).min(1).max(500) })
+export type AskBackBody = z.output<typeof askBackBody>
 
 /** POST /portal/pricing/agreed/asks — Ask on a cell (a wish or none), or "Ask for a better price" on the ticked rows. */
 export const askBody = input({ year: z.number().int(), cells: z.array(cellRef).min(1).max(500), wish: money.price(z.string().nullable()) })

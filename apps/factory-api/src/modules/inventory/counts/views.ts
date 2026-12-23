@@ -35,12 +35,14 @@ import { seesCost } from '../ledger/access'
 import type { CountRecordView, CountView, LineView } from './contract'
 import { movedSince, siteLocations, unitCostOf, unitCostsOf, type LocationNode } from './ledger-at'
 import { LINE_COLUMNS, readLines, type CountRow, type LineRow } from './store'
+import type { Reader } from '../issue/store'
 // N33: the filter bar above the list.
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { serverClock } from '../../../core/time'
 // B-W2b-299 (SCM-226, SCM-228, SCM-229, SCM-293): a line's freeze and scans; the yes asked in Approvals; the counter rule's switch.
 import { lineDepthOf, ownVarianceRefusals, varianceRequestOf, waitingWords } from '../counts-depth/reads'
+import { PARTY_SELECT, partyName } from '../stock/read-kit'
 
 /**
  * The counts' views (B-W2a-15): a count as the list shows it, its record (summary, approval, what the caller may do)
@@ -161,6 +163,16 @@ type Action = { allowed: boolean; reason: string | null }
 const yes: Action = { allowed: true, reason: null }
 const no = (reason: string): Action => ({ allowed: false, reason })
 
+/** Every difference of a count that was written is out of the stock again: when, and by whom. Null: it stands (or a part of it does). */
+export async function takenBackOf(db: Pick<Reader, 'stockCountLine'>, count: { readonly id: string; readonly status: string }): Promise<{ readonly at: Date; readonly byId: string | null } | null> {
+  if (count.status !== 'APPLIED') return null
+  const lines = await db.stockCountLine.findMany({ where: { countId: count.id, moveId: { not: null } }, select: { move: { select: { reversals: { select: { createdAt: true, createdById: true } } } } } })
+  const back = lines.map((line) => line.move?.reversals[0])
+  if (back.length === 0 || back.some((move) => move === undefined)) return null
+  const last = back.reduce((a, b) => (a!.createdAt >= b!.createdAt ? a : b))!
+  return { at: last.createdAt, byId: last.createdById }
+}
+
 /** What the count's lines add up to now, and what the caller may do with it. */
 export async function recordView(client: Client, row: CountRow, context: OfficeContext, now: Date): Promise<CountRecordView> {
   const [view] = await countViews(client, [row])
@@ -187,6 +199,7 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
   const held = row.status !== 'SUBMITTED' ? 'NOT_SUBMITTED' : !approve || waiting ? 'NO_RIGHT' : own.length > 0 ? 'OWN_VARIANCE' : null
   const heldReason =
     held === 'NOT_SUBMITTED' ? 'The count is approved once it is submitted.' : waiting ? waiting : held === 'NO_RIGHT' ? 'Approving needs the right to approve counts.' : held === 'OWN_VARIANCE' ? own[0]!.message : null
+  const back = await takenBackOf(client, row)
   const blocked = submitProblems(facts)
   const noManage = 'Needs the right to keep counts.'
   const live = ['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'].includes(row.status)
@@ -206,11 +219,12 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
   })()
   const signOffAction = (() => {
     if (row.kind !== 'YEAR_END') return no('Only a year-end inventory is signed off.')
+    if (back) return no('It was taken back: its differences are in the stock no more.')
     if (row.status !== 'APPLIED') return no(row.status === 'SIGNED_OFF' ? 'Signed off already.' : 'It is signed off once its differences are applied.')
     if (!allowedTo(INVENTORY_COUNTS_SIGNOFF)) return no('Signing off needs the right to sign off a year-end inventory.')
     return seesCost(context) ? yes : no('The valued list is a cost document: signing it off needs the cost grain.')
   })()
-  const names = await peopleNames(client, [row.createdById, row.submittedById, row.approvedById, row.rejectedById, row.appliedById, row.signedOffById])
+  const names = await peopleNames(client, [back?.byId ?? null, row.createdById, row.submittedById, row.approvedById, row.rejectedById, row.appliedById, row.signedOffById])
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null)
   return {
     ...view!,
@@ -221,7 +235,9 @@ export async function recordView(client: Client, row: CountRow, context: OfficeC
       rejectedBy: name(row.rejectedById),
       appliedBy: name(row.appliedById),
       signedOffBy: name(row.signedOffById),
+      takenBackBy: name(back?.byId ?? null),
     },
+    takenBackAt: back ? toUtcIso(back.at) : null,
     summary: {
       lines: lines.length,
       counted: statuses.filter((status) => status !== 'UNCOUNTED').length,
@@ -267,7 +283,7 @@ export async function lineViews(client: Client, count: CountRow, lines: readonly
   const items = await client.item.findMany({ where: { id: { in: ids((line) => line.itemId) } }, select: { id: true, code: true, name: true, kind: true, tracking: true, baseUom: true } })
   const locations = await client.location.findMany({ where: { id: { in: ids((line) => line.locationId) } }, select: { id: true, code: true, name: true } })
   const colours = await client.itemColour.findMany({ where: { id: { in: ids((line) => line.itemColourId) } }, select: { id: true, code: true, name: true } })
-  const lots = await client.lot.findMany({ where: { id: { in: ids((line) => line.lotId) } }, select: { id: true, code: true } })
+  const lots = await client.lot.findMany({ where: { id: { in: ids((line) => line.lotId) } }, select: { id: true, code: true, owner: { select: PARTY_SELECT } } })
   const hides = await client.hide.findMany({ where: { id: { in: ids((line) => line.hideId) } }, select: { id: true, code: true, baseArea: true } })
   const withCost = seesCost(context)
   const costs = withCost ? await unitCostsOf(client, count.siteId, lines, null) : new Map()
@@ -297,6 +313,7 @@ export async function lineViews(client: Client, count: CountRow, lines: readonly
       item: { id: line.itemId, code: itemRow?.code ?? '', name: itemRow?.name ?? '', kind: itemRow?.kind ?? '', tracking: itemRow?.tracking ?? 'NONE', uom: itemRow?.baseUom ?? 'PCS' },
       colour: line.itemColourId ? { id: line.itemColourId, code: colour.get(line.itemColourId)?.code ?? '', name: colour.get(line.itemColourId)?.name ?? '' } : null,
       lot: line.lotId ? { id: line.lotId, code: lot.get(line.lotId)?.code ?? '' } : null,
+      owner: line.lotId ? (partyName(lot.get(line.lotId)?.owner)?.name ?? null) : null,
       hide: line.hideId ? { id: line.hideId, code: hideRow?.code ?? '', area: hideRow ? hideRow.baseArea.toFixed(4) : '0.0000' } : null,
       origin: line.origin,
       expected: line.expectedQuantity.toFixed(4),

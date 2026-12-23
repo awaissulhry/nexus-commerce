@@ -5,6 +5,8 @@ import { notMoney } from '@nexus/factory-domain/money/marked'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { KIND_RULES, type PortalDocumentKind } from '@nexus/factory-domain/sales/portal-documents/library'
+import { shownNamesFor } from '../../../platform/files/shown-names'
+import { unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { ORDER_FILE_GROUP_WORDS } from '../orders/order-files'
 import { readLibrary, visibleEntries, type LibraryEntry } from '../portal-documents/library'
@@ -155,7 +157,11 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     return { lines, files }
   })
   // The content wall: a copy whose content is another customer's is left out, uncounted (read as the tenant, for exactly these).
-  const walled = own.files.length === 0 ? new Set<string>() : await reader.inTenant((client) => contentWalledFor(client, reader.session.partyId, own.files.map((file) => file.id)))
+  const ownIds = own.files.map((file) => file.id)
+  // … and what a colleague wrote and that has not gone: its files are theirs alone until then.
+  const walled = own.files.length === 0 ? new Set<string>() : await reader.inTenant(async (client) => new Set([...(await contentWalledFor(client, reader.session.partyId, ownIds)), ...(await unsentPortalFiles(client, ownIds))]))
+  // By their shown names: the list, and the zip made of it.
+  const shown = await shownNamesFor(request, own.files.map((file) => file.id))
   const lineOf = new Map(own.lines.map((line) => [line.id, line]))
   const orderLabel = customerRefOf('ORDER', order.customerSeq) ?? order.customerRef
   const byId = new Map<string, PortalOrderFile>()
@@ -168,7 +174,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     byId.set(file.id, {
       id: file.id,
       group,
-      name: file.originalName,
+      name: shown.get(file.id)?.shown ?? file.originalName,
       kind: file.kind,
       category: file.category,
       documentKind: null,
@@ -198,6 +204,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   }
   // The order's entries of the customer-documents library (by the person's own document rights; walled there too).
   // s3-files: never on ?removed=true (a library document is never removed).
+  const locale = reader.session.person.locale.toLowerCase().startsWith('en') ? 'en' : 'it'
   const library = removed ? null : await readLibrary(app, request, now)
   for (const entry of library ? visibleEntries(library) : []) {
     if (!entry.orderIds.includes(order.id) || entry.replacedById !== null) continue
@@ -216,7 +223,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
         sizeBytes: ref.sizeBytes,
         versionNo: entry.version,
         at: entry.date,
-        from: { type: entry.for?.type ?? 'SalesOrder', id: entry.for?.id ?? order.id, label: entry.for?.label ?? orderLabel },
+        from: { type: entry.for?.type ?? 'SalesOrder', id: entry.for?.id ?? order.id, label: entry.for?.words?.[locale] ?? entry.for?.label ?? orderLabel },
         line: null,
         inThread: null,
       })

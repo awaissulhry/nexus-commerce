@@ -2,18 +2,19 @@ import { createElement, type ComponentType, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAIL_REFUSALS, MAILBOX_PROBLEMS } from '@nexus/factory-domain/email/mailbox'
+import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
-import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
+import { MailNowLine, type MailOf } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
-import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper } from './api'
+import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper, sendPerson } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, nearlyFull, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey, opensTechnician } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
-import { MailboxWindow, PauseWindow, type MailboxWindowModel } from './view/MailboxWindow'
+import { MailboxWindow, PauseWindow, ReturnedWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
 import { MovedWindow, NotSentList, StopWindow } from './view/MailLists'
-import { WaitedWindow } from './view/WaitedWindow'
+import { CodesWindow, WaitedWindow } from './view/WaitedWindow'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -29,7 +30,7 @@ const BOX: MailboxState = {
   canManage: true,
   mode: 'LIVE',
   otherSender: false,
-  mailbox: { accountId: 'm1', version: 3, service: 'GMAIL', address: 'orders@seed-a.example', host: 'smtp.gmail.com', port: 465, mode: 'LIVE', connectedAt: NOW, testedAt: NOW, lastSentAt: '2026-12-22T10:41:00.000Z', problem: null },
+  mailbox: { accountId: 'm1', version: 3, service: 'GMAIL', address: 'orders@seed-a.example', host: 'smtp.gmail.com', port: 465, mode: 'LIVE', connectedAt: NOW, testedAt: NOW, lastSentAt: '2026-12-22T10:41:00.000Z', problem: null, returned: { possible: true, on: true, problem: null, lookedAt: '2026-12-22T11:55:00.000Z', found: 2 } },
   queue: { used: 12, papers: 12, dailyLimit: 400, dailyMost: 500, keptFrom: 340, waiting: null },
 }
 const waiting = (count: number, reason: (typeof EMAIL_WAIT_REASONS)[number], nextAt: string | null = null) => ({ ...BOX.queue!, waiting: { count, for: reason, oldestAt: NOW, nextAt } })
@@ -121,7 +122,7 @@ describe('the lines', () => {
 })
 
 describe('the window', () => {
-  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: false }
   const window = (change: Partial<MailboxWindowModel>, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }), locale)
 
   it('asks two things for Gmail and two more for another service', () => {
@@ -131,7 +132,8 @@ describe('the window', () => {
     expect(draftProblems({ ...model.draft, service: 'OTHER', host: 'mail.seed-a.example' })).toEqual({})
     expect([passwordHint(model.draft), passwordHint({ ...model.draft, password: 'Summer2026!' }), passwordHint({ ...model.draft, service: 'OTHER', password: 'Summer2026!' })]).toEqual([null, 'length', null])
     const gmail = window({})
-    expect(gmail.match(/<input(?![^>]*hidden)/g)).toHaveLength(2)
+    // The address, the password, and the tick for mails that came back.
+    expect(gmail.match(/<input(?![^>]*hidden)/g)).toHaveLength(3)
     expect(gmail).toContain('type="password"')
     expect(gmail).not.toContain('Mail server')
     expect(gmail).toContain('Use a mailbox that only you open. Who can read it can sign in as your people and customers.')
@@ -144,10 +146,13 @@ describe('the window', () => {
     for (const words of ['New password for your mailbox', 'orders@seed-a.example', '3 mails wait: they go with the new password.']) expect(asks, words).toContain(words)
     expect(asks.match(/<input(?![^>]*hidden)/g)).toHaveLength(1)
     expect(asks).not.toContain('Which mailbox?')
-    expect(window(key)).toContain('Until the new password works, the old one is used.')
+    expect(window({ ...key, works: true })).toContain('Until the new password works, the old one is used.')
+    expect(window(key)).toContain('Mail goes again when the new password works.') // stopped: the old one is wrong
     expect(window({ ...key, waiting: 3 }, 'it')).toContain('3 email aspettano: partono con la nuova password.')
     // The old one still opens the mailbox at Google: said when the new one works.
-    expect(window({ ...key, done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 3, state: BOX } })).toContain('Now delete the old password at Google')
+    const done = { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 3, state: BOX }
+    expect(window({ ...key, done })).toContain('Now delete the old password at Google')
+    expect(window({ ...key, done, draft: { ...model.draft, service: 'OTHER' } })).not.toContain('delete the old password') // there it was changed, not added
   })
 
   it('says before the press that what waits does not go from another address', () => {
@@ -178,6 +183,58 @@ describe('the window', () => {
     const done = window({ done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 1, state: BOX }, waited: 3 })
     for (const words of ['Mail works', 'olga@seed-a.example', '1 mail waited. It leaves now.', 'Look at the 3…', 'Answers come to the same mailbox']) expect(done, words).toContain(words)
     expect(done).not.toContain('abcd efgh')
+  })
+})
+
+describe('mails that came back', () => {
+  const card = (returned: Partial<NonNullable<MailboxState['mailbox']>['returned']>, more: Partial<MailboxState> = {}, locale?: 'en' | 'it') => draw(createElement(MailCard, { model: { state: { ...BOX, ...more, mailbox: { ...BOX.mailbox!, returned: { ...BOX.mailbox!.returned, ...returned } } }, waited: null, now: NOW, busy: false } }), locale)
+
+  it('the card says what the app looks for and what it never reads, when it looked, and the one press that ends it', () => {
+    for (const words of ['The app looks for mails that came back', 'Came back in 30 days: 2', 'Only letters that say “this mail did not arrive”. It reads no other letter.', 'Switch off']) expect(card({}), words).toContain(words)
+    expect(card({ lookedAt: null })).toContain('It looks when a mail has gone')
+    expect(card({}, {}, 'it')).toContain('Non legge nessun’altra lettera.')
+    // Who may not keep the connections reads it and has no button.
+    expect(card({}, { canManage: false })).not.toContain('Switch off')
+  })
+
+  it('off, and a password that does not open the reading door: nobody is left to believe that somebody looks', () => {
+    for (const words of ['Nobody sees mails that come back', 'Let the app look…']) expect(card({ on: false }), words).toContain(words)
+    for (const words of ['The app cannot look for mails that came back', 'Mails still leave.', 'Try again…']) expect(card({ problem: 'WRONG_PASSWORD' }), words).toContain(words)
+    // The mail service said no, and nothing about the password.
+    expect(card({ problem: 'NOT_NOW' })).toContain('The mail service said no three times. Mails still leave.')
+    expect(card({ problem: 'NOT_NOW' })).not.toContain('with this password')
+    const outlook = card({ possible: false, on: false })
+    expect(outlook).toContain('We cannot see mails that come back; look into this mailbox.')
+    expect(outlook).not.toContain('Let the app look')
+  })
+
+  it('the window says everything before the press', () => {
+    const window = (locale?: 'en' | 'it') => draw(createElement(ReturnedWindow, { model: { address: 'orders@seed-a.example', asksCode: true, code: '', codeProblem: null, refused: null, busy: false } }), locale)
+    for (const words of ['Let the app look for mails that came back?', 'It reads no other letter. It never deletes, moves or answers one', 'Nothing else is kept.', 'Google has no smaller key', 'Your 6-digit code', 'Switch on']) expect(window(), words).toContain(words)
+    expect(window('it')).toContain('Non legge nessun’altra lettera.')
+  })
+
+  it('is asked at "Connect your mailbox" where the app can look, never ticked by us, and never beside another mail service or with a new password', () => {
+    const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: false }
+    const window = (change: Partial<MailboxWindowModel>) => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }))
+    expect(window({})).toContain('Look for mails that came back')
+    expect(window({})).not.toMatch(/type="checkbox"[^>]*checked/)
+    expect(window({})).toContain('It reads no other letter. One press switches it off.')
+    // Ticked by the person: everything it reads, and that the key could open more.
+    const ticked = window({ draft: { ...model.draft, returned: true } })
+    for (const words of ['It takes from them: which of our mails', 'It never deletes, moves or answers one', 'An address is blocked only when Google itself says that it is wrong.', 'the app password could open the whole mailbox']) expect(ticked, words).toContain(words)
+    for (const change of [{ draft: { ...model.draft, service: 'OUTLOOK' as const } }, { draft: { ...model.draft, service: 'OTHER' as const } }, { only: 'KEY' as const }]) expect(window(change)).not.toContain('Look for mails that came back')
+    expect(window({ mode: 'FAKE', draft: { ...model.draft, service: 'OTHER' } })).toContain('Look for mails that came back')
+  })
+
+  it('is asked once more when the mailbox works, with one press; and then the window says that the app looks', () => {
+    const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example' }, again: false, only: null, connected: null, works: true, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: true }
+    const done = (on: boolean, asksReturned = true, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, asksReturned, done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 0, state: { ...BOX, mailbox: { ...BOX.mailbox!, returned: { ...BOX.mailbox!.returned, on } } } } } }), locale)
+    for (const words of ['Do you want to hear when a mail did not arrive?', 'the app password could open the whole mailbox', 'Yes, look for these letters only']) expect(done(false), words).toContain(words)
+    expect(done(false, true, 'it')).toContain('Sì, cerca solo queste lettere')
+    expect(done(true)).toContain('The app looks for mails that came back.')
+    expect(done(true)).not.toContain('Yes, look for these letters only')
+    expect(done(false, false)).not.toContain('Do you want to hear')
   })
 })
 
@@ -260,6 +317,16 @@ describe('what waited', () => {
     expect(drawn(waited.papers)).not.toContain('Invoices')
     expect(drawn([{ ...paper('INVOICE'), number: 'SEED-FT-0009' }])).toContain('Invoices')
   })
+  it('keeps the code that goes with a mailed invitation, and says it once, to be told by voice', async () => {
+    const api = (answer: unknown) => ({ post: async () => answer }) as never
+    const codes: string[] = []
+    const office = waited.people.find((person) => person.kind === 'OFFICE')!
+    expect([await sendPerson(api({ delivery: 'sent', code: '482915' }), office, (code) => codes.push(code)), await sendPerson(api({ delivery: 'sent' }), office, (code) => codes.push(code))]).toEqual([true, true])
+    expect(codes).toEqual(['482915'])
+    const shown = draw(createElement(CodesWindow, { codes: [{ name: 'Vera Volta', code: '482915' }, { name: 'Lars Apex', code: '100200' }] }))
+    for (const words of ['Tell each person their code', 'Vera Volta', '482915', '100200', 'by voice, not by mail']) expect(shown, words).toContain(words)
+    expect(draw(createElement(CodesWindow, { codes: [{ name: 'Vera Volta', code: '482915' }] }), 'it')).toContain('Di’ a questa persona il suo codice')
+  })
   it('says before the press that a link given by hand stops, and what is not sent from here', () => {
     const drawn = draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(tickedAtFirst(waited)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
     for (const words of ['Send 4', 'One you gave by hand stops', 'Order confirmations', 'SEED-SO-0107 · Seed Racing', 'Quotes', 'SEED-QT-0003 · Seed Racing', '2 invitations ended meanwhile', 'Nothing goes by itself']) expect(drawn, words).toContain(words)
@@ -274,15 +341,33 @@ describe('the words', () => {
   it('has one for every reason a mail did not go or waits', () => {
     const Says = ({ say }: { say: string }) => useT('connections-home')(say)
     const t = (say: string) => draw(createElement(Says, { say }))
-    for (const code of EMAIL_FAILURE_CODES) expect(t(`why.${whyKey({ status: 'FAILED', code, waitingFor: null })}`), code).not.toContain('why.')
-    for (const reason of EMAIL_WAIT_REASONS) expect(t(`why.${whyKey({ status: 'QUEUED', code: null, waitingFor: reason })}`), reason).not.toContain('why.')
-    expect([whyKey({ status: 'BOUNCED', code: null, waitingFor: null }), whyKey({ status: 'COMPLAINED', code: null, waitingFor: null }), whyKey({ status: 'FAILED', code: null, waitingFor: null })]).toEqual(['cameBack', 'complained', 'unknown'])
+    for (const code of EMAIL_FAILURE_CODES) expect(t(`why.${whyKey({ status: 'FAILED', code, waitingFor: null, back: null, blocked: false })}`), code).not.toContain('why.')
+    for (const reason of EMAIL_WAIT_REASONS) expect(t(`why.${whyKey({ status: 'QUEUED', code: null, waitingFor: reason, back: null, blocked: false })}`), reason).not.toContain('why.')
+    for (const back of RETURN_REASONS) expect(t(`why.${whyKey({ status: back === 'WRONG_ADDRESS' ? 'BOUNCED' : 'SENT', code: null, waitingFor: null, back, blocked: true })}`), back).toContain('It came back')
+    // Another mail server said it: nothing says "blocked" that is not.
+    expect(t(`why.${whyKey({ status: 'BOUNCED', code: null, waitingFor: null, back: 'WRONG_ADDRESS', blocked: false })}`)).toContain('It is not blocked. Ask them.')
+    expect([whyKey({ status: 'COMPLAINED', code: null, waitingFor: null, back: 'WRONG_ADDRESS', blocked: true }), whyKey({ status: 'FAILED', code: null, waitingFor: null, back: null, blocked: false })]).toEqual(['complained', 'unknown'])
   })
 
   it('says in every window that sends from whose address it goes, or that it does not go and what to do', () => {
     const line = (value: MailNow | null) => draw(createElement(MailNowProvider, { value, children: createElement(MailNowLine) } as never))
     const on: MailNow = { ready: true, from: 'orders@seed-a.example', ownMailbox: true, because: null, canConnect: true, href: '/w/a/admin/connections' }
     expect(line(on)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox.')
+    // In the chat of a customer that all companies share: in whose name it goes, and who may write it, before the press.
+    const B = { name: 'Seed B', from: 'orders@seed-a.example', mayWrite: true, who: [], answers: true }
+    const chat = (mail: MailOf | null, locale?: 'en' | 'it') => draw(createElement(MailNowProvider, { value: on, children: createElement(MailNowLine, { hand: 'message', mail }) } as never), locale)
+    expect(chat(null)).toBe(line(on))
+    expect(chat({ ...B, answers: false })).toBe(line(on))
+    expect(chat(B)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox. It goes on in the name of Seed B.')
+    expect(chat({ ...B, from: 'post@seed-b.example' }, 'it')).toContain('Continua a nome di Seed B.')
+    // That company has no address yet: never this page's address beside its name.
+    const none = chat({ ...B, from: null })
+    for (const words of ['Seed B has no mail address yet: it is not sent', 'See Connections']) expect(none, words).toContain(words)
+    expect(none).not.toContain('orders@seed-a.example')
+    expect(chat({ ...B, from: null }, 'it')).toContain('Seed B non ha ancora un indirizzo email: non parte')
+    const no = chat({ ...B, mayWrite: false, who: ['Olga Owner', 'Sara Sales'] })
+    for (const words of ['Your role may not send mail for Seed B', 'Who may: Olga Owner, Sara Sales.', 'because the first mail came from there']) expect(no, words).toContain(words)
+    expect(chat({ ...B, mayWrite: false, answers: false })).toContain('Ask the Owner. Or open the customer under a company where you may.')
     const off = line({ ...on, ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED' })
     for (const words of ['it is not sent', 'Copy the link, or send it with WhatsApp.', 'Connect your mailbox', '/w/a/admin/connections']) expect(off, words).toContain(words)
     expect(line({ ...on, ready: false, from: null, because: 'STOPPED', canConnect: false })).toContain('The Owner or an administrator can connect the mailbox.')

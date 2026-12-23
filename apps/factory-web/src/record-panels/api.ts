@@ -153,6 +153,13 @@ const emailSchema = z.object({
 })
 export type ApiEmail = z.infer<typeof emailSchema>
 
+/** A customer all companies share: a company a mail of this conversation can go from; `who`: people who may, when the reader may not. */
+const mailCompanySchema = z.object({ id: z.string(), name: z.string(), from: z.string().nullable(), mayWrite: z.boolean(), who: z.array(z.string()) })
+export type MailCompany = z.infer<typeof mailCompanySchema>
+/** Empty for a record that has its own company. `goesOn`: in whose name an answer to each message goes on. */
+const mailNamesSchema = z.object({ goesOn: z.array(z.object({ messageId: z.string(), companyId: z.string() })).default([]), companies: z.array(mailCompanySchema).default([]) })
+export type MailNames = z.infer<typeof mailNamesSchema>
+
 const actorAudience = z.enum(['OFFICE', 'FLOOR', 'PARTNER', 'LINK', 'SYSTEM'])
 export const timelineEntrySchema = z.discriminatedUnion('kind', [
   z.object({
@@ -197,8 +204,8 @@ export interface RecordKey {
 }
 
 /** GET /threads/<type>/<id>/emails: the mail sent from the thread and where each one is. */
-export function listEmails(api: ApiClient, record: RecordKey, signal?: AbortSignal): Promise<{ emails: ApiEmail[] }> {
-  return api.get(`${recordPath(record.type, record.id)}/emails`, { query: { limit: 200 }, schema: z.object({ emails: z.array(emailSchema) }), signal })
+export function listEmails(api: ApiClient, record: RecordKey, signal?: AbortSignal): Promise<{ emails: ApiEmail[] } & MailNames> {
+  return api.get(`${recordPath(record.type, record.id)}/emails`, { query: { limit: 200 }, schema: mailNamesSchema.extend({ emails: z.array(emailSchema) }), signal })
 }
 
 /** GET /threads/<type>/<id>/timeline: the record's history, newest first, filtered by kind. */

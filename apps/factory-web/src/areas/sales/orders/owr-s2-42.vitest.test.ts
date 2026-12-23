@@ -331,10 +331,10 @@ describe('owr-s2-42 item 8 — the M-40 cards\' corner 12, C-O10a\'s phone cards
 
 // ---- item 9: the banknote (the design's `bank` icon = lucide Banknote; sprite i-bank: a note, a circle, two dots) ---------------------------
 describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never Landmark', () => {
-  // owr-s2-44 item 2 (look round 9): the price check's Open Prices wears the design's `tag` (rec.js:680), not the banknote — four places.
-  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx', '../../../portal/shell/nav/portal-nav.ts']
+  // owr-s2-44 item 2 (look round 9): the price check's Open Prices wears the design's `tag` (rec.js:680), not the banknote — three places (the menu has no row of its own for the prices of orders any more).
+  const FILES = ['../../../portal/customer/orders/OrdersPage.tsx', '../../../portal/customer/documents/view/PayDialog.tsx', '../../../portal/customer/orders/sheet/view/SheetParts.tsx']
 
-  it('each of the four places draws Banknote and imports no Landmark', () => {
+  it('each of the three places draws Banknote and imports no Landmark', () => {
     for (const file of FILES) {
       const text = read(file)
       expect(text, file).toMatch(/import \{[^}]*\bBanknote\b[^}]*\} from 'lucide-react'/)
@@ -350,8 +350,7 @@ describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never
     expect(text).not.toContain('Landmark')
   })
 
-  it('the Orders › Prices row of the portal menu (S1\'s yes, owr-s2-42-NAV-OK)', () => {
-    // owr-s4-f3 (pin moved; PRODUCTS row 12): the row names its red count too (`badge: 'prices'`); the icon stays lucide Banknote.
-    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("{ id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, badge: 'prices', built: true }")
+  it('the prices of the orders are one page under Prices: opened from there, no second row in the menu', () => {
+    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("{ id: 'prices.onOrders', label: 'nav.prices', href: '/prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, menu: false, built: true }")
   })
 })

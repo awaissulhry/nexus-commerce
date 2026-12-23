@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { countdownOf, filingStateOf, type Countdown, type FilingState, type FilingStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { countdownOf, filingStateOf, UNNAMED_COLLEAGUE, type Countdown, type FilingState, type FilingStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import type { CommandTx } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { dayOf } from './access'
@@ -32,6 +32,7 @@ export const INCIDENT_SELECT = {
   reportedByWorkerId: true,
   reportedById: true,
   deviceId: true,
+  fromOwnPhone: true,
   seenAt: true,
   seenById: true,
   status: true,
@@ -80,17 +81,25 @@ export interface Reporter {
   readonly name: string | null
   /** A floor worker the site's PERFORMANCE gate keeps back (B-W2b-F3: `worker: null`, hidden). */
   readonly hidden: boolean
+  /** Sent from somebody's own phone: the phone is called as its person, so only that is said. */
+  readonly ownPhone: boolean
   readonly device: { readonly id: string; readonly name: string } | null
 }
 
-export function reporterOf(row: Pick<IncidentRow, 'reporterAnonymous' | 'reportedVia' | 'reportedById' | 'reportedByWorkerId' | 'deviceId'>, names: { readonly users: ReadonlyMap<string, string>; readonly workers: ReadonlyMap<string, string>; readonly devices: ReadonlyMap<string, string> }, gateOpen: boolean): Reporter {
-  if (row.reporterAnonymous) return { kind: 'ANONYMOUS', name: null, hidden: false, device: null }
+/** A phone of one person: it is called as they are. */
+export const isOwnPhone = (device: { readonly mode: string; readonly personalWorkerId: string | null } | null | undefined): boolean => device?.mode === 'PHONE' && device.personalWorkerId !== null
+
+export function reporterOf(row: Pick<IncidentRow, 'reporterAnonymous' | 'reportedVia' | 'reportedById' | 'reportedByWorkerId' | 'deviceId' | 'fromOwnPhone'>, names: { readonly users: ReadonlyMap<string, string>; readonly workers: ReadonlyMap<string, string>; readonly devices: ReadonlyMap<string, { readonly name: string; readonly ownPhone: boolean }> }, gateOpen: boolean): Reporter {
+  if (row.reporterAnonymous) return { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }
   if (row.reportedVia === 'OFFICE') {
-    if (row.reportedById === SYSTEM_ACTOR_ID) return { kind: 'SYSTEM', name: null, hidden: false, device: null }
-    return { kind: 'USER', name: row.reportedById ? (names.users.get(row.reportedById) ?? null) : null, hidden: false, device: null }
+    if (row.reportedById === SYSTEM_ACTOR_ID) return { kind: 'SYSTEM', name: null, hidden: false, ownPhone: false, device: null }
+    return { kind: 'USER', name: row.reportedById ? (names.users.get(row.reportedById) ?? null) : null, hidden: false, ownPhone: false, device: null }
   }
-  const device = row.deviceId ? { id: row.deviceId, name: names.devices.get(row.deviceId) ?? '' } : null
-  return { kind: 'WORKER', name: gateOpen && row.reportedByWorkerId ? (names.workers.get(row.reportedByWorkerId) ?? null) : null, hidden: !gateOpen && row.reportedByWorkerId !== null, device }
+  const sent = row.deviceId ? names.devices.get(row.deviceId) : undefined
+  // As it was that day, or as it is now: a phone made into a station's tablet later keeps the name of nobody.
+  const ownPhone = row.fromOwnPhone || sent?.ownPhone === true
+  const device = row.deviceId && !ownPhone ? { id: row.deviceId, name: sent?.name ?? '' } : null
+  return { kind: 'WORKER', name: gateOpen && row.reportedByWorkerId ? (names.workers.get(row.reportedByWorkerId) ?? null) : null, hidden: !gateOpen && row.reportedByWorkerId !== null, ownPhone, device }
 }
 
 /** Office users' names (display names), for owners, deciders and office reporters. */
@@ -115,16 +124,27 @@ export const isoOrNull = (value: Date | null): string | null => (value === null 
 export const dayOrNull = (value: Date | null): string | null => (value === null ? null : dayOf(value))
 
 /** The people of incidents as counts (the one thing everyone with the view sees: "One person involved"). */
-export async function peopleCounts(tx: Pick<CommandTx, 'incidentPerson'>, incidentIds: readonly string[]): Promise<Map<string, { count: number; injured: number }>> {
-  const counts = new Map<string, { count: number; injured: number }>()
+/** Hurt, and still "a colleague, not named yet". */
+export const UNNAMED_HURT = { involvement: 'INJURED' as const, employeeId: null, colleague: true, outsideName: UNNAMED_COLLEAGUE }
+
+export interface PeopleCounts {
+  count: number
+  injured: number
+  /** Of the injured: those not named yet. */
+  unnamed: number
+}
+export async function peopleCounts(tx: Pick<CommandTx, 'incidentPerson'>, incidentIds: readonly string[]): Promise<Map<string, PeopleCounts>> {
+  const counts = new Map<string, PeopleCounts>()
   if (incidentIds.length === 0) return counts
+  const of = (id: string) => counts.get(id) ?? { count: 0, injured: 0, unnamed: 0 }
   const groups = await tx.incidentPerson.groupBy({ by: ['incidentId', 'involvement'], where: { incidentId: { in: [...incidentIds] } }, _count: { _all: true } })
   for (const group of groups) {
-    const entry = counts.get(group.incidentId) ?? { count: 0, injured: 0 }
+    const entry = of(group.incidentId)
     entry.count += group._count._all
     if (group.involvement === 'INJURED') entry.injured += group._count._all
     counts.set(group.incidentId, entry)
   }
+  for (const group of await tx.incidentPerson.groupBy({ by: ['incidentId'], where: { incidentId: { in: [...incidentIds] }, ...UNNAMED_HURT }, _count: { _all: true } })) counts.set(group.incidentId, { ...of(group.incidentId), unnamed: group._count._all })
   return counts
 }
 

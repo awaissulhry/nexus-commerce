@@ -2,6 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/f
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
+import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -26,7 +27,10 @@ import {
   type WorkOrderChecks,
 } from '@nexus/factory-domain/production/print-start/checks'
 import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { divideShared, type Divided } from './divide'
+import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -36,13 +40,14 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { unitProblems } from './units'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { giveToOnlyTeam } from '../order-teams/no-team'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
-import { keepWithoutYes, yesProblems } from '../one-first/yes'
+import { holdFirstPieces, keepWithoutYes, linesAtStart, startProblems } from '../one-first/yes'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -63,7 +68,7 @@ import { keepWithoutYes, yesProblems } from '../one-first/yes'
  *      (work-orders/release-overrides: BOM_GAP, SIZE_RANGE, RELEASE_SCOPE with product.bom.release, MEASUREMENTS — a made-to-measure
  *      unit's draft is made all the same in step 3) goes on only with `override: { reason, codes }` naming every one (the kit)
  *      and so do the two questions of the whole order: REST_WITHOUT_YES (../one-first/yes: a first piece without the customer's yes, or a yes to
- *      another version) and CERTIFICATE_CHECK (compliance/type-changes/waiting: a change of what the certificate covers, not checked yet)
+ *      another version; a line that waits for its own yes while others can start is left out, FIRST_YES_WAITS) and CERTIFICATE_CHECK (compliance/type-changes/waiting: a change of what the certificate covers, not checked yet)
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
  *   6. the design of every line, and the order's picture, shared with the floor that makes them (shareDesignsWithFloor)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
@@ -103,8 +108,10 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 /** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
+const DESIGN_BEFORE = 'DESIGN_BEFORE'
+const DESIGN_BEFORE_WORDS = 'The customer had said yes to the picture before this one: printed anyway.'
 
-export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean } = {}) {
+export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean; /** Also what waits for the yes to its own first piece: the press asks why. */ readonly withoutYes?: boolean | undefined } = {}) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
   // "Start anyway", a tick: the release keeps why it went on in the app's own words.
@@ -118,19 +125,24 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 1. Only a confirmed order, printed once.
         if (!PRINT_START_ORDER_STATUSES.includes(current.status)) refusedPrint('NOT_CONFIRMED', notConfirmedWords(current.status))
         const earlier = (await printsOf(tx, current.id)).find((row) => row.kind === 'FIRST')
-        if (earlier) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        if (earlier && !options.kit) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
 
-        // The series of an order whose first piece has no yes: read before the print's own row stands there.
-        const yes = await yesProblems(tx, current.id)
+        // What this press starts: the lines that wait for the yes to their own first piece stay ("Make the rest" starts them later, also after
+        // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
+        await holdFirstPieces(tx, [current.id])
+        const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id), earlier !== undefined, options.withoutYes === true)
+        if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
+        const yes = startProblems(at)
 
-        // 2. The FIRST print, first.
-        const lines = await goodsLinesOf(tx, current.id)
+        // 2. The FIRST print, first. Of an order that starts in parts each part has its own, with a page row for every line of it.
+        const { lines } = at
+        const inParts = earlier !== undefined || at.left.length > 0
         const lineIds = lines.map((line) => line.id)
         const seqOf = new Map(lines.map((line) => [line.id, line.seq]))
         const files = await designFilesOf(tx, lines)
         const printId = newId()
         await tx.orderPrint.create({
-          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.filter((line) => files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdById: context.actorId },
+          data: { id: printId, companyId: current.companyId, partyId: current.partyId, salesOrderId: current.id, kind: 'FIRST', pages: lines.filter((line) => inParts || files.has(line.id)).map((line) => ({ salesOrderLineId: line.id, page: 1 })), cards: [], createdById: context.actorId },
           select: { id: true },
         })
 
@@ -147,7 +159,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         if (options.kit) {
           const codes = [...(answer.needsMaterialReason && reason === null ? ['MATERIAL'] : []), ...answer.overrideCodes]
           const missing = overrideOutcome(codes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.map((check) => check.code)
-          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: problem.said, overridable: true })))
+          const names = missing.length > 0 ? await stopNames(tx, checks, lines.map((line) => line.styleId)) : {}
+          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: stopSaid(problem, names) ?? undefined, overridable: true })))
         }
         if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
@@ -156,7 +169,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         }
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
-        if (asked.some((check) => check.code === REST_WITHOUT_YES)) await keepWithoutYes(tools, [current.id])
+        if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
         const wordedCodes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_') || code === 'CUSTOMER_ASKS')
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
         if (answer.needsMaterialReason) tools.overridden(reason === null ? { codes: ['MATERIAL'], reason: '', ticked: ['MATERIAL'] } : { codes: ['MATERIAL'], reason })
@@ -195,7 +208,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         }
 
         // owb-ss6 6.4 (b): the order keeps each line's structure (OrderLineStructureKept): a later rule change changes nothing on it.
-        await keepStructuresInCommand(tx, { id: current.id, companyId: current.companyId, partyId: current.partyId, printId }, context.actorId, tools.now)
+        await keepStructuresInCommand(tx, { id: current.id, companyId: current.companyId, partyId: current.partyId, printId, lineIds }, context.actorId, tools.now)
 
         // 9. One audit row, one event. The row names every warning the print went on past (`warnings`); the ones passed with a reason
         // are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
@@ -203,13 +216,15 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const warnings: { code: string; workOrderNumber: string | null; words: string }[] = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
         // gh-s1-desk (glitch hunt 12-07, E12): the window says "The history keeps that you went on." — the print's row now names the
         // design that still waited for the customer (the preview's own check), so the words are true.
-        if (await designWaitsOf(tx, current.id, lineIds)) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
+        const design = await designAnswerOf(tx, current.id, lineIds)
+        if (design.waits) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
+        if (design.before) warnings.push({ code: DESIGN_BEFORE, workOrderNumber: null, words: DESIGN_BEFORE_WORDS })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',
           recordId: current.id,
           companyId: current.companyId,
-          after: { printId, workOrders, baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
+          after: { printId, workOrders, ...(found.divided.length > 0 ? { divided: found.divided } : {}), baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
           ...(reason ? { reason } : {}),
         })
         tools.emit({ type: 'production.order_print_started', subject: current.id, companyId: current.companyId, payload: { salesOrderId: current.id, printId, workOrderIds: workOrders.map((entry) => entry.id), baskets: made.length, partyId: current.partyId } })
@@ -223,7 +238,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 }
 
 /** The ways of the lines whose work orders this print releases (./own-ways.ts), with what cannot be done: the preview's dry run says it before the press. */
-export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: Awaited<ReturnType<typeof goodsLinesOf>>, drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
+export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: readonly PrintLine[], drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
   const released = new Set(drafts.map((draft) => draft.id))
   const workOrders = (await workOrdersOf(tx, lines.map((line) => line.id))).filter((workOrder) => released.has(workOrder.id))
   const switches = await basketsAtPrintBySite(tx, [...new Set(workOrders.map((workOrder) => workOrder.siteId))])
@@ -273,15 +288,17 @@ const labelParamsOf = (style: { readonly id: string; readonly code: string }): R
 export async function printChecksInCommand(
   tools: CommandTools,
   context: Parameters<typeof createWorkOrderInCommand>[1],
-  current: Parameters<typeof draftGroupsOf>[1],
-  lines: Awaited<ReturnType<typeof goodsLinesOf>>,
+  current: Parameters<typeof draftGroupsOf>[1] & { readonly id: string },
+  lines: readonly PrintLine[],
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
   /** "Make one first" (../one-first): one piece of this size, of the ONE line given, and nothing else. */
   onePiece?: { readonly size: string },
-): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[] }> {
+): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[]; divided: Divided[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
+  // A prepared work order that makes another order too is divided: only this order starts. (One piece made first takes nothing from a prepared one.)
+  const divided = onePiece ? [] : await divideShared(tools, context, current.id, lines)
   const open = await draftGroupsOf(tx, current, lines)
   const groups = onePiece ? open.map((group) => ({ ...group, pieces: 1, lines: group.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.size === onePiece.size).map((size) => ({ ...size, quantity: 1 })) })) })) : open
   const refusals: ExtraProblem[] = []
@@ -342,20 +359,24 @@ export async function printChecksInCommand(
   }
   const drafts: PrintDraft[] = []
   const checks: WorkOrderChecks[] = []
+  const starting = new Set<string>()
   for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
+    for (const cell of facts.cells) if (cell.salesOrderLineId) starting.add(cell.salesOrderLineId)
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
     const range = facts.style.sizes.join(', ')
-    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
+    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !sizeFitsStyle(cell.size, facts.style))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
     checks.push({ workOrderNumber: workOrder.number, product: { id: header.styleId, code: facts.style.code }, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
-  return { drafts, checks, refusals }
+  // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
+  refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
+  return { drafts, checks, refusals, divided }
 }
 
 /**

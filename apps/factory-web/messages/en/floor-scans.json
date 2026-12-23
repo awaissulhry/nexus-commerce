@@ -39,6 +39,15 @@
       "message": "This tablet has no station: operations are reported at a station.",
       "fix": "Ask the office to give this tablet its station."
     },
+    "WAITS_INSPECTION": {
+      "message": "{code} waits for its final inspection. When it passes, the basket goes on by itself.",
+      "fix": "Nothing to press here. Who inspects it opens Final inspection.",
+      "open": "Open Final inspection"
+    },
+    "NOT_CHECKED": {
+      "message": "{code} is not checked yet.",
+      "fix": "Take it to Quality first. It is packed after its check."
+    },
     "PREVIOUS_NOT_REPORTED": {
       "message": "The operation before this one is not reported yet.",
       "fix": "It may still be on another tablet. Report it first, or ask your team leader."
@@ -463,6 +472,7 @@
     "notOnTablet": "{code} is not on this tablet: report it when the network is back.",
     "pick": "{code} has two operations here: report it alone.",
     "already": "{code} is already reported here.",
+    "waits": "{code} waits for its final inspection.",
     "refused": "{code} cannot be reported here: scan it alone to see why.",
     "twice": "{code} is on the stack already.",
     "full": "The stack is full: finish these first.",

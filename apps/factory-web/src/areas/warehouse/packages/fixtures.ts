@@ -29,7 +29,8 @@ export const pack = (more: Partial<OfficePackage> = {}): OfficePackage => ({
   to: { from: 'OWN_CUSTOMER', name: 'Seed Moto Shop', lines: '12 Harbour Road', postcode: '10001', city: 'Seedtown', country: 'DE', phone: null },
   courier: { kind: 'COURIER', name: 'Seed Express' },
   label: null,
-  transport: { payer: 'CUSTOMER_ACCOUNT', price: 0, currency: 'EUR' },
+  transport: { payer: 'CUSTOMER_ACCOUNT', decided: true, price: 0, currency: 'EUR' },
+  payerAsk: null,
   wantedOn: null,
   leavesOn: null,
   word: 'For the fair, please.',
@@ -61,7 +62,7 @@ export const stopped = (): OfficePackage => toPack({ id: 'pack-13', seq: 13, sta
 export const FULL: OfficeFull = { package: lacking(), others: [{ lineId: 'white', pieces: [{ piece: BLACK, ready: 2, same: false, after: null }, { piece: piece('Jacket', 'L', '0120', 'White'), ready: 1, same: true, after: null }] }], couriers: ['Seed Express'] }
 export const PIECES: OfficePieces = {
   rows: [{ piece: BLACK, ready: 2, soon: 0, readyOn: null }, { piece: WHITE, ready: 0, soon: 3, readyOn: '2026-12-29' }],
-  boxes: [{ shipmentId: 'box-1', placeName: 'Seed warehouse', placeCity: 'Seedport', shares: [{ piece: BLACK, quantity: 30 }], inPackage: null }],
+  boxes: [{ shipmentId: 'box-1', placeName: 'Seed warehouse', placeCity: 'Seedport', whole: true, shares: [{ piece: BLACK, quantity: 30, free: 30 }], inPackage: null }],
   couriers: ['Seed Express'],
   last: null,
 }

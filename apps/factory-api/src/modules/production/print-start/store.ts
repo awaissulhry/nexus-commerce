@@ -8,17 +8,21 @@ import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-s
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { lineDesigns } from '../../sales/configurator/artwork'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
+import { lineDesigns } from '../../sales/configurator/line-designs'
 import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
 import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
+import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
+import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+
+export { STANDING_PRINT } from './standing'
 
 /**
  * The reads of "Print and start the work", "Print again" and the print sheet (owb- order workflow, S3 ss2; settles L1, L6, L7, L8):
@@ -138,13 +142,14 @@ export interface GarmentAsk {
  * 22:30; ../baskets/design-sheet designFileOk + designImageOf, S5's design sheet reads the same): the card is printed for the floor, so
  * only a file of the tenant, of no company or of the work order's company (never another company's), AVAILABLE, the current version,
  * never priced, never body data or a sound — and a picture (an image). The window draws the same picture the card prints. None: the
- * caller keeps the line's design page.
+ * caller keeps the line's design page; `side` null asks for the last picture before the empty shirt: the main one of those whose side nobody marked, as
+ * the office's lists show it (a back or a detail never stands for the product).
  */
-export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[], side: 'FRONT' | null = 'FRONT'): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (asks.length === 0) return out
   const images = await db.styleImage.findMany({
-    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, view: 'FRONT' },
+    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, ...(side ? { view: side } : { view: null, OR: [{ isMain: true }, { kind: { not: 'PAGE' } }] }) },
     select: { styleId: true, fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
   })
   if (images.length === 0) return out
@@ -156,11 +161,20 @@ export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[])
   for (const ask of asks) {
     const shown = new Set(files.filter((file) => designFileOk(file, { tenantId: ask.tenantId, companyId: ask.companyId }) && file.contentType.startsWith('image/')).map((file) => file.id))
     const own: DesignImageRow[] = images.filter((image) => image.styleId === ask.styleId)
-    const fileId = designImageOf(own, 'FRONT', { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
+    const fileId = designImageOf(own, side, { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
     const file = fileId ? fileOf.get(fileId) : undefined
     if (file) out.set(ask.key, { fileId: file.id, contentType: file.contentType })
   }
   return out
+}
+
+/**
+ * The picture of a product where no design of its own is asked or there: its front, else the one whose side nobody marked. ONE rule for a basket, the
+ * office's lists and an order's look; a back or a detail never stands for the product.
+ */
+export async function productLooksOf(db: Reader, asks: readonly GarmentAsk[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+  const fronts = await garmentPicturesOf(db, asks)
+  return new Map([...(await garmentPicturesOf(db, asks.filter((ask) => !fronts.has(ask.key)), null)), ...fronts])
 }
 
 /** A work order that makes the order's lines (not cancelled, not a repair), with its cells of those lines. */
@@ -295,14 +309,13 @@ export async function customerAsksProblems(db: Reader, orderId: string): Promise
   })
 }
 
-/** "Is it printed?": the first print of an order that STANDS (none took it back). Every read asks it with this, never `kind: 'FIRST'` alone. */
-export const STANDING_PRINT = Object.freeze({ kind: 'FIRST' as const, takenBackBy: { is: null } })
+/** The order lines a print has pages of. */
+export const linesOfPages = (pages: unknown): string[] => [...new Set((Array.isArray(pages) ? (pages as { salesOrderLineId?: string }[]) : []).flatMap((page) => (page.salesOrderLineId ? [page.salesOrderLineId] : [])))]
 
 /** The order's prints that stand, oldest first: a print taken back and what was printed again of it are left out (their pages say "not valid"). */
 export async function printsOf(db: Reader, orderId: string) {
-  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  const back = rows.findLastIndex((row) => row.kind === 'TAKEN_BACK')
-  return rows.slice(back + 1).map((row) => ({
+  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, takesBackId: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return standingPrints(rows.map((row) => ({ ...row, lineIds: linesOfPages(row.pages) }))).map(({ takesBackId: _, lineIds: __, ...row }) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
     // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.
@@ -326,15 +339,16 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
 
 /**
  * The design waits for the customer: its newest PROOF or ARTWORK approval (order or line; withdrawn ones aside) is OPEN. gh-s1-desk (E12): the
- * preview says it, and the print's audit row names it when the print went on past it.
+ * preview says it, and the print's audit row names it when the print went on past it. `before`: it said yes, and the order got another picture since:
+ * the yes was for the picture before (approvals-out/picture-before).
  */
-export async function designWaitsOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<boolean> {
+export async function designAnswerOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : []), ...(fromRequest ? [fromRequest] : [])] },
-    select: { status: true },
+    select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  return newest?.status === 'OPEN'
+  return { waits: newest?.status === 'OPEN', before: newest !== null && (await yesesForBefore(db, [newest])).size > 0 }
 }

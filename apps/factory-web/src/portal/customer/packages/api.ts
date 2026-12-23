@@ -12,9 +12,11 @@ import { presignedSchema } from '../../../record-panels/api'
 const order = z.object({ id: z.string(), seq: z.number().nullable(), ref: z.string().nullable() })
 export type PackageOrder = z.infer<typeof order>
 const picture = z.object({ url: z.string(), expiresAt: z.string() }).nullable()
-const piece = z.object({ order, name: z.string(), colour: z.string(), size: z.string().nullable(), picture })
+const piece = z.object({ order, name: z.string(), colour: z.string(), size: z.string().nullable(), /** Made to measure: for whom, as the customer wrote it. */ person: z.string().nullable(), picture })
 export type Piece = z.infer<typeof piece>
 const share = z.object({ piece, quantity: z.number() })
+/** One line of a box in our warehouse: `free`: how many of it may go on their own. */
+const boxShare = share.extend({ salesOrderLineId: z.string(), sizeKey: z.string(), free: z.number(), asked: z.array(z.object({ id: z.string(), seq: z.number().nullable(), quantity: z.number() })) })
 export type Share = z.infer<typeof share>
 
 const address = z.object({ from: z.enum(PACKAGE_ADDRESS_FROM), name: z.string(), lines: z.string(), postcode: z.string().nullable(), city: z.string(), country: z.string().nullable(), phone: z.string().nullable() })
@@ -25,7 +27,7 @@ export type Place = z.infer<typeof place>
 const courier = z.object({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() })
 export type Courier = z.infer<typeof courier>
 /** `price` null: none is known yet; absent: this person sees no price. */
-const transport = z.object({ payer: z.enum(PACKAGE_PAYERS), price: z.number().nullable().optional(), currency: z.string() })
+const transport = z.object({ payer: z.enum(PACKAGE_PAYERS), /** False: nobody chose who pays; the factory says it with its answer. */ decided: z.boolean(), price: z.number().nullable().optional(), currency: z.string() })
 export type Transport = z.infer<typeof transport>
 const inPackage = z.object({ id: z.string(), seq: z.number().nullable() }).nullable()
 const tracking = z.array(z.object({ number: z.string(), url: z.string().nullable() }))
@@ -57,6 +59,7 @@ export const packageSchema = z.object({
       id: z.string(),
       place: z.enum(PACKAGE_PLACES),
       boxId: z.string().nullable(),
+      boxPieces: z.boolean(),
       salesOrderLineId: z.string(),
       sizeKey: z.string(),
       piece,
@@ -79,7 +82,7 @@ export const packageSchema = z.object({
     })
     .nullable(),
   shipments: z.array(
-    z.object({ shipmentId: z.string(), stage: boxStage, place: z.enum(PACKAGE_PLACES), carrierName: z.string().nullable(), tracking, expectedOn: z.string().nullable(), leftAt: z.string().nullable(), arrivedAt: z.string().nullable(), pieces: z.number(), boxes: boxesSchema.nullable() }),
+    z.object({ shipmentId: z.string(), stage: boxStage, place: z.enum(PACKAGE_PLACES), carrierName: z.string().nullable(), tracking, expectedOn: z.string().nullable(), packedAt: z.string().nullable(), leftAt: z.string().nullable(), arrivedAt: z.string().nullable(), pieces: z.number(), boxes: boxesSchema.nullable() }),
   ),
   stopAsked: z.boolean(),
   steps: z.array(z.object({ id: z.string(), kind: z.enum(STEP_KINDS), side: z.enum(['CUSTOMER', 'OFFICE', 'FLOOR', 'APP']), to: z.enum(PACKAGE_STATES), at: z.string(), by: z.string().nullable(), mine: z.boolean() })),
@@ -110,7 +113,7 @@ export type Sent = z.infer<typeof sentSchema>
 export const piecesSchema = z.object({
   asOf: z.string(),
   rows: z.array(z.object({ salesOrderLineId: z.string(), sizeKey: z.string(), piece, state: z.enum(['READY', 'SOON', 'IN_PACKAGE', 'PACKING']), quantity: z.number(), readyOn: z.string().nullable(), inPackage })),
-  boxes: z.array(z.object({ shipmentId: z.string(), placeName: z.string(), placeCity: z.string().nullable(), since: z.string(), pieces: z.number(), shares: z.array(share), inPackage })),
+  boxes: z.array(z.object({ shipmentId: z.string(), placeName: z.string(), placeCity: z.string().nullable(), since: z.string(), pieces: z.number(), whole: z.boolean(), shares: z.array(boxShare), inPackage })),
   couriers: z.array(z.string()),
   last: z.object({ to: address, courier }).nullable(),
   seesAddress: z.boolean(),
@@ -119,6 +122,7 @@ export const piecesSchema = z.object({
 export type PiecesRead = z.infer<typeof piecesSchema>
 export type PieceRow = PiecesRead['rows'][number]
 export type WarehouseRow = PiecesRead['boxes'][number]
+export type WarehouseShare = WarehouseRow['shares'][number]
 
 export const packagesSchema = z.object({ asOf: z.string(), packages: z.array(packageSchema), sent: z.array(sentSchema), counts: z.object({ ready: z.number(), mine: z.number(), yourYes: z.number() }), maySend: z.boolean() })
 export type PackagesRead = z.infer<typeof packagesSchema>
@@ -136,6 +140,7 @@ export const fetchPrice = (api: ApiClient, lines: readonly string[], kind: Packa
 export interface AskBody {
   readonly lines: readonly { readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   readonly boxes: readonly string[]
+  readonly boxPieces: readonly { readonly shipmentId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   readonly to: Address
   readonly courier: Courier
   readonly whenNotReady: WhenNotReady

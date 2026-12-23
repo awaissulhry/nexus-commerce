@@ -1,7 +1,7 @@
 import type { ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { WaitingApproval } from '../waiting/api'
-import type { Answer } from './api'
+import type { Answer, WaitingHold } from './api'
 
 /**
  * What the factory asks this person to say yes to, and the window that answers it ("5 designs: your yes?"), pure.
@@ -44,21 +44,11 @@ export interface Ask {
   readonly withChanges: boolean
 }
 
-/**
- * What one window holds: looks together, or ONE question. A yes counts only for what is on the screen: a question says its facts and its prices,
- * and they stand only in a window of its own, so a changed order or a price is never one of "these 2". The rest waits for its own window.
- */
-export function heldTogether(asks: readonly Ask[]): readonly Ask[] {
-  if (asks.length < 2) return asks
-  const looks = asks.filter((ask) => isLook(ask.kind))
-  return looks.length > 0 ? looks : asks.slice(0, 1)
-}
-
 /** How far the facts of the one ask in the window are read. */
 export type FactsState = 'reading' | 'failed' | 'read'
-/** Why a question takes no answer yet (a key of `portal-answers`): what it is about is not on the screen. A look has its pictures. */
+/** Why a question takes no answer yet (a key of `portal-answers`): what it is about is not on the screen. A picture that is there says it all. */
 export const waitsForFacts = (asks: readonly Ask[], facts: FactsState): 'window.reading' | 'window.readFailed' | null =>
-  asks.length !== 1 || isLook(asks[0]!.kind) || facts === 'read' ? null : facts === 'failed' ? 'window.readFailed' : 'window.reading'
+  asks.length !== 1 || isPictured(asks[0]!) || facts === 'read' ? null : facts === 'failed' ? 'window.readFailed' : 'window.reading'
 
 /** What this person may answer now, in the list's order (the soonest due first); one that waits with an answer already is not asked again. */
 export function asksOf(approvals: readonly WaitingApproval[], locale: Locale): Ask[] {
@@ -68,6 +58,17 @@ export function asksOf(approvals: readonly WaitingApproval[], locale: Locale): A
       : [],
   )
 }
+
+/** A question with an amount in it, read by a person who sees no prices: a colleague answers it. */
+export interface ColleagueAsk {
+  readonly id: string
+  readonly kind: ApprovalKind
+  readonly about: string
+  readonly order: Ask['order']
+  readonly colleagues: readonly string[]
+}
+export const colleagueAsksOf = (approvals: readonly WaitingApproval[], locale: Locale): ColleagueAsk[] =>
+  approvals.flatMap((row) => (row.status === 'OPEN' && row.waitingForBuyer && !row.held ? [{ id: row.id, kind: row.kind, about: row.words[locale], order: row.order ?? null, colleagues: row.colleagues }] : []))
 
 /** The order's number alone, as the customer reads it ("#14 · line 2" → 14); null: the words name none. */
 export function orderNoOf(about: string): number | null {
@@ -112,12 +113,23 @@ export const worded = (drafts: Drafts, id: string, words: string): Drafts => ({ 
 export const ANSWERS_MAX = 50
 export const WORDS_MAX = 4000
 
-/** What the press sends: a yes for each tick, "not yet" with its words for each one with words; the rest stays open. */
-export function answersOf(asks: readonly Ask[], drafts: Drafts): Answer[] {
+/** How far a file of an ask is on the screen: `other`: this page cannot draw it, the person opens it first. */
+export type Sight = 'loading' | 'failed' | 'other' | 'seen'
+/** Why a yes rests (a key of `portal-answers`): a file of what is ticked is not on the screen. What to change can always be said. */
+export function waitsForFiles(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight): 'window.reading' | 'window.notSeen' | 'window.notSeenOf' | 'window.openFirst' | null {
+  const states = asks.filter((ask) => draftOf(drafts, ask.id).yes).flatMap((ask) => ask.files.map(sight))
+  return states.includes('failed') ? (asks.length > 1 ? 'window.notSeenOf' : 'window.notSeen') : states.includes('other') ? 'window.openFirst' : states.includes('loading') ? 'window.reading' : null
+}
+
+/**
+ * What the press sends: a yes for each tick, "not yet" with its words for each one with words; the rest stays open. A yes names the files that
+ * were on the screen, no other: that is what the factory keeps as seen.
+ */
+export function answersOf(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight = () => 'seen'): Answer[] {
   return asks
     .flatMap((ask): Answer[] => {
       const draft = draftOf(drafts, ask.id)
-      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null }]
+      if (draft.yes) return [{ requestId: ask.id, version: ask.version, decision: 'APPROVED', answer: null, files: ask.files.filter((file) => sight(file) === 'seen').map((file) => file.id) }]
       const words = draft.words.trim()
       return words === '' ? [] : [{ requestId: ask.id, version: ask.version, decision: 'REFUSED', answer: words }]
     })
@@ -148,8 +160,36 @@ export function saidOf(asks: readonly Ask[], answers: readonly Answer[]): { read
   return { key: 'said.both', params: { yes, change } }
 }
 
-/** How long the Undo still stands, in whole seconds (at least one, at most ten). */
-export function secondsLeft(until: string | null, now: number): number {
-  const left = until === null ? 0 : Math.round((Date.parse(until) - now) / 1000)
-  return Number.isFinite(left) ? Math.min(10, Math.max(1, left)) : 1
+/** A picture that says it all: a design, a sample or a material with its file (one without a file is asked alone, with its facts). */
+export const isPictured = (ask: Pick<Ask, 'kind' | 'files'>): boolean => isLook(ask.kind) && ask.files.length > 0
+
+/** Its one picture is all there is to see: a card shows it whole. */
+const isOnePicture = (ask: Ask): boolean => isPictured(ask) && ask.files.length === 1 && isPictureFile(ask.files[0]!)
+
+/**
+ * What the window shows, one after the other. The ones with ONE picture (designs, samples, materials) go together with one yes: their card
+ * shows all there is to see. One with more pictures or a PDF is asked alone, all of it drawn; so is anything with a day, lines or an amount,
+ * with its facts: nobody says yes to what the window did not show.
+ */
+export function stepsOf(asks: readonly Ask[]): readonly (readonly Ask[])[] {
+  const together = asks.filter(isOnePicture)
+  return [...(together.length > 0 ? [together] : []), ...[...asks.filter((ask) => isPictured(ask) && !isOnePicture(ask)), ...asks.filter((ask) => !isPictured(ask))].map((ask) => [ask])]
 }
+
+/** One press is answered within moments; two answers further apart are two presses, each with its own Undo. */
+const ONE_PRESS_MS = 1_500
+/** The person's own answers that can still be taken back, press by press, the newest press last. */
+export function pressesOf(items: readonly WaitingHold[]): readonly (readonly WaitingHold[])[] {
+  const own = items.filter((item) => item.mine && item.undoSeconds !== null).sort((a, b) => Date.parse(a.finalAt) - Date.parse(b.finalAt))
+  const presses: WaitingHold[][] = []
+  for (const item of own) {
+    const last = presses.at(-1)
+    if (last && Date.parse(item.finalAt) - Date.parse(last.at(-1)!.finalAt) <= ONE_PRESS_MS) last.push(item)
+    else presses.push([item])
+  }
+  return presses
+}
+/** What a press said, from the kept answers alone. */
+export const saidOfHolds = (press: readonly WaitingHold[]) => saidOf([], press.map((item) => ({ requestId: item.requestId, version: 1, decision: item.decision, answer: null })))
+/** The seconds of a press: its first answer goes first. */
+export const secondsOf = (press: readonly WaitingHold[]): number => Math.min(...press.map((item) => item.undoSeconds ?? 1))

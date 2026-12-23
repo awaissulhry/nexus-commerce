@@ -265,11 +265,11 @@ export const linesInOrder = <Line extends Pick<DraftLine, 'seq'>>(lines: readonl
  * The draft's name (od- R2): its subject; else its first row's product (by seq) — the style's code and name, or the customer's own
  * words (the first line, cut), or its garment type —; else "Draft order {date}" (the day it was started).
  */
-export function draftTitleOf(request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'createdAt'>>, t: Translate, locale?: Locale, day?: (iso: string) => string): string {
+export function draftTitleOf(request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines' | 'subject' | 'createdAt'>>, t: Translate, locale?: Locale, day?: (iso: string) => string, /** The customer's door: a product by its name, without the code. */ byName = false): string {
   const subject = request.subject?.trim()
   if (subject) return subject
   const first = entriesInOrder(request)[0]
-  const named = first ? (first.kind === 'CATALOGUE' ? `${first.line.style.code} ${first.line.style.name}` : customNameOf(first.line, locale)) : null
+  const named = first ? (first.kind === 'CATALOGUE' ? (byName ? first.line.style.name : `${first.line.style.code} ${first.line.style.name}`) : customNameOf(first.line, locale, byName)) : null
   if (named) return named
   return t('head.untitled', { date: day && request.createdAt ? day(request.createdAt) : '' }).trim()
 }
@@ -360,10 +360,10 @@ const firstLine = (text: string): string => {
 }
 
 /** A custom row's product (od- R1): its words (the first line, cut), else its garment type, else its style; null = not decided yet. */
-export function customNameOf(line: Pick<CustomLine, 'style' | 'description' | 'garmentType'>, locale?: Locale): string | null {
+export function customNameOf(line: Pick<CustomLine, 'style' | 'description' | 'garmentType'>, locale?: Locale, byName = false): string | null {
   if (line.description && line.description.trim() !== '') return firstLine(line.description)
   if (line.garmentType) return locale ? line.garmentType.words[locale] : line.garmentType.code
-  if (line.style) return `${line.style.code} ${line.style.name}`.trim()
+  if (line.style) return byName ? line.style.name : `${line.style.code} ${line.style.name}`.trim()
   return null
 }
 

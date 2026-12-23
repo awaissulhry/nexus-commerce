@@ -43,6 +43,8 @@ export interface MissingAnswer {
   readonly comesOn: BusinessDate | null
   /** What the numbers do not hold. Not empty: never say "all is here", whatever the materials say. */
   readonly leftOut: readonly LeftOut[]
+  /** What is on its list and is not counted (./counted: sewing thread, tape by the metre), by name: nobody knows whether it is short. */
+  readonly notCounted: readonly { readonly id: string; readonly name: string }[]
   readonly materials: readonly MissingRow[]
 }
 
@@ -160,6 +162,9 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
   })
   const theirs = await fromCustomers(db, site, lines.filter((line) => line.siteId === null || line.siteId === site.id || made.has(line.id)))
+  // The plan does not read what is not counted: its names are read here.
+  const unread = [...new Set([...plan.plan.uncounted, ...warnings].flatMap((entry) => (entry.itemId && !itemOf.has(entry.itemId) ? [entry.itemId] : [])))]
+  const beside = new Map((unread.length === 0 ? [] : await db.item.findMany({ where: { id: { in: unread } }, select: { id: true, code: true, name: true } })).map((item) => [item.id, item]))
   const leftOutOf = (orderId: string | null, workOrderId: string | null): LeftOut[] => [
     ...(workOrderId === null ? lines.filter((line) => line.orderId === orderId && line.siteId !== null && line.siteId !== site.id).map((line) => ({ code: 'OTHER_PLANT' as const, orderLineId: line.id, item: null, size: null })) : []),
     ...theirs.flatMap((row) => ((workOrderId === null ? lines.some((line) => line.id === row.orderLineId && line.orderId === orderId) : cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === row.orderLineId)) ? [{ code: 'FROM_CUSTOMER' as const, orderLineId: row.orderLineId, item: row.item, size: null }] : [])),
@@ -170,7 +175,7 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
         return cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === lineId && (warning.size === undefined || warning.size === cell.size))
       })
       .map((warning) => {
-        const item = warning.itemId ? itemOf.get(warning.itemId) : undefined
+        const item = warning.itemId ? (itemOf.get(warning.itemId) ?? beside.get(warning.itemId)) : undefined
         return { code: warning.code, orderLineId: warning.orderLineId ?? null, item: item ? { id: item.id, code: item.code, name: item.name } : null, size: warning.size ?? null }
       }),
   ]
@@ -189,14 +194,18 @@ export async function missingFor(db: Reader, site: SiteRow, ask: { readonly orde
     })
     materials.sort((a, b) => Number(gone(a.missing)) - Number(gone(b.missing)) || a.item.name.localeCompare(b.item.name))
     const leftOut = leftOutOf(orderId, workOrderId)
+    // An order of things that are not counted (sewing thread) is planned all the same: it needs nothing that could be missing.
+    const uncounted = plan.plan.uncounted.filter((entry) => (workOrderId === null ? orderOfLine.get(entry.orderLineId) === orderId : cells.some((cell) => cell.workOrderId === workOrderId && cell.orderLineId === entry.orderLineId)))
+    const planned = materials.length > 0 || uncounted.length > 0
     const short = materials.filter((material) => !gone(material.missing))
     return {
       orderId,
       workOrderId,
-      planned: materials.length > 0,
-      enough: materials.length > 0 && short.length === 0 && leftOut.length === 0,
+      planned,
+      enough: planned && short.length === 0 && leftOut.length === 0,
       comesOn: leftOut.length === 0 && short.length > 0 && short.every((material) => material.comesOn !== null) ? short.map((material) => material.comesOn!).sort().at(-1)! : null,
       leftOut,
+      notCounted: [...new Set(uncounted.map((entry) => entry.itemId))].map((id) => ({ id, name: (itemOf.get(id) ?? beside.get(id))?.name ?? '' })).sort((a, b) => a.name.localeCompare(b.name)),
       materials,
     }
   })

@@ -10,7 +10,9 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope } from '../../../platform/imports/registry'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { mayWrite } from '../materials/store'
+import { styleScope } from '../styles/store'
 import { exportedLines } from './export'
 import { auditedLine, bomStyleOf, lockMaterials, lockStyleRow, readColourways, readLines, readMaterials, supplierProblems, writeLine, type LineRecord, type MaterialFacts } from './store'
 
@@ -23,7 +25,7 @@ import { auditedLine, bomStyleOf, lockMaterials, lockStyleRow, readColourways, r
  *   load       the lines the keys name: the style of that code and of the job's company, its draft, the line at that
  *              place, as the export writes it (factory-domain `lineRecordValues`).
  *   check      every row against what it names, read again: the style (the job's company, not archived, with a draft
- *              revision), the material, its colour, the colourways, the supplier, and every BOM rule (`planLine`, the
+ *              revision; another customer's is one that is not there, as on its page), the material, its colour, the colourways, the supplier, and every BOM rule (`planLine`, the
  *              same the BOM routes apply), so the review shows each problem in words before anything is written.
  *   write      one line in the batch's command: the style row FOR UPDATE (every BOM write's first lock), the draft's
  *              version moved (an open BOM edit then sees a newer version), the material FOR SHARE, the line planned
@@ -49,18 +51,23 @@ interface StyleFacts {
   readonly id: string
   readonly code: string
   readonly companyId: string | null
+  readonly brandPartyId: string | null
   readonly status: string
   readonly sizes: readonly string[]
   readonly baseSize: string | null
+  readonly mtmAllowed: boolean
   readonly draft: { readonly id: string; readonly revision: number } | null
 }
 
 async function readStyles(client: CommandTx, codes: readonly string[]): Promise<Map<string, StyleFacts>> {
   const unique = [...new Set(codes)]
-  const rows = unique.length === 0 ? [] : await client.style.findMany({ where: { code: { in: unique } }, select: { id: true, code: true, companyId: true, status: true, sizes: true, baseSize: true } })
+  const rows = unique.length === 0 ? [] : await client.style.findMany({ where: { code: { in: unique } }, select: { id: true, code: true, companyId: true, brandPartyId: true, status: true, sizes: true, baseSize: true, mtmAllowed: true } })
   const drafts = rows.length === 0 ? [] : await client.styleRevision.findMany({ where: { styleId: { in: rows.map((row) => row.id) }, status: 'DRAFT' }, select: { id: true, styleId: true, revision: true } })
   return new Map(rows.map((row) => [row.code, { ...row, draft: drafts.find((draft) => draft.styleId === row.id) ?? null }]))
 }
+
+/** Whose style it is: its page asks the same (./store.ts), with each of the two rights. */
+const reachesStyle = (actor: Actor, style: StyleFacts): boolean => can(actor, PRODUCT_BOM_VIEW, styleScope(style)) && can(actor, PRODUCT_BOM_MANAGE, styleScope(style))
 
 /** Why a row's style cannot take an imported line, or null. */
 function styleRefusal(code: string, style: StyleFacts | undefined, scope: ImportScope): string | null {
@@ -105,7 +112,7 @@ async function linesOf(client: CommandTx, facts: Facts, draftId: string): Promis
 async function bomStyleFor(client: CommandTx, facts: Facts, style: StyleFacts): Promise<BomStyle> {
   let found = facts.bomStyles.get(style.id)
   if (!found) {
-    found = bomStyleOf({ sizes: [...style.sizes], baseSize: style.baseSize }, await readColourways(client, style.id))
+    found = bomStyleOf({ sizes: [...style.sizes], baseSize: style.baseSize, mtmAllowed: style.mtmAllowed }, await readColourways(client, style.id))
     facts.bomStyles.set(style.id, found)
   }
   return found
@@ -253,8 +260,9 @@ export const bomImportAdapter = Object.freeze({
     return records
   },
 
-  async check(client, rows: readonly CheckRow[], scope) {
-    const facts = await factsFor(client, rows.map((row) => styleOf(row.key)))
+  async check(client, rows: readonly CheckRow[], scope, actor) {
+    const read = await factsFor(client, rows.map((row) => styleOf(row.key)))
+    const facts: Facts = { ...read, styles: new Map([...read.styles].filter(([, style]) => reachesStyle(actor, style))) }
     const added = new Map<string, number>()
     const answers: RowIssue[][] = []
     for (const row of rows) {

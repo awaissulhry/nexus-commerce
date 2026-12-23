@@ -22,9 +22,11 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { systemContext } from '../../../platform/outbox/system'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { serverClock } from '../../../core/time'
+import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { goPress, pressHandlers } from './go'
+import { runMoneySweep } from './sweep'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 // ---- B-W2b-F43: the clock is fixed at Friday 13 Nov 2026 09:00 UTC (10:00 at the plant), in the seeds' week, and runs on from
@@ -202,7 +204,7 @@ describe('what waits, the four numbers, the papers by number', () => {
   it('goods that left stand in To do with their sum and their last day; a draft of them stands under drafts instead', async () => {
     const work = await as('GET', `/invoicing/work?companyId=${A.companyA}`)
     const mine = work.goods.rows.find((row: Json) => row.ddtId === ddt.id)
-    expect(mine).toMatchObject({ key: `ddt|${ddt.id}`, party: { id: A.brand }, pieces: '2', amount: 84_000, currency: 'EUR', noPrice: false, until: expect.any(String) })
+    expect(mine).toMatchObject({ key: `ddt|${ddt.id}`, party: { id: A.brand }, pieces: '2', amount: 84_000, currency: 'EUR', noPrice: false, terms: expect.any(String), until: expect.any(String) })
     expect(work.goods.count).toBeGreaterThanOrEqual(1)
     expect(work.drafts.rows.map((row: Json) => row.docType)).toContain('TD01')
     for (const group of ['refused', 'said', 'late']) expect(work[group], group).toMatchObject({ count: expect.any(Number) })
@@ -276,6 +278,16 @@ describe('goods that left: look, press, undo, the number', () => {
     expect(await goods()).toContain(ddt.id)
   })
 
+  it('a deposit without an invoice of its own that they paid already is said before the press', async () => {
+    const request = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, '2026-12-01', 'NONE', 'NO_DEPOSIT_INVOICE')`, [request, A.tenant, A.companyA, A.brand, moneyA.shipping.quality.serialSalesOrderId])
+    const { payment } = await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 30000, currency: 'EUR', receivedOn: '2026-11-13', externalRef: 'TRN-PRESS-DEPOSIT', allocations: [{ depositRequestId: request, amount: 30000 }] }, 201)
+    expect(await as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })).toMatchObject({ paidBefore: 30000, depositsFirst: [] })
+    await as('POST', `/payments/${payment.id}/take-back`, { reason: 'Only for this look' })
+    expect((await as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })).paidBefore).toBe(0)
+    await admin(`UPDATE "DepositRequest" SET status = 'CANCELLED', "statusNote" = 'Only for this look' WHERE id = $1`, [request])
+  })
+
   it('no fresh code, no press', async () => {
     await admin(`UPDATE "Session" SET "stepUpAt" = NULL WHERE "tenantId" = $1`, [A.tenant]).catch(() => undefined)
     const answer = await second.send('POST', '/invoicing/presses/invoices', { items: [{ ddtIds: [ddt.id] }] })
@@ -336,6 +348,13 @@ describe('goods that left: look, press, undo, the number', () => {
     expect(made).toMatchObject({ number: `FT-${YEAR}-${String(before.next).padStart(5, '0')}`, issuedById: me, pdfFileId: expect.any(String) })
     expect(await press(row!.press.id)).toMatchObject({ status: 'DONE', outcome: { number: made!.number, mail: { state: 'QUEUED', to: ['accounts.p1@example.com'] }, taxOffice: { state: 'SENT' } } })
     expect(await mails(row!.press.recordId)).toEqual([{ to: ['accounts.p1@example.com'], subject: expect.stringContaining(made!.number), createdById: me, papers: 1 }])
+    // The paper the app made keeps its name in the mail: the customer sees which invoice it is.
+    const [outbound] = await admin(`SELECT id FROM "EmailOutbound" WHERE "recordId" = $1`, [row!.press.recordId])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    expect(await deliverOutbound(h.email, system, outbound!.id, { retry: true, clock: { now: () => new Date(Date.now() + 60_000) }, build: threadMailBuilder(h.email, system) })).toBe('sent')
+    const raw = h.ses.mails.at(-1)!.raw
+    expect(raw).toMatch(new RegExp(`filename="[^"]*${made!.number}[^"]*\\.pdf"`))
+    expect(raw).not.toContain('File 1')
     // Again, as a job that comes twice: nothing.
     expect(await go(row!.press.id)).toBe('nothing')
     expect((await counts()).next).toBe(before.next + 1)
@@ -361,6 +380,36 @@ describe('what comes between the press and its time', () => {
       // A draft that stood there before stays when the press is taken back.
       if (!numbered) expect(await invoice(one.id)).toMatchObject({ status: 'DRAFT' })
     }
+  })
+
+  it('the day changed since it was looked at, or while it waited over midnight: no number, and it says so', async () => {
+    await code()
+    const mine = await draft()
+    const [seen] = await ask([{ invoiceId: mine.id, version: mine.version, seenDay: '2026-11-12' }], { mail: false })
+    expect(seen).toMatchObject({ press: null, problems: [{ code: 'DAY_CHANGED' }] })
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version, seenDay: '2026-11-13' }], { mail: false })
+    expect(asked!.problems).toEqual([])
+    const now = Date.now()
+    vi.setSystemTime(new Date(now + 86_400_000))
+    try {
+      await go(asked!.press.id, 0)
+    } finally {
+      vi.setSystemTime(new Date(now))
+    }
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'REFUSED', problem: [{ code: 'DAY_CHANGED' }] })
+    expect(await invoice(mine.id)).toMatchObject({ status: 'DRAFT', number: null })
+    await as('DELETE', `/invoicing/invoices/${mine.id}`)
+  })
+
+  it('goods at a price of zero go only with a reason', async () => {
+    await code()
+    const free = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: `${YEAR}-12-31` }, lines: [{ description: 'Made-up gift', quantity: '1', unitPrice: '0' }, { description: 'Made-up repair', quantity: '1', unitPrice: '100' }] }, 201)).invoice
+    const [stopped] = await ask([{ invoiceId: free.id, version: free.version }], { mail: false })
+    expect(stopped).toMatchObject({ press: null, problems: [{ path: 'override/PRICE_ZERO' }] })
+    const [asked] = await ask([{ invoiceId: free.id, version: free.version }], { mail: false, override: { reason: 'A gift of ours', codes: ['PRICE_ZERO'] } })
+    expect(asked!.problems).toEqual([])
+    await go(asked!.press.id)
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE' })
   })
 
   it('two people press on the same draft: one press', async () => {
@@ -484,6 +533,72 @@ describe('an invoice that is not at the tax office', () => {
     expect(await waits(other.id)).toBeUndefined()
   })
 
+  it('the invoice of a deposit that nobody sent goes with the invoice that takes it off, and before it', async () => {
+    const orderId = moneyA.shipping.quality.production.salesOrderId
+    const requestId = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 10, 'EUR', 12200, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT' FROM "SalesOrder" WHERE id = $2`, [requestId, orderId])
+    await code()
+    const paid = await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 12_200, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const deposit = paid.depositInvoice.invoice as Json
+    expect(deposit).toMatchObject({ docType: 'TD02', status: 'ISSUED' })
+    expect(await waits(deposit.id)).toMatchObject({ why: 'NOT_ASKED' })
+    // An invoice of goods that takes it off (its line written by hand), and its press after the number: only the sending is left.
+    const goodsInvoice = await issued({})
+    const pattern = await draft()
+    const [first] = await ask([{ invoiceId: pattern.id, version: pattern.version }], { mail: false, taxOffice: true })
+    await as('POST', `/invoicing/presses/${first!.press.id}/undo`)
+    const pressId = newId()
+    const row = (table: string, from: string, over: Json) => admin(`INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE id = $1`, [from, JSON.stringify(over)])
+    const [line] = await admin(`SELECT id FROM "InvoiceLine" WHERE "invoiceId" = $1`, [goodsInvoice.id])
+    await admin(`SET session_replication_role = 'replica'`)
+    try {
+      await row('InvoiceLine', line!.id, { id: newId(), seq: 99, kind: 'DEPOSIT_DEDUCTION', depositInvoiceId: deposit.id, netAmount: 0, grossAmount: 0 })
+      await row('MoneyPress', first!.press.id, { id: pressId, recordId: goodsInvoice.id, status: 'ACTED', takenBackAt: null, takenBackById: null, actedAt: new Date().toISOString(), outcome: { number: goodsInvoice.number } })
+    } finally {
+      await admin(`SET session_replication_role = 'origin'`)
+    }
+    expect(await go(pressId)).toBe('done')
+    expect(await press(pressId)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'SENT' } } })
+    const sent = await admin(`SELECT "invoiceId" FROM "SdiSubmission" WHERE "invoiceId" = ANY($1::uuid[]) ORDER BY "createdAt", id`, [[deposit.id, goodsInvoice.id]])
+    expect(sent.map((entry) => entry.invoiceId)).toEqual([deposit.id, goodsInvoice.id])
+    expect(await waits(deposit.id)).toBeUndefined()
+  })
+
+  it('sent from its own page the deposit’s invoice goes first as well, also after a send that failed; one the tax office refused keeps it here', async () => {
+    const replica = async (sql: string, values: unknown[]) => {
+      await admin(`SET session_replication_role = 'replica'`)
+      try {
+        await admin(sql, values)
+      } finally {
+        await admin(`SET session_replication_role = 'origin'`)
+      }
+    }
+    /** An issued invoice of goods that takes off a deposit's issued invoice, which stands at the tax office as `status` says. */
+    const pair = async (status: 'ERROR' | 'REJECTED') => {
+      const requestId = newId()
+      await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 10, 'EUR', 6100, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT' FROM "SalesOrder" WHERE id = $2`, [requestId, moneyA.shipping.quality.production.salesOrderId])
+      await code()
+      const deposit = (await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 6_100, receivedOn: businessDate(new Date()), externalRef: `TRN-SDI-${status}`, notTheSame: true }, 201)).depositInvoice.invoice as Json
+      const goods = await issued({})
+      await replica(`INSERT INTO "InvoiceLine" SELECT (jsonb_populate_record(NULL::"InvoiceLine", to_jsonb(t) || $2::jsonb)).* FROM "InvoiceLine" t WHERE "invoiceId" = $1 LIMIT 1`, [goods.id, JSON.stringify({ id: newId(), seq: 99, kind: 'DEPOSIT_DEDUCTION', depositInvoiceId: deposit.id, netAmount: 0, grossAmount: 0 })])
+      await replica(`UPDATE "Invoice" SET status = $2::"InvoiceStatus" WHERE id = $1`, [deposit.id, status])
+      return { deposit, goods }
+    }
+    const sends = async (ids: string[]) => (await admin(`SELECT "invoiceId" FROM "SdiSubmission" WHERE "invoiceId" = ANY($1::uuid[]) ORDER BY "createdAt", id`, [ids])).map((entry) => entry.invoiceId)
+    const failed = await pair('ERROR')
+    expect((await as('GET', `/invoicing/invoices/${failed.goods.id}/sdi`)).sdi.depositsFirst).toEqual([{ id: failed.deposit.id, number: failed.deposit.number, refused: false }])
+    await code()
+    const answer = await as('POST', `/invoicing/invoices/${failed.goods.id}/sdi/send`, {})
+    expect(answer.sdi.depositsFirst).toEqual([])
+    expect(await sends([failed.deposit.id, failed.goods.id])).toEqual([failed.deposit.id, failed.goods.id])
+    const refused = await pair('REJECTED')
+    expect((await as('GET', `/invoicing/invoices/${refused.goods.id}/sdi`)).sdi.depositsFirst).toMatchObject([{ number: refused.deposit.number, refused: true }])
+    await code()
+    const no = await as('POST', `/invoicing/invoices/${refused.goods.id}/sdi/send`, {}, 409)
+    expect(JSON.stringify(no)).toContain('sdi/DEPOSIT_REFUSED')
+    expect(await sends([refused.deposit.id, refused.goods.id])).toEqual([])
+  })
+
   it('"It went another way" takes one or several away, and gives them back; not by who does not make invoices, not for a draft', async () => {
     const [one, two] = [await issued({}), await issued({})]
     const say = (body: Json, status = 200) => as('POST', '/invoicing/invoices/sent-elsewhere', body, status)
@@ -506,6 +621,112 @@ describe('an invoice that is not at the tax office', () => {
     expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
     await admin(`UPDATE "Company" SET country = $2, address = $3::jsonb WHERE id = $1`, [A.companyA, company!.country, JSON.stringify(company!.address)])
   })
+
+  it('"our accountant gives them in", once for the company: only what is issued in that time goes with them; nothing nobody sent vanishes; twice only with a yes', async () => {
+    const boss = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'who.owner@press-a.example.com', role: 'owner' })
+    const owner = new Browser(h.app)
+    await owner.signIn(ns.a, boss.email, boss.password)
+    const bossSecret = await enrolTotp(h, owner)
+    const rules = async (body: Json) => {
+      await stepUp(h, owner, bossSecret)
+      return (await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, body, 200, owner)).company
+    }
+    const again = (id: string, body: Json, status: number) => as('POST', `/invoicing/invoices/${id}/sdi/send`, body, status)
+    const before = await issued({})
+    const kept = await issued({})
+    const refusedOne = await issued({})
+    expect(await waits(before.id)).toBeDefined()
+    // The days are saved too (their word is in the event's list).
+    expect((await rules({ sendWithinDays: 7 })).sendWithinDays).toBe(7)
+    // One the tax office refused: a person of ours repairs it, whoever gives in the next ones.
+    await admin('ALTER TABLE "Invoice" DISABLE TRIGGER USER')
+    await admin(`UPDATE "Invoice" SET status = 'REJECTED' WHERE id = $1`, [refusedOne.id])
+    await admin('ALTER TABLE "Invoice" ENABLE TRIGGER USER')
+    // What the app has not sent yet: a person says who gives these in, of the number they saw.
+    const seen = async () => ((await as('GET', '/invoicing/e-invoicing/settings', undefined, 200, owner)).companies as Json[]).find((row) => row.companyId === A.companyA)!.notSent
+    const waiting = await seen()
+    expect(waiting.count).toBeGreaterThanOrEqual(2)
+    await stepUp(h, owner, bossSecret)
+    const unsaid = await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, { accountantSends: true }, 409, owner)
+    expect(unsaid.error.issues[0].path).toBe('refusal/NOT_SENT')
+    expect(unsaid.error.message).toContain(`${waiting.count} invoices are not at the tax office yet`)
+    await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, { accountantSends: true, notSent: { who: 'APP', count: waiting.count + 1 } }, 409, owner)
+    // One went with a person's own word; the others stay with the app and stay in To do.
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [before.id], sent: true })
+    expect((await rules({ accountantSends: true, notSent: { who: 'APP', count: waiting.count - 1 } })).accountantSends).toBe(true)
+    expect(await waits(before.id)).toBeUndefined()
+    expect(await waits(kept.id)).toBeDefined()
+    const mine = await draft()
+    expect(await as('POST', '/invoicing/presses/check', { invoiceId: mine.id })).toMatchObject({ taxOffice: 'accountant', depositsUnsent: [] })
+    const during = await issued({})
+    expect(await waits(during.id)).toBeUndefined()
+    // It would be there twice: the press asks, and goes only with a yes.
+    await code()
+    expect((await as('GET', `/invoicing/invoices/${during.id}/sdi`)).sdi.wentAnotherWay).toBe(true)
+    expect((await again(during.id, {}, 409)).error.issues[0].path).toBe('sdi/WENT_ANOTHER_WAY')
+    expect((await again(during.id, { again: true }, 200)).sdi.sends).toHaveLength(1)
+    // What the app kept goes from here, whoever gives in the new ones.
+    expect((await again(kept.id, {}, 200)).sdi.sends).toHaveLength(1)
+    // The app takes it over: only what was issued in that time went with the accountant.
+    const second = await issued({})
+    await rules({ accountantSends: false })
+    const after = await issued({})
+    expect([await waits(second.id), (await waits(after.id))?.why]).toEqual([undefined, 'NOT_ASKED'])
+    expect((await invoice(refusedOne.id))!.status).toBe('REJECTED')
+    expect((await as('GET', '/invoicing/work')).refused.rows.map((row: Json) => row.id)).toContain(refusedOne.id)
+    // Once more, and everything that waits goes with the accountant: what went in the first time is written down, and stays gone.
+    const rest = await seen()
+    await rules({ accountantSends: true, notSent: { who: 'ACCOUNTANT', count: rest.count } })
+    expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
+    await rules({ accountantSends: false })
+    expect([await waits(second.id), await waits(after.id)]).toEqual([undefined, undefined])
+    // Each of them has its way back.
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [after.id], sent: false })
+    expect(await waits(after.id)).toBeDefined()
+  })
+})
+
+describe('what the queue lost', () => {
+  const sweep = (after: number) => runMoneySweep({ database: h.database, log: { info() {}, error() {} }, runtime: () => ({ files: processFiles(), sdi, clock: { now: () => new Date(serverClock.now().getTime() + after) } }) })
+  it('a press whose job never ran goes with the sweep, once, and its mail once; before its time it is left alone', async () => {
+    await code()
+    const mine = await draft()
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version }], { mail: true })
+    expect(asked!.problems).toEqual([])
+    await sweep(PRESS_WAIT_MS)
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'WAITING' })
+    await sweep(PRESS_WAIT_MS + 120_000)
+    await sweep(PRESS_WAIT_MS + 180_000)
+    await go(asked!.press.id)
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE', outcome: { mail: { state: 'QUEUED' } } })
+    expect((await invoice(mine.id))!.number).toMatch(/^FT-/)
+    expect(await mails(mine.id)).toHaveLength(1)
+    // Days later the mail comes back: the invoice stands in To do until one goes.
+    const open = async () => (await as('GET', '/invoicing/presses')).presses.find((row: Json) => row.recordId === mine.id)
+    expect(await open()).toBeUndefined()
+    await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+    await admin(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE "recordId" = $1`, [mine.id])
+    expect(await open()).toMatchObject({ status: 'DONE', mail: { state: 'NOT_SENT', problem: 'CAME_BACK' } })
+    await admin(`UPDATE "EmailOutbound" SET status = 'SENT' WHERE "recordId" = $1`, [mine.id])
+    await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
+    expect(await open()).toBeUndefined()
+  })
+
+  it('killed between the number and the mail: the sweep finishes it with one mail', async () => {
+    await code()
+    const mine = await draft()
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version }], { mail: true })
+    const files = processFiles()
+    // The machine stops while the paper is being made: the number is taken, nothing followed.
+    const broken = { ...files, storage: undefined } as never
+    await goPress({ files: broken, sdi, clock: { now: () => new Date(serverClock.now().getTime() + PRESS_WAIT_MS + 1000) } }, callerFor(h.database, systemContext(A.tenant, newId())), asked!.press.id, newId()).catch(() => undefined)
+    expect((await press(asked!.press.id)).status).toBe('ACTED')
+    expect(await mails(mine.id)).toEqual([])
+    await sweep(PRESS_WAIT_MS + 120_000)
+    await sweep(PRESS_WAIT_MS + 180_000)
+    expect((await press(asked!.press.id)).status).toBe('DONE')
+    expect(await mails(mine.id)).toHaveLength(1)
+  })
 })
 
 describe('without a mailbox', () => {
@@ -519,6 +740,28 @@ describe('without a mailbox', () => {
     expect(await press(row!.press.id)).toMatchObject({ status: 'DONE', outcome: { mail: { state: 'NOT_SENT', problem: 'NO_MAILBOX' } } })
     expect((await as('GET', '/invoicing/presses')).presses).toEqual([expect.objectContaining({ id: row!.press.id, status: 'DONE', mail: expect.objectContaining({ state: 'NOT_SENT', problem: 'NO_MAILBOX' }) })])
     expect((await as('GET', `/invoicing/invoices/${one.id}/mail`))).toMatchObject({ problem: 'NO_MAILBOX', maySend: false, sent: [] })
+    // It stands in the list of what waits for a mailbox, to the customer's person for invoices; an invoice whose mail nobody asked for does not.
+    const chief = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'chief.owner@press-a.example.com', role: 'owner' })
+    const chiefs = new Browser(h.app)
+    await chiefs.signIn(ns.a, chief.email, chief.password)
+    await enrolTotp(h, chiefs)
+    const waits = async () => ((await as('GET', '/integrations/mailbox/waited', undefined, 200, chiefs)).papers as Json[]).filter((paper) => paper.kind === 'INVOICE')
+    const quiet = await draft()
+    const [without] = await ask([{ invoiceId: quiet.id, version: quiet.version }], { mail: false })
+    expect((await waits()).map((paper) => paper.id)).not.toContain(quiet.id) // it still waits for its Undo
+    await go(without!.press.id)
+    const listed = await waits()
+    expect(listed.map((paper) => paper.id)).not.toContain(quiet.id)
+    expect(listed.filter((paper) => paper.id === one.id)).toEqual([expect.objectContaining({ kind: 'INVOICE', number: (await invoice(one.id))!.number, to: 'accounts.p1@example.com', newLink: false, blocked: false })])
+    // The same one, if no mail had ever left from this company before it: then nobody could have asked.
+    const later = async (by: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "EmailOutbound" SET "sentAt" = "sentAt" + $2::interval WHERE "companyId" = $1 AND "sentAt" IS NOT NULL`, [A.companyA, by])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await later('2 years')
+    expect((await waits()).map((paper) => paper.id)).toEqual(expect.arrayContaining([one.id, quiet.id]))
+    await later('-2 years')
     expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, {}, 409)).error.issues[0].path).toBe('mail/NO_MAILBOX')
 
     const link = await as('POST', `/invoicing/invoices/${one.id}/paper-link`, {}, 201)
@@ -531,6 +774,7 @@ describe('without a mailbox', () => {
     expect((await as('POST', `/invoicing/invoices/${one.id}/mail`, { message: 'Here it is.' }, 201)).to).toEqual(['accounts.p1@example.com'])
     expect((await as('GET', '/invoicing/presses')).presses).toEqual([])
     expect((await as('GET', `/invoicing/invoices/${one.id}/mail`)).sent).toHaveLength(1)
+    expect((await waits()).map((paper) => paper.id)).not.toContain(one.id)
   })
 })
 
@@ -578,9 +822,13 @@ describe('a reminder waits the same way', () => {
     const before = Date.now()
     afterAll(() => vi.setSystemTime(new Date(before)))
     beforeAll(async () => {
+      // The mails of that day left on that day (no worker sends them here).
+      await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+      await admin(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = $1 WHERE "recordType" = 'PaymentReminder' AND status = 'QUEUED'`, [new Date()])
+      await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
       vi.setSystemTime(new Date(Date.now() + 20 * 86_400_000))
       invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
-      orderId = moneyA.shipping.quality.serialSalesOrderId
+      orderId = moneyA.shipping.quality.production.salesOrderId
     })
 
     it('money of the customer that is on no invoice holds it; so does a dispute, and no reason passes that one', async () => {

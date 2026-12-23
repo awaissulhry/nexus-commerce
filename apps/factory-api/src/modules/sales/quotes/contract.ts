@@ -20,7 +20,7 @@ import {
 import { linkProofView, shownProofsField } from '../quote-proofs/contract'
 // TH-6 part B: the request's own state on "Made from".
 import { INQUIRY_STATUSES } from '@nexus/factory-domain/sales/inquiries/rules'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-011
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-SA-011
 import { QUOTE_GROUP_TERMS, QUOTE_SORTS } from '@nexus/factory-domain/sales/before-order/groups' // B-CQ-010, B-CQ-011
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
@@ -718,7 +718,7 @@ const instructionsView = output({
   /** What the customer writes on the transfer (causale). */
   reference: z.string(),
   /** Null while the company has no bank details on record. */
-  bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+  bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
   text: z.string(),
 })
 

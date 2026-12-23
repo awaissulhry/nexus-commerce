@@ -2,6 +2,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_COUNTS_SCAN } from '@nexus/factory-domain/inventory/counts-depth/permissions'
 import { INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
+import { INVENTORY_TRANSFERS_HAND } from '@nexus/factory-domain/inventory/transfers/permissions'
 import { SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
 import { RECEIVING_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
@@ -15,7 +16,9 @@ import { listExpected } from '../receiving/read'
 import { inbox } from '../tasks/floor'
 import { materialCalls } from './calls'
 import type { PARTS } from './contract'
+import { customerGoodsRows } from './customer-goods'
 import { giveList } from './give'
+import { transferRows } from './transfers'
 
 /**
  * GET /inventory/warehouse-phone: "what now?" for a person at the warehouse, in one read. Every part is the answer of the module that
@@ -59,6 +62,7 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
     return {
       rows: due.map((order) => ({ id: order.id, number: order.number, supplier: order.supplier.name, due: order.due, late: order.due !== null && order.due < today, things: order.openLines, startedBefore: order.receivedBefore })),
       later: orders.length - due.length,
+      ...(await customerGoodsRows(caller, context)),
     }
   })
   const comesBack = await part('comesBack', may(SALES_RETURNS_RECEIVE), () => caller.withClient((db) => db.returnAuthorisation.count({ where: { siteId: context.siteId, status: { in: [...RECEIVING_STATUSES] } } })))
@@ -76,5 +80,6 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
     const places = (await toCount(caller, {}, now)).bins.filter((bin) => !bin.yours).map((bin) => ({ countId: bin.count.id, number: bin.count.number, locationId: bin.location.id, code: bin.location.labelCode ?? bin.location.code, name: bin.location.name, things: bin.lines }))
     return { places: places.slice(0, COUNT_MOST), more: Math.max(0, places.length - COUNT_MOST) }
   })
-  return { asOf: toUtcIso(now), today, calls, give, comesIn, comesBack, putAway, send, count, unread }
+  const transfers = await part('transfers', may(INVENTORY_TRANSFERS_HAND), () => transferRows(caller, context, today))
+  return { asOf: toUtcIso(now), today, calls, give, comesIn, comesBack, putAway, send, count, transfers, unread }
 }

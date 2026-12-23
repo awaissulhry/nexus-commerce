@@ -6,11 +6,13 @@ import { SKILL_HOLD_CODE, skillHoldOf } from '@nexus/factory-domain/people/skill
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { assignmentKindOf, byLane, DISPATCH_LIMITS, DISPATCH_REFUSALS, isPastDay, placementsOf, WRONG_WORK_CENTRE_CODE, wrongWorkCentreCheck } from '@nexus/factory-domain/production/dispatch/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { assertAssignable, qualificationCheck } from '../../people/skills/check'
 import { scanSubjectFor } from '../settings/subject'
 import { contextOf, knownSite, officeOf, refuse, type DispatchContext } from './access'
+import { giveDays, giveIsOver, givesToday } from './gives'
 import { ASSIGNMENT_SELECT, assignmentRow, assignmentsOf, dayColumn, lockDay, operationOf, stationOf, workerOf, type AssignmentRow, type OperationRow, type Reader, type StationRow, type WorkerRow } from './store'
 import { bundleFlows } from './world'
 // owb-fl4 (S5 server B; `_owb-fl-common.md` § 3 "Give to…"): a basket named without its step is given at the step it is at.
@@ -214,6 +216,8 @@ export interface PreparedAssign {
   readonly context: DispatchContext
   readonly site: Awaited<ReturnType<typeof knownSite>>
   readonly body: AssignBody
+  /** The days whose gives stand now (./gives.ts giveDays): in a night shift also the evening's. */
+  readonly days: readonly BusinessDate[]
   /** S5 N26: what the history needs that the floor role cannot read (history/track.ts prefetchTrack; none in the office). */
   readonly track?: TrackPrefetch | undefined
   /** S5 N25 (G8): a floor team leader's own-team warnings (./own-team.ts), passed with the give's other warnings in ONE go. */
@@ -242,7 +246,7 @@ export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Pr
   // S5 N25 (G8): on the floor, another team's basket or person is a warning; another team's restricted order refuses here.
   // Said inside the command (./held-back.ts): a repeat of a give that worked is answered, never refused by what it changed.
   const teamChecks = await heldBack(async () => (workOrderId ? ownTeamChecks(caller, context, { bundleIds: body.bundleIds ?? [], wholeSteps: body.bundleIds?.length ? [] : [{ workOrderId, operationId: body.workOrderOperationId! }], personId: body.workerId }) : []))
-  return { context, site, body, track, teamChecks }
+  return { context, site, body, days: await giveDays(caller, site.id, serverClock.now()), track, teamChecks }
 }
 
 /**
@@ -294,7 +298,9 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   const day = body.date ?? today
   if (isPastDay(day, today)) refuse(DISPATCH_REFUSALS.PAST_DAY)
   if ((await scanSubjectFor(tx, site.id)) !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)
-  await lockDay(tx, context.tenantId, site.id, day)
+  // After midnight in a night shift the gives of its evening still stand: a basket goes on from them too, and nobody else keeps it.
+  const evenings = day === today ? prepared.days.filter((one) => one < day) : []
+  for (const one of [...evenings, day]) await lockDay(tx, context.tenantId, site.id, one)
   const worker = await workerOf(tx, body.workerId)
   assertNameable(worker, site.id)
   const station = body.stationId ? await stationOf(tx, body.stationId) : null
@@ -319,9 +325,10 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
     // the floor's Give window has no move. Now the give is a REASSIGN of it (the same right, production.dispatch.manage): the earlier
     // assignment ends for these baskets, the new one starts, both audited (reassignEarlier). Baskets this person holds already today
     // are theirs: all of them → ALREADY_ASSIGNED, as before.
-    theirs = new Set(opRows.filter((row) => row.workerId === worker.id).flatMap((row) => row.bundleIds))
+    const standing = [...(evenings.length > 0 ? (await givesToday(tx as unknown as Reader, site.id, evenings)).filter((row) => row.workOrderOperationId === operation.id) : []), ...opRows]
+    theirs = new Set(standing.filter((row) => row.workerId === worker.id).flatMap((row) => row.bundleIds))
     if (bundleIds.length > 0 && bundleIds.every((id) => theirs.has(id))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
-    earlier = bundleIds.length === 0 ? [] : opRows.filter((row) => row.workerId !== worker.id && row.bundleIds.some((id) => bundleIds.includes(id) && !theirs.has(id)))
+    earlier = bundleIds.length === 0 ? [] : standing.filter((row) => row.workerId !== worker.id && row.bundleIds.some((id) => bundleIds.includes(id) && !theirs.has(id)))
     const whole = placements.find((placement) => placement.whole)
     if (bundleIds.length === 0 && whole?.stationId && station && whole.stationId !== station.id) refuse(DISPATCH_REFUSALS.WHOLE_ELSEWHERE)
   } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
@@ -453,7 +460,8 @@ async function reassignEarlier(
     const place = input.station ? { stationId: input.station.id, lineId: input.station.lineId } : {}
     const { count } = await tx.dispatchAssignment.updateMany({
       where: { id: row.id, version: row.version },
-      data: { workerId: input.worker.id, employeeId: input.worker.employeeId, ...place, overrideReason: override?.reason ?? null, overrideById: override ? input.decidedBy : null, version: { increment: 1 }, updatedAt: now },
+      // A give of the evening before goes on as one of today: it is with the new person also when the night is over.
+      data: { workDate: dayColumn(input.day), workerId: input.worker.id, employeeId: input.worker.employeeId, ...place, overrideReason: override?.reason ?? null, overrideById: override ? input.decidedBy : null, version: { increment: 1 }, updatedAt: now },
     })
     if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
     tools.audit({
@@ -488,12 +496,13 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
   const held = await heldBack(async () =>
     known.workOrderId && known.workOrderOperationId ? ownTeamChecks(caller, context, { bundleIds: known.bundleIds, wholeSteps: known.bundleIds.length > 0 ? [] : [{ workOrderId: known.workOrderId, operationId: known.workOrderOperationId }], personId: body.workerId }) : [],
   )
+  const days = await giveDays(caller, site.id, serverClock.now())
   const { result } = await command(caller, { name: 'production.reassignOperator', idempotencyKey, input: { assignmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
     const teamChecks = held()
     const day = known.workDate.toISOString().slice(0, 10)
-    if (isPastDay(day, businessDate(now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+    if (giveIsOver(day, days)) refuse(DISPATCH_REFUSALS.PAST_DAY)
     if ((await scanSubjectFor(tx, site.id)) !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)
     await lockDay(tx, context.tenantId, site.id, day)
     const row = await assignmentRow(tx, assignmentId)
@@ -505,7 +514,7 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
     const rows = await assignmentsOf(tx, site.id, day)
     const person = row.workOrderOperationId ? await personCheck(tx, worker.id, { workOrderOperationId: row.workOrderOperationId, stationId: row.stationId }, body.overrideReason, now) : await checkStation(tx, worker.id, row.stationId!, rows, body.overrideReason, now)
     // S5 N25 (G3): someone else's open work on the row's baskets at its step (today) is closed by the reassign (./give-over.ts).
-    const others = row.workOrderId && row.workOrderOperationId && day === businessDate(now, site.timezone) ? await openOfOthers(tools, { tenantId: context.tenantId, siteId: site.id, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, bundleIds: row.bundleIds, workerId: worker.id }) : []
+    const others = row.workOrderId && row.workOrderOperationId && days.includes(day) ? await openOfOthers(tools, { tenantId: context.tenantId, siteId: site.id, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, bundleIds: row.bundleIds, workerId: worker.id }) : []
     // owr-s5-ov-c4 (C45): a skill hold passed with a reason (the override kit); the row keeps it with who decided. S5 N25: with the
     // own-team warnings (G8) and someone's running work (G3), in ONE go.
     const override = rowOverride(person, await passDispatchChecks(tools, [...skillHoldCheck(person), ...teamChecks, ...giveOverChecks(others)], body.override))
@@ -529,10 +538,11 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
 export async function removeAssignment(caller: CommandCaller, assignmentId: string, body: { readonly version: number }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { row: known, site } = await knownRow(caller, context, assignmentId)
+  const days = await giveDays(caller, site.id, serverClock.now())
   const { result } = await command(caller, { name: 'production.removeDispatchAssignment', idempotencyKey, input: { assignmentId, ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     const day = known.workDate.toISOString().slice(0, 10)
-    if (isPastDay(day, businessDate(now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+    if (giveIsOver(day, days)) refuse(DISPATCH_REFUSALS.PAST_DAY)
     await lockDay(tx, context.tenantId, site.id, day)
     const row = await assignmentRow(tx, assignmentId)
     if (!row) throw new NotFoundError('Assignment not found.')

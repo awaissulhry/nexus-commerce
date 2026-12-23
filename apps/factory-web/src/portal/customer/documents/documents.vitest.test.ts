@@ -26,16 +26,16 @@ import {
   payHeld,
   payRowsOf,
   SDI_STATUSES,
+  partOf,
   sectionsOf,
   START_REFUSALS,
   startRefusal,
-  totalsOf,
   UNAVAILABLE_REASONS,
 } from './model'
 import type { CustomerDocument } from './preview/api'
 // B-TH-276
 import { readFileSync } from 'node:fs'
-import { invoiceConversationHref, oldMessagesHref, payAskHref, rowAskHref } from './model'
+import { invoiceConversationHref, oldMessagesHref, payAskHref, payDepositHref, rowAskHref } from './model'
 import { DOCUMENT_LANGUAGES, languageWords, mainFileOf, neighbourOf, openRefusal, previewRowOf, versionLines } from './preview/model'
 
 /**
@@ -67,42 +67,48 @@ const doc = (n: number, over: Partial<CustomerDocument> = {}): CustomerDocument 
   ...over,
 })
 
+/** Nothing said of it and no account named. */
+const UNSAID = { orders: [], bank: null, reference: '', told: null, mayTell: false }
+
 describe('the address', () => {
   it('reads the chip, search, grouping, versions and an invoice; anything else is the default', () => {
-    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), messages: false, f: '', f2: '' })
-    expect(addressOf(params('group=NOPE&by=x&invoice=1;drop'), isLibraryChip)).toMatchObject({ group: 'ALL', by: 'newest', versions: 'current', invoice: null })
+    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ part: null, group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), deposit: null, messages: false, f: '' })
+    expect(addressOf(params('group=NOPE&by=x&invoice=1;drop'), isLibraryChip)).toMatchObject({ group: 'ALL', by: 'order', versions: 'current', invoice: null })
     expect(addressOf(params(`invoice=${UUID(2)}&tab=messages`), isLibraryChip)).toMatchObject({ invoice: UUID(2), messages: true })
-    expect(addressQuery({ group: 'ALL', q: ' ', by: 'newest', versions: 'current' })).toBe('')
+    // "Pay" on Home names one deposit: the page opens on what is to pay, for who sees it.
+    const deposit = addressOf(new URLSearchParams(payDepositHref('/p/X', UUID(3)).split('?')[1]), isLibraryChip)
+    expect(deposit).toMatchObject({ deposit: UUID(3), invoice: null })
+    expect(partOf(deposit, true)).toBe('pay')
+    expect(addressOf(params('deposit=1;drop'), isLibraryChip).deposit).toBeNull()
+    expect(addressQuery({ group: 'ALL', q: ' ', by: 'order', versions: 'current' })).toBe('')
     expect(addressQuery({ group: 'CONFORMITY', q: 'jkt', by: 'style', versions: 'all' })).toBe('?group=CONFORMITY&q=jkt&by=style&versions=all')
   })
 
-  it('N33: the library bar is `f`, To pay’s is `f2`; a chip, a search or the other bar keeps them', () => {
-    const address = addressOf(params('group=FINANCE&f=kind%3AINVOICE&f2=due%3Alate'), isLibraryChip)
-    expect(address).toMatchObject({ f: 'kind:INVOICE', f2: 'due:late' })
-    expect(addressQuery({ ...address, group: 'ALL' })).toBe('?f=kind%3AINVOICE&f2=due%3Alate')
-    expect(addressQuery({ ...address, f: '' })).toBe('?group=FINANCE&f2=due%3Alate')
-    expect(addressOf(params(''), isLibraryChip)).toMatchObject({ f: '', f2: '' })
+  it('N33: the library has its bar (`f`), kept by a chip or a search; its own empty words give way to "No rows with these filters"', () => {
+    const address = addressOf(params('part=papers&group=FINANCE&f=kind%3AINVOICE'), isLibraryChip)
+    expect(address).toMatchObject({ part: 'papers', f: 'kind:INVOICE' })
+    expect(addressQuery({ ...address, group: 'ALL' })).toBe('?part=papers&f=kind%3AINVOICE')
+    const source = readFileSync(new URL('view/Library.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('listFilter(PORTAL_DOCUMENTS_FILTERS, {')
+    expect(source).toContain("rows.length === 0 && !(filter && filter.term !== '')")
   })
 
-  it('N33: each section gives the frame its bar, and its own empty words give way to "No rows with these filters"', () => {
-    for (const [file, spec] of [['view/Library.tsx', 'PORTAL_DOCUMENTS_FILTERS'], ['view/ToPay.tsx', 'PORTAL_TO_PAY_FILTERS']] as const) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
-      expect(source, file).toContain(`listFilter(${spec}, {`)
-      expect(source, file).toContain('filter={filter}')
-      expect(source, file).toContain("rows.length === 0 && !(filter && filter.term !== '')")
-    }
-    const page = readFileSync(new URL('DocumentsPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('f: address.f, offset: items.length')
-    expect(page).toContain('fetchOpenItems(api, undefined, address.f2)')
+  it('what is to pay opens first for who may see it; a search or a group of papers opens the papers; the address wins', () => {
+    const at = (query: string) => addressOf(params(query), isLibraryChip)
+    expect(partOf(at(''), true)).toBe('pay')
+    expect(partOf(at('group=FINANCE'), true)).toBe('pay')
+    expect(partOf(at('group=CONFORMITY'), true)).toBe('papers')
+    expect(partOf(at('q=FT-1'), true)).toBe('papers')
+    expect(partOf(at('part=papers'), true)).toBe('papers')
+    // Without the right there is one side, whatever the address says.
+    expect(partOf(at('part=pay'), false)).toBe('papers')
   })
 
-  it('a chip filters the library; All shows To pay and conformity, Invoices To pay, Conformity the conformity — each only to whom may', () => {
-    const both = { toPay: true, conformity: true }
-    expect(sectionsOf('ALL', both)).toEqual({ toPay: true, conformity: true })
-    expect(sectionsOf('FINANCE', both)).toEqual({ toPay: true, conformity: false })
-    expect(sectionsOf('CONFORMITY', both)).toEqual({ toPay: false, conformity: true })
-    expect(sectionsOf('DELIVERY', both)).toEqual({ toPay: false, conformity: false })
-    expect(sectionsOf('ALL', { toPay: false, conformity: true })).toEqual({ toPay: false, conformity: true })
+  it('the papers show the conformity of each product under All and Conformity, only to whom may', () => {
+    expect(sectionsOf('papers', 'ALL', { conformity: true })).toEqual({ toPay: false, library: true, conformity: true })
+    expect(sectionsOf('papers', 'DELIVERY', { conformity: true })).toEqual({ toPay: false, library: true, conformity: false })
+    expect(sectionsOf('papers', 'CONFORMITY', { conformity: false })).toEqual({ toPay: false, library: true, conformity: false })
+    expect(sectionsOf('pay', 'ALL', { conformity: true })).toEqual({ toPay: true, library: false, conformity: false })
     expect(LIBRARY_CHIPS).toEqual(['ALL', 'DELIVERY', 'CONFORMITY', 'FINANCE', 'ORDERS', 'OTHER'])
   })
 })
@@ -146,10 +152,10 @@ describe('to pay', () => {
   const read: OpenItemsRead = {
     asOf: '2026-11-08',
     invoices: [
-      { invoiceId: UUID(1), number: 'FT-2', docType: 'TD01', issueDate: '2026-10-01', dueDate: '2026-12-01', dueDateKnown: true, daysLate: 0, total: 1000, open: 1000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: UUID(11), xmlFileId: UUID(12), payment: null, canPay: true },
-      { invoiceId: UUID(2), number: 'FT-1', docType: 'TD01', issueDate: '2026-09-01', dueDate: '2026-10-29', dueDateKnown: true, daysLate: 10, total: 2000, open: 500, currency: 'EUR', sdiStatus: 'DELIVERED', pdfFileId: UUID(21), xmlFileId: UUID(22), payment: null, canPay: true },
+      { invoiceId: UUID(1), number: 'FT-2', docType: 'TD01', issueDate: '2026-10-01', dueDate: '2026-12-01', dueDateKnown: true, daysLate: 0, total: 1000, open: 1000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: UUID(11), xmlFileId: UUID(12), payment: null, canPay: true, ...UNSAID },
+      { invoiceId: UUID(2), number: 'FT-1', docType: 'TD01', issueDate: '2026-09-01', dueDate: '2026-10-29', dueDateKnown: true, daysLate: 10, total: 2000, open: 500, currency: 'EUR', sdiStatus: 'DELIVERED', pdfFileId: UUID(21), xmlFileId: UUID(22), payment: null, canPay: true, ...UNSAID },
     ],
-    deposits: [{ depositRequestId: UUID(3), orderNumber: '#9' /* owr-s3-11: the API names the customer's own number */, quoteDocument: 'Q-1 v1', dueDate: '2026-11-20', daysLate: 0, total: 300, open: 300, currency: 'EUR', payment: null, canPay: true }],
+    deposits: [{ depositRequestId: UUID(3), orderNumber: '#9' /* owr-s3-11: the API names the customer's own number */, quoteDocument: 'Q-1 v1', dueDate: '2026-11-20', daysLate: 0, total: 300, open: 300, currency: 'EUR', payment: null, canPay: true, ...UNSAID }],
     byCurrency: [{ currency: 'EUR', open: 1800, overdue: 500 }, { currency: 'USD', open: 0, overdue: 0 }],
     counts: { invoices: 2, overdue: 1, deposits: 1 },
     card: { available: true, methods: ['CARD', 'SEPA_DEBIT'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },
@@ -162,13 +168,12 @@ describe('to pay', () => {
     expect(rows.map((row) => row.key)).toEqual([`invoice:${UUID(2)}`, `deposit:${UUID(3)}`, `invoice:${UUID(1)}`])
     expect(rows[1]).toMatchObject({ target: { kind: 'deposit', id: UUID(3) }, number: '#9', sdiStatus: null, pdfFileId: null })
     expect(payRowsOf(null)).toEqual([])
-    expect(totalsOf(read)).toEqual([{ currency: 'EUR', open: 1800, overdue: 500 }])
   })
 
   it('the due date in words: overdue, today, a day', () => {
     expect(dueWords({ daysLate: 3, dueDate: '2026-11-05', dueDateKnown: true }, '2026-11-08')).toEqual({ key: 'due.overdue', params: { count: 3 }, tone: 'danger' })
     expect(dueWords({ daysLate: 0, dueDate: '2026-11-08', dueDateKnown: true }, '2026-11-08')).toMatchObject({ key: 'due.today', tone: 'warning' })
-    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', params: { date: '2026-11-30' }, tone: 'neutral' })
+    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', tone: 'neutral' })
   })
 
   it('Pay waits with the reason: a preview, a role that may not pay, offline, nothing open, no card offer, not euro', () => {
@@ -297,12 +302,14 @@ describe('words', () => {
     }
   })
 
-  it('the band: Updated, Download statement as the primary (Finance), the keys', () => {
+  it('the band: two sides for who sees both, the statement, the keys; the papers alone else', () => {
     const t = (key: string) => key
-    const band = documentsBandOf({ t, asOf: '10:42', onStatement: () => undefined, statementHeld: null })
-    expect(band.actions?.map((action) => [action.id, action.variant])).toEqual([['statement', 'primary']])
+    const band = documentsBandOf({ t, tabs: { active: 'pay', href: (part) => `?part=${part}`, owed: 3 }, asOf: '10:42', onStatement: () => undefined, statementHeld: null })
+    expect(band.tabs?.items.map((item) => [item.id, item.href, item.count])).toEqual([['pay', '?part=pay', 3], ['papers', '?part=papers', undefined]])
+    expect(band.actions?.map((action) => action.id)).toEqual(['statement'])
     expect(band.keys?.map((entry) => entry.keys.join(' '))).toContain('d')
-    expect(documentsBandOf({ t, asOf: null, onStatement: null, statementHeld: null }).actions).toEqual([])
+    const alone = documentsBandOf({ t, tabs: null, asOf: null, onStatement: null, statementHeld: null })
+    expect([alone.title, alone.tabs, alone.actions]).toEqual(['titlePapers', null, []])
   })
 })
 
@@ -321,14 +328,12 @@ describe('SCR-186 design cases', () => {
     }
   })
 
-  it('the Italian page speaks Italian', () => {
-    const entry = designScreen.cases.find((item) => item.id === 'admin')!
-    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
-    expect(html).toContain('Quali documenti')
-    expect(html).toContain('Da pagare')
-    expect(html).toContain('Conformità per modello ricevuto')
-    expect(html).not.toContain('All documents')
-    expect(html).not.toContain('To pay')
+  it('the Italian page speaks Italian, on both sides', () => {
+    const draw = (id: string) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    expect(draw('papers')).toContain('Quali documenti')
+    expect(draw('papers')).not.toContain('All documents')
+    expect(draw('finance')).toContain('Con bonifico')
+    expect(draw('finance')).not.toContain('To pay')
   })
 })
 
@@ -359,9 +364,6 @@ describe('B-TH-276 — an invoice’s conversation is its own page, never a pop-
     expect(payAskHref(PREFIX, invoice)).toBe(`/p/BRAND-BETA/open/Invoice/${UUID(31)}?view=conversation`)
     expect(payAskHref(PREFIX, deposit)).toBeNull()
     expect(payAskHref(undefined, invoice)).toBeNull()
-    const view = readFileSync(new URL('./view/ToPay.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('const ask = payAskHref(latest.current.model.prefix, data)')
-    expect(view).toMatch(/<a className="fw-pdoc-asklink" href=\{ask\}/)
   })
 
   it('a library row of an invoice (a credit note’s too) asks about that invoice; any other record: no such line', () => {
@@ -381,8 +383,7 @@ describe('B-TH-276 — an invoice’s conversation is its own page, never a pop-
   it('the new words exist in both languages', () => {
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale]['portal-documents'] ?? {}
-      for (const key of ['pay.ask', 'pay.askOf', 'row.askInvoice']) expect(words[key], `${locale} ${key}`).toBeTruthy()
-      expect(words['pay.askOf']).toContain('{number}')
+      for (const key of ['desk.ask', 'row.askInvoice']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
   })
 })

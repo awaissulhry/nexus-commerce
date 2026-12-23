@@ -38,7 +38,8 @@ import { assertOwnerActsOnOwner, assertReachesTheirRoles, assertSeesTheirMoney }
  *   - who presses could go in with a link in their hand: so only who sees all the money the person sees, now or from a day already set, or
  *     the Owner (roles/assignments.ts assertSeesTheirMoney). The same for a link by hand to somebody who has no code app;
  *   - who reads the person's mailbox gets the link: so a mailed one asks a six-digit code too, shown ONCE to who pressed, to be told by
- *     voice. It is no part of the mail; five wrong ones end the link (office/password-reset.ts).
+ *     voice. It is no part of the mail; five wrong ones end the link (office/password-reset.ts). The same for every mailed link to a person
+ *     without an authenticator while mail leaves from the factory's own mailbox: its "Sent" folder keeps the link.
  * Until the person has set the new password the account waits: every further "New sign-in link…" is such a link too, and the public
  * "Forgot password" sends nothing (it would be the way round the code).
  */
@@ -46,7 +47,7 @@ import { assertOwnerActsOnOwner, assertReachesTheirRoles, assertSeesTheirMoney }
 export const SIGN_IN_LINK_TTL_MS = INVITATION_TTL_MS
 
 /** Neither a password nor a second factor: what a new phone leaves of the old ones. */
-const NO_FACTORS = {
+export const NO_FACTORS = {
   passwordHash: null,
   mustChangePassword: false,
   totpSecretEnc: null,
@@ -66,7 +67,7 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   assertEveryCustomer(request, 'users.resetPassword')
   requireStepUp(auth, request)
   if (userId === context.actorId) throw new ForbiddenError('Not for your own account: change your password or your phone in your own settings.')
-  const target = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { email: true, status: true, audience: true, passwordHash: true } }))
+  const target = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { email: true, status: true, audience: true, passwordHash: true, totpConfirmedAt: true } }))
   if (!target) throw new NotFoundError('User not found.')
   if (target.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_NO_PASSWORD)
   if (target.status !== 'ACTIVE') {
@@ -74,13 +75,15 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   }
 
   const byHand = !(await auth.mailReady(context.tenantId, target.email))
-  // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
-  if (byHand || newPhone) requireFreshStepUp(auth, request)
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.
   const open = newPhone || target.passwordHash === null
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
   const token = mintToken('office-reset', context.tenantId, userId)
-  const told = open && !byHand ? await tellPinOf(auth)({}) : null
+  const copy = !byHand && (await auth.mailLeavesCopy(context.tenantId))
+  const asksCode = !byHand && (open || (copy && target.totpConfirmedAt === null))
+  // By hand, a new phone, or a code on the screen: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
+  if (byHand || newPhone || asksCode) requireFreshStepUp(auth, request)
+  const told = asksCode ? await tellPinOf(auth)({}) : null
   const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
@@ -88,7 +91,8 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
     const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true, passwordHash: true, totpConfirmedAt: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.')
     if (!open && current.passwordHash === null) throw new ConflictError('Somebody gave this person a new phone a moment ago: press again.')
-    if (open || (byHand && current.totpConfirmedAt === null)) await assertSeesTheirMoney(tx, userId, context.actorId, now, 'userId')
+    if (copy && !told && current.totpConfirmedAt === null) throw new ConflictError('This person has no authenticator any more: press again.')
+    if (open || told || (byHand && current.totpConfirmedAt === null)) await assertSeesTheirMoney(tx, userId, context.actorId, now, 'userId')
     const stopped = await tx.passwordReset.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } })
     const created = await createPasswordReset(tx, { userId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS, codeHash: told?.hash ?? null })
     if (newPhone) {
@@ -98,10 +102,11 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
       audit({ recordType: 'User', recordId: userId, before: { totp: had.totpConfirmedAt === null ? 'off' : 'on' }, after: { totp: 'off', password: 'none', rolesKept: true, sessionsEnded } })
     }
     audit({ recordType: 'PasswordReset', recordId: created.id, after: { userId, kind: 'REQUESTED', expiresAt: created.expiresAt, byAdministrator: true, linkGivenByHand: byHand, asksCode: told !== null, earlierLinksStopped: stopped.count } })
-    return { userId, expiresAt: created.expiresAt }
+    return { userId, expiresAt: created.expiresAt, asksCode: told !== null }
   })
   const { expiresAt } = outcome.result
-  if (outcome.replayed) return { userId, expiresAt, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
+  // The code was in the first answer only: lost, another link is made.
+  if (outcome.replayed) return byHand ? { userId, expiresAt, delivery: 'link_given' as const } : { userId, expiresAt, delivery: 'already_sent' as const, ...(outcome.result.asksCode ? { codeGone: true as const } : {}) }
   // The page asks the code beside the new password when the link says so (the code itself is never in it).
   const link = `${auth.link('/reset-password', token.value)}${told ? '&code=1' : ''}`
   if (byHand) return { userId, expiresAt, delivery: 'link' as const, link }

@@ -38,7 +38,8 @@
     "second": "2nd person",
     "release": "Release waits",
     "page": "Own page",
-    "part": "Parts"
+    "part": "Parts",
+    "final": "Final inspection waits"
   },
   "empty": {
     "waiting": "No suit waits for a check.",
@@ -71,7 +72,8 @@
     "ARMOUR": "Armour",
     "isDone": "Looked at, good.",
     "isOpen": "Not looked at yet.",
-    "isWrong": "Not good."
+    "isWrong": "Not good.",
+    "toCome": "It is not on the garment yet. Look at it once when it is sewn in, with one press."
   },
   "point": {
     "EN17092_CLASS_LABEL": "EN 17092 class",
@@ -149,7 +151,6 @@
   "passedOver": "Passed with a small fault: {words}",
   "openCheck": "See the check",
   "whoCan": "Who can: {people}.",
-  "youCan": "You can solve this.",
   "forSizes": "Size {sizes}:",
   "where": {
     "OFFICE": "{name} (in the office)",
@@ -162,6 +163,10 @@
   },
   "wait": {
     "DOCUMENTS": "The EU declaration or the paper for the user is missing.",
+    "DECLARATION_OF_CONFORMITY": "The EU declaration is missing.",
+    "DECLARATION_OF_CONFORMITY_IN": "The EU declaration is missing in {languages}.",
+    "USER_INFORMATION": "The paper for the user is missing.",
+    "USER_INFORMATION_IN": "The paper for the user is missing in {languages}.",
     "CERTIFICATE": "The certificate is missing.",
     "COMPLIANCE": "A safety paper is missing.",
     "LOTS": "A material waits for its own release.",
@@ -169,19 +174,22 @@
     "SECOND_PERSON": "A second person must release it.",
     "NO_TEMPLATE": "This order was started without a garment label.",
     "NO_PRINTER": "There is no label printer here.",
-    "NOT_PRINTABLE": "Its garment label cannot be printed.",
-    "DECLARATION_OF_CONFORMITY": "The EU declaration is missing.",
-    "USER_INFORMATION": "The paper for the user is missing.",
-    "PAPERS_IN": "Missing in {languages}: {papers}.",
     "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm.",
     "NO_MEASURES": "Size {size} does not say which body it is for, and the label must say it.",
     "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
+    "NO_PERSON_MEASURES": "This garment is made to measure. Its label needs a measure that is missing: {points}.",
+    "PERSON_NO_POINT": "This garment is made to measure. Your list of measures does not ask one that the label needs: {points}.",
+    "PERSON_INCOMPLETE": "This garment is made to measure, and a body measure for the label is missing.",
+    "NO_PERSON_RECORD": "This order names no measures. Add them on the order before you print the next one.",
+    "PERSON_TO_CHECK": "This garment is made to measure, and nobody has confirmed the measures yet.",
+    "PERSON_CHANGED": "The person was measured again on {day}. Not the same: {points}. Write a new record with the measures this garment was cut to.",
     "OPEN_MEASURES": "Size {size} says one end only of: {points}. The label needs from and to.",
     "NO_LANGUAGE": "The label is not in the language of the customer: {languages}.",
     "NO_ROOM": "The words do not fit on the label.",
     "RETIRED": "The garment label of this order was put away.",
     "LABEL_CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
-    "RULE": "A rule stops its garment label."
+    "RULE": "A rule stops its garment label.",
+    "NOT_PRINTABLE": "Its garment label cannot be printed."
   },
   "do": {
     "CERTIFICATE": "Add the certificate",
@@ -193,12 +201,16 @@
     "PRINTER_CHANGE": "Change the printer",
     "MEASURES": "Fill in the body measures",
     "MEASURES_TO_CHECK": "Look at them",
+    "PERSON": "Add the measure",
+    "PERSON_NO_POINT": "Add it to the list",
+    "PERSON_TO_CHECK": "Look at the measures",
+    "PERSON_CHANGED": "Write the new record",
     "LABEL": "Open the label",
     "CHANGE": "Open the change"
   },
   "page": {
-    "PLAN": "This piece is checked with a sampling plan, on the check's own page.",
-    "OPEN_CHECK": "A check of the whole order is open. Finish it on its page.",
+    "PLAN": "This piece is checked with a sampling plan: one check for the order, on its own page. Nothing of it is shipped before.",
+    "OPEN_CHECK": "A check of the whole order is open. Finish it on its page. Nothing of it is shipped before.",
     "PASSED_CHECK": "A check of the whole order passed, and garments of it wait for their release. Release them on its page.",
     "OLD_RELEASE": "It was released with a check of the whole order before, and came back. Take that release back first, then check it here.",
     "PART": "These are parts, not finished garments. Done on the phone sends them on: nothing is released here.",
@@ -228,13 +240,16 @@
   "longCheck": "A longer check…",
   "longCheckBody": "A sample, defects and photos.",
   "without": {
-    "may": "You can release it without the label, with a reason.",
-    "title": "Without the label: why?",
+    "title": "Release it without the label: why?",
     "own": "In your words",
     "number": "Each garment of this product has its own number, and the label carries it."
   },
-  "paper": {
-    "DECLARATION_OF_CONFORMITY": "the EU declaration",
-    "USER_INFORMATION": "the paper for the user"
+  "bodyPoint": {
+    "chest": "chest",
+    "bust": "bust",
+    "waist": "waist",
+    "height": "height",
+    "hand": "hand",
+    "foot": "foot"
   }
 }

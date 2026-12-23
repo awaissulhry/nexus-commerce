@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react'
 import { ExternalLink, MoreHorizontal, Send } from 'lucide-react'
-import { BEFORE_DESIGN } from '@nexus/factory-domain/documents/look/design'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -10,8 +9,8 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/paper/on-screen'
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
 import { dayInstant, money, romeToday, type Phrase } from '../../../_shared/model'
-import type { Look, PaperFrame } from '../api'
-import { isStop, stopWords, type Before, type PanelModel } from '../model'
+import type { Look, PaperFrame, PressProblem } from '../api'
+import { saidBefore, stopWords, termsMissing, type Before, type PanelModel } from '../model'
 import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
 
@@ -20,7 +19,7 @@ export function PaperBeside({ frame, paper, docType, label }: { readonly frame: 
   // A paper that cannot be drawn yet leaves its place empty; what is missing stands above it.
   const drawn = useMemo(() => {
     try {
-      const shown = paperOnScreen({ basics: frame.basics, design: frame.design ?? BEFORE_DESIGN, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: romeToday() })
+      const shown = paperOnScreen({ basics: frame.basics, design: frame.design, paper: docType === 'TD04' ? 'CREDIT_NOTE' : 'INVOICE', language: paper.language, document: paper.document, today: romeToday() })
       return shown.madeUp ? null : shown.arranged
     } catch {
       return null
@@ -45,8 +44,8 @@ export function InvoicePanel({
   problem,
   openHref,
   more,
-  partyHref,
-  settingsHref,
+  linkOf,
+  lookHref = null,
   onBefore,
   onGo,
   onOpen,
@@ -61,8 +60,10 @@ export function InvoicePanel({
   /** The draft's own page; null: the goods have no draft yet, "Open" makes one. */
   readonly openHref: string | null
   readonly more: readonly MenuItemDef[]
-  readonly partyHref: string | null
-  readonly settingsHref: string | null
+  /** Where a missing thing is typed, and the word of the link; null: not this person's to open. */
+  readonly linkOf: (fix: ReturnType<typeof stopWords>['fix']) => { readonly href: string; readonly key: string } | null
+  /** Where the company gives its papers a look; null: not this person's to do. */
+  readonly lookHref?: string | null
   readonly onBefore?: (next: Before) => void
   readonly onGo?: () => void
   readonly onOpen?: () => void
@@ -74,13 +75,33 @@ export function InvoicePanel({
   const locale = useLocale()
   const { look, before } = model
   const day = (value: string) => formatDate(dayInstant(value), { locale })
+  const missing = (problems: readonly PressProblem[]) => (
+    <Banner tone="warning" title={t('side.first')} action={!look ? <Button size="sm" onClick={onRetry}>{f('common.retry')}</Button> : undefined}>
+      <ul className="fw-fin-list">
+        {problems.map((entry, index) => {
+          const words = stopWords(entry)
+          const link = linkOf(words.fix)
+          return (
+            <li key={`${entry.code}|${entry.path}|${index}`}>
+              {f(words.key)}{' '}
+              {link && (
+                <a className="fw-fin-link" href={link.href}>
+                  {t(link.key)}
+                </a>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Banner>
+  )
   if (!look || !before)
     return (
       <PanelFrame title={t('side.title')} onClose={onClose}>
-        {model.problem ? <Banner tone="danger" title={f(model.problem)} action={<Button size="sm" onClick={onRetry}>{f('common.retry')}</Button>} /> : <p className="fw-fin-hint" role="status"><Spinner size={14} /> {t('side.reading')}</p>}
+        {model.missing && model.missing.length > 0 ? missing(model.missing) : model.problem ? <Banner tone="danger" title={f(model.problem)} action={<Button size="sm" onClick={onRetry}>{f('common.retry')}</Button>} /> : <p className="fw-fin-hint" role="status"><Spinner size={14} /> {t('side.reading')}</p>}
       </PanelFrame>
     )
-  const stops = look.problems.filter(isStop)
+  const stops = saidBefore(look.problems)
   const credit = look.docType === 'TD04'
   const sends = before.mail || before.taxOffice
   const held = !mayIssue ? t('held.issue') : !look.ready ? t('held.repair') : null
@@ -106,6 +127,8 @@ export function InvoicePanel({
         <>
           <GoesTo look={look} before={before} onBefore={onBefore} />
           {problem && <Banner tone="danger" title={problem.key.startsWith('finance:') ? f(problem.key.slice(8), problem.params) : t(problem.key, problem.params)} />}
+          {!!look.paidBefore && <p className="fw-fin-hint">{t('side.paidBefore', { amount: money(look.paidBefore, look.currency, locale) })}</p>}
+          {!!look.depositKept && <p className="fw-fin-hint">{t(look.depositStays === 'OVER' ? 'side.depositOver' : look.depositStays === 'NOT_HERE' ? 'side.depositNotHere' : 'side.depositKept', { amount: money(look.depositKept, look.currency, locale) })}</p>}
           {look.depositsFirst.map((deposit) => (
             <p key={deposit.number} className="fw-fin-hint">
               {deposit.gross === undefined ? t('side.depositFirstPlain', { number: deposit.number }) : t('side.depositFirst', { number: deposit.number, amount: money(deposit.gross, look.currency, locale) })}
@@ -121,28 +144,27 @@ export function InvoicePanel({
         </>
       }
     >
-      {stops.length > 0 && (
-        <Banner tone="warning" title={t('side.first')}>
-          <ul className="fw-fin-list">
-            {stops.map((entry, index) => {
-              const words = stopWords(entry)
-              const href = words.fix === 'party' ? partyHref : words.fix === 'company' || words.fix === 'series' ? settingsHref : openHref
-              return (
-                <li key={`${entry.code}|${entry.path}|${index}`}>
-                  {f(words.key)}{' '}
-                  {href && (
-                    <a className="fw-fin-link" href={href}>
-                      {t(`fix.${words.fix === 'party' ? 'party' : words.fix === 'company' || words.fix === 'series' ? 'company' : 'draft'}`)}
-                    </a>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </Banner>
+      {stops.length > 0 && missing(stops)}
+      {termsMissing(look) && (
+        <p className="fw-fin-hint">
+          {t('side.noTerms')}{' '}
+          <a className="fw-fin-link" href={linkOf('terms')?.href}>
+            {t('fix.terms')}
+          </a>
+        </p>
       )}
       {look.paper && model.frame ? (
-        <PaperBeside frame={model.frame} paper={look.paper} docType={look.docType} label={t('side.paper', { customer: look.party.name })} />
+        <>
+          {model.frame.design === null && lookHref && (
+            <p className="fw-fin-hint">
+              {t('side.plain')}{' '}
+              <a className="fw-fin-link" href={lookHref}>
+                {t('fix.look')}
+              </a>
+            </p>
+          )}
+          <PaperBeside frame={model.frame} paper={look.paper} docType={look.docType} label={t('side.paper', { customer: look.party.name })} />
+        </>
       ) : look.paper === undefined ? (
         <p className="fw-fin-hint">{t('side.noPrice')}</p>
       ) : null}
@@ -151,6 +173,7 @@ export function InvoicePanel({
           <span>{t('side.total')}</span> <b>{money(look.grossTotal, look.currency, locale)}</b>
         </p>
       )}
+      {look.importVatIn && <p className="fw-fin-hint">{t('side.importVat', { country: new Intl.DisplayNames([locale], { type: 'region' }).of(look.importVatIn) ?? look.importVatIn })}</p>}
     </PanelFrame>
   )
 }

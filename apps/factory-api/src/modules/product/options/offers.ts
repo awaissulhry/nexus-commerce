@@ -219,8 +219,8 @@ export async function withdrawOffer(caller: CommandCaller, styleId: string, grou
         await tx.styleOptionGroup.update({ where: { id: offer.id }, data: { status: 'ARCHIVED', version: offer.version + 1, updatedAt: now }, select: { id: true } })
         withdrawn = 'ARCHIVED'
         words = {
-          it: `${group.code} archiviato su ${style.code}: ${lines} righe di distinta e ${steps} fasi sono per le sue opzioni e le tengono (una copia in una nuova revisione le toglie).`,
-          en: `${group.code} archived on ${style.code}: ${lines} BOM line(s) and ${steps} routing step(s) are for its options and keep them (a copy into a new revision clears them).`,
+          it: `${group.code} archiviato su ${style.code}: ${lines} righe di distinta e ${steps} fasi sono per le sue opzioni e le tengono (una copia in una nuova versione le toglie).`,
+          en: `${group.code} archived on ${style.code}: ${lines} BOM line(s) and ${steps} routing step(s) are for its options and keep them (a copy into a new version clears them).`,
         }
       }
       tools.audit({ recordType: 'StyleOptionGroup', recordId: offer.id, companyId: style.companyId, before: { status: offer.status }, after: { status: withdrawn === 'REMOVED' ? null : 'ARCHIVED', withdrawn, lines, steps } })

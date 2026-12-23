@@ -19,9 +19,11 @@ import { statementData } from '../../receivables/statement'
 import { openInvoices } from '../../receivables/store'
 import { processPayments } from './runtime'
 import { startIntent, type PayerOrigin, type StartedPayment } from './start'
+import { paidOnDeposit } from '../paid-on-deposit'
+import { mayTellPaid, payFactsOf } from './paid-notices'
 import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
-import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
+import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
 /**
  * Invoices and payment in the customer portal (B-W2b-185; FIN-118, FIN-123; design portal.customer.documents "To pay" with
@@ -31,6 +33,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // 
  *   GET  /portal/payments/open-items       the open invoices (due date, days late, what is open, the SDI state, the PDF and
  *                                          XML files) and open deposit requests, oldest first, with the latest online payment
  *                                          of each; totals per currency; card and SEPA offered or not (bank transfer always)
+ *                                          each with where to pay it and "I paid it" (./paid-notices.ts)
  *   GET  /portal/payments/statement        the statement of account (B-W2a-55's ledger: opening, invoices, credit notes,
  *                                          payments, refunds, the running balance, what is open at its end)
  *   GET  /portal/payments/statement/pdf    the same as a PDF (the company's letterhead), inline, stored nowhere
@@ -79,7 +82,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
     const requests = await db.depositRequest.findMany({ where: { ...scope, status: 'OPEN' }, select: { id: true, amount: true, currency: true, dueDate: true, orderId: true, quoteVersionId: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })
     const deposits = []
     for (const row of requests) {
-      const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
+      const allocated = await paidOnDeposit(db, row.id)
       // owr-s3-11 (plan § 5 walls): the order as the customer knows it (its own number, its PO), never the office's number.
       const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerSeq: true, customerRef: true } }) : null
       // The quote as the customer knows it (its own number, "#3"), never the office's QT-… series.
@@ -90,8 +93,21 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
     const card = cardOffer(await paymentAccountFor(db, scope.companyId, runtime.environment), locale)
-    return { invoices, files, deposits, intents: latestByTarget(intents), card }
+    const facts = await payFactsOf(db, { ...scope, locale, invoiceIds: invoices.map((row) => row.id), deposits })
+    return { invoices, files, deposits, intents: latestByTarget(intents), card, facts }
   })
+  const tells = mayTellPaid(request, session)
+  /** Where to pay a paper and what was said of it: its orders only for who sees orders. */
+  const payOf = (id: string) => {
+    const facts = read.facts.get(id)
+    return {
+      orders: seesOrders ? (facts?.orders ?? []).map((order) => ({ id: order.id, words: { ...order.words } })) : [],
+      bank: facts?.bank ? { ...facts.bank } : null,
+      reference: facts?.reference ?? '',
+      told: facts?.told ? { noticeId: facts.told.noticeId, paidOn: facts.told.paidOn, mayTakeBack: tells } : null,
+      mayTell: tells && facts !== undefined && facts.orderId !== null && facts.told === null,
+    }
+  }
   const totals = new Map<string, { open: number; overdue: number }>()
   const add = (currency: string, open: number, late: boolean) => {
     const entry = totals.get(currency) ?? { open: 0, overdue: 0 }
@@ -102,7 +118,8 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
   const invoices = read.invoices.flatMap((row) => {
     const dueDate = firstOpenDueDate(row.instalments) ?? row.issueDate
     const open = row.instalments.reduce((sum, entry) => sum + entry.open, 0)
-    const daysLate = Math.max(0, daysBetween(dueDate, today))
+    // Nobody agreed on a day: the customer reads none, and nothing late.
+    const daysLate = row.dueDateKnown ? Math.max(0, daysBetween(dueDate, today)) : 0
     const file = read.files.find((entry) => entry.id === row.id)
     if (!keeps({ kind: invoiceKindOf(row.docType), due: dueDate, issued: row.issueDate, sdi: file?.status ?? 'ISSUED' })) return []
     add(row.currency, open, daysLate > 0)
@@ -123,6 +140,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       xmlFileId: file?.xmlFileId ?? null,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
+      ...payOf(row.id),
     }]
   })
   const deposits = read.deposits.flatMap((row) => {
@@ -135,7 +153,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       depositRequestId: row.id,
       label: depositLabelOf(row.order, row.quote),
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
-      orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
+      orderNumber: row.order ? customerOrderRefOf(row.order) : null,
       quoteDocument: row.quote ? customerRefOf('QUOTE', row.quote.customerSeq) : null,
       orderId: seesOrders ? row.orderId : null, // N14 (owner round 2026-12-17, Session 3): Waiting for you opens the order
       dueDate,
@@ -145,6 +163,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       currency: row.currency,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
+      ...payOf(row.id),
     }]
   })
   return {
@@ -166,7 +185,7 @@ export async function openInvoiceCounts(request: FastifyRequest, now: Date): Pro
   if (!can(actor, PORTAL_PAYMENTS_VIEW, { companyId: session.company.id, partyId: session.partyId }) || !heldGrains(actor).has('price')) return null
   const today = businessDate(now)
   const invoices = (await systemCallerOf(request)(session.tenantId).withClient((db) => openInvoices(db, { companyId: session.company.id, partyId: session.partyId, asOf: today }))).filter((row) => row.docType !== 'TD05') // B-W2b-GB02 (G150)
-  return { toPay: invoices.length, overdue: invoices.filter((row) => (firstOpenDueDate(row.instalments) ?? row.issueDate) < today).length }
+  return { toPay: invoices.length, overdue: invoices.filter((row) => row.dueDateKnown && (firstOpenDueDate(row.instalments) ?? row.issueDate) < today).length }
 }
 
 interface StatementQuery {
@@ -211,7 +230,8 @@ export async function portalStatement(request: FastifyRequest, query: StatementQ
     })),
     openItems: data.openItems.map((invoice) => {
       const dueDate = firstOpenDueDate(invoice.instalments) ?? invoice.issueDate
-      return { invoiceId: invoice.id, number: invoice.number, dueDate, open: asMoney('price', invoice.instalments.reduce((sum, entry) => sum + entry.open, 0)), daysLate: Math.max(0, daysBetween(dueDate, statement.to)) }
+      // Nobody agreed on a day: none is said, and nothing is late.
+      return { invoiceId: invoice.id, number: invoice.number, dueDate: invoice.dueDateKnown ? dueDate : null, open: asMoney('price', invoice.instalments.reduce((sum, entry) => sum + entry.open, 0)), daysLate: invoice.dueDateKnown ? Math.max(0, daysBetween(dueDate, statement.to)) : 0 }
     }),
   }
 }
@@ -225,7 +245,7 @@ export async function portalStatementPdf(request: FastifyRequest, query: Stateme
     customer: { name: data.customer.legalName, code: data.customer.code, address: addressOf(data.customer.address), vatNumber: data.customer.vatNumber },
     currency: data.currency,
     statement: data.statement,
-    open: data.ageing,
+    open: data.paper,
     printedOn: businessDate(now),
     note: null,
   })

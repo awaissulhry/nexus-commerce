@@ -3,6 +3,7 @@
   "emergency": {
     "title": "Qualcuno si è fatto male?",
     "callFirst": "Prima chiama:",
+    "ambulance": "l’ambulanza",
     "numberLabel": "Numero di emergenza {number}",
     "callNow": "Chiama ora",
     "aidersUnknown": "I nomi degli addetti al primo soccorso arrivano con la rete. Chiama il tuo capo squadra.",
@@ -20,6 +21,7 @@
     "helpCalled": "Aiuto chiamato: {call}",
     "helpRefused": "La chiamata di aiuto non è stata presa: {call}",
     "helpFailed": "Non è partita. Chiama il {number} e chiama a voce.",
+    "helpFailedAmbulance": "Non è partita. Chiama l’ambulanza e chiama a voce.",
     "helpFollow": "Segui la chiamata",
     "helpOpen": {
       "SENT": "Aiuto chiamato: {call}.",
@@ -27,7 +29,9 @@
       "ON_THE_WAY": "Aiuto chiamato: {call}. Qualcuno sta arrivando."
     },
     "line": "Emergenza: chiama il {number}.",
+    "lineAmbulance": "Emergenza: chiama l’ambulanza.",
     "lineInjury": "Qualcuno si è fatto male? Prima chiama il {number}.",
+    "lineInjuryAmbulance": "Qualcuno si è fatto male? Prima chiama l’ambulanza.",
     "lineAiders_one": "{count} addetto al primo soccorso presente.",
     "lineAiders_other": "{count} addetti al primo soccorso presenti."
   },
@@ -77,7 +81,11 @@
     "pickLabel": "Scegli il suo nome",
     "outsideTitle": "Un esterno",
     "outsideLabel": "Il suo nome",
-    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome."
+    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome.",
+    "colleague": "Un collega",
+    "colleagueTitle": "Un collega",
+    "colleagueHint": "Il nome, oppure lascia vuoto: lo chiede chi segue la sicurezza.",
+    "notListed": "Non è in questo elenco"
   },
   "photo": {
     "title": "Una foto del posto",
@@ -161,7 +169,6 @@
     "photoWindow": "Più di 30 minuti dalla segnalazione: ora le foto le aggiunge l’ufficio",
     "peopleFull": "Al massimo venti persone in una segnalazione",
     "meAdded": "Ci sei già nella segnalazione",
-    "noRoster": "Questo tablet non ha l’elenco dei nomi: aggiungili come esterni, oppure li aggiunge l’ufficio",
     "thatIsMe": "Sei tu: usa Io",
     "personAdded": "Questa persona è già nella segnalazione",
     "outsideName": "Prima scrivi il suo nome"

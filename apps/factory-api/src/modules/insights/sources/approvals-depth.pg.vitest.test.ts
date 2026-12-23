@@ -40,9 +40,9 @@ const id = (key: string) => seedUuid(NS, key)
 const firstId = (key: string) => `00000000${id(key).slice(8)}`
 const A = { tenant: id('tenant'), companyA: id('company:A'), siteA1: id('site:A1'), owner: id('actor') }
 
-const PEOPLE = { owner: newId(), buyer: newId(), finance: newId(), manager: newId(), quality: newId() } as const
+const PEOPLE = { owner: newId(), buyer: newId(), finance: newId(), manager: newId(), quality: newId(), sales: newId() } as const
 type Person = keyof typeof PEOPLE
-const ROLES: Record<Person, string> = { owner: 'owner', buyer: 'buyer', finance: 'finance', manager: 'production_manager', quality: 'quality_inspector' }
+const ROLES: Record<Person, string> = { owner: 'owner', buyer: 'buyer', finance: 'finance', manager: 'production_manager', quality: 'quality_inspector', sales: 'sales' }
 
 function grantsOf(role: string): Grant[] {
   const template = templateOf(role)!
@@ -135,11 +135,28 @@ describe('the approval engine’s requests in the inbox (B-W2b-282’s gap: no T
     const finance = rowOf(await approvals('finance'), 'APPROVAL_TASK', task.id)
     expect(finance).toMatchObject({ category: 'APPROVAL', decide: 'REVIEW', state: 'PURCHASE_ORDER', record: { type: 'ApprovalTask', id: task.id }, companyId: A.companyA })
     expect(finance!.words.sentence).toMatchObject({ key: 'APPROVAL_TASK.PENDING', params: { taskKind: ['PURCHASE_ORDER'] } })
-    expect(finance!.sentence).toMatch(/^Waiting for your yes \(purchase order\): .+ to .+: 1 line, to be sent\.$/)
+    expect(finance!.sentence).toMatch(/^Say yes or no to a purchase order: .+ to .+: 1 line, to be sent\.$/)
     expect(finance!.why).toBe('Its approval rule names you or your role here, and someone else asked for it.')
     // Who asked holds approvals.decide too, and never sees their own request to decide; the Owner is not in the rule's role.
     expect(rowOf(await approvals('buyer'), 'APPROVAL_TASK', task.id)).toBeUndefined()
     expect(rowOf(await approvals('owner'), 'APPROVAL_TASK', task.id)).toBeUndefined()
+
+    // It changed after it was asked: nobody can say yes to it. Who decides is not pressed and reads who must ask again; who asked has the row.
+    const asked = await one<{ fingerprint: string }>(`SELECT fingerprint FROM "ApprovalTask" WHERE id = $1`, [task.id])
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, 'f'.repeat(asked.fingerprint.length)])
+    const held = rowOf(await approvals('finance'), 'APPROVAL_TASK', task.id)!
+    expect(held).toMatchObject({ severity: 'LOW', due: null, words: { sentence: { key: 'APPROVAL_TASK.CHANGED' } } })
+    expect(held.sentence).toMatch(/ must ask again\.$/)
+    const again = ((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items as Json[]).filter((row) => row.key.endsWith(task.id))
+    expect(again).toMatchObject([{ category: 'APPROVAL', severity: 'HIGH', why: 'You asked for it.', words: { sentence: { key: 'YES_AGAIN.CHANGED' } } }])
+    expect((await ok('finance', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
+    // It is theirs alone, also for Sales, whose Today reads its own things and only counts the alerts of everybody.
+    await force(`UPDATE "ApprovalTask" SET "requestedById" = $2, "createdById" = $2 WHERE id = $1`, [task.id, PEOPLE.sales])
+    expect((await approvals('sales')).filter((row) => row.key.endsWith(task.id))).toMatchObject([{ kind: 'YES_AGAIN', category: 'APPROVAL' }])
+    expect((await approvals('buyer')).filter((row) => row.key.endsWith(task.id))).toEqual([])
+    await force(`UPDATE "ApprovalTask" SET "requestedById" = $2, "createdById" = $2 WHERE id = $1`, [task.id, PEOPLE.buyer])
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, asked.fingerprint])
+    expect((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
 
     expect(await fanOutSince(['approval.requested'])).toBeGreaterThan(0)
     expect(await noticesOf(PEOPLE.finance, 'notifications.approval.taskAsked')).toMatchObject([{ category: 'APPROVAL', recordType: 'ApprovalTask', recordId: task.id, params: { taskId: task.id, kind: 'PURCHASE_ORDER' } }])

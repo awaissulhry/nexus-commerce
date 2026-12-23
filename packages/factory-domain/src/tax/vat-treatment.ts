@@ -1,5 +1,6 @@
 import { isEuMemberState } from './eu'
 import { isReverseCharge, type NaturaCode } from './natura'
+import { decideAbroad, type SaleAbroad } from './abroad'
 import { DEFAULT_TAX_RULES_CONFIG, TAX_RULES, TaxRuleError, type TaxRuleId, type TaxRulesConfig } from './rules'
 import type { ItalianVatRate } from './vat-rates'
 
@@ -20,6 +21,8 @@ export interface CustomerTaxProfile {
   readonly viesValid?: boolean
   /** EXTRA_EU: whether the customer is a business. Needed for services (art. 7-ter); goods do not depend on it. */
   readonly extraEuBusiness?: boolean
+  /** The seller is a company outside Italy: its own rule decides (./abroad.ts), and none of the Italian ones. */
+  readonly abroad?: SaleAbroad
 }
 
 export type SupplyKind = 'GOODS' | 'SERVICES'
@@ -27,14 +30,20 @@ export type SupplyKind = 'GOODS' | 'SERVICES'
 /** I = immediate VAT (the default), D = deferred VAT (art. 6 c.5). Split payment (S) is for public bodies: not built. */
 export type VatExigibility = 'I' | 'D'
 
-/** How one invoice line is taxed: an Italian rate, or a Natura code with the law that justifies it. */
+/**
+ * How one invoice line is taxed: an Italian rate, or a Natura code with the law that justifies it; from a company outside Italy its rate
+ * ("0.00", "18.00") with the reason of a zero or the name of the tax.
+ */
 export type VatTreatment =
+  | { readonly kind: 'ABROAD'; readonly rate: string; readonly reason: string }
   | { readonly kind: 'TAXABLE'; readonly rate: ItalianVatRate; readonly exigibility?: VatExigibility }
   | { readonly kind: 'NON_TAXABLE'; readonly natura: NaturaCode; readonly legalReference: string }
 
 export function taxable(rate: ItalianVatRate, exigibility?: VatExigibility): VatTreatment {
   return exigibility === undefined ? { kind: 'TAXABLE', rate } : { kind: 'TAXABLE', rate, exigibility }
 }
+
+export const taxedAbroad = (rate: string, reason: string): VatTreatment => ({ kind: 'ABROAD', rate, reason })
 
 export function nonTaxable(natura: NaturaCode, legalReference: string): VatTreatment {
   return { kind: 'NON_TAXABLE', natura, legalReference }
@@ -98,6 +107,10 @@ export function decideVatTreatment(
   config: TaxRulesConfig = DEFAULT_TAX_RULES_CONFIG,
 ): VatDecision {
   const { customer, supply, rate } = input
+  if (customer.abroad) {
+    const own = decideAbroad(customer.abroad)
+    return decision(taxedAbroad(own.rate, own.reason), 'COMPANY_OUTSIDE_ITALY')
+  }
   switch (customer.taxMode) {
     case 'IT_B2B':
     case 'IT_B2C':
@@ -160,6 +173,7 @@ export function countryFitsTaxMode(taxMode: CustomerTaxMode, country: string): b
 
 /** A stable key for grouping lines by treatment (one VAT summary row per key). */
 export function treatmentKey(treatment: VatTreatment): string {
+  if (treatment.kind === 'ABROAD') return `A|${treatment.rate.padStart(6, '0')}|${treatment.reason}`
   return treatment.kind === 'TAXABLE'
     ? `T|${String(treatment.rate).padStart(3, '0')}|${treatment.exigibility ?? 'I'}`
     : `N|${treatment.natura}|${treatment.legalReference}`

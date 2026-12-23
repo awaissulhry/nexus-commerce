@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Copy, Download, ExternalLink, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
 import { Banner, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Select, Spinner } from '@nexus/ui/primitives'
@@ -12,6 +12,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { dayInstant, money, sdiErrorKey, type Phrase } from '../../../_shared/model'
 import type { GoodsRow, LateRow, MailState, NotSentRow, Press, RefusedRow, SaidRow } from '../api'
 import { hardHolds, mailProblemKey } from '../model'
+import type { OrderVat } from '../../../../_shared/vat-check/api'
 import { PanelFrame } from './PanelFrame'
 
 const Problem = ({ words }: { readonly words: Phrase | null }) => {
@@ -83,6 +84,7 @@ export function LatePanel({
   onSend,
   onWrite,
   onClose,
+  abroad = false,
 }: {
   readonly row: LateRow
   /** The reminder that is ready; null: none is. */
@@ -100,6 +102,8 @@ export function LatePanel({
   readonly invoiceHref: string
   /** "Money came in…" opens in place; null: not for this person. */
   readonly onMoney: (() => void) | null
+  /** A company outside Italy: no Italian law gives the days when nobody agreed on one. */
+  readonly abroad?: boolean
   readonly more: readonly MenuItemDef[]
   readonly onText?: (next: { subject: string; body: string }) => void
   readonly onSend?: () => void
@@ -115,7 +119,7 @@ export function LatePanel({
   return (
     <PanelFrame
       title={`${row.number} · ${row.party.name}`}
-      line={[t('late.days', { count: row.daysLate }), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
+      line={[t('late.days', { count: row.daysLate }), ...(row.dueDateKnown === false ? [t(abroad ? 'late.weCount' : 'late.byLaw')] : []), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
       action={row.lateOpen !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.lateOpen, row.currency, locale) })}</Pill> : undefined}
       onClose={onClose}
       foot={
@@ -226,6 +230,19 @@ export function SaidPanel({ row, busy, problem, mayAnswer, onMoney, orderHref, o
           {t('said.order')}
         </a>
       )}
+    </PanelFrame>
+  )
+}
+
+/** A deposit whose VAT is not the one its order says: `children` say why and hold both ways on (areas/_shared/vat-check). */
+export function VatPanel({ row, href, onClose, children }: { readonly row: OrderVat; readonly href: string; readonly onClose?: () => void; readonly children?: ReactNode }) {
+  const t = useT('finance-desk')
+  return (
+    <PanelFrame title={`${row.order.number} · ${row.party.name}`} line={t(`vat.${row.stand}`)} onClose={onClose}>
+      {children}
+      <a className="fw-fin-link" href={href}>
+        {t('vat.order')}
+      </a>
     </PanelFrame>
   )
 }

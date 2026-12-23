@@ -13,7 +13,7 @@ import { holdFiles, stateAfterUpload, type HeldFile } from '../../../lib/request
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { heldList } from '../requests/use-request-files'
 import { announceOrderFile, completeOrderFile } from './api'
-import { cleanedUploads, uploadFailureOf } from './ask-model'
+import { availableIdsOf, cleanedUploads, uploadFailureOf } from './ask-model'
 import type { PortalFilesSide } from './files-tab' // owb-po-lm4
 
 /**
@@ -98,15 +98,22 @@ export function usePortalOrderFiles(api: ApiClient, orderId: string, enabled: bo
  * (uploads from outside closed until the scanner runs, too many files on the order) and Retry. Each file goes up at once when added;
  * nothing names a party or a company (the session's).
  */
+/** How often, and how many times, Send looks whether the virus scan let a file go. */
+const SCAN_LOOK_MS = 2_000
+const SCAN_LOOKS = 10
+
 export interface DesignUploads {
   readonly held: readonly HeldFile[]
   readonly leftOut: number
   /** The list as last changed, at once (Send reads it right after `cleaned`). */
   readonly current: () => readonly HeldFile[]
+  /** Chosen: it stays in this browser until the person sends, so one taken off again was never stored. */
   add: (files: File[]) => void
   remove: (key: string) => void
   retry: () => void
   clear: () => void
+  /** At Send: they go up, and one held for the virus scan is waited for a while. False: one did not go up (its row says why). */
+  goUp: () => Promise<boolean>
   /** Our uploads held for the scan that the order's shared list now holds are clean: they go with the ask. */
   cleaned: (available: ReadonlySet<string>) => void
 }
@@ -160,10 +167,20 @@ export function useDesignUploads(api: ApiClient, orderId: string, words: { netwo
       }
       setLeftOut(result.leftOut)
       latest.update(() => result.held)
-      void upload()
     },
-    [latest, upload],
+    [latest],
   )
+
+  const goUp = useCallback(async (): Promise<boolean> => {
+    await upload()
+    if (latest.current.some((file) => file.problem === null && !file.uploaded)) return false
+    // The scan takes some seconds. One that is still held after that stays on the order and comes to the factory by itself, clean.
+    for (let look = 0; look < SCAN_LOOKS && latest.current.some((file) => file.state === 'scanning'); look++) {
+      await new Promise((resolve) => setTimeout(resolve, SCAN_LOOK_MS))
+      await fetchOrderFiles(api, orderId).then((read) => latest.update((current) => cleanedUploads(current, availableIdsOf(read))), () => undefined)
+    }
+    return true
+  }, [api, orderId, latest, upload])
 
   return {
     held,
@@ -174,6 +191,7 @@ export function useDesignUploads(api: ApiClient, orderId: string, words: { netwo
       files.current.delete(key)
       latest.update((current) => current.filter((file) => file.key !== key))
     },
+    goUp,
     retry: () => {
       latest.update((current) => current.map((file) => (file.state === 'failed' && !file.uploaded ? { ...file, state: 'held' as const, failure: undefined } : file)))
       void upload()

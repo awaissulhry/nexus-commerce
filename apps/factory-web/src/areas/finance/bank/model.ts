@@ -3,6 +3,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
 import { IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
 import type { FiguresAnswer } from '@nexus/factory-domain/receivables-figures/contracts'
+import { knownName } from '../_shared/model'
 
 /**
  * Finance › Bank (B-W2b-406; design finance.bank, SCR-152) — the pure rules of the page: who may do what, the page's
@@ -307,6 +308,8 @@ export function importHeld(plan: ImportPlan | null, skipErrors: boolean, can: Ba
   if (busy) return { key: 'held.busy' }
   if (!plan.ready) return { key: 'import.mapping.incomplete' }
   if (plan.counts.new === 0) return { key: 'import.refusal.NOTHING_NEW' }
+  // Customers may be asked to pay to an account of the company: who may change it says yes to a new one.
+  if (plan.asks && !plan.asks.mayAdd) return plan.asks.who.length > 0 ? { key: 'import.ours.ask', params: { who: plan.asks.who.join(', ') } } : { key: 'import.ours.askOwner' }
   if (plan.counts.error > 0 && !skipErrors) return { key: 'held.skipErrors', params: { count: plan.counts.error } }
   return null
 }
@@ -457,7 +460,7 @@ export function linesCsv(lines: readonly BankLine[], price: boolean, words: { he
       maskIban(line.counterpartyIban),
       words.state(line),
       match ? words.confidence(line) : '',
-      match ? `${match.party.legalName} (${match.party.code})` : '',
+      match ? `${knownName(match.party)} (${match.party.code})` : '',
     ]
   })
   return `﻿${[headers.map((key) => words.header(key)), ...rows].map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`

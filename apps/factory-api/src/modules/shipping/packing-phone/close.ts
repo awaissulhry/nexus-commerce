@@ -1,8 +1,10 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
 import type { CommandCaller } from '../../../core/command'
 import { closeCarton } from '../cartons/cartons'
+import { takeBackLabels } from '../cartons/label-jobs'
 import { printMarks } from '../cartons/marks'
 import type { PackCallers } from '../cells'
 import { finishRefused } from '../finish/boxes'
@@ -11,7 +13,7 @@ import { liveDdtOf } from '../ddt/store'
 import { openBox, whoPacks } from '../packages/packer'
 import { moveInCommand, packCommand } from '../packing/packing'
 import { finishBaskets, reopenBaskets, type BasketsFinished } from './baskets'
-import { phoneBox, phoneShipment } from './read'
+import { phoneBox, phoneShipment, pieceWaits } from './read'
 
 /**
  * "Close and print": one press ends a box. It is closed with its weight and its packaging, its label with the QR code goes to the label
@@ -44,13 +46,13 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
   const { system } = await phoneShipment(caller, shipmentId)
   await assertPacks(caller, shipmentId)
   // A piece of the customer's package that joins later goes into another box: this box's label then says no count.
-  const more = (await phoneBox(callers, shipmentId)).box.waits !== null
+  const more = await pieceWaits(caller, shipmentId)
   const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}), ...(body.size ? { size: body.size } : {}), ...(more ? { more } : {}) }, `${key}.close`)
   const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
-  const waits = (await phoneBox(callers, shipmentId)).box.waits
+  const waits = await pieceWaits(caller, shipmentId)
   let packed = bench.shipment.status === 'PACKED'
   let problem: string | null = null
-  if (!packed && waits === null && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
+  if (!packed && !waits && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
     try {
       // The labels are printed here: this box's when it closed, the earlier ones' below.
       await finishBox(deps, callers, shipmentId, { print: false }, `${key}.finish`)
@@ -81,9 +83,9 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
 
 export async function openBoxAgain(callers: PackCallers, shipmentId: string, parcelId: string, key: string) {
   const { caller } = callers
-  const { system } = await phoneShipment(caller, shipmentId)
+  const { system, shipment: box } = await phoneShipment(caller, shipmentId)
   await assertPacks(caller, shipmentId)
-  await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
+  const { at } = await packCommand<{ at?: string }>(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
     const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
     const labelled = (await tools.tx.parcel.count({ where: { shipmentId: shipment.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })) > 0
     const refusal = parcel === null ? 'NOT_CLOSED' : openAgainRefusal({ status: shipment.status, closed: parcel.cartonNumber !== null, note: (await liveDdtOf(tools.tx, shipment.id)) !== null, courierLabel: labelled })
@@ -91,7 +93,9 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
     if (shipment.status === 'PACKED') await moveInCommand(tools, shipment, 'PACKED', 'DRAFT')
     await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
+    return { at: toUtcIso(tools.now) }
   })
+  await takeBackLabels(callers, box, [parcelId], at)
   await reopenBaskets(caller, system, parcelId, key)
   // Who opens it again packs it: a packed box still names the one who packed it.
   await openBox(caller, shipmentId, true, `${key}.packer`)

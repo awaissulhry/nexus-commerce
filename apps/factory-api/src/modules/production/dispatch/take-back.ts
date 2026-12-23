@@ -1,12 +1,14 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_TAKE_BACK_OWN } from '@nexus/factory-domain/production/baskets/permissions'
-import { DISPATCH_REFUSALS, isPastDay, type DispatchRefusal } from '@nexus/factory-domain/production/dispatch/rules'
+import { DISPATCH_REFUSALS, type DispatchRefusal } from '@nexus/factory-domain/production/dispatch/rules'
 import { UNDO_WINDOW_MS } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { systemView } from '../scans/access'
 import { floorOf, knownSite, refuse } from './access'
+import { giveDays, giveIsOver } from './gives'
 import { emitChange, rowActs } from './assignments'
 // S5 N26: who had which basket (the office's history): the take back is a NEW row naming the give it ends.
 import { trackActs } from '../history/track'
@@ -86,6 +88,7 @@ export async function takeBackGive(caller: CommandCaller, assignmentId: string, 
   const site = await knownSite(caller, context, context.siteId, PRODUCTION_BASKETS_TAKE_BACK_OWN).catch(() => {
     throw new NotFoundError('Assignment not found.')
   })
+  const days = await giveDays(caller, site.id, serverClock.now())
   const { result } = await command(
     system,
     { name: 'production.takeBackGive', idempotencyKey: `${context.deviceId}.take-back.${assignmentId}`, input: { assignmentId, version: body.version, deviceId: context.deviceId } },
@@ -95,7 +98,7 @@ export async function takeBackGive(caller: CommandCaller, assignmentId: string, 
       // Another site's row is not found (the floor reaches its own site only).
       if (!known || known.siteId !== site.id) throw new NotFoundError('Assignment not found.')
       const day = known.workDate.toISOString().slice(0, 10)
-      if (isPastDay(day, businessDate(now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+      if (giveIsOver(day, days)) refuse(DISPATCH_REFUSALS.PAST_DAY)
       await lockDay(tx, context.tenantId, site.id, day)
       const row = await assignmentRow(tx, assignmentId)
       const give = await tx.auditLog.findFirst({

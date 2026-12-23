@@ -1,11 +1,14 @@
-import { newId } from '@nexus/factory-domain/core/ids'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { lateWarningsOf, rowEventIds, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
+import { lateWarningsOf, rowEventIds, SIGNAL_REFUSALS, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
 import { command, type CommandCaller } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
-import { floorOf } from '../calls/access'
+import { actorOf, type FloorContext } from '../../../core/context'
+import { floorOf, refuse } from '../calls/access'
 import { namedWorker } from '../calls/station'
-import { leaderBaskets } from './flags'
+import { systemView } from '../scans/access'
+import { FLOOR_LEAD, leaderBaskets } from './flags'
 import type { LateBody } from './signals-contract'
 
 /**
@@ -97,5 +100,32 @@ export async function sayLate(caller: CommandCaller, body: LateBody, key?: strin
       return { warnings }
     },
   )
+  return { ...result, replayed }
+}
+
+/**
+ * POST /production/baskets/late/:id/take-back (floor.lead): told by mistake, or the basket is ready after all. By who told it (the person,
+ * or the phone where the site names nobody), only while the office has not answered; the row stays, as TAKEN_BACK, and counts for nothing
+ * any more. Told again, it is a new warning.
+ */
+export async function takeLateBack(caller: CommandCaller, lateId: string, idempotencyKey?: string): Promise<{ readonly late: { readonly id: string; readonly state: 'TAKEN_BACK' }; readonly replayed: boolean }> {
+  const context = floorOf(caller)
+  const known = isUuid(lateId) ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { siteId: true, bundleId: true, workerId: true, deviceId: true, workOrder: { select: { id: true, companyId: true, partyId: true } } } })) : null
+  if (!known || known.siteId !== context.siteId || !can(actorOf(context), FLOOR_LEAD, { companyId: known.workOrder.companyId, siteId: known.siteId })) throw new NotFoundError('Late warning not found.')
+  if (known.workerId !== null ? known.workerId !== context.actorId : known.deviceId !== context.deviceId) refuse(SIGNAL_REFUSALS.LATE_NOT_YOURS)
+  // The floor's role adds warnings and changes none: after the checks above the tenant's system writes this one act, and the history says for whom.
+  const { result, replayed } = await command(systemView(caller), { name: 'production.takeLateBack', idempotencyKey: `${context.deviceId}.${idempotencyKey ?? lateId}`, input: { lateId } }, async (tools) => {
+    const { tx, now } = tools
+    await tx.$queryRaw`SELECT "id" FROM "FloorLateWarning" WHERE "id" = ${lateId}::uuid FOR UPDATE`
+    const row = await tx.floorLateWarning.findUnique({ where: { id: lateId }, select: { state: true } })
+    if (row?.state === 'KEPT' || row?.state === 'CHANGED') refuse(SIGNAL_REFUSALS.LATE_ANSWERED)
+    const scope = { companyId: known.workOrder.companyId, siteId: known.siteId }
+    if (row?.state === 'OPEN') {
+      await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: 'TAKEN_BACK', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+      tools.emit({ type: 'production.basket_late_changed', subject: known.workOrder.id, ...scope, payload: { workOrderId: known.workOrder.id, partyId: known.workOrder.partyId, warningId: lateId, bundleId: known.bundleId } })
+    }
+    tools.audit({ action: 'production.takeLateBack', recordType: 'WorkOrder', recordId: known.workOrder.id, ...scope, before: { lateId, state: row?.state ?? null }, after: { lateId, state: 'TAKEN_BACK', workerId: known.workerId, deviceId: context.deviceId } })
+    return { late: { id: lateId, state: 'TAKEN_BACK' as const } }
+  })
   return { ...result, replayed }
 }

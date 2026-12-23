@@ -34,7 +34,7 @@
   "refusal": {
     "SAME_STATE": "It is in this state already.",
     "MOVE_NOT_ALLOWED": "This move is not allowed from its state.",
-    "NEEDS_RELEASED_REVISION": "Release a revision first: production needs a released revision.",
+    "NEEDS_RELEASED_REVISION": "Release a version first: production needs a released version.",
     "REASON_NEEDED": "A move back needs the reason.",
     "STYLE_ARCHIVED": "The product is archived: reactivate it first.",
     "REPLACEMENT_NOT_HERE": "Only a product being phased out or discontinued names the product that replaces it.",
@@ -42,8 +42,8 @@
     "REPLACEMENT_UNUSABLE": "That product cannot replace it: it is archived, discontinued or of another company.",
     "REPLACEMENT_CIRCLE": "That product is itself replaced by this one: no circle of replacements.",
     "EDIT_BLOCKED": "Nothing of it changes in this state: move it to another state first.",
-    "NEEDS_NEW_REVISION": "Its spec changes only with a new revision: start one first.",
-    "NEEDS_CHANGE_ORDER": "Only through an approved change order, with a new revision.",
+    "NEEDS_NEW_REVISION": "Its spec changes only with a new version: start one first.",
+    "NEEDS_CHANGE_ORDER": "Only through an approved change order, with a new version.",
     "DRAFT_UNDER_CHANGE_ORDER": "Its draft is the change a change order proposes: it does not change now.",
     "other": "The product's rules do not allow this now."
   },
@@ -70,16 +70,16 @@
     },
     "means": {
       "CONCEPT": "An idea, before development.",
-      "DEVELOPMENT": "Being developed: pattern, BOM and routing take shape.",
+      "DEVELOPMENT": "Being developed: pattern, list of materials and route take shape.",
       "SAMPLING": "Samples are being made and reviewed.",
-      "APPROVED": "Approved: it goes into production once a revision is released.",
-      "IN_PRODUCTION": "In production: work orders use its released revision.",
+      "APPROVED": "Approved: it goes into production once a version is released.",
+      "IN_PRODUCTION": "In production: work orders use its released version.",
       "PHASE_OUT": "Being phased out: open work finishes; name the product that replaces it.",
       "DISCONTINUED": "Discontinued: nothing of it changes in this state."
     },
     "rule": {
       "FREE": "Edit freely",
-      "NEW_REVISION": "Needs a new revision",
+      "NEW_REVISION": "Needs a new version",
       "CHANGE_ORDER": "Needs a change order",
       "BLOCKED": "Blocked"
     },
@@ -91,9 +91,9 @@
     "kind": {
       "DETAILS": "Name, names per language, description, season, GTINs",
       "SPEC": "The spec: sizes, colourways, PPE, product type, private label",
-      "NEW_REVISION": "Start a new revision",
-      "DRAFT": "Change the draft revision (BOM, routing, pieces)",
-      "RELEASE": "Release a revision"
+      "NEW_REVISION": "Start a new version",
+      "DRAFT": "Change the draft version (list of materials, route, pieces)",
+      "RELEASE": "Release a version"
     },
     "held": {
       "noRight": "Your role does not move products through their lifecycle.",
@@ -109,7 +109,7 @@
     "title": "Move {code} to {state}",
     "confirm": "Move to {state}",
     "after": "After the move its edit rule is: {rule}.",
-    "production": "From now on its work orders use the released revision.",
+    "production": "From now on its work orders use the released version.",
     "reasonBack": "A move back needs the reason: it is kept in the product's history.",
     "held": {
       "reason": "Write why it moves back."
@@ -255,7 +255,25 @@
     "shownToLabel": "Who sees it in the portal",
     "shown": {
       "BRAND_ONLY": "Only {brand}'s people",
-      "EVERY_CUSTOMER": "Every customer the catalogue offers it to"
+      "EVERY_CUSTOMER": "Every customer",
+      "WHO_HAS_IT": "Who has it on a price list, has a price agreed for it, or ordered it"
+    },
+    "every": {
+      "title": "For every customer",
+      "yes": "Yes: every customer finds it",
+      "no": "No",
+      "what": "Ticked, each customer finds it and may ask for it, also without a price list: then you tell the price.",
+      "who_one": "{count} customer has a portal today: {names}.",
+      "who_other": "{count} customers have a portal today: {names}.",
+      "on": "Every customer finds it now.",
+      "off": "It is not for every customer any more. What is ordered stays ordered.",
+      "stop": {
+        "BRAND": "It is made for one brand: only that brand sees it.",
+        "DRAFT": "It is a draft: make it active first.",
+        "ARCHIVED": "It is archived: nobody is offered it."
+      },
+      "only": "Until now only {name} has it. Is it theirs? Then give it their brand, not this tick.",
+      "onlyOne": "Until now only one customer has it. Is it theirs? Then give it their brand, not this tick."
     },
     "soldUnder": "Sold under our name",
     "soldToggle": "Sold under our name",
@@ -297,7 +315,7 @@
   },
   "score": {
     "completeness": "Completeness",
-    "atRelease": "Score at release of revision {revision}",
+    "atRelease": "Score at release of version {revision}",
     "completenessOf": "Completeness {value}",
     "nothingOpen": "Nothing open before release.",
     "open_one": "{count} thing before release ({blockers} blocking)",
@@ -305,8 +323,8 @@
     "first": "first: {item} — {state}",
     "fix": "Fix",
     "item": {
-      "BOM": "Materials (BOM)",
-      "ROUTING": "Operations (routing)",
+      "BOM": "Materials",
+      "ROUTING": "Route",
       "SMV": "Standard minutes",
       "MATERIALS": "Materials approved",
       "PRICES": "Every material priced",

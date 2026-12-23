@@ -22,7 +22,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.message.not_sent': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'Your message to {company} on {yours} did not go: open it to send it again', it: 'Il vostro messaggio a {company} per {yours} non è partito: apritelo per inviarlo di nuovo' },
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
-  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed', it: '{Yours} è confermato' },
+  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{prices}', it: '{Yours} è confermato{prices}' },
   // B-TH-006 (L2-G06): an order that waits for our yes (credit, an approval rule, measures to check) is received, not
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
@@ -100,6 +100,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
+  'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
@@ -134,6 +135,15 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.payment.recorded': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received the payment you told us about for {yours}{reason}', it: 'Abbiamo ricevuto il pagamento che ci avete comunicato per {yours}{reason}' },
   'portal.payment.not_found': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not find the payment you told us about for {yours}{reason}', it: 'Non abbiamo trovato il pagamento che ci avete comunicato per {yours}{reason}' },
   'portal.file.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'The file you asked for on {yours} is here: check it', it: 'Il file che avete chiesto per {yours} è arrivato: controllatelo' },
+  // An answer that waited its seconds and could not be given ({yours}: the customer's own order, else what was asked).
+  'portal.answer.withdrawn': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: we had taken the question back', it: 'Non abbiamo preso la vostra risposta per {yours}: avevamo ritirato la domanda' },
+  'portal.answer.changed': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: it changed in the same moment. Please look at it again', it: 'Non abbiamo preso la vostra risposta per {yours}: è cambiato nello stesso momento. Guardatelo di nuovo' },
+  'portal.answer.answered': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take your answer for {yours}: there was another answer first', it: 'Non abbiamo preso la vostra risposta per {yours}: c’era già un’altra risposta' },
+  'portal.answer.no_right': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take the answer of {who} for {yours}: they may not answer any more. It waits for you again', it: 'Non abbiamo preso la risposta di {who} per {yours}: non può più rispondere. Aspetta di nuovo voi' },
+  'portal.prices.yes_not_taken': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not take the yes of {who} to our new prices: they may not say yes any more. The prices wait for you again', it: 'Non abbiamo preso il sì di {who} ai nostri nuovi prezzi: non può più dire sì. I prezzi aspettano di nuovo voi' },
+  'portal.prices.yes_price_changed': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Our price changed just after the yes of {who}: we did not take that yes. The new price waits for you', it: 'Il nostro prezzo è cambiato subito dopo il sì di {who}: non abbiamo preso quel sì. Il nuovo prezzo vi aspetta' },
+  // A colleague who sees no prices asks the one who does.
+  'portal.answer.asked': { topic: 'ORDERS', category: 'ASSIGNMENT', en: '{who} asks you: say yes or no to our question about {yours}. A price is in it', it: '{who} vi chiede: dite sì o no alla nostra domanda su {yours}. C’è un prezzo' },
   'portal.project.added': { topic: 'MESSAGES', category: 'FOLLOWING', en: '{company} added you to the project {label}', it: '{company} vi ha aggiunto al progetto {label}' },
 } as const satisfies Record<string, { readonly topic: PartnerEmailTopic | null; readonly category: 'ASSIGNMENT' | 'FOLLOWING' | 'SYSTEM'; readonly en: string; readonly it: string }>
 
@@ -147,6 +157,13 @@ export interface PartnerNotice {
   readonly recordLabel: string
   readonly params: unknown
 }
+
+/** What "your order is confirmed" says of a price the customer had not read when it sent the order: never an amount. */
+export type PricesTold = 'NOW' | 'LATER'
+const PRICES_TOLD_WORDS: Readonly<Record<PricesTold, { readonly en: string; readonly it: string }>> = Object.freeze({
+  NOW: { en: '. Its price is on the order now', it: '. Il prezzo ora è sull’ordine' },
+  LATER: { en: '. Its price follows', it: '. Il prezzo segue' },
+})
 
 const paramsOf = (params: unknown): Record<string, unknown> => (params !== null && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : {})
 
@@ -220,7 +237,9 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
   const { yours, Yours } = yoursOf(notice, locale) // th-backend-g step 2: one rule, shared with the new-message mail's template
   const { inYours, more, gate } = productionWordsOf(notice.params, locale) // B-PR-31
   const pack = packageNoticeWords(notice.params, locale)
+  const who = typeof params.who === 'string' && params.who.trim() !== '' ? params.who.trim() : locale === 'it' ? 'un collega' : 'a colleague'
   return PARTNER_MESSAGE_TEMPLATES[notice.messageKey][locale]
+    .replace('{who}', () => who)
     .replace('{yours}', () => yours)
     .replace('{Yours}', () => Yours)
     .replace('{company}', company)
@@ -228,6 +247,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{label}', () => notice.recordLabel)
     .replace('{due}', due)
     .replace('{reason}', () => reason)
+    .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)
     .replace('{more}', () => more)

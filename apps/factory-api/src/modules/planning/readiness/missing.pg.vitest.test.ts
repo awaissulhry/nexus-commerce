@@ -63,6 +63,11 @@ async function post(url: string, payload: unknown, status: number): Promise<Json
   expect(response.statusCode, response.body).toBe(status)
   return response.json() as Json
 }
+const get = async (url: string): Promise<Json> => {
+  const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': 'me' } })
+  expect(response.statusCode, response.body).toBe(200)
+  return response.json() as Json
+}
 const inOffice = <T>(work: Parameters<typeof database.withScope<T>>[1]) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, work)
 const idOfNumber = async (table: 'SalesOrder' | 'WorkOrder', number: string) => (await admin<{ id: string }>(`SELECT id FROM "${table}" WHERE "tenantId" = $1 AND number = $2`, [A.tenant, number]))[0]!.id
 const ask = (what: Parameters<typeof missingFor>[2]): Promise<MissingAnswer[]> => inOffice((client) => missingFor(client, site, what))
@@ -153,6 +158,48 @@ describe('what is missing for an order, from the database', () => {
       expect(rows.reduce((sum, row) => sum + n(row.needed) - n(row.given), 0), key).toBe(n(need.forOrders))
     }
     expect(needs.get(`${A.leather}|${A.leatherBLK}`)!.firstShort).toMatchObject({ orderId: first, orderNumber: 'SEED-SO-0002', day: '2026-12-04' })
+  })
+
+  it('sewing thread and what is kept by the metre are short for no order, stop no release and make no kit wait; a number written on them counts them', async () => {
+    // A made-up change: the protectors of the garment are sewing thread for a moment.
+    const [before] = await ask({ orderIds: [first] })
+    const part = before!.materials.find((row) => row.item.kind === 'PROTECTOR')!
+    expect(part.uom).toBe('PCS')
+    const shorts = async () => JSON.stringify(await get(`/production/work-orders/${workOrder}/release-check`))
+    const kit = async () => (await get(`/inventory/kits/${workOrder}`)).kit.lines.all as number
+    const lines = await kit()
+    await admin('SET session_replication_role = replica')
+    const change = (kind: string, certified = false) => admin(`UPDATE "Item" SET kind = $2::"ItemKind", "isPpeComponent" = $3 WHERE id = $1`, [part.item.id, kind, certified])
+    const certified = (await admin<{ is: boolean }>(`SELECT "isPpeComponent" AS is FROM "Item" WHERE id = $1`, [part.item.id]))[0]!.is
+    try {
+      // As it was before its release.
+      await admin(`UPDATE "WorkOrder" SET status = 'DRAFT' WHERE id = $1`, [workOrder])
+      expect(await shorts()).toContain(part.item.code)
+      // Certified (a reflective tape, say) it is counted, whatever it is: safety.
+      await change('THREAD', true)
+      expect((await ask({ orderIds: [first] }))[0]!.materials.map((row) => row.item.code)).toContain(part.item.code)
+      expect(await shorts()).toContain(part.item.code)
+      await change('THREAD')
+      const [after] = await ask({ orderIds: [first] })
+      expect(after!.materials.map((row) => row.item.code)).toEqual(before!.materials.filter((row) => row !== part).map((row) => row.item.code))
+      expect(after!.planned).toBe(true)
+      // By name, so that nobody reads "nothing is missing" as "there is thread".
+      expect([before!.notCounted, after!.notCounted]).toEqual([[], [{ id: part.item.id, name: part.item.name }]])
+      const live = await inOffice((client) => livePlanOf(client, site))
+      expect([...stockNeedsOf(live).keys()].some((key) => key.startsWith(part.item.id))).toBe(false)
+      expect(live.plan.warnings.filter((warning) => warning.itemId === part.item.id)).toEqual([])
+      expect(await shorts()).not.toContain(part.item.code)
+      expect(await kit()).toBe(lines - 1)
+      // "We want 20 always": somebody counts it, so the orders do too.
+      await admin(`INSERT INTO "ItemPlanning" (id, "tenantId", "companyId", "siteId", "itemId", method, "minStock", "maxStock") SELECT $1, "tenantId", "companyId", id, $3, 'MIN_MAX', 20, 40 FROM "Site" WHERE id = $2`, [newId(), site.id, part.item.id])
+      expect((await ask({ orderIds: [first] }))[0]!.materials.find((row) => row.itemId === part.itemId)).toMatchObject({ needed: part.needed, missing: part.missing })
+      expect(await kit()).toBe(lines)
+    } finally {
+      await admin(`DELETE FROM "ItemPlanning" WHERE "itemId" = $1`, [part.item.id])
+      await change('PROTECTOR', certified)
+      await admin(`UPDATE "WorkOrder" SET status = 'IN_PROGRESS' WHERE id = $1`, [workOrder])
+      await admin('SET session_replication_role = DEFAULT')
+    }
   })
 
   it('a reservation of a minute ago keeps it for that work order; giving it out moves it from "there" to "given", and back', async () => {

@@ -26,6 +26,8 @@
       "NAMES_OTHER_CUSTOMER": "Not posted: the text names another customer. Change it, or tick “This text names no other customer”; your text is back in the box.",
       "MENTION_NOT_IN_CHAT": "Not posted: a person you named is not in this chat. Not in the list? Add the person first. Your text is back in the box.",
       "FLOOR_PRICE": "Not sent: floor people read this chat, and the floor never sees a price. Write it in the order chat; your text is back in the box.",
+      "PICTURE_STAYS": "The customer cannot open this picture: its type keeps the place and the camera (HEIC, for example). Send it as a JPEG or a PNG.",
+      "SAME_FILE_HERE": "The same file is in the factory already, so it does not go out as a new one. Ask a colleague who may share files, or take the file off.",
       "NO_SHARE_RIGHT": "Showing a file to the customer needs the right to share files. Ask a colleague who has it, or take the file off."
     },
     "pinned": "Pinned for everyone on this record.",

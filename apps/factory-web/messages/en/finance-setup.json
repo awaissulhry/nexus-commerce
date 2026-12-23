@@ -38,8 +38,8 @@
         "off": "late customers hear nothing by themselves"
       },
       "deposits": {
-        "share": "a new quote asks {share} % before the work",
-        "none": "asked only when you type it on the quote"
+        "share": "a new quote or order asks {share} % before the work",
+        "none": "asked only when you type it on the quote or the order"
       },
       "differences": {
         "upTo": "up to {amount}: closed with one press",
@@ -54,6 +54,7 @@
         "toConfirm_other": "{count} tax codes wait for your bookkeeper"
       },
       "taxOffice": {
+        "accountant": "your accountant gives them in",
         "linked": "the e-invoices go by themselves",
         "practice": "practice: nothing leaves the app",
         "none": "your bookkeeper sends the e-invoices"

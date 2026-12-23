@@ -2,11 +2,13 @@ import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { labelledOf, labelledReleased, labelsOfBasket } from '@nexus/factory-domain/production/serials/owed'
 import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
 import {
   identitySummary,
   mtmPoints,
   scansOf,
+  signedBeforeLabels,
   stopRuleOf,
   type IdentityMode,
   type IdentitySummary,
@@ -17,9 +19,11 @@ import {
   type ResultOutcome,
   type ResultRow,
 } from '@nexus/factory-domain/quality/final/plan'
+import { entryOf, lotBasketsOf, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import type { CheckType, Chip, ChipKind } from '@nexus/factory-domain/quality/plans/rules'
 import type { CommandCaller } from '../../../core/command'
 import { asTenantSystem } from '../../production/serials/facts'
+import { labelTallies, releaseEvents } from '../../production/serials/label-log'
 import { readCells, readStyle, type LabelHeader } from '../../production/serials/store'
 import type { InspectionRow, Reader } from './store'
 
@@ -137,13 +141,49 @@ export async function stopRule(db: Reader, tenantId: string, companyId: string, 
   return stopRuleOf({ plan: planStop, company: rows.find((row) => row.id === companyId)?.stopAtRejectNumber ?? null, tenant: rows.find((row) => row.id === tenantId)?.stopAtRejectNumber ?? null })
 }
 
-/** The serial or batch check of an inspection: its mode (the style's tracking), the work order's serials waiting for a release, its batch. */
-export async function identityFacts(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'batchNumber'>, row: Pick<InspectionRow, 'lotSize' | 'checklist'>): Promise<{ mode: IdentityMode; summary: IdentitySummary; scans: ReturnType<typeof scansOf>; expected: { id: string; serial: string }[] }> {
+/**
+ * The serial or batch check of an inspection: its mode (the style's tracking), the serials of its garments that still wait for a release, its batch.
+ * `unlabelled`: none of its garments has a label yet, so there is no number to read (the labels print once they passed). A signed one says what it
+ * said then.
+ */
+export async function identityFacts(
+  db: Reader,
+  header: Pick<LabelHeader, 'id' | 'styleId' | 'batchNumber'>,
+  row: Pick<InspectionRow, 'lotSize' | 'checklist' | 'status' | 'bundleId' | 'lotBaskets'>,
+): Promise<{ mode: IdentityMode; summary: IdentitySummary; unlabelled: boolean; scans: ReturnType<typeof scansOf>; expected: { id: string; serial: string }[] }> {
   const style = await readStyle(db, header.styleId)
   const mode: IdentityMode = style?.tracking === 'SERIAL' ? 'SERIAL' : 'BATCH'
-  const expected = mode === 'SERIAL' ? await db.garmentSerial.findMany({ where: { workOrderId: header.id, status: 'MADE' }, select: { id: true, serial: true }, orderBy: [{ serial: 'asc' }] }) : []
+  // The baskets it looks at, where it names them; else any of the work order.
+  const lot = await basketsOfIts(db, header.id, row.bundleId ? [{ bundleId: row.bundleId, garments: row.lotSize, at: new Date(0).toISOString() }] : lotBasketsOf(row.lotBaskets))
+  const made = mode === 'SERIAL' ? await db.garmentSerial.findMany({ where: { workOrderId: header.id, status: 'MADE' }, select: { id: true, serial: true, bundleId: true }, orderBy: [{ serial: 'asc' }] }) : []
+  const expected = made.filter((serial) => lot.length === 0 || serial.bundleId === null || lot.includes(serial.bundleId)).map(({ id, serial }) => ({ id, serial }))
   const scans = scansOf(row.checklist)
-  return { mode, scans, expected, summary: identitySummary({ mode, expected: expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans }) }
+  const unlabelled = row.status === 'OPEN' ? (mode === 'SERIAL' ? expected.length === 0 : !(await labelsWait(db, header.id, lot))) : signedBeforeLabels(row.checklist)
+  return { mode, scans, expected, unlabelled, summary: identitySummary({ mode, expected: expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans, unlabelled }) }
+}
+/** The baskets an inspection looks at, with those that were split off them since. */
+async function basketsOfIts(db: Reader, workOrderId: string, lot: readonly LotBasket[]): Promise<string[]> {
+  if (lot.length === 0) return []
+  const splits = new Map((await db.bundle.findMany({ where: { workOrderId, parentBundleId: { not: null } }, select: { id: true, parentBundleId: true, createdAt: true } })).map((row) => [row.id, { bundleId: row.parentBundleId!, at: row.createdAt }]))
+  const from = (id: string, seen: readonly { readonly bundleId: string; readonly at: Date }[] = []): readonly { readonly bundleId: string; readonly at: Date }[] => {
+    const split = splits.get(id)
+    return split && seen.length < 8 ? from(split.bundleId, [...seen, split]) : seen
+  }
+  return [...lot.map((basket) => basket.bundleId), ...[...splits.keys()].filter((id) => entryOf(lot, { bundleId: id, from: from(id) }) !== undefined)]
+}
+/** Whether garments of a BATCH work order that are still to be released have a label, printed ahead: of these baskets, or one that names none. */
+async function labelsWait(db: Reader, workOrderId: string, lot: readonly string[]): Promise<boolean> {
+  const cells = (await readCells(db, workOrderId)).map((cell) => cell.id)
+  const tallies = await labelTallies(db, cells)
+  const released = await releaseEvents(db, cells)
+  return cells.some((cellId) => {
+    const tally = tallies.get(cellId)!
+    if (lot.some((bundleId) => labelsOfBasket(tally, bundleId) > 0)) return true
+    // Labels that name no basket: more than can be on the garments that were released.
+    const events = released.get(cellId)!
+    const out = Math.max(0, events.reduce((sum, event) => sum + event.quantity, 0))
+    return (lot.length === 0 || tally.log.some((event) => event.basketId === null)) && labelledOf(tally) > Math.min(labelledReleased(tally, events), out)
+  })
 }
 
 /** The made-to-measure unit of a work order (QHS-053): its base size and the rider's profile points; null for a size-grid work order. */
@@ -206,7 +246,7 @@ export async function namedPlan(db: Reader, companyId: string, planId: string): 
   if (!plan || plan.companyId !== companyId) throw new ValidationError("Not an inspection plan of the work order's company.", [{ path: at, message: "Not an inspection plan of the work order's company." }])
   if (plan.stage !== 'FINAL') throw new ValidationError(`${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.`, [{ path: at, message: `${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.` }])
   const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: VERSION_COLUMNS })
-  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it (QHS-016).`)
+  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`)
   return { plan: { id: plan.id, code: plan.code, name: plan.name, appliesTo: chipsOf(plan.appliesTo), approved: { id: version.id, number: version.number } }, version }
 }
 

@@ -84,7 +84,7 @@
       "net": "Net total (excl. VAT)",
       "gross": "Total incl. VAT",
       "vat": "VAT",
-      "vatLater": "VAT is added later",
+      "vatLater": "VAT comes with the invoice",
       "netMoved": "Your earlier acceptance ends if the net value changes: approving confirms the new total.",
       "noPrices": "The amounts are not shown here.",
       "header": {

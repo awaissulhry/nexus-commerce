@@ -448,7 +448,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       { colId: 'language', headerName: t('grid.col.language'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? language(params.data.language) : '') },
       { colId: 'number', headerName: t('grid.col.number'), minWidth: 190, flex: 1.4, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
       { colId: 'revision', headerName: t('grid.col.revision'), minWidth: 90, flex: 0.5, type: 'rightAligned', valueGetter: (params) => params.data?.revision ?? null },
-      { colId: 'status', headerName: t('grid.col.status'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: ({ data }: ICellRendererParams<TreeRow>) => (data ? <StatusPill status={data.status} /> : null) },
+      { colId: 'status', headerName: t('grid.col.status'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t(params.data.fileMissing ? 'status.NO_FILE' : `status.${params.data.status}`) : ''), cellRenderer: ({ data }: ICellRendererParams<TreeRow>) => (data ? <StatusPill status={data.status} fileMissing={data.fileMissing} /> : null) },
       { colId: 'origin', headerName: t('grid.col.origin'), minWidth: 160, flex: 1, valueGetter: (params) => (params.data ? t(`origin.${params.data.origin}`) : ''), cellRenderer: OriginCell },
       { colId: 'translation', headerName: t('grid.col.translation'), minWidth: 150, flex: 1, valueGetter: (params) => (params.data?.translationStatus ? t(`translation.${params.data.translationStatus}`) : ''), cellRenderer: TranslationCell },
       { colId: 'certificate', headerName: t('grid.col.certificate'), minWidth: 140, flex: 0.9, valueGetter: (params) => params.data?.certificate?.number ?? '—' },
@@ -456,7 +456,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       { colId: 'standards', headerName: t('grid.col.standards'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.standards.join(', ') || '—' },
       { colId: 'signedBy', headerName: t('grid.col.signedBy'), minWidth: 200, flex: 1.2, valueGetter: (params) => (params.data ? [params.data.signedByName, params.data.signedPlace, params.data.signedOn ? day(params.data.signedOn) : null].filter(Boolean).join(' · ') || '—' : '') },
       { colId: 'batches', headerName: t('grid.col.batches'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t('grid.batchesCount', { count: params.data.batches, shipments: params.data.shipments }) : '') },
-      { colId: 'public', headerName: t('grid.col.public'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? (params.data.kind === 'DECLARATION_OF_CONFORMITY' && params.data.origin === 'SIGNED' && params.data.status === 'ISSUED' ? t('grid.publicLive') : t('grid.publicNot')) : '') },
+      { colId: 'public', headerName: t('grid.col.public'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? (params.data.kind === 'DECLARATION_OF_CONFORMITY' && params.data.origin === 'SIGNED' && params.data.status === 'ISSUED' && !params.data.fileMissing ? t('grid.publicLive') : t('grid.publicNot')) : '') },
       { colId: 'markets', headerName: t('grid.col.markets'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.marketsNeeding.join(', ') || '—' },
       actionsColumn<TreeRow>({ items: rowMenu, menuLabel: (data) => t('grid.rowMenu', { number: data.number ?? data.style.code }) }),
     ]

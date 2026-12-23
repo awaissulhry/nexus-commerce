@@ -39,7 +39,6 @@ export interface DocumentWords {
     readonly inLiquidation: string
     readonly pec: string
     /** A company outside Italy: its tax number at home, its register entry. */
-    readonly taxNumberAbroad: string
     readonly registerAbroad: string
   }
   /** "How to pay": the account, what to write on the transfer, the instalments. */
@@ -109,6 +108,8 @@ export interface DocumentWords {
   readonly notes: string
   readonly notices: {
     readonly courtesyCopy: string
+    /** To a customer outside Italy, who has no reserved area there. */
+    readonly courtesyCopyAbroad: string
     readonly proformaAbroad: string
     readonly customsValuesAbroad: string
     readonly purchaseOrder: string
@@ -124,6 +125,8 @@ export interface DocumentWords {
     readonly customs: string
     readonly noCommercialValue: string
     readonly prepayment: string
+    /** A deposit without an invoice of its own: from a company outside Italy, or for a business of the EU. */
+    readonly prepaymentAbroad: string
   }
   /** B-W2b-409 (LOG-086, LOG-095): the commercial invoice's facts and its fixed notices. */
   readonly customs: {
@@ -163,7 +166,6 @@ const IT: DocumentWords = {
     soleShareholder: 'Società con socio unico',
     inLiquidation: 'in liquidazione',
     pec: 'PEC',
-    taxNumberAbroad: 'Codice fiscale estero',
     registerAbroad: 'Registro delle società',
   },
   pay: {
@@ -256,7 +258,7 @@ const IT: DocumentWords = {
     net: 'Imponibile',
     vat: (rate) => `IVA ${rate}`,
     vatExempt: (nature) => `Senza IVA (${nature})`,
-    vatLater: { label: 'IVA', value: 'Aggiunta in seguito', total: 'Totale senza IVA' },
+    vatLater: { label: 'IVA', value: 'Con la fattura', total: 'Totale senza IVA' },
     gross: { QUOTE: 'Totale offerta', PURCHASE_ORDER: 'Totale ordine', DDT: 'Totale', INVOICE_COPY: 'Totale documento', PACKING_LIST: 'Totale', ORDER_CONFIRMATION: 'Totale ordine' /* B-W2b-303 */, PROFORMA: 'Totale proforma' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Valore totale' /* B-W2b-409 */ },
     deposit: 'Acconto già fatturato',
     due: 'Netto a pagare',
@@ -266,7 +268,8 @@ const IT: DocumentWords = {
     courtesyCopy:
       "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di " +
       "Interscambio (SdI), consultabile nell'area riservata del sito dell'Agenzia delle Entrate.",
-    proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla consegna o al pagamento.',
+    courtesyCopyAbroad: "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di Interscambio (SdI).",
+    proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla partenza della merce.',
     customsValuesAbroad: 'Valori dichiarati ai fini doganali.',
     purchaseOrder: "Indicare il numero di questo ordine sul documento di trasporto e sulla fattura.",
     sample: 'ESEMPIO - documento non valido',
@@ -283,6 +286,7 @@ const IT: DocumentWords = {
     customs: 'Valori indicati ai fini doganali.',
     noCommercialValue: 'Campioni senza valore commerciale: valore indicato ai soli fini doganali.',
     prepayment: "Richiesta di pagamento: la fattura d'acconto sarà emessa al ricevimento del pagamento.",
+    prepaymentAbroad: 'Richiesta di pagamento: quanto pagato sarà tolto dalla fattura della merce.',
   },
   // B-W2b-409 (LOG-086, LOG-095)
   customs: {
@@ -322,7 +326,6 @@ const EN: DocumentWords = {
     soleShareholder: 'Single-shareholder company',
     inLiquidation: 'in liquidation',
     pec: 'Certified email (PEC)',
-    taxNumberAbroad: 'Tax no.',
     registerAbroad: 'Company register',
   },
   pay: {
@@ -415,7 +418,7 @@ const EN: DocumentWords = {
     net: 'Net amount',
     vat: (rate) => `VAT ${rate}`,
     vatExempt: (nature) => `No VAT (${nature})`,
-    vatLater: { label: 'VAT', value: 'Added later', total: 'Total without VAT' },
+    vatLater: { label: 'VAT', value: 'With the invoice', total: 'Total without VAT' },
     gross: { QUOTE: 'Quotation total', PURCHASE_ORDER: 'Order total', DDT: 'Total', INVOICE_COPY: 'Document total', PACKING_LIST: 'Total', ORDER_CONFIRMATION: 'Order total' /* B-W2b-303 */, PROFORMA: 'Proforma total' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Total value' /* B-W2b-409 */ },
     deposit: 'Deposit already invoiced',
     due: 'Amount due',
@@ -425,7 +428,8 @@ const EN: DocumentWords = {
     courtesyCopy:
       'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange ' +
       'system (SdI), available in your reserved area of the Agenzia delle Entrate website.',
-    proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.',
+    courtesyCopyAbroad: 'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange system (SdI).',
+    proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued when the goods leave.',
     customsValuesAbroad: 'Values declared for customs purposes.',
     purchaseOrder: 'Please quote this order number on your delivery note and invoice.',
     sample: 'SAMPLE - not a valid document',
@@ -440,6 +444,7 @@ const EN: DocumentWords = {
     customs: 'Values stated for customs purposes.',
     noCommercialValue: 'Samples of no commercial value: value stated for customs purposes only.',
     prepayment: 'Payment request: the advance invoice is issued when the payment is received.',
+    prepaymentAbroad: 'Payment request: what is paid is taken off the invoice of the goods.',
   },
   // B-W2b-409 (LOG-086, LOG-095)
   customs: {
@@ -489,9 +494,16 @@ const COUNTRIES: Readonly<Record<string, Readonly<Record<DocumentLanguage, strin
   RO: { it: 'Romania', en: 'Romania' },
 }
 
-/** A country's name in the language; the ISO code when the table has none. */
+/** Every other country by its usual name; the code only where there is none. */
+function regionName(country: string, language: DocumentLanguage): string {
+  if (!/^[A-Z]{2}$/.test(country)) return country
+  return new Intl.DisplayNames([language], { type: 'region' }).of(country) ?? country
+}
+
+/** A country's name in the language. */
 export function countryName(code: string, language: DocumentLanguage): string {
-  return COUNTRIES[code.toUpperCase()]?.[language] ?? code.toUpperCase()
+  const country = code.toUpperCase()
+  return COUNTRIES[country]?.[language] ?? regionName(country, language)
 }
 
 /** The same for any country of the world: the table's word, else the name the runtime knows, else the code (a box label goes everywhere). */

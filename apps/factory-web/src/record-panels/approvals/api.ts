@@ -40,9 +40,12 @@ export const officeRequestSchema = z.object({
   withdrawn: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: z.string(),
+  /** The order has another picture since the question went (absent: an older answer of the API). */
+  pictureBefore: z.boolean().optional(),
   files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })),
   links: z.array(z.object({ id: z.string(), email: z.string().nullable(), expiresAt: z.string(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: z.string().nullable() })),
-  may: z.object({ withdraw: z.boolean() }),
+  /** `takeFilesBack`: it is over and the customer still opens its files (absent: an older answer of the API). */
+  may: z.object({ withdraw: z.boolean(), takeFilesBack: z.boolean().optional() }),
   version: z.number(),
 })
 export type OfficeRequest = z.infer<typeof officeRequestSchema>
@@ -87,4 +90,9 @@ export function askApproval(api: ApiClient, body: AskBody): Promise<AskAnswer> {
 
 export function withdrawApproval(api: ApiClient, requestId: string, version: number, reason: string | null): Promise<{ request: OfficeRequest }> {
   return api.post(`/approvals-out/${encodeURIComponent(requestId)}/withdraw`, { body: { version, reason }, schema: z.object({ request: officeRequestSchema }), idempotencyKey: newIdempotencyKey() })
+}
+
+/** A question that is over: the customer opens its files no more; the answer stays. */
+export function takeFilesBack(api: ApiClient, requestId: string, version: number): Promise<{ request: OfficeRequest }> {
+  return api.post(`/approvals-out/${encodeURIComponent(requestId)}/take-files-back`, { body: { version }, schema: z.object({ request: officeRequestSchema }), idempotencyKey: newIdempotencyKey() })
 }

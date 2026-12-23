@@ -12,7 +12,10 @@ const hurtCall = z.object({
   site: ref,
   calledAt: z.string(),
   closedAt: z.string().nullable(),
-  closedByNobody: z.boolean(),
+  /** Nobody closed it, and no phone rings for it any more: first it is closed here. */
+  stillOpen: z.boolean(),
+  /** They called twice for one person, and took the last call back. */
+  calledTwice: z.boolean(),
   /** Somebody else than the caller said that it was a mistake. */
   calledOff: z.boolean(),
   /** The caller took it back when somebody stood there already. */
@@ -37,6 +40,8 @@ export const readHurtCalls = (api: ApiClient, siteId: string | null) => api.get(
 
 const seg = (value: string) => encodeURIComponent(value)
 export const sayNoReport = (api: ApiClient, callId: string, reason: NoReportReason, idempotencyKey: string) => api.post(`/safety/incidents/calls/${seg(callId)}/no-report`, { body: { reason }, schema: z.object({ callId: z.string() }), idempotencyKey })
+/** One that nobody closed is closed; then it asks for its report as every other one. */
+export const closeHurtCall = (api: ApiClient, callId: string, idempotencyKey: string) => api.post(`/safety/incidents/calls/${seg(callId)}/close`, { schema: z.object({ callId: z.string() }), idempotencyKey })
 export const takeBackNoReport = (api: ApiClient, callId: string, idempotencyKey: string) => api.post(`/safety/incidents/calls/${seg(callId)}/no-report/take-back`, { schema: z.object({ callId: z.string() }), idempotencyKey })
 
 const changed = z.object({ incident: z.object({ id: z.string(), version: z.number().int(), status: z.enum(INCIDENT_STATUSES).optional() }) })

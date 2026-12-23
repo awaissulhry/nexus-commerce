@@ -69,6 +69,13 @@ export const TAX_RULES = {
       'Services to a business outside the EU are outside the scope of Italian VAT (N2.1); services to a consumer outside the EU carry Italian VAT (general rule).',
     status: 'VERIFIED',
   },
+  COMPANY_OUTSIDE_ITALY: {
+    id: 'COMPANY_OUTSIDE_ITALY',
+    law: "the law of the seller's own country",
+    summary: 'A company outside Italy: goods that leave its country carry 0 with the words of the export; a sale inside its country carries the rate the company typed (./abroad.ts).',
+    status: 'UNVERIFIED',
+    accountantToConfirm: "with an adviser of the seller's country: the words of the export, and what else its invoice must say.",
+  },
   DEPOSIT_INVOICE_IT: {
     id: 'DEPOSIT_INVOICE_IT',
     law: 'DPR 633/1972 art. 6 c.4',
@@ -195,11 +202,14 @@ export const DEFAULT_TAX_RULES_CONFIG: TaxRulesConfig = {
 export class TaxRuleError extends Error {
   readonly code: string
   readonly ruleId: TaxRuleId | null
+  /** Where the fact it lacks is typed (`company/homeTaxRatePct`); null: with the customer. */
+  readonly path: string | null
 
-  constructor(code: string, message: string, ruleId: TaxRuleId | null = null) {
+  constructor(code: string, message: string, ruleId: TaxRuleId | null = null, path: string | null = null) {
     super(message)
     this.name = 'TaxRuleError'
     this.code = code
     this.ruleId = ruleId
+    this.path = path
   }
 }

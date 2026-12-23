@@ -69,6 +69,11 @@ export async function readPartner(client: Client, id: string): Promise<PartnerRo
   return client.approvalRequest.findUnique({ where: { id }, select: PARTNER_COLUMNS })
 }
 
+/** The customer's open requests in one company, the first due first, in one read. */
+export async function readOpenOfCompany(client: Client, companyId: string, take: number): Promise<PartnerRow[]> {
+  return client.approvalRequest.findMany({ where: { companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take, select: PARTNER_COLUMNS })
+}
+
 export async function readOfficeRow(client: Client, id: string): Promise<OfficeRow | null> {
   return client.approvalRequest.findUnique({ where: { id }, select: OFFICE_COLUMNS })
 }

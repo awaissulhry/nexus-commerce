@@ -17,7 +17,7 @@ import { SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-
 // B-SA-012: why a waiting order waits.
 import { WAIT_WORDS, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { CUSTOMER_URGENCIES } from './customer-urgency'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-011
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-SA-011
 // B-SA-070: the production columns of a row (the customer's Work tab).
 import { BRAND_HEALTHS } from '@nexus/factory-domain/production-brand/health'
 import { BRAND_STAGES } from '@nexus/factory-domain/production-brand/stages'
@@ -25,7 +25,7 @@ import { ORDER_PHASES } from '@nexus/factory-domain/production-brand/stages' // 
 import { CUSTOMER_URGENCY_STATES } from '@nexus/factory-domain/production-brand/urgency-state' // B-CW-010
 import { SUPERVISOR_MARKS } from '@nexus/factory-domain/production-brand/supervisor'
 import { WAITING_ON } from '@nexus/factory-domain/production-brand/waiting'
-import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-columns'
+import { IDS_TERM_MAX, PRODUCTION_WITHHELD } from './production-withheld'
 import { APPROVAL_TASK_KINDS } from '@nexus/factory-domain/approvals/rules' // B-OP-020
 // B-OP-023: how a shipment travels and why its tracking number may not be typed.
 import { OWN_TRANSPORT_REFUSALS } from '@nexus/factory-domain/shipping/own-transport/rules'
@@ -328,6 +328,10 @@ export const orderView = output({
       depositsPaid: z.number().int(),
       /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
       vatInvoiced: z.number().int(),
+      /** What its invoices ask beside its lines (transport, packing, a change's fee), VAT included. */
+      charged: z.number().int(),
+      /** The transport no invoice asks yet, without VAT: a known sum (ALL), or the site's price for each delivery or box. Null: none is to come. */
+      transport: output({ amount: money.price(z.number().int()), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullable(),
       vatLater: z.boolean(),
     }).nullable(),
   ),
@@ -390,6 +394,8 @@ export const orderView = output({
          * site — "a warehouse person adds it"); `why` in words.
          */
         mayTypeTracking: output({ allowed: z.boolean(), code: z.enum([...OWN_TRANSPORT_REFUSALS, 'NO_RIGHT']).nullable(), why: z.string().nullable() }),
+        /** A packed shipment by carrier whose label is bought here (a connection to a carrier). false: the carrier brings its own label. */
+        buysLabels: z.boolean(),
         withheld: z.array(z.enum(['shipments.detail'])),
         // ── end B-OP-023 ──
         // ── B-OP-043 (order page N6, lines-derived): a shipment is on the order when it carries its garments (or was made for it) ──

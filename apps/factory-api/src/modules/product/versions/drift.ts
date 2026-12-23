@@ -310,8 +310,12 @@ export async function decisionFor(db: Db, workOrderId: string): Promise<Decision
   return { disposition: item.disposition!, changeOrder: newest.number }
 }
 
-const newerOf = (pinned: RevisionRow | null, released: RevisionRow | null, decision: Decision | null) => {
-  const spec = newerSpecOf({ pinned: pinned ? refOf(pinned) : null, released: released ? refOf(released) : null, decision })
+/** A change order that nobody decided yet names this work order: what becomes of it is still open. */
+const waitsForDecision = async (db: Db, workOrderId: string): Promise<boolean> =>
+  (await db.changeOrderItem.count({ where: { workOrderId, kind: 'WORK_IN_PROGRESS', changeOrder: { status: { in: ['DRAFT', 'SUBMITTED'] } } } })) > 0
+
+const newerOf = (pinned: RevisionRow | null, released: RevisionRow | null, decision: Decision | null, asked?: boolean) => {
+  const spec = newerSpecOf({ pinned: pinned ? refOf(pinned) : null, released: released ? refOf(released) : null, decision, asked })
   const newer = spec.state === 'NEWER_RELEASED' && released ? { id: released.id, revision: released.revision, releasedOn: released.releasedAt ? businessDate(released.releasedAt) : null } : null
   return { ...spec, newer, decision: spec.state === 'NEWER_RELEASED' ? decision : null }
 }
@@ -355,10 +359,11 @@ export async function floorNewerSpec(caller: CommandCaller, workOrderId: string)
     return { pinned, released }
   })
   // The floor reads no change order: its decision is read in the tenant's system scope (the disposition and number only).
-  const decision = found.pinned && found.released && found.pinned.id !== found.released.id ? await systemView(caller).withClient((client) => decisionFor(client, header.id)) : null
+  // A version that went into use without one decided it with that press: what was printed before stays as it is, and nobody has to wait.
+  const { decision, asked } = found.pinned && found.released && found.pinned.id !== found.released.id ? await systemView(caller).withClient(async (client) => ({ decision: await decisionFor(client, header.id), asked: await waitsForDecision(client, header.id) })) : { decision: null, asked: false }
   return {
     workOrder: { id: header.id, number: header.number },
     revision: found.pinned ? { revision: found.pinned.revision, status: found.pinned.status } : null,
-    newer: newerOf(found.pinned, found.released, decision),
+    newer: newerOf(found.pinned, found.released, decision, asked),
   }
 }

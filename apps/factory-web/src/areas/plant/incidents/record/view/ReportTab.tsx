@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Camera, ExternalLink, Eye, Image as ImageIcon, Pencil } from 'lucide-react'
+import { Camera, ExternalLink, Eye, Image as ImageIcon, Pencil, UserCheck } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { ProtectedValue } from '@nexus/ui/components/ProtectedValue/index'
@@ -32,7 +32,8 @@ export function ReportTab({ model, incident, actions }: { model: IncidentRecordM
       case 'SYSTEM':
         return t('reporter.system')
       case 'WORKER':
-        return incident.reporter.hidden || !incident.reporter.name ? t('reporter.workerHidden') : t('reporter.worker', { name: incident.reporter.name })
+        if (incident.reporter.hidden) return t('reporter.workerHidden')
+        return incident.reporter.name ? t('reporter.worker', { name: incident.reporter.name }) : t('reporter.unknown')
       default:
         return incident.reporter.name ?? t('reporter.office')
     }
@@ -102,7 +103,7 @@ function Facts({ incident, reporter, prefix, onCall }: { incident: IncidentRecor
           hint: incident.site.name,
         },
         { label: t('what.severity'), value: t(`severity.${incident.severity ?? 'UNKNOWN'}`) },
-        { label: t('what.reporter'), value: reporter, hint: incident.reporter.device ? t('what.device', { device: incident.reporter.device.name }) : undefined },
+        { label: t('what.reporter'), value: reporter, hint: incident.reporter.ownPhone ? t('what.ownPhone') : incident.reporter.device ? t('what.device', { device: incident.reporter.device.name }) : undefined },
         {
           label: t('what.immediate'),
           value: (
@@ -205,7 +206,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
         <ProtectedValue
           label={t('people.value')}
           allowed={!held}
-          value={opened ? <PeopleList people={opened.value} /> : undefined}
+          value={opened ? <PeopleList people={opened.value} onDaysAgain={incident.canPeople && incident.status === 'OPEN' ? actions?.onDaysAgain : undefined} onWho={actions?.onWho} heldWho={incident.status === 'OPEN' ? null : t('held.notOpen')} /> : undefined}
           onOpen={() => actions?.onOpenPeople?.()}
           opening={model.people.state === 'reading'}
           failed={model.people.state === 'error'}
@@ -219,16 +220,28 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
   )
 }
 
-export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
+/** `onWho`: somebody without a staff record gets "Say who it was" beside the name. */
+export function PeopleList({ people, onDaysAgain, onWho, heldWho = null }: { people: readonly IncidentPerson[]; onDaysAgain?: ((person: IncidentPerson) => void) | undefined; onWho?: ((person: IncidentPerson) => void) | undefined; heldWho?: string | null }) {
   const t = useWords()
   if (people.length === 0) return <span>{t('people.none')}</span>
   return (
     <ul className="fw-inc-list fw-inc-protected">
       {people.map((person) => (
         <li key={person.id}>
-          <b>{personName(person)}</b> · {t(`involvement.${person.involvement}`)}
+          <b>{personName(person, t)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
-          {person.employee === null ? ` · ${t('person.outside')}` : ''}
+          {person.employee === null ? ` · ${t(person.colleague ? 'person.colleague' : 'person.outside')} ` : ''}
+          {onWho && person.employee === null ? (
+            <Button size="sm" heldReason={heldWho} aria-label={t('who.openOf', { name: personName(person, t) })} onClick={() => onWho(person)}>
+              <UserCheck size={13} aria-hidden /> {t('who.title')}
+            </Button>
+          ) : null}
+          {person.noDaysReport ? ` · ${t('people.noDays')} ` : null}
+          {person.noDaysReport && onDaysAgain ? (
+            <Button size="sm" variant="quiet" onClick={() => onDaysAgain(person)}>
+              {t('people.daysAgain')}
+            </Button>
+          ) : null}
         </li>
       ))}
     </ul>

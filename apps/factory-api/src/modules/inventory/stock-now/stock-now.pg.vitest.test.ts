@@ -12,6 +12,9 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -67,6 +70,8 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office([grantOf(['inventory.stock.view'])]),
   /** Gives and moves, but may not take back later, nor give more than the order needs. */
   helper: office([grantOf(['inventory.stock.view', 'inventory.issue', 'inventory.transfer'])]),
+  /** Takes goods in. */
+  receiver: office([grantOf([...WAREHOUSE, 'inventory.receive', 'inventory.reserve'] as Permission[])]),
   counter: office([grantOf(['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])]),
   quality: office([grantOf(['inventory.stock.view', 'inventory.transfer', 'quality.lots.release'])]),
   /** Kept to a party that is not the order's customer. */
@@ -493,6 +498,16 @@ describe('count', { timeout: 120_000 }, () => {
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/approve`, { version: await version() }, 200)
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/apply`, { version: await version() }, 200)
     expect(await zipsAt(RACK)).toBe(10)
+    // The next big one in one press: the second person says yes and writes it, and takes that press back alone in the first minutes.
+    const found = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: linesOf(await window(`locationId=${RACK}`), () => '9000') })
+    expect(found.waits).toBe('SECOND_PERSON')
+    const at = (await admin<{ version: number }>(`SELECT version FROM "StockCount" WHERE id = $1`, [found.count.id]))[0]!.version
+    await refused('warehouse', 'POST', `/inventory/stock-counts/${found.count.id}/approve`, { version: at, write: true }, 409)
+    const yes = await ok('second', 'POST', `/inventory/stock-counts/${found.count.id}/approve`, { version: at, write: true }, 200)
+    expect(yes).toMatchObject({ count: { status: 'APPLIED' }, moves: [{ direction: 'IN', baseQuantity: '8990.0000' }] })
+    expect(await zipsAt(RACK)).toBe(9000)
+    expect(await ok('second', 'POST', `/inventory/now/acts/${yes.moves[0].id}/back`, {}, 200)).toMatchObject({ waits: null, moves: 1 })
+    expect(await zipsAt(RACK)).toBe(10)
     const small = await ok('counter', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: linesOf(await window(`locationId=${RACK}`, 'counter'), () => '9') })
     expect(small.waits).toBe('CORRECTION')
     expect(await zipsAt(RACK)).toBe(10)
@@ -783,6 +798,263 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     // The shelf's number moved once.
     expect(await oldWay()).toContain('refusal/COUNT_NEEDS_TWO')
     expect(await zipsAt(RACK)).toBe(start - 40)
+    // Who wrote that way back takes their own press back: the first count stands again, and its way back can be asked again.
+    const [wrote] = await admin<{ id: string }>(`SELECT "moveId" AS id FROM "StockCountLine" WHERE "countId" = $1 AND "moveId" IS NOT NULL`, [asked.waits.id])
+    expect(await back(wrote!.id, 'second')).toMatchObject({ waits: null, moves: 1 })
+    expect(await zipsAt(RACK)).toBe(60)
+    expect((await actNow()).back).toEqual({ way: 'PRESS', second: true })
+    expect((await ok('second', 'GET', `/inventory/stock-counts/${asked.waits.id}`)).count).toMatchObject({ status: 'APPLIED', takenBackAt: expect.any(String) })
+    expect((await ok('second', 'GET', `/inventory/stock-counts/${big.count.id}`)).count.takenBackAt).toBeNull()
+  })
+})
+
+describe('who is told, and who is named', { timeout: 120_000 }, () => {
+  const person = async (session: string, name: string, permissions: readonly Permission[], over: { sites?: string[]; parties?: string[] } = {}) => {
+    const id = (SESSIONS[session] as { actorId: string }).actorId
+    const role = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, A.tenant, `${session.toLowerCase()}-${id.slice(-6)}@example.com`, name])
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions, "updatedAt") VALUES ($1, $2, $3, $3, 'OFFICE', $4, now())`, [role, A.tenant, `told-${session.toLowerCase()}`, ['home.view', ...permissions]])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "siteIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, $5::uuid[], $6::uuid[], '2026-01-01')`, [newId(), A.tenant, id, role, over.sites ?? [], over.parties ?? []])
+  }
+  const told = async (countId: string) => {
+    for (const event of await admin<Json>(`SELECT id, type, payload, "companyId", "siteId" FROM "OutboxEvent" WHERE type LIKE 'inventory.count_%' AND payload->>'countId' = $1 ORDER BY "occurredAt", id`, [countId])) {
+      const eventId = event.id as string
+      await fanOut(callerFor(database, systemContext(A.tenant, `told-${eventId}`)), { eventId, type: event.type, payload: event.payload, companyId: event.companyId, siteId: event.siteId } as never)
+    }
+    return admin<Json>(`SELECT u."displayName" AS who, n."messageKey" AS key, n.category::text AS category, n."recordType" AS type, n."recordLabel" AS label, n.params, n."doneAt" IS NOT NULL AS done FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."recordId" = $1 ORDER BY u."displayName"`, [countId])
+  }
+  const version = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "StockCount" WHERE id = $1`, [id]))[0]!.version
+  const countZips = async (session: string, to: number) => {
+    const seen = await ok(session, 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${RACK}`)
+    return ok(session, 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: line.item.id, itemColourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, hideId: line.hide?.id ?? null, says: line.says, counted: line.item.id === ZIP ? String(to) : line.says })) })
+  }
+
+  beforeAll(async () => {
+    await person('warehouse', 'Seed Walter', WAREHOUSE)
+    await person('second', 'Seed Sofia', WAREHOUSE)
+    await person('counter', 'Seed Carla', ['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])
+    await person('viewer', 'Seed Vito', ['inventory.stock.view'])
+    await person('otherSite', 'Seed Bruno', WAREHOUSE, { sites: [A.siteB1] })
+    await person('otherBrand', 'Seed Olga', WAREHOUSE, { parties: [A.supplier] })
+  })
+
+  it('a count that needs a second person tells the others who may say yes, once, until it is in the stock; the history names both', async () => {
+    await adjust(RACK, '5000')
+    const start = await zipsAt(RACK)
+    const big = await countZips('warehouse', start - 4000)
+    expect(big.waits).toBe('SECOND_PERSON')
+    const notices = await told(big.count.id)
+    expect(notices).toEqual([{ who: 'Seed Sofia', key: 'notifications.counts.second', category: 'APPROVAL', type: 'StockCount', label: big.count.number, params: expect.objectContaining({ title: 'A3-2' }), done: false }])
+    expect(JSON.stringify(notices)).not.toMatch(/amount|value|EUR|price|cost/i)
+    expect(await told(big.count.id)).toHaveLength(1)
+    // A yes alone moves nothing: the question is answered, and the others who may correct the stock are told to write it, the counter too.
+    await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/approve`, { version: await version(big.count.id) }, 200)
+    const bells = async () => (await told(big.count.id)).map((row) => [row.key.split('.').at(-1), row.who, row.done]).sort()
+    expect(await bells()).toEqual([['approved', 'Seed Walter', false], ['second', 'Seed Sofia', true]])
+    await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/apply`, { version: await version(big.count.id) }, 200)
+    expect((await bells()).map(([, , done]) => done)).toEqual([true, true])
+    // Taken back a moment later: who counted it hears that it is in the stock no more.
+    const [wrote] = await admin<{ id: string }>(`SELECT "moveId" AS id FROM "StockCountLine" WHERE "countId" = $1 AND "moveId" IS NOT NULL`, [big.count.id])
+    await back(wrote!.id, 'second')
+    expect((await bells()).filter(([key]) => key === 'takenBack')).toEqual([['takenBack', 'Seed Walter', false]])
+    expect((await ok('warehouse', 'GET', `/inventory/stock-counts/${big.count.id}`)).count).toMatchObject({ takenBackAt: expect.any(String), people: { takenBackBy: 'Seed Sofia' } })
+    const act = (await ok('viewer', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=COUNTED&limit=20`)).acts.find((row: Json) => row.count?.id === big.count.id)
+    expect(act).toMatchObject({ by: 'Seed Sofia', count: { countedBy: ['Seed Walter'] } })
+  })
+
+  it('a small count tells nobody; one of a person who may not correct the stock tells those who may; sent back, it ends', async () => {
+    const start = await zipsAt(RACK)
+    const small = await countZips('second', start - 10)
+    expect(small.waits).toBeNull()
+    expect(await told(small.count.id)).toEqual([])
+    const waiting = await countZips('counter', start - 20)
+    expect(waiting.waits).toBe('CORRECTION')
+    expect((await told(waiting.count.id)).map((row) => [row.who, row.key, row.done])).toEqual([
+      ['Seed Sofia', 'notifications.counts.apply', false],
+      ['Seed Walter', 'notifications.counts.apply', false],
+    ])
+    await ok('second', 'POST', `/inventory/stock-counts/${waiting.count.id}/send-back`, { version: await version(waiting.count.id), reason: 'Count the lower shelf too (made-up).' }, 200)
+    expect((await told(waiting.count.id)).map((row) => row.done)).toEqual([true, true])
+  })
+})
+
+describe('what a customer gives of a thing we keep without lots', { timeout: 120_000 }, () => {
+  it('comes in as a lot of theirs, goes to their own order first, is counted and goes back, and is never ours nor for another customer', async () => {
+    const [mine] = await admin<{ party: string }>(`SELECT "partyId" AS party FROM "WorkOrder" WHERE id = $1`, [A.workOrder])
+    const [other] = await admin<{ party: string }>(`SELECT id AS party FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY code LIMIT 1`, [A.tenant, mine!.party])
+    const SHELF = newId()
+    await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, 'A3-9', 'rack for what customers give', 'BIN')`, [SHELF, A.tenant, A.companyA, A.siteA1])
+    await adjust(SHELF, '10')
+    const numbers = async () => (await item(ZIP, null)).numbers as Json
+    const start = await numbers()
+    const zips = await zipsAt(SHELF)
+    const canGive = async () => Number((await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '99999', overReason: 'Made-up: all there is' }, 409)).facts.free)
+    const before = await canGive()
+    const come = async (party: string, quantity: string) => ok('receiver', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: party, locationId: SHELF, lines: [{ itemId: ZIP, quantity, uom: 'PCS' }] })
+    const theirs = await come(mine!.party, '6')
+    const others = await come(other!.party, '9')
+    const lotOf = async (receiptId: string) => (await admin<{ id: string; code: string; owner: string }>(`SELECT l.id, l.code, l."ownerPartyId" AS owner FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receiptId]))[0]!
+    const [lot, otherLot] = [await lotOf(theirs.receipt.id), await lotOf(others.receipt.id)]
+    expect([lot.owner, otherLot.owner]).toEqual([mine!.party, other!.party])
+    // Not ours: what is there, what is free and what is missing for orders are as before; theirs is said beside it.
+    expect(await numbers()).toEqual({ ...start, ofCustomers: '15.0000' })
+    const rows = ((await list()).rows as Json[]).filter((row) => row.item.id === ZIP && row.hold === null)
+    expect(rows.filter((row) => row.owner !== null).map((row) => row.there).sort()).toEqual(['6.0000', '9.0000'])
+    // Given to its own customer's order: theirs first, then ours, never the other customer's.
+    const lotsGiven = async (actId: string) => (await admin<{ lot: string | null; q: string }>(`SELECT "lotId" AS lot, sum("baseQuantity")::float8::text AS q FROM "StockMove" WHERE "idempotencyKey" LIKE (SELECT split_part("idempotencyKey", ':', 1) || ':' || split_part("idempotencyKey", ':', 2) || '%' FROM "StockMove" WHERE id = $1) GROUP BY 1 ORDER BY 1 NULLS LAST`, [actId])).map((row) => [row.lot, row.q])
+    const give = (quantity: string, over: Json = {}) => ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity, ...over })
+    const done = await give('7')
+    expect(await lotsGiven(done.actId)).toEqual([[lot.id, '6'], [null, '1']])
+    await back(done.actId)
+    // The scan of the thing at the old pick list, and what comes back unused, name no lot: theirs all the same.
+    const picked = (await ok('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { itemId: ZIP, quantity: '2' })).issue
+    expect((await admin<{ lot: string }>(`SELECT "lotId" AS lot FROM "StockMove" WHERE id = $1`, [picked.id]))[0]!.lot).toBe(lot.id)
+    const came = (await ok('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/return`, { itemId: ZIP, quantity: '2', toLocationId: SHELF })).return
+    expect(came.move.lotId).toBe(lot.id)
+    // All that this order could get: ours as before and their six, none of the other customer's nine.
+    expect(await canGive()).toBe(before + 6)
+    // Another customer's lot, named: nobody knows it here.
+    await refused('warehouse', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { lotId: otherLot.id, quantity: '1' }, 400)
+    // Counted as theirs, on a line of its own.
+    const window = await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${SHELF}`)
+    const lines = (window.lines as Json[]).filter((line) => line.item.id === ZIP)
+    // Whose it is stands beside theirs, so nobody counts both on our line.
+    expect(lines.map((line) => [line.lot?.code ?? null, line.owner !== null]).sort()).toEqual([[lot.code, true], [otherLot.code, true], [null, false]].sort())
+    expect(lines.map((line) => [line.lot?.code ?? null, Number(line.says)]).sort()).toEqual([[lot.code, 6], [otherLot.code, 9], [null, zips]].sort())
+    // In no value of ours, also where the thing has a usual cost; the old list says theirs beside ours, and so does "why this number".
+    await admin(`UPDATE "Item" SET "standardCost" = 2, currency = 'EUR' WHERE id = $1`, [ZIP])
+    const overview = await ok('owner', 'GET', `/inventory/stock?siteId=${A.siteA1}&itemId=${ZIP}`)
+    const total = (overview.items as Json[]).find((entry) => entry.itemId === ZIP)!
+    expect([Number(total.ofCustomers), total.value]).toEqual([15, (Number(total.onHand) - 15) * 200])
+    expect((overview.rows as Json[]).filter((row) => row.ofCustomer).map((row) => [row.unitCost, row.value])).toEqual([[null, null], [null, null]])
+    expect(Number((await ok('owner', 'GET', `/inventory/why?siteId=${A.siteA1}&itemId=${ZIP}`)).ofCustomers)).toBe(15)
+    // Back to who gave it.
+    await ok('receiver', 'POST', '/inventory/receipts/customer/returns', { siteId: A.siteA1, partyId: other!.party, lines: [{ lotId: otherLot.id, fromLocationId: SHELF, quantity: '9' }] })
+    expect((await numbers()).ofCustomers).toBe('6.0000')
+    // Whose it is never changes, and a thing of ours has no lot.
+    await expect(admin(`UPDATE "Lot" SET "ownerPartyId" = NULL WHERE id = $1`, [lot.id])).rejects.toThrow(/never changed/)
+    await expect(admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid()::text, 'code', 'T-OURS', 'ownerPartyId', NULL, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l.id = $1`, [lot.id])).rejects.toThrow(/or a customer's own goods, has lots/)
+  })
+})
+
+describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
+  it('ours is given while theirs lies elsewhere or is on hold, by the tablet and by the office; a reservation counts theirs for nobody else', async () => {
+    const [mine] = await admin<{ party: string; code: string }>(`SELECT w."partyId" AS party, i.code FROM "WorkOrder" w, "Item" i WHERE w.id = $1 AND i.id = $2`, [A.workOrder, ZIP])
+    // Three customers: whose work it is, one who gives something too, and whose order keeps ours (the small world has one buyer: its other
+    // order is a third one's for this test).
+    const [other, third] = await admin<{ party: string }>(`SELECT id AS party FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY code LIMIT 2`, [A.tenant, mine!.party])
+    const [line] = await admin<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."tenantId" = $1 AND o.id <> $2 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION') AND l."companyId" = $3 AND (l."siteId" IS NULL OR l."siteId" = $4) ORDER BY o.number LIMIT 1`, [A.tenant, order, A.companyA, A.siteA1])
+    const buyer = async (party: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "SalesOrderLine" SET "partyId" = $2 WHERE id = $1`, [line!.id, party])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await buyer(third!.party)
+    const [B1, A3] = [newId(), newId()]
+    for (const [id, code] of [[B1, 'B9-1'], [A3, 'B9-3']]) await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, $5, 'a made-up shelf', 'BIN')`, [id, A.tenant, A.companyA, A.siteA1, code])
+    await adjust(A3, '100')
+    const come = async (party: string, quantity: string) => {
+      const { receipt } = await ok('receiver', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: party, locationId: B1, lines: [{ itemId: ZIP, quantity, uom: 'PCS' }] })
+      return (await admin<{ id: string; code: string }>(`SELECT l.id, l.code FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receipt.id]))[0]!
+    }
+    // Nothing else of theirs is in the house: what the test before left goes home.
+    for (const left of await admin<{ id: string; at: string; q: string }>(`SELECT l.id, m."toLocationId" AS at, sum(m."baseQuantity")::text AS q FROM "Lot" l JOIN "StockMove" m ON m."lotId" = l.id AND m."toLocationId" IS NOT NULL WHERE l."ownerPartyId" = $1 AND l."itemId" = $2 GROUP BY 1, 2`, [mine!.party, ZIP])) {
+      const [{ here }] = (await admin<{ here: string }>(`SELECT (sum(CASE WHEN "toLocationId" = $2 THEN "baseQuantity" ELSE 0 END) - sum(CASE WHEN "fromLocationId" = $2 THEN "baseQuantity" ELSE 0 END))::text AS here FROM "StockMove" WHERE "lotId" = $1`, [left.id, left.at])) as [{ here: string }]
+      if (Number(here) > 0) await ok('receiver', 'POST', '/inventory/receipts/customer/returns', { siteId: A.siteA1, partyId: mine!.party, lines: [{ lotId: left.id, fromLocationId: left.at, quantity: here }] })
+    }
+    const five = await come(mine!.party, '5')
+
+    // The pick list: a stop for theirs with its lot, a stop for ours without one.
+    const stops = async () => {
+      const { stops: all } = await ok('floor', 'GET', `/inventory/pick-lists/work-orders/${A.workOrder}`)
+      return (all as Json[]).filter((stop) => stop.itemId === ZIP).map((stop) => [stop.lotCode, Number(stop.quantity)])
+    }
+    const all = await stops()
+    expect(all.filter(([lot]) => lot !== null)).toEqual([[five.code, 5]])
+    expect(all.reduce((sum, [, quantity]) => sum + Number(quantity), 0)).toBe(7)
+
+    const lotOf = async (moveId: string) => (await admin<{ lot: string | null; q: string }>(`SELECT "lotId" AS lot, "baseQuantity"::float8::text AS q FROM "StockMove" WHERE id = $1`, [moveId]))[0]!
+    const tablet = async (body: Json) => {
+      const { issue } = await ok('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, body)
+      const what = await lotOf(issue.id)
+      await ok('warehouse', 'POST', `/inventory/picking/moves/${issue.moves[0].id}/reverse`, { note: 'Made-up: put back.' })
+      return what
+    }
+    // The stop of ours sends the thing, its place and how many: ours, although five of theirs lie on another shelf.
+    expect(await tablet({ code: mine!.code, fromLocationId: A3, quantity: '7' })).toEqual({ lot: null, q: '7' })
+    expect(await tablet({ code: mine!.code, fromLocationId: A3, quantity: '3' })).toEqual({ lot: null, q: '3' })
+    // Not said from where: theirs when there is enough of it, else ours.
+    expect(await tablet({ code: mine!.code, quantity: '4' })).toEqual({ lot: five.id, q: '4' })
+    expect(await tablet({ code: mine!.code, quantity: '7' })).toEqual({ lot: null, q: '7' })
+    // The stop of theirs names their lot.
+    expect(await tablet({ code: five.code, fromLocationId: B1, quantity: '5' })).toEqual({ lot: five.id, q: '5' })
+
+    // Their five on hold: they are on no stop, and they stop nobody.
+    const hold = newId()
+    await admin(
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", number)
+       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A made-up hold.', now(), 'HLD-T-' || gen_random_uuid()`,
+      [hold, A.tenant, A.companyA, A.siteA1, five.id],
+    )
+    expect((await stops()).every(([lot]) => lot === null)).toBe(true)
+    expect(await tablet({ code: mine!.code, quantity: '4' })).toEqual({ lot: null, q: '4' })
+    const given = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '7' })
+    expect((await lotOf(given.actId)).lot).toBeNull()
+    await back(given.actId)
+    // Good again (the made-up row goes; a real one is released with a signature).
+    await admin('SET session_replication_role = replica')
+    await admin(`DELETE FROM "QualityHold" WHERE id = $1`, [hold])
+    await admin('SET session_replication_role = DEFAULT')
+
+    // What another customer gives is not free for us: the number of what can be kept is ours alone.
+    const free = async () => Number((await ok('warehouse', 'GET', `/inventory/reservations/availability?siteId=${A.siteA1}&itemId=${ZIP}`)).figures.available)
+    const ours = await free()
+    await come(other!.party, '20')
+    expect(await free()).toBe(ours)
+    const keep = (quantity: string, over: Json = {}) => ({ siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ itemId: ZIP, quantity, ...over }] })
+    await refused('receiver', 'POST', '/inventory/reservations', keep(String(ours + 1)), 409)
+    // Another customer's lot, named: the reason is said to who reaches them both.
+    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 409)
+    const kept = await ok('receiver', 'POST', '/inventory/reservations', keep(String(ours)))
+    // All of ours is kept for that order: this one gets none of it, only its own five.
+    await refused('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { code: mine!.code, fromLocationId: A3, quantity: '7' }, 409)
+    expect(await tablet({ code: mine!.code, quantity: '5' })).toEqual({ lot: five.id, q: '5' })
+    const own = await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '6' }, 409)
+    expect(Number(own.facts.free)).toBe(5)
+    await ok('receiver', 'POST', '/inventory/reservations/release', { reservations: kept.reservations.map((row: Json) => ({ id: row.id, version: row.version })), reason: 'Made-up.' }, 200)
+    await buyer(mine!.party)
+
+    // Two of theirs are not found: it has no cost of ours, so a second person is asked, and they read whose it is.
+    const counted = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: B1, lines: ((await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${B1}`)).lines as Json[]).map((entry) => ({ locationId: B1, itemId: entry.item.id, itemColourId: null, lotId: entry.lot.id, hideId: null, says: entry.says, counted: entry.lot.id === five.id ? '3' : entry.says })) })
+    expect((await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}`)).count.status).toBe('SUBMITTED')
+    const { lines: read } = await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}/lines`)
+    expect((read as Json[]).map((entry) => [entry.lot.code, typeof entry.owner]).sort()).toEqual(expect.arrayContaining([[five.code, 'string']]))
+    expect((read as Json[]).find((entry) => entry.lot.id === five.id)!.owner).toBe((await admin<{ name: string }>(`SELECT coalesce("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [mine!.party]))[0]!.name)
+  })
+})
+
+describe('what no order counts', { timeout: 60_000 }, () => {
+  it('sewing thread says so: no number for orders and nothing missing, but what is here, and it can be given', async () => {
+    const before = await item(ZIP, null)
+    expect(Number(before.numbers.forOrders)).toBeGreaterThan(0)
+    const kind = async (value: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "Item" SET kind = $2::"ItemKind" WHERE id = $1`, [ZIP, value])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await kind('THREAD')
+    try {
+      const now = await item(ZIP, null)
+      expect(now.numbers).toMatchObject({ there: before.numbers.there, forOrders: null, missing: null })
+      expect(now.short).toBeNull()
+      expect(now.needs).toEqual(before.needs)
+      const row = ((await list()).rows as Json[]).find((entry) => entry.item.id === ZIP && entry.hold === null && entry.owner === null)!
+      expect([row.forOrders, row.missing, row.there]).toEqual([null, null, before.numbers.there])
+      const given = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '1' })
+      await back(given.actId)
+    } finally {
+      await kind('TRIM')
+    }
   })
 })
 

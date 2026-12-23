@@ -14,8 +14,10 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { ownAccount } from '../../invoicing/terms'
 import { suggestionHandlers } from '../matching/suggest'
 
 /**
@@ -77,6 +79,12 @@ const insertSql = (table: string, row: Record<string, unknown>): [string, string
   return [`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, JSON.stringify(row)]
 }
 
+let owner: { browser: Browser; secret: string; name: string }
+const asOwner = async (url: string, payload: unknown): Promise<{ status: number; body: Json }> => {
+  const answer = await owner.browser.send('POST', url, payload, { headers: { 'idempotency-key': `w2b393-${++keys}-${newId()}` } })
+  return { status: answer.status, body: answer.body as Json }
+}
+
 const TODAY = businessDate(new Date())
 const YESTERDAY = businessDate(new Date(Date.now() - 86_400_000))
 const dmy = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
@@ -88,7 +96,7 @@ async function issuedInvoice(net: number): Promise<{ id: string; number: string 
   const number = `T-W2B393-${invoiceId.slice(0, 6).toUpperCase()}`
   await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) =>
     client.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(...insertSql('Invoice', { id: invoiceId, companyId: A.company, buyerPartyId: A.P1, docType: 'TD01', priceBasis: 'NET', billTo: BILL_TO, netTotal: net, vatTotal: vat, grossTotal: net + vat, vatSummary: [{ rate: '22.00', nature: null, taxable: net, vat, rounding: 0 }] }))
+      await tx.$executeRawUnsafe(...insertSql('Invoice', { id: invoiceId, companyId: A.company, buyerPartyId: A.P1, docType: 'TD01', priceBasis: 'NET', billTo: BILL_TO, netTotal: net, vatTotal: vat, grossTotal: net + vat, vatSummary: [{ rate: '22.00', nature: null, legalRef: null, taxable: net, vat, rounding: 0 }] }))
       await tx.$executeRawUnsafe(...insertSql('InvoiceLine', { id: randomUUID(), invoiceId, buyerPartyId: A.P1, seq: 1, kind: 'GOODS', description: 'Test jacket', quantity: '1', unitPrice: `${net / 100}`, netAmount: net, vatRatePct: '22.00' }))
       await tx.$executeRawUnsafe(
         ...insertSql('NumberAllocation', { id: randomUUID(), companyId: A.company, seriesId: receivables.money.invoiceSeriesId, kind: 'INVOICE', value: 500_000 + ++keys, formatted: number, documentDate: YESTERDAY, recordType: 'Invoice', recordId: invoiceId, allocatedAt: new Date().toISOString(), allocatedById: A.actor, requestId: `test-${invoiceId.slice(0, 8)}` }),
@@ -138,6 +146,13 @@ beforeAll(async () => {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
   )
+  await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId: A.actor }))
+  const slug = (await admin<{ slug: string }>('SELECT slug FROM "Tenant" WHERE id = $1', [A.tenant]))[0]!.slug
+  const user = await addUser(h, { id: A.tenant, slug } as TestTenant, { email: `owner-${newId().slice(-6)}@example.test`, role: 'owner' })
+  const browser = new Browser(h.app)
+  const signed = await browser.signIn(slug, user.email, user.password)
+  if (signed.body.status !== 'signed_in') throw new Error(`owner sign-in: ${signed.status} ${JSON.stringify(signed.body)}`)
+  owner = { browser, secret: await enrolTotp(h, browser), name: (await admin<{ displayName: string }>('SELECT "displayName" FROM "User" WHERE id = $1', [user.id]))[0]!.displayName }
   accountIban = (await admin<{ iban: string }>('SELECT iban FROM "BankAccount" WHERE id = $1', [bank.bankAccountIds.companyA]))[0]!.iban
   invoice1 = await issuedInvoice(100000)
   invoice2 = await issuedInvoice(24590)
@@ -201,6 +216,53 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     expect(await ok('finance', 'POST', '/payments/bank/statements', { fileId: await upload('statement.ofx', ofx) }, 201)).toMatchObject({ format: 'OFX', counts: { new: 1 } })
     const sheet = await upload('senza-conto.csv', [CSV_HEADER, `${dmy(TODAY)};;1,00;x;;;BNK-T393-0009`].join('\n'))
     expect((await refused('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: sheet }, 409)).issues[0].path).toBe('import/ACCOUNT_NEEDED')
+  })
+
+  it('the first file of an account asks if it is ours: the yes is for who may change the company’s account, with a fresh code; two at once make one', async () => {
+    const camt = (iban: string, reference: string, said = '') =>
+      `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>${reference}</MsgId></GrpHdr><Stmt><Id>${reference}</Id><Acct><Id><IBAN>${iban}</IBAN></Id><Ccy>EUR</Ccy>${said}</Acct><Ntry><Amt Ccy="EUR">21.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${YESTERDAY}</Dt></BookgDt><AcctSvcrRef>${reference}</AcctSvcrRef></Ntry></Stmt></BkToCstmrStmt></Document>`
+    const accounts = (iban: string) => admin(`SELECT id, holder, "bankName", bic, currency, active FROM "BankAccount" WHERE "companyId" = $1 AND iban = $2`, [A.company, iban])
+    const iban = 'GB82WEST12345698765432'
+    const fileId = await upload('first.xml', camt(iban, 'CAMT-FIRST-1', '<Ownr><Nm>Made-up Tannery Ltd</Nm></Ownr><Svcr><FinInstnId><BIC>WESTGB22</BIC><Nm>Made-up Bank</Nm></FinInstnId></Svcr>'))
+    const run = await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId })
+    expect(run).toMatchObject({ account: { id: null, iban }, asks: { iban, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22' }, counts: { new: 1 } })
+    // Customers may be asked to pay to an account of the company: the right to import does not make one, and it is said whom to ask.
+    expect(run.asks.mayAdd).toBe(false)
+    expect(run.asks.who).toContain(owner.name)
+    expect((await refused('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban }, 403)).issues[0].path).toBe('import/ACCOUNT_NOT_YOURS_TO_ADD')
+    expect(await accounts(iban)).toEqual([])
+    const ours = async () => (await callerFor(h.database, systemContext(A.tenant, newId())).withClient((db) => ownAccount(db, A.company, iban)))
+    expect(await ours()).toBe(false)
+    expect((await asOwner('/payments/bank/statements/dry-run', { fileId })).body.asks).toMatchObject({ mayAdd: true, who: [] })
+    const unsaid = await asOwner('/payments/bank/statements', { fileId, expectNew: 1 })
+    expect([unsaid.status, unsaid.body.error.issues[0].path]).toEqual([409, 'import/ACCOUNT_TO_CONFIRM'])
+    const noCode = await asOwner('/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban })
+    expect([noCode.status, noCode.body.error.issues.map((issue: Json) => issue.path)]).toEqual([403, ['stepUp']])
+    expect(await accounts(iban)).toEqual([])
+    await stepUp(h, owner.browser, owner.secret)
+    const done = await asOwner('/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban })
+    expect(done.status, JSON.stringify(done.body)).toBe(201)
+    const imported = done.body
+    expect(await ours()).toBe(true)
+    const [made] = await accounts(iban)
+    expect(made).toMatchObject({ id: imported.account.id, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22', currency: 'EUR', active: true })
+    expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [made!.id]))[0]!.n).toBe(1)
+    // The next one goes in without a question.
+    expect(await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: await upload('second.xml', camt(iban, 'CAMT-FIRST-2')) })).toMatchObject({ account: { id: made!.id }, asks: null })
+    // Two people with a first file of the same account in the same moment.
+    const other = 'DE89370400440532013000'
+    const files = [await upload('a.xml', camt(other, 'CAMT-FIRST-3')), await upload('b.xml', camt(other, 'CAMT-FIRST-4'))]
+    const answers = await Promise.all(files.map((id) => asOwner('/payments/bank/statements', { fileId: id, ourAccount: other })))
+    // Who is second reads the file again, or finds the account made already and goes in without a question: one account, made once.
+    expect(answers.map((answer) => (answer.status === 409 ? answer.body.error.issues[0].path : answer.status)).sort()).toEqual([201, expect.toBeOneOf([201, 'import/CHANGED_SINCE_DRY_RUN'])])
+    const both = await accounts(other)
+    expect(both).toHaveLength(1)
+    expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [both[0]!.id]))[0]!.n).toBe(1)
+    // The account of another company of the factory is never made one of this company, whoever presses.
+    const [sister] = await admin<{ iban: string }>(`SELECT iban FROM "BankAccount" WHERE "tenantId" = $1 AND "companyId" <> $2 LIMIT 1`, [A.tenant, A.company])
+    const theirs = await upload('sister.xml', camt(sister!.iban, 'CAMT-FIRST-5'))
+    const wrong = await asOwner('/payments/bank/statements/dry-run', { fileId: theirs })
+    expect([wrong.status, wrong.body.error.issues[0].path]).toEqual([409, 'import/ACCOUNT_OF_ANOTHER_COMPANY'])
   })
 
   it('refusals: importing needs payments.bank.import; amounts travel only with the price grain', async () => {
@@ -317,6 +379,24 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     expect(sum(await month())).toEqual(sum(before))
     expect((await ok('finance', 'GET', `/payments/unapplied?companyId=${A.company}`)).payments.some((entry: Json) => entry.id === loose)).toBe(true)
     await admin(`UPDATE "ReceivablesSettings" SET "writeOffToleranceAmount" = 100 WHERE "tenantId" = $1 AND "companyId" IS NULL`, [A.tenant])
+  })
+
+  it('the bank kept 0.60: money written down with the tick closes its invoice, everywhere; taken back, it is open again', async () => {
+    const invoice = await issuedInvoice(10_000)
+    const read = async () => (await ok('finance', 'GET', `/invoicing/invoices/${invoice.id}`)).invoice
+    const listed = async () => (await ok('finance', 'GET', `/invoicing/invoices?partyId=${A.P1}&limit=100`)).invoices.find((row: Json) => row.id === invoice.id)
+    const asked = async () => (await ok('finance', 'GET', `/payments/open-items?companyId=${A.company}&partyId=${A.P1}`)).items.find((row: Json) => row.id === invoice.id)
+    expect((await ok('finance', 'GET', `/payments/open-items?companyId=${A.company}&partyId=${A.P1}`)).closeWithin).toBe(100)
+    const money = (amount: number, reference: string) => ({ companyId: A.company, partyId: A.P1, amount, currency: 'EUR', receivedOn: YESTERDAY, externalRef: reference, notTheSame: true, closeShort: true, allocations: [{ invoiceId: invoice.id, amount }] })
+    // Two euros are more than the company's limit, and nothing missing is nothing to close: then nothing is written at all.
+    for (const [amount, code] of [[12_000, 'OVER_TOLERANCE'], [12_200, 'NOTHING_LEFT']] as const) expect((await refused('finance', 'POST', '/payments', money(amount, `TEST-SHORT-${amount}`), 409)).issues[0].path).toBe(`writeOff/${code}`)
+    expect((await asked()).openAmount).toBe(12_200)
+    const { payment } = await ok('finance', 'POST', '/payments', money(12_140, 'TEST-SHORT-1'), 201)
+    expect(await read()).toMatchObject({ paidAmount: 12_140, writtenOffAmount: 60, openAmount: 0, refundDueAmount: 0 })
+    expect(await listed()).toMatchObject({ paidAmount: 12_140, openAmount: 0 })
+    expect(await asked()).toBeUndefined()
+    await ok('finance', 'POST', `/payments/${payment.id}/take-back`, { reason: 'Test: of another customer' })
+    expect(await read()).toMatchObject({ paidAmount: 0, writtenOffAmount: 0, openAmount: 12_200 })
   })
 
   it('money out: the seeded suggestion of the supplier invoice is accepted without a payment', async () => {

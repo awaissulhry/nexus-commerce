@@ -42,12 +42,16 @@
   "helpedMeans": "After “Yes” nobody comes any more.",
   "nobodyCame": "Nobody has come yet.",
   "failed": "It did not go. Press again.",
+  "calledAgain": "They called again. Look at the hurt person first. Then press it again.",
   "more_one": "{count} more call",
   "more_other": "{count} more calls",
   "less": "Show less",
+  "small": "Make it small",
+  "open": "Open",
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
+  "ambulanceToo": "Badly hurt? Call the ambulance too.",
   "callAgain": "Call again: it rings once more",
   "alone": {
     "called": "Help is called.",
@@ -59,12 +63,17 @@
     "noMistake": "No, help must come",
     "yesMistake": "Yes, by mistake",
     "another": "Another person is hurt: call for them too",
-    "rests": "One moment: the last call has only just gone out."
+    "rests": "One moment: the last call has only just gone out.",
+    "closed": "The call was closed",
+    "where": "Help is called. Where?"
   },
   "notSent": {
     "title": "NOT SENT YET",
     "do": "Call {number}. Call out loud.",
-    "goes": "Nobody knows of it. It goes by itself when the network is there."
+    "doAmbulance": "Call the ambulance. Call out loud.",
+    "goes": "Nobody knows of it. It goes by itself when the network is there.",
+    "many": "{count} calls wait here, one for each person.",
+    "rests": "One moment: you have only just pressed."
   },
   "closed": {
     "FIRST_AIDER": "A first aider closed this call.",
@@ -107,6 +116,25 @@
     "noPhone": "No phone could be reached.",
     "comes": "{name} is coming.",
     "comesSomeone": "Somebody is coming.",
-    "unanswered": "Nobody has answered yet. Shout for help now, and call {number}."
+    "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
+    "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance."
+  },
+  "otherCall": "Another call: {place}, {ago}. Perhaps the same person.",
+  "same": {
+    "from": "You called before, from {place}: {ago}.",
+    "before": "You called before: {ago}.",
+    "fromHere": "You called from here before: {ago}.",
+    "where": "Where is the hurt person?",
+    "one": "Is it the same person?",
+    "hereNow": "They are here now",
+    "stillThere": "They are still at {place}",
+    "stillBefore": "They are where I called before",
+    "yes": "Yes, the same person",
+    "another": "It is another person",
+    "somebody": "Somebody is with a hurt person at {place}. Both calls stay.",
+    "again": "Not right: call again for {place}",
+    "againBefore": "Not right: call again for the first place",
+    "offline": "No network: say it when the network is back. Both calls stay.",
+    "busy": "One moment."
   }
 }

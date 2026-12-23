@@ -1,5 +1,5 @@
 import { CLIENT_SCAN_ID } from '../production/scans/rules'
-import { CALL_ANSWER_KIND, CALL_SEND_KIND, type FloorSyncKind } from './kinds'
+import { ACCIDENT_REPORT_KIND, CALL_ANSWER_KIND, CALL_SEND_KIND, type FloorSyncKind } from './kinds'
 
 /**
  * The floor sync's rules (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-189; A1 §3.8; design floor.sync): pure, so the tests
@@ -163,14 +163,18 @@ export function inDeviceOrder<Event extends SentEvent>(events: readonly Event[])
   return { ok: true, events: [...events].sort((a, b) => a.seq - b.seq) }
 }
 
+/** What waits for nobody, whoever pressed it and whoever is signed in now: a call for help, and the report that somebody was hurt. */
+export const waitsForNobody = (kind: string): boolean => kind === CALL_SEND_KIND || kind === ACCIDENT_REPORT_KIND
+
 /**
- * A call for help never waits behind another action, whoever pressed: the calls of a queue in their order, then the rest in theirs. The
- * steps of calls saved before a call go with it: a call closed and pressed again would else be answered with the one it had closed.
+ * What waits for nobody never stands behind another action: the calls of a queue in their order, then the reports of accidents, then the rest in
+ * its order. The steps of calls saved before a call go with it: a call closed and pressed again would else be answered with the one it had closed.
  */
 export function callsFirst<Event extends { readonly kind: string; readonly seq: number }>(events: readonly Event[]): { readonly calls: Event[]; readonly rest: Event[] } {
   const last = Math.max(-1, ...events.filter((event) => event.kind === CALL_SEND_KIND).map((event) => event.seq))
   const goes = (event: Event) => event.kind === CALL_SEND_KIND || (event.kind === CALL_ANSWER_KIND && event.seq < last)
-  return { calls: events.filter(goes), rest: events.filter((event) => !goes(event)) }
+  const reports = events.filter((event) => event.kind === ACCIDENT_REPORT_KIND)
+  return { calls: [...events.filter(goes), ...reports], rest: events.filter((event) => !goes(event) && event.kind !== ACCIDENT_REPORT_KIND) }
 }
 
 // ---- what an event was, for the lists ------------------------------------------------------------------------------------------
@@ -340,6 +344,11 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
       return { ...(whole(p.missing) !== undefined ? { quantity: whole(p.missing) } : {}) }
     case 'production.team.ask':
       return { code: text(p.kind, 20) }
+    case 'andon.handover.seen':
+      return { target: text(p.noteId, 40) }
+    // How many baskets went; never to whom.
+    case 'production.dispatch.give':
+      return { quantity: (Array.isArray(p.gives) ? p.gives : []).reduce<number>((sum, give) => sum + (Array.isArray((give as { bundleIds?: unknown } | null)?.bundleIds) ? (give as { bundleIds: unknown[] }).bundleIds.length : 0), 0) }
   }
 }
 

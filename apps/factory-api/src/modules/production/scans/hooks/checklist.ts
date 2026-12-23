@@ -2,11 +2,15 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
-import { packPointsCheck, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
+import { notCheckedRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
+import type { ScanOperation, ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandTools } from '../../../../core/command'
 import { passChecks } from '../../../../platform/overrides/overrides'
+import { checkWayOf, type CheckWay } from '../../../quality/final/basket-check'
+import { inspectionStateOf } from '../../../quality/final/waits-inspection'
 import { refuse } from '../access'
-import type { OperationRow, ScanHeader } from '../store'
+import type { OperationRow, Reader, ScanHeader } from '../store'
 import { readTicks } from '../../checklists/store'
 import { basketStepsAt, ticksThatCount } from '../../checklists/tiles'
 
@@ -32,9 +36,12 @@ export async function checklistHoldInCommand(
     readonly moves: readonly MoveFact[]
     /** Entered for a person by a team leader or the office: the kit's reason, when one was given. */
     readonly hand: { readonly override: OverrideInput | undefined } | null
+    /** The final inspection itself writes this Done (baskets/passed-lot.ts). */
+    readonly inspected?: boolean | undefined
   },
 ): Promise<void> {
   const at = await basketStepsAt(tools.tx, { workOrder: report.workOrder, route: report.route, operationId: report.operationId, bundleId: report.bundleId, moves: report.moves })
+  if (!report.inspected) await inspectionHold(tools, report, at.way)
   if (at.steps.length === 0) return
   const ticks = ticksThatCount(at, await readTicks(tools.tx, report.bundleId, report.operationId))
   const own = at.steps.filter((step) => !step.tile)
@@ -47,4 +54,24 @@ export async function checklistHoldInCommand(
   if (open.length === 0) return
   if (report.hand) await passChecks(tools, [packPointsCheck(open)], report.hand.override)
   else refuse(checklistHold(open, { bundleCode: report.bundleCode })!)
+}
+
+/** A product with a final inspection of its own page: see quality/final/waits-inspection.ts. */
+async function inspectionHold(tools: CommandTools, report: Parameters<typeof checklistHoldInCommand>[1], way: CheckWay | null): Promise<void> {
+  const refused = await inspectionRefusal(tools.tx, report, way)
+  if (refused) refuse(refused)
+}
+
+type AtStep = { readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }; readonly bundleId: string; readonly bundleCode: string; readonly route: readonly ScanOperation[]; readonly operationId: string }
+
+async function inspectionRefusal(db: Reader, at: AtStep, way: CheckWay | null): Promise<ScanRefusal | null> {
+  const state = await inspectionStateOf(db, { workOrder: at.workOrder, bundleId: at.bundleId, route: at.route, operationId: at.operationId, way })
+  if (state === 'WAITS') return waitsForInspectionRefusal(at.bundleCode)
+  return state === 'NOT_CHECKED' ? notCheckedRefusal(at.bundleCode) : null
+}
+
+/** The same answer before anybody counts: what a report of this basket at this step would be refused with (null: nothing of an inspection). */
+export async function inspectionRefusalAt(db: Reader, at: AtStep): Promise<ScanRefusal | null> {
+  const atPass = passStepOf(at.route)?.id === at.operationId
+  return inspectionRefusal(db, at, atPass ? await checkWayOf(db, at.workOrder, at.bundleId) : null)
 }

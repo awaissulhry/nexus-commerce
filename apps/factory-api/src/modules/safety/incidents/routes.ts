@@ -4,6 +4,7 @@ import { addAction, cancelAction, doneAction, editAction, makeAction } from './a
 import {
   addActionContract,
   addFilingContract,
+  answerDaysContract,
   addPersonContract,
   announcePhotoContract,
   announceReceiptContract,
@@ -28,8 +29,13 @@ import {
   listContract,
   makeActionContract,
   neededContract,
-  noReportBackContract,
+  noReportBackContract, closeForgottenContract,
   noReportContract,
+  bringRefusedBackContract,
+  openRefusedContract,
+  putRefusedAwayContract,
+  refusedReportsContract,
+  reportFromRefusedContract,
   openFilingsContract,
   openCallContract,
   openCallFileContract,
@@ -44,8 +50,9 @@ import {
   versionContract,
 } from './contract'
 import { announceFloorPhoto, announcePhoto, announceReceipt, completeFloorPhoto, completePhoto, completeReceipt, downloadPhoto } from './files'
-import { addFiling, editFiling, fileFiling, setNeeded } from './filings'
-import { hurtCallsWaiting, noReportOfCall, takeBackNoReport } from './hurt-calls'
+import { addFiling, answerDays, editFiling, fileFiling, setNeeded } from './filings'
+import { hurtCallsWaiting, noReportOfCall, closeForgotten, takeBackNoReport } from './hurt-calls'
+import { bringRefusedBack, openRefusedReport, putRefusedAway, refusedReportsWaiting, reportFromRefused } from './refused-reports'
 import { cancelIncident, closeIncident, editIncident, markSeen, reopenIncident, setIncidentCall } from './lifecycle'
 import { manifest } from './manifest'
 import { addPerson, editPerson, removePerson } from './people'
@@ -63,9 +70,18 @@ export default defineRoutes('safety.incidents', manifest, async (app) => {
   app.get('/safety/incidents', { schema: listContract }, async (request) => listIncidents(request, request.query))
   app.get('/safety/incidents/counts', { schema: countsContract }, async (request) => incidentCounts(request, request.query))
   app.get('/safety/incidents/rules', { schema: rulesContract }, async (request) => incidentRules(request))
+  app.get('/safety/incidents/refused', { schema: refusedReportsContract }, async (request) => refusedReportsWaiting(request, request.query))
+  app.post('/safety/incidents/refused/:refusedId/open', { schema: openRefusedContract }, async (request) => openRefusedReport(request, request.params.refusedId))
+  app.post('/safety/incidents/refused/:refusedId/report', { schema: reportFromRefusedContract }, async (request, reply) => {
+    const made = await reportFromRefused(request, request.params.refusedId, idempotencyKeyFrom(request))
+    return reply.status(made.replayed ? 200 : 201).send(made)
+  })
+  app.post('/safety/incidents/refused/:refusedId/put-away', { schema: putRefusedAwayContract }, async (request) => putRefusedAway(request, request.params.refusedId, request.body, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/refused/:refusedId/bring-back', { schema: bringRefusedBackContract }, async (request) => bringRefusedBack(request, request.params.refusedId, idempotencyKeyFrom(request)))
   app.get('/safety/incidents/calls', { schema: hurtCallsContract }, async (request) => hurtCallsWaiting(request, request.query))
   app.post('/safety/incidents/calls/:callId/no-report', { schema: noReportContract }, async (request) => noReportOfCall(request, request.params.callId, request.body, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/calls/:callId/no-report/take-back', { schema: noReportBackContract }, async (request) => takeBackNoReport(request, request.params.callId, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/calls/:callId/close', { schema: closeForgottenContract }, async (request) => closeForgotten(request, request.params.callId, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/calls/:callId/open', { schema: openCallContract }, async (request) => openCall(request, request.params.callId))
   app.post('/safety/incidents/calls/:callId/files/:fileId/open', { schema: openCallFileContract }, async (request) => openCallFile(request, request.params.callId, request.params.fileId))
   app.post('/safety/incidents/:incidentId/from-call', { schema: fromCallContract }, async (request) => setIncidentCall(request, request.params.incidentId, request.body, idempotencyKeyFrom(request)))
@@ -102,6 +118,8 @@ export default defineRoutes('safety.incidents', manifest, async (app) => {
   app.patch('/safety/incidents/:incidentId/people/:personId', { schema: editPersonContract }, async (request) => editPerson(request, request.params.incidentId, request.params.personId, request.body, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/:incidentId/people/:personId/remove', { schema: removePersonContract }, async (request) => removePerson(request, request.params.incidentId, request.params.personId, request.body, idempotencyKeyFrom(request)))
 
+  app.post('/safety/incidents/:incidentId/people/:personId/no-days-report', { schema: answerDaysContract }, async (request) => answerDays(request, request.params.incidentId, request.params.personId, true, request.body, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/:incidentId/people/:personId/days-report-open', { schema: answerDaysContract }, async (request) => answerDays(request, request.params.incidentId, request.params.personId, false, request.body, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/:incidentId/filings/open', { schema: openFilingsContract }, async (request) => openFilings(request, request.params.incidentId))
   app.post('/safety/incidents/:incidentId/filings', { schema: addFilingContract }, async (request, reply) => {
     const answer = await addFiling(request, request.params.incidentId, request.body, idempotencyKeyFrom(request))

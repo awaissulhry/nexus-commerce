@@ -39,7 +39,7 @@ export const PACKAGE_MOVES: Readonly<Record<PackageState, readonly PackageState[
 export const mayMove = (from: PackageState, to: PackageState): boolean => from === to || PACKAGE_MOVES[from].includes(to)
 
 export const PACKAGE_PLACES = ['FACTORY', 'OUR_WAREHOUSE'] as const
-/** Where a line's pieces are: at the factory that made them, or in one of our warehouses (then the whole shipment goes on). */
+/** Where a line's pieces are: at the factory that made them, or in one of our warehouses (the whole shipment goes on, or some pieces of it on their own). */
 export type PackagePlace = (typeof PACKAGE_PLACES)[number]
 
 export const PACKAGE_MAKERS = ['CUSTOMER', 'OFFICE'] as const
@@ -59,6 +59,9 @@ export type PackageCourier = (typeof PACKAGE_COURIERS)[number]
 export const PACKAGE_PAYERS = ['FACTORY', 'CUSTOMER', 'CUSTOMER_ACCOUNT'] as const
 /** Who pays the transport: the factory · the customer, on the next invoice · the customer's own account with the courier. */
 export type PackagePayer = (typeof PACKAGE_PAYERS)[number]
+/** Who the office may say pays the transport, with its yes. */
+export const PAYER_CHOICES = ['FACTORY', 'CUSTOMER'] as const satisfies readonly PackagePayer[]
+export type PayerChoice = (typeof PAYER_CHOICES)[number]
 
 export const WHEN_NOT_READY = ['ASK', 'WAIT', 'SEND_REST'] as const
 /** What the customer said to do with a piece that is not ready: ask me · wait for it · send the rest. */
@@ -113,7 +116,7 @@ export interface PackageBox {
   readonly boxed: number
   /** A carrier label was bought for one of its boxes. */
   readonly labelled: boolean
-  /** From our warehouse: it was sent on to the customer. */
+  /** From our warehouse: it was sent on to the customer, whole or these pieces of it. */
   readonly sentOn: boolean
 }
 

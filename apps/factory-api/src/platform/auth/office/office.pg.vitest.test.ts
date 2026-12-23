@@ -6,6 +6,7 @@ import { AUTH_RATE_LIMITS, SIGN_IN_PEOPLE_OF_A_NETWORK } from '../sessions/offic
 import { SESSION_LIFETIME } from '../sessions/session-store'
 import { tokenHash } from '../sessions/secrets'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, PASSWORD, startHarness, START, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -225,8 +226,14 @@ describe('two-factor', () => {
     const browser = new Browser(h.app)
     await browser.signIn('alpha', user.email, user.password)
     await enrolTotp(h, browser)
+    // A link that was asked for while the account had two locks stops with the second one.
+    await new Browser(h.app).post('/auth/office/password/reset-request', { tenant: 'alpha', email: user.email })
+    await h.app.officeAuth!.settled()
+    const open = async () => (await h.db.admin.query(`SELECT count(*)::int AS n FROM "PasswordReset" WHERE "userId" = $1 AND "usedAt" IS NULL`, [user.id])).rows[0].n
+    expect(await open()).toBe(1)
     expect((await browser.post('/auth/office/totp/disable', { password: 'not-my-password' })).status).toBe(400)
     expect((await browser.post('/auth/office/totp/disable', { password: user.password })).body).toEqual({ status: 'off' })
+    expect(await open()).toBe(0)
     expect((await new Browser(h.app).signIn('alpha', user.email, user.password)).body.status).toBe('signed_in')
 
     const required = await addUser(h, tenant, { email: 'required@example.com', requireMfa: true })
@@ -432,7 +439,8 @@ describe('rate limit', () => {
     return statuses
   }
 
-  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', async () => {
+  // Many whole sign-ins, each with its password hashed: slow by nature on a busy machine.
+  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
     const [house, home] = ['203.0.113.60', '203.0.113.61']
     expect(await tries(app, house, ['x@example.com', ' X@example.com', 'x@example.com', 'x@example.com'])).toEqual([401, 401, 401, 429])

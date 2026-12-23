@@ -152,6 +152,10 @@ export function requestRefusal(facts: { readonly kind: CallKind; readonly curren
   return null
 }
 
+/** Two open calls for a person hurt of one caller are about the same person: who is at the place of the newer call now, or still at the earlier one. */
+export const SAME_PERSON_ANSWERS = ['HERE_NOW', 'STILL_THERE'] as const
+export type SamePersonAnswer = (typeof SAME_PERSON_ANSWERS)[number]
+
 export interface CallRefusal {
   readonly code: string
   readonly message: string
@@ -168,6 +172,10 @@ const refusal = (code: string, message: string, fix: string): CallRefusal => Obj
  */
 export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
 
+/** The call that says a garment of a basket is bad, the first the site has: its own kinds, else the one for the team leader. */
+export const PIECE_CALLS: readonly string[] = ['DAMAGED', 'QUALITY']
+export const NEW_COUNT_CALLS: readonly string[] = [...PIECE_CALLS, 'TEAM_LEADER']
+
 export const CALL_REFUSALS = Object.freeze({
   NO_STATION: refusal('NO_STATION', 'This tablet stands at no station, so a call cannot say where help is needed.', 'An administrator places the tablet at a station (Admin › Devices); call out loud or use the line lamp meanwhile.'),
   // The one call that cannot go out: a site where nothing is set up yet has nobody to send it to (the same code, so the screens know it).
@@ -179,6 +187,8 @@ export const CALL_REFUSALS = Object.freeze({
   ALREADY_SEEN: refusal('ALREADY_SEEN', 'Someone has seen this call already.', 'Say you are on the way, or mark it solved.'),
   ALREADY_ON_THE_WAY: refusal('ALREADY_ON_THE_WAY', 'Someone is on the way to this call already.', 'Read the call again: it says who is coming.'),
   NOT_HURT: refusal('NOT_HURT', 'Only a call for a person hurt knows "I am here" and "I cannot come".', 'Say you are on the way, or mark it solved.'),
+  SOMEBODY_THERE: refusal('SOMEBODY_THERE', 'Somebody is with a hurt person at that place.', 'Both calls stay. Who is there closes that one.'),
+  CALLED_AGAIN: refusal('CALLED_AGAIN', 'They called again since: this call is not over.', 'Go and look at the hurt person first. Then press it once more.'),
   SAFETY_MINUTES: refusal('SAFETY_MINUTES', 'A call for a person hurt rings again every 2 minutes until somebody is there. This never changes.', 'Change the minutes of another kind of call.'),
   OUTCOME_NAMED: refusal('OUTCOME_NAMED', 'What this call led to is named already.', 'Open that record from the call.'),
   KIND_FIXED: refusal('KIND_FIXED', 'A call type keeps its kind: the calls already sent were routed by it.', 'Switch this type off and add a new one with the other kind.'),

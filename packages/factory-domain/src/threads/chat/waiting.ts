@@ -20,6 +20,9 @@ export const undoLeftMs = (goesAt: Date, now: Date): number => Math.max(0, goesA
 /** A GOING one nobody finished in this time is taken up again (the one who had it is gone). */
 export const CHAT_WAIT_STUCK_MS = 60_000
 
+/** One that still fails this long after its time will not go any more: its writer is told, and has the words back. (A database away for a while fails before it: nothing is given up while nobody can say so.) */
+export const CHAT_WAIT_GIVE_UP_MS = 10 * 60_000
+
 export const CHAT_WAIT_STATES = ['WAITS', 'GOING', 'SENT', 'UNDONE', 'FAILED'] as const
 export type ChatWaitState = (typeof CHAT_WAIT_STATES)[number]
 
@@ -45,10 +48,10 @@ export const waitIsDue = (wait: { readonly state: ChatWaitState; readonly goesAt
   wait.state === 'WAITS' ? wait.goesAt.getTime() <= now.getTime() : wait.state === 'GOING' && wait.updatedAt.getTime() + CHAT_WAIT_STUCK_MS <= now.getTime()
 
 /**
- * Whether who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to
- * share every file. A right of people, so the owner of the factory says it: OFF until then. ONE place turns it on, for the server and for the box.
+ * Who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to share every
+ * file (isOwnNewFile says which; each one is written down by its writer's name). ONE place turns it off, for the server and for the box.
  */
-export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: false }
+export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: true }
 
 /** How old a file "of a moment ago" may be: the time a person writes the words beside it. */
 export const OWN_FILE_FOR_MS = 60 * 60_000
@@ -83,6 +86,28 @@ export const isOwnNewFile = (file: OwnFile, writerId: string, now: Date): boolea
   file.sourceFileId === null &&
   file.seriesId === null &&
   !file.onAMessage
+
+/** A file with the same content that lies in the factory already. */
+export interface TwinFile extends OwnFile {
+  /** A body's measures or a photo of a person's body. */
+  readonly measures: boolean
+  /** Its content is another customer's: it stands on their record or in their chat (platform/files/content-wall). */
+  readonly walled: boolean
+  readonly withThisCustomer: boolean
+}
+
+/** The writer's own upload that went nowhere yet, for this same customer: the same photo put into the box twice. */
+const wentNowhere = (twin: TwinFile, writerId: string): boolean => !twin.walled && !twin.measures && isOwnNewFile(twin, writerId, twin.createdAt)
+
+/**
+ * Whether what lies here already holds a new file back, whatever its name is now. Another customer's content always does, also a photo of our own people
+ * that went into that customer's chat (it can show their goods); so do a paper with prices and a body's measures. A colleague's file, or one that stands on
+ * an internal note, holds it too, unless this customer has the same already: taken down, renamed and put into the box, it is still that file.
+ */
+export function contentIsHeld(twins: readonly TwinFile[], writerId: string): boolean {
+  const counted = twins.filter((twin) => !wentNowhere(twin, writerId))
+  return counted.some((twin) => twin.walled || twin.priced || twin.measures) || (counted.length > 0 && !counted.some((twin) => twin.withThisCustomer))
+}
 
 /** The switch and the file together. */
 export const mayOwnFileGo = (file: OwnFile, writerId: string, now: Date): boolean => CHAT_SWITCHES.writerSendsOwnFiles && isOwnNewFile(file, writerId, now)

@@ -25,6 +25,11 @@ export type StateChipProps = (
    * portalHome: the DS Pill's `md`, its mark 13 px); absent or `sm` = today's in-cell chip (the mark 11 px), unchanged.
    */
   readonly size?: 'sm' | 'md'
+  /**
+   * An order in the work, where the customer's board names its stage: the board's word stands here too, in the look of the work, and the tip
+   * says both ("In production · Cutting"). A life with a tail of its own keeps it.
+   */
+  readonly stage?: string | null
 }
 
 /**
@@ -54,6 +59,15 @@ export function StateChip(props: StateChipProps) {
   }
   const model = lifeChipOf('life' in props ? { life: props.life, note: props.note ?? null } : lifeOfStatus(props.status, props.pieces))
   const say = (phrase: Phrase) => words.life(phrase.key, phrase.params)
+  if (props.stage && !model.tail) {
+    const work = lifeChipOf({ life: 'IN_PRODUCTION' })
+    const Mark = work.mark
+    return (
+      <Pill tone={work.tone} size={pill} icon={<Mark size={mark} aria-hidden />} className={lifeChipClassOf(work)} data-life={model.life} title={`${say(model.word)} · ${props.stage}`}>
+        {props.stage}
+      </Pill>
+    )
+  }
   const Icon = model.mark
   return (
     <Pill tone={model.tone} size={pill} icon={<Icon size={mark} aria-hidden />} className={lifeChipClassOf(model)} data-life={model.life}>

@@ -22,11 +22,40 @@ export type OrderPriceState = (typeof ORDER_PRICE_STATES)[number]
 /** The states somebody of the factory still has something to do for. */
 export const PRICE_TO_DO: readonly OrderPriceState[] = Object.freeze(['MISSING', 'TOO_HIGH'])
 
+/**
+ * WHERE THE PRICE OF A LINE COMES FROM: one answer, before and after the Confirm. The order's card, Today, the Confirm window, the price window and
+ * the deposit all ask it; no page works it out again.
+ *
+ *   AGREED   from the prices of the year with this customer
+ *   OFFER    our offer for the year, and the customer has not said yes to it yet: a price of ours, never an agreed one
+ *   LIST     from our price list
+ *   HAND     typed for this order
+ *   COLOUR   every colour of the product has a price of its own: it comes with the colour that is picked
+ *   NONE     nobody knows it yet: who sets prices does
+ */
+export const PRICE_FROM = ['AGREED', 'OFFER', 'LIST', 'HAND', 'COLOUR', 'NONE'] as const
+export type PriceFrom = (typeof PRICE_FROM)[number]
+
+/** A line whose colour is not picked yet, from the price of each colour it may have: one price for all is its price; else it comes with the colour. */
+export function priceOfColours(prices: readonly ({ readonly price: string; readonly from: 'AGREED' | 'OFFER' | 'LIST' } | null)[]): { readonly price: string | null; readonly from: PriceFrom } {
+  const known = prices.filter((entry) => entry !== null)
+  if (known.length === 0 || known.length < prices.length) return { price: null, from: 'NONE' }
+  return known.every((entry) => samePrice(entry.price, known[0]!.price)) ? { price: known[0]!.price, from: (['LIST', 'OFFER'] as const).find((from) => known.some((entry) => entry.from === from)) ?? 'AGREED' } : { price: null, from: 'COLOUR' }
+}
+
+/** The whole order in one word: where all its prices come from, or MIXED; null: it has no line. */
+export function orderPriceFrom(lines: readonly { readonly from: PriceFrom }[]): PriceFrom | 'MIXED' | null {
+  const all = new Set(lines.map((line) => line.from))
+  return all.size === 0 ? null : all.has('NONE') ? 'NONE' : all.size === 1 ? [...all][0]! : 'MIXED'
+}
+
 export interface PricedLine {
   readonly lineId: string
   /** The price of one piece, as a decimal string; null: none yet. */
   readonly price: string | null
   readonly agreed: boolean
+  /** Where its price comes from; absent: read from the two facts above. */
+  readonly from?: PriceFrom
   /** Its sizes, when some of them has a price of its own. */
   readonly bySize?: readonly SizePrice[] | null
 }
@@ -57,7 +86,8 @@ const sameSizes = (a: readonly SizePrice[] | null, b: readonly SizePrice[] | nul
 
 /** `byHand`: the prices the customer said yes to elsewhere (by phone, by mail), as somebody of the factory wrote down after its last answer. */
 export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAsked | null, byHand: readonly AskedLine[] | null = null): OrderPriceState {
-  if (lines.some((line) => line.price === null)) return 'MISSING'
+  // A price that comes with the colour is known to the price list: nobody has to set it.
+  if (lines.some((line) => line.price === null && line.from !== 'COLOUR')) return 'MISSING'
   if (byHand && askSpeaksOf(lines, { lines: byHand })) return 'YES'
   if (asked && askSpeaksOf(lines, asked)) {
     if (asked.status === 'OPEN') return 'WAITS'
@@ -74,11 +104,13 @@ export function orderPriceStateOf(lines: readonly PricedLine[], asked: PriceAske
  *   TOO_HIGH     the customer said no to a price of this line, and this one is more than it ever took: every next price waits, a lower one too
  *   NO_ANSWER    the customer was asked about this price (or a lower one) and has not answered
  *   WENT_UP      the price went up on the order, here or as a change of its lines, and the customer was not asked
+ *   YES_WAITS    a rule asks a second person of the factory about the price of this order, and their yes is not there yet
+ *   YES_NO       the second person said no: another price, or their yes, lets it go
  *
- * The last three end with the customer's yes, a new price it says yes to, or the words of who sets prices that they agreed elsewhere. A price
+ * TOO_HIGH, NO_ANSWER and WENT_UP end with the customer's yes, a new price it says yes to, or the words of who sets prices that they agreed elsewhere. A price
  * the customer simply never spoke about (the price list's, the first one) is invoiced as ever.
  */
-export const PRICE_HOLDS = ['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP'] as const
+export const PRICE_HOLDS = ['TO_FOLLOW', 'TOO_HIGH', 'NO_ANSWER', 'WENT_UP', 'YES_WAITS', 'YES_NO'] as const
 export type PriceHold = (typeof PRICE_HOLDS)[number]
 
 /**
@@ -117,6 +149,10 @@ export const priceHoldWords = (hold: PriceHold, customer: string): Words =>
     ? { en: 'It has no price yet.', it: 'Non ha ancora un prezzo.' }
     : hold === 'WENT_UP'
       ? { en: `The price went up and ${customer} was not asked.`, it: `Il prezzo è salito e ${customer} non è stato sentito.` }
+      : hold === 'YES_WAITS'
+        ? { en: 'A second person was asked about the price of this order and has not answered yet.', it: 'Una seconda persona deve dire sì al prezzo di questo ordine e non ha ancora risposto.' }
+      : hold === 'YES_NO'
+        ? { en: 'A second person said no to the price of this order.', it: 'Una seconda persona ha detto no al prezzo di questo ordine.' }
       : { en: `${customer} did not say yes to this price.`, it: `${customer} non ha detto sì a questo prezzo.` }
 
 /** The audit row "the customer said yes elsewhere": who, when, the words and the prices they speak of; and the one that takes it back. */

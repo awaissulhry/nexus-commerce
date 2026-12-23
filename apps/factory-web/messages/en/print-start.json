@@ -8,6 +8,8 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
+    "designBefore": "The customer said yes to the picture before this one.",
+    "designBeforeWhy": "The work gets the new picture. Ask the customer again, or print now: the history keeps that you went on.",
     "first": {
       "MAKING": "{piece} is made first. The rest follows after the customer's yes.",
       "WAITS": "{piece} was made first and waits for the customer's yes.",
@@ -23,7 +25,9 @@
       "cards_one": "{count} basket card",
       "cards_other": "{count} basket cards",
       "withCards": "{pages} on {sheets} and {cards} print.",
-      "atCutting": "{pages} on {sheets} print."
+      "atCutting": "{pages} on {sheets} print.",
+      "nothing": "Nothing prints: this starts the work.",
+      "nothingYet": "Nothing prints now: this starts the work. The basket cards print at cutting."
     },
     "noPages": "No piece of this order has a design page yet.",
     "pieceLine_one": "{on} of {count} page · code on {codes}",
@@ -58,7 +62,7 @@
       "REVISION": "No released version yet: release it on the product’s page, under Versions.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
-      "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
+      "BOM": "The BOM does not cover every size and colourway: a new version is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
       "BATCH_NUMBER": "The company has no batch number series: an administrator sets one up in Admin › Documents & numbering.",
       "CERTIFICATE": "No valid certificate covers it. Without the certificate the law does not let the work start.",
@@ -70,7 +74,7 @@
       "CREDIT_WARN": "The customer's credit needs a look: you can go on.",
       "WORK_ORDERS": "The work order of {style} cannot be made: {cause}",
       "BASKETS": "This print would make {count} baskets; one print makes at most {max}. Turn baskets at print off for this site, or move some lines to another order.",
-      "PRODUCT_RELEASE": "The style's revision cannot be released as it is: open it in Products.",
+      "PRODUCT_RELEASE": "The style's version cannot be released as it is: open it in Products.",
       "SIZES_TO_FOLLOW_one": "Line {line}: {count} piece still follows.",
       "SIZES_TO_FOLLOW_other": "Line {line}: {count} pieces still follow.",
       "BOM_GAP": "The list of materials does not name every size or colour.",
@@ -88,7 +92,7 @@
       "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
-      "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to.",
+      "REVISION_OBSOLETE": "The order lines of {style} are made to version {revision}, which is obsolete: a person who manages the products decides which version they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
       "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
@@ -113,7 +117,12 @@
       "NO_LEATHER": "It protects people, and its leather is not chosen yet.",
       "NO_CE_CLASS": "It protects people, and its CE class is not set yet.",
       "CHANGE_ORDER_NOT_APPROVED": "A change of it is not approved yet.",
-      "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later."
+      "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later.",
+      "NO_START_SIZE": "Line {line}: no start size is written. {size} is used.",
+      "FIRST_YES_WAITS_one": "Line {line}: {count} piece waits for the customer’s yes to the first piece.",
+      "FIRST_YES_WAITS_other": "Line {line}: {count} pieces wait for the customer’s yes to the first piece.",
+      "MEASURES_NOT_COMPARED": "Line {line}: some measures of the person were not compared with the certificate.",
+      "NO_MEASURE_COMPARED": "Line {line}: no main measure of the person was compared with the certificate."
     },
     "floor": {
       "none": "The floor sees the picture of the product: this piece has no design.",
@@ -143,7 +152,9 @@
       "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines; its work starts then.",
       "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines; their work starts then.",
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
-      "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
+      "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
+      "yes_one": "{piece}: {count} piece waits for the customer’s yes to the first piece. Then press “Make the rest”.",
+      "yes_other": "{piece}: {count} pieces wait for the customer’s yes to the first piece. Then press “Make the rest”."
     },
     "answerIt": "Answer it",
     "ask": {
@@ -164,6 +175,7 @@
       "lines_other": "lines {lines}",
       "short": "needs {needed}, {there} is here, {missing} is missing.",
       "notCounted": "needs {needed}. Nobody counted it here yet.",
+      "nobodyCounts": "Not counted for orders: {things}. Look whether there is enough. To count one, write how many you always want: on its page, under Stock.",
       "comes": "It comes on {day}.",
       "notOrdered": "Not all of it is ordered.",
       "more_one": "Show {count} more",
@@ -182,7 +194,9 @@
       "to": "The work goes to: {names}.",
       "inCharge": "{name} (in charge)",
       "none": "No team has this order yet: each team can take it."
-    }
+    },
+    "actStart": "Start the work",
+    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared."
   },
   "held": {
     "noRight": "Your role does not print and start the work",

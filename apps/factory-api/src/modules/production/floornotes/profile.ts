@@ -125,8 +125,10 @@ export interface MyDayAnswer {
  * GET /floor/me/day — the three tiles of Me's "My day" (P/floor.js floorMe `day`; the lead's settle of 2026-11-28: counts only, no
  * money, no PIN — the money of My day stays behind the PIN on its own page):
  *
- *   started    the baskets I started today (my START scans at this site since the site's day began)
- *   done       the baskets I reported today and did not undo (my REPORT scans, as the profile's doneToday counts them)
+ *   started    the baskets I worked on today, each once for each step: started again after a pause, or when it came back, it is the same
+ *              one. So "Started 5 · Done 3" says that two are in my hands, and never that something was lost
+ *   done       those of them that I finished and did not undo: my REPORT, or my second Done of a basket that came back (a move on: ../baskets/
+ *              second-done.ts writes no second report)
  *   problems   the problems I told today (my help calls of the floor's problem types: MATERIAL, DAMAGED, UNCLEAR, MACHINE, PAPER)
  *
  * floor.work, the signed-in worker only, never anyone else's numbers; nothing is stored and nobody else reads them ("Only you see
@@ -142,9 +144,20 @@ export async function myDay(caller: CommandCaller): Promise<MyDayAnswer> {
     if ((await scanSubjectFor(db, context.siteId)) !== 'WORKER') return { counts: null }
     const since = businessDayStart(businessDate(now, site.timezone), site.timezone)
     const mine = { siteId: context.siteId, workerId: context.actorId }
-    const started = await db.operationScan.count({ where: { ...mine, kind: 'START', serverTime: { gte: since } } })
-    const reports = await db.operationScan.findMany({ where: { ...mine, kind: 'REPORT', serverTime: { gte: since } }, select: { id: true, correctedBy: { where: { kind: 'UNDO' }, select: { id: true } } } })
+    const scans = await db.operationScan.findMany({ where: { ...mine, kind: { in: ['START', 'REPORT'] }, serverTime: { gte: since } }, select: { kind: true, bundleId: true, workOrderOperationId: true, correctedBy: { where: { kind: 'UNDO' }, select: { id: true } } } })
+    const moves = await db.basketMove.findMany({ where: { workerId: context.actorId, serverTime: { gte: since }, kind: { in: ['FORWARD', 'UNDO'] } }, select: { id: true, kind: true, undoesId: true, bundleId: true, fromOperationId: true, serverTime: true } })
+    // A part that is split off takes the moves of its basket with it (../baskets/parted.ts): made before the part was there, they are no second act.
+    const madeAt = new Map((await db.bundle.findMany({ where: { id: { in: [...new Set(moves.map((move) => move.bundleId))] } }, select: { id: true, createdAt: true } })).map((bundle) => [bundle.id, bundle.createdAt]))
+    const taken = (move: (typeof moves)[number]): boolean => move.serverTime < (madeAt.get(move.bundleId) ?? move.serverTime)
+    const work = (bundleId: string, operationId: string | null) => `${bundleId}|${operationId}`
+    const begun = new Set(scans.filter((scan) => scan.kind === 'START').map((scan) => work(scan.bundleId, scan.workOrderOperationId)))
+    const undone = new Set(moves.flatMap((move) => move.undoesId ?? []))
+    const done = new Set([
+      ...scans.filter((scan) => scan.kind === 'REPORT' && scan.correctedBy.length === 0).map((scan) => work(scan.bundleId, scan.workOrderOperationId)),
+      // Moved on by their own hand after their own Start of today; a move of a basket they never worked on is no work of theirs.
+      ...moves.filter((move) => move.kind === 'FORWARD' && !undone.has(move.id) && !taken(move)).map((move) => work(move.bundleId, move.fromOperationId)).filter((key) => begun.has(key)),
+    ])
     const problems = await db.helpCall.count({ where: { ...mine, sentAt: { gte: since }, type: { code: { in: [...FLOOR_PROBLEM_CODES] } } } })
-    return { counts: { started, done: reports.filter((report) => report.correctedBy.length === 0).length, problems } }
+    return { counts: { started: new Set([...begun, ...done]).size, done: done.size, problems } }
   })
 }

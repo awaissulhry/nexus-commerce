@@ -234,6 +234,7 @@
       "heldBare": "L’ordine è in pausa",
       "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
+      "designBefore": "Il sì del cliente era per l’immagine precedente",
       "designWaits": "La grafica attende l’approvazione del cliente",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",
@@ -405,7 +406,7 @@
     "linesValue": "{lines} righe · {units} capi",
     "net": "Imponibile",
     "vat": "IVA",
-    "vatLater": "L’IVA sarà aggiunta in seguito",
+    "vatLater": "L’IVA arriva con la fattura",
     "gross": "Totale",
     "grossConsumer": "Totale, IVA inclusa",
     "totalNoVat": "Totale senza IVA",
@@ -821,7 +822,7 @@
     "alsoBills": "Fattura anche",
     "alsoBillsHidden_one": "e {count} altro ordine che non puoi aprire",
     "alsoBillsHidden_other": "e altri {count} ordini che non puoi aprire",
-    "freight": "Il trasporto {amount} è in fattura, in nessun ordine",
+    "freight": "Con {amount} di trasporto e altre spese",
     "allMoney": "Tutti gli importi di {customer} ›"
   },
   "docType": {
@@ -886,37 +887,6 @@
     "revoked_one": "La pagina precedente ha smesso di aprirsi.",
     "revoked_other": "{count} pagine precedenti hanno smesso di aprirsi.",
     "contactTyped": "il contatto amministrativo del cliente"
-  },
-  "payment": {
-    "title": "Registra il pagamento dell'acconto · {number}",
-    "body": "Inserisci il bonifico come è arrivato sul conto. Va su questo acconto, mai oltre quanto chiede ancora.",
-    "amount": "Importo ricevuto",
-    "amountHint": "Ancora da pagare: {left}",
-    "receivedOn": "Ricevuto il",
-    "reference": "Riferimento bancario (CRO / TRN)",
-    "referenceHint": "Come lo mostra l'estratto conto; un riferimento si registra una volta sola.",
-    "note": "Nota per l'ufficio (facoltativa)",
-    "issue": "Emetti ora la fattura di acconto (TD02)",
-    "issueHint": "La TD02 prende ora il suo numero; ti viene chiesto il codice dell'app di autenticazione.",
-    "untick": "Per registrare subito il pagamento, togli la spunta da “Emetti ora la fattura di acconto (TD02)”: il pagamento entra e il TD02 si emette quando il motivo sopra è risolto.",
-    "issueOff": "Il pagamento viene registrato ora; la TD02 segue da sola poco dopo (se i suoi controlli la rifiutano, la emette l'amministrazione dall'acconto).",
-    "issueByFinance": "La TD02 segue da sola poco dopo il pagamento; se i suoi controlli la rifiutano, la emette una persona con il diritto di emettere fatture.",
-    "noInvoice": "A questo acconto non segue alcuna fattura di acconto (per la sua regola IVA).",
-    "over": "Più di quanto resta: {left} va sull'acconto, il resto rimane sul pagamento.",
-    "go": "Registra {amount}",
-    "goEmpty": "Registra il pagamento",
-    "doneFull": "{amount} registrati ({reference}): l'acconto è pagato.",
-    "donePart": "{amount} registrati ({reference}): parte dell'acconto resta da pagare.",
-    "td02Issued": "Fattura di acconto {number} emessa.",
-    "td02FilesPending": "Fattura di acconto {number} emessa; i suoi file sono ancora in preparazione.",
-    "td02Later": "La fattura di acconto (TD02) segue da sola tra poco; se i suoi controlli la rifiutano, la emette l'amministrazione dall'acconto.",
-    "td02NotNeeded": "Non segue alcuna fattura di acconto.",
-    "problem": {
-      "amount": "Inserisci un importo sopra zero, ad es. 1872,00",
-      "date": "Scegli il giorno in cui è arrivato",
-      "future": "Un pagamento si registra quando è arrivato",
-      "reference": "Inserisci il riferimento della banca"
-    }
   },
   "sdiSend": {
     "title": "Invia {number} allo SDI",
@@ -1021,7 +991,6 @@
     "title": "Conferma che sei tu",
     "confirm": "Conferma",
     "sentence": {
-      "td02": "Emettere la fattura di acconto le dà il numero per sempre. Inserisci il codice dell'app di autenticazione.",
       "sdi": "Inviare una fattura allo SDI non si può annullare. Inserisci il codice dell'app di autenticazione.",
       "waive": "Rinunciare a un pagamento anticipato del cliente è una decisione del titolare. Digita il codice dell’app di autenticazione."
     },
@@ -1044,6 +1013,9 @@
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
       "softLocked": "Questo giorno è in un mese chiuso in modo leggero nella contabilità: non è stato scritto nulla. Apri di nuovo la finestra e scrivi perché va dentro lo stesso.",
+      "sdiAnotherWay": "Questa fattura è già andata al fisco per un’altra strada. Per mandarla lo stesso, apri la fattura e premi Invia.",
+      "sdiDepositNotSent": "La fattura dell’acconto non è arrivata al fisco, quindi anche questa resta qui. Riprova tra qualche minuto.",
+      "sdiDepositRefused": "Il fisco ha rifiutato la fattura dell’acconto. Prima ripara quella, poi manda questa.",
       "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "issue": {
@@ -1061,7 +1033,13 @@
       "rate_limited": "Troppe richieste: aspetta un momento.",
       "unavailable": "Il server della fabbrica non risponde: non è cambiato nulla.",
       "step_up": "Serve il codice dell'app di autenticazione.",
-      "internal": "Qualcosa non ha funzionato sul server: non è cambiato nulla."
+      "internal": "Qualcosa non ha funzionato sul server: non è cambiato nulla.",
+      "second": {
+        "ASK_WAITS": "Prima si chiede il prezzo a una seconda persona della fabbrica. Al cliente si chiede da solo, dopo il suo sì.",
+        "ASK_NO": "La seconda persona della fabbrica ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si chiede al cliente.",
+        "PAPER_WAITS": "Prima si chiede il prezzo a una seconda persona della fabbrica. Il documento si fa dopo il suo sì.",
+        "PAPER_NO": "La seconda persona della fabbrica ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si fa il documento."
+      }
     }
   },
   "amend": {
@@ -1465,7 +1443,7 @@
     "change": "Scegli un altro cliente",
     "code": "Codice",
     "taxMode": "Regime fiscale",
-    "noTax": "Ancora nessun dato fiscale: i prezzi sono senza IVA e l’IVA sarà aggiunta in seguito.",
+    "noTax": "Ancora nessun dato fiscale: i prezzi sono senza IVA e l’IVA arriva con la fattura.",
     "terms": "Termini di pagamento",
     "termsNone": "Quelli del cliente",
     "warnings_one": "Il cliente ha {count} avviso: vedi la sua scheda.",
@@ -2801,7 +2779,7 @@
         "HOLD": "fermo finché decide il Prodotto"
       },
       "partStyle": "il modello {code}",
-      "versions": "Versioni e modifiche ›",
+      "versions": "Versioni ›",
       "askChange": "Chiedi una modifica al modello…",
       "moreStyles_one": "Ancora {count} modello: aprilo dalla sua pagina.",
       "moreStyles_other": "Ancora {count} modelli: aprili dalle loro pagine.",
@@ -2840,7 +2818,7 @@
       },
       "refused": {
         "hide": "{material} si gestisce pelle per pelle: si riceve con un ricevimento d'acquisto, non come lotto del cliente.",
-        "lot": "{material} non si gestisce a lotti: non può essere un lotto del cliente.",
+        "lot": "{material} si gestisce pezzo per pezzo: non può entrare come merce del cliente.",
         "quantity": "{material}: una quantità sopra 0 con al massimo 4 decimali.",
         "place": "Quel posto ora non prende merce: scegline un altro.",
         "right": "Registrare la merce del cliente in questo stabilimento richiede il diritto di ricevere merce."
@@ -3040,7 +3018,8 @@
       "until": "Finché non rispondono, la riga resta in Tocca a {customer}.",
       "go": "Chiedi a {customer}",
       "doneEmail": "Chiesto a {customer}: è partita un'e-mail a {email}, e il compito è nel suo portale.",
-      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio."
+      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "doneAfterYes": "Prima risponde sul prezzo una seconda persona della fabbrica. A {customer} si chiede da solo, dopo il suo sì."
     },
     "menu": {
       "label": "Altro per questa riga",
@@ -3156,12 +3135,16 @@
       "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "plainAfterYes": "Salvato. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",
       "changedPortal": "Salvato · ordini di lavoro cambiati: {changed} · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "changedAfterYes": "Salvato · ordini di lavoro cambiati: {changed}. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "waitsEmail": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "waitsPortal": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "waitsAfterYes": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "bothEmail": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "bothPortal": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "bothAfterYes": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "askedAlready": "{customer} è già stato interpellato: la richiesta aspetta in Tocca a {customer}."
     },
     "request": {
@@ -3247,7 +3230,9 @@
         "cancelled": "l'ordine è annullato",
         "writtenOff": "{amount} abbuonati",
         "next": "prossimo: {what}, {date}",
-        "due": "scade il {date}"
+        "due": "scade il {date}",
+        "charged": "con {amount} di trasporto e altre spese",
+        "and": "{first} · {second}"
       },
       "adds": {
         "title": "Come si arriva al totale",
@@ -3260,7 +3245,8 @@
         "writtenOff": "Abbuonato",
         "paidTooMuch": "Pagato in più",
         "still": "Ancora da pagare",
-        "freight": "Trasporto in fattura, in nessun ordine"
+        "lines": "Quello che è stato ordinato",
+        "charged": "Trasporto e altre spese in fattura"
       },
       "fact": {
         "terms": "{terms}",
@@ -3280,6 +3266,11 @@
         "depositDueWords": "Aperto, scade il {date}",
         "notNeededExtra": "Non serve · aggiuntivo {amount} aperto, scade il {date}",
         "notNeededExtraWords": "Non serve · è aperto un acconto aggiuntivo, scade il {date}"
+      },
+      "transport": {
+        "ALL": "il trasporto, {amount} senza IVA, arriva in fattura",
+        "DELIVERY": "il trasporto arriva in fattura: {amount} senza IVA per ogni consegna",
+        "BOX": "il trasporto arriva in fattura: {amount} senza IVA per ogni collo"
       }
     },
     "payments": {
@@ -3802,9 +3793,9 @@
       "basedOn": {
         "quote": "Calcolato su: il costo a preventivo",
         "none": "Calcolato su: nessuna scheda costo dietro il preventivo",
-        "both": "Calcolato su: costo a preventivo {date} · rev {revision}",
+        "both": "Calcolato su: costo a preventivo {date} · versione {revision}",
         "date": "Calcolato su: costo a preventivo {date}",
-        "rev": "Calcolato su: scheda costo rev {revision}"
+        "rev": "Calcolato su: scheda costo della versione {revision}"
       },
       "final": "L'ordine è chiuso: il suo margine è definitivo.",
       "held": {

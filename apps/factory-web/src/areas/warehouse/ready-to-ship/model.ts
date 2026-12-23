@@ -216,6 +216,8 @@ export interface ShipmentLine {
   /** owr-s3-fin2 (ship.js:136-140): a hold in force; the leg to our warehouse (null: none); the days it is expected, arrived, delivered. */
   readonly held: boolean
   readonly leg: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null
+  /** Sent on from our warehouse: the boxes whose new label, with the customer's address, did not come out. */
+  readonly newLabelsMissing: readonly number[]
   readonly expectedAt: string | null
   readonly arrivedAt: string | null
   readonly deliveredAt: string | null
@@ -255,6 +257,7 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     trackingLink: row.trackingLink ?? null,
     held: row.held === true,
     leg: row.leg?.state ?? null,
+    newLabelsMissing: row.newLabelsMissing ?? [],
     expectedAt: row.expectedDeliveryAt ?? null,
     arrivedAt: row.leg?.arrivedAt ?? null,
     deliveredAt: row.deliveredAt ?? null,
@@ -318,3 +321,16 @@ export function foundIn(groups: readonly CustomerGroup[], q: string): CustomerGr
 /** The ticked orders of ONE customer for the window "Pack…". */
 export const packOrdersOf = (orders: readonly ReadyOrder[], orderIds: readonly string[]): { readonly id: string; readonly number: string; readonly lines: { workOrderSizeId: string; quantity: number }[] }[] =>
   orderIds.flatMap((id) => orders.filter((order) => order.salesOrderId === id)).slice(0, MAX_ORDERS).map((order) => ({ id: order.salesOrderId, number: order.number, lines: [...linesOf(order.cells)] }))
+
+/** A customer who has something to send. */
+export interface HasGoods {
+  readonly partyId: string
+  readonly name: string
+  readonly companyId: string
+}
+/** Who "New package…" may be for: everybody with ready pieces at the factory, or with goods in one of our warehouses. Each once, by name. */
+export function hasGoods(ready: readonly HasGoods[], sites: readonly { readonly companyId?: string | undefined; readonly atWarehouse: readonly { readonly customer: { readonly partyId: string; readonly name: string } }[] }[], company: string): HasGoods[] {
+  const there = sites.flatMap((site) => site.atWarehouse.map(({ customer }) => ({ partyId: customer.partyId, name: customer.name, companyId: site.companyId ?? company })))
+  const all = [...ready, ...there]
+  return all.filter((one, index) => all.findIndex((other) => other.partyId === one.partyId) === index).sort((a, b) => a.name.localeCompare(b.name))
+}

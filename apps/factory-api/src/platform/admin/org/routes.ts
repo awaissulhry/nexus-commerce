@@ -15,6 +15,8 @@ import {
   getSiteContract,
   listCompaniesContract,
 } from './contract'
+import { requireStepUp } from '../../auth/office/account'
+import { officeAuthOf } from '../../auth/sessions/office-auth'
 import { manifest } from './manifest'
 // B-W2a-41 (PLT-128): the floor languages of the sites.
 import { listFloorLanguagesContract, setFloorLanguagesContract } from './contract'
@@ -40,7 +42,7 @@ export default defineRoutes('admin-org', manifest, async (app) => {
   )
   app.get('/org/companies/:companyId', { schema: getCompanyContract }, async (request) => getCompany(request, request.params.companyId))
   app.patch('/org/companies/:companyId', { schema: editCompanyContract }, async (request) => ({
-    company: await editCompany(request, request.params.companyId, request.body, idempotencyKeyFrom(request)),
+    company: await editCompany(request, request.params.companyId, request.body, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request)),
   }))
 
   app.post('/org/sites', { schema: createSiteContract }, async (request, reply) => reply.code(201).send({ site: await createSite(request, request.body, idempotencyKeyFrom(request)) }))

@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted, orderAsCounted, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 // B-TH-105: the customer's own numbers.
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
@@ -283,6 +284,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
       shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
       yourYes: new Set([...asked].filter((id) => waits.get(id)?.forYou.some((row) => row.kind === 'ACCEPT') ?? false)),
+      // A price our own second person has not said yes to is not shown: the sum is made of the prices they know.
+      counted: reader.seesPrices ? await countedPrices(client, read.orders.map((order) => order.id)) : new Map<string, CountedOrder>(),
     }
   })
   const latest = latestByShipment(read.tracking)
@@ -326,7 +329,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         requestedDate: dayOrNull(order.requestedDate),
         // Next round 2026-12-18 (PR-2's leftover): the goods only — a fee line is no piece (the order page's totals: orderProgress `fees`).
         pieces: sumPieces(lines.filter((line) => line.kind !== 'FEE').map((line) => pieces.get(line.id)!)),
-        netAmount: asMoney('price', order.netAmount),
+        netAmount: asMoney('price', orderAsCounted(order, tenant.counted.get(order.id)).netAmount),
         currency: order.currency,
         nextShipment: nextShipmentOf(shipments, latest),
         progressPercent: null as number | null,
@@ -409,7 +412,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     for (const row of page.slice(0, PROGRESS_ROWS)) {
       if (row.kind !== 'ORDER' || !isStillToShip(row.status)) continue
       const lines = read.lines.filter((line) => line.orderId === row.id)
-      row.progressPercent = (await progressFor(reader, row.id, lines, now)).view.percent
+      row.progressPercent = (await progressFor(reader, row.id, lines, now)).shown.percent
     }
   }
   // owr-s2-23 (S4's ask; design prod.js:80): each row of the page with its picture, by the ONE order picture rule (./pictures.ts).
@@ -454,25 +457,28 @@ export function progressOfLines(lines: readonly PortalLine[], shipped: readonly 
  * factory-domain orderMoneyPartsOf: the order's gross less what is never billed, its credit notes' share and what is paid; a
  * cancelled order owes 0). Read in the tenant's scope for this one order only: never another customer's figure.
  */
-async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], order: { readonly id: string; readonly grossAmount: number; readonly status: string }, requestIds: readonly string[]) {
-  const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
+async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], order: { readonly id: string; readonly grossAmount: number; readonly status: string }, requestIds: readonly string[], counted: CountedOrder | null) {
+  const lines = linesAsCounted(await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } }), counted)
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
   // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid". Next round (Q1 = A): +
   // `neverBilled` — the Money tab's NEVER_BILLED row (pieces closed short and credited charges; the page names each part by its lines), and
   // the charges the factory credited (the same lines the rule read), so each line can say so (`feeCredited`).
   const creditedFees = new Set(lines.filter((line) => line.kind === 'FEE' && line.feeCreditedAt !== null).map((line) => line.id))
-  return { paidOn: await paidOnDeposits(client, requestIds), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
+  return { paidOn: await paidOnDeposits(client, requestIds), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id) }
 }
 // ── end B-OM-005 ──
 
 export async function orderRecord(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
-  const order = await partnerOrder(request, reader, orderId)
+  const found = await partnerOrder(request, reader, orderId)
   // N22 (session 6): what a designer sees of this order; prices the brand's Admin shared on it show in this answer only.
-  const { sees, seesPrices } = await orderPrivacy(request, reader, { salesOrderId: order.id })
+  const { sees, seesPrices } = await orderPrivacy(request, reader, { salesOrderId: found.id })
+  // A price our own second person has not said yes to is not on the page: each line and every sum stand at the prices the customer knows.
+  const counted = seesPrices ? ((await reader.inTenant((client) => countedPrices(client, [found.id]))).get(found.id) ?? null) : null
+  const order = orderAsCounted(found, counted)
   const read = await request.withClient(async (client) => {
-    const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): the Lines tab shows them, closed
+    const lines = linesAsCounted(await readLines(client, [order.id], { takenOut: true }), counted) // s2-lines-tabs (R6): the Lines tab shows them, closed
     const states = await readLineStates(client, order.id, lines) // s2-lines-tabs: the Status column
     const lineFiles = await readLineFiles(client, lines.map((line) => line.id), reader.seesPrices)
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
@@ -504,7 +510,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     level: await shareLevelOf(client, reader.session.partyId),
     // ── B-OM-005: what is paid on each of its deposit requests, and the order's still to pay — the customer's own order (the
     // partner read found it), read in the tenant's scope, with the price grain only ──
-    money: seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
+    money: seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id), counted) : null,
     // owr-b-83 (F16, S6; prototype rec.js:118 / :372 / :378): each goods line's LEATHER by name — the ONE reader the office's order page and
     // the price read (pricing/agreed-or-list orderLineLeatherNames). The partner role cannot read option values: read here, in the tenant's
     // scope, for the order's own lines only (the partner read above found them). The name only, never its id; never a price.
@@ -647,10 +653,11 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,
-      netAmount: asMoney('price', order.netAmount),
+      // What its invoices ask beside its lines (transport, a change's fee) is in the total, as on the Money tab.
+      netAmount: asMoney('price', order.netAmount + (tenant.money?.charged.net ?? 0)),
       // An order without tax details: its invoices add the VAT.
-      vatAmount: asMoney('price', order.vatAmount + (tenant.money?.vat.invoiced ?? 0)),
-      grossAmount: asMoney('price', order.grossAmount + (tenant.money?.vat.invoiced ?? 0)),
+      vatAmount: asMoney('price', order.vatAmount + (tenant.money ? tenant.money.vat.invoiced + tenant.money.charged.gross - tenant.money.charged.net : 0)),
+      grossAmount: asMoney('price', order.grossAmount + (tenant.money ? tenant.money.vat.invoiced + tenant.money.charged.gross : 0)),
       vatLater: tenant.money ? tenant.money.vat.later : order.taxMode === null,
       reconfirmNeeded: order.reapprovalNeededAt !== null,
       cancelledOn: order.status === 'CANCELLED' && order.closedAt ? businessDate(order.closedAt) : null,
@@ -704,7 +711,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // owr-s1-r5-2: + the artwork asked on the Draft / Sent order it was confirmed from (../orders/design-records.ts, read through).
     const fromRequest = readsApprovals ? carriedWhere(await carriedRequestsOf(client, [order.id])) : null
     // owr-s2-2 (web C's ask, P5): the oldest design approval that waits for this person — its id for the design window (this party's).
-    const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
+    const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
     const waiting = waitingApproval ? 1 : 0
     const mockupOf = await lineMockupsOf(client, partyId, lineIds, reader.seesPrices) // owr-s4-f2b: the ONE rule (./line-mockups.ts)
     // owr-s2-1: the remake rule in ONE place (./remakes.ts; the sheet's rows read it too).

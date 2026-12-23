@@ -14,6 +14,16 @@
 .fw-boxpage-count b { font-size: 28px; font-variant-numeric: tabular-nums; }
 .fw-boxpage-also { font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
 .fw-boxpage-also a { margin-right: var(--nds-space-8); color: var(--nds-text-link); }
+/* The customer's portal: its name and its colour on top, the picture of the order beside the pieces. */
+.fw-boxpage-brand { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 56px; padding: var(--nds-space-8) var(--nds-space-16); border-top: 4px solid var(--nds-primary); border-bottom: 1px solid var(--nds-border); }
+.fw-boxpage-brand img { display: block; max-width: 180px; max-height: 36px; object-fit: contain; }
+.fw-boxpage-brand img.for-dark, .dark .fw-boxpage-brand img.for-light { display: none; }
+.dark .fw-boxpage-brand img.for-dark { display: block; }
+.fw-boxpage-brand > span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-text-inverse); font-weight: var(--nds-font-weight-bold); }
+.fw-boxpage-brand > b { overflow-wrap: anywhere; font-size: var(--nds-font-size-md); }
+.fw-boxpage-picture { display: grid; justify-items: center; gap: var(--nds-space-4); margin: 0; }
+.fw-boxpage-picture figcaption { max-width: 80px; font-size: var(--nds-font-size-xs); line-height: 1.2; color: var(--nds-text-muted); text-align: center; }
+.fw-boxpage-what { display: flex; align-items: center; gap: var(--nds-space-14); }
 .fw-boxpage-foot { position: sticky; bottom: 0; display: grid; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16) calc(var(--nds-space-16) + env(safe-area-inset-bottom)); border-top: 1px solid var(--nds-border); background: var(--nds-surface); font-size: var(--nds-font-size-md-minus); }
 .fw-boxpage-foot > p { text-align: center; }
 .fw-boxpage .fw-boxpage-act { justify-content: center; width: 100%; padding: 13px; font-size: 16px; }

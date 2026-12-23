@@ -206,6 +206,8 @@ export const CHARGE_ADDED_ACTION = 'orders.addCharge'
 export const ORDER_LOG_ACTIONS = [
   'DRAFT_STARTED',
   'DRAFT_CHANGED',
+  'DRAFT_DELETED',
+  'DRAFT_BROUGHT_BACK',
   'LINES_ADDED',
   'LINE_CHANGED',
   'LINE_TAKEN_OUT',
@@ -264,6 +266,8 @@ export const ORDER_LOG_ACTIONS = [
   'DESIGNER_CONTACT',
   'DESIGNER_PASS',
   'CHANGED_ON_FLOOR',
+  // Quality (or the team leader's "Work again") sent a basket back: a move too, with why (./build sentBackRow); the office's only.
+  'SENT_BACK_ON_FLOOR',
   // A new design reached the baskets; who sees a file changed. Office only.
   'DESIGN_ON_FLOOR',
   'FILE_READERS_CHANGED',
@@ -310,6 +314,8 @@ export interface ActionFace {
 export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.freeze({
   DRAFT_STARTED: 'file-plus',
   DRAFT_CHANGED: 'pencil',
+  DRAFT_DELETED: 'list-minus',
+  DRAFT_BROUGHT_BACK: 'undo-2',
   LINES_ADDED: 'list-plus',
   LINE_CHANGED: 'pencil-line',
   LINE_TAKEN_OUT: 'list-minus',
@@ -362,6 +368,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGNER_CONTACT: 'lock',
   DESIGNER_PASS: 'send',
   CHANGED_ON_FLOOR: 'factory',
+  SENT_BACK_ON_FLOOR: 'factory',
   DESIGN_ON_FLOOR: 'image',
   FILE_READERS_CHANGED: 'lock',
   FLOOR_PHOTO_KEPT: 'lock',
@@ -394,6 +401,8 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
 const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'portalOrdering.createDraft': 'DRAFT_STARTED',
   'portalOrdering.changeDraft': 'DRAFT_CHANGED',
+  'portalOrdering.holdDiscard': 'DRAFT_DELETED',
+  'portalOrdering.bringBack': 'DRAFT_BROUGHT_BACK',
   'portalOrdering.addLines': 'LINES_ADDED',
   'portalOrdering.addCustomLine': 'LINES_ADDED',
   [SENT_LINE_ADDED_ACTION]: 'LINES_ADDED', // owb-of-wf3

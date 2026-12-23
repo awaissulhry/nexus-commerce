@@ -4,7 +4,7 @@
     "free_one": "{count} persona ora non ha cesti.",
     "free_other": "{count} persone ora non hanno cesti."
   },
-  "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori: vedi solo le squadre. Il capo squadra dà i cesti dal telefono.",
+  "noNames": "Chi ha quale cesto resta sui telefoni del reparto. Il capo squadra dà i cesti lì.",
   "person": {
     "since": "dalle {when}",
     "paused": "in pausa, {when}",

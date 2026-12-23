@@ -10,8 +10,8 @@ import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { lastTakenBack } from '../notices/taken-back'
 import { linkTokenHash, matchesLinkHash, mintLinkToken, parseLinkToken } from '@nexus/factory-domain/links/token'
-import { documentTitle, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
-import { documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
+import { documentTitle, hasRightOne, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
+import { countsNoMore, documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
 import type { DOCUMENT_LINK_REASONS } from '@nexus/factory-domain/shipping/events'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -26,7 +26,7 @@ import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { attachStateProblem } from './attach'
 import { closeByHandTask } from './by-hand'
-import { contactsOf, documentsClock, documentsCommand, lockShipmentDocuments, readDocuments } from './read'
+import { annulledNotesOf, contactsOf, documentsClock, documentsCommand, lockShipmentDocuments, readDocuments, replacedPapersOf } from './read'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
 import { admitted } from '../../../platform/auth/token-gate'
@@ -147,7 +147,9 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     const read = await readDocuments(client, shipment)
     // B-OP-042 (order page N6): the mail names every order it carries (all the customer's own), the first first.
     const orders = await orderRefsOfShipment(client, shipment)
-    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), read, orders }
+    // A paper that counts no more stays on their page, marked: the mail says it the same way.
+    const [annulled, replaced] = [await annulledNotesOf(client, shipment.id), await replacedPapersOf(client, shipment.id)]
+    return { addresses, suppressed: new Set(suppressed.map((row) => row.address)), read, orders, annulled, replaced }
   })
   const addresses = facts.addresses.filter((address) => !facts.suppressed.has(address))
   const skipped: { email: string; reason: 'SUPPRESSED' | 'ALREADY_SENT' | 'ASKED_RECENTLY' }[] = facts.addresses.filter((address) => facts.suppressed.has(address)).map((address) => ({ email: address, reason: 'SUPPRESSED' as const }))
@@ -162,7 +164,11 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
   // The documents the link shows now, for the mail's list (the copies already on the shipment).
   const { read } = facts
   const locale = localeOf(read.order?.language)
-  const titles = linkDocuments(read.facts.shared, read.documents.documents).map((entry) => (entry.kind === 'OTHER' ? entry.title : documentTitle({ kind: entry.kind, number: entry.number, style: entry.style ? { id: '', ...entry.style } : null, language: entry.language }, locale)))
+  const listed = linkDocuments(read.facts.shared, read.documents.documents, facts.annulled, facts.replaced)
+  const titles = listed.map((entry) => {
+    const title = entry.kind === 'OTHER' ? entry.title : documentTitle({ kind: entry.kind, number: entry.number, style: entry.style ? { id: '', ...entry.style } : null, language: entry.language }, locale)
+    return countsNoMore(title, entry, locale, hasRightOne(listed, entry))
+  })
   const days = request.expiresInDays ?? LINK_EXPIRY_DAYS
   // Minted here, outside the command: only their hashes enter the transaction.
   const minted = new Map(addresses.map((address) => {
@@ -170,7 +176,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     return [address, { linkId, outboundId: newId(), token: mintLinkToken({ tenantId, partyId: shipment.partyId, linkId }).value }] as const
   }))
   const mailFor = (expiresAt: Date, url: string | null) =>
-    documentsLinkMail({ locale, shipmentNumber: shipment.number, customerRef: orderWordsOf(facts.orders), titles, expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
+    documentsLinkMail({ locale, shipmentNumber: shipment.number, customerRef: orderWordsOf(facts.orders), titles, declaration: listed.some((entry) => entry.kind === 'DECLARATION_OF_CONFORMITY' && entry.replacedOn === null), expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
 
   let outcome: { readonly result: SendResult; readonly replayed: boolean }
   try {

@@ -44,12 +44,14 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
     UNKNOWN_SENDER: 'its sender is not a contact of the record',
     THREAD_CLOSED: 'the thread it answers is closed',
   },
+  // What a supplier changed of its own profile.
+  changed: { ADDRESS: 'one address', ADDRESSES: 'some addresses', CONTACT: 'one contact', CONTACTS: 'some contacts', WEBSITE: 'the website' },
   // B-W2b-307: the approval engine's kinds of request (factory-domain approvals/rules APPROVAL_TASK_KINDS).
   taskKind: {
     PURCHASE_ORDER: 'purchase order',
     PURCHASE_ORDER_CHANGE: 'purchase order change',
-    SALES_ORDER: 'sales order',
-    SALES_ORDER_CHANGE: 'sales order change',
+    SALES_ORDER: 'customer’s order',
+    SALES_ORDER_CHANGE: 'change of a customer’s order',
     PRICE_CHANGE: 'price change',
     STOCK_ADJUSTMENT: 'stock adjustment',
     COUNT_VARIANCE: 'count difference',
@@ -120,7 +122,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PO_NOT_CONFIRMED.HOURS_other': 'Purchase order {number} to {supplier} is not confirmed {count} hours after it was sent.',
   'PO_NOT_CONFIRMED.blocks': 'The goods are needed by {neededDate}.',
 
-  'SCAN_CORRECTION.PENDING': 'A correction of the scan of bundle {bundle} at {operation} ({workOrder}) waits for a decision.',
+  'SCAN_CORRECTION.PENDING': 'Basket {bundle}, {operation}: somebody corrected what was counted. Say if it is right.',
   'SCAN_CORRECTION.blocks': "{workOrder}'s progress counts the report as it was until the correction is decided.",
 
   'SCAN_REFUSAL.REFUSED': 'A scan sent from {device} was refused: {message}',
@@ -161,11 +163,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'NCR_DECISION.WAITING_APPROVAL': 'NCR {number} waits for the approval of its decision {code} for {quantity}.',
   'NCR_DECISION.blocks': 'It is not carried out, and the NCR is not decided, until another person approves it.',
   // B-W2b-189: a supplier's profile change and a supplier's document, each waiting for a check.
-  'SUPPLIER_CHANGE.WAITING': '{supplier} sent changes of its profile for our check (addresses: {addresses}, contacts: {contacts}).',
+  'SUPPLIER_CHANGE.WAITING': '{supplier} changed {changed}. Say if it is right.',
   'SUPPLIER_CHANGE.blocks': 'Nothing changes on our side until you approve it; the supplier sees it waiting for our check.',
-  // B-W2b-F15: a change of the supplier's website (B-W2b-F13a), alone or with addresses and contacts.
-  'SUPPLIER_CHANGE.WAITING_WEBSITE': '{supplier} sent a change of its website for our check.',
-  'SUPPLIER_CHANGE.WAITING_WITH_WEBSITE': '{supplier} sent changes of its profile for our check (website, addresses: {addresses}, contacts: {contacts}).',
   'SUPPLIER_DOCUMENT.WAITING': '{supplier} sent {name} for our check.',
   'SUPPLIER_DOCUMENT.blocks': 'It is not shared back and does not count for the required documents until someone accepts it.',
 
@@ -222,10 +221,10 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'DELIVERY_ADDRESS.blocks': 'No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.',
   // B-W2b-307: change orders, SMV changes, inspection plan versions and the approval engine's requests.
   // B-SA-044: a work-order change waiting for who may apply it ({cells}: "M 40 → 36, L 20 → 24"; {extra}: "2 M").
-  'WORK_ORDER_CHANGE.LOWER': 'Work order {number}: lower it to order {order} ({cells}).',
-  'WORK_ORDER_CHANGE.LOWER_EXTRA': 'Work order {number}: lower it to order {order} ({cells}); already cut beyond it: {extra}.',
-  'WORK_ORDER_CHANGE.MAKE_MORE': 'Work order {number}: make more for order {order} ({cells}).',
-  'WORK_ORDER_CHANGE.MAKE_MORE_NEW': 'Order {order}: make a new work order ({cells}).',
+  'WORK_ORDER_CHANGE.LOWER': 'Order {order} has fewer pieces now ({cells}). Make work order {number} smaller too?',
+  'WORK_ORDER_CHANGE.LOWER_EXTRA': 'Order {order} has fewer pieces now ({cells}). Make work order {number} smaller too? Already cut beyond it: {extra}.',
+  'WORK_ORDER_CHANGE.MAKE_MORE': 'Order {order} has more pieces now ({cells}). Make more in work order {number}?',
+  'WORK_ORDER_CHANGE.MAKE_MORE_NEW': 'Order {order} has more pieces now ({cells}). Make a work order for them?',
   'WORK_ORDER_CHANGE.blocks': 'The order was changed: its work order keeps the old figures until you apply the change or leave it as is.',
   // The designer's wall: what waits for the office's press.
   'DESIGNER_WAITS.MESSAGE': '{name} wrote something for {customer} ({number}): look and send it.',
@@ -251,6 +250,33 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MAIL_STOPPED.NO_ANSWER.blocks': 'Mails wait. The app tries again every few minutes and sends them by itself.',
   'MAIL_STOPPED.LIMIT': "Today's mails from {address} are used up.",
   'MAIL_STOPPED.LIMIT.blocks': 'New mails wait and go by themselves. You can raise the limit on Connections.',
+  'ACCIDENT_REPORTED.NEW': 'An accident was reported: read it. {place}, {happenedAt}.',
+  'ACCIDENT_REPORTED.NOT_JUDGED': 'The accident of {happenedAt}, {place}: say how serious it is.',
+  'ACCIDENT_REPORTED.blocks': 'The law counts in hours: what is written there says if INAIL must know.',
+  'INAIL_DEADLINE.DUE_one': 'INAIL must have the report of accident {number} by {dueAt}: {count} hour left.',
+  'INAIL_DEADLINE.DUE_other': 'INAIL must have the report of accident {number} by {dueAt}: {count} hours left.',
+  'INAIL_DEADLINE.LAST_HOUR': 'INAIL must have the report of accident {number} by {dueAt}: less than one hour left.',
+  'INAIL_DEADLINE.LATE': 'The report of accident {number} to INAIL is late: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.FATAL_one': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_other': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hours left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LAST_HOUR': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, less than one hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LATE': 'Accident {number} is fatal, or a life is in danger, and INAIL has no report: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.NO_DAYS': 'Accident {number}, lost days: write how many days each hurt person stays away. 0 is an answer.',
+  'INAIL_DEADLINE.NO_DAYS.blocks': 'From one day on INAIL must know, and the hours for it start only when the days and the certificate are written there.',
+  'INAIL_DEADLINE.NOBODY': 'Accident {number}, lost days: write who was hurt, and how many days they stay away.',
+  'INAIL_DEADLINE.CERTIFICATE_AND_DAYS': 'Accident {number}: one report waits for the medical certificate, and for another person write how many days they stay away. 0 is an answer.',
+  'INAIL_DEADLINE.NORMAL': 'Accident {number}: the report of the 24 hours is sent. INAIL may want the normal report too: write it there, or that it is not needed.',
+  'INAIL_DEADLINE.NOT_NAMED': 'Accident {number}: somebody who was hurt has no name yet. Say who it was.',
+  'INAIL_DEADLINE.NOT_NAMED.blocks': 'It cannot be closed before, and a report to INAIL needs the name.',
+  'INAIL_DEADLINE.NORMAL.blocks': 'Ask your safety consultant. The answer stays with the accident.',
+  'INAIL_DEADLINE.CERTIFICATE': 'Accident {number}: the report to INAIL waits for the medical certificate. Write when it came.',
+  'INAIL_DEADLINE.CERTIFICATE.blocks': 'The 48 hours for the report count from the certificate.',
+  'INAIL_DEADLINE.blocks': 'Send it on the INAIL portal, then write its protocol number at the accident.',
+  'FINAL_INSPECTION.NOT_STARTED_one': '{number}: {count} piece waits for its final inspection ({style}).',
+  'FINAL_INSPECTION.NOT_STARTED_other': '{number}: {count} pieces wait for their final inspection ({style}).',
+  'FINAL_INSPECTION.OPEN_one': '{number}: the final inspection is open for {count} piece ({style}).',
+  'FINAL_INSPECTION.OPEN_other': '{number}: the final inspection is open for {count} pieces ({style}).',
+  'FINAL_INSPECTION.blocks': 'Nothing of it is shipped before this check is signed.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
@@ -260,13 +286,21 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
+  'PAPER_MISSING.box.DECLARATION': 'Box {number} for {customer} is packed and can not leave: the EU declaration of {style} is missing.',
+  'PAPER_MISSING.box.USER_INFORMATION': 'Box {number} for {customer} is packed and can not leave: the paper for the user of {style} is missing.',
+  'PAPER_MISSING.box.BOTH': 'Box {number} for {customer} is packed and can not leave: the EU declaration and the paper for the user of {style} are missing.',
+  'PAPER_MISSING.box.pieces': 'Pieces in the box: {pieces}.',
+  'PAPER_MISSING.box.more': 'Pieces in the box: {pieces}. More packed boxes that wait for it: {more}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
   'SMV_CHANGE.blocks': 'Routings, piece rates and costs keep the current minutes until a second person approves it.',
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
   'PLAN_VERSION.blocks': 'Inspections keep using the approved version until a second person approves this one.',
-  'APPROVAL_TASK.PENDING': 'Waiting for your yes ({taskKind}): {summary}.',
+  'APPROVAL_TASK.PENDING': 'Say yes or no to a {taskKind}: {summary}.',
+  'APPROVAL_TASK.CHANGED': '{summary}: it changed after the yes was asked. {asker} must ask again.',
+  'YES_AGAIN.CHANGED': 'You asked for a yes, and it changed since: {summary}. Ask again.',
+  'YES_AGAIN.blocks': 'Nobody can say yes to it as it was asked.',
   'APPROVAL_TASK.blocks': 'Nothing of it is carried out until someone who did not ask for it approves it.',
   // B-W2b-385 (NT1:02)
   'INQUIRY_WAITING.ASSIGNED': 'Inquiry {number} from {from} has waited more than a working day for your answer.',
@@ -312,16 +346,20 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.FLOOR_ASK.orders_manage': 'No designer is on this order: answer it, or give it to one.',
   'why.FLOOR_ASK.production_calls_answer': 'You are the designer on this order.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
+  'why.FINAL_INSPECTION.quality_inspections_record': 'You check garments at this site, for this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
   'why.MACHINE_BROKEN.plant_requests_triage': 'You answer what the benches report about machines.',
   'why.MAIL_STOPPED.integrations_manage': 'You manage the connections of the factory.',
+  'why.ACCIDENT_REPORTED.safety_incidents_manage': "You keep this site's incidents.",
+  'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
+  'why.YES_AGAIN.approvals_request': 'You asked for it.',
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
@@ -417,7 +455,7 @@ export function poNotConfirmedWords(facts: { readonly number: string; readonly s
 }
 
 export function scanCorrectionWords(facts: { readonly workOrder: string; readonly operation: string; readonly bundle: string }): RowWords {
-  return { sentence: phrase('SCAN_CORRECTION.PENDING', { workOrder: facts.workOrder, operation: facts.operation, bundle: facts.bundle }), blocks: phrase('SCAN_CORRECTION.blocks', { workOrder: facts.workOrder }) }
+  return { sentence: phrase('SCAN_CORRECTION.PENDING', { operation: facts.operation, bundle: facts.bundle }), blocks: phrase('SCAN_CORRECTION.blocks', { workOrder: facts.workOrder }) }
 }
 
 /** `message`: the refusal as the floor recorded it (the scans module's words). */
@@ -500,12 +538,11 @@ export function quoteAnswerWords(facts: { readonly number: string; readonly revi
   return `Quote ${facts.number} (revision ${facts.revision}) you sent to ${facts.customer} is not answered yet.`
 }
 
-/** B-W2b-189: a supplier's change of its profile waiting for the buyer (how many addresses and contacts it changes). */
+/** B-W2b-189: a supplier's change of its profile waiting for the buyer, in words: "one address, the website" (B-W2b-F15: the website says itself). */
 export function supplierChangeWords(facts: { readonly supplier: string; readonly addresses: number; readonly contacts: number; readonly website?: boolean }): RowWords {
-  // B-W2b-F15: a change of the website says so (a website-only change read "addresses: 0, contacts: 0").
-  const key = facts.website !== true ? 'SUPPLIER_CHANGE.WAITING' : facts.addresses + facts.contacts === 0 ? 'SUPPLIER_CHANGE.WAITING_WEBSITE' : 'SUPPLIER_CHANGE.WAITING_WITH_WEBSITE'
-  const params: WordParams = key === 'SUPPLIER_CHANGE.WAITING_WEBSITE' ? { supplier: facts.supplier } : { supplier: facts.supplier, addresses: facts.addresses, contacts: facts.contacts }
-  return { sentence: phrase(key, params), blocks: phrase('SUPPLIER_CHANGE.blocks') }
+  const some = (count: number, one: string, more: string): string[] => (count === 0 ? [] : [count === 1 ? one : more])
+  const changed = [...some(facts.addresses, 'ADDRESS', 'ADDRESSES'), ...some(facts.contacts, 'CONTACT', 'CONTACTS'), ...(facts.website === true ? ['WEBSITE'] : [])]
+  return { sentence: phrase('SUPPLIER_CHANGE.WAITING', { supplier: facts.supplier, changed }), blocks: phrase('SUPPLIER_CHANGE.blocks') }
 }
 
 /** B-W2b-189: a supplier's document waiting for our check (`name`: the file's name as sent). */
@@ -582,8 +619,13 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 }
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string }): RowWords {
-  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+  const { box, moreBoxes = 0, papers, style } = facts
+  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  return {
+    sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),
+    blocks: moreBoxes === 0 ? phrase('PAPER_MISSING.box.pieces', { pieces: box.pieces }) : phrase('PAPER_MISSING.box.more', { pieces: box.pieces, more: moreBoxes }),
+  }
 }
 
 /** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */
@@ -601,6 +643,31 @@ export function floorAskWords(facts: { readonly code: FloorAskCode; readonly sai
   const said = facts.said?.replace(/\s+/g, ' ').trim() ?? ''
   const base = { number, about }
   return { sentence: said === '' ? phrase(`FLOOR_ASK.${facts.code}`, base) : phrase('FLOOR_ASK.SAID', { ...base, said: said.length > SAID_MAX ? `${said.slice(0, SAID_MAX - 1).trimEnd()}…` : said }), blocks: phrase('FLOOR_ASK.blocks') }
+}
+
+/** An accident to read, or to say how serious it is: where and when, never who, never what was written. */
+export function accidentWords(facts: { readonly seen: boolean; readonly place: string; readonly happenedAt: string }): RowWords {
+  const { seen, ...base } = facts
+  return { sentence: phrase(seen ? 'ACCIDENT_REPORTED.NOT_JUDGED' : 'ACCIDENT_REPORTED.NEW', base), blocks: phrase('ACCIDENT_REPORTED.blocks') }
+}
+
+/** The report to INAIL and the hours that are left (`minutesLeft`, negative: late): the accident's number, never the person or the kind of report. */
+export function inailDeadlineWords(facts: { readonly number: string; readonly dueAt: string; readonly minutesLeft: number; /** Nobody wrote the report of a fatal accident yet: its hours run all the same. */ readonly fatal?: boolean }): RowWords {
+  const { minutesLeft, fatal = false, ...base } = facts
+  const hours = Math.floor(minutesLeft / 60)
+  const sentence =
+    minutesLeft < 0
+      ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LATE' : 'INAIL_DEADLINE.LATE', base)
+      : hours < 1
+        ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LAST_HOUR' : 'INAIL_DEADLINE.LAST_HOUR', base)
+        : phrase(fatal ? 'INAIL_DEADLINE.FATAL' : 'INAIL_DEADLINE.DUE', { ...base, count: hours })
+  return { sentence, blocks: phrase('INAIL_DEADLINE.blocks') }
+}
+
+/** What is missing before the hours of a report to INAIL can run (the days of absence, who was hurt, the medical certificate), or after a fatal accident's. */
+export type InailMissing = 'NO_DAYS' | 'NOBODY' | 'CERTIFICATE' | 'CERTIFICATE_AND_DAYS' | 'NORMAL' | 'NOT_NAMED'
+export function inailMissingWords(missing: InailMissing, number: string): RowWords {
+  return { sentence: phrase(`INAIL_DEADLINE.${missing}`, { number }), blocks: phrase(missing === 'CERTIFICATE' || missing === 'NORMAL' || missing === 'NOT_NAMED' ? `INAIL_DEADLINE.${missing}.blocks` : 'INAIL_DEADLINE.NO_DAYS.blocks') }
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */
@@ -623,6 +690,12 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
   sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
   blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
 })
+
+/** Finished garments whose order has its final inspection still to come (`open`: it was started). */
+export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {
+  const { open, ...base } = facts
+  return { sentence: phrase(open ? 'FINAL_INSPECTION.OPEN' : 'FINAL_INSPECTION.NOT_STARTED', base), blocks: phrase('FINAL_INSPECTION.blocks') }
+}
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */
 export function workOrderChangeWords(facts: { readonly kind: 'LOWER_TO_ORDER' | 'MAKE_MORE'; readonly number: string | null; readonly order: string; readonly cells: string; readonly extra: string | null }): RowWords {
@@ -656,6 +729,12 @@ export function planVersionWords(facts: { readonly code: string; readonly number
 /** B-W2b-307: a request of the approval engine waiting for the viewer's yes (`summary`: the request's line, no money). */
 export function approvalTaskWords(facts: { readonly kind: string; readonly summary: string }): RowWords {
   return { sentence: phrase('APPROVAL_TASK.PENDING', { taskKind: [facts.kind], summary: facts.summary.replace(/[.\s]+$/, '') }), blocks: phrase('APPROVAL_TASK.blocks') }
+}
+
+/** Its record changed since it was asked: for who may decide it, who must ask again; for who asked (`asker` null), the same to do. */
+export function yesChangedWords(facts: { readonly summary: string; readonly asker: string | null }): RowWords {
+  const summary = facts.summary.replace(/[.\s]+$/, '')
+  return facts.asker === null ? { sentence: phrase('YES_AGAIN.CHANGED', { summary }), blocks: phrase('YES_AGAIN.blocks') } : { sentence: phrase('APPROVAL_TASK.CHANGED', { summary, asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
 }
 
 /** B-W2b-385 (NT1:02): an inquiry waiting for us over a working day, the assignee's or nobody's yet. */

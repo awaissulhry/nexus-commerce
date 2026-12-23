@@ -38,7 +38,7 @@
     "PAUSED": "Paused {count}",
     "NOBODY": "Nobody yet {count}",
     "OTHERS": "Suppliers and workshops {count}",
-    "DOOR_CLOSED": "Door closed {count}"
+    "DOOR_CLOSED": "May not sign in {count}"
   },
   "state": {
     "ASKS": "Asks for a new link",
@@ -51,7 +51,7 @@
     "PAUSED": "Paused",
     "endsIn_one": "Ends in {count} day",
     "endsIn_other": "Ends in {count} days",
-    "DOOR_CLOSED": "Door closed"
+    "DOOR_CLOSED": "May not sign in"
   },
   "when": {
     "today": "Today {time}",
@@ -67,7 +67,7 @@
     "paused": "Since {date}",
     "ended": "Since {date}",
     "lastFrom": "{when} · {place}",
-    "doorOff": "The portal is off for all of them.",
+    "doorOff": "Nobody of them may sign in.",
     "blocked": "The organisation is blocked or archived.",
     "askedMail": "{when}. Mail works: tell them to press “I forgot my password”.",
     "askedMailCode": "{when}. Mail works: tell them to ask for a code by e-mail."
@@ -95,15 +95,15 @@
     "giveName": "Give {name} a login…",
     "add": "Add a person…",
     "preview": "See their portal",
-    "openDoor": "Open the door"
+    "openDoor": "Let them sign in"
   },
   "brand": {
     "nobody": "nobody can sign in",
     "blocked": "blocked: nobody can sign in",
-    "on_one": "portal is on · {count} person",
-    "on_other": "portal is on · {count} people",
-    "off_one": "portal is off · {count} person",
-    "off_other": "portal is off · {count} people"
+    "on_one": "may sign in · {count} person",
+    "on_other": "may sign in · {count} people",
+    "off_one": "may not sign in · {count} person",
+    "off_other": "may not sign in · {count} people"
   },
   "mailOff": {
     "title": "Mail is not connected.",
@@ -120,7 +120,7 @@
     "mayNotEnter": "{brand} may not sign in",
     "nobody": "Nobody of {brand} can sign in yet",
     "nobodyHint": "With a login they send orders and see their designs. The link goes by WhatsApp or copy.",
-    "shut": "The door of {brand} is closed: nobody can sign in.",
+    "shut": "{brand} may not sign in.",
     "blocked": "{brand} is blocked or archived: nobody can sign in."
   },
   "field": {
@@ -150,9 +150,9 @@
     "untilNeeded": "This login must end on a day."
   },
   "fact": {
-    "opens": "The portal of {brand} opens with it.",
-    "opensBack_one": "The door of {brand} is closed. It opens with this: {count} person comes back.",
-    "opensBack_other": "The door of {brand} is closed. It opens with this: {count} people come back."
+    "opens": "With this {brand} may sign in.",
+    "opensBack_one": "{brand} may not sign in now. With this they may: {count} person comes back.",
+    "opensBack_other": "{brand} may not sign in now. With this they may: {count} people come back."
   },
   "invite": {
     "title": "A login for a person of {brand}",
@@ -212,19 +212,19 @@
     "better": "Only for a while? Then press Pause instead."
   },
   "closeDoor": {
-    "title": "Close the door for all of {brand}?",
+    "title": "Stop the sign-in for all of {brand}?",
     "sub_one": "{count} person. Signed out now.",
     "sub_other": "{count} people. Everybody is signed out now.",
-    "go": "Close the door",
+    "go": "Stop the sign-in",
     "orders": "Their orders go on. Nothing is deleted.",
     "papers": "Links for one paper (an invoice, a parcel) still work.",
-    "back": "Switch on again: everybody signs in again, with the same rights."
+    "back": "“Let them sign in” brings everybody back, with the same rights."
   },
   "openDoor": {
-    "title": "Open the door for {brand} again?",
+    "title": "Let {brand} sign in again?",
     "sub_one": "{count} person may sign in again, with the same rights.",
     "sub_other": "{count} people may sign in again, with the same rights.",
-    "go": "Open the door"
+    "go": "Let them sign in"
   },
   "said": {
     "linkStopped": "The link for {name} is stopped.",

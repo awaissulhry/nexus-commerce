@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OldPiece } from '@nexus/factory-domain/production/one-first/rules'
+import { useToast } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../lib/session/context'
 import { ActKeys } from '../../../lib/team-hand/act-keys'
@@ -9,9 +11,10 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { PrintSheet } from '../../sales/orders/record/print/sheet/PrintSheet'
+import { usePrintUndo } from '../../sales/orders/record/print/use-print-undo'
 import { undoLost } from '../../../lib/undo/model'
 import { makeOneFirst, makeTheRest, readOneFirst, takeBackFirst, type OneFirst } from './api'
-import { firstPick, ONE_FIRST_NS, stopsSaid, type Pick } from './model'
+import { NEWER, offerOf, ONE_FIRST_NS, pickFor, samePick, stopsSaid, type Pick } from './model'
 import { OneFirstWindow } from './view/OneFirstWindow'
 
 /**
@@ -20,8 +23,10 @@ import { OneFirstWindow } from './view/OneFirstWindow'
  * catalogue `production-one-first` stands in the page's messages.
  */
 export interface OneFirstDoor {
-  readonly open: (orderId: string) => void
-  readonly makeRest: (order: { readonly id: string; readonly number: string }) => void
+  /** `another`: in place of this piece. */
+  readonly open: (orderId: string, another?: string) => void
+  /** `withoutYes`: also what still waits for the customer's yes (the press asks why). */
+  readonly makeRest: (order: { readonly id: string; readonly number: string }, withoutYes?: boolean) => void
   readonly busy: boolean
   /** Why "Make the rest" stopped, one sentence each (the window of the first piece says its own). */
   readonly stops: readonly string[]
@@ -40,14 +45,21 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const t = useT(ONE_FIRST_NS)
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const saidPrint = usePrintUndo(onChanged)
+  const { toast } = useToast()
   const [orderId, setOrderId] = useState<string | null>(null)
   const [offer, setOffer] = useState<OneFirst | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
+  const [old, setOld] = useState<OldPiece | null>(null)
+  /** The piece that another one is made in place of; null: it is the first of its product. */
+  const [another, setAnother] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stops, setStops] = useState<readonly string[]>([])
   const [held, setHeld] = useState<{ readonly words: string; readonly warnings: readonly OverrideWarning[]; readonly go: (override: OverrideInput) => void } | null>(null)
   const [paper, setPaper] = useState<Paper | null>(null)
   const keys = useRef(new ActKeys())
+  const changed = useRef(onChanged)
+  changed.current = onChanged
 
   useEffect(() => {
     if (!orderId) return
@@ -55,11 +67,14 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     readOneFirst(api, orderId, controller.signal)
       .then((answer) => {
         setOffer(answer)
-        setPick(firstPick(answer))
+        const open = offerOf(answer, another)
+        const fate = !open.piece ? null : open.piece.another.counts ? 'COUNTS' : 'OUT'
+        setOld(fate)
+        setPick(pickFor(open, fate, samePick(open)))
       })
       .catch(() => (controller.signal.aborted ? undefined : setStops([t('failed')])))
     return () => controller.abort()
-  }, [api, orderId, t])
+  }, [another, api, orderId, t])
 
   /** One press: the same key after a lost answer; the warnings that may be passed in the one window; what stops it in the server's words. */
   const press = useCallback(
@@ -81,7 +96,10 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
           return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
         }
         setHeld(null)
-        setStops(stopsSaid(error, locale) ?? [t(lost ? 'lost' : 'failed')])
+        const said = stopsSaid(error, locale)
+        setStops(said?.map((one) => (one === NEWER ? t('newer') : one)) ?? [t(lost ? 'lost' : 'failed')])
+        // Somebody was faster: the page shows theirs.
+        if (said?.includes(NEWER)) changed.current()
       } finally {
         setBusy(false)
       }
@@ -91,31 +109,38 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
 
   const make = () => {
     if (!orderId || !offer || !pick) return
-    const body = { ...pick, version: offer.order.version }
+    const body = { ...pick, version: offer.order.version, ...(old && another ? { another: { pieceId: another, old } } : {}) }
     void press('one-first', { orderId, ...body }, t('make'), (key, override) => makeOneFirst(api, orderId, body, override, key), (answer) => {
       setOrderId(null)
       onChanged()
       // Its papers first; the message comes when they are closed (an open sheet covers it).
-      const said = () =>
+      // In place of another one there is no way back (the window said so): what the customer said to that one stands.
+      const message = t('said.made', { order: offer.order.number, size: pick.size })
+      const said = () => {
+        if (old) return toast(message, 'success')
         doneWithUndo({
-          message: t('said.made', { order: offer.order.number, size: pick.size }),
+          message,
           undo: async (key) => void (await takeBackFirst(api, answer.piece.id, key)),
-          refusal: (error) => stopsSaid(error, locale)?.[0] ?? null,
+          refusal: (error) => stopsSaid(error, locale)?.find((one) => one !== NEWER) ?? null,
           onAnswer: onChanged,
         })
+      }
       if (answer.basket) setPaper({ orderId, printId: null, firstPieceId: answer.piece.id, said })
       else said()
     })
   }
 
-  const makeRest = (order: { readonly id: string; readonly number: string }) =>
-    void press('make-the-rest', { orderId: order.id }, t('rest'), (key, override) => makeTheRest(api, order.id, override, key), (answer) => {
+  const makeRest = (order: { readonly id: string; readonly number: string }, withoutYes = false) =>
+    void press('make-the-rest', { orderId: order.id, withoutYes }, t('rest'), (key, override) => makeTheRest(api, order.id, withoutYes, override, key), (answer) => {
       onChanged()
-      setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => undefined })
+      // Its papers first, then the message with its Undo: this start alone, the other parts of the order go on.
+      setPaper({ orderId: order.id, printId: answer.printId, firstPieceId: null, said: () => saidPrint({ orderId: order.id, printId: answer.printId, departments: [], cards: answer.baskets > 0 }) })
     })
 
   return {
-    open: (id) => {
+    open: (id, again) => {
+      setOld(null)
+      setAnother(again ?? null)
       setOffer(null)
       setPick(null)
       setStops([])
@@ -126,7 +151,10 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
     stops: orderId ? [] : stops,
     element: (
       <>
-        {orderId ? <OneFirstWindow model={{ offer, pick, busy, stops, refusal: offer?.refusal ? offer.refusal[locale === 'it' ? 'it' : 'en'] : null }} actions={{ onPick: setPick, onMake: make, onClose: () => setOrderId(null) }} /> : null}
+        {orderId ? <OneFirstWindow model={{ offer, another, pick, busy, stops, refusal: !another && offer?.refusal ? offer.refusal[locale === 'it' ? 'it' : 'en'] : null, old }} actions={{ onPick: setPick, onOld: (next) => {
+          setOld(next)
+          if (offer) setPick((current) => pickFor(offerOf(offer, another), next, current))
+        }, onMake: make, onClose: () => setOrderId(null) }} /> : null}
         {held ? <DoItAnywayWindow open onClose={() => setHeld(null)} warnings={held.warnings} act={{ words: held.words, run: held.go, busy }} /> : null}
         {paper ? (
           <PrintSheet

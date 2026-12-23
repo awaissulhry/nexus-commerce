@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, Info, Layers, Lock, Package, Plus, Route as RouteIcon, Ruler, ShieldAlert, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, History, Info, Layers, Lock, Package, Plus, Route as RouteIcon, Ruler, ShieldAlert, Undo2, X } from 'lucide-react'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -11,12 +11,12 @@ import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { BomLine, BomView, MaterialRow, RoutingView, StyleView } from '../../api'
-import { typedMaterial, unitsFor } from '../../bom/materials-model'
+import { onlyMaterial, typedMaterial, unitsFor } from '../../bom/materials-model'
 import type { PatternFileView } from '../../record/files-w2b/api'
 import type { Part } from '../../record/record-model'
 import type { RouteTemplate } from '../../routing/builder/api'
 import type { Look, WaitingOrder, WhoGetsIt } from '../api'
-import { amountOf, FIRST_ROWS, MADE_NS, orderCount, takesIt, type Draft, type NewMaterial, type Ticks, type Tile, type Words } from '../model'
+import { amountOf, FIRST_ROWS, MADE_NS, orderCount, takesIt, type Draft, type MaterialColour, type NewMaterial, type Ticks, type Tile, type Words } from '../model'
 import '../made.css'
 
 export interface MadeModel {
@@ -33,6 +33,8 @@ export interface MadeModel {
   readonly who: WhoGetsIt | null
   /** What the press would do with these changes; null: nothing to save, or it is being read. */
   readonly look: Look | null
+  /** The number of the version in use; null: none. */
+  readonly inUse: number | null
   readonly ticks: Ticks
   /** It came with the press: read it, then press again. */
   readonly lookFirst: boolean
@@ -40,6 +42,8 @@ export interface MadeModel {
   /** The ready routes; null: not asked yet. */
   readonly templates: readonly RouteTemplate[] | null
   readonly found: readonly MaterialRow[] | null
+  /** The colours of the material picked in "Add a material"; null: none is picked, or they are being read. */
+  readonly colours: { readonly itemId: string; readonly colours: readonly MaterialColour[] } | null
   readonly selected: string | null
   readonly patterns: readonly PatternFileView[] | null
   readonly busy: boolean
@@ -62,7 +66,14 @@ export interface MadeActions {
   readonly onFind: (query: string) => void
   readonly onAdd: (row: Omit<NewMaterial, 'key'>) => void
   readonly onDropNew: (key: string) => void
+  /** A material is picked: its colours are read. */
+  readonly onPicked: (itemId: string) => void
+  /** Another material on this row; null: the old one again. */
+  readonly onSwap: (line: BomLine, material: { readonly id: string; readonly name: string } | null) => void
+  readonly onSwapColour: (lineId: string, colourId: string | null) => void
   readonly onTick: (orderId: string, on: boolean) => void
+  /** An order on an older version takes the one in use. */
+  readonly onTake: (order: { readonly id: string; readonly number: string }) => void
   readonly onUndoAll: () => void
   readonly onSave: () => void
   readonly onKeep: () => void
@@ -297,7 +308,7 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
   const { bom, draft } = model
   const lines = bom.status === 'ready' ? bom.value.lines : []
   // A row with a change of its own never hides.
-  const shown = all ? lines : lines.filter((line, index) => index < FIRST_ROWS || draft.out.includes(line.id) || draft.amounts[line.id] !== undefined || draft.sizes[line.id] !== undefined)
+  const shown = all ? lines : lines.filter((line, index) => index < FIRST_ROWS || draft.out.includes(line.id) || draft.amounts[line.id] !== undefined || draft.sizes[line.id] !== undefined || draft.swaps[line.id] !== undefined)
   const hidden = lines.length - shown.length
   // A column that nobody fills is only noise.
   const suppliers = lines.some((line) => line.supplier !== null)
@@ -346,8 +357,8 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
                     <th scope="row">
                       {row.name} <Tag tone="info">{t('materials.new')}</Tag>
                     </th>
-                    <td data-label={t('materials.col.colour')} data-none>
-                      —
+                    <td data-label={t('materials.col.colour')} data-none={row.colour === null || undefined}>
+                      {row.colour?.name ?? '—'}
                     </td>
                     <td data-label={t('materials.col.for')} data-none={row.placement === '' || undefined}>
                       {row.placement || '—'}
@@ -387,15 +398,18 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
   const locale = useLocale()
   const { draft } = model
   const [open, setOpen] = useState(false)
+  const [swapping, setSwapping] = useState(false)
   const out = draft.out.includes(line.id)
+  const swap = out ? undefined : draft.swaps[line.id]
   const wrong = model.wrong.includes(line.id)
   const name = line.item.name
   const sizes = model.bom.status === 'ready' ? model.bom.value.sizes : []
   const typed = typedOf(line, draft, locale)
-  const changed = out || wrong || draft.sizes[line.id] !== undefined || (draft.amounts[line.id] !== undefined && Number(amountOf(typed)) !== Number(line.qty))
+  const changed = out || wrong || swap !== undefined || draft.sizes[line.id] !== undefined || (draft.amounts[line.id] !== undefined && Number(amountOf(typed)) !== Number(line.qty))
   const amounts = line.sizes.map((cell) => Number(cell.qty)).filter((value) => value > 0)
   const range = amounts.length > 0 ? `${model.amount(String(Math.min(...amounts)), line.uom)} – ${model.amount(String(Math.max(...amounts)), line.uom)}` : '—'
   const items: MenuItemDef[] = [
+    ...(out ? [] : [swap ? { id: 'same', label: t('materials.keepOld', { name }), onSelect: () => actions.onSwap(line, null) } : { id: 'swap', label: t('materials.another'), onSelect: () => setSwapping(true) }]),
     { id: 'details', label: t('materials.details'), href: `${partHref(model, 'bom')}` },
     ...(line.isMain ? [] : [{ id: 'out', label: out ? t('materials.keep') : t('materials.takeOut'), onSelect: () => actions.onOut(line.id, !out) }]),
   ]
@@ -403,11 +417,20 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
     <>
       <tr data-changed={changed || undefined} data-out={out || undefined}>
         <th scope="row">
-          {name} {line.isMain && <Tag tone="neutral">{t('materials.main')}</Tag>}
+          {swap ? swap.name : name} {line.isMain && <Tag tone="neutral">{t('materials.main')}</Tag>}
+          {swap && <Tag tone="info">{t('materials.insteadOf', { name })}</Tag>}
           {out && <Tag tone="warning">{t('materials.goesOut')}</Tag>}
         </th>
-        <td data-label={t('materials.col.colour')} data-none={(!line.colourDependent && !line.itemColour) || undefined}>
-          {line.colourDependent ? t('materials.byColour') : (line.itemColour?.name ?? '—')}
+        <td data-label={t('materials.col.colour')} data-none={(!line.colourDependent && !line.itemColour && !swap) || undefined}>
+          {swap && !swap.byColour && swap.colours.length > 0 ? (
+            <ColourSelect label={t('materials.colourOf', { name: swap.name })} colours={swap.colours} value={swap.colourId} onPick={(colourId) => actions.onSwapColour(line.id, colourId)} />
+          ) : line.colourDependent ? (
+            t('materials.byColour')
+          ) : swap ? (
+            '—'
+          ) : (
+            (line.itemColour?.name ?? '—')
+          )}
         </td>
         <td data-label={t('materials.col.for')} data-none={line.placement === null || undefined}>
           {line.placement ?? '—'}
@@ -441,6 +464,13 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
           </td>
         )}
       </tr>
+      {swapping && !out && !swap && (
+        <tr className="fw-md-sizes" data-changed>
+          <td colSpan={6}>
+            <SwapMaterial line={line} model={model} actions={actions} onDone={() => setSwapping(false)} />
+          </td>
+        </tr>
+      )}
       {open && line.sizeDependent && !out && (
         <tr className="fw-md-sizes" data-changed>
           <td colSpan={6}>
@@ -463,6 +493,77 @@ function MaterialRowView({ line, model, actions, may, suppliers }: { line: BomLi
   )
 }
 
+function ColourSelect({ label, colours, value, onPick }: { label: string; colours: readonly MaterialColour[]; value: string | null; onPick: (colourId: string | null) => void }) {
+  const t = useT(MADE_NS)
+  return (
+    <Select size="sm" aria-label={label} value={value ?? ''} onChange={(event) => onPick(event.target.value || null)}>
+      <option value="">{t('materials.noColour')}</option>
+      {colours.map((colour) => (
+        <option key={colour.id} value={colour.id}>
+          {colour.name}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
+/** The found materials for what is typed, a moment after the last letter. */
+function useSearch(name: string, onFind: (query: string) => void) {
+  const find = useRef(onFind)
+  find.current = onFind
+  useEffect(() => {
+    if (name.trim().length < 2) return
+    const timer = setTimeout(() => find.current(name.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [name])
+}
+
+function NotFound({ model, name }: { model: MadeModel; name: string }) {
+  const t = useT(MADE_NS)
+  if (name.trim().length < 2 || model.found?.length !== 0) return null
+  return (
+    <p className="fw-md-hint">
+      {t('materials.notFound')} <Link href={`${model.prefix}/products/materials?new=1`}>{t('materials.makeNew')}</Link>
+    </p>
+  )
+}
+
+/** Another material on a row: one name, and it is there with the row's amount, department and colour. */
+function SwapMaterial({ line, model, actions, onDone }: { line: BomLine; model: MadeModel; actions: MadeActions; onDone: () => void }) {
+  const t = useT(MADE_NS)
+  const [name, setName] = useState('')
+  useSearch(name, actions.onFind)
+  const material = typedMaterial(name, model.found)
+  const same = material?.id === line.item.id
+  // Counted in another unit, the row's amount says nothing about it.
+  const otherUnit = material !== null && !same && !unitsFor(material).includes(line.uom)
+  const done = useRef(false)
+  useEffect(() => {
+    if (!material || same || otherUnit || done.current) return
+    done.current = true
+    actions.onSwap(line, { id: material.id, name: material.name })
+    onDone()
+  }, [actions, line, material, onDone, otherUnit, same])
+  return (
+    <div className="fw-md-addrow" onKeyDown={(event) => event.key === 'Escape' && onDone()}>
+      <label className="is-wide">
+        <span>{t('materials.anotherFor', { name: line.item.name })}</span>
+        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} />
+        <datalist id="fw-md-found">
+          {(model.found ?? []).map((row) => (
+            <option key={row.id} value={`${row.code} · ${row.name}`} />
+          ))}
+        </datalist>
+      </label>
+      <Button size="sm" variant="quiet" onClick={onDone}>
+        {t('materials.leaveIt')}
+      </Button>
+      {otherUnit && <p className="fw-md-hint">{t('materials.otherUnit')}</p>}
+      <NotFound model={model} name={material ? '' : name} />
+    </div>
+  )
+}
+
 function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: MadeActions; onDone: () => void }) {
   const t = useT(MADE_NS)
   const tp = useT('products')
@@ -470,21 +571,31 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
   const [qty, setQty] = useState('')
   const [uom, setUom] = useState<string | null>(null)
   const [placement, setPlacement] = useState('')
-  const find = useRef(actions.onFind)
-  find.current = actions.onFind
-  useEffect(() => {
-    if (name.trim().length < 2) return
-    const timer = setTimeout(() => find.current(name.trim()), 250)
-    return () => clearTimeout(timer)
-  }, [name])
+  const [colourId, setColourId] = useState<string | null>(null)
+  useSearch(name, actions.onFind)
   const material = typedMaterial(name, model.found)
+  // Leaving the field with words that only one material has takes that one.
+  const takeOnly = () => {
+    const only = material ? null : onlyMaterial(name, model.found)
+    if (only) setName(`${only.code} · ${only.name}`)
+  }
+  const picked = useRef(actions.onPicked)
+  picked.current = actions.onPicked
+  const itemId = material?.id ?? null
+  useEffect(() => {
+    setColourId(null)
+    if (itemId) picked.current(itemId)
+  }, [itemId])
+  const colours = model.colours && model.colours.itemId === itemId ? model.colours.colours : []
+  // One colour only is no question.
+  const colour = colours.find((one) => one.id === colourId) ?? (colours.length === 1 ? colours[0]! : null)
   const units = material ? unitsFor(material) : []
   const unit = material ? (units.find((one) => one === uom) ?? material.consumptionUom) : null
   const amount = amountOf(qty)
   const held = !name.trim() ? t('materials.held.name') : !material ? t('materials.held.pick') : amount === null ? t('materials.held.amount') : null
   const add = () => {
     if (held || !material || !unit || amount === null) return
-    actions.onAdd({ itemId: material.id, name: material.name, qty: amount, uom: unit, placement })
+    actions.onAdd({ itemId: material.id, name: material.name, qty: amount, uom: unit, placement, colour })
     onDone()
   }
   return (
@@ -500,13 +611,19 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
     >
       <label className="is-wide">
         <span>{t('materials.col.material')}</span>
-        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} />
+        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} onBlur={takeOnly} />
         <datalist id="fw-md-found">
           {(model.found ?? []).map((row) => (
             <option key={row.id} value={`${row.code} · ${row.name}`} />
           ))}
         </datalist>
       </label>
+      {colours.length > 0 && (
+        <label>
+          <span>{t('materials.col.colour')}</span>
+          <ColourSelect label={t('materials.col.colour')} colours={colours} value={colour?.id ?? null} onPick={setColourId} />
+        </label>
+      )}
       <label>
         <span>{t('materials.col.for')}</span>
         <Input size="sm" maxLength={120} value={placement} placeholder={t('materials.where')} onChange={(event) => setPlacement(event.target.value)} />
@@ -524,11 +641,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
       <Button size="sm" variant="primary" heldReason={held} onClick={add}>
         <Plus size={14} aria-hidden /> {t('materials.addIt')}
       </Button>
-      {name.trim().length >= 2 && !material && model.found?.length === 0 && (
-        <p className="fw-md-hint">
-          {t('materials.notFound')} <Link href={`${model.prefix}/products/materials?new=1`}>{t('materials.makeNew')}</Link>
-        </p>
-      )}
+      <NotFound model={model} name={material ? '' : name} />
     </div>
   )
 }
@@ -594,6 +707,7 @@ function WhoSection({ model, actions }: { model: MadeModel; actions: MadeActions
               {who.next.count > 0 && !look && <small>{numbers(who.next)}</small>}
             </span>
           </li>
+          {who.older.length > 0 && !look && <OlderOrders model={model} actions={actions} older={who.older} may={who.may.use} />}
           {look && look.orders.length > 0 && <WaitingOrders orders={look.orders} model={model} actions={actions} />}
           {look && look.certificates.length > 0 && (
             <li>
@@ -621,6 +735,35 @@ function WhoSection({ model, actions }: { model: MadeModel; actions: MadeActions
         </ul>
       )}
     </Section>
+  )
+}
+
+/** Orders that kept an older version: which, why, and the one press that takes the version in use after all. */
+function OlderOrders({ older, model, actions, may }: { older: WhoGetsIt['older']; model: MadeModel; actions: MadeActions; may: boolean }) {
+  const t = useT(MADE_NS)
+  const now = model.inUse
+  return (
+    <li>
+      <History size={16} aria-hidden />
+      <span>
+        <b>{t('who.older', { count: older.length })}</b>
+        <span className="fw-md-orders" role="group" aria-label={t('who.older', { count: older.length })}>
+          {older.map((order) => (
+            <span key={order.id} className="fw-md-order">
+              <span className="fw-md-fixed">
+                {order.number}
+                {may && order.mayTake && now !== null && (
+                  <Button size="sm" heldReason={model.busy ? t('busy') : null} aria-label={t('who.takeOf', { order: order.number, version: now })} onClick={() => actions.onTake(order)}>
+                    {t('who.take', { version: now })}
+                  </Button>
+                )}
+              </span>
+              <small data-tone={order.yesTo !== null ? 'warn' : undefined}>{order.yesTo !== null ? t('stay.YES', { version: order.yesTo }) : t(`stay.${order.why ?? 'LEFT'}`, { version: order.version })}</small>
+            </span>
+          ))}
+        </span>
+      </span>
+    </li>
   )
 }
 
@@ -679,6 +822,8 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
         {look && look.certificates.length > 0 && (
           <span data-tone="warn">{t(counted && counted.take > 0 ? 'bar.certificateOrders' : 'bar.certificate', { numbers: look.certificates.map((one) => one.number).join(', '), count: counted?.take ?? 0 })}</span>
         )}
+        {look && look.stops.length > 0 && <span data-tone="warn">{t(look.stops.every((stop) => stop.asks) ? 'bar.asks' : 'bar.stops', { words: look.stops.map((stop) => stop.words).join(' ') })}</span>}
+        {look && look.empty.length > 0 && look.stops.length === 0 && <span>{t('bar.empty', { things: look.empty.map((code) => t(`empty.${code}`)).join(', ') })}</span>}
         {counted && (
           <span>
             {[...(counted.take > 0 ? [t('bar.take', { count: counted.take })] : []), ...(counted.stay > 0 ? [t('bar.stay', { count: counted.stay })] : [])].join(' ')} <a href="#md-who">{t('bar.who')}</a>

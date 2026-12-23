@@ -66,6 +66,7 @@ export const manifest = defineManifest({
   'POST /purchasing/supplier-items/:supplierItemId/restore': { audiences: ['office'], permission: 'purchasing.sources.manage', scope: 'record' },
   // B-W2a-10 (SCM-034, SCM-036): requests to buy, the queue and "Draft POs for n" (./requests).
   'GET /purchasing/requests': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
+  'GET /purchasing/requests/not-counted': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'GET /purchasing/requests/counts': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'GET /purchasing/requests/:kind/:refId': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'POST /purchasing/requests/preview': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },

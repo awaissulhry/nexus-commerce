@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -15,9 +15,10 @@ import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/wh
 import { PARTY_SCOPE } from '../../parties/store'
 import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
+import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChangeList, dayValue, LIST_COLUMNS, LIST_SCOPE, listRowsOf, lockList, readListFor, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, changeHeldOf, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -35,18 +36,22 @@ const codeTaken = (code: string) => new ConflictError(`The price list code ${cod
 const isUnique = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 /** The record as the command left it. */
-export async function listDetailOf(db: Reader, list: ListRow, today: BusinessDate) {
-  const [row] = await listRowsOf(db, [list], today)
+export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, today: BusinessDate) {
+  const [row] = await listRowsOf(db, actor, [list], today)
   const versions = await versionsOf(db, [list.id])
-  const counts = await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((version) => version.id) } }, _count: { _all: true } })
+  const counts = await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((version) => version.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((entry) => [entry.versionId, entry._count._all]))
-  const parties = await db.party.findMany({ where: { priceListId: list.id }, select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
+  const parties = await db.party.findMany({ where: { AND: [{ priceListId: list.id }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] }, select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
   // B-W2b-16: since when each customer has the list (its open assignment row; before W2b: the audit's day).
   const starts = await assignmentStartsOf(db, parties)
   const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null }))
-  const fallbackOf = await db.priceList.findMany({ where: { baseListId: list.id }, select: { id: true, code: true, name: true, kind: true, status: true }, orderBy: { code: 'asc' } })
+  const fallbackOf = await db.priceList.findMany({ where: { AND: [{ baseListId: list.id }, priceListWall(actor)] }, select: { id: true, code: true, name: true, kind: true, status: true }, orderBy: { code: 'asc' } })
+  // What this reader's page holds back (nothing for who may keep no list at all: their right says it).
+  const keeps = mayWrite(actor, PRICE_LISTS_MANAGE, list.companyId)
   return {
     ...row!,
+    changeHeld: keeps ? await changeHeldOf(db, actor, list.id) : null,
+    giveHeld: keeps ? await giveHeldOf(db, actor, list) : null,
     note: list.note,
     createdAt: toUtcIso(list.createdAt),
     createdById: list.createdById,
@@ -57,7 +62,7 @@ export async function listDetailOf(db: Reader, list: ListRow, today: BusinessDat
 }
 export type ListDetail = Awaited<ReturnType<typeof listDetailOf>>
 
-const detailInCommand = async (tools: CommandTools, listId: string): Promise<{ list: ListDetail }> => ({ list: await listDetailOf(tools.tx, (await tools.tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })), businessDate(tools.now)) })
+const detailInCommand = async (tools: CommandTools, actor: Actor, listId: string): Promise<{ list: ListDetail }> => ({ list: await listDetailOf(tools.tx, actor, (await tools.tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })), businessDate(tools.now)) })
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
@@ -69,8 +74,6 @@ export interface ListListsQuery {
   readonly f?: string | undefined
 }
 
-/** N33: the lists this reader may see (the wall of the list and of its bar's choices). */
-export const priceListWall = (actor: Actor): Prisma.PriceListWhereInput => scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput
 /** N33: the customers of those lists the reader's own right reaches: a person limited to one customer never asks for another. */
 export const priceListCustomers = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { priceListId: { not: null } }] })
 
@@ -105,7 +108,7 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-    const every = await listRowsOf(client, lists, today)
+    const every = await listRowsOf(client, actor, lists, today)
     const values = { customer: () => null, state: (row: ListRowView) => row.state, kind: (row: ListRowView) => row.kind, currency: (row: ListRowView) => row.currency, validUntil: (row: ListRowView) => row.shownVersion?.validTo ?? null }
     const only = (key: string) => new Map([...asks].filter(([field]) => field === key))
     const rows = every.filter(rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('validUntil'), values, today))
@@ -122,14 +125,14 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
 /** GET /sales/price-lists/:listId: the record. */
 export async function getList(caller: CommandCaller, listId: string): Promise<{ list: ListDetail }> {
   const list = await readListFor(caller, listId)
-  return caller.withClient(async (client) => ({ list: await listDetailOf(client, list, businessDate(serverClock.now())) }))
+  return caller.withClient(async (client) => ({ list: await listDetailOf(client, actorOf(officeContextOf(caller)), list, businessDate(serverClock.now())) }))
 }
 
 // ---- writes -------------------------------------------------------------------------------------------------------------
 
 /** The list a list may fall back to: visible, active, of its currency, of every company or its own company. */
-async function checkBase(tx: CommandTx, list: { id: string | null; companyId: string | null; currency: string }, baseListId: string): Promise<ListRow> {
-  const base = isUuid(baseListId) ? await tx.priceList.findUnique({ where: { id: baseListId }, select: LIST_COLUMNS }) : null
+async function checkBase(tx: CommandTx, actor: Actor, list: { id: string | null; companyId: string | null; currency: string }, baseListId: string): Promise<ListRow> {
+  const base = isUuid(baseListId) ? await tx.priceList.findFirst({ where: { AND: [{ id: baseListId }, priceListWall(actor)] }, select: LIST_COLUMNS }) : null
   const at = 'body/baseListId'
   if (!base) throw new ValidationError('No such price list to fall back to.', [{ path: at, message: 'Not a price list you may see.' }])
   if (base.id === list.id) throw new ValidationError('A price list never falls back to itself.', [{ path: at, message: 'Choose another list.' }])
@@ -172,6 +175,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
   assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
+  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   const currency = body.currency ?? 'EUR'
   const issues = [...listFieldProblems({ code: body.code, name: body.name, currency, note: body.note }), ...validityProblems(body.validFrom ?? null, body.validTo ?? null)]
   if (issues.length > 0) throw invalid(issues)
@@ -181,7 +185,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'No such company.' }])
     if (await tx.priceList.findFirst({ where: { code }, select: { id: true } })) throw codeTaken(code)
     const id = newId()
-    const base = body.baseListId ? await checkBase(tx, { id: null, companyId, currency }, body.baseListId) : null
+    const base = body.baseListId ? await checkBase(tx, actorOf(context), { id: null, companyId, currency }, body.baseListId) : null
     if (body.kind === 'BASE') await assertOneBase(tx, context.tenantId, { id, companyId, currency })
     const stamp = { createdAt: now, updatedAt: now, createdById: context.actorId }
     await tx.priceList.create({ data: { id, companyId, code, name: body.name.trim(), kind: body.kind, currency, baseListId: base?.id ?? null, note: blankToNull(body.note), ...stamp }, select: { id: true } })
@@ -190,7 +194,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
     tools.audit({ action: 'priceLists.create', recordType: 'PriceList', recordId: id, companyId, after: { code, name: body.name.trim(), kind: body.kind, currency, baseListId: base?.id ?? null, versionId, revision: 1, validFrom: body.validFrom ?? null, validTo: body.validTo ?? null } })
     tools.emit({ type: 'price_list.changed', subject: id, companyId, payload: { listId: id, code, change: 'CREATED', fields: [], partyIds: [] } })
     tools.emit({ type: 'price_list.version_changed', subject: id, companyId, payload: { listId: id, versionId, revision: 1, change: 'CREATED' } })
-    return detailInCommand(tools, id)
+    return detailInCommand(tools, actorOf(context), id)
   }).catch((error: unknown) => {
     if (isUnique(error)) throw codeTaken(code)
     throw error
@@ -209,8 +213,7 @@ export interface UpdateListBody {
 /** PATCH /sales/price-lists/:listId: its code, name, the list it falls back to, its note (kind, currency, company fixed). */
 export async function updateList(caller: CommandCaller, listId: string, body: UpdateListBody, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const issues = listFieldProblems({ code: body.code, name: body.name, note: body.note })
   if (issues.length > 0) throw invalid(issues)
   if (body.code === undefined && body.name === undefined && body.baseListId === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
@@ -220,13 +223,13 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
     if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing it.`)
     const code = body.code === undefined ? list.code : listCodeOf(body.code)
     if (code !== list.code && (await tx.priceList.findFirst({ where: { code, id: { not: listId } }, select: { id: true } }))) throw codeTaken(code)
-    const baseListId = body.baseListId === undefined ? list.baseListId : body.baseListId === null ? null : (await checkBase(tx, list, body.baseListId)).id
+    const baseListId = body.baseListId === undefined ? list.baseListId : body.baseListId === null ? null : (await checkBase(tx, actorOf(context), list, body.baseListId)).id
     const next = { code, name: body.name === undefined ? list.name : body.name.trim(), baseListId, note: body.note === undefined ? list.note : blankToNull(body.note) }
     const fields = (['code', 'name', 'baseListId', 'note'] as const).filter((field) => next[field] !== list[field])
     if (fields.length > 0) await tx.priceList.update({ where: { id: listId }, data: { ...next, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'priceLists.update', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { code: list.code, name: list.name, baseListId: list.baseListId, note: list.note }, after: next })
     if (fields.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code, change: 'UPDATED', fields: [...fields], partyIds: [] } })
-    return detailInCommand(tools, listId)
+    return detailInCommand(tools, actorOf(context), listId)
   }).catch((error: unknown) => {
     if (isUnique(error)) throw new ConflictError('The price list code is taken.')
     throw error
@@ -240,8 +243,7 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
  */
 export async function moveList(caller: CommandCaller, listId: string, move: 'archive' | 'reactivate', body: { version: number }, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const to = move === 'archive' ? 'ARCHIVED' : 'ACTIVE'
   const { result } = await command(caller, { name: `priceLists.${move}`, idempotencyKey, input: { listId, ...body }, record: { type: 'PriceList', id: listId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -250,7 +252,8 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
     if (move === 'archive') {
       const customers = await tx.party.count({ where: { priceListId: listId, status: { not: 'ARCHIVED' } } })
       if (customers > 0) throw new ConflictError(`${customers} ${customers === 1 ? 'customer is' : 'customers are'} priced from ${list.code}: give ${customers === 1 ? 'it' : 'them'} another list first.`)
-      const lists = await tx.priceList.findMany({ where: { baseListId: listId, status: 'ACTIVE' }, select: { code: true } })
+      const lists = await tx.priceList.findMany({ where: { AND: [{ baseListId: listId, status: 'ACTIVE' }, priceListWall(actorOf(context))] }, select: { code: true } })
+      if (lists.length === 0 && (await tx.priceList.count({ where: { baseListId: listId, status: 'ACTIVE' } })) > 0) throw new ConflictError(`Another list falls back to ${list.code}: ask somebody who keeps every price list.`)
       if (lists.length > 0) throw new ConflictError(`${lists.map((row) => row.code).join(', ')} ${lists.length === 1 ? 'falls' : 'fall'} back to ${list.code}: change ${lists.length === 1 ? 'it' : 'them'} first.`)
     } else {
       if (list.kind === 'BASE') await assertOneBase(tx, context.tenantId, list)
@@ -262,7 +265,7 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
     await tx.priceList.update({ where: { id: listId }, data: { status: to, updatedAt: now }, select: { id: true } })
     tools.audit({ action: `priceLists.${move}`, recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { status: list.status }, after: { status: to } })
     tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: move === 'archive' ? 'ARCHIVED' : 'REACTIVATED', fields: ['status'], partyIds: [] } })
-    return detailInCommand(tools, listId)
+    return detailInCommand(tools, actorOf(context), listId)
   })
   return result
 }
@@ -287,6 +290,8 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
   const context = officeContextOf(caller)
   const seen = await readListFor(caller, listId)
   assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  const refused = action === 'add' ? await caller.withClient((client) => whyNotGive(client, actorOf(context), seen)) : null
+  if (refused) throw new ForbiddenError(refused)
   const ids = [...new Set(body.partyIds)].sort()
   const { result } = await command(caller, { name: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', idempotencyKey, input: { listId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -319,7 +324,7 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
     }
     tools.audit({ action: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', recordType: 'PriceList', recordId: listId, companyId: list.companyId, after: { partyIds: changed.map((party) => party.id) } })
     if (changed.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: 'CUSTOMERS', fields: [], partyIds: changed.map((party) => party.id) } })
-    return detailInCommand(tools, listId)
+    return detailInCommand(tools, actorOf(context), listId)
   })
   return result
 }

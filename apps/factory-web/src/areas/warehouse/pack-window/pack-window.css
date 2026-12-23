@@ -161,6 +161,12 @@
   min-height: 4.5rem;
 }
 
+.fw-door-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
 .fw-leaving-chips {
   display: flex;
   flex-wrap: wrap;

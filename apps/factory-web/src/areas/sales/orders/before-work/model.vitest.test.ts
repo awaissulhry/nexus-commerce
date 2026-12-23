@@ -50,6 +50,10 @@ describe('"Before the work starts"', () => {
     expect(line({ before: before('NOT_NEEDED') }, 'DESIGN')).toMatchObject({ ready: true, acts: [] })
   })
 
+  it('the yes was for the picture before: not ready, this reader’s turn, "Ask again"', () => {
+    expect(line({ before: before('BEFORE') }, 'DESIGN')).toMatchObject({ ready: false, mine: true, decide: null, title: { key: 'design.BEFORE' }, acts: [{ act: 'look', words: { key: 'design.again' } }] })
+  })
+
   it('a reader without the rights gets the words and no button; the designer sends to the office', () => {
     const none = { manage: false, look: false, pass: false, answer: false, draws: false }
     for (const step of DESIGN_STEPS) expect(acts({ before: before(step), may: none }, 'DESIGN'), step).toEqual([])
@@ -135,5 +139,15 @@ describe('the card and the Confirm window say one truth', () => {
   it('no line yet; a reader who does not confirm is not told that they can', () => {
     expect(noteOf({ lines: 0, what: [] }, true, 0)).toBe('Add a product first. Then you can confirm.')
     expect(noteOf({ lines: 0, what: [] }, false)).not.toMatch(/you can/i)
+  })
+})
+
+describe('the price line says where the price comes from', () => {
+  it('from the price list, or with the colour: ready, nobody has to set it; who sets prices may change it', () => {
+    expect(line({ price: price('SET', false, { from: 'LIST' }) }, 'PRICE')).toMatchObject({ ready: true, mine: false, title: { key: 'price.LIST' }, sub: { key: 'price.LIST_sub' }, acts: [] })
+    expect(line({ price: price('SET', true, { from: 'COLOUR' }) }, 'PRICE')).toMatchObject({ ready: true, title: { key: 'price.COLOUR' }, acts: [{ act: 'setPrice' }] })
+    // Typed for this order, or asked: as before.
+    expect(line({ price: price('SET', true, { from: 'HAND' }) }, 'PRICE').title.key).toBe('price.SET')
+    expect(line({ price: price('WAITS', true, { from: 'LIST' }) }, 'PRICE').title.key).toBe('price.WAITS')
   })
 })

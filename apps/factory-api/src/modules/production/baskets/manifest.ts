@@ -31,6 +31,7 @@ export const manifest = defineManifest({
   // Do this first and Will be late are the team leader's (floor.lead, `_owb-fl-common.md` § 1 D), at the device's own site.
   'POST /production/baskets/flags': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'POST /production/baskets/late': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
+  'POST /production/baskets/late/:id/take-back': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   // owb-fl4: the Baskets board (office workorders.view; floor floor.lead: one route, both rights, the handler asks them), the
   // leader's team home, From the floor (workorders.view) and the office's answer to a late warning (orders.manage).
   'GET /production/baskets/board': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
@@ -58,13 +59,19 @@ export const manifest = defineManifest({
   // ---- owr-s5-6 (F2, F3): another team's basket — ONE "Help: take it" (floor.work, the device's site; the handler checks the
   // department, the team and the restriction); the handover note's voice (the team leader's: floor.lead, the device's site; the
   // handler checks the note is on the leader's team's line and asks production.dispatch.handover for the writes) ----
+  'POST /production/baskets/help-team/stop': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/baskets/:bundleId/help-team': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/baskets/:bundleId/help-take': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  // Read by the next leader; taken back by its writer (who writes notes: the handler asks that right).
+  'POST /production/baskets/team/handover/:noteId/seen': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
+  'POST /production/baskets/team/handover/:noteId/take-back': { audiences: ['floor'], permission: 'production.dispatch.handover', scope: 'site' },
   'POST /production/baskets/team/handover/:noteId/voice': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'POST /production/baskets/team/handover/:noteId/voice/:fileId/complete': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   'GET /production/baskets/team/handover/:noteId/voice/:fileId/download': { audiences: ['floor'], permission: 'floor.lead', scope: 'site' },
   // ---- end owr-s5-6 ----
   // ---- owr-s5-20 step 7 (look W-82 (3) c): the design sheet of one basket — the basket read's floor right (production.scan) at the
   // device's site; the handler calls the card (the brand wall) and asks need to know for a restricted order (./design.ts) ----
+  'POST /production/baskets/:bundleId/measures': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
   'GET /production/baskets/:bundleId/design': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   // ---- end owr-s5-20 ----
   // ---- owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): a hold passed for one basket, a first piece's run

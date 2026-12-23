@@ -21,7 +21,7 @@
   },
   "csv": {
     "style": "Prodotto",
-    "revision": "Revisione",
+    "revision": "Versione",
     "status": "Stato",
     "line": "Riga",
     "role": "Come",
@@ -32,7 +32,7 @@
   "approval": {
     "title": "Stato di approvazione",
     "failed": "Impossibile caricare l'approvazione",
-    "intro": "Se il materiale può entrare in un capo. Una distinta base rilasciata non può contenerne uno bloccato.",
+    "intro": "Se il materiale può entrare in un capo. Una lista dei materiali rilasciata non può contenerne uno bloccato.",
     "viewOnly": "Puoi vedere, non modificare: decidere richiede il diritto di approvare i materiali.",
     "readOnlyArchived": "Sola lettura: il materiale è archiviato. Riattivalo per decidere.",
     "decided": "{name} · {time}",
@@ -55,7 +55,7 @@
       "PENDING": "In sviluppo: non ancora esaminato.",
       "APPROVED": "Approvato per l'uso nei capi.",
       "CONDITIONAL": "Approvato con una condizione che chi lo usa legge.",
-      "BLOCKED": "Da non usare: nessuna nuova riga di distinta, nessun rilascio di una revisione che lo contiene."
+      "BLOCKED": "Da non usare: nessuna nuovo materiale, nessun rilascio di una versione che lo contiene."
     },
     "noteHint": "Facoltativa, una riga: chi usa il materiale la legge.",
     "noteHintRequired": "Obbligatoria, una riga fino a 1000 caratteri: chi usa il materiale la legge.",
@@ -70,20 +70,20 @@
     },
     "reach": {
       "noStyles": "Dove è usato non è nel tuo ruolo.",
-      "none": "Nessuna distinta lo contiene ora: una decisione non cambia nessun prodotto.",
-      "words": "Usato ora in {styles} prodotto/i: {drafts} revisione/i in bozza e {released} rilasciata/e.",
+      "none": "Nessuna lista dei materiali lo contiene ora: una decisione non cambia nessun prodotto.",
+      "words": "Usato ora in {styles} prodotto/i: {drafts} versione/i in bozza e {released} rilasciata/e.",
       "noWorkOrders": "Gli ordini di lavoro aperti non sono nel tuo ruolo.",
-      "workOrders_one": "{count} ordine di lavoro aperto produce una revisione rilasciata.",
-      "workOrders_other": "{count} ordini di lavoro aperti producono revisioni rilasciate.",
+      "workOrders_one": "{count} ordine di lavoro aperto produce una versione rilasciata.",
+      "workOrders_other": "{count} ordini di lavoro aperti producono versioni rilasciate.",
       "open": "Vedi dove è usato"
     },
     "block": {
       "title": "Bloccare {code}?",
-      "noLine": "Nessuna nuova riga di distinta lo accetta.",
-      "drafts_one": "{count} revisione in bozza che lo contiene non può essere rilasciata finché il materiale non è sostituito o di nuovo approvato.",
-      "drafts_other": "{count} revisioni in bozza che lo contengono non possono essere rilasciate finché il materiale non è sostituito o di nuovo approvato.",
-      "released_one": "{count} revisione rilasciata lo mantiene com'è (una distinta rilasciata è congelata).",
-      "released_other": "{count} revisioni rilasciate lo mantengono come sono (una distinta rilasciata è congelata).",
+      "noLine": "Nessun nuovo materiale lo usa.",
+      "drafts_one": "{count} versione in bozza che lo contiene non può essere rilasciata finché il materiale non è sostituito o di nuovo approvato.",
+      "drafts_other": "{count} versioni in bozza che lo contengono non possono essere rilasciate finché il materiale non è sostituito o di nuovo approvato.",
+      "released_one": "{count} versione rilasciata lo mantiene com'è (una lista dei materiali rilasciata è congelata).",
+      "released_other": "{count} versioni rilasciate lo mantengono come sono (una lista dei materiali rilasciata è congelata).",
       "workOrders_one": "{count} ordine di lavoro aperto continua.",
       "workOrders_other": "{count} ordini di lavoro aperti continuano.",
       "back": "Puoi approvarlo di nuovo in seguito; il motivo resta nella sua cronologia."
@@ -161,8 +161,8 @@
   },
   "whereUsed": {
     "title": "Dove è usato",
-    "tableLabel": "Righe di distinta che usano il materiale",
-    "revision": "Rev. {revision}",
+    "tableLabel": "Prodotti che usano il materiale",
+    "revision": "Versione {revision}",
     "line": "Riga {seq}",
     "everyColourway": "{name}, ogni variante colore",
     "noColour": "Nessun colore",
@@ -170,7 +170,7 @@
     "moreOrders": "+{count}",
     "col": {
       "style": "Prodotto",
-      "revision": "Revisione e stato",
+      "revision": "Versione e stato",
       "line": "Riga",
       "placement": "Posizione",
       "colours": "Colori usati",
@@ -181,9 +181,9 @@
       "title": "I prodotti non sono nel tuo ruolo",
       "body": "Dove è usato il materiale lo vede chi legge i prodotti."
     },
-    "empty": "Non usato in nessuna distinta",
-    "emptyBody": "Nessuna revisione di nessun prodotto contiene questo materiale, come riga o come alternativa.",
-    "emptyColour": "Nessuna distinta usa questo colore",
+    "empty": "Non usato in nessuna lista dei materiali",
+    "emptyBody": "Nessuna versione di nessun prodotto contiene questo materiale, come riga o come alternativa.",
+    "emptyColour": "Nessuna lista dei materiali usa questo colore",
     "emptyColourBody": "Scegli un altro colore, o tutti i colori.",
     "more": "Sono mostrate le prime {count} righe.",
     "count_one": "{count} riga",
@@ -195,25 +195,25 @@
     "export_other": "Esporta {count}",
     "tile": {
       "styles": "Prodotti",
-      "drafts": "Revisioni in bozza",
-      "released": "Revisioni rilasciate",
+      "drafts": "Versioni in bozza",
+      "released": "Versioni rilasciate",
       "orders": "Ordini di lavoro aperti"
     },
     "tileHint": {
-      "styles": "Prodotti la cui distinta in bozza o rilasciata lo contiene",
+      "styles": "Prodotti la cui lista dei materiali in bozza o rilasciata lo contiene",
       "drafts": "Un blocco ne ferma il rilascio",
       "released": "Lo mantengono com'è",
-      "orders": "Delle revisioni rilasciate"
+      "orders": "Delle versioni rilasciate"
     }
   },
   "styleChecks": {
     "title": "Materiali bloccati o non approvati",
     "failed": "Impossibile caricare le approvazioni dei materiali",
-    "intro": "I materiali della distinta della revisione {revision} bloccati, approvati con condizione o non ancora esaminati.",
-    "blockedDraft_one": "{count} materiale bloccato: questa revisione non può essere rilasciata finché non è sostituito o di nuovo approvato.",
-    "blockedDraft_other": "{count} materiali bloccati: questa revisione non può essere rilasciata finché non sono sostituiti o di nuovo approvati.",
-    "blockedReleased_one": "{count} materiale di questa revisione rilasciata è stato bloccato dopo: la revisione lo mantiene; una nuova revisione deve sostituirlo.",
-    "blockedReleased_other": "{count} materiali di questa revisione rilasciata sono stati bloccati dopo: la revisione li mantiene; una nuova revisione deve sostituirli.",
+    "intro": "I materiali della versione {revision} bloccati, approvati con condizione o non ancora esaminati.",
+    "blockedDraft_one": "{count} materiale bloccato: questa versione non può essere rilasciata finché non è sostituito o di nuovo approvato.",
+    "blockedDraft_other": "{count} materiali bloccati: questa versione non può essere rilasciata finché non sono sostituiti o di nuovo approvati.",
+    "blockedReleased_one": "{count} materiale di questa versione rilasciata è stato bloccato dopo: la versione lo mantiene; una nuova versione deve sostituirlo.",
+    "blockedReleased_other": "{count} materiali di questa versione rilasciata sono stati bloccati dopo: la versione li mantiene; una nuova versione deve sostituirli.",
     "none_one": "Niente da verificare: il suo {count} materiale è approvato.",
     "none_other": "Niente da verificare: i suoi {count} materiali sono approvati.",
     "col": {
@@ -231,13 +231,13 @@
   },
   "materialsList": {
     "view": {
-      "unused": "Non usati in nessuna distinta"
+      "unused": "Non usati in nessuna lista dei materiali"
     },
     "tile": {
-      "unused": "Non usati in nessuna distinta"
+      "unused": "Non usati in nessuna lista dei materiali"
     },
     "tileHint": {
-      "unused": "Nessuna distinta in bozza o rilasciata li contiene"
+      "unused": "Nessuna lista dei materiali in bozza o rilasciata li contiene"
     },
     "notUsed": "Non usato",
     "usedIn_one": "{count} prodotto",

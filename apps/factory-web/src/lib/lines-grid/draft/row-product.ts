@@ -27,6 +27,8 @@ export interface RowProducts {
   readonly ready: (line: RowProductLine | null, cells: RowCells) => Promise<unknown> | null
   /** The product's name and offered sizes; null: no product of the list. */
   readonly offered: (line: RowProductLine | null, cells?: RowCells) => { readonly name: string; readonly sizes: readonly string[] } | null
+  /** The leathers the product is offered in; null: not known. */
+  readonly leathers: (line: RowProductLine | null, cells?: RowCells) => readonly string[] | null
 }
 
 export function createRowProducts(door: { readonly styles: () => readonly ModelStyle[]; readonly read: () => ((styleId: string) => Promise<readonly RowColour[]>) | undefined }): RowProducts {
@@ -55,6 +57,7 @@ export function createRowProducts(door: { readonly styles: () => readonly ModelS
       reading.set(style.id, asked)
       return asked
     },
+    leathers: (line, cells) => styleIn(line, cells)?.leathers ?? null,
     offered: (line, cells) => {
       if (!cells?.product && line?.product) return { name: line.product.name, sizes: line.offered }
       const style = styleIn(line, cells)

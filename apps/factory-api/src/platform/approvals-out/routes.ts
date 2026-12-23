@@ -5,6 +5,7 @@ import { answerByLink, answerInPortal, linkApproval, portalApproval, portalAppro
 import {
   askContract,
   decideForPartyContract, // B-PR-30a
+  askColleagueContract,
   holdContract,
   holdListContract,
   holdUndoContract,
@@ -20,12 +21,14 @@ import {
   recordRequestsContract,
   reverseContract, // B-PR-30b
   setMailContract,
+  takeFilesBackContract,
   withdrawContract,
 } from './contract'
+import { askColleague } from './ask-colleague'
 import { holdAnswers, undoHolds, waitingHolds } from './hold'
 import { manifest } from './manifest'
 import { designToOffice } from './design-to-office'
-import { askApproval, officeRequest, recordRequests, withdrawApproval } from './office'
+import { askApproval, officeRequest, recordRequests, takeFilesBack, withdrawApproval } from './office'
 // B-PR-30a/30b: decide for the customer, and put its answer back.
 import { decideForParty, reverseAnswer } from './override'
 
@@ -50,6 +53,9 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
 
   app.post('/approvals-out/:requestId/withdraw', { schema: withdrawContract }, async (request) => withdrawApproval(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
 
+  // The wrong picture of a question that is over: the customer opens it no more, the answer stays.
+  app.post('/approvals-out/:requestId/take-files-back', { schema: takeFilesBackContract }, async (request) => takeFilesBack(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
+
   // B-PR-30a: decide an open request for the customer (a reason it reads; step-up; a second person when its switch is on).
   app.post('/approvals-out/:requestId/decide-for-party', { schema: decideForPartyContract }, async (request) => decideForParty(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
 
@@ -66,6 +72,8 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
 
   app.post('/portal/approvals/hold', { schema: holdContract }, async (request) => holdAnswers(app, request, request.body.answers, idempotencyKeyFrom(request)))
 
+  // A question with an amount in it, for who sees no prices: the colleagues who may answer read it in their bell (./ask-colleague.ts).
+  app.post('/portal/approvals/:requestId/ask-colleague', { schema: askColleagueContract }, async (request) => askColleague(app, request, request.params.requestId))
   app.get('/portal/approvals/holds', { schema: holdListContract }, async (request) => waitingHolds(app, request))
 
   app.post('/portal/approvals/holds/undo', { schema: holdUndoContract }, async (request) => undoHolds(app, request, request.body.holdIds, idempotencyKeyFrom(request)))

@@ -56,7 +56,7 @@ export const nowContract = defineContract({
           hides: z.number().int().nullable(),
           lots: z.number().int(),
           lot: output({ id: id(), code: z.string() }).nullable(),
-          /** Null: it is on hold, a customer's own, or finished pieces. */
+          /** Null: it is on hold, a customer's own, finished pieces, or a thing that is not counted for orders (planning/counted). */
           forOrders: decimal.nullable(),
           missing: decimal.nullable(),
           free: decimal.nullable(),
@@ -92,7 +92,7 @@ const act = output({
   to: z.array(z.string()),
   orders: z.array(output({ id: id(), number: z.string() })),
   workOrders: z.array(z.string()),
-  count: output({ id: id(), number: z.string(), place: z.string().nullable() }).nullable(),
+  count: output({ id: id(), number: z.string(), place: z.string().nullable(), /** Who counted it; `by` is who wrote it into the stock. */ countedBy: z.array(z.string()) }).nullable(),
   receipt: output({ id: id(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
   back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS'), second: z.literal(true).optional() }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
@@ -202,6 +202,8 @@ export const countWindowContract = defineContract({
           colour: colour.nullable(),
           lot: output({ id: id(), code: z.string() }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
+          /** Whose it is, when a customer gave it. */
+          owner: z.string().nullable(),
           onHold: z.boolean(),
           says: decimal,
         }),

@@ -54,6 +54,8 @@ export interface InvoiceRecordModel {
   can: FinanceAbilities
   /** Today in the site's zone (YYYY-MM-DD). */
   today: string
+  /** A company outside Italy: no Italian law gives the days when nobody agreed on one. */
+  abroad?: boolean
   /** The part that stands open under the front (`?tab=`); null: none. */
   tab: RecordTab | null
   invoice: Loaded<Invoice>
@@ -127,5 +129,5 @@ export interface InvoiceDepthSlots {
   /** "Money came in…" opens here; null: nothing is open, or not this person's. */
   money?: (() => void) | null
   /** The company's way to the tax office; null: a company outside Italy; absent: not read yet. */
-  taxOffice?: 'none' | 'practice' | 'linked' | null
+  taxOffice?: 'accountant' | 'none' | 'practice' | 'linked' | null
 }

@@ -40,7 +40,13 @@
     "refused_other": "{count} rifiutate",
     "synced": "Tutto registrato",
     "lastSent": "Ultimo invio {time}",
-    "openQueue": "Apri coda"
+    "openQueue": "Apri coda",
+    "leave": {
+      "title": "Chiudere questa finestra?",
+      "body": "Quello che hai scritto o scelto qui va perso, se non l’hai salvato.",
+      "stay": "Resta qui",
+      "close": "Chiudi, non salvare"
+    }
   },
   "mode": {
     "cutting": "Taglio",
@@ -704,7 +710,8 @@
       "again": "Si reinvia da sola",
       "others_one": "Un'altra persona ha {count} azione rifiutata: la vede il capo squadra.",
       "others_other": "Un'altra persona ha {count} azioni rifiutate: le vede il capo squadra.",
-      "lineView": "Conflitti di invio: Vista linea"
+      "lineView": "Conflitti di invio: Vista linea",
+      "putAway": "Metti via"
     },
     "waiting": {
       "title": "In attesa, in ordine di invio",
@@ -723,7 +730,8 @@
       "hide": "Nascondi registrate oggi",
       "empty": "Ancora niente registrato oggi.",
       "at": "Fatta {device} · registrata {server}",
-      "status": "Registrata dall'ufficio"
+      "status": "Registrata dall'ufficio",
+      "byInspection": "L'ha mandato avanti il collaudo"
     },
     "detail": {
       "actions": "Azione rifiutata",
@@ -772,6 +780,7 @@
       "noBundleEnd": "Tempo senza fascio finito",
       "call": "Chiamata di aiuto",
       "callAnswer": "Risposta a una chiamata",
+      "callHurt": "C’è un ferito: la chiamata",
       "handover": "Nota di consegna",
       "onBehalf_one": "Inserimento per conto di altri: {code} · {count} buono",
       "onBehalf_other": "Inserimento per conto di altri: {code} · {count} buoni",
@@ -807,10 +816,20 @@
       "basketFlag": "Fai prima questo sui cesti",
       "basketLate": "Sarà in ritardo: detto all'ufficio",
       "suggestion": "Di' all'ufficio",
-      "teamMissing": "Assenti oggi",
-      "teamAsk": "Chiedi aiuto all'ufficio"
+      "teamMissing": "Persone che oggi non ci sono",
+      "teamAsk": "Chiedi aiuto all'ufficio",
+      "shareOut": "Cesti distribuiti",
+      "handoverSeen": "Nota di passaggio letta"
     },
     "refusal": {
+      "hurt": {
+        "message": "La chiamata non è partita.",
+        "fix": "C’è ancora un ferito? Premi Aiuto, poi il pulsante rosso."
+      },
+      "other": {
+        "message": "L'ufficio non l'ha presa.",
+        "fix": "Chiedi al capo squadra, poi mettila via."
+      },
       "UNKNOWN_BUNDLE": {
         "message": "Questo non è un cartellino di fascio di questo stabilimento.",
         "fix": "Scansiona di nuovo il cartellino del fascio, o chiedi al capo squadra."
@@ -878,6 +897,18 @@
       "CONFLICT": {
         "message": "L'ufficio non ha potuto registrarla ora.",
         "fix": "Si reinvia da sola; se resta qui, chiedi al capo squadra."
+      },
+      "GIVE_OF_ANOTHER_DAY": {
+        "message": "Questi cesti sono stati distribuiti un altro giorno. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo oggi."
+      },
+      "SHARE_STOPPED": {
+        "message": "Qualcuno ha cambiato prima uno di questi cesti. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo."
+      },
+      "SHARE_ASKS": {
+        "message": "Per una di queste persone serve un sì con un motivo. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo: il telefono te lo chiede."
       }
     }
   },

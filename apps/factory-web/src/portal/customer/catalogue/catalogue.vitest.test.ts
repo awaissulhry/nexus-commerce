@@ -1,3 +1,4 @@
+import { catalogueRead } from '../neworder/design-data'
 import { existsSync, readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -9,7 +10,7 @@ import { orderingWords, PREFIX, STYLES } from '../neworder/design-data'
 import { stylesText } from '../neworder/request-model'
 import { catalogueBandOf } from './band'
 import { designScreen } from './fixtures'
-import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, picturesOf } from './model'
+import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, picturesOf, kindsOf, productsFound, sizesWords } from './model'
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
@@ -42,6 +43,12 @@ const render = (id: string, locale: 'it' | 'en' = 'en') => {
 // Pins moved (owr-s4-34, full list row 12, the Owner's yes 2026-12-02 + 3A): B-TH-276's "Ask about this style" (New order with the style
 // carried in, held for a person who may not send requests) went — the product page's "Ask for the change" is a real product change request
 // (product/use-change-asks, the API product/portal-changes). What stays: New order still names a style it is given (S2's stylesText).
+describe('the sizes of a card', () => {
+  it('a product of one size says so, never the code of its scale', () => {
+    expect([sizesWords('48–56'), sizesWords('ONE')]).toEqual([['list.sizes', { range: '48–56' }], ['list.oneSize', {}]])
+  })
+})
+
 describe('owr-s4-34 — "Ask for the change" is a product change request, no New order any more', () => {
   it('the old helpers and their word are gone; the product page reads the asks and sends no `change=`', () => {
     const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
@@ -238,7 +245,7 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
   it('"Ask the factory" makes the customer\'s own draft product (one key a window) and opens its page — no draft order any more', () => {
     const page = read('./CataloguePage.tsx')
     expect(page).toContain('const made = await askNewDesign(api, { name, kind: current.kind }, current.key)')
-    expect(page).toContain("router.push(productHref(frame.prefix, made.styleId, 'overview'))")
+    expect(page).toContain("router.push(productHref(frame.prefix, made.styleId))")
     expect(page).toContain("key: newIdempotencyKey() }")
     expect(page).not.toContain('createDraft')
     expect(page).not.toContain('addCustomLine')
@@ -246,12 +253,20 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(read('./api.ts')).toContain("api.post('/portal/catalogue/designs', { body, schema: newDesignSchema, idempotencyKey })")
     expect(read('./api.ts')).toContain('const newDesignSchema = z.object({ styleId: z.string(), code: z.string(), pictureWords: ')
   })
-  it('a design the factory works on: the yellow flag, no Order button, on the card and in the product page\'s band', () => {
-    expect(read('./view/ProductGroups.tsx')).toContain("<Pill tone=\"warning\">{t('list.worksOnIt')}</Pill>")
-    const product = read('./product/ProductPage.tsx')
-    expect(product).toContain('actions: page && !works')
-    expect(product).toContain("<Pill tone=\"warning\">{tp('list.worksOnIt')}</Pill>")
-    expect(product).toContain('if (next.style.worksOnIt) return')
+  it('a design the factory works on says what it waits for, and goes on a new order all the same', () => {
+    expect(read('./view/ProductGroups.tsx')).toContain("t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')")
+    const order = read('./use-order-again.ts')
+    expect(order).toContain('if (style.worksOnIt) return onLine()')
+    expect(order).toContain('orderAgain(api, { orderId: last.orderId, lineIds: last.lineIds })')
+  })
+  it('the search: every word in the name, the code, the kind or a colour; the kinds only when there are two', () => {
+    const styles = catalogueRead().styles
+    const words = { locale: 'en' as const, kindWord: (type: string) => (type === 'SUIT' ? 'Race suit' : type.toLowerCase()) }
+    expect(productsFound(styles, { q: '', kind: null }, words)).toHaveLength(styles.length)
+    expect(productsFound(styles, { q: styles[0]!.code.toLowerCase(), kind: null }, words).map((style) => style.id)).toEqual([styles[0]!.id])
+    expect(productsFound(styles, { q: 'no such product', kind: null }, words)).toEqual([])
+    expect(productsFound(styles, { q: '', kind: styles[0]!.productType }, words).every((style) => style.productType === styles[0]!.productType)).toBe(true)
+    expect(kindsOf([styles[0]!])).toEqual([])
   })
 })
 
@@ -259,8 +274,6 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
   it('tab "Sizes & measurements", band "Order it again…" (en + it); portal-product has the same keys in both, no "⋯" anywhere', () => {
     expect(words('en')('tab.sizes')).toBe('Sizes & measurements')
     expect(words('it')('tab.sizes')).toBe('Taglie e misure')
-    expect(words('en')('band.order')).toBe('Order it again…')
-    expect(words('it')('band.order')).toBe('Ordinatelo di nuovo…')
     const keys = (locale: 'it' | 'en') => Object.keys(CATALOGUE[locale]['portal-product'] ?? {}).sort()
     expect(keys('it')).toEqual(keys('en'))
     for (const locale of ['it', 'en'] as const) expect(Object.values(CATALOGUE[locale]['portal-product'] ?? {}).filter((value) => value.includes('⋯')), locale).toEqual([])
@@ -272,15 +285,12 @@ describe('owr-s4-6b P9 — the product page\'s words as the design', () => {
     expect(page).toContain('<span className="fw-pprod-bandpic" aria-hidden>')
     expect(page).toContain("tp(page.family === 'OWN' ? 'band.own' : 'band.range')")
     expect(page).toContain('<Pill tone="success" className="fw-pprod-active" icon={<CheckCheck size={12} aria-hidden />}>')
-    expect(page).toContain("variant: 'primary', size: 'lg', icon: <Plus size={14} aria-hidden />,")
+    // The order button stands in the page's head, beside the facts: one place.
+    expect(page).toContain('actions: [],')
     expect(page).not.toContain("label: words.t('catalogue.title')")
     expect(words('en')('list.title')).toBe('Products')
     expect([words('en')('band.own'), words('en')('band.range'), words('en')('band.active')]).toEqual(['Your design', 'The factory’s range', 'Active']) // F1: the design's apostrophe (prototype prod.js:39)
     expect([words('it')('band.own'), words('it')('band.range'), words('it')('band.active')]).toEqual(['Il vostro design', 'La gamma della fabbrica', 'Attivo'])
-    // the answer line in the design's words (prod.js:85): "It is in 2 orders of yours." / 'From the factory’s range.'
-    expect(words('en')('overview.answer.orders', { count: 2 })).toBe('It is in 2 orders of yours.')
-    expect(words('en')('overview.answer.orders', { count: 1 })).toBe('It is in 1 order of yours.')
-    expect(words('en')('overview.answer.range')).toBe('From the factory’s range.')
     // the Active chip in the design's emerald (DS tokens), the picture 36 px
     const css = read('./catalogue.css')
     expect(css).toMatch(/\.nds-pill\.fw-pprod-active \{\s*color: var\(--nds-grid-tone-emerald-fg\);\s*background: var\(--nds-grid-tone-emerald-bg\);/)
@@ -389,6 +399,6 @@ describe('owr-s4-20c — "A new design…" is held by the server\'s own rule, ne
     expect(page).not.toContain('startHeld: held ? words.t(held) : null,')
     // "Order it again…" (New order with the styles picked) stays with the right to order
     expect(page).toContain('const held = orderHeld({ mayOrder, preview: frame.me.preview, offline })')
-    expect(page).toContain('if (held || ids.length === 0) return')
+    expect(page).toContain('addHeld: held,')
   })
 })

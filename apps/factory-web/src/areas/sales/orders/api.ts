@@ -655,6 +655,10 @@ const orderMoneySchema = z.object({
   depositsPaid: z.number().optional(),
   /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
   vatInvoiced: z.number().optional(),
+  /** What its invoices ask beside its lines (transport, packing, a change's fee), VAT included: part of its total. */
+  charged: z.number().optional(),
+  /** The transport no invoice asks yet, without VAT: a known sum, or a price for each delivery or box. */
+  transport: z.object({ amount: z.number().optional(), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullish(),
   vatLater: z.boolean().optional(),
 })
 export type OrderMoney = z.infer<typeof orderMoneySchema>
@@ -734,6 +738,8 @@ export const orderSchema = z.object({
         expectedDeliveryAt: instant.nullable().optional(),
         ddt: z.object({ number: z.string(), date: z.string() }).nullable().optional(),
         mayTypeTracking: z.object({ allowed: z.boolean(), code: z.string().nullable(), why: z.string().nullable() }).optional(),
+        /** false: no connection to a carrier here, so no label can be bought: the carrier brings its own. */
+        buysLabels: z.boolean().optional(),
         withheld: z.array(z.string()).optional(),
         // ---- end F-OP-119
         // ---- F-OP-122 (B-OP-043, lines-derived): every order the shipment carries, the first first (all of this order's customer) ----
@@ -905,29 +911,6 @@ export function sendDepositLink(api: ApiClient, depositRequestId: string, messag
   return api.post(`/payments/deposit-requests/${encodeURIComponent(depositRequestId)}/link`, { body: { ...(message?.trim() ? { message: message.trim() } : {}), ...(contactId ? { contactId } : {}) }, schema: linkAnswerSchema, idempotencyKey: newIdempotencyKey() })
 }
 
-const invoiceRefSchema = z.object({ id: z.string(), number: z.string().nullable(), docType: z.string(), status: z.string(), issueDate: z.string().nullable() })
-
-const depositReceivedSchema = z.object({
-  payment: z.object({ id: z.string(), amount: z.number().optional(), receivedOn: z.string(), externalRef: z.string() }),
-  depositRequest: z.object({ id: z.string(), status: z.string() }),
-  depositInvoice: z.object({ required: z.boolean(), invoice: invoiceRefSchema.nullable(), filesPending: z.boolean() }),
-})
-export type DepositReceived = z.infer<typeof depositReceivedSchema>
-
-/**
- * "Deposit received": records the bank transfer, places it on the request (never more than it still asks), marks it
- * PAID when covered, and issues the TD02 when the rule asks one and `issueDepositInvoice` is on (invoices.issue and a
- * fresh step-up: the API answers 403 `stepUp` first).
- */
-export function recordDepositPayment(
-  api: ApiClient,
-  // F-OM-202 (P1-B1): + the reason the payment goes into a SOFT-locked month (asked when the API answers period/SOFT_LOCKED).
-  body: { depositRequestId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; issueDepositInvoice: boolean; periodLockOverride?: { reason: string } },
-  idempotencyKey: string,
-): Promise<DepositReceived> {
-  return api.post('/payments/deposit-received', { body, schema: depositReceivedSchema, idempotencyKey })
-}
-
 // ---- invoices: the SDI state, the send, the settlement ---------------------------------------------------------------------
 
 export const sdiSchema = z.object({
@@ -986,7 +969,7 @@ export const settlementSchema = z.object({
       grossTotal: z.number().optional(),
       paidAmount: z.number().optional(),
       openAmount: z.number().optional(),
-      // ---- F-OP-118 (B-OP-022): this order's part of the invoice (price grain), the freight in no order, the other orders it bills
+      // ---- F-OP-118 (B-OP-022): this order's part of the invoice with the transport in it (price grain), of it the transport, the other orders it bills
       // (the invoice's own buyer only: named when the reader reaches them, else counted) ----
       share: z.number().optional(),
       openShare: z.number().optional(),
@@ -1293,7 +1276,7 @@ export type Amendment = z.infer<typeof amendmentSchema>
 
 // owr-s2-9w G2 (walks 44, 50; the server's walk-gaps-contract.ts askAcceptanceState, #2313): whether "Ask <customer> to accept" applies
 // now, else why not in the server's words (optional: an older answer has none — no button).
-export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable(), /* owr-s2-16 (owr-s2-9c #2353): what holds it, as a code */ heldCode: z.enum(['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer']).nullable().optional().catch(null) })
+export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable(), /* owr-s2-16 (owr-s2-9c #2353): what holds it, as a code */ heldCode: z.enum(['closed', 'nothingSaved', 'accepted', 'waiting', 'second', 'secondNo', 'noBuyer']).nullable().optional().catch(null) })
 export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string(), reapprovalNeededAt: instant.nullable(), amendments: z.array(amendmentSchema), askAcceptance: askAcceptanceStateSchema.optional().catch(undefined) })
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 
@@ -1307,7 +1290,7 @@ export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSi
 // latest change saved WITHOUT the tick asks the customer after all, the SAME re-acceptance the tick starts (the order waits, the
 // REVISED_ORDER request, its e-mail to the customer's buyer only). POST /sales/orders/:orderId/ask-acceptance { version } (orders.manage;
 // the server's walk-gaps-contract.ts askAcceptanceContract). No words of the office go with it: the server writes the question.
-const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
+const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string().nullable(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
 export type AskAcceptanceAnswer = z.infer<typeof askAcceptanceAnswerSchema>
 export function askOrderAcceptance(api: ApiClient, orderId: string, version: number): Promise<AskAcceptanceAnswer> {
   return api.post(`${orderPath(orderId)}/ask-acceptance`, { body: { version }, schema: askAcceptanceAnswerSchema, idempotencyKey: newIdempotencyKey() })

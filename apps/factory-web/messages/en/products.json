@@ -14,7 +14,7 @@
   },
   "statusMeans": {
     "DRAFT": "Not released yet: it cannot be ordered or produced.",
-    "ACTIVE": "A released revision: it can be quoted, ordered and produced.",
+    "ACTIVE": "A released version: it can be quoted, ordered and produced.",
     "ARCHIVED": "Out of new use: open orders keep it; never deleted."
   },
   "revisionStatus": {
@@ -108,7 +108,7 @@
       }
     },
     "tabsLabel": "Parts of the product",
-    "noRevision": "No revision yet",
+    "noRevision": "No version yet",
     "thingsBefore_one": "{count} thing before release",
     "thingsBefore_other": "{count} things before release",
     "dockLabel": "Thread of the product",
@@ -116,10 +116,10 @@
     "changed": "Someone else changed this product at {time}.",
     "reload": "Reload",
     "archivedBanner": "Archived: read only. Press “Take it back” at the top to change it.",
-    "goToDraft": "Go to revision {revision} (draft)",
+    "goToDraft": "Go to version {revision} (draft)",
     "madeFrom": "Made from {number} — Open",
     "variantsLabel": "Colourways & sizes",
-    "lockStart": "Start the next revision to change it."
+    "lockStart": "Start the next version to change it."
   },
   "action": {
     "release": "Use version {revision}…",
@@ -140,11 +140,11 @@
   "held": {
     "busy": "Wait: the last change is still being saved.",
     "noManage": "Your role can view this product, not change it.",
-    "noRelease": "Your role does not release revisions.",
+    "noRelease": "Your role does not release versions.",
     "archived": "The product is archived: reactivate it first.",
-    "draftOpen": "Revision {revision} is still a draft: release or abandon it first.",
-    "notDraft": "Only a draft revision is released.",
-    "noRevision": "The product has no revision yet: start revision 1.",
+    "draftOpen": "Version {revision} is still a draft: release or abandon it first.",
+    "notDraft": "Only a draft version is released.",
+    "noRevision": "The product has no version yet: start version 1.",
     "checking": "The release check is still being read.",
     "blockers_one": "{count} thing to fix first (r opens the check)",
     "blockers_other": "{count} things to fix first (r opens the check)",
@@ -177,7 +177,7 @@
       "piecesUse": "Pattern pieces are cut from this line: change them in Patterns first.",
       "bomRule": "The materials list refused this: the Materials tab says why. Nothing was saved.",
       "leather": {
-        "NOT_DRAFT": "The leathers change on a draft only: the newest revision of this product is released. Start a new revision first.",
+        "NOT_DRAFT": "The leathers change on a draft only: the newest version of this product is released. Start a new version first.",
         "NO_MAIN_LINE": "Mark the main material in the material list first: the leather the customer picks goes into that line.",
         "NOT_LEATHER": "Only an active leather of this product’s company can be one of its leathers.",
         "MAIN_TAKEN_OUT": "The main material’s leather stays: mark another line as the main material first, or keep this leather.",
@@ -196,22 +196,22 @@
     "generated_other": "{count} SKUs made.",
     "skusSaved_one": "{count} SKU saved.",
     "skusSaved_other": "{count} SKUs saved.",
-    "released": "Revision {revision} is released: new work orders use it.",
-    "widened": "Revision {revision} is now released for more colourways or sizes: work orders may take them.",
-    "revisionStarted": "The new draft revision is open.",
-    "abandoned": "The draft revision is abandoned.",
+    "released": "Version {revision} is released: new work orders use it.",
+    "widened": "Version {revision} is now released for more colourways or sizes: work orders may take them.",
+    "revisionStarted": "The new draft version is open.",
+    "abandoned": "The draft version is abandoned.",
     "archived": "The product is archived.",
     "archivedMany_one": "{count} product archived.",
     "archivedMany_other": "{count} products archived.",
     "reactivated": "The product is reactivated.",
-    "lineAdded": "Material added to the BOM.",
-    "lineRemoved": "Line removed from the draft BOM.",
+    "lineAdded": "Material added.",
+    "lineRemoved": "Material taken out of the draft.",
     "stepsAdded_one": "{count} operation added.",
     "stepsAdded_other": "{count} operations added.",
-    "stepRemoved": "Operation removed from the draft routing.",
-    "uploaded": "The signed file is uploaded and in force for the revision.",
+    "stepRemoved": "Operation removed from the draft route.",
+    "uploaded": "The signed file is uploaded and in force for the version.",
     "trackingSaved": "The garment numbering is saved.",
-    "labelNamed": "The revision names its garment label.",
+    "labelNamed": "The version names its garment label.",
     "subcontractSaved": "Subcontract details saved.",
     "inHouse": "The step is done in-house again.",
     "toldCompliance": "The task for Compliance is made: it shows on the product's Tasks and in their My tasks.",
@@ -255,7 +255,7 @@
     "title_other": "{count} things this product still lacks",
     "NO_SIZE_RANGE": "Choose the sizes it is made in: the SKUs are built from them.",
     "NO_BASE_SIZE": "Choose the base (sample) size grading works from.",
-    "NO_COLOURWAY": "Add a colourway: orders, BOM colours and stock are per colourway.",
+    "NO_COLOURWAY": "Add a colourway: orders, colours of its materials and stock are per colourway.",
     "SKUS_MISSING": "Some colour and size combinations have no SKU yet: generate the SKUs.",
     "NO_PPE_STANDARD": "Name the standard it is made to: the label, the certificate and the declaration need it.",
     "NO_PPE_CLASS": "Name the class it is made for: the label shows it.",
@@ -263,7 +263,7 @@
     "fix": "Fix it"
   },
   "side": {
-    "label": "State, release check and revisions",
+    "label": "State, release check and versions",
     "state": "State",
     "skus": "SKUs on",
     "skusValue": "{skus} in {colourways} colourways",
@@ -274,15 +274,15 @@
     "release": "Release check",
     "coverage": "Certificate coverage",
     "open": "Open",
-    "revisions": "Revisions"
+    "revisions": "Versions"
   },
   "check": {
-    "noRevision": "No revision yet: start revision 1 to fill its BOM and routing.",
-    "noBomView": "Your role does not read the BOM, so the check is not shown.",
-    "released": "Revision {revision} is released: nothing to check.",
-    "obsolete": "Revision {revision} is obsolete.",
+    "noRevision": "No version yet: start version 1 to fill its materials and route.",
+    "noBomView": "Your role does not read the list of materials, so the check is not shown.",
+    "released": "Version {revision} is released: nothing to check.",
+    "obsolete": "Version {revision} is obsolete.",
     "checking": "Checking…",
-    "ready": "Revision {revision} passes the check: it can be released.",
+    "ready": "Version {revision} passes the check: it can be released.",
     "showMe": "Show me",
     "fix": "Fix",
     "more_one": "{count} more in the check",
@@ -291,7 +291,7 @@
     "complianceAfter_one": "After the release, {count} compliance point still stops production, labels or shipping.",
     "complianceAfter_other": "After the release, {count} compliance points still stop production, labels or shipping.",
     "seeCompliance": "See Compliance",
-    "inUse": "Rev {released} stays in use until rev {draft} is released."
+    "inUse": "Version {released} stays in use until version {draft} is released."
   },
   "coverage": {
     "covered_one": "{count} covered",
@@ -306,13 +306,13 @@
     "notRequired": "No notified-body certificate is required for this category."
   },
   "revisions": {
-    "none": "No revision yet.",
+    "none": "No version yet.",
     "col": {
-      "revision": "Revision",
+      "revision": "Version",
       "status": "Status",
       "when": "Released or started"
     },
-    "rev": "Rev {revision}"
+    "rev": "Version {revision}"
   },
   "range": {
     "title": "Size range",
@@ -354,7 +354,7 @@
     "restoreOne": "Restore colourway {code}",
     "empty": {
       "title": "Add the first colourway",
-      "body": "Orders, BOM colours and stock are kept per colourway."
+      "body": "Orders, colours of its materials and stock are kept per colourway."
     },
     "col": {
       "colourway": "Colourway",
@@ -369,7 +369,7 @@
     "editTitle": "Colourway {code}",
     "code": "Code",
     "codeHint": "1 to 12 capital letters or digits, with . or _ inside (no -).",
-    "codeInUse": "Fixed: SKUs, BOM colours or orders name it.",
+    "codeInUse": "Fixed: SKUs, colours of its materials or orders name it.",
     "name": "Name",
     "colour": "Main colour",
     "colourHint": "From the colour library.",
@@ -453,40 +453,40 @@
     "go_other": "Generate {count} SKUs"
   },
   "release": {
-    "title": "Release revision {revision}",
-    "titlePlain": "Release",
-    "go": "Release revision {revision}",
-    "checkTitle": "Release check",
-    "okBom_one": "BOM complete: {count} line, quantities, colours per colourway and sizes",
-    "okBom_other": "BOM complete: {count} lines, quantities, colours per colourway and sizes",
-    "okRouting": "Routing: {steps} operations, {minutes} standard minutes, a scanned step",
-    "okRoutingPlain": "Routing has operations with minutes and a scanned step",
-    "warningPasses": "noted, does not stop the release",
-    "afterTitle": "Not part of the release, but it stops the work after it:",
+    "title": "Use version {revision}",
+    "titlePlain": "Put into use",
+    "go": "Use version {revision}",
+    "checkTitle": "What was looked at",
+    "okBom_one": "Materials complete: {count} line, amounts, colours by colour and size",
+    "okBom_other": "Materials complete: {count} lines, amounts, colours by colour and size",
+    "okRouting": "Route: {steps} steps, {minutes} minutes, a step that is scanned",
+    "okRoutingPlain": "The route has steps with minutes and a step that is scanned",
+    "warningPasses": "noted, it stops nothing",
+    "afterTitle": "This does not stop it, but it stops the work after it:",
     "blocks": "stops {steps}",
     "whatHappens": "What happens",
-    "becomes": "Revision {revision} becomes the one every new work order uses; its BOM, routing and label are frozen.",
-    "obsoletes": "Revision {revision} becomes obsolete: work orders already made from it keep it, quotes costed from it keep their price.",
+    "becomes": "Every new work order uses version {revision}. Its materials, route and label do not change any more.",
+    "obsoletes": "Version {revision} becomes obsolete: work orders already made from it keep it, quotes costed from it keep their price.",
     "activates": "The product becomes Active: it can be quoted, ordered and produced.",
-    "frozen": "A later change is a new revision (Start revision).",
+    "frozen": "A later change is a new version (Start version).",
     "note": "What changed (optional)",
-    "noteHint": "Kept with the revision and in the history.",
+    "noteHint": "Kept with the version and in the history.",
     "anyway": {
-      "go": "Release as is…"
+      "go": "Use it as it is…"
     }
   },
   "startRevision": {
-    "title": "Start revision {revision}?",
-    "copy": "Revision {from} is copied into a new draft revision {revision} (BOM, routing and label). Revision {from} stays in use until you release {revision}.",
-    "copyObsolete": "Revision {from} (obsolete) is copied into a new draft revision {revision}.",
-    "first": "Revision 1 starts empty: its BOM, routing and label are filled next.",
+    "title": "Start version {revision}?",
+    "copy": "Version {from} is copied into a new draft, version {revision}: materials, route and label. Version {from} stays in use until you use {revision}.",
+    "copyObsolete": "Version {from} (obsolete) is copied into a new draft version {revision}.",
+    "first": "Version 1 starts empty: its materials, route and label are filled next.",
     "note": "What will change (optional)",
-    "noteHint": "Kept with the revision."
+    "noteHint": "Kept with the version."
   },
   "abandon": {
-    "title": "Abandon draft revision {revision}?",
-    "what": "Revision {revision} becomes obsolete: its BOM and routing are kept for the record, never used.",
-    "after": "You can start a new revision afterwards.",
+    "title": "Abandon draft version {revision}?",
+    "what": "Version {revision} becomes obsolete: its materials and route are kept for the record, never used.",
+    "after": "You can start a new version afterwards.",
     "go": "Abandon the draft"
   },
   "archive": {
@@ -501,7 +501,7 @@
     "reasonHint": "Kept in the history."
   },
   "issue": {
-    "NO_LINES": "The BOM has no materials yet.",
+    "NO_LINES": "There are no materials yet.",
     "NO_SIZE_RANGE": "The product has no size range.",
     "NO_ACTIVE_COLOURWAY": "The product has no active colourway.",
     "MATERIAL_ARCHIVED": "Line {line}: the material is archived.",
@@ -516,12 +516,12 @@
     "COLOUR_MISSING_LINE": "Line {line}: the material comes in colours: choose one, or make the line vary by colourway.",
     "COLOUR_ARCHIVED_LINE": "Line {line}: its colour is archived.",
     "LEATHER_WITHOUT_WASTAGE": "Line {line}: leather without wastage (the hide’s yield is in the wastage).",
-    "NO_PLANNED_HIDE_YIELD": "No planned hide yield for this revision.",
+    "NO_PLANNED_HIDE_YIELD": "No planned hide yield for this version.",
     "LINE_OF_ARCHIVED_COLOURWAY": "Line {line}: only for an archived colourway.",
-    "NO_STEPS": "The routing has no operations yet.",
+    "NO_STEPS": "The route has no operations yet.",
     "MINUTES_NOT_POSITIVE": "Operation {step}: its minutes must be above 0.",
     "NO_SCAN_POINT": "No operation is scanned: the floor needs at least one.",
-    "OPERATION_ARCHIVED": "Operation {step}: archived in the library (the routing keeps it).",
+    "OPERATION_ARCHIVED": "Operation {step}: archived in the library (the route keeps it).",
     "LAST_STEP_NOT_SCANNED": "The last operation is not scanned: the batch is given at the last scanned one.",
     "PARALLEL_GROUP_SPLIT": "Operation {step}: its side by side group is split by other operations. Move the group's operations together.",
     "FINAL_SIDE_BY_SIDE": "Operation {step} is the final operation (where the batch is given): it runs alone, not side by side.",
@@ -529,14 +529,14 @@
   },
   "complianceCheck": {
     "REVISION": {
-      "BLOCKED": "No released revision",
-      "OK": "A released revision",
-      "NOT_REQUIRED": "A released revision: not required"
+      "BLOCKED": "No released version",
+      "OK": "A released version",
+      "NOT_REQUIRED": "A released version: not required"
     },
     "LABEL_TEMPLATE": {
-      "BLOCKED": "No active garment label for the revision",
-      "OK": "An active garment label for the revision",
-      "NOT_REQUIRED": "An active garment label for the revision: not required"
+      "BLOCKED": "No active garment label for the version",
+      "OK": "An active garment label for the version",
+      "NOT_REQUIRED": "An active garment label for the version: not required"
     },
     "CERTIFICATE": {
       "BLOCKED": "Some switched-on colour and size combinations are not covered by a valid certificate",
@@ -544,14 +544,14 @@
       "NOT_REQUIRED": "Every switched-on colour and size covered by a valid certificate: not required"
     },
     "DECLARATION_OF_CONFORMITY": {
-      "BLOCKED": "The signed declaration of conformity of the revision is missing",
-      "OK": "The signed declaration of conformity of the revision",
-      "NOT_REQUIRED": "The signed declaration of conformity of the revision: not required"
+      "BLOCKED": "The signed declaration of conformity of the version is missing",
+      "OK": "The signed declaration of conformity of the version",
+      "NOT_REQUIRED": "The signed declaration of conformity of the version: not required"
     },
     "USER_INFORMATION": {
-      "BLOCKED": "The user information leaflet of the revision is missing",
-      "OK": "The user information leaflet of the revision",
-      "NOT_REQUIRED": "The user information leaflet of the revision: not required"
+      "BLOCKED": "The user information leaflet of the version is missing",
+      "OK": "The user information leaflet of the version",
+      "NOT_REQUIRED": "The user information leaflet of the version: not required"
     }
   },
   "blocks": {
@@ -579,7 +579,7 @@
     },
     "col": {
       "status": "Status",
-      "revision": "Revision",
+      "revision": "Version",
       "margin": "Margin",
       "picture": "Picture",
       "product": "Product",
@@ -590,10 +590,10 @@
       "agreed": "Agreed price"
     },
     "rev": {
-      "released": "Rev {revision} released",
-      "draft": "Rev {revision} draft"
+      "released": "Version {revision} released",
+      "draft": "Version {revision} draft"
     },
-    "noRevision": "No revision",
+    "noRevision": "No version",
     "bulk": {
       "export_one": "Export the list",
       "export_other": "Export the list",
@@ -651,7 +651,7 @@
     "sizeRange": "Missing: size range",
     "baseSize": "Missing: base size",
     "skus": "Missing: skus",
-    "releasedRevision": "Missing: released revision"
+    "releasedRevision": "Missing: released version"
   },
   "csv": {
     "code": "Code",
@@ -660,8 +660,8 @@
     "season": "Season",
     "brand": "Brand",
     "status": "Status",
-    "released": "Released revision",
-    "draft": "Draft revision",
+    "released": "Released version",
+    "draft": "Draft version",
     "sizes": "Sizes",
     "base": "Base size",
     "colourways": "Colourways",
@@ -679,14 +679,14 @@
       "notPdf": "A signed DoC or a leaflet is a PDF.",
       "tooBig": "At most 20 MB.",
       "empty": "The file is empty.",
-      "title": "Upload a signed PDF for revision {revision}",
+      "title": "Upload a signed PDF for version {revision}",
       "kind": "Document",
       "languageHint": "Two letters: it, en, de…",
       "number": "Declaration number (optional)",
       "numberHint": "As printed on it; fixed once issued.",
       "hint": "A PDF of at most 20 MB.",
       "chosen": "Chosen: {name}",
-      "what": "It is checked, kept for 10 years and becomes the one in force for revision {revision}; an earlier version is kept.",
+      "what": "It is checked, kept for 10 years and becomes the one in force for version {revision}; an earlier version is kept.",
       "go": "Upload",
       "held": {
         "file": "Choose the signed PDF.",
@@ -700,10 +700,10 @@
     "failed": "Could not load compliance",
     "checks": {
       "title": "Checks",
-      "intro": "For revision {revision} ({status}): what stops production, labels or shipping.",
-      "noRevision": "The product has no revision yet.",
+      "intro": "For version {revision} ({status}): what stops production, labels or shipping.",
+      "noRevision": "The product has no version yet.",
       "allOk": "Nothing stops production, labels or shipping.",
-      "other": "Shown for revision {revision}: open it"
+      "other": "Shown for version {revision}: open it"
     },
     "class": {
       "title": "PPE classification",
@@ -744,7 +744,7 @@
     },
     "docs": {
       "title": "Declaration of conformity and leaflet",
-      "intro": "Signed PDFs for revision {revision}, in the languages its label prints ({languages}). Shipping needs them.",
+      "intro": "Signed PDFs for version {revision}, in the languages its label prints ({languages}). Shipping needs them.",
       "notRequired": "Not PPE: no declaration of conformity or leaflet is needed.",
       "language": "Language",
       "state": "State",
@@ -763,7 +763,7 @@
       "newVersion": "New version",
       "uploadOne": "Upload the {language} file",
       "uploadOther": "Upload in another language",
-      "noLanguages": "No language yet: the revision’s garment label names them.",
+      "noLanguages": "No language yet: the version’s garment label names them.",
       "held": {
         "right": "Your role does not upload declarations (compliance and files rights)."
       },
@@ -779,19 +779,21 @@
       "wentOut": {
         "one_one": "{number} ({count} piece)",
         "one_other": "{number} ({count} pieces)",
-        "others_one": "{count} more shipment ({pieces} pieces)",
-        "others_other": "{count} more shipments ({pieces} pieces)",
-        "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here."
-      }
+        "others_one": "{count} more shipment",
+        "others_other": "{count} more shipments",
+        "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here.",
+        "saidBefore": "The version before left already with {shipments}. It is off every shipment that is still here."
+      },
+      "putBackOld": "Kept as an older version: a newer signed paper is in force."
     },
     "label": {
       "title": "Garment label",
-      "intro": "The sewn-in label the revision prints at the final operation.",
+      "intro": "The sewn-in label the version prints at the final operation.",
       "template": "Template",
       "status": "Status",
       "languages": "Languages",
-      "none": "Revision {revision} names no garment label yet: it blocks production and labels.",
-      "name": "Label of the draft revision",
+      "none": "Version {revision} names no garment label yet: it blocks production and labels.",
+      "name": "Label of the draft version",
       "nameHint": "An active template of this product or for every product.",
       "loading": "Reading the label templates…",
       "noTemplates": "No active label template yet: make one in Compliance › Labels & marking.",
@@ -817,15 +819,15 @@
   "keys": {
     "title": "Keyboard shortcuts",
     "release": "Open the release check",
-    "prevRevision": "Previous revision",
-    "nextRevision": "Next revision",
+    "prevRevision": "Previous version",
+    "nextRevision": "Next version",
     "save": "Save the form",
-    "add": "Add a BOM line or operations",
-    "bomView": "Next BOM view",
+    "add": "Add a material or a step",
+    "bomView": "Next view of the materials",
     "skuCell": "Switch a SKU cell",
     "skuRow": "Switch a whole colourway",
-    "moveUp": "Move up (BOM line, operation)",
-    "moveDown": "Move down (BOM line, operation)"
+    "moveUp": "Move up (material, operation)",
+    "moveDown": "Move down (material, operation)"
   },
   "kind": {
     "LEATHER": "Leather",
@@ -895,8 +897,8 @@
     "USER_INFORMATION": "User information leaflet"
   },
   "docState": {
-    "CURRENT": "Current (rev {revision})",
-    "OLDER_REVISION": "Only for rev {revision}",
+    "CURRENT": "Current (version {revision})",
+    "OLDER_REVISION": "Only for version {revision}",
     "MISSING": "Missing"
   },
   "checkState": {
@@ -927,8 +929,8 @@
     "measurement_outside": "A measurement is outside what the certificate covers."
   },
   "missing": {
-    "NO_BOM": "The revision has no BOM lines.",
-    "NO_ROUTING": "The revision has no operations.",
+    "NO_BOM": "The version has no materials yet.",
+    "NO_ROUTING": "The version has no operations.",
     "BOM_QUANTITY": "Line {line}: no quantity for size {size}.",
     "MATERIAL_UNIT": "Line {line}: its unit does not convert to the material’s unit.",
     "MATERIAL_PRICE": "{material} has no standard cost: set it on the material.",
@@ -938,19 +940,19 @@
   },
   "bom": {
     "noRevision": {
-      "title": "No revision yet",
-      "body": "Start revision 1 (the button at the top, or Versions & changes): its BOM, routing, cost and label go into it."
+      "title": "No version yet",
+      "body": "Start version 1 (the button at the top, or Versions): its materials, route, cost and label go into it."
     },
-    "loading": "Reading the BOM…",
-    "failed": "Could not load the BOM",
+    "loading": "Reading the list of materials…",
+    "failed": "Could not load the list of materials",
     "check": {
-      "title_one": "{count} thing to fix in the BOM",
-      "title_other": "{count} things to fix in the BOM",
+      "title_one": "{count} thing to fix in the list of materials",
+      "title_other": "{count} things to fix in the list of materials",
       "intro": "Show me lands on the line or the cell."
     },
     "title_one": "Materials ({count})",
     "title_other": "Materials ({count})",
-    "viewLabel": "BOM view",
+    "viewLabel": "View of the materials",
     "view": {
       "lines": "Lines",
       "sizes": "By size",
@@ -962,7 +964,7 @@
       "body": "Add the leather, lining, protectors, trims and labels of one garment."
     },
     "held": {
-      "frozen": "This revision is not a draft: start a new revision to change it.",
+      "frozen": "This version is not a draft: start a new version to change it.",
       "first": "Already the first.",
       "last": "Already the last."
     },
@@ -989,7 +991,7 @@
     "remove": "Remove",
     "removeOne": "Remove line {line}",
     "removeTitle": "Remove line {line} ({code})?",
-    "removeBody": "It leaves the draft BOM of revision {revision}; released revisions keep theirs.",
+    "removeBody": "It leaves the draft list of materials of version {revision}; released versions keep theirs.",
     "sizeCell": "{line}, size {size}",
     "sizes": {
       "empty": {
@@ -1014,7 +1016,7 @@
     },
     "leather": {
       "title": "Leather and hide wastage",
-      "intro": "How much hide a garment really takes, with the revision’s planned hide yield.",
+      "intro": "How much hide a garment really takes, with the version’s planned hide yield.",
       "sentence": "Size {size} cuts {net} {unit} and needs {gross} {unit} of hide ({pct} % wastage).",
       "noBase": "The base size has no quantity yet.",
       "hideArea": "Average hide",
@@ -1063,7 +1065,7 @@
       "note": "Note",
       "sizesAfter": "Type the quantity of each size in the By size view.",
       "coloursAfter": "Choose the colour of each colourway in the By colourway view.",
-      "add": "Add to the BOM",
+      "add": "Add to the materials",
       "save": "Save the line",
       "held": {
         "material": "Choose a material.",
@@ -1072,8 +1074,8 @@
       },
       "operation": "Operation that uses it",
       "operationHint": "The floor asks for its components at this operation only, and dispatch shows its material on this operation. Leave it on \"Any operation\" when several operations use it.",
-      "operationNoRouting": "This revision has no operations yet: add them in Operations (routing) first.",
-      "operationLoading": "Reading the operations of this revision…",
+      "operationNoRouting": "This version has no operations yet: add them in Route first.",
+      "operationLoading": "Reading the operations of this version…",
       "noOperation": "Any operation (not tied to one)"
     },
     "new": {
@@ -1128,18 +1130,18 @@
       }
     },
     "import": {
-      "open": "Import BOM",
+      "open": "Import materials",
       "held": {
         "noImports": "Your role cannot load sheets.",
-        "goToDraft": "Rows go into a draft: go to revision {revision} (draft) to import.",
-        "startFirst": "Rows go into a draft: start revision {revision} first."
+        "goToDraft": "Rows go into a draft: go to version {revision} (draft) to import.",
+        "startFirst": "Rows go into a draft: start version {revision} first."
       }
     },
     "export": {
       "making": "Making the file…",
       "xlsx": "Excel (XLSX)",
       "csv": "CSV",
-      "pdf": "BOM sheet (PDF)",
+      "pdf": "Materials sheet (PDF)",
       "xlsxHint": "The import’s columns: edit it and import it back.",
       "csvHint": "The same columns as a CSV file.",
       "pdfHint": "An internal paper to print (no prices)."
@@ -1148,8 +1150,8 @@
     "noOperation": "Any operation"
   },
   "routing": {
-    "loading": "Reading the routing…",
-    "failed": "Could not load the routing",
+    "loading": "Reading the route…",
+    "failed": "Could not load the route",
     "minutes": "{minutes} min",
     "strip": {
       "total": "Standard minutes per garment",
@@ -1165,13 +1167,13 @@
       "subcontractedHint_one": "of {count} operation, done by a workshop",
       "subcontractedHint_other": "of {count} operations, done by workshops"
     },
-    "issuesTitle_one": "{count} thing to fix in the routing",
-    "issuesTitle_other": "{count} things to fix in the routing",
+    "issuesTitle_one": "{count} thing to fix in the route",
+    "issuesTitle_other": "{count} things to fix in the route",
     "warningsTitle_one": "{count} point to note",
     "warningsTitle_other": "{count} points to note",
     "title_one": "Operations ({count})",
     "title_other": "Operations ({count})",
-    "intro": "In order, from the library, with their minutes for this product (revision {revision}).",
+    "intro": "In order, from the library, with their minutes for this product (version {revision}).",
     "filtered": "Only {department}: the tile above filters.",
     "showAll": "Show every department",
     "add": "Add operations",
@@ -1203,7 +1205,7 @@
     "moveDown": "Move operation {step} down",
     "removeOne": "Remove operation {step}",
     "removeTitle": "Remove {step}?",
-    "removeBody": "It leaves the draft routing; released revisions keep theirs.",
+    "removeBody": "It leaves the draft route; released versions keep theirs.",
     "removeFinal": "It is the final operation: the batch is then given at the scanned one before it.",
     "addTitle": "Add operations from the library",
     "search": "Search code, name, machine or skill",
@@ -1211,7 +1213,7 @@
     "searching": "Searching…",
     "noneFound": "No active operation matches.",
     "pickOrder": "{n}.",
-    "alreadyIn": "already in the routing",
+    "alreadyIn": "already in the route",
     "addOrder": "They are added at the end, in the order you tick them; each copies its minutes from the library.",
     "addN_one": "Add {count} operation",
     "addN_other": "Add {count} operations",
@@ -1229,17 +1231,17 @@
       "of": "Side by side: operation {step}",
       "hint": "Operations in one group run side by side and count as one step: the floor never says one of them was skipped, and dispatch shows them side by side. A group's operations follow each other; the final operation runs alone."
     },
-    "removeUsed": "BOM line {lines} says this operation uses it: in Materials (BOM), tie it to another operation or to none first."
+    "removeUsed": "Material {lines} says this operation uses it: in Materials, tie it to another operation or to none first."
   },
   "cost": {
     "loading": "Working out the cost…",
     "failed": "Could not compute the cost sheet",
     "empty": {
-      "title": "Add BOM lines and operations to see a cost",
-      "body": "The sheet is worked out from the BOM by size and the routing’s minutes."
+      "title": "Add materials and operations to see a cost",
+      "body": "The sheet is worked out from the list of materials by size and the route’s minutes."
     },
     "noGrain": "Cost figures are not in your role: the sheet shows quantities, minutes and what is missing.",
-    "estimate": "Revision {revision} is a draft: this cost is an estimate and may still change.",
+    "estimate": "Version {revision} is a draft: this cost is an estimate and may still change.",
     "colourway": "Colourway",
     "size": "Size",
     "computed": "Worked out {date} · {currency}",
@@ -1253,7 +1255,7 @@
       "material": "Materials",
       "labour": "Labour",
       "overhead": "Overhead",
-      "change": "Against rev {revision}"
+      "change": "Against version {revision}"
     },
     "up": "more",
     "down": "less",
@@ -1309,7 +1311,7 @@
     },
     "rates": {
       "title": "Labour rates and overhead",
-      "intro": "What the sheet used today, per department of the routing.",
+      "intro": "What the sheet used today, per department of the route.",
       "from": "Valid from",
       "none": "— no rate",
       "overhead": "Overhead",
@@ -1336,8 +1338,8 @@
     "go": "Duplicate",
     "source": "Copy of",
     "partsFrom": "Parts from",
-    "revision": "revision {revision} ({status})",
-    "noRevision": "no revision yet",
+    "revision": "version {revision} ({status})",
+    "noRevision": "no version yet",
     "code": "New code",
     "refusedCode": "This code is taken or not valid: choose another.",
     "name": "Name",
@@ -1351,61 +1353,61 @@
     "always": "Always copied: identity, size range, PPE, customs data, garment tracking and the active colourways. Not copied: SKUs (made on request), names per language.",
     "customerColourways_one": "{count} colourway made for one customer is not copied.",
     "customerColourways_other": "{count} colourways made for one customer are not copied.",
-    "linked": "The copy starts as a draft linked to its source: its revision 1 and its history say \"copied from\" it.",
+    "linked": "The copy starts as a draft linked to its source: its version 1 and its history say \"copied from\" it.",
     "skus": "Make its SKUs now",
     "skusHint_one": "One SKU per size of its {count} colourway; else later from Overview & variants.",
     "skusHint_other": "One SKU per size of each of its {count} colourways; else later from Overview & variants.",
     "done": "{code} is a new draft product, copied from {from}.",
-    "doneRevision": "Its parts came from revision {revision} and are in its revision 1 (draft).",
-    "doneNoRevision": "No part needed a revision: start revision 1 in its studio.",
+    "doneRevision": "Its parts came from version {revision} and are in its version 1 (draft).",
+    "doneNoRevision": "No part needed a version: start version 1 in its studio.",
     "copied": {
       "parts": "Parts copied",
       "identityOnly": "Identity and colourways only",
       "colourways": "Colourways",
-      "bomLines": "BOM lines",
-      "routingSteps": "Routing steps",
+      "bomLines": "Materials",
+      "routingSteps": "Steps of the route",
       "label": "Garment label",
       "skus": "SKUs made",
       "pictures": "Pictures copied"
     },
     "notesTitle_one": "{count} thing was left out",
     "notesTitle_other": "{count} things were left out",
-    "doneNext": "Next: check the copy, change what differs, release its revision 1.",
+    "doneNext": "Next: check the copy, change what differs, release its version 1.",
     "part": {
-      "BOM": "BOM",
+      "BOM": "Materials",
       "MEASUREMENTS": "Measurements (made to measure)",
-      "ROUTING": "Routing",
+      "ROUTING": "Route",
       "LABELS": "Garment label",
       "PICTURES": "Pictures and sketches",
       "OPTIONS": "Options"
     },
     "holds": {
-      "bom_one": "{count} line of revision {revision}, with its sizes and colours",
-      "bom_other": "{count} lines of revision {revision}, with their sizes and colours",
-      "bomHidden": "The BOM lines of the revision (your role does not read their count)",
-      "routing_one": "{count} step of revision {revision}, with minutes, scan points and workshops",
-      "routing_other": "{count} steps of revision {revision}, with minutes, scan points and workshops",
-      "routingHidden": "The routing steps of the revision (your role does not read their count)",
-      "label": "The shared garment label of revision {revision}",
+      "bom_one": "{count} line of version {revision}, with its sizes and colours",
+      "bom_other": "{count} lines of version {revision}, with their sizes and colours",
+      "bomHidden": "The materials of the version (your role does not read their count)",
+      "routing_one": "{count} step of version {revision}, with minutes, scan points and workshops",
+      "routing_other": "{count} steps of version {revision}, with minutes, scan points and workshops",
+      "routingHidden": "The steps of the version (your role does not read their count)",
+      "label": "The shared garment label of version {revision}",
       "measurements": "Made to measure allowed, with its measurement template",
-      "pictures_one": "{count} picture of the product, its colourways and the revision, each file copied",
-      "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
+      "pictures_one": "{count} picture of the product, its colourways and the version, each file copied",
+      "pictures_other": "{count} pictures of the product, its colourways and the version, each file copied"
     },
     "reason": {
       "OPTIONS": "Product options are not copied: set them on the copy (Products › Product set-up › Choices).",
       "noRight": {
-        "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
-        "ROUTING": "Copying the routing needs the right to change routings: not in your role.",
+        "BOM": "Copying the materials needs the right to change materials: your role has it not.",
+        "ROUTING": "Copying the route needs the right to change routes: not in your role.",
         "LABELS": "Copying the label needs the right to manage labels: not in your role.",
         "MEASUREMENTS": "Not in your role."
       },
       "notMtm": "{code} is not made to measure.",
-      "noRevision": "{code} has no revision yet: nothing to copy from.",
-      "noLines": "Revision {revision} has no BOM lines.",
-      "noSteps": "Revision {revision} has no routing steps.",
+      "noRevision": "{code} has no version yet: nothing to copy from.",
+      "noLines": "Version {revision} has no materials.",
+      "noSteps": "Version {revision} has no steps.",
       "ownLabel": "Label {label} is {code}’s own: make one for the copy in Compliance › Labels & marking.",
       "retiredLabel": "Label {label} is retired.",
-      "noLabel": "Revision {revision} names no garment label.",
+      "noLabel": "Version {revision} names no garment label.",
       "other": "It cannot be copied now.",
       "noPictures": "{code} has no pictures yet."
     },
@@ -1416,11 +1418,11 @@
       "customerColourways_one": "{count} colourway made for one customer was not copied.",
       "customerColourways_other": "{count} colourways made for one customer were not copied.",
       "colour": "Colourway {code}: its library colour is archived or another company’s, so the copy has none.",
-      "lines_one": "{count} BOM line of a colourway left out was not copied.",
-      "lines_other": "{count} BOM lines of colourways left out were not copied.",
+      "lines_one": "{count} material of a colourway left out was not copied.",
+      "lines_other": "{count} materials of colourways left out were not copied.",
       "other": "Something more was left out: the copy’s history says what.",
-      "pictures_one": "{count} picture of another revision or of a colourway left out was not copied.",
-      "pictures_other": "{count} pictures of another revision or of colourways left out were not copied."
+      "pictures_one": "{count} picture of another version or of a colourway left out was not copied.",
+      "pictures_other": "{count} pictures of another version or of colourways left out were not copied."
     },
     "held": {
       "reading": "Reading what the copy can take.",
@@ -1502,13 +1504,13 @@
   },
   "typeChange": {
     "title": "Changes that may need the notified body",
-    "introDraft": "What draft revision {revision} changes in the outer leather, its thickness, a protector model, the seams or the lining against the type a certificate approved (Reg. (EU) 2016/425 Annex V 7.2).",
-    "introReleased": "What revision {revision} changed in the outer leather, its thickness, a protector model, the seams or the lining against the type a certificate approved (Reg. (EU) 2016/425 Annex V 7.2).",
+    "introDraft": "What draft version {revision} changes in the outer leather, its thickness, a protector model, the seams or the lining against the type a certificate approved (Reg. (EU) 2016/425 Annex V 7.2).",
+    "introReleased": "What version {revision} changed in the outer leather, its thickness, a protector model, the seams or the lining against the type a certificate approved (Reg. (EU) 2016/425 Annex V 7.2).",
     "failed": "The changes against the certified type could not be read.",
     "banner": {
-      "found": "Against {number} (notified body {body}, the type of revision {compared}): this may need the notified body.",
-      "reviewed": "Against {number} (notified body {body}, the type of revision {compared}): reviewed in Compliance.",
-      "held": "Against {number} (notified body {body}, the type of revision {compared}): its class label is held until the answer is recorded."
+      "found": "Against {number} (notified body {body}, the type of version {compared}): this may need the notified body.",
+      "reviewed": "Against {number} (notified body {body}, the type of version {compared}): reviewed in Compliance.",
+      "held": "Against {number} (notified body {body}, the type of version {compared}): its class label is held until the answer is recorded."
     },
     "list": "What changed against {number}",
     "to": "becomes",
@@ -1529,16 +1531,16 @@
       "REFUSED": "Refused: a new examination",
       "NOT_NEEDED": "Not needed"
     },
-    "labelHeld": "This revision's garments print no class label until the notified body's answer is recorded.",
+    "labelHeld": "This version's garments print no class label until the notified body's answer is recorded.",
     "labelFree": "The class label prints.",
-    "atRelease": "At release Compliance gets a review of it; until its answer this revision prints no class label.",
+    "atRelease": "At release Compliance gets a review of it; until its answer this version prints no class label.",
     "law": "Compliance decides with the notified body; the certificate itself is kept in Compliance › Certificates.",
     "held": {
       "task": "Your role does not make tasks on a product."
     },
     "task": {
-      "title": "Check the changes of {code} revision {revision} with the notified body",
-      "description": "Revision {revision} changes the type certificate {number} (notified body {body}) approved with revision {compared}:",
+      "title": "Check the changes of {code} version {revision} with the notified body",
+      "description": "Version {revision} changes the type certificate {number} (notified body {body}) approved with version {compared}:",
       "step1": "Decide whether notified body {body} must be told",
       "step2": "Record the decision on the certificate's Renewals tab"
     }
@@ -1546,7 +1548,7 @@
   "pieces": {
     "title": "Pattern pieces",
     "table": "Pattern pieces",
-    "intro": "The pieces one garment of revision {revision} is cut from: how many of each, the BOM line each comes from, the lowest hide grade each may be cut from, the grain and the sizes. Each cell saves by itself.",
+    "intro": "The pieces one garment of version {revision} is cut from: how many of each, the material each comes from, the lowest hide grade each may be cut from, the grain and the sizes. Each cell saves by itself.",
     "rule": "Quality where it shows, yield where it does not: give the pieces that show (fronts, collar, sleeves) a good grade; hidden pieces (facings, under-collar, pocket bags) may take any grade. The cutting table warns when a hide is below a piece's grade.",
     "loading": "Reading the pattern pieces…",
     "failed": "Couldn't load pattern pieces",
@@ -1556,7 +1558,7 @@
     "col": {
       "name": "Piece",
       "quantity": "Qty per garment",
-      "line": "Material (BOM line)",
+      "line": "Material",
       "grade": "Minimum hide grade",
       "grain": "Grain or stretch",
       "sizes": "Size range",
@@ -1566,7 +1568,7 @@
     "cell": {
       "name": "Name of {piece}",
       "quantity": "Pieces per garment of {piece}",
-      "line": "BOM line of {piece}",
+      "line": "Material of {piece}",
       "grade": "Minimum hide grade of {piece}",
       "grain": "Grain of {piece}",
       "sizes": "Change the sizes of {piece}",
@@ -1637,24 +1639,24 @@
       "title_other": "{count} things to look at"
     },
     "issue": {
-      "SIZE_NOT_IN_RANGE": "{piece} names {sizes}, no longer in the product's range: a new revision leaves those sizes out.",
+      "SIZE_NOT_IN_RANGE": "{piece} names {sizes}, no longer in the product's range: a new version leaves those sizes out.",
       "GRADE_NOT_LEATHER": "{piece} has a minimum grade but is not cut from a leather line: the cutting table cannot check it.",
-      "GRADE_RETIRED": "{piece}: grade {grade} is retired. It stays here; a new revision copies the piece without it.",
+      "GRADE_RETIRED": "{piece}: grade {grade} is retired. It stays here; a new version copies the piece without it.",
       "LEATHER_LINE_NO_PIECES": "Line {line} is leather and no piece names it: any grade may be cut for it."
     },
     "empty": {
       "title": "No pieces listed",
       "body": "Add the pieces of the pattern, with the lowest hide grade each may be cut from.",
-      "frozen": "This revision has no pattern pieces."
+      "frozen": "This version has no pattern pieces."
     },
     "dialog": {
-      "addTitle": "Add a piece to revision {revision}",
+      "addTitle": "Add a piece to version {revision}",
       "editTitle": "{piece}",
       "add": "Add piece",
       "save": "Save",
       "nameHint": "As the pattern names it (\"Front left\", \"Sleeve\"): the cutting table tells pieces apart by name.",
       "quantityHint": "How many of this piece one garment takes (1 to 99).",
-      "lineHint": "The BOM line it is cut from.",
+      "lineHint": "The material it is cut from.",
       "gradeHint": "The lowest grade it may be cut from; a better grade is always fine.",
       "gradeNotLeather": "A minimum grade is a leather rule: choose a leather line first."
     },
@@ -1663,17 +1665,17 @@
       "title_other": "Remove {count} pieces?",
       "confirm_one": "Remove {count} piece",
       "confirm_other": "Remove {count} pieces",
-      "body": "It leaves revision {revision}'s list. To have it back, add it again."
+      "body": "It leaves version {revision}'s list. To have it back, add it again."
     },
     "held": {
       "noManage": "Your role can view the pattern pieces, not change them.",
-      "frozen": "This revision is frozen: change the pieces in its draft revision.",
+      "frozen": "This version is frozen: change the pieces in its draft version.",
       "bulkNotLeather": "Not on a leather line: {pieces}. A minimum grade is a leather rule."
     },
     "problem": {
       "nameBlank": "Name the piece.",
       "nameLong": "At most 80 characters.",
-      "nameTaken": "Another piece of this revision has this name.",
+      "nameTaken": "Another piece of this version has this name.",
       "quantity": "A whole number from 1 to 99.",
       "gradeNotLeather": "A minimum grade is a leather rule: choose a leather line first.",
       "grain": "Choose a direction.",
@@ -1700,6 +1702,6 @@
   },
   "anyway": {
     "change": "Change anyway",
-    "start": "Start the revision anyway"
+    "start": "Start the version anyway"
   }
 }

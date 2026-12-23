@@ -234,6 +234,34 @@ describe('the draft (SCM-219)', () => {
 })
 
 describe('the ship and its DDT (SCM-219, SCM-220)', () => {
+  it('goods that Quality holds do not travel: not offered, not added, and not shipped when the hold came after the line', async () => {
+    const hold = newId()
+    const putOnHold = () => f.admin(`INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", number, "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "updatedAt") SELECT $1, l."tenantId", l."companyId", l."siteId", 'SEED-HOLD-TRF', 'Lot', ARRAY[l.id]::uuid[], 'MATERIAL', 'Made-up fault', now(), now() FROM "Lot" l WHERE l.id = $2`, [hold, ids.liningLot])
+    await putOnHold()
+    const { rows } = await ok(call('sender', 'GET', `/inventory/transfer-orders/${transfer.id}/stock`))
+    expect((rows as Json[]).filter((row) => row.lot?.id === ids.liningLot).map((row) => row.refusal)).toEqual(['LOT_NOT_SENT'])
+    expect((rows as Json[]).filter((row) => row.lot?.id !== ids.liningLot).map((row) => row.refusal).every((code) => code === null)).toBe(true)
+    expect(refusal(await refused(call('sender', 'PATCH', `/inventory/transfer-orders/${transfer.id}/lines/${liningLine.id}`, { version: liningLine.version, quantity: '24' }), 409))).toBe('LOT_NOT_SENT')
+    expect(refusal(await refused(call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' }), 409))).toBe('LOT_NOT_SENT')
+    const released = async () => {
+      await f.admin('BEGIN')
+      await f.admin('SET LOCAL session_replication_role = replica')
+      await f.admin('DELETE FROM "QualityHold" WHERE id = $1', [hold])
+      await f.admin('COMMIT')
+    }
+    await released()
+    // Put on hold in the very second it is sent: the question before the command saw nothing, the one inside it does.
+    await f.admin('BEGIN')
+    await f.admin('SELECT 1 FROM "TransferOrder" WHERE id = $1 FOR UPDATE', [transfer.id])
+    await putOnHold()
+    const sending = call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' })
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await f.admin('COMMIT')
+    expect(refusal(await refused(sending, 409))).toBe('LOT_NOT_SENT')
+    expect((await ok(call('sender', 'GET', `/inventory/transfer-orders/${transfer.id}`))).transfer?.status ?? 'DRAFT').toBe('DRAFT')
+    await released()
+  })
+
   it('is refused in words before a number is taken: a carrier unnamed, the receiver, a stale version', async () => {
     await refused(call('sender', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'CARRIER', packages: 2, grossWeightKg: '18.5' }), 400)
     await refused(call('receiver', 'POST', `/inventory/transfer-orders/${transfer.id}/ship`, { version: transfer.version, transportBy: 'SENDER', packages: 2, grossWeightKg: '18.5' }), 403)
@@ -391,5 +419,24 @@ describe('a receipt in two parts, a line sent back, a draft cancelled, the list'
     expect(await sites('receiver', 'to')).toEqual([ids.siteC1])
     expect(await sites('manager', 'to')).toEqual(expect.arrayContaining([...new Set(all.map((row) => row.to.id))]))
     expect(await sites('manager', 'material')).toContain(ids.lining)
+  })
+})
+
+describe('what a customer gave', () => {
+  it('a customer’s own things travel as their lot, also of a material we keep without lots; a lot of ours there is none', async () => {
+    const [customer, theirs] = [newId(), newId()]
+    await f.admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) SELECT $1, "tenantId", 'T-CUST', 'ORGANISATION', 'Made-up customer', ARRAY['CUSTOMER']::"PartyRole"[] FROM "Site" WHERE id = $2`, [customer, ids.siteA1])
+    await f.admin(
+      `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "ownerPartyId", "qualityStatus", "qualityDecidedAt", "receivedAt")
+       SELECT $1, s."tenantId", s."companyId", s.id, $3, 'T-THEIRS', $4, 'RELEASED', now(), now() FROM "Site" s WHERE s.id = $2`,
+      [theirs, ids.siteA1, ids.protector, customer],
+    )
+    await adjustIn({ siteId: ids.siteA1, itemId: ids.protector, lotId: theirs, locationId: ids.bin1, quantity: '4' })
+    const own = (await ok(call('sender', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteC1, toLocationId: ids.storeC1, transitLocationId: extra.transit }), 201)).transfer
+    const lines = `/inventory/transfer-orders/${own.id}/lines`
+    // Named without their lot it is ours, and theirs is not in the number.
+    expect(refusal(await refused(call('sender', 'POST', lines, { version: own.version, itemId: ids.protector, fromLocationId: ids.bin1, quantity: '1000' }), 409))).toBe('NOT_ENOUGH_STOCK')
+    const added = (await ok(call('sender', 'POST', lines, { version: own.version, itemId: ids.protector, lotId: theirs, fromLocationId: ids.bin1, quantity: '4' }), 201)).transfer
+    expect(added.lines).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: theirs }), quantity: '4' })])
   })
 })

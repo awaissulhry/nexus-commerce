@@ -13,6 +13,8 @@ export interface PictureHeader {
   readonly courierName: string | null
   readonly labelFileId: string | null
   readonly payer: PackagePayer
+  /** The office said with this answer who pays, where no rule and no terms do. */
+  readonly payerSaid?: boolean
   readonly wantedOn: BusinessDate | null
   readonly leavesOn: BusinessDate | null
   readonly whenNotReady: WhenNotReady
@@ -26,6 +28,8 @@ export interface PictureLine {
   readonly id: string
   readonly place: PackagePlace
   readonly warehouseShipmentId: string | null
+  /** Only these pieces of that box (absent in an older picture: the whole box). */
+  readonly boxPieces?: boolean
   readonly salesOrderLineId: string
   readonly size: string
   readonly quantity: number
@@ -61,7 +65,7 @@ export interface AskDifference {
 }
 
 export function differenceOf(before: PackagePicture, after: PackagePicture): AskDifference {
-  const key = (line: PictureLine): string => `${line.warehouseShipmentId ?? ''}|${pieceKey(line)}|${line.quantity}`
+  const key = (line: PictureLine): string => `${line.warehouseShipmentId ?? ''}|${line.boxPieces ? 'some' : ''}|${pieceKey(line)}|${line.quantity}`
   const had = new Set(before.lines.map(key))
   const has = new Set(after.lines.map(key))
   const a = before.header

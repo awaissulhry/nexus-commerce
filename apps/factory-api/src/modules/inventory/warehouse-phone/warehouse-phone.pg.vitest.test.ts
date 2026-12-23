@@ -77,19 +77,23 @@ describe('"I am at the warehouse"', { timeout: 120_000 }, () => {
     await expect(admin(`UPDATE "FloorSession" SET "stationId" = (SELECT id FROM "Station" WHERE "siteId" = $2 LIMIT 1) WHERE id = $1`, [PHONE_SESSION, A.siteA1])).rejects.toThrow(/FloorSession_one_place/)
   })
 
-  it('a person hurt there: the call goes out at once and says "Warehouse", never the table of before; one who goes there takes the open call along', async () => {
+  it('a person hurt there: the call goes out at once and says "Warehouse", never the table of before; the call stays where the hurt person is and says where who called went', async () => {
     const [department] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND "workCentreKind" = 'CUTTING' AND status = 'ACTIVE' LIMIT 1`, [A.tenant])
     await ok('phone', 'POST', '/floor/session/department', { departmentId: department!.id }, 200)
     await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
-    const placeOf = async (id: string) => (await admin<{ place: string | null; elsewhere: boolean }>('SELECT place, "standsElsewhere" AS elsewhere FROM "HelpCall" WHERE id = $1', [id]))[0]!
+    const placeOf = async (id: string) => (await admin<{ place: string | null; elsewhere: boolean; caller: string | null }>('SELECT place, "standsElsewhere" AS elsewhere, "callerPlace" AS caller FROM "HelpCall" WHERE id = $1', [id]))[0]!
     const { call: hurt } = await ok('phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: `hurt-${w.nextKey()}` }, 201)
     const place = await placeOf(hurt.id)
     expect(place.elsewhere).toBe(true)
     expect(['Warehouse', 'Magazzino']).toContain(place.place)
     await ok('phone', 'POST', '/floor/session/department', { departmentId: department!.id }, 200)
-    expect((await placeOf(hurt.id)).place).not.toBe(place.place)
+    // Who called may run on for help: whoever comes still goes to the warehouse.
+    const away = await placeOf(hurt.id)
+    expect(away.place).toBe(place.place)
+    expect(away.caller).toEqual(expect.any(String))
+    expect(away.caller).not.toBe(place.place)
     await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
-    expect((await placeOf(hurt.id)).place).toBe(place.place)
+    expect(await placeOf(hurt.id)).toEqual({ place: place.place, elsewhere: true, caller: null })
     await ok('phone', 'POST', `/production/calls/station/${hurt.id}/cancel`, {}, 200)
   })
 
@@ -184,5 +188,27 @@ describe('a worker waits for material', { timeout: 120_000 }, () => {
     // Another site hears nothing of it, and nobody at the warehouse may answer it.
     expect((await home('otherSite')).calls).toEqual([])
     expect((await call('phone', 'POST', `/production/calls/${raised.id}/on-the-way`, {})).statusCode).toBeGreaterThanOrEqual(400)
+  })
+})
+
+describe('a hide with a hole', { timeout: 120_000 }, () => {
+  it('is written on the hide for who cuts it and for the office, once a day; who said it takes it back', async () => {
+    const at = `/inventory/warehouse-phone/hides/${A.hide2}/hole`
+    const defects = async () => (await w.admin<{ d: string | null }>('SELECT defects AS d FROM "Hide" WHERE id = $1', [A.hide2]))[0]!.d
+    const before = await defects()
+    const said = await w.ok('phone', 'POST', at, undefined, 200)
+    expect(said.defects).toMatch(/(Buco|Hole) \(/)
+    expect(await defects()).toBe(said.defects)
+    if (before) expect(said.defects).toContain(before)
+    // Said twice: one hole.
+    expect((await w.ok('phone', 'POST', at, undefined, 200)).defects).toBe(said.defects)
+    expect((await w.call('second', 'POST', `${at}/back`)).statusCode).toBe(409)
+    expect((await w.ok('phone', 'POST', `${at}/back`, undefined, 200)).defects).toBe(before)
+    expect(await defects()).toBe(before)
+    // Taken back already: nothing more to take back.
+    expect((await w.call('phone', 'POST', `${at}/back`)).statusCode).toBe(409)
+    expect((await w.call('sewer', 'POST', at)).statusCode).toBe(403)
+    expect((await w.call('otherSite', 'POST', at)).statusCode).toBe(404)
+    expect((await w.call('otherTenant', 'POST', at)).statusCode).toBe(404)
   })
 })

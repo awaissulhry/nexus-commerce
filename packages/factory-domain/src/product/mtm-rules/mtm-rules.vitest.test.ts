@@ -221,7 +221,14 @@ describe('PRD-017 and the one check', () => {
 
   it('OK inside everything; a BLOCK rule, an alteration beyond its limit and a refused certificate block; a WARN rule and a typed base size warn', () => {
     const fine = mtmCheck(base)
-    expect(fine).toMatchObject({ verdict: 'OK', baseSize: { size: '52', used: '52', how: 'INSIDE' }, insideCertifiedRange: true, blocks: [], warnings: [] })
+    expect(fine).toMatchObject({ verdict: 'OK', baseSize: { size: '52', used: '52', how: 'INSIDE' }, insideCertifiedRange: null, blocks: [], warnings: [] })
+    // "Inside" is a word of the law: the certificate was asked, and every place it stands on was compared.
+    const covered = (compared: { not: string[]; main: boolean }) => mtmCheck({ ...base, certificate: { allowed: true, outcome: 'covered', reasons: [], compared } })
+    expect(covered({ not: [], main: true })).toMatchObject({ verdict: 'OK', insideCertifiedRange: true })
+    expect(covered({ not: ['waist'], main: true })).toMatchObject({ verdict: 'WARN', insideCertifiedRange: null })
+    expect(covered({ not: [], main: false })).toMatchObject({ verdict: 'WARN', insideCertifiedRange: null })
+    expect(mtmCheck({ ...base, certificate: { allowed: true, outcome: 'not_required', reasons: [] } }).insideCertifiedRange).toBeNull()
+    expect(mtmCheck({ ...base, certificate: { allowed: true, outcome: 'covered', reasons: [] } }).insideCertifiedRange).toBeNull() // a product without sizes: nothing to compare
     const wrong = mtmCheck({ ...base, measures: { chest: cm('120'), waist: cm('150'), outseam: cm('104'), inseam: cm('80') }, baseSize: '52', certificate: { allowed: false, outcome: 'refused', reasons: [{ code: 'style_not_made_to_measure', message: 'x' }, { code: 'measurement_outside', message: 'Chest outside', point: 'chest' }] } })
     expect(wrong.verdict).toBe('BLOCK')
     expect(wrong.blocks.map((found) => [found.kind, found.ref])).toEqual([

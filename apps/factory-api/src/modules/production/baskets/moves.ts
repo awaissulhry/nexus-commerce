@@ -5,28 +5,31 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
+import { countWaitsCheck, goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, scannedSteps, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
-import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
+import { countWaitsRefusal, officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { releasedBasketRefusal } from '@nexus/factory-domain/quality/release/basket'
+import { standingWithBasket } from '../bundles/flow'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
+import { basketNameOfCode } from './name'
 import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
 import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
+import { newCountWaits } from './new-count-waits'
 import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, operationsOf as operationsOfOrders, readEdits, readMoves, stepDepartmentsOf } from './store'
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
@@ -137,12 +140,13 @@ export async function moverOf(tools: CommandTools, context: FloorContext | Offic
 }
 
 /** A basket's route, place and standing reports inside the command (after its locks). */
-async function basketNow(tools: CommandTools, bundleId: string, operations: readonly OperationRow[]) {
-  const standing = standingScans(await readBundleScans(tools.tx, bundleId))
+async function basketNow(tools: CommandTools, bundleId: string, workOrderId: string, operations: readonly OperationRow[]) {
+  const own = standingScans(await readBundleScans(tools.tx, bundleId))
+  const standing = await standingWithBasket(tools.tx, [{ id: bundleId }], new Map([[workOrderId, operations]]), own)
   const moves = (await readMoves(tools.tx, [bundleId])).get(bundleId) ?? []
   const edits = (await readEdits(tools.tx, [bundleId])).get(bundleId) ?? []
   const route = basketRoute(operations, edits)
-  return { standing, moves, route, place: basketPlace(route, standing, bundleId, moves) }
+  return { own, standing, moves, route, place: basketPlace(route, standing, bundleId, moves) }
 }
 
 /** Whether the basket would go to its quality step or before it while its release stands; asked behind the basket's scan lock (a release takes it too). */
@@ -194,6 +198,9 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     // owr-s5-ov-c4 (C42): the baskets Ready to ship before their last report, for who may pass it; passed when the override names it.
     const packFirst: string[] = []
     const packFirstPassed = leads && overrideOutcome([packFirstCheck([])], input.override).refused.length === 0
+    // The baskets whose new count waits for the team leader (./new-count-waits.ts): they stay, or the leader moves them with a reason.
+    const countWaits: string[] = []
+    const countWaitsPassed = leads && overrideOutcome([countWaitsCheck([])], input.override).refused.length === 0
     // owr-s5-ov-c4 (C41): the baskets the quality inspector sent back, per work order (the team leader is told).
     const sentBack = new Map<string, string[]>()
     const operationsOf = new Map<string, OperationRow[]>()
@@ -217,7 +224,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         continue
       }
       const operations = operationsOf.get(row.workOrderId)!
-      const now = await basketNow(tools, row.id, operations)
+      const now = await basketNow(tools, row.id, row.workOrderId, operations)
       // owr-s5-ov-c4 (C41): the inspector sends back only from a quality step; anywhere else the move back stays the team leader's.
       if (byQuality && !isQualitySendBack(input, now.route.find((step) => step.id === now.place.operationId) ?? null)) throw new ForbiddenError(backWords)
       const facts = { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }
@@ -230,10 +237,19 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
       if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
       const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
+      const waiting = await newCountWaits(tools.tx, now.own)
+      if (waiting && waiting.workOrderOperationId === now.place.operationId) {
+        if (!leads) {
+          stays.push(stayWords('COUNT_WAITS', row.code))
+          continue
+        }
+        countWaits.push(row.code)
+        if (!countWaitsPassed) continue
+      }
       let decision: MoveDecision = moveDecision(kind, facts, aim.to)
       // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
       if (!decision.ok && decision.stay === 'PACK_FIRST' && leads) {
-        packFirst.push(row.code)
+        packFirst.push(basketNameOfCode(row.code))
         if (!packFirstPassed) continue
         decision = { ok: true, from: now.place.operationId, to: null }
       }
@@ -273,14 +289,15 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       tools.audit({ action: 'production.baskets.move', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       // The office's "Changed on the floor" on the order (never the customer's: not in the log's customer ALLOW-list).
       const salesOrderId = orders.get(row.workOrderSizeId)
-      if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       moved.push({ bundleId: row.id, to: decision.to })
       if (byQuality) sentBack.set(row.workOrderId, [...(sentBack.get(row.workOrderId) ?? []), row.id])
       tracked.push({ act: kind === 'BACK' ? 'SENT_BACK' : 'MOVED', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, source: { type: 'BasketMove', id }, reason: note, deviceTime })
     }
     await trackActs(tools, tracked, { groupId, prefetch: floorPrefetch })
     // owr-s5-ov-c4 (C42): without a reason naming it, the whole act is refused (409 override/PACK_FIRST): nothing of it is written.
-    if (packFirst.length > 0) await passChecks(tools, [packFirstCheck(packFirst)], input.override)
+    const stops = [...(packFirst.length > 0 ? [packFirstCheck(packFirst)] : []), ...(countWaits.length > 0 ? [countWaitsCheck(countWaits)] : [])]
+    if (stops.length > 0) await passChecks(tools, stops, input.override)
     // owr-s5-ov-c4 (C41): the team leader is told — the phones of the site and the office's live lists hear it (ids only).
     for (const [workOrderId, bundleIds] of sentBack) {
       const workOrder = workOrders.get(workOrderId)!
@@ -341,6 +358,13 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       // The right to undo another person's move is the right to undo one's own too.
       if (!doneFor && !holds(actor, decision.needs) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
+        continue
+      }
+      // Sent back, one found bad, the new count waits: taken back now, the basket would stand further on with its old count. The leader answers first.
+      const waiting = await newCountWaits(tools.tx, await readBundleScans(tools.tx, row.id))
+      if (waiting && waiting.workOrderOperationId === decision.from) {
+        if (doneFor) refuse(countWaitsRefusal(row.code))
+        stays.push(stayWords('COUNT_WAITS', row.code))
         continue
       }
       const operations = await readOperations(tools.tx, row.workOrderId)

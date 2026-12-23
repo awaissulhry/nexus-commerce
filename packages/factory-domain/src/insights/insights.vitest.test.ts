@@ -28,7 +28,7 @@ import { attentionFor, presentItem } from './present'
 import { FLOW_LENSES, LENS_RULES, lensesFor, orderStageOf, stagesOf, invoiceStageOf } from './flow'
 import { complianceActs, deadlineSeverity, heldWorkOrderSeverity, hoursUnconfirmed, mailSeverity, openDuties, orderPromiseState, privacySeverity, registerSeverity } from './states'
 import { WAITING_RULES, waitingFor, type WaitingCandidate } from './waiting'
-import { CODE_WORDS, EN_TEMPLATES, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
+import { CODE_WORDS, EN_TEMPLATES, inailDeadlineWords, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
 
 const TENANT = '01900000-0000-7000-8000-000000000001'
 const A = '01900000-0000-7000-8000-00000000000a'
@@ -118,21 +118,21 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-189: suppliers' profile changes and documents to check.
     // B-W2b-307: + the approval engine's requests addressed to me (approvals.decide; every deciding template).
     // B-W2b-388: + my reminders that came back (home.view: every office person).
-    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER'])
+    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN'])
     expect(sourcesFor(roleActor('buyer'))).toContain('LOT_HOLD') // seen, never acted on
     // B-W2b-17: the NCR decisions that wait for an approval (quality.ncr.approve).
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
     // B-W2b-183: customers' change and cancel requests (orders.manage).
     // B-W2b-307: + change orders asked of me (product.changes.approve), inspection plan versions to approve, the engine's requests.
-    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'PAPER_MISSING'])
+    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'FINAL_INSPECTION' /* garments that wait for the final inspection of their order */, 'YES_AGAIN', 'PAPER_MISSING'])
     // B-W2b-307: the production manager also approves SMV changes (product.smv.approve).
     // B-PR-26: + customers' requests it answers (production.brand.manage: urgent, pause, resume; sales.samples.manage: a sample round).
     // B-SA-044: + the work-order changes it may apply (workorders.manage).
-    expect(tileKindsFor(roleActor('production_manager'))).toEqual(['WORK_ORDER_HELD', 'SCAN_CORRECTION', 'SCAN_REFUSAL', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'ORDER_CHANGE_REQUEST', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'WORK_ORDER_CHANGE', 'MACHINE_BROKEN'])
+    expect(tileKindsFor(roleActor('production_manager'))).toEqual(['WORK_ORDER_HELD', 'SCAN_CORRECTION', 'SCAN_REFUSAL', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'ORDER_CHANGE_REQUEST', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'WORK_ORDER_CHANGE', 'MACHINE_BROKEN', 'YES_AGAIN'])
     // B-W2b-F13b: + the delivery addresses customers added, to check (orders.manage).
     // B-W2b-385: + inquiries waiting for us over a working day (sales.inquiries.manage).
-    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK'])
-    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER'])
+    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN'])
     // Read-only keeps no task (tasks.manage is a write) and handles no alert; it still reads the notes that mention it.
     expect(tileKindsFor(roleActor('read_only'))).toEqual(['MENTION', 'REMINDER'])
   })
@@ -189,6 +189,26 @@ describe('rank, groups, pages and tiles', () => {
     ])
     expect(attentionFor(viewer, [...rows].reverse()).map((item) => item.key)).toEqual(ranked.map((item) => item.key))
     expect([...ranked].sort(compareItems)).toEqual(ranked)
+  })
+
+  it('where a person was hurt stands before everything, also before what is late since longer', () => {
+    const hurt = [candidate('HURT_REPORT', { severity: 'HIGH', due: null }), candidate('INAIL_DEADLINE', { severity: 'HIGH', due: '2026-10-30' }), candidate('ACCIDENT_REPORTED', { severity: 'HIGH', due: null, since: new Date('2026-10-01T09:00:00.000Z') })]
+    const ranked = attentionFor(viewer, [...rows, ...hurt])
+    expect(ranked.slice(0, 4).map((item) => item.record.label)).toEqual([hurt[1]!, hurt[2]!, hurt[0]!, rows[3]!].map((row) => row.record.label))
+    // A page goes on after one of them without losing the next.
+    const page = pageOf(ranked, null, 1)
+    expect(pageOf(ranked, parseCursor(page.nextCursor!)!, 1).items[0]!.key).toBe(ranked[1]!.key)
+  })
+
+  it('where the law counts hours the earlier hour of one day stands first, also when it waits for a shorter time', () => {
+    const at = (hour: string, since: string) => candidate('INAIL_DEADLINE', { severity: 'HIGH', due: '2026-10-30', dueAt: new Date(`2026-10-30T${hour}:00.000Z`), since: new Date(since) })
+    const [later, sooner] = [at('09:00', '2026-10-28T09:00:00.000Z'), at('01:00', '2026-10-29T09:00:00.000Z')]
+    expect(attentionFor(viewer, [later, sooner]).map((item) => item.dueAt?.getUTCHours())).toEqual([1, 9])
+  })
+
+  it('the report to INAIL says its hours, and when it is late', () => {
+    const words = (minutesLeft: number) => inailDeadlineWords({ number: 'INC-1', dueAt: '30/10/2026 09:00', minutesLeft }).sentence
+    expect([words(11 * 60 + 5), words(59), words(-1)].map((phrase) => [phrase.key, phrase.params.count])).toEqual([['INAIL_DEADLINE.DUE', 11], ['INAIL_DEADLINE.LAST_HOUR', undefined], ['INAIL_DEADLINE.LATE', undefined]])
   })
 
   it('groups and due words', () => {
@@ -386,12 +406,13 @@ describe('the catalogue', () => {
     // B-W2b-F13b: a delivery address a customer added is approved or refused on the customer's record.
     // B-W2b-307: a change order and an SMV change are decided in Products › Changes & versions, a plan version on the plan.
     // B-SA-044: a work-order change is applied or left as is on the work order (its band notice).
-    const OPEN_APPROVALS: readonly string[] = ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK']
+    // A yes that must be asked again is its asker's own, never an alert for everybody; it is asked on the record's page.
+    const OPEN_APPROVALS: readonly string[] = ['YES_AGAIN', 'NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK']
     for (const kind of recordKinds) expect(KIND_RULES[kind].category, kind).toBe(KIND_RULES[kind].decide === 'REVIEW' || OPEN_APPROVALS.includes(kind) ? 'APPROVAL' : 'ALERT')
     // B-W2b-388: a reminder that came back is one of my own rows, as a task is.
     expect(PERSONAL_KINDS.map((kind) => KIND_RULES[kind].category)).toEqual(['TASK', 'MENTION', 'ALERT', 'TASK'])
-    // B-W2b-307: + taskKind (the approval engine's kinds of request).
-    expect(Object.keys(CODE_WORDS).sort()).toEqual(['checks', 'complianceChecks', 'duties', 'entryKind', 'heldReason', 'privacyDuties', 'reasons', 'steps', 'taskKind'])
+    // B-W2b-307: + taskKind (the approval engine's kinds of request); + changed (what a supplier changed of its profile).
+    expect(Object.keys(CODE_WORDS).sort()).toEqual(['changed', 'checks', 'complianceChecks', 'duties', 'entryKind', 'heldReason', 'privacyDuties', 'reasons', 'steps', 'taskKind'])
   })
 
   it('every office template that works on records has home.view; floor roles never do', () => {

@@ -25,6 +25,7 @@ import { sdiArchiveHandler } from './modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from './modules/invoicing/sdi/copy'
 import { pressHandlers } from './modules/invoicing/presses/go'
 import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
+import { moneySweepCron } from './modules/invoicing/presses/sweep'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
 import { emailInHandlers } from './platform/email-in/handlers'
@@ -38,6 +39,7 @@ import { redisIdMemory, viewFollowCron } from './platform/notifications/view-fol
 // B-W2b-388: reminders come back (every minute).
 import { remindersCron } from './platform/tasks/reminders/reminders'
 import { exportExpiryCron } from './platform/exports/expire'
+import { keptAnswersCron } from './platform/kept-answers/away'
 import { exportHandlers } from './platform/exports/worker'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { importHandlers } from './platform/imports/worker'
@@ -99,6 +101,7 @@ import { fillTwoFactorSinceAll, twoFactorSinceCron } from './platform/auth/roles
 import { liftCatchUpCron, moveLiftsAll } from './platform/email-out/delivery/lift-catch-up'
 // The factory's own mailbox: what waits goes when the day has room, and a new company gets its sender.
 import { mailboxQueueCron } from './platform/email-out/mailbox/queue'
+import { returnedMailsCron } from './platform/email-out/mailbox/returned'
 import { firstLoadCatchUpCron, writeStepsAll } from './platform/imports/guided/catch-up'
 // B-W2b-22: the cost ledger's nightly catch-up (what waited for a value or a rate).
 import { costCatchUpCron } from './modules/costing/actual/catch-up'
@@ -162,6 +165,7 @@ import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
 import { heldAnswerHandler } from './platform/approvals-out/hold-give'
 import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
+import { heldYesHandler } from './modules/pricing/held-yes'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
 // B-W2b-215: an approved SMV version takes effect on its day (hourly).
 import { smvTakeEffectCron } from './modules/product/minutes/take-effect'
@@ -209,6 +213,7 @@ import { confirmationMailHandler } from './modules/sales/orders-depth/confirmati
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
 import { paperCameHandler } from './modules/shipping/papers-needed/came'
+import { fullBoxHandler } from './modules/shipping/papers-needed/full-box'
 import { deliveryCheckCron, trackingProblemsHandler } from './modules/shipping/exceptions/check'
 import { packageHandlers, packageRemindersCron } from './modules/shipping/packages/handlers'
 import { carrierPodHandler } from './modules/shipping/pod/handler'
@@ -324,7 +329,7 @@ const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
 // + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
 // + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler()]
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), heldYesHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.
@@ -360,7 +365,7 @@ const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bank
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
 const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler()]
@@ -476,6 +481,8 @@ if (mode === 'worker') {
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
   crons.push(standardReasonsCron({ database, log }))
+  // What commands answered goes after its thirty days.
+  crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.
   crons.push(digestCron({ database, log }))
   // B-W2a-33: the exception rules' evaluation and the date timers' firing.
@@ -492,6 +499,8 @@ if (mode === 'worker') {
   crons.push(ladderCron({ database, log }))
   // B-W2a-62: every 15 minutes, the supplier invoices SDI delivered (per company whose SDI intermediary is chosen: the FAKE locally).
   crons.push(sdiPickupCron({ database, log }))
+  // Every minute: a money press or a deposit's invoice whose job was lost is done all the same.
+  crons.push(moneySweepCron({ database, log }))
   // B-W2a-66: the certificate renewal stages (the 180- and 90-day CERTIFICATE_EXPIRING rules, made once per tenant).
   crons.push(renewalStagesCron({ database, log }))
   // B-W2b-15: the nightly reservation clean-up (SCM-211): reservations whose demand is done, released by the system.
@@ -504,7 +513,7 @@ if (mode === 'worker') {
   // B-W2b-37: attendance days as time passes (missing clock-outs, planned days nobody clocked in).
   crons.push(attendanceDaysCron({ database, log }))
   // B-W2b-24: the W2b data catch-ups again each night (idle passes write nothing).
-  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), firstLoadCatchUpCron({ database, log }))
+  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), returnedMailsCron({ database, log }), firstLoadCatchUpCron({ database, log }))
   crons.push(costCatchUpCron({ database, log }))
   // B-W2b-408: daily at 04:10, every active company's named integrity checks run and are kept; changed exported documents flagged.
   crons.push(integrityNightlyCron({ database, log }))

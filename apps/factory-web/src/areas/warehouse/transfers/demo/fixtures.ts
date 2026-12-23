@@ -76,6 +76,7 @@ const row = (n: number, over: Partial<TransferRow>): TransferRow => ({
   id: uid('6401', n),
   number: `TRF-DEMO-${String(n).padStart(4, '0')}`,
   status: 'DRAFT',
+  prepared: false,
   from: A1,
   to: B1,
   interCompany: true,
@@ -159,6 +160,7 @@ const base = (over: Partial<TransferView>): TransferView => ({
   id: uid('6401', 6),
   number: 'TRF-DEMO-0006',
   status: 'SHIPPED',
+  prepared: false,
   from: A1,
   to: B1,
   interCompany: true,
@@ -172,6 +174,7 @@ const base = (over: Partial<TransferView>): TransferView => ({
   trackingRef: null,
   trackingUrl: null,
   shippedAt: null,
+  leftUndoSeconds: null,
   receivedAt: null,
   cancelledAt: null,
   cancelReason: null,
@@ -180,7 +183,7 @@ const base = (over: Partial<TransferView>): TransferView => ({
   createdAt: '2026-11-10T08:00:00.000Z',
   lines: [],
   totals: { lines: 0, inTransitLines: 0, openDifferences: 0, settled: 0 },
-  actions: { edit: ALLOWED, lines: ALLOWED, ship: ALLOWED, cancel: ALLOWED, receive: ALLOWED, settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: ALLOWED },
+  actions: { edit: ALLOWED, lines: ALLOWED, ship: ALLOWED, prepare: ALLOWED, leave: held('NO_PAPER'), cancel: ALLOWED, receive: ALLOWED, settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: ALLOWED },
   reasons: REASONS,
   ...over,
 })
@@ -202,21 +205,22 @@ export const DRAFT: TransferView = base({
   id: uid('6401', 7),
   number: 'TRF-DEMO-0007',
   status: 'DRAFT',
+  prepared: false,
   shipOn: '2026-11-13',
   expectedOn: '2026-11-14',
   version: 5,
   lines: DRAFT_LINES,
   totals: totals(DRAFT_LINES),
-  actions: { edit: ALLOWED, lines: ALLOWED, ship: held('NOT_ENOUGH_STOCK'), cancel: ALLOWED, receive: held('NOT_SHIPPED'), settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: held('NO_DDT') },
+  actions: { edit: ALLOWED, lines: ALLOWED, ship: held('NOT_ENOUGH_STOCK'), prepare: held('NOT_ENOUGH_STOCK'), leave: held('NOT_ENOUGH_STOCK'), cancel: ALLOWED, receive: held('NOT_SHIPPED'), settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: held('NO_DDT') },
   reasons: [],
 })
 
 export const DRAFT_READY: TransferView = (() => {
   const lines = DRAFT_LINES.map((one) => (one.seq === 30 ? { ...one, quantity: '18' } : one))
-  return { ...DRAFT, lines, actions: { ...DRAFT.actions, ship: ALLOWED } }
+  return { ...DRAFT, lines, actions: { ...DRAFT.actions, ship: ALLOWED, prepare: ALLOWED } }
 })()
 
-export const DRAFT_EMPTY: TransferView = { ...DRAFT, lines: [], totals: totals([]), actions: { ...DRAFT.actions, ship: held('NO_LINES') } }
+export const DRAFT_EMPTY: TransferView = { ...DRAFT, lines: [], totals: totals([]), actions: { ...DRAFT.actions, ship: held('NO_LINES'), prepare: held('NO_LINES') } }
 
 const DDT = { number: 'DEMO-144', date: '2026-11-11', reason: 'TRANSFER' as const, reasonText: null, transportBy: 'SENDER' as const, carrier: null, packages: 3, grossWeightKg: '48.5', appearance: 'colli', fileId: uid('7001', 1) }
 
@@ -228,12 +232,14 @@ const SHIPPED_LINES: LineView[] = [
 
 export const SHIPPED: TransferView = base({
   status: 'SHIPPED',
+  prepared: false,
   ddt: DDT,
   trackingRef: 'VAN-DEMO-07',
   shippedAt: '2026-11-11T07:30:00.000Z',
+  leftUndoSeconds: null,
   lines: SHIPPED_LINES,
   totals: totals(SHIPPED_LINES),
-  actions: { edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), receive: ALLOWED, settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: ALLOWED },
+  actions: { edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), prepare: held('NOT_DRAFT'), leave: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), receive: ALLOWED, settle: held('NOTHING_TO_SETTLE'), track: ALLOWED, printDdt: ALLOWED },
 })
 
 export const SHIPPED_SENDER: TransferView = { ...SHIPPED, actions: { ...SHIPPED.actions, receive: held('NO_RIGHT_TO'), settle: held('NO_RIGHT_TO') } }
@@ -248,14 +254,16 @@ export const RECEIVED: TransferView = base({
   id: uid('6401', 3),
   number: 'TRF-DEMO-0003',
   status: 'RECEIVED',
+  prepared: false,
   ddt: { ...DDT, number: 'DEMO-133', date: '2026-11-03' },
   shipOn: '2026-11-03',
   expectedOn: '2026-11-04',
   shippedAt: '2026-11-03T07:30:00.000Z',
+  leftUndoSeconds: null,
   receivedAt: '2026-11-04T10:10:00.000Z',
   lines: RECEIVED_LINES,
   totals: totals(RECEIVED_LINES),
-  actions: { edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), receive: held('NOT_IN_TRANSIT'), settle: ALLOWED, track: held('NOT_IN_TRANSIT'), printDdt: ALLOWED },
+  actions: { edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), prepare: held('NOT_DRAFT'), leave: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), receive: held('NOT_IN_TRANSIT'), settle: ALLOWED, track: held('NOT_IN_TRANSIT'), printDdt: ALLOWED },
 })
 
 export const CLOSED: TransferView = (() => {
@@ -268,7 +276,7 @@ export const PARTLY: TransferView = (() => {
   return { ...SHIPPED, id: uid('6401', 4), number: 'TRF-DEMO-0004', status: 'PARTLY_RECEIVED', lines, totals: totals(lines) }
 })()
 
-export const CANCELLED: TransferView = { ...DRAFT, id: uid('6401', 1), number: 'TRF-DEMO-0001', status: 'CANCELLED', cancelledAt: '2026-11-09T12:00:00.000Z', cancelReason: 'Made twice by mistake (demo).', actions: { ...DRAFT.actions, edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), track: held('NOT_IN_TRANSIT') } }
+export const CANCELLED: TransferView = { ...DRAFT, id: uid('6401', 1), number: 'TRF-DEMO-0001', status: 'CANCELLED', cancelledAt: '2026-11-09T12:00:00.000Z', cancelReason: 'Made twice by mistake (demo).', actions: { ...DRAFT.actions, edit: held('NOT_DRAFT'), lines: held('NOT_DRAFT'), ship: held('NOT_DRAFT'), prepare: held('NOT_DRAFT'), leave: held('NOT_DRAFT'), cancel: held('NOT_DRAFT'), track: held('NOT_IN_TRANSIT') } }
 
 export const LATE: TransferView = { ...SHIPPED, late: true, expectedOn: '2026-11-10', trackingUrl: 'https://tracking.example.test/DEMO-07' }
 

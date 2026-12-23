@@ -8,9 +8,11 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedMoney } from '../../../../../../packages/factory-db/seed/money'
@@ -299,6 +301,12 @@ describe('the proforma invoice (LOG-058)', () => {
     expect((await refused('warehouse', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 403)).code).toBe('forbidden')
   })
 
+  it('a shipment of another customer is one nobody has, in the same words', async () => {
+    SESSIONS.otherCustomer = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...grant(['shipping.view', 'shipping.proforma.issue', 'money.price']), parties: [newId()] }] }
+    const asked = async (recordId: string) => [(await refused('otherCustomer', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${recordId}`, undefined, 404)).message, (await refused('otherCustomer', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId }, 404)).message]
+    expect(await asked(sh2())).toEqual(await asked(newId()))
+  })
+
   it("makes the shipment's proforma (customs) with its own number; the same contents give it back; English is a version with the same number", async () => {
     expect(await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).toMatchObject({ purpose: 'CUSTOMS', number: null, versions: [], problems: [], label: 'SEED-SH-0002' })
     const made = (await ok('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 201)).proforma
@@ -312,6 +320,25 @@ describe('the proforma invoice (LOG-058)', () => {
       [2, true],
       [1, false],
     ])
+  })
+
+  it('is not made while our own second person has not said yes to the order\'s price', async () => {
+    const [order] = await admin<{ id: string; companyId: string }>('SELECT o.id, o."companyId" FROM "SalesOrder" o JOIN "Shipment" s ON s."salesOrderId" = o.id WHERE s.id = $1', [sh2()])
+    const task = newId()
+    // A made-up question on the order (past the guards: how it is asked is not this test's).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(
+        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId", status, "updatedAt") SELECT $1, $2, 'SALES_ORDER', 'SalesOrder', $3, $4, 'Made-up question', '{"changes":[],"facts":[]}', 'made-up', min(u.id::text)::uuid, max(u.id::text)::uuid, 'PENDING', now() FROM "User" u WHERE u."tenantId" = $2`,
+        [task, A.tenant, order!.id, order!.companyId],
+      )
+      expect((await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).problems).toEqual([PAPER_AFTER_YES_WORDS.WAITS.en])
+      expect((await refused('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 409)).message).toContain(PAPER_AFTER_YES_WORDS.WAITS.en)
+    } finally {
+      await admin('DELETE FROM "ApprovalTask" WHERE id = $1', [task])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    expect((await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).problems).toEqual([])
   })
 
   it('puts the proforma in the pack of someone who sees prices; the floor still reads its own pack', async () => {
@@ -354,7 +381,8 @@ describe('the proforma invoice (LOG-058)', () => {
     expect(row).toEqual({ siteId: null, layout: 'PROFORMA/1', purpose: 'PREPAYMENT' })
     expect((await outbox('shipping.proforma_made', open))[0]!.n).toBe(1)
     // Q2 = A (next round PR-12, D6; the Owner: "the customer's own number on EVERY paper the customer reads"): the PDF (the
-    // customer's: PARTNER) names the order by its PO, else its own "#12" — in its references and its line — never the office's SO-….
+    // customer's: PARTNER) names the order by its PO, else its own "#12" — in its references and its line — never the office's SO-…. Only the bank's
+    // reference keeps the office's number: under "How to pay" the paper asks for the very words of the deposit's page.
     const [order] = await admin<{ number: string; customerRef: string | null; customerSeq: number | null }>(`SELECT number, "customerRef", "customerSeq" FROM "SalesOrder" WHERE id = $1`, [paid.orderId])
     const ownOrder = order!.customerRef?.trim() ? order!.customerRef.trim() : `#${order!.customerSeq}`
     // The PDF as stored (the test's local file store), with its visibility: the customer's paper.
@@ -362,7 +390,9 @@ describe('the proforma invoice (LOG-058)', () => {
     expect(file!.visibility).toEqual(expect.arrayContaining(['PARTNER']))
     const text = pdfFlatText(readFileSync(join(localRoot, file!.storageKey)))
     expect(text).toContain(ownOrder)
-    expect(text).not.toContain(order!.number)
+    const bankWords = depositReference(open, { quote: null, order: order!.number }, 'it')
+    expect(text.split(bankWords)).toHaveLength(2)
+    expect(text.replace(bankWords, '')).not.toContain(order!.number)
     // The office's proforma list keeps the office's name of the record (office-only).
     expect((await ok('owner', 'GET', `/shipping/proformas?recordType=DepositRequest&recordId=${open}`)).label).toBe(order!.number)
   })

@@ -8,7 +8,7 @@ import { identityReady, localeOf, normalizeAddress } from '@nexus/factory-domain
 import { callerFor, COMMAND_SETTINGS, runCommand } from '../../../core/command'
 import type { Clock } from '../../../core/time'
 import { companyLegalOf } from '../../documents/documents'
-import { NoSenderError } from '../../email-out/auth-mail'
+import { MailNotGoneError, NoSenderError } from '../../email-out/auth-mail'
 import { deliverOutbound } from '../../email-out/outbound'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { systemContext } from '../../outbox/system'
@@ -137,7 +137,7 @@ export function partnerMailer(options: { readonly database: FactoryDatabase; rea
         settings,
       )
 
-      await deliverOutbound(runtime, caller, outboundId, {
+      const outcome = await deliverOutbound(runtime, caller, outboundId, {
         retry: false,
         clock,
         build: async (row) =>
@@ -157,6 +157,7 @@ export function partnerMailer(options: { readonly database: FactoryDatabase; rea
             automatic: true,
           }),
       })
+      if (outcome === 'failed') throw new MailNotGoneError(`the portal mail ${outboundId} did not go`)
     },
   }
 }

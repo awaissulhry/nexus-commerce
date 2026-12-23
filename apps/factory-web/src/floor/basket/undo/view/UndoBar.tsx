@@ -13,7 +13,7 @@ import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import { basketNameOf } from '../../model'
 import { WorkerMark } from '../../row-words'
-import type { UndoEntry, UndoSaid } from '../store'
+import type { UndoEntry, UndoPart, UndoSaid } from '../store'
 import '../../basket.css'
 
 /**
@@ -44,7 +44,7 @@ import '../../basket.css'
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
   readonly busy: boolean
-  readonly said: UndoSaid | null
+  readonly said: UndoSaid | UndoPart | null
   /** owr-s5-17: when the entry was put (ms); null or absent: no floating line. */
   readonly at?: number | null
   /** PR-12: the warnings the Undo's give back asks (their codes); null or absent: no "Do it anyway". */
@@ -64,15 +64,21 @@ export function undoAnywayOf(entry: UndoEntry, codes: readonly string[], tb: Tra
  */
 /** What the entry is about: the basket's name, or how many baskets (a move of many, a whole order given, all of a person taken back). */
 export const undoNameOf = (entry: UndoEntry, tb: Translate): string =>
+  entry.kind === 'told' && entry.what === 'handover' ? tb('undo.handover') :
   entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'give' ? (entry.group?.count ?? 1) : entry.kind === 'move' || entry.kind === 'takeBack' ? entry.count : 1 })
 
 /** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
 export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
 
+/** What the last Undo said: "1 taken back. B-12 stays: …" when it left some of many. */
+export const undoSaidWords = (said: UndoSaid | UndoPart, tb: Translate): string => (typeof said === 'string' ? tb(`undo.${said}`) : tb(said.names.length === said.stay ? 'undo.part.named' : 'undo.part.count', { count: said.stay, done: said.done, names: said.names.join(', ') }))
+
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   const name = undoNameOf(entry, tb)
   // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
+  if (entry.kind === 'give' && entry.shared) return tb(entry.kept ? 'undo.float.sharedKept' : 'undo.float.shared', { count: entry.group?.count ?? 1 })
   if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
+  if (entry.kind === 'told') return entry.kept ? tb(`undo.float.told.${entry.what}Kept`, { code: name }) : tb(`undo.float.told.${entry.what}`, { code: name })
   if (entry.kind === 'takeBack') return tb('undo.float.takenBack', { code: name, name: firstNameOf(entry.from) })
   if (entry.kind === 'release') return tb('undo.float.released', { code: name })
   if (entry.kind === 'startFor') return entry.kept ? tb('homePage.flash.saved', { code: name }) : tb('undo.float.startedFor', { code: name, name: firstNameOf(entry.to) })
@@ -113,7 +119,7 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
           </span>
         ) : null}
         {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb('undo.labelNotPrinted')}</span> : null}
-        {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
+        {model.said ? <span className="fw-bk-undo-said">{undoSaidWords(model.said, tb)}</span> : null}
         <span className="fw-bk-undo-acts">
           {onCorrect && entry?.kind === 'done' && entry.scanId && !entry.forPerson ? (
             <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Pencil />} onClick={() => onCorrect(entry.scanId!)}>
@@ -139,6 +145,7 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
   const arrow = <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
   switch (entry.kind) {
     case 'give':
+      if (entry.shared) return <span>{tb(entry.kept ? 'undo.way.sharedKept' : 'undo.way.shared', { count: entry.group?.count ?? 1 })}</span>
       return (
         <>
           {entry.from ? <WorkerMark name={entry.from} /> : null}
@@ -146,6 +153,8 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
           <WorkerMark name={entry.to} />
         </>
       )
+    case 'told':
+      return <span>{tb(`undo.way.told.${entry.what}${entry.kept ? 'Kept' : ''}`)}</span>
     case 'takeBack':
       return (
         <>

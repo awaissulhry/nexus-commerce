@@ -327,6 +327,7 @@
     },
     "create_one": "Make the proposal ({count})",
     "create_other": "Make the proposal ({count})",
+    "creditWaits": "credit note {numbers} does not come off: it has no yes yet, or names no invoice",
     "discount": "Early-payment discount on {number}",
     "discountHint": "Optional, as the supplier grants it, for example 43,01",
     "dual": {
@@ -355,6 +356,7 @@
     "fourEyes": "Approver ≠ the person who made it: someone else approves this proposal.",
     "held": {
       "company": "Choose a company first.",
+      "creditWaits": "Credit note {numbers} does not come off: it has no yes yet, or names no invoice. Settle that first, or tick that they are paid whole.",
       "discount": "The discount on {number} is not an amount above zero, or it is more than the invoice.",
       "failed": "The proposal could not be read.",
       "manage": "Making a proposal needs the right to manage payment proposals.",
@@ -366,6 +368,7 @@
     },
     "heldLines_one": "{count} line is held",
     "heldLines_other": "{count} lines are held",
+    "lessCredits": "less credit notes {amount}",
     "lessDiscount": "less {amount} discount",
     "lines": "Invoices in the proposal",
     "linesCount_one": "{count} invoice of {suppliers} supplier(s)",
@@ -446,13 +449,17 @@
     },
     "week": "Week",
     "weekOption": "Week {week} (from {from})",
-    "weekRange": "{from} – {to}"
+    "weekRange": "{from} – {to}",
+    "whole": "Pay them whole. Credit note {numbers} stays open."
   },
   "refusal": {
     "area": {
       "NOTHING_TO_CLAIM": "There is nothing to claim: the area measured is within the tolerance or above what was invoiced."
     },
     "proposal": {
+      "CREDITS_CHANGED": "A credit note changed what is to be paid: open the lines and save them again.",
+      "CREDITS_COVER": "Its credit notes are as much as the invoice, or more: nothing is transferred. Settle it under We must pay.",
+      "CREDIT_NOTE_WAITS": "A credit note of one of these suppliers has no yes yet, or names no invoice: settle that first, or tick that they are paid whole.",
       "CURRENCY": "A proposal pays in one currency.",
       "EMPTY": "The proposal holds no invoice.",
       "HELD": "No usable bank account for a supplier: payments to it are held until its account is verified.",

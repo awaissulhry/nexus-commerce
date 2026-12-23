@@ -4,24 +4,31 @@ import { TODAY_INCLUDE, type TodayAnswer, type TodayItem } from '../model'
 
 /**
  * What only THIS person can solve beside the orders' own acts: what they are asked to decide, their tasks, and where somebody named them. The
- * alerts are everybody's: they are counted, with the door to their list.
+ * alerts are everybody's: they are counted, with the door to their list. But where a person was hurt (`first`) is a row, before everything: an
+ * accident to read, the hours of the report to INAIL, a call without a report.
  */
 export const MINE = ['APPROVAL', 'TASK', 'MENTION'] as const
 
 export interface MyQueue {
   readonly items: readonly TodayItem[]
+  /** The rows of `items` that stand before every other row of the page. */
+  readonly first: ReadonlySet<string>
   /** There are more than these: the door to the whole list. */
   readonly more: boolean
   readonly alerts: number
 }
 
-export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts'>[]): MyQueue => {
+export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'>[]): MyQueue => {
   const items = new Map<string, TodayItem>()
+  for (const answer of answers) for (const item of answer.first) items.set(item.key, item)
+  const first = new Set(items.keys())
   for (const answer of answers) for (const item of answer.items) if ((MINE as readonly string[]).includes(item.category)) items.set(item.key, item)
   return {
     items: [...items.values()],
+    first,
     more: answers.some((answer) => answer.nextCursor !== null),
-    alerts: Math.max(0, ...answers.map((answer) => answer.counts.tiles.find((tile) => tile.tile === 'ALERT')?.count ?? 0)),
+    // What stands above as a row is not counted a second time.
+    alerts: Math.max(0, ...answers.map((answer) => (answer.counts.tiles.find((tile) => tile.tile === 'ALERT')?.count ?? 0) - answer.first.length)),
   }
 }
 

@@ -1,3 +1,5 @@
+import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
+import { priceYesOpen } from '../orders-depth/approval'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -77,13 +79,13 @@ const allLines = (facts: PriceFacts, typed: readonly Priced[]): GivenLine[] =>
   })
 
 /** Why it is free is the price itself in words: kept with the amounts, for who sees them. */
-function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null, freeReason: string | null): void {
+export function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null, freeReason: string | null, askAfterYes = false): void {
   tools.audit({
     action: PRICE_GIVEN_ACTION,
     recordType: recordTypeOf(record),
     recordId: record.id,
     companyId: record.companyId,
-    after: { givenId, approvalRequestId, ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}) })) },
+    after: { givenId, approvalRequestId, ...(askAfterYes ? { askAfterYes: true } : {}), ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}), ...(line.own ? { own: true } : {}) })) },
   })
 }
 
@@ -122,7 +124,7 @@ async function askedWithTheChange(caller: CommandCaller, context: OfficeContext,
 }
 
 /** The order's lines as an amendment names them: every one, these with a new price of ours. */
-async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND'): Promise<void> {
+async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, sizesBack: ReadonlyMap<string, readonly SizePrice[]>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string, source: 'HAND' | 'AGREED' = 'HAND', firstPricesFollow = false): Promise<void> {
   const agreed = new Map(facts.lines.map((line) => [line.lineId, line.agreed ? line.price : line.behind]))
   await applyAmendment(
     caller,
@@ -136,7 +138,7 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
       linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: source, agreedUnitPrice: source === 'AGREED' ? prices.get(lineId)! : (agreed.get(lineId) ?? null) }])),
     },
     idempotencyKey,
-    { asks: async () => (tools) => then(tools) },
+    { asks: async () => (tools) => then(tools), firstPricesFollow },
   )
 }
 
@@ -162,13 +164,14 @@ export async function giveLinePrice(caller: CommandCaller, orderId: string, line
   await givePrices(caller, 'ORDER', orderId, { lines: [typed], ask: 'BY_ITSELF', ...(freeReason === undefined ? {} : { freeReason }) }, idempotencyKey, agreed, source)
 }
 
-/** Every price is the one the customer typed itself: that is its yes. */
-async function allTheirOwn(caller: CommandCaller, record: PriceRecord, given: readonly GivenLine[]): Promise<boolean> {
+/** The lines whose price is the one the customer typed itself: that is its yes to them. */
+async function theirOwn(caller: CommandCaller, record: PriceRecord, given: readonly GivenLine[]): Promise<ReadonlySet<string>> {
+  if (record.kind !== 'ORDER') return new Set()
   return caller.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: record.id }, select: { currency: true, taxMode: true, lines: { where: { id: { in: given.map((line) => line.lineId) } }, select: { id: true, quantity: true, sizes: { select: { unitPrice: true } } } } } })
-    if (!order || order.lines.length !== given.length) return false
+    if (!order) return new Set<string>()
     const price = new Map(given.map((line) => [line.lineId, line.price]))
-    return (await theirOwnPrices(client, order, order.lines.map((line) => ({ ...line, unitPrice: price.get(line.id)! })))).size === given.length
+    return new Set(await theirOwnPrices(client, order, order.lines.map((line) => ({ ...line, unitPrice: price.get(line.id)! }))))
   })
 }
 
@@ -178,12 +181,14 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
   if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
   const typed = pricedLines(facts, body)
-  const given = allLines(facts, typed)
+  const typedNow = allLines(facts, typed)
+  const own = await theirOwn(caller, record, typedNow)
+  const given = typedNow.map((line): GivenLine => (own.has(line.lineId) ? { ...line, own: true } : line))
   const whole = given.length === facts.lines.length
   if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
   // Back at the agreed price a line asks nothing: the customer is asked only while the price of another line still waits for them.
   const asksSomething = source !== 'AGREED' || facts.lines.some((line) => facts.holds.has(line.lineId) && !typed.some((entry) => entry.line.lineId === line.lineId))
-  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && !(await allTheirOwn(caller, record, given))) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
+  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && own.size < given.length) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
   const heardAtAll = heard || (prepared !== null && prepared.to !== null)
   const ask = body.ask === true || heardAtAll ? prepared : null
   if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
@@ -205,12 +210,17 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
     await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
     // A first price is no change of the order, so it is not in the version that waits: it keeps its own question.
     const withTheChange = later.length > 0 ? await askWithTheChange(tools) : null
-    if (ask && withTheChange === null) await askPriceInCommand(tools, context, record, ask)
-    auditGiven(tools, record, givenId, given, withTheChange ?? ask?.requestId ?? null, body.freeReason ?? null)
+    // A second person of the factory is asked about this price first: the customer reads the question after their yes (./after-yes). The work goes on.
+    const second = withTheChange === null && ask !== null && record.kind === 'ORDER' ? await priceYesOpen(tools.tx, record.id) : null
+    // They said no to this very price: the customer is never asked about it. Another price is asked there first.
+    if (second === 'NO' && body.ask === true) throw new ConflictError(SECOND_FIRST_WORDS.NO.en)
+    const afterYes = second !== null
+    if (ask && withTheChange === null && !afterYes) await askPriceInCommand(tools, context, record, ask)
+    auditGiven(tools, record, givenId, given, afterYes ? null : (withTheChange ?? ask?.requestId ?? null), body.freeReason ?? null, afterYes)
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
   if (record.kind === 'ORDER' && later.length > 0) {
-    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey, source)
+    await amendPrices(caller, facts, new Map(later.map((entry) => [entry.line.lineId, entry.line.price])), new Map(), PRICE_REASONS.typed, askAndSay, idempotencyKey, source, first.length > 0)
   } else {
     await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
       if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))

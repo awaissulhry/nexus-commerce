@@ -13,6 +13,8 @@ import {
   askOf,
   barOf,
   boxHeld,
+  pickShare,
+  singlesOf,
   customersByOrder,
   draftFrom,
   EMPTY,
@@ -21,12 +23,15 @@ import {
   knownPlaces,
   mainActOf,
   noWhy,
+  openGroups,
   NS,
   ordersName,
   pieceName,
   pickedOf,
   pickRow,
   picksOf,
+  pictureSet,
+  pieceUnder,
   placeReady,
   packagesOpen,
   readsPackages,
@@ -93,9 +98,10 @@ describe('ready to send', () => {
   const shown = (ask: Partial<Parameters<typeof shownList>[1]> = {}) => shownList(PIECES, { query: '', filter: 'ALL', order: null, ...ask }, (id) => (id === 'order-14' ? 'Rider Otto Seed' : null))
   it('groups what is there, counts each filter, and finds a product, an order and a customer', () => {
     expect(shown().counts).toEqual({ ALL: 6, READY: 3, WAREHOUSE: 2, SOON: 1 })
-    expect(shown().factory.map((entry) => entry.state)).toEqual(['READY', 'READY', 'READY', 'IN_PACKAGE'])
+    expect([shown().factory.map((entry) => entry.state), shown().taken.map((entry) => entry.state)]).toEqual([['READY', 'READY', 'READY'], ['IN_PACKAGE']])
     expect(shown({ filter: 'SOON' }).factory).toEqual([])
-    expect(shown({ query: 'otto' }).factory.map((entry) => entry.salesOrderLineId)).toEqual(['suit', 'gloves'])
+    const otto = shown({ query: 'otto' })
+    expect([...otto.factory, ...otto.taken].map((entry) => entry.salesOrderLineId)).toEqual(['suit', 'gloves'])
     expect(shown({ query: 'seed-po-16' }).factory.map((entry) => entry.salesOrderLineId)).toEqual(['jacket'])
     expect(shown({ query: 'nothing like it' }).shown).toBe(0)
   })
@@ -104,14 +110,53 @@ describe('ready to send', () => {
     expect([boxHeld(own!, 'order-14'), boxHeld(mixed!, 'order-14'), boxHeld(mixed!, null)]).toEqual([null, 'OTHER_ORDERS', null])
     expect(boxHeld({ ...own!, inPackage: { id: 'p', seq: 1 } }, null)).toBe('IN_PACKAGE')
   })
+  it('single pieces of a box: one tick each, never with the whole box; all of them are the box again', () => {
+    const box = PIECES.boxes[1]!
+    const [suit4, club] = box.shares
+    // One kind of piece alone in a box: one of them is not the whole box, both are.
+    const alone = { ...box, pieces: 2, shares: [{ ...club!, quantity: 2, free: 2 }] }
+    expect(pickShare(EMPTY, alone, alone.shares[0]!, 1)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    expect(pickShare(EMPTY, alone, alone.shares[0]!, 2)).toMatchObject({ boxes: ['box-2'], some: {} })
+    let draft = pickShare(EMPTY, box, club!, 5)
+    expect(draft.some).toEqual({ 'box-2|clubM|M': 2 })
+    const picked = pickedOf(draft, PIECES)
+    expect([picked.pieces, picked.boxes.length, picked.orders.map((order) => order.id)]).toEqual([2, 0, ['order-16']])
+    expect(askOf(draft, picked, SHOP, null)).toMatchObject({ lines: [], boxes: [], boxPieces: [{ shipmentId: 'box-2', salesOrderLineId: 'clubM', size: 'M', quantity: 2 }] })
+    // The last one of it: the whole box goes, with one line of the ask.
+    draft = pickShare(draft, box, suit4!, 1)
+    expect([draft.boxes, draft.some]).toEqual([['box-2'], {}])
+    expect(pickShare(draft, box, club!, 1)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    // Some of it is gone or asked for: no whole box any more, and never more than are free.
+    const part = { ...box, whole: false, shares: [suit4!, { ...club!, free: 1, asked: [{ id: 'pack-9', seq: 9, quantity: 1 }] }] }
+    expect([boxHeld(part, null), pickShare(EMPTY, part, part.shares[1]!, 2).some]).toEqual(['PART', { 'box-2|clubM|M': 1 }])
+    expect(pickedOf({ ...EMPTY, boxes: ['box-2'], some: { 'box-2|clubM|M': 2 } }, { rows: [], boxes: [part] }).pieces).toBe(1)
+    // A box with one piece is that piece; for one order only its own pieces are offered.
+    expect([singlesOf({ ...box, pieces: 1 }, null), singlesOf(box, 'order-16').map((share) => share.sizeKey), singlesOf({ ...box, inPackage: { id: 'p', seq: 1 } }, null)]).toEqual([[], ['M'], []])
+  })
+  it('the form of a package that is changed has its single pieces ticked again', () => {
+    const line = { ...pack().lines[0]!, place: 'OUR_WAREHOUSE' as const, boxId: 'box-2', boxPieces: true, salesOrderLineId: 'clubM', sizeKey: 'M', quantity: 1 }
+    expect(draftFrom(pack({ lines: [line] }), PIECES)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    expect(draftFrom(pack({ lines: [{ ...line, boxPieces: false }] }), PIECES)).toMatchObject({ boxes: ['box-2'], some: {} })
+  })
   it('a piece without a day stands apart: it is not "ready soon"', () => {
     const late = row('vest', piece('Team vest', 'M', 14), 'SOON', 2, { readyOn: null })
     const list = shownList({ rows: [...PIECES.rows, late], boxes: [] }, { query: '', filter: 'ALL', order: null }, () => null)
     expect([list.soon.map((entry) => entry.salesOrderLineId), list.late.map((entry) => entry.salesOrderLineId), list.counts.SOON]).toEqual([['hoodie'], ['vest'], 2])
     expect(shownList({ rows: [late], boxes: [] }, { query: '', filter: 'READY', order: null }, () => null).shown).toBe(0)
-    const html = draw(createElement(ReadyView, { words: wordsFor('en'), prefix: '/p/SEED', list, ask: { query: '', filter: 'ALL', order: null }, draft: EMPTY, orderWords: null, onAsk: none, onPick: none, onBox: none, nameOf: () => null, mayPick: true }), 'en')
-    expect(html.indexOf('Not ready yet')).toBeGreaterThan(html.indexOf('Ready soon'))
-    expect(html).toContain('No day yet')
+    const html = draw(createElement(ReadyView, { words: wordsFor('en'), prefix: '/p/SEED', list, ask: { query: '', filter: 'ALL', order: null }, draft: EMPTY, orderWords: null, onAsk: none, onPick: none, onBox: none, onShare: none, nameOf: () => null, mayPick: true }), 'en')
+    // Ready pieces first; the others folded, those with a day before the one without; what cannot be ticked last.
+    const at = (words: string) => html.indexOf(words)
+    expect([at('ready now') < at('Not ready yet'), at('Not ready yet') < at('Ready on'), at('Ready on') < at('No day yet'), at('No day yet') < at('In a package already')]).toEqual([true, true, true, true])
+    expect(html.match(/<details[^>]*open/g)).toBeNull()
+  })
+  it('a fold opens for what is asked for: a search, its filter, a ticked piece in it, or when it is all there is', () => {
+    const ask = { query: '', filter: 'ALL' as const }
+    expect(openGroups(shown(), ask, EMPTY)).toEqual({ notReady: false, taken: false })
+    expect(openGroups(shown(), { ...ask, query: 'hoodie' }, EMPTY)).toEqual({ notReady: true, taken: true })
+    expect(openGroups(shown({ filter: 'SOON' }), { ...ask, filter: 'SOON' }, EMPTY).notReady).toBe(true)
+    expect(openGroups(shown(), ask, pickRow(EMPTY, hoodieSoon, 1)).notReady).toBe(true)
+    const only = shownList({ rows: PIECES.rows.filter((entry) => entry.state === 'SOON'), boxes: [] }, { ...ask, order: null }, () => null)
+    expect(openGroups(only, ask, EMPTY).notReady).toBe(true)
   })
   it('two pieces that differ in the colour alone never read the same; a made-to-measure piece says so, it has no size', () => {
     expect([pieceName(t, piece('Club jacket', '54', 14)), pieceName(t, piece('Club jacket', '54', 14, 'Red'))]).toEqual(['Club jacket · Black · 54', 'Club jacket · Red · 54'])
@@ -205,6 +250,13 @@ describe('a package', () => {
     expect(refusalSaid(refused('BEING_PACKED'), 'en')).toBe('A first piece lies in a box already. Ask us to stop it.')
     expect(refusalSaid(refused('SOMETHING_ELSE'), 'it')).toBeNull()
   })
+  it('a piece made to measure says for whom, and two designs of one product stay two pictures', () => {
+    const suit = piece('Seed suit', null, 14)
+    expect([pieceUnder(t, suit), pieceUnder(t, { ...suit, person: 'Ada Seed' }), pieceName(t, { ...suit, person: 'Ada Seed' }), pieceName(t, suit)]).toEqual(['Black · made to measure', 'Black · made to measure for Ada Seed', 'Seed suit · Black · made to measure for Ada Seed', 'Seed suit · Black · made to measure'])
+    const at = (url: string) => ({ piece: { ...suit, picture: { url, expiresAt: '2026-12-22T10:00:00.000Z' } }, quantity: 1 })
+    expect(pictureSet([at('/one'), at('/two'), at('/one')]).shown.map((share) => share.quantity)).toEqual([2, 1])
+  })
+
   it('names orders as a sentence', () => {
     expect(ordersName(t, pack().orders)).toBe('your orders 14, 15 and 16')
     expect(ordersName(t, [{ id: 'x', seq: null, ref: 'SEED-PO' }])).toBe('SEED-PO')
@@ -217,7 +269,7 @@ describe('drawn', () => {
     const words = wordsFor(locale)
     const page = (value: ReturnType<typeof pack>) => draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: value, chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), locale)
     return {
-      ready: draw(createElement(ReadyView, { words, prefix: '/p/SEED', list: shownList(PIECES, { query: '', filter: 'ALL', order: 'order-14' }, () => null), ask: { query: '', filter: 'ALL', order: 'order-14' }, draft: pickRow(EMPTY, jacket, 2), orderWords: null, onAsk: none, onPick: none, onBox: none, nameOf: () => null, mayPick: true }), locale),
+      ready: draw(createElement(ReadyView, { words, prefix: '/p/SEED', list: shownList(PIECES, { query: '', filter: 'ALL', order: 'order-14' }, () => null), ask: { query: '', filter: 'ALL', order: 'order-14' }, draft: pickRow(EMPTY, jacket, 2), orderWords: null, onAsk: none, onPick: none, onBox: none, onShare: none, nameOf: () => null, mayPick: true }), locale),
       list: draw(createElement(PackageListView, { words, prefix: '/p/SEED', tab: 'mine', read: LIST, busy: null, onTakeBack: none, onStop: none, onAgain: none, onCopy: none }), locale),
       changed: page(pack()),
       agreed: page(agreed()),
@@ -280,11 +332,32 @@ describe('drawn', () => {
     expect(noWhy({ refusal: { code: 'ADDRESS_NOT_CLEAR', words: null } }, 'en')).toBe('The address is not clear. Please write it again.')
     expect(noWhy({ refusal: null }, 'en')).toBeNull()
     const words = wordsFor('en')
-    const html = draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: agreed({ to: { hidden: true }, transport: { payer: 'CUSTOMER', currency: 'EUR' } }), chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')
+    const html = draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: agreed({ to: { hidden: true }, transport: { payer: 'CUSTOMER', decided: true, currency: 'EUR' } }), chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')
     expect(html).toContain('Transport: as agreed')
     expect(html).not.toContain('Harbour Road')
     expect(html).toContain('The address is hidden from you')
   })
+  it('what happened tells the box too: packed, left, arrived, the newest first; the day and the time are short', () => {
+    const box = { shipmentId: 'sh-1', stage: 'ARRIVED' as const, place: 'FACTORY' as const, carrierName: null, tracking: [], expectedOn: null, packedAt: '2026-12-23T08:00:00.000Z', leftAt: '2026-12-23T10:00:00.000Z', arrivedAt: '2026-12-24T13:12:00.000Z', pieces: 7, boxes: null }
+    const html = page(agreed({ stage: 'ARRIVED', shipments: [box] }))
+    const list = html.slice(html.indexOf('What happened'))
+    const places = ['It arrived', 'It left', 'It is packed', 'You said yes', 'You sent it'].map((words) => list.indexOf(words))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(html).toContain('24\u00a0Dec, 14:12')
+    expect(html).not.toContain('24/12/2026')
+    // Two shipments: each says how many pieces it is about.
+    expect(page(agreed({ stage: 'ON_THE_WAY', shipments: [box, { ...box, shipmentId: 'sh-2', stage: 'PACKING', leftAt: null, arrivedAt: null, pieces: 3 }] }))).toContain('3 pieces')
+    expect(wordsFor('en').at('2025-12-31T09:00:00.000Z')).toBe('31\u00a0Dec\u00a02025, 10:00')
+    expect(wordsFor('it').at('2026-12-24T13:12:00.000Z')).toBe('24\u00a0dic, 14:12')
+  })
+  it('nobody chose who pays the transport: the page says that the factory tells it, never that it pays', () => {
+    const html = page(agreed({ state: 'ASKED', stage: 'ASKED', transport: { payer: 'FACTORY', decided: false, price: 0, currency: 'EUR' } }))
+    expect(html).toContain('The factory tells you who pays the transport.')
+    expect(html).not.toContain('The factory pays the transport')
+    expect(page(agreed({ transport: { payer: 'FACTORY', decided: true, price: 0, currency: 'EUR' } }))).toContain('The factory pays the transport')
+  })
+
   it('a row unused by a view keeps its key whole', () => {
     expect(rowKey(row('x', piece('A', 'M', 14), 'IN_PACKAGE', 1, { inPackage: { id: 'p9', seq: 9 } }))).toBe('x|M|IN_PACKAGE|p9')
   })

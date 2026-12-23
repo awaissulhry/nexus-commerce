@@ -7,9 +7,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { findCustomers, openItems, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
-import { abilitiesOf, amountText, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
-import { bookOf, cameInHeld, placedOf, sameMoney, softLocked, takeBackProblem, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
+import { findCustomers, openItemsRead, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
+import { abilitiesOf, amountText, knownName, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, wordsOf, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
 import { CameInWindow, type CameInModel } from './view/CameInWindow'
 
 /**
@@ -17,7 +17,7 @@ import { CameInWindow, type CameInModel } from './view/CameInWindow'
  * customer's "I paid". One press writes the money and places it; the message has its Undo, which takes the whole payment back. `open` takes
  * what the page knows already; `element` is drawn anywhere on the page.
  */
-export function useCameIn(options: { readonly onBooked?: (payment: Payment) => void; readonly onClose?: () => void } = {}): { readonly open: (start?: CameInStart) => void; readonly element: ReactNode } {
+export function useCameIn(options: { /** The page reads itself again; the message waits for it, so that both say the same. */ readonly onBooked?: (payment: Payment) => void | Promise<unknown>; readonly onClose?: () => void } = {}): { readonly open: (start?: CameInStart) => void; readonly element: ReactNode } {
   const [start, setStart] = useState<CameInStart | null>(null)
   const latest = useRef(options)
   latest.current = options
@@ -30,13 +30,16 @@ export function useCameIn(options: { readonly onBooked?: (payment: Payment) => v
     open,
     element: start ? (
       <WithMessages namespaces={['finance-money', 'finance-desk', 'finance']}>
-        <CameIn start={start} onClose={close} onBooked={(payment) => latest.current.onBooked?.(payment)} />
+        <CameIn start={start} onClose={close} onBooked={async (payment) => void (await latest.current.onBooked?.(payment))} />
       </WithMessages>
     ) : null,
   }
 }
 
-function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; readonly onClose: () => void; readonly onBooked: (payment: Payment) => void }) {
+/** The longest the message waits for the page to read itself again. */
+const READ_WAIT_MS = 3000
+
+function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; readonly onClose: () => void; readonly onBooked: (payment: Payment) => Promise<void> }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('finance-money')
@@ -47,9 +50,9 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
   const companyId = session.company?.id ?? null
   const today = romeToday()
   const first = start.invoiceId ?? null
-  const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day ?? today, way: 'BANK_TRANSFER', words: '', typed: null })
+  const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day && start.day <= today ? start.day : today, way: 'BANK_TRANSFER', words: wordsOf(start.words), typed: null })
   const [customers, setCustomers] = useState<CameInModel['customers']>({ q: '', found: null, problem: null })
-  const [items, setItems] = useState<{ value: OpenItem[] | null; problem: string | null }>({ value: null, problem: null })
+  const [items, setItems] = useState<{ value: OpenItem[] | null; problem: string | null; within?: number | null }>({ value: null, problem: null })
   const [asks, setAsks] = useState<{ same: boolean; lock: boolean }>({ same: false, lock: false })
   const [lockReason, setLockReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,7 +67,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
       setCustomers((current) => ({ ...current, q }))
       try {
         const found = await findCustomers(api, q, companyId)
-        if (id === readId.current) setCustomers({ q, found: found.slice(0, 8).map((row) => ({ id: row.id, name: row.legalName, companyId: row.companyId ?? companyId ?? '', sub: [row.code, row.vatNumber].filter(Boolean).join(' · ') })), problem: null })
+        if (id === readId.current) setCustomers({ q, found: found.slice(0, 8).map((row) => ({ id: row.id, name: knownName(row), companyId: row.companyId ?? companyId ?? '', sub: [row.code, row.vatNumber].filter(Boolean).join(' · ') })), problem: null })
       } catch (error) {
         if (id === readId.current) setCustomers({ q, found: null, problem: readProblem(error) })
       }
@@ -76,8 +79,8 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     if (!customer) return
     setItems({ value: null, problem: null })
     try {
-      const value = await openItems(api, customer.companyId, customer.id)
-      setItems({ value, problem: null })
+      const { items: value, closeWithin } = await openItemsRead(api, customer.companyId, customer.id)
+      setItems({ value, problem: null, within: closeWithin })
       // Opened from a paper: what it still asks is the amount, until a person types another.
       const from = first ? value.find((item) => item.id === first) : undefined
       if (from?.openAmount) setDraft((current) => (current.amount === '' ? { ...current, amount: amountText(from.openAmount!, locale) } : current))
@@ -94,21 +97,22 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     key.current = newIdempotencyKey()
     setProblem(null)
     setAsks((current) => ({ same: false, lock: next.day === undefined ? current.lock : false }))
-    setDraft((current) => ({ ...current, ...next }))
+    // Another amount is another question: which paper was named, and what the bank kept, go with it.
+    setDraft((current) => ({ ...current, ...(next.amount === undefined ? {} : { paper: null, kept: false }), ...next }))
   }
 
   const book = async (notTheSame: boolean) => {
-    if (busy || !items.value || cameInHeld(draft, items.value, today, first)) return
+    if (busy || !items.value || cameInHeld(draft, items.value, today, first, items.within ?? 0)) return
     setBusy(true)
     setProblem(null)
     try {
-      const payment = await recordPayment(api, bookOf(draft, items.value, start, { notTheSame, lockReason: asks.lock ? lockReason : '' }), key.current)
-      // The window first: it makes the page under it, and the message, inert.
+      const payment = await recordPayment(api, bookOf(draft, items.value, start, { notTheSame, lockReason: asks.lock ? lockReason : '', within: items.within ?? null }), key.current)
+      // The page under it reads itself first (a slow read is not waited for), then the window goes: it makes the page and the message inert.
+      await Promise.race([onBooked(payment).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, READ_WAIT_MS))])
       onClose()
-      onBooked(payment)
       const papers = payment.placedOn.length
-      const deposit = items.value.some((item) => item.target === 'DEPOSIT_REQUEST' && item.fiscalDocument === 'TD02' && (placedOf(draft, items.value!, first)[item.id] ?? 0) > 0)
-      const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t('in.done.deposit')] : [])].join(' ')
+      const deposit = depositGoes(items.value.filter((item) => (placedOf(draft, items.value!, first, items.within ?? 0)[item.id] ?? 0) > 0), draft.day)
+      const said = [t(papers === 0 ? 'in.done.none' : 'in.done.on', { amount: money(payment.amount, payment.currency, locale), customer: draft.customer!.name, count: papers }), ...(deposit ? [t(`in.done.${deposit.key}`, { number: deposit.number })] : [])].join(' ')
       // Without the right to take money out of the books there is no way back here: said plainly, with no Undo.
       if (!can.voidPayments) toast(said, 'success')
       else
@@ -117,7 +121,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
           undo: async (undoKey) => void (await takePaymentBack(api, payment.id, { reason: t('back.undone') }, undoKey)),
           undone: t('back.done'),
           refusal: (error) => t(takeBackProblem(error) ?? 'back.no.other'),
-          onAnswer: () => onBooked(payment),
+          onAnswer: () => void onBooked(payment),
         })
     } catch (error) {
       if (sameMoney(error)) setAsks((current) => ({ ...current, same: true }))
@@ -132,7 +136,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     }
   }
 
-  const model: CameInModel = { draft, today, first, customers, items, price: can.price, busy, problem, asks, lockReason, mayTakeBack: can.voidPayments }
+  const model: CameInModel = { draft, today, first, said: !!start.noticeId, customers, items, price: can.price, busy, problem, asks, lockReason, mayTakeBack: can.voidPayments }
   return (
     <CameInWindow
       model={model}

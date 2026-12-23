@@ -33,6 +33,8 @@ export interface AnswerWindowProps {
   readonly held?: string | null
   /** The facts of the one shown big (a new date, the changed lines); absent while they are read. */
   readonly facts?: ReactNode
+  /** How many are asked after this one. */
+  readonly left?: number
   readonly onClose: () => void
   readonly onBig: (id: string | null) => void
   readonly onTick: (id: string) => void
@@ -65,6 +67,7 @@ export function AnswerWindow(props: AnswerWindowProps) {
           <span className="fw-pans-signed">
             <Lock size={14} aria-hidden />
             {t(noun === 'design' || noun === 'sample' ? 'window.signedMade' : 'window.signed', { name: props.signedAs })}
+            {(props.left ?? 0) > 0 ? ` ${t('window.left', { count: props.left! })}` : ''}
           </span>
           <Button heldReason={busy ? t('window.sending') : null} onClick={props.onClose}>
             {t('window.later')}
@@ -94,11 +97,17 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
         const face = faceOf(ask)
         return (
           <li key={ask.id} data-ask={ask.id}>
-            <SelectableCard title={<Face file={face} files={files} name={words.nameOf(ask)} />} ariaLabel={t(draft.yes ? 'window.isYes' : 'window.isOpen', { name: words.nameOf(ask), about: words.aboutOf(ask) })} selected={draft.yes} onSelect={() => onTick(ask.id)} labels={{ selected: t('window.tick') }}>
-              <span className="fw-pans-name">{words.nameOf(ask)}</span>
+            <SelectableCard title={<Face file={face} files={files} name={words.cardOf(ask)} />} ariaLabel={t(draft.yes ? 'window.isYes' : 'window.isOpen', { name: words.cardOf(ask), about: words.aboutOf(ask) })} selected={draft.yes} onSelect={() => onTick(ask.id)} labels={{ selected: t('window.tick') }}>
+              <span className="fw-pans-name">{words.cardOf(ask)}</span>
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
+              {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
             </SelectableCard>
-            {face ? (
+            {face && files.of(face)?.state === 'error' ? (
+              <Button size="sm" onClick={() => files.want(face, true)}>
+                {t('window.again')}
+              </Button>
+            ) : null}
+            {face || ask.question.trim() ? (
               <Button size="sm" variant="quiet" onClick={() => onBig(ask.id)}>
                 <Maximize2 size={14} aria-hidden />
                 {t('window.big')}
@@ -184,7 +193,7 @@ function Face({ file, files, name }: { readonly file: AskFile | null; readonly f
   const state = file ? files.of(file) : null
   return (
     <span className="fw-pans-face">
-      {state?.state === 'picture' ? <img src={state.url} alt={name} /> : file && (state === null || state.state === 'loading') ? <Skeleton height={150} /> : file && state?.state === 'pdf' ? <FileText size={40} aria-hidden /> : <ImageIcon size={40} aria-hidden />}
+      {state?.state === 'picture' ? <img src={state.url} alt={name} onError={() => file && files.lost?.(file)} /> : file && (state === null || state.state === 'loading') ? <Skeleton height={150} /> : file && state?.state === 'pdf' ? <FileText size={40} aria-hidden /> : <ImageIcon size={40} aria-hidden />}
     </span>
   )
 }
@@ -195,8 +204,20 @@ function Large({ file, files, name }: { readonly file: AskFile; readonly files: 
   const { want } = files
   useEffect(() => want(file), [file, want])
   const state = files.of(file)
-  if (state?.state === 'picture') return <img className="fw-pans-large" src={state.url} alt={`${name}: ${file.originalName}`} />
+  if (state?.state === 'picture') return <img className="fw-pans-large" src={state.url} alt={`${name}: ${file.originalName}`} onError={() => files.lost?.(file)} />
   if (state?.state === 'pdf') return <PdfViewer src={state.bytes} title={file.originalName} fileName={file.originalName} labels={pdfViewerLabels(shell)} height="min(60vh, 640px)" />
+  if (state?.state === 'other' || state?.state === 'opened')
+    return (
+      <Banner
+        tone={state.state === 'opened' ? 'success' : 'info'}
+        title={t(state.state === 'opened' ? 'window.opened' : 'window.cannotShow', { name: file.originalName })}
+        action={
+          <Button size="sm" onClick={() => files.open?.(file)}>
+            {t('window.openFile')}
+          </Button>
+        }
+      />
+    )
   if (state?.state === 'error')
     return (
       <Banner

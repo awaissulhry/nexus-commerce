@@ -1,14 +1,14 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS, PRINT_LABELS, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { composeLabel, type LabelInput, type LabelKind } from '@nexus/factory-domain/labels/model'
-import { labelZpl, MAX_LABEL_COPIES } from '@nexus/factory-domain/labels/zpl'
+import { labelZpl, MAX_LABEL_COPIES, withoutBodyData } from '@nexus/factory-domain/labels/zpl'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
-import { RelayError, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
+import { RelayError, type PracticePrinter, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
 import { getFile } from '../files/files'
@@ -16,7 +16,7 @@ import { attachmentDisposition, DOWNLOAD_URL_SECONDS } from '../files/rules'
 import type { FilesRuntime } from '../files/service'
 import type { PrintJobView } from './contract'
 import { contextOf, readPrinter, type PrinterRow } from './printers'
-import { isFinalRelayError, MAX_PRINT_ATTEMPTS, printJobMachine, relayMessage, type ModuleLabelKind, type PayloadKind } from './rules'
+import { isFinalRelayError, MAX_PRINT_ATTEMPTS, printJobMachine, relayMessage, TAKEN_BACK, type ModuleLabelKind, type PayloadKind } from './rules'
 import type { PrintRelays } from './service'
 
 /**
@@ -28,11 +28,12 @@ import type { PrintRelays } from './service'
  *              company. One command `print.queue`: the job QUEUED, its audit row, the event print.job_queued. A floor
  *              device queues only at its own site (row-level security, and can() pins it to its site).
  *   dispatch   the worker's print.dispatch handler (handler.ts) hands the job to its printer's relay
- *              (adapters/print-relay; FAKE records and sends nothing): SENT with the relay's id (`print.markSent`); a
+ *              (adapters/print-relay; FAKE records and sends nothing, in a practice copy it says "printed" a moment later): SENT with the relay's id (`print.markSent`); a
  *              refusal counts a try (`print.recordAttempt`) and the handler tries again with backoff; after
  *              MAX_PRINT_ATTEMPTS tries, or a final refusal, FAILED (`print.fail`)
  *   report     the relay says the printer finished (PRINTED) or could not (FAILED): applyRelayReport (`print.relayReport`)
  *   again      POST /print/jobs/:jobId/retry: FAILED → QUEUED (`print.retry`, the permission that queued it), dispatched again
+ *   taken back a module takes back a job no printer has yet (take-back.ts `print.takeBack`): FAILED, and never sent again
  *
  * Without a relay (plain printers, the Owner's question 5), nothing is queued: the browser prints the PDF (a file's
  * download, or POST /print/labels/pdf for a label).
@@ -94,7 +95,8 @@ export function jobView(row: JobRow): PrintJobView {
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
-    ...('zpl' in row ? { zpl: row.zpl ?? null } : {}),
+    // The printer gets the label as it is; a page never a person's body measures.
+    ...('zpl' in row ? { zpl: row.zpl ? withoutBodyData(row.zpl) : null } : {}),
   }
 }
 
@@ -118,6 +120,8 @@ function requesterOf(context: RequestContext): { requestedById: string | null; d
 }
 
 interface NewJob {
+  /** The job's own id, where its module finds it again by what it printed; else a new one. */
+  readonly id?: string
   readonly printer: PrinterRow
   readonly recordType: string
   readonly recordId: string
@@ -134,7 +138,7 @@ async function queue(caller: CommandCaller, job: NewJob, input: unknown, idempot
     // The printer may have been paused since it was read.
     const printer = await tx.printer.findUnique({ where: { id: job.printer.id }, select: { status: true } })
     if (printer?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
-    const id = newId()
+    const id = job.id ?? newId()
     const row = await tx.printJob.create({
       data: {
         id,
@@ -204,6 +208,8 @@ export async function queueLabel(caller: CommandCaller, input: QueueLabel, idemp
  * the printer, the copies and print.labels are checked here as for any label.
  */
 export interface QueueModuleLabel {
+  /** The job's own id, where the module finds it again by what it printed (one job for each id); else a new one. */
+  readonly jobId?: string
   readonly printerId: string
   readonly recordType: string
   readonly recordId: string
@@ -225,7 +231,7 @@ export async function queueModuleLabel(caller: CommandCaller, input: QueueModule
   if (context.audience === 'platform') throw new ForbiddenError()
   const zpl = input.zplFor({ dpi: printer.dpi, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm })
   const { zplFor: _zplFor, ...asked } = input
-  return queue(caller, { printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
+  return queue(caller, { ...(input.jobId ? { id: input.jobId } : {}), printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
 }
 
 /** print.queue of a document: a PDF file of the printer's company that the caller may see, for an A4 printer. */
@@ -281,6 +287,7 @@ export async function listJobs(
 export async function retryJob(caller: CommandCaller, jobId: string, input: { version: number }, idempotencyKey?: string, system?: (tenantId: string) => CommandCaller): Promise<PrintJobView> {
   const before = await readJob(caller, jobId, COMMON)
   if (!can(actorOf(contextOf(caller)), permissionFor(before.payloadKind), scopeOfJob(before))) throw new ForbiddenError()
+  if (before.status === 'FAILED' && before.lastError === TAKEN_BACK) throw new ConflictError('This label is not good any more: print it again from its record.')
   await printerFor(caller, before.printerId, permissionFor(before.payloadKind))
   // B-W2b-391: a floor device holds no update grant on print jobs (a station sends a failed DIRECT job again): after the
   // checks above, its retry runs as its tenant's system caller, the device on the audit row.
@@ -291,7 +298,7 @@ export async function retryJob(caller: CommandCaller, jobId: string, input: { ve
     writer,
     { name: 'print.retry', idempotencyKey, input: { jobId, ...input }, record: { type: 'PrintJob', id: jobId, expectedVersion: input.version, transition: { machine: printJobMachine, to: 'QUEUED' } } },
     async ({ tx, audit, emit }) => {
-      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null }, select: COMMON })
+      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null, sentAt: null, relayJobId: null }, select: COMMON })
       audit({ recordType: 'PrintJob', recordId: jobId, companyId: row.companyId, siteId: row.siteId, before: { status: before.status, attempts: before.attempts, lastError: before.lastError }, after: { status: row.status, attempts: 0, ...(floorDevice ? { deviceId: floorDevice } : {}) } })
       emit({ type: 'print.job_queued', subject: jobId, companyId: row.companyId, siteId: row.siteId, payload: { jobId, printerId: row.printerId, payloadKind: row.payloadKind } })
       return jobView(row)
@@ -318,16 +325,25 @@ export class PrintRetryError extends Error {
 
 type Moved = { status: 'SENT'; relayJobId: string } | { status: 'QUEUED' | 'FAILED'; error: string }
 
-/** One move of a dispatched job, its audit row and its event (print.markSent, print.recordAttempt, print.fail). */
-async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, causationId?: string): Promise<void> {
+/**
+ * One move of a dispatched job, its audit row and its event (print.markSent, print.recordAttempt, print.fail). False: the job was taken back
+ * while it was handed over (take-back.ts), and it stays so, whatever the relay answered: never queued again, never "sent".
+ */
+async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, causationId?: string): Promise<boolean> {
   const name = moved.status === 'SENT' ? 'print.markSent' : moved.status === 'FAILED' ? 'print.fail' : 'print.recordAttempt'
-  await command(
+  const { result } = await command(
     caller,
     { name, input: { jobId: job.id, attempt: job.attempts + 1 }, ...(causationId ? { causationId } : {}), record: { type: 'PrintJob', id: job.id } },
     async ({ tx, audit, emit, now }) => {
       // The move and its time in one update (the guard trigger wants a SENT job's sentAt with it), checked on the row
       // the record guard has locked.
-      const current = await tx.printJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } })
+      const current = await tx.printJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true, lastError: true } })
+      if (current.status === 'FAILED' && current.lastError === TAKEN_BACK) {
+        // The relay has it already: that stays on the row, so a screen can say that it may still come out.
+        if (moved.status === 'SENT') await tx.printJob.update({ where: { id: job.id }, data: { relayJobId: moved.relayJobId, sentAt: now }, select: { id: true } })
+        audit({ recordType: 'PrintJob', recordId: job.id, companyId: job.companyId, siteId: job.siteId, after: { status: 'FAILED', lastError: TAKEN_BACK, atTheRelay: moved.status === 'SENT' } })
+        return { jobId: job.id, status: current.status, moved: false }
+      }
       if (moved.status !== current.status) assertTransition(printJobMachine, current.status, moved.status)
       const data: Prisma.PrintJobUpdateInput =
         moved.status === 'SENT'
@@ -343,9 +359,10 @@ async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, 
         after: { status: row.status, attempts: row.attempts, relayJobId: row.relayJobId, lastError: row.lastError },
       })
       emit({ type: 'print.job_changed', subject: job.id, companyId: row.companyId, siteId: row.siteId, payload: { jobId: job.id, printerId: row.printerId, status: row.status, attempts: row.attempts } })
-      return { jobId: job.id, status: row.status }
+      return { jobId: job.id, status: row.status, moved: true }
     },
   )
+  return result.moved
 }
 
 /**
@@ -361,26 +378,41 @@ export async function dispatchJob(tools: DispatchTools, caller: CommandCaller, j
   )) as (JobRow & { printer: { id: string; code: string; kind: 'LABEL_ZPL' | 'A4_PDF'; relay: PrintRelayKind; relayTarget: string; status: string; mode: 'DIRECT' | 'RELAY' | 'PDF' } }) | null
   if (!job || job.status !== 'QUEUED') return 'skipped'
   // B-W2b-391 (LOG-026): a DIRECT printer's job waits for its station (platform/print/direct); a PDF printer takes no job.
-  if (job.printer.mode === 'DIRECT') return 'skipped'
-
+  // The practice printer of a local copy takes it all the same: no tablet stands at it.
   const relay = tools.relays.relayFor(job.printer.relay)
+  if (job.printer.mode === 'DIRECT' && !relay?.practice) return 'skipped'
   const fail = async (error: string): Promise<DispatchOutcome> => {
-    await recordDispatch(caller, job, { status: 'FAILED', error }, tools.causationId)
-    return 'failed'
+    return (await recordDispatch(caller, job, { status: 'FAILED', error }, tools.causationId)) ? 'failed' : 'skipped'
   }
   if (job.printer.mode === 'PDF') return fail('This printer prints from the browser as a PDF: print the PDF there.')
   if (!relay) return fail('No print relay serves this printer here.')
+  let relayJobId: string | null = null
   try {
     if (job.printer.status !== 'ACTIVE') throw new PrintRetryError(`The printer is ${job.printer.status.toLowerCase()}.`)
-    const submission = await relay.submit(await relayJobOf(tools, caller, job))
-    await recordDispatch(caller, job, { status: 'SENT', relayJobId: submission.relayJobId }, tools.causationId)
+    const handed = await relayJobOf(tools, caller, job)
+    relayJobId = (await relay.submit(handed)).relayJobId
+    if (!(await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId))) return 'skipped'
+    if (relay.practice) hearPractice(relay.practice, caller, handed)
     return 'sent'
   } catch (error) {
+    // The relay has it, only our note of it failed (it was taken back in that very moment): noted once more, never "not sent".
+    if (relayJobId !== null) return (await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
     const message = error instanceof PrintRetryError ? error.message : relayMessage(error)
     if (isFinalRelayError(error) || job.attempts + 1 >= MAX_PRINT_ATTEMPTS) return fail(message)
-    await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId)
+    if (!(await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId))) return 'skipped'
     throw new PrintRetryError(message)
   }
+}
+
+/**
+ * The practice printer's word, written down as a real relay's would be. Nobody waits for it: the next job goes on meanwhile. A job that moved on
+ * (taken back, or the copy was stopped) keeps its state, so what goes wrong here changes nothing.
+ */
+function hearPractice(printer: PracticePrinter, caller: CommandCaller, job: RelayJob): void {
+  void printer
+    .says(job)
+    .then((outcome) => (outcome === null ? null : applyRelayReport(caller, { jobId: job.jobId, outcome })))
+    .catch(() => null)
 }
 
 async function relayJobOf(tools: DispatchTools, caller: CommandCaller, job: JobRow & { printer: { id: string; code: string; kind: 'LABEL_ZPL' | 'A4_PDF'; relayTarget: string } }): Promise<RelayJob> {
@@ -428,7 +460,9 @@ export async function applyRelayReport(caller: CommandCaller, report: { jobId: s
   if (context.audience !== 'system' && context.audience !== 'office') throw new ForbiddenError()
   if (!isUuid(report.jobId)) throw new NotFoundError('Print job not found.')
   const { result } = await command(caller, { name: 'print.relayReport', input: report, record: { type: 'PrintJob', id: report.jobId } }, async ({ tx, audit, emit, now }) => {
-    const current = await tx.printJob.findUniqueOrThrow({ where: { id: report.jobId }, select: { status: true } })
+    const current = await tx.printJob.findUniqueOrThrow({ where: { id: report.jobId }, select: COMMON })
+    // One that was taken back when the relay had it already: what became of it changes nothing.
+    if (current.status === 'FAILED' && current.lastError === TAKEN_BACK) return jobView(current)
     assertTransition(printJobMachine, current.status, report.outcome)
     const data: Prisma.PrintJobUpdateInput =
       report.outcome === 'PRINTED'

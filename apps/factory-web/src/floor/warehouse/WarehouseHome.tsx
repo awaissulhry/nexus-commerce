@@ -115,8 +115,14 @@ export function WarehouseHome() {
         return router.push(PHONE_PATHS.scan)
       case 'give':
         return router.push(givePath(action.workOrderId))
+      case 'pallet':
+        return router.push(`/floor/pallet?id=${encodeURIComponent(action.id)}`)
       case 'delivery':
         return router.push(`/floor/delivery?order=${encodeURIComponent(action.id)}`)
+      case 'customer':
+        return router.push(`/floor/delivery?customer=${encodeURIComponent(action.id)}`)
+      case 'noOrder':
+        return router.push(`${TASK_ROUTES.receive}?new=1`)
       case 'comesBack':
         return router.push(TASK_ROUTES.returnsin)
       case 'putAway':

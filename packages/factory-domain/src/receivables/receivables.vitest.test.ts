@@ -8,7 +8,7 @@ import { effectiveSettings, interestProblems, ladderJson, ladderOf, ladderProble
 import { addToAgeing, bucketOf, emptyAgeing, firstOpenDueDate, instalmentsOf, openInstalments, statementOf, type Movement } from './ledger'
 import { RECEIVABLES_PERMISSIONS } from './permissions'
 import { halfYearStartOf, missingHalfYears, rateProblems, statutoryInterest, statutoryRateOf, statutoryRateWords, type ReferenceRate } from './interest'
-import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
+import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice, askedAlready, HEARD_REASON } from './reminders'
 import { reminderLanguageOf, reminderText } from './wording'
 
 const LADDER: LadderStep[] = [
@@ -70,11 +70,11 @@ describe('the ladder and the settings', () => {
 })
 
 describe('instalments, ageing and the statement', () => {
-  it('takes the instalments as they are when they add up, else one on the latest due date or the invoice date', () => {
+  it('takes the instalments as they are when they add up, else one on the latest due date; nobody agreed on a day: 30 days after the invoice', () => {
     const terms = { condition: 'TP01', installments: [{ amount: 600, dueDate: '2026-12-31' }, { amount: 400, dueDate: '2026-11-30' }] }
     expect(instalmentsOf(terms, 1000, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-11-30', amount: 400 }, { dueDate: '2026-12-31', amount: 600 }], dueDateKnown: true })
     expect(instalmentsOf(terms, 1200, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-12-31', amount: 1200 }], dueDateKnown: true })
-    expect(instalmentsOf(null, 500, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-10-01', amount: 500 }], dueDateKnown: false })
+    expect(instalmentsOf(null, 500, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-10-31', amount: 500 }], dueDateKnown: false })
     const open = openInstalments([{ dueDate: '2026-11-30', amount: 400 }, { dueDate: '2026-12-31', amount: 600 }], 500)
     expect(open.map((entry) => entry.open)).toEqual([0, 500])
     expect(firstOpenDueDate(open)).toBe('2026-12-31')
@@ -114,6 +114,40 @@ describe('the reminder ladder', () => {
     expect(reachedStep(LADDER, '2026-10-01', '2026-11-05')?.level).toBe(3)
     const reminders = [reminder('r1', 1, 'SENT', ['a'], 1), reminder('r2', 2, 'CANCELLED', ['a'], 1), reminder('r3', 2, 'SKIPPED', ['b'], 1)]
     expect([coveredLevel('a', reminders), coveredLevel('b', reminders), coveredLevel('c', reminders)]).toEqual([1, 2, 0])
+  })
+
+  it('waits for the mail of the step before: not yet left, nothing; left late, the days between are kept; never heard, the same step again', () => {
+    const passOn = (today: string, mail: Partial<KnownReminder>) => planLadder({ ladder: LADDER, today, invoices: [invoice('a', '2026-10-01', 400)], reminders: [{ ...reminder('r1', 2, 'SENT', ['a'], 400), ...mail }], minimumAmount: null, interest: NONE, prepare: true })
+    const said = (plan: ReturnType<typeof planLadder>) => [plan.prepare.map((entry) => entry.level), plan.waiting.map((entry) => entry.reason)]
+    // Level 2 is 7 days late, level 3 is 30 days late (31 Oct).
+    expect(said(passOn('2026-10-31', {}))).toEqual([[3], []])
+    expect(said(passOn('2026-10-31', { mail: 'WAITS' }))).toEqual([[], ['MAIL_WAITS']])
+    expect(said(passOn('2026-10-31', { leftOn: '2026-10-20' }))).toEqual([[], ['MAIL_LATE']])
+    expect(said(passOn('2026-11-12', { leftOn: '2026-10-20' }))).toEqual([[3], []])
+    expect(said(passOn('2026-10-20', { mail: 'NOT_HEARD' }))).toEqual([[2], []])
+    expect(coveredLevel('a', [{ ...reminder('r1', 2, 'SENT', ['a'], 400), mail: 'NOT_HEARD' }])).toBe(0)
+  })
+
+  it('takes back a prepared step whose earlier mail goes after all; one written by hand only when that mail left after it', () => {
+    const said = (sent: Partial<KnownReminder>, open: Partial<KnownReminder> = {}, invoices = [invoice('a', '2026-10-01', 400)]) =>
+      planLadder({ ladder: LADDER, today: '2026-10-20', invoices, reminders: [{ ...reminder('r1', 2, 'SENT', ['a'], 400), preparedOn: '2026-10-09', ...sent }, { ...reminder('r2', 2, 'PREPARED', invoices.map((row) => row.id), invoices.length * 400), preparedOn: '2026-10-12', ...open }], minimumAmount: null, interest: { mode: 'NONE', agreedPct: null }, prepare: false }).cancel.map((entry) => entry.reason)
+    expect(said({ mail: 'NOT_HEARD' })).toEqual([])
+    expect(said({ mail: 'WAITS' })).toEqual([HEARD_REASON])
+    expect(said({})).toEqual([HEARD_REASON])
+    // Another step, or an invoice the first one did not name: both have something to say.
+    expect(said({ level: 1 })).toEqual([])
+    expect(said({}, {}, [invoice('a', '2026-10-01', 400), invoice('b', '2026-10-01', 400)])).toEqual([])
+    // A person wrote the second one: their word stands, unless the first one left after they wrote it.
+    const written = { byHand: true, preparedOn: '2026-10-18' }
+    expect(said({ sentOn: '2026-10-10' }, written)).toEqual([])
+    expect(said({ sentOn: '2026-10-10', leftOn: '2026-10-19' }, written)).toEqual([HEARD_REASON])
+    expect(said({ mail: 'WAITS' }, written)).toEqual([HEARD_REASON])
+    // Its own mail failed and another one was pressed that day or later: sending the failed one again would be the second.
+    const failed = { ...reminder('r2', 2, 'SENT', ['a'], 400), byHand: true, preparedOn: '2026-10-12', sentOn: '2026-10-13' }
+    const other = (sentOn: string) => [{ ...reminder('r3', 2, 'SENT', ['a'], 400), byHand: true, preparedOn: '2026-10-12', sentOn }]
+    const byId = new Map([['a', invoice('a', '2026-10-01', 400)]])
+    expect(askedAlready(failed, other('2026-10-13'), byId, LADDER)).toBe(true)
+    expect(askedAlready(failed, other('2026-10-11'), byId, LADDER)).toBe(false)
   })
 
   it('prepares one reminder per level due when a timer fires, jumping the levels passed; timers for what comes next', () => {
@@ -301,6 +335,18 @@ describe('the wording (placeholders to confirm with the accountant)', () => {
     recoveryChargeAmount: 4000,
     iban: 'IT60X0542811101000000123456',
   }
+  it('an invoice that names no day to pay: the reminder names none, calls nothing late and claims nothing for being late', () => {
+    const undated = { ...facts, offsetDays: 7, lines: [{ ...facts.lines[0]!, dueDateKnown: false }] }
+    const en = reminderText('LATE_7', { ...undated, language: 'en' })
+    expect(en.subject).toBe('Payment reminder: invoice FT-2026-00001 is still to pay')
+    expect(en.body).toContain('- Invoice FT-2026-00001 of 1 Oct 2026: €410.00')
+    expect(`${en.subject} ${en.body}`).not.toMatch(/due|late|20 Oct|interest|compensation/i)
+    const it_ = reminderText('LATE_7', { ...undated, language: 'it' })
+    expect(it_.subject).toBe('Sollecito di pagamento: fattura FT-2026-00001 ancora da pagare')
+    expect(`${it_.subject} ${it_.body}`).not.toMatch(/scad|interessi|risarcimento/i)
+    // With one that names its day, that one is said as before.
+    expect(reminderText('LATE_7', { ...undated, language: 'en', lines: [...undated.lines, facts.lines[0]!] }).body).toContain('due 20 Oct 2026: €410.00 (10 days late)')
+  })
   it('writes the customer language, the invoices, the total, interest and the recovery charge when late', () => {
     const it_ = reminderText('LATE_7', { ...facts, language: 'it', offsetDays: 7 })
     expect(it_.subject).toBe('Sollecito di pagamento: fattura FT-2026-00001 scaduta il 20/10/2026')

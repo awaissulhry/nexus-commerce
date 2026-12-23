@@ -258,6 +258,8 @@ enum ProtectedRecordType {
   /// The words, the answer, the files and the caller of a closed call for a hurt person (HelpCall). It names no employee: whose data it is
   /// the call says, and once the call is erased after its term nobody does.
   HURT_CALL
+  /// A report of an accident that was refused on its way from the floor: who was hurt, who sent it and the words. No employee stands here.
+  REFUSED_REPORT
 }
 
 /// What of a protected record was seen.
@@ -317,6 +319,8 @@ model Incident {
   reportedById         String?              @db.Uuid
   /// The tablet it was sent from (FLOOR, with a name).
   deviceId             String?              @db.Uuid
+  /// Sent from somebody's own phone, as the phone was that day: its name is the person's, so the reads do not say it.
+  fromOwnPhone         Boolean              @default(false)
   /// "Seen by safety": when and by whom it was first opened by a safety role; written once.
   seenAt               DateTime?            @db.Timestamptz(3)
   seenById             String?              @db.Uuid
@@ -372,6 +376,8 @@ enum IncidentSeverity {
   NONE
   FIRST_AID
   LOST_DAYS
+  /// Fatal, or a life in danger: INAIL must have the report within 24 hours of the accident.
+  FATAL
 }
 
 enum IncidentStatus {
@@ -397,6 +403,8 @@ model IncidentPerson {
   employeeId     String?               @db.Uuid
   /// … or someone from outside, by name.
   outsideName    String?
+  /// Somebody of the factory, not from outside: named by hand (no staff record), or not named yet. `outsideName` holds the name.
+  colleague      Boolean               @default(false)
   /// INJURED only: the parts hurt (each once), the side, the nature of the injury.
   bodyParts      IncidentBodyPart[]    @default([])
   bodySide       IncidentBodySide?
@@ -404,6 +412,10 @@ model IncidentPerson {
   /// INJURED only.
   firstAidGiven  Boolean               @default(false)
   sentToHospital Boolean               @default(false)
+  /// INJURED only: somebody answered that INAIL needs no report by days of absence for this person (no day was lost; after a fatal accident: no
+  /// normal report either). When and by whom; both or none. Health: erased with the injury.
+  noDaysReportAt   DateTime?           @db.Timestamptz(3)
+  noDaysReportById String?             @db.Uuid
   version        Int                   @default(1)
   createdAt      DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime              @default(now()) @updatedAt @db.Timestamptz(3)

@@ -5,17 +5,19 @@ import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
+import { FIRST_PRICE_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { depositDueDaysOf, quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
-import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
 import { planCredit, recordOrderCredit } from '../credit/check'
-import { askOrderApproval, orderShapeOf, planOrderApproval } from '../orders-depth/approval'
+import { afterPriceYesInCommand } from '../order-price/after-yes'
+import { askOrderApproval, planOrderApproval, priceTaskOf, priceYesOverInCommand, wholeShapeOf } from '../orders-depth/approval'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
 import { quoteRulesFor } from '../quotes/rules'
 import { quotePartyOf } from '../quotes/store'
 import { usableTerms } from '../terms/store'
 import { askDepositInCommand } from './confirmed-again'
+import { changeMoneyAfterYesInCommand } from '../order-changes/apply'
 import { moneyWithFirstPrices } from './pricing'
 import { cancelScheduleInCommand, handStepIdsOf, insertSteps, instalmentsOfOrder, lockStepRequests, remakeScheduleInCommand } from './schedule'
 import { dayOrNull, lockOrder, readLines, readOrder } from './store'
@@ -29,10 +31,10 @@ import { dayOrNull, lockOrder, readLines, readOrder } from './store'
  *   the deposit    the customer's usual share of the whole order, asked while the goods are still here (an unpaid ask on a part of the order is
  *                  replaced; one that was paid, waived or taken away by hand stays as it is); its payment steps
  *   the credit     checked and kept; over the limit, its yes is asked. The release and the shipment ask the credit themselves, as ever
+ *                  while a second person is asked about the sum, it waits for their yes
  *   the rules      a rule for a second person is asked; one still waiting for a yes on a part of the order is taken back first, the credit's too. The order goes on meanwhile; a no is told to who set the price
  * An order that still waits for our yes asks the credit and the rules with that yes, not here.
  */
-export const FIRST_PRICE_ACTION = 'orders.firstPrice'
 export const NOT_TO_FOLLOW = 'This line has a price already: change it as an amendment of the order.'
 
 const HERE: readonly string[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']
@@ -63,8 +65,11 @@ export async function firstPriceInCommand(tools: CommandTools, orderId: string, 
   }
   await tx.salesOrder.update({ where: { id: order.id }, data: { netAmount: money.netAmount, vatAmount: money.vatAmount, grossAmount: money.grossAmount, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   const priced = { ...order, netAmount: money.netAmount, grossAmount: money.grossAmount }
-  const deposit = await moneyPlanInCommand(tools, priced)
-  const asked = order.status === 'PENDING_APPROVAL' ? [] : await askWhatThePriceAsks(tools, priced)
+  const { asked, over } = order.status === 'PENDING_APPROVAL' ? { asked: [], over: false } : await askWhatThePriceAsks(tools, priced)
+  // Who has to say yes to the sum of the factory's side says it first: the customer is asked for no money before (depositAfterYesInCommand).
+  const deposit = asked.includes('YES') ? null : await moneyPlanInCommand(tools, priced)
+  // Nobody is asked any more: an extra deposit of an earlier change that waited for that yes goes out too, or is in the one on the whole order.
+  if (over) await changeMoneyAfterYesInCommand(tools, order.id, deposit !== null)
   tools.audit({
     action: FIRST_PRICE_ACTION,
     recordType: 'SalesOrder',
@@ -75,6 +80,39 @@ export async function firstPriceInCommand(tools: CommandTools, orderId: string, 
   })
   tools.emit({ type: 'sales_order.priced', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, lineIds: [...prices.keys()], partyId: order.partyId } })
   return { depositRequestId: deposit, asked }
+}
+
+/**
+ * The second person said yes to the price: now the deposit and the payment steps, as the first price would have asked them. Only when they waited
+ * for this yes: an order that never asked a deposit asks none now, and one that is asked already stays as it is.
+ */
+export async function depositAfterYesInCommand(tools: CommandTools, orderId: string): Promise<string | null> {
+  await lockStepRequests(tools, orderId)
+  await lockOrder(tools.tx, orderId)
+  const order = await readOrder(tools.tx, orderId)
+  if (order === null || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED' || order.status === 'CLOSED' || !(await depositWaits(tools.tx, orderId))) return null
+  const depositRequestId = await moneyPlanInCommand(tools, order)
+  tools.audit({ action: AFTER_YES_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
+  return depositRequestId
+}
+const AFTER_YES_ACTION = 'orders.depositAfterYes'
+const SPLITS_FOLLOWED = 10
+
+/** The newest first price of the order (or of the one it was split from, before the split) asked a second person, and nothing went out since. */
+async function depositWaits(tx: CommandTools['tx'], orderId: string): Promise<boolean> {
+  let id = orderId
+  let until: Date | undefined
+  for (let step = 0; step <= SPLITS_FOLLOWED; step += 1) {
+    const row = await tx.auditLog.findFirst({ where: { action: { in: [FIRST_PRICE_ACTION, AFTER_YES_ACTION] }, recordType: 'SalesOrder', recordId: id, ...(until ? { at: { lte: until } } : {}) }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true } })
+    const after = (row?.after ?? {}) as { readonly asked?: unknown; readonly depositRequestId?: unknown }
+    if (row) return row.action === FIRST_PRICE_ACTION && Array.isArray(after.asked) && after.asked.includes('YES') && after.depositRequestId === null
+    const split = await tx.auditLog.findFirst({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: id }, select: { at: true, after: true } })
+    const from = ((split?.after ?? {}) as { readonly splitFrom?: unknown }).splitFrom
+    if (!split || typeof from !== 'string') return false
+    until = split.at
+    id = from
+  }
+  return false
 }
 
 type Priced = NonNullable<Awaited<ReturnType<typeof readOrder>>>
@@ -123,25 +161,30 @@ const BY_HAND: ReadonlySet<string> = new Set(Object.values(BY_HAND_NOTES))
 
 /** The share a new order of this customer asks (its own, else its terms', else the company's); null: none. */
 async function usualShareOf(tools: CommandTools, order: Priced): Promise<string | null> {
-  const party = await withCompanyTerms(tools.tx, await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now), order.companyId)
+  const party = await withCompanyTerms(tools.tx, await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now, order.companyId), order.companyId)
   if (!party) return null
   const rules = await quoteRulesFor(tools.tx, order.companyId)
   return quoteDefaultsOf({ partyDepositPct: party.row.defaultDepositPct === null ? null : party.row.defaultDepositPct.toString(), terms: await usableTerms(tools.tx, order.paymentTermsId, order.companyId), partyTermsText: party.row.paymentTerms, settingsDepositPct: rules.defaultDepositPct, language: order.language === 'en' ? 'en' : 'it' }).depositPct
 }
 
-const ASKED_ANEW = 'Another price of this order came: a yes is asked on the new sum.'
+export const ASKED_ANEW = 'Another price of this order came: a yes is asked on the new sum.'
 
-async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<('CREDIT' | 'YES')[]> {
+async function askWhatThePriceAsks(tools: CommandTools, order: Priced): Promise<{ readonly asked: ('CREDIT' | 'YES')[]; readonly over: boolean }> {
   const { tx, now } = tools
   const asker = tools.context.audience === 'office' ? tools.context.actorId : null
   // A yes that is still waited for was asked on a part of the order: it is taken back, and asked on the sum as it is now.
   const checks = await tx.creditCheck.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, step: { in: [...ORDER_STEPS] }, result: 'HOLD' }, select: { id: true } })
   for (const open of checks.length === 0 ? [] : await tx.approvalTask.findMany({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) }, status: 'PENDING' }, select: { recordId: true } })) await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: open.recordId, byId: asker, words: ASKED_ANEW })
-  await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: order.id, byId: asker, words: ASKED_ANEW })
+  // The question is about the whole: a part that was split off meanwhile asks it with the order it came from.
+  const waiting = await priceTaskOf(tx, order.id)
+  const root = waiting?.recordId ?? order.id
+  await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: root, byId: asker, words: ASKED_ANEW })
   const credit = await planCredit(tx, { step: 'ORDER', partyId: order.partyId, companyId: order.companyId, subject: { amount: order.grossAmount, currency: order.currency }, exclude: [order.id], now, askers: asker ? [asker] : [] })
   await recordOrderCredit(tools, credit, order.id)
-  const { priorityLevel } = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true } })
-  const rule = await planOrderApproval(tools, { companyId: order.companyId, shape: await orderShapeOf(tx, { ...order, priorityLevel: priorityLevel as SalesOrderPriorityLevel }) })
-  const task = await askOrderApproval(tools, order.id, rule, { goesOn: true })
-  return [...(credit?.result === 'HOLD' ? (['CREDIT'] as const) : []), ...(task ? (['YES'] as const) : [])]
+  const rule = await planOrderApproval(tools, { companyId: order.companyId, shape: await wholeShapeOf(tx, root) })
+  const task = await askOrderApproval(tools, root, rule, { goesOn: true })
+  const over = task === null && waiting !== null && !waiting.over && waiting.status !== 'APPROVED' ? waiting : null
+  if (over) priceYesOverInCommand(tools, { task: over, companyId: order.companyId, byOrderId: order.id })
+  if (task === null && root !== order.id && waiting?.status !== 'APPROVED') await afterPriceYesInCommand(tools, root, order.id)
+  return { asked: [...(credit?.result === 'HOLD' ? (['CREDIT'] as const) : []), ...(task ? (['YES'] as const) : [])], over: over !== null }
 }

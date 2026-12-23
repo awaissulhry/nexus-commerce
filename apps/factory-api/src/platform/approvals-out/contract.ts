@@ -68,10 +68,12 @@ const officeRequestView = output({
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
+  /** A design: the order has another picture since it was asked; the yes is for the picture before ("Ask again"). */
+  pictureBefore: z.boolean(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */
-  may: output({ withdraw: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
+  may: output({ withdraw: z.boolean(), /** Its answer stands (or it is over) and the customer still opens its files: they can be taken back. */ takeFilesBack: z.boolean(), decideForParty: z.boolean(), reverse: z.boolean() }),
   version: z.number().int(),
 })
 
@@ -122,6 +124,12 @@ export const officeRequestContract = defineContract({
 export const withdrawContract = defineContract({
   params: requestParams,
   body: input({ version: version(), reason: z.string().max(APPROVAL_LIMITS.reason).nullish() }),
+  response: { 200: output({ request: officeRequestView }) },
+})
+
+export const takeFilesBackContract = defineContract({
+  params: requestParams,
+  body: input({ version: version() }),
   response: { 200: output({ request: officeRequestView }) },
 })
 
@@ -239,6 +247,8 @@ const answerFields = {
   answer: z.string().max(APPROVAL_LIMITS.answer).nullish(),
   typedName: z.string().max(APPROVAL_LIMITS.typedName + 50),
   markup: markup.nullish(),
+  /** The question's files that were on the screen: the yes is for those (left out: an older page, not asked). */
+  files: z.array(id()).max(APPROVAL_LIMITS.files).optional(),
 }
 
 export const linkApproveContract = defineContract({
@@ -271,6 +281,8 @@ export const portalListContract = defineContract({
           waitingFor: z.string().nullable(),
           /** F-PR-14: an open priced counter-offer the reader may not answer (no prices): "Waiting for your buyer" (B-PR-26's rule). */
           waitingForBuyer: notMoney(z.boolean()),
+          /** The own colleagues who may answer it instead (they see prices): "Ask Bianca". */
+          colleagues: z.array(z.string()),
           version: z.number().int(),
           /** How the customer names it: the product, or its order's subject; null: the kind says it. */
           name: z.string().nullable(),
@@ -304,16 +316,21 @@ export const portalAnswerContract = defineContract({
 const refusal = output({ code: z.string(), message: z.string() }).nullable()
 
 export const holdContract = defineContract({
-  body: input({ answers: z.array(input({ requestId: id(), version: version(), decision: z.enum(APPROVAL_DECISIONS), answer: z.string().max(APPROVAL_LIMITS.answer).nullish() })).min(1).max(HOLD_MANY) }),
+  body: input({ answers: z.array(input({ requestId: id(), version: version(), decision: z.enum(APPROVAL_DECISIONS), answer: z.string().max(APPROVAL_LIMITS.answer).nullish(), files: z.array(id()).max(100).optional() })).min(1).max(HOLD_MANY) }),
   response: {
     200: output({
       rows: z.array(output({ requestId: id(), holdId: id().nullable(), held: z.boolean(), refusal })),
       /** Requests that are not its own: only counted. */
       notFound: z.number().int(),
       /** Until when the page shows Undo for this press; null: nothing waits. */
-      undoUntil: instant().nullable(),
+      undoSeconds: z.number().int().nullable(),
     }),
   },
+})
+
+export const askColleagueContract = defineContract({
+  params: requestParams,
+  response: { 200: output({ /** Whose bell says it. */ names: z.array(z.string()), /** They were asked today already: nobody is told twice. */ again: z.boolean() }) },
 })
 
 export const holdUndoContract = defineContract({
@@ -323,7 +340,7 @@ export const holdUndoContract = defineContract({
 
 export const holdListContract = defineContract({
   response: {
-    200: output({ asOf: instant(), items: z.array(output({ holdId: id(), requestId: id(), decision: z.enum(APPROVAL_DECISIONS), mine: z.boolean(), undoUntil: instant().nullable() })) }),
+    200: output({ asOf: instant(), items: z.array(output({ holdId: id(), requestId: id(), decision: z.enum(APPROVAL_DECISIONS), mine: z.boolean(), finalAt: instant(), undoSeconds: z.number().int().nullable() })) }),
   },
 })
 

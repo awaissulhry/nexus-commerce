@@ -12,6 +12,9 @@ import { useCellWords } from '../../../../../../lib/order-cells/words'
 import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-39a step 1: the ONE "<number> · <subject>" rule
+import { addressesNow, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { addressesNamed, unreadAddressesOf } from '../../../draft/new-addresses'
+import { NewAddresses } from '../../../draft/view/NewAddresses'
 import { acceptSales, listOrderRequests, refuseRequest, type BrandRequest } from '../../../../../home/approvals/requests/api'
 import type { SheetRowRead } from '../api'
 import { askAnswerOf, askEntriesOf, type AskEntry } from '../asks'
@@ -39,6 +42,8 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
   const [saying, setSaying] = useState<string | null>(null)
   const [words, setWords] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [unread, setUnread] = useState<Readonly<Record<string, readonly AddressShown[]>>>({})
+  const addressesOf = (entry: AskEntry) => addressesNow(entry.request?.newAddresses ?? [], unread[entry.ask.requestId] ?? [])
 
   useEffect(() => {
     const control = new AbortController()
@@ -63,13 +68,16 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
     setBusy(entry.ask.requestId)
     setProblem(null)
     try {
-      if (plan.call === 'accept') await acceptSales(api, plan.requestId, plan.body)
+      if (plan.call === 'accept') await acceptSales(api, plan.requestId, { ...plan.body, ...addressesNamed(addressesOf(entry)) })
       else await refuseRequest(api, plan.request, plan.body)
       setAnswered((current) => new Set([...current, entry.ask.requestId]))
       setSaying(null)
       setWords('')
     } catch (error) {
-      setProblem(refusalWordsOf(error, t))
+      // A new delivery address nobody read, or one that changed since: it stands at its ask now, and the next Yes is the yes to it.
+      const named = unreadAddressesOf(error)
+      if (named.length > 0) setUnread((now) => ({ ...now, [entry.ask.requestId]: named }))
+      else setProblem(refusalWordsOf(error, t))
     } finally {
       setBusy(null)
     }
@@ -121,6 +129,7 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
                   <span className="fw-osp-to">{entry.ask.to}</span>
                 </p>
                 {entry.request && <p className="fw-osp-muted">{t('office.asks.by', { who: entry.request.askedBy ?? customer, when: formatDateTime(entry.request.askedAt, { locale }) })}</p>}
+                {addressesOf(entry).length > 0 && saying !== entry.ask.requestId ? <NewAddresses addresses={addressesOf(entry)} asked={(unread[entry.ask.requestId] ?? []).length > 0} /> : null}
                 {saying === entry.ask.requestId && (
                   <Textarea value={words} onChange={(event) => setWords(event.target.value)} rows={2} aria-label={t('office.asks.noWords')} placeholder={t('office.asks.noWords')} />
                 )}

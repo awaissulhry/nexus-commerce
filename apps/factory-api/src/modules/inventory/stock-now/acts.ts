@@ -13,6 +13,8 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } f
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { changed } from '../counts/counts'
+import { readCount } from '../counts/store'
 import { reverseGroup, UNDO_NOTE as ISSUE_UNDO_NOTE } from '../issue/issue'
 import { mayPick } from '../issue/picking'
 import { readAtWorkOrders, readPickHeader, shortAtWork, type Reader } from '../issue/store'
@@ -82,7 +84,7 @@ async function wholeActs(db: Reader, siteIds: readonly string[], keys: readonly 
 }
 
 interface ActContext {
-  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null }>
+  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null; /** Who counted what the act writes. */ readonly countedBy: readonly string[] }>
   readonly cut: ReadonlySet<string>
   /** Acts (their first move) that gave more than their work still holds. */
   readonly partBack: ReadonlySet<string>
@@ -92,6 +94,7 @@ interface ActContext {
 async function contextOfActs(db: Reader, context: StockContext, acts: readonly (readonly MoveRow[])[]): Promise<ActContext> {
   const counted = acts.flatMap((moves) => (moves[0]!.reason === 'COUNT' ? [moves[0]!.reversalOfId ?? moves[0]!.id] : []))
   const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, approvalRequired: true, location: { select: { code: true } } } } } })
+  const counters = lines.length === 0 ? [] : await db.stockCountLine.findMany({ where: { countId: { in: unique(lines.map((line) => line.count.id)) }, moveId: { not: null } }, select: { countId: true, countedById: true, recountedById: true }, orderBy: { seq: 'asc' } })
   const hides = unique(acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? moves.map((move) => move.hideId) : [])))
   const cuts = hides.length === 0 ? [] : await db.cutLog.groupBy({ by: ['hideId', 'workOrderId'], where: { hideId: { in: hides }, reversalOfId: null, reversals: { none: {} } }, _count: { _all: true } })
   // What was given and is not back: all of it is still with its work, or a part came back on its own already.
@@ -108,14 +111,21 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
   const asked = big.length === 0 || context.audience !== 'office' ? [] : await db.auditLog.findMany({ where: { recordType: 'StockCount', recordId: { in: big }, action: COUNT_BACK_ASKED }, select: { recordId: true, after: true } })
   const askedId = (row: (typeof asked)[number]): string => String((row.after as { countId?: unknown } | null)?.countId ?? '')
   const answers = new Map((await db.stockCount.findMany({ where: { id: { in: unique(asked.map(askedId)) }, status: { not: 'CANCELLED' } }, select: { id: true, status: true } })).map((row) => [row.id, row.status]))
+  // A way back that was written and then taken back itself is none: the first count stands again.
+  const undone = new Set<string>()
+  for (const [id, status] of answers) {
+    if (status !== 'APPLIED') continue
+    const wrote = await db.stockCountLine.findMany({ where: { countId: id, moveId: { not: null } }, select: { move: { select: { reversals: { select: { id: true }, take: 1 } } } } })
+    if (wrote.length > 0 && wrote.every((line) => (line.move?.reversals.length ?? 0) > 0)) undone.add(id)
+  }
   const secondOf = (count: { readonly id: string; readonly approvalRequired: boolean | null }): 'OPEN' | 'WAITS' | 'DONE' | null => {
     if (!count.approvalRequired) return null
-    const states = asked.flatMap((row) => (row.recordId === count.id ? [answers.get(askedId(row))] : []))
+    const states = asked.flatMap((row) => (row.recordId === count.id && !undone.has(askedId(row)) ? [answers.get(askedId(row))] : []))
     return states.some((state) => state === 'APPLIED' || state === 'SIGNED_OFF') ? 'DONE' : states.some((state) => state !== undefined) ? 'WAITS' : 'OPEN'
   }
   return {
     decided: new Set(decided.map((line) => line.stockMoveId!)),
-    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count) }])),
+    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count), countedBy: unique(counters.filter((row) => row.countId === line.count.id).flatMap((row) => [row.countedById, row.recountedById])) }])),
     cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
     partBack,
   }
@@ -190,10 +200,12 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
   const shown = acts.slice(0, page.limit)
   const facts = await contextOfActs(client, context, shown)
   const every = shown.flat()
-  const gates = await workerGatesFor(client, every.filter((move) => move.deviceId !== null).map((move) => move.siteId))
+  const countersAt = (moves: readonly MoveRow[]): readonly string[] => facts.counts.get(moves[0]!.reversalOfId ?? moves[0]!.id)?.countedBy ?? []
+  const counted = shown.flatMap((moves) => countersAt(moves).map((id) => ({ id, siteId: moves[0]!.siteId })))
+  const gates = await workerGatesFor(client, [...every.filter((move) => move.deviceId !== null), ...counted].map((row) => row.siteId))
   const people = new Map([
-    ...(await client.user.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId ? null : move.createdById))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
-    ...(await client.worker.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId && gates.at(move.siteId).open ? move.createdById : null))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+    ...(await client.user.findMany({ where: { id: { in: unique([...every.map((move) => (move.deviceId ? null : move.createdById)), ...counted.map((row) => row.id)]) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+    ...(await client.worker.findMany({ where: { id: { in: unique([...every.map((move) => (move.deviceId && gates.at(move.siteId).open ? move.createdById : null)), ...counted.map((row) => (gates.at(row.siteId).open ? row.id : null))]) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
   ])
   const work = new Map((await client.workOrder.findMany({ where: { id: { in: unique(every.map((move) => move.workOrderId)) } }, select: { id: true, number: true, sizes: { select: { salesOrderLine: { select: { order: { select: { id: true, number: true } } } } } } } })).map((row) => [row.id, row]))
   const suppliers = new Map((await client.party.findMany({ where: { id: { in: unique(every.map((move) => move.receiptLine?.receipt.supplierId)) } }, select: PARTY_SELECT })).map((row) => [row.id, partyName(row)?.name ?? '']))
@@ -229,7 +241,7 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
         to: unique(moves.map((move) => move.toLocation?.code)).sort(),
         orders: orders.map((order) => ({ id: order.id, number: order.number })),
         workOrders: unique(moves.map((move) => (move.workOrderId ? work.get(move.workOrderId)?.number : null))),
-        count: count ? { id: count.id, number: count.number, place: count.locationCode } : null,
+        count: count ? { id: count.id, number: count.number, place: count.locationCode, countedBy: unique(count.countedBy.map((id) => people.get(id))) } : null,
         receipt: receipt ? { id: receipt.id, number: receipt.number, supplier: suppliers.get(receipt.supplierId) ?? '' } : null,
         note: (first.reason === 'COUNT' && !first.reversalOfId) || APP_NOTES.has(first.note ?? '') ? null : first.note,
         back: backOf(context, moves, facts, now),
@@ -305,9 +317,10 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       const moves = (await wholeActs(tx, [seen.siteId], [keyOf(seen)])).get(keyOf(seen)) ?? [seen]
       const first = moves[0]!
       await assertReachesAct(tx, context, permission, moves)
+      // The count is locked before anything of it is read: two people at once take it back one after the other.
+      if (first.reason === 'COUNT') await tx.$queryRaw`SELECT c.id FROM "StockCount" c JOIN "StockCountLine" l ON l."tenantId" = c."tenantId" AND l."countId" = c.id WHERE l."moveId" = ${first.reversalOfId ?? first.id}::uuid FOR UPDATE OF c`
       const facts = await contextOfActs(tx, context, [moves])
       const count = facts.counts.get(first.id)
-      if (count) await tx.$queryRaw`SELECT id FROM "StockCount" WHERE id = ${count.id}::uuid FOR UPDATE`
       const back = backOf(context, moves, facts, now)
       if (back.way === 'DELIVERY') throw refuse('ITS_PAGE')
       if (back.way === 'NONE') throw refuse(back.why)
@@ -320,6 +333,8 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       }
       const posted = first.reason === 'ISSUE' || first.reason === 'RETURN' || first.reason === 'REMNANT' ? await workBack(tools, context, permission, open, note, base, own) : await movesBack(tools, open, note, base, own)
       tools.audit({ action: 'inventory.actTakenBack', recordType: count ? 'StockCount' : 'StockMove', recordId: count?.id ?? first.id, companyId: first.companyId, siteId: first.siteId, after: { kind: actKindOf(first.reason), of: open.map((move) => move.id), moves: posted, ...(count ? { number: count.number } : {}) }, reason: note })
+      const row = count ? await readCount(tx, count.id) : null
+      if (row) changed(tools, row, 'TAKEN_BACK', row.status, open.length)
       return { actId: first.id, kind: actKindOf(first.reason), moves: posted.length, count: count ? { id: count.id, number: count.number } : null, waits: null }
     },
     { ...COMMAND_SETTINGS, timeoutMs: 60_000 },

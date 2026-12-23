@@ -32,14 +32,28 @@ export interface Collections {
   readonly depositAutoCarryOn: boolean
 }
 
-/** The switches in force for a company (its row, else the tenant's, else both off); companyId null: the tenant's row. */
+/**
+ * Whether a person switched the deposits' own way off (the newest word on it: the company's own first, else the one for all). The row alone does not say it: one
+ * made for another switch, before the deposits went by themselves, holds an "off" that nobody chose.
+ */
+async function saidOff(db: Reader, settingsIds: readonly string[]): Promise<boolean> {
+  const rows = await db.auditLog.findMany({ where: { action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: { in: [...settingsIds] } }, select: { recordId: true, before: true, after: true }, orderBy: { id: 'desc' }, take: 200 })
+  for (const row of settingsIds.flatMap((id) => rows.filter((entry) => entry.recordId === id))) {
+    const [was, is] = [row.before as { depositAutoCarryOn?: boolean } | null, row.after as { depositAutoCarryOn?: boolean; depositAutoCarrySaid?: boolean } | null]
+    const said = is?.depositAutoCarrySaid ?? (was && was.depositAutoCarryOn !== is?.depositAutoCarryOn ? is?.depositAutoCarryOn : undefined)
+    if (said !== undefined) return !said
+  }
+  return false
+}
+
+/** The switches in force for a company (its row, else the tenant's, else both off and the deposits' on); companyId null: the tenant's row. */
 export async function collectionsOf(db: Reader, companyId: string | null): Promise<Collections> {
   const rows = await db.receivablesSettings.findMany({ where: { OR: [{ companyId: null }, ...(companyId ? [{ companyId }] : [])] }, select: { id: true, companyId: true, version: true, ribaOn: true, paymentNoticeToCustomerOn: true, depositAutoCarryOn: true } })
   const own = companyId ? rows.find((row) => row.companyId === companyId) : undefined
   const tenant = rows.find((row) => row.companyId === null)
   const row = own ?? tenant
-  if (!row) return { source: 'NONE', settingsId: null, version: null, ribaOn: false, paymentNoticeToCustomerOn: false, depositAutoCarryOn: false }
-  return { source: own ? 'COMPANY' : 'TENANT', settingsId: row.id, version: row.version, ribaOn: row.ribaOn, paymentNoticeToCustomerOn: row.paymentNoticeToCustomerOn, depositAutoCarryOn: row.depositAutoCarryOn }
+  if (!row) return { source: 'NONE', settingsId: null, version: null, ribaOn: false, paymentNoticeToCustomerOn: false, depositAutoCarryOn: true }
+  return { source: own ? 'COMPANY' : 'TENANT', settingsId: row.id, version: row.version, ribaOn: row.ribaOn, paymentNoticeToCustomerOn: row.paymentNoticeToCustomerOn, depositAutoCarryOn: row.depositAutoCarryOn || !(await saidOff(db, [own, tenant].flatMap((entry) => (entry ? [entry.id] : [])))) }
 }
 
 const mayAt = (context: OfficeContext, permission: typeof RECEIVABLES_VIEW | typeof RECEIVABLES_COLLECTIONS_SWITCH, companyId: string | null): boolean =>
@@ -87,12 +101,13 @@ export async function putCollections(caller: CommandCaller, body: CollectionsBod
     const current = await tools.tx.receivablesSettings.findUniqueOrThrow({ where: { id: row.id }, select: { version: true, ribaOn: true, paymentNoticeToCustomerOn: true, depositAutoCarryOn: true } })
     // A row made just now starts from what held before it (the tenant's switches).
     const next = { ribaOn: body.ribaOn ?? holding.ribaOn, paymentNoticeToCustomerOn: body.paymentNoticeToCustomerOn ?? holding.paymentNoticeToCustomerOn, depositAutoCarryOn: body.depositAutoCarryOn ?? holding.depositAutoCarryOn }
+    const said = body.depositAutoCarryOn === undefined ? {} : { depositAutoCarrySaid: body.depositAutoCarryOn }
     if (next.ribaOn === current.ribaOn && next.paymentNoticeToCustomerOn === current.paymentNoticeToCustomerOn && next.depositAutoCarryOn === current.depositAutoCarryOn) {
-      tools.audit({ action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: row.id, companyId: row.companyId, after: { ...next, unchanged: true } })
+      tools.audit({ action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: row.id, companyId: row.companyId, after: { ...next, ...said, unchanged: true } })
       return { id: row.id }
     }
     await tools.tx.receivablesSettings.update({ where: { id: row.id }, data: { ...next, version: current.version + 1, updatedAt: tools.now }, select: { id: true } })
-    tools.audit({ action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: row.id, companyId: row.companyId, before: { ribaOn: current.ribaOn, paymentNoticeToCustomerOn: current.paymentNoticeToCustomerOn, depositAutoCarryOn: current.depositAutoCarryOn }, after: next })
+    tools.audit({ action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: row.id, companyId: row.companyId, before: { ribaOn: current.ribaOn, paymentNoticeToCustomerOn: current.paymentNoticeToCustomerOn, depositAutoCarryOn: current.depositAutoCarryOn }, after: { ...next, ...said } })
     tools.emit({ type: 'collections_settings.changed', subject: row.id, companyId: row.companyId, payload: { settingsId: row.id, companyId: row.companyId, ...next } })
     return { id: row.id }
   })

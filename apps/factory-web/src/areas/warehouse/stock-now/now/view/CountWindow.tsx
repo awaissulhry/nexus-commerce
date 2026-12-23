@@ -42,7 +42,7 @@ export function CountWindow({ state, say, prefix, differences, actions }: { read
         {facts ? (
           <>
             {facts.countedBy.length > 0 ? (
-              <Banner tone="warning" title={t('count.held.other', { number: facts.countedBy.join(', ') })}>
+              <Banner tone="warning" title={t('count.held.counts', { count: facts.countedBy.length, number: facts.countedBy.join(', ') })}>
                 <Link className="fw-bn-link" href={`${prefix}/warehouse/counts`}>
                   {t('count.openCounts')}
                 </Link>
@@ -131,7 +131,7 @@ function CountLine({ line, byPlace, inside, value, say, onValue }: { readonly li
   const { t } = say
   const name = [thingName({ item: line.item, colour: line.colour }), line.hide?.code].filter(Boolean).join(' · ')
   const difference = differenceOf(line.says, value)
-  const hints = [byPlace ? (inside ? line.place : null) : null, line.lot?.code, line.onHold ? t('onHold') : null].filter(Boolean)
+  const hints = [byPlace ? (inside ? line.place : null) : null, line.lot?.code, line.owner ? t('now.ofCustomer', { name: line.owner }) : null, line.onHold ? t('onHold') : null].filter(Boolean)
   return (
     <tr>
       <td>

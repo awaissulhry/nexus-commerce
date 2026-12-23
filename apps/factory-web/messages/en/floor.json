@@ -40,7 +40,13 @@
     "refused_other": "{count} refused",
     "synced": "Everything is recorded",
     "lastSent": "Last sent {time}",
-    "openQueue": "Open queue"
+    "openQueue": "Open queue",
+    "leave": {
+      "title": "Close this window?",
+      "body": "What you typed or picked here is lost if you did not save it.",
+      "stay": "Stay here",
+      "close": "Close, do not save"
+    }
   },
   "mode": {
     "cutting": "Cutting",
@@ -704,7 +710,8 @@
       "again": "Sent again by itself",
       "others_one": "Another person has {count} refused action: the team leader sees it.",
       "others_other": "Another person has {count} refused actions: the team leader sees them.",
-      "lineView": "Sync conflicts: Line view"
+      "lineView": "Sync conflicts: Line view",
+      "putAway": "Put away"
     },
     "waiting": {
       "title": "Waiting, in send order",
@@ -723,7 +730,8 @@
       "hide": "Hide recorded today",
       "empty": "Nothing recorded today yet.",
       "at": "Done {device} · recorded {server}",
-      "status": "Recorded by the office"
+      "status": "Recorded by the office",
+      "byInspection": "The inspection sent it on"
     },
     "detail": {
       "actions": "Refused action",
@@ -772,6 +780,7 @@
       "noBundleEnd": "No-bundle time ended",
       "call": "Help call",
       "callAnswer": "Answer to a help call",
+      "callHurt": "A person is hurt: the call",
       "handover": "Handover note",
       "onBehalf_one": "Entry on behalf: {code} · {count} good",
       "onBehalf_other": "Entry on behalf: {code} · {count} good",
@@ -807,10 +816,20 @@
       "basketFlag": "Do this first on baskets",
       "basketLate": "Will be late: told the office",
       "suggestion": "Tell the office",
-      "teamMissing": "People missing today",
-      "teamAsk": "Ask the office for help"
+      "teamMissing": "People not here today",
+      "teamAsk": "Ask the office for help",
+      "shareOut": "Baskets shared out",
+      "handoverSeen": "Handover note read"
     },
     "refusal": {
+      "hurt": {
+        "message": "The call did not go out.",
+        "fix": "Is somebody still hurt? Press Help, then the red button."
+      },
+      "other": {
+        "message": "The office did not take it.",
+        "fix": "Ask your team leader, then put it away."
+      },
       "UNKNOWN_BUNDLE": {
         "message": "This is not a bundle ticket of this site.",
         "fix": "Scan the bundle's ticket again, or ask your team leader."
@@ -878,6 +897,18 @@
       "CONFLICT": {
         "message": "The office could not record it now.",
         "fix": "It is sent again by itself; if it stays here, ask your team leader."
+      },
+      "GIVE_OF_ANOTHER_DAY": {
+        "message": "These baskets were shared out on another day. Nothing was given.",
+        "fix": "Share out again today."
+      },
+      "SHARE_STOPPED": {
+        "message": "Somebody changed one of these baskets first. Nothing was given.",
+        "fix": "Share out again."
+      },
+      "SHARE_ASKS": {
+        "message": "One of these people needs a yes with a reason. Nothing was given.",
+        "fix": "Share out again: the phone asks you."
       }
     }
   },

@@ -96,7 +96,7 @@ export interface ProblemFacts {
 }
 
 /** The key (of `portal-production`) and its words' values of why Send waits, in the order the person fixes it; null: it may go. */
-export function problemHeld(facts: ProblemFacts, draft: { readonly orders: readonly ProblemOrder[]; readonly over: number; readonly text: string; readonly pointer: PointerOption | null; /** A photo that is not ready to go with it. */ readonly pictures?: 'uploading' | 'scanning' | null }): { readonly key: string; readonly params?: Readonly<Record<string, number>> } | null {
+export function problemHeld(facts: ProblemFacts, draft: { readonly orders: readonly ProblemOrder[]; readonly over: number; readonly text: string; readonly pointer: PointerOption | null }): { readonly key: string; readonly params?: Readonly<Record<string, number>> } | null {
   if (facts.preview) return { key: 'problem.held.preview' }
   if (!facts.mayWrite) return { key: 'problem.held.mayWrite' }
   if (draft.orders.length === 0) return { key: 'problem.held.none' }
@@ -104,7 +104,6 @@ export function problemHeld(facts: ProblemFacts, draft: { readonly orders: reado
   if (facts.sending) return { key: 'problem.held.sending' }
   if (facts.offline) return { key: 'problem.held.offline' }
   if (draft.text.trim() === '') return { key: 'problem.held.empty' }
-  if (draft.pictures) return { key: `problem.held.${draft.pictures}` }
   if (problemBodyOf(draft.text, draft.pointer).length > PROBLEM_TEXT_MAX) return { key: 'problem.held.long', params: { max: PROBLEM_TEXT_MAX } }
   return null
 }

@@ -18,7 +18,7 @@ import { assertMay, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { answerPackage, answerStop, makePackage, openAgain, refusePackage, refuseProposal, takeBackAnswer, undoLast, type AnswerBody } from './acts'
 import { planAsk, type AskBody } from './ask'
-import { customerPieces, pieceNames, warehouseBoxes } from './pieces'
+import { customerPieces, pieceNames, warehouseBoxes, boxShareOf, wholeIsFree } from './pieces'
 import { ruleOf } from './rule'
 import { boxesOfPackages, lockCustomer, readPackage, readPackages, stageOfPackage, type Actor, type PackageRow } from './store'
 import type { OfficePackageView } from './contract'
@@ -108,8 +108,10 @@ export async function listPackages(caller: CommandCaller, query: { readonly comp
     const rows = (await readPackages(client, { AND: [base, states] }, LIMIT, waits ? [{ askedAt: 'asc' }, { id: 'asc' }] : [{ askedAt: 'desc' }, { id: 'desc' }])).filter((pack) => mayOn(context, SHIPPING_VIEW, pack))
     const boxes = await boxesOfPackages(client, rows)
     const wanted = rows.filter((pack) => {
-      const stage = stageOfPackage(pack, boxes.get(pack.id) ?? [])
-      if (query.tab === 'toPack') return stage === 'CONFIRMED' || stage === 'PACKING'
+      const own = boxes.get(pack.id) ?? []
+      const stage = stageOfPackage(pack, own)
+      // Single pieces in our warehouse stand on no shipment's row of their own: the package stays here until they left too.
+      if (query.tab === 'toPack') return stage === 'CONFIRMED' || stage === 'PACKING' || (stage === 'ON_THE_WAY' && own.some((box) => box.some && !box.sentOn))
       if (query.tab === 'onTheWay') return stage === 'ON_THE_WAY'
       if (query.tab === 'arrived') return stage === 'ARRIVED' || stage === 'CAME_BACK'
       return true
@@ -121,7 +123,7 @@ export async function listPackages(caller: CommandCaller, query: { readonly comp
         toAnswer: await count({ OR: [{ state: 'ASKED' }, { proposalId: { not: null } }, { stopAskedAt: { not: null } }] }),
         waiting: await count({ state: 'CHANGED' }),
         // To pack: confirmed, and a shipment that has not left or none yet.
-        toPack: await count({ state: 'CONFIRMED', OR: [{ shipments: { some: { status: { in: ['DRAFT', 'PACKED'] } } } }, { shipments: { none: { status: { not: 'CANCELLED' } } } }] }),
+        toPack: await count({ state: 'CONFIRMED', OR: [{ shipments: { some: { status: { in: ['DRAFT', 'PACKED'] } } } }, { shipments: { none: { status: { not: 'CANCELLED' } } } }, { lines: { some: { takenOutAt: null, boxPieces: true, warehousePartId: null, answer: 'KEEP' } } }] }),
       },
     }
   })
@@ -158,7 +160,7 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
 }
 
 /** POST …/yes: what was asked, with the app's picks for a missing piece as long as none of them needs the customer. */
-export const sayYes = (caller: CommandCaller, packageId: string, body: Pick<AnswerBody, 'lines' | 'leavesOn'> & { readonly version?: number | undefined }, idempotencyKey?: string) =>
+export const sayYes = (caller: CommandCaller, packageId: string, body: Pick<AnswerBody, 'lines' | 'leavesOn' | 'payer'> & { readonly version?: number | undefined }, idempotencyKey?: string) =>
   act(caller, packageId, 'packages.yes', body, idempotencyKey, (tools, by) => answerPackage(tools, packageId, body, 'YES', by))
 
 /** POST …/change: another piece, courier, day, price or address; what needs the customer's yes waits for it. */
@@ -212,7 +214,7 @@ export async function officePieces(caller: CommandCaller, query: { readonly comp
   const names = await pictured(caller, read.names, () => query.partyId)
   return {
     rows: read.rows.map((row) => ({ piece: officePieceView(names, row), ready: row.ready, soon: row.soon, packing: row.packing, readyOn: row.readyOn, inPackages: row.inPackages.map((entry) => ({ id: entry.packageId, seq: entry.seq, quantity: entry.quantity })) })),
-    boxes: boxes.map((box) => ({ shipmentId: box.shipmentId, placeName: box.placeName, placeCity: box.placeCity, since: toUtcIso(box.since), shares: box.lines.map((line) => officeShareView(names, line)), inPackage: box.inPackage ? { id: box.inPackage.packageId, seq: box.inPackage.seq } : null })),
+    boxes: boxes.map((box) => ({ shipmentId: box.shipmentId, placeName: box.placeName, placeCity: box.placeCity, since: toUtcIso(box.since), whole: wholeIsFree(box), shares: box.lines.map((line) => ({ ...officeShareView(names, line), ...boxShareOf(box, line) })), inPackage: box.inPackage ? { id: box.inPackage.packageId, seq: box.inPackage.seq } : null })),
     couriers: [...rule.couriers],
     last: last && last.toCity !== '' ? { to: { from: last.toFrom, name: last.toName, lines: last.toLines, postcode: last.toPostcode, city: last.toCity, country: last.toCountry, phone: last.toPhone }, courier: { kind: last.courier, name: last.courierName } } : null,
   }

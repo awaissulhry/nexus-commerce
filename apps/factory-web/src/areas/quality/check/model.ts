@@ -1,8 +1,9 @@
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
-import { notOnIt } from '@nexus/factory-domain/quality/final/tiles'
+import { LABEL_POINTS, notOnIt } from '@nexus/factory-domain/quality/final/tiles'
 import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
+import { asksNoLabelPoints } from '@nexus/factory-domain/production/serials/owed'
 import type { CheckBasket, Checks, PassBody, PassResult, Wait, WaitingRow } from './api'
 
 /**
@@ -146,7 +147,7 @@ export function pointsOf(baskets: readonly CheckBasket[]): readonly Point[] {
 }
 
 export const allGood = (points: readonly Point[], draft: Draft): Draft => ({ ...draft, marks: Object.fromEntries(points.map((point) => [point.key, draft.marks[point.key] ?? 'GOOD'])) })
-export const isAllMarked = (points: readonly Point[], draft: Draft): boolean => points.every((point) => draft.marks[point.key] !== undefined)
+export const isAllMarked = (points: readonly Point[], draft: Draft): boolean => points.length > 0 && points.every((point) => draft.marks[point.key] !== undefined)
 
 /** One point's answer; pressed again it is open. Only a point of the final check can be "not on this garment". */
 export function marked(draft: Draft, key: string, mark: 'GOOD' | 'NOT_ON_IT'): Draft {
@@ -166,16 +167,19 @@ export interface Fault {
 }
 export const faultsOf = (draft: Draft): Fault[] => Object.entries(draft.faults).flatMap(([bundleId, faults]) => Object.entries(faults).map(([key, note]) => ({ bundleId, key, note })))
 
+const NONE: ReadonlySet<string> = new Set()
+/** The baskets whose garments have no label now: the check asks nothing of it. */
+export const labelsToCome = (baskets: readonly CheckBasket[], labelReason: string): ReadonlySet<string> => new Set(baskets.filter((basket) => asksNoLabelPoints(basket.check?.rights?.labelToCome, labelReason)).map((basket) => basket.basket.id))
 /** The points nobody answered yet for a basket: not ticked, and not said to be faulty. */
-const openFor = (points: readonly Point[], draft: Draft, bundleId: string): Point[] =>
-  points.filter((point) => point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
-export const openCount = (points: readonly Point[], draft: Draft, chosen: readonly string[]): number => new Set(chosen.flatMap((id) => openFor(points, draft, id).map((point) => point.key))).size
+const openFor = (points: readonly Point[], draft: Draft, bundleId: string, toCome: ReadonlySet<string>): Point[] =>
+  points.filter((point) => !(point.group === 'LABELS' && toCome.has(bundleId)) && point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
+export const openCount = (points: readonly Point[], draft: Draft, chosen: readonly string[], toCome: ReadonlySet<string> = NONE): number => new Set(chosen.flatMap((id) => openFor(points, draft, id, toCome).map((point) => point.key))).size
 
 export const NOTE_MIN = 3
 export { NOTE_MAX }
 
 /** Why the press waits, as a message key; null: it may go. */
-export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonly baskets: readonly CheckBasket[] | null; readonly points: readonly Point[]; readonly draft: Draft }): { readonly key: string; readonly count?: number } | null {
+export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonly baskets: readonly CheckBasket[] | null; readonly points: readonly Point[]; readonly draft: Draft; readonly toCome?: ReadonlySet<string> }): { readonly key: string; readonly count?: number } | null {
   const { rows, baskets, points, draft } = input
   if (baskets === null) return { key: 'held.reading' }
   if (rows.some((row) => row.onHold)) return { key: 'held.onHold' }
@@ -183,17 +187,14 @@ export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonl
   const faults = faultsOf(draft)
   if (faults.length > 0 && baskets.some((basket) => basket.check?.rights?.mayOverFault !== true)) return { key: 'held.noFaultRight' }
   if (faults.some((fault) => fault.note.trim().length < NOTE_MIN)) return { key: 'held.words' }
-  const open = openCount(points, draft, rows.map((row) => row.bundleId))
+  const open = openCount(points, draft, rows.map((row) => row.bundleId), input.toCome)
   if (open > 0) return { key: 'held.points', count: open }
   if (baskets.some((basket) => basket.check?.rights?.statementNeeded) && !draft.statement) return { key: 'held.statement' }
   return null
 }
 
-/** What the release of each basket chosen would wait for if its check were signed now: read of one basket of its size and colour. */
-export function aheadOf(rows: readonly WaitingRow[], baskets: readonly CheckBasket[]): ReadonlyMap<string, readonly Wait[]> {
-  const readOf = readMap(rows)
-  return new Map(rows.map((row) => [row.bundleId, baskets.find((basket) => basket.basket.id === readOf.get(readKey(row)))?.check?.rights?.waits ?? []]))
-}
+/** What the release of each basket chosen would wait for if its check were signed now. */
+export const aheadOf = (rows: readonly WaitingRow[], baskets: readonly CheckBasket[]): ReadonlyMap<string, readonly Wait[]> => new Map(rows.map((row) => [row.bundleId, baskets.find((basket) => basket.basket.id === row.bundleId)?.check?.rights?.waits ?? []]))
 
 /** The same waits said once for the baskets that share them, with the sizes they are for (null: for every basket chosen). */
 export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<string, readonly Wait[]>): readonly { readonly wait: Wait; readonly sizes: string | null }[] {
@@ -236,6 +237,17 @@ export function labelReasonOf(rows: readonly Pick<WaitingRow, 'workOrderId'>[], 
   return reasons.size === 1 ? [...reasons][0]! : ''
 }
 
+/** The reasons that are kept while this tab is open, by work order: the newest fifty; a text that is none of ours is none. */
+export function saidFrom(text: string | null): Map<string, string> {
+  try {
+    const rows = JSON.parse(text ?? '[]') as unknown
+    return new Map(Array.isArray(rows) ? rows.filter((row): row is [string, string] => Array.isArray(row) && row.length === 2 && row.every((part) => typeof part === 'string')) : [])
+  } catch {
+    return new Map()
+  }
+}
+export const saidText = (said: ReadonlyMap<string, string>): string => JSON.stringify([...said].filter(([, reason]) => reason.trim() !== '').slice(-50))
+
 /** What the button of the check says: what the press will really do with the baskets chosen. */
 export function pressWords(rows: readonly WaitingRow[], split: ReturnType<typeof splitOf>): { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } {
   const { now, second, waits } = split
@@ -255,10 +267,12 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
   if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId, ...override }
   const faults = draft.faults[row.bundleId] ?? {}
   const own = basket ? ownSteps(basket).map((step) => step.code) : []
+  // Of a label that is still to come nothing is said: the server writes that it is not on the garment.
+  const noLabel = asksNoLabelPoints(basket?.check?.rights?.labelToCome, without.reason)
   return {
     bundleId: row.bundleId,
     clientEventId,
-    points: FINAL_POINTS.flatMap(({ key }) => (faults[key] !== undefined || draft.marks[key] === undefined ? [] : [draft.marks[key] === 'NOT_ON_IT' ? notOnIt(key) : key])),
+    points: FINAL_POINTS.flatMap(({ key }) => (faults[key] !== undefined || draft.marks[key] === undefined || (noLabel && (LABEL_POINTS as readonly string[]).includes(key)) ? [] : [draft.marks[key] === 'NOT_ON_IT' ? notOnIt(key) : key])),
     steps: own.filter((code) => draft.marks[`${STEP}${code}`] === 'GOOD'),
     ...(Object.keys(faults).length > 0 ? { faults: Object.entries(faults).map(([code, note]) => ({ code, note: note.trim() })) } : {}),
     ...(basket?.check?.rights?.statementNeeded && draft.statement ? { notMakerStatement: true } : {}),
@@ -272,8 +286,19 @@ export interface LabelRights {
   readonly sizes: boolean
   readonly labels: boolean
   readonly certificates: boolean
+  /** The records of measures of garments made to measure: write one, confirm one. */
+  readonly personRecord: boolean
+  readonly personReview: boolean
 }
 
+/** The papers a wait names, one by one, each with the languages it is missing in: one window adds them all, so they are one line of the list. */
+export const eachPaper = (wait: Wait): readonly Wait[] => {
+  const lacks = wait.code !== 'DOCUMENTS' ? [] : (wait.lacks ?? (wait.papers ?? []).map((paper) => ({ paper, languages: wait.languages ?? [] })))
+  return lacks.length === 0 ? [wait] : lacks.map(({ paper, languages }) => ({ ...wait, papers: [paper], languages, lacks: [{ paper, languages }] }))
+}
+
+/** What a label's own plan need not say again: the release says it for the same pieces. */
+export const asksSaid = (waits: readonly Pick<Wait, 'code'>[]): readonly ('PAPER' | 'CERTIFICATE')[] => [...(waits.some((wait) => wait.code === 'DOCUMENTS') ? (['PAPER'] as const) : []), ...(waits.some((wait) => wait.code === 'CERTIFICATE') ? (['CERTIFICATE'] as const) : [])]
 /** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
 export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'styleId'>, prefix: string, may: LabelRights): { readonly key: string; readonly href: string } | null {
   if (wait.code !== 'LABELS') return null
@@ -286,6 +311,15 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
     case 'NO_MEASURES':
     case 'MEASURES_TO_CHECK':
       return may.sizes ? { key: wait.label === 'NO_MEASURES' ? 'MEASURES' : 'MEASURES_TO_CHECK', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'PERSON_NO_POINT':
+      return may.sizes ? { key: 'PERSON_NO_POINT', href: `${prefix}/products/sizes?view=templates` } : null
+    case 'NO_PERSON_MEASURES':
+    case 'PERSON_TO_CHECK':
+    case 'PERSON_CHANGED': {
+      // Without a record of measures there is nothing to open: the label goes on from elsewhere, with a reason.
+      const review = wait.label === 'PERSON_TO_CHECK'
+      return wait.labelWhy?.profileId && (review ? may.personReview : may.personRecord) ? { key: review ? 'PERSON_TO_CHECK' : wait.label === 'PERSON_CHANGED' ? 'PERSON_CHANGED' : 'PERSON', href: `${prefix}/sales/made-to-measure/${enc(wait.labelWhy.profileId)}?do=${review ? 'review' : 'revision'}` } : null
+    }
     case 'CERTIFICATE':
       return may.certificates ? { key: 'CHANGE', href: `${prefix}/compliance/certificates?view=changes` } : null
     case 'NO_LANGUAGE':
@@ -300,7 +334,7 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
 }
 
 /** Where whoever may do it adds what is missing, and the button's words (`do.<key>`); null: another person, or nothing to open. */
-export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, prefix: string): { readonly key: string; readonly href: string } | null {
+export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers' | 'languages'>, prefix: string): { readonly key: string; readonly href: string } | null {
   if (wait.mine !== true) return null
   const style = wait.styleId ? encodeURIComponent(wait.styleId) : null
   switch (wait.code) {
@@ -308,7 +342,7 @@ export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, 
       return { key: 'CERTIFICATE', href: `${prefix}/compliance/certificates?new=1` }
     case 'DOCUMENTS': {
       const paper = wait.papers?.[0] ?? 'DECLARATION_OF_CONFORMITY'
-      return style ? { key: paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION', href: `${prefix}/compliance/declarations?new=1&style=${style}&newKind=${paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY'}` } : null
+      return style ? { key: paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION', href: `${prefix}/compliance/declarations?new=1&style=${style}&newKind=${paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY'}${wait.languages?.[0] ? `&lang=${encodeURIComponent(wait.languages[0])}` : ''}` } : null
     }
     case 'COMPLIANCE':
       return style ? { key: 'COMPLIANCE', href: `${prefix}/products/styles/${style}?tab=compliance` } : null
@@ -331,6 +365,13 @@ export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow,
   return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
 }
 
+/** The papers of a product are in: what the last press said of them is over; what it said of anything else stands. */
+export function withoutPapersOf(outcome: Outcome | null, styleId: string): Outcome | null {
+  if (!outcome) return null
+  const waits = outcome.waits.map((row) => ({ ...row, waits: row.waits.filter((wait) => !(wait.code === 'DOCUMENTS' && wait.styleId === styleId)) })).filter((row) => row.waits.length > 0)
+  return waits.length + outcome.problems.length + outcome.labels.length > 0 ? { ...outcome, waits } : null
+}
+
 /** What the press did, basket by basket. */
 export interface Outcome {
   readonly released: readonly { readonly bundleId: string; readonly code: string; readonly releaseId: string }[]
@@ -350,22 +391,28 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
-/** The key of a wait's words: a missing label says why there is none. */
+/** The papers the page has words for. */
+const PAPERS = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
+/** The key of a wait's words: a missing label says why there is none, a missing paper which one it is. */
 export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
-  if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
-  if (wait.code === 'DOCUMENTS' && wait.papers?.length === 1) return `wait.${wait.papers[0]}`
+  const paper = wait.code === 'DOCUMENTS' ? PAPERS.find((code) => code === wait.papers?.[0]) : undefined
+  if (paper) return `wait.${paper}${(wait.languages ?? []).length > 0 ? '_IN' : ''}`
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
   if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
+  if (wait.label === 'NO_PERSON_MEASURES' && !wait.labelWhy?.profileId) return 'wait.NO_PERSON_RECORD'
+  if (wait.label === 'NO_PERSON_MEASURES' && (wait.labelWhy?.lacks ?? []).length === 0) return 'wait.PERSON_INCOMPLETE'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
-/** The facts in those words; `named`: a language, a paper by its name. */
-export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages' | 'papers'>, named: { readonly language: (code: string) => string; readonly paper: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
+/** The body measures the page has a name for; another one is said by its code. */
+export const MEASURE_POINTS = ['chest', 'bust', 'waist', 'height', 'hand', 'foot'] as const
+/** The facts in those words; `named`: a language, a measure, a day as people say them. */
+export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages'>, named: { readonly language: (code: string) => string; readonly point: (code: string) => string; readonly day: (date: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
   const { labelWhy: why } = wait
   return {
     size: why?.size ?? '',
-    points: named.list((why?.open ?? []).map((one) => one.point)),
+    points: named.list([...(why?.open ?? []).map((one) => one.point), ...(why?.again?.points ?? why?.lacks ?? [])].map(named.point)),
+    day: why?.again ? named.day(why.again.takenOn) : '',
     languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
-    papers: named.list((wait.papers ?? []).map(named.paper)),
     printer: why?.printer?.code ?? '',
     holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',
     label: why?.label ? `${why.label.widthMm} × ${why.label.heightMm}` : '',
@@ -394,15 +441,15 @@ export function backMoves(rows: readonly WaitingRow[], baskets: readonly CheckBa
   })
 }
 
-/** One basket of each size and colour of a work order: they share the step's list, the rights, the route, and the papers that are missing. */
-const readKey = (row: Pick<WaitingRow, 'workOrderId' | 'workOrderSizeId' | 'size'>): string => `${row.workOrderId}:${row.workOrderSizeId ?? row.size}`
-const readMap = (rows: readonly WaitingRow[]): ReadonlyMap<string, string> => new Map(rows.map((row) => [readKey(row), row.bundleId]))
-export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...readMap(rows).values()]
-
 /** The page's live events: a check, a release, a scan or a move may change a list. */
 export const CHECK_EVENTS = ['quality.', 'production.'] as const
 
 /** The choice that still stands after the lists were read again: the baskets still there, all of one kind (somebody else may have checked one). */
+/** What a link names: a basket, or a work order (Today): the first of its pieces that waits. */
+export function askedPieces(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
+  return chosen.flatMap((id) => (checks.waiting.some((row) => row.bundleId === id) ? [id] : checks.waiting.filter((row) => row.workOrderId === id).slice(0, 1).map((row) => row.bundleId)))
+}
+
 export function stillThere(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
   const rows = chosen.flatMap((id) => checks.waiting.filter((row) => row.bundleId === id))
   return rows.filter((row) => kindOf(row) === kindOf(rows[0]!)).map((row) => row.bundleId)

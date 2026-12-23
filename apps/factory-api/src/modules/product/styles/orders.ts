@@ -4,9 +4,11 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import type { MeasurementSheetState, StyleOrderLine, StyleOrdersView } from '@nexus/factory-domain/product/styles/contracts'
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { contextOf, readStyle } from './store'
 import { OPEN_ORDER, usedReach } from './order-reach'
 import { usedOrdersOf } from './used' // owr-s5-f5a (row 7)
+import { typedFor } from '../../brand-privacy/mask'
 import { orderSubjects } from '../../sales/portal-orders/store' // owr-s4-f11 (walk W6): S2's ONE subject rule
 
 /**
@@ -65,7 +67,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
     if (!reach) throw new ForbiddenError('Seeing where a product is used needs the right to see the orders (all of them, or the ones you are on).')
     const where: Prisma.SalesOrderLineWhereInput = { styleId, kind: { not: 'FEE' }, takenOut: false, order: { is: { AND: [reach.orders, OPEN_ORDER] } } }
     // owr-s5-f5a (PRODUCTS row 7; prod.js:34, :80): Where it is used — every order but a cancelled or withdrawn one (./used).
-    const used = await usedOrdersOf(client, reach, styleId)
+    const used = await usedOrdersOf(client, actorOf(context), reach, styleId)
 
     // One query after another on the one client: the totals, then the lines shown and what they name.
     const pieces = await client.salesOrderLine.aggregate({ where, _sum: { quantity: true, closedShortQuantity: true } })
@@ -81,7 +83,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
     if (rows.length === 0) return { lines: [], totals, used }
     const orderIds = [...new Set(rows.map((row) => row.orderId))]
     const lineIds = rows.map((row) => row.id)
-    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, partyId: true, customerRef: true } })
+    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, companyId: true, partyId: true, customerRef: true } })
     // owr-s4-f11 (walk W6; prototype prod.js:80 "number · subject"): each order's subject — S2's ONE rule (the Draft/Sent order it came
     // from), else the customer's reference: the Prices sheet's rule (pricing/prices.ts).
     const subjects = await orderSubjects(client, orderIds)
@@ -113,7 +115,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
       lines.push({
         orderId: head.id,
         orderNumber: head.number,
-        subject: subjects.get(head.id)?.subject?.trim() || head.customerRef?.trim() || null, // owr-s4-f11 (W6)
+        subject: typedFor(actorOf(context), head, subjects.get(head.id)?.subject?.trim() || head.customerRef?.trim() || null), // owr-s4-f11 (W6)
         customer: party ? { id: party.id, code: party.code, name: party.tradeName ?? party.legalName } : null,
         lineId: row.id,
         quantity: row.quantity - (row.closedShortQuantity ?? 0),

@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
@@ -201,6 +202,17 @@ async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonl
       if (record && (await priceFactsOf(db, record, now)).state === 'TOO_HIGH') add(id, ask.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.createdAt, door: { to: 'PRICE', id } })
     }
   }
+  // A part that was split off while its price was asked: the ask stands on the order it came from (../order-price/facts follows it).
+  const parts = orderIds.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: { in: orderIds.filter((id) => !seen.has(id)) }, action: SPLIT_OFF_ACTION }, select: { recordId: true } })
+  for (const id of new Set(parts.map((row) => row.recordId))) {
+    const scope = scopeOf.get(id)
+    const record = scope && reader.seesApprovals(scope) ? await priceRecordOf(db, 'ORDER', id) : null
+    if (!scope || !record) continue
+    const { ask, state } = await priceFactsOf(db, record, now, { holds: false })
+    if (ask === null) continue
+    if (state === 'WAITS') add(id, record.partyId, { kind: 'PRICE', since: ask.askedAt, door: { to: 'APPROVAL', id: ask.id } })
+    else if (state === 'TOO_HIGH' && reader.setsPrice(scope)) add(id, record.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.askedAt, door: { to: 'PRICE', id } })
+  }
 }
 
 /** A day is late once it is over, not from its first minute. */
@@ -235,13 +247,14 @@ async function approvalsThatWait(
   if (asked.length === 0 && revised.length === 0) return
   const rows = await db.approvalRequest.findMany({
     where: { OR: [...(asked.length > 0 ? [{ AND: [{ status: { in: ['OPEN' as const, 'REFUSED' as const, 'APPROVED' as const, 'APPROVED_WITH_CHANGES' as const] } }, { OR: asked }] }] : []), ...revised] },
-    select: { id: true, recordType: true, recordId: true, partyId: true, kind: true, status: true, dueAt: true, createdAt: true, answeredAt: true, reversedAt: true },
+    select: { id: true, recordType: true, recordId: true, partyId: true, kind: true, status: true, dueAt: true, createdAt: true, answeredAt: true, reversedAt: true, answerHolds: { where: { state: 'WAITING' }, select: { id: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   const orderOf = (row: (typeof rows)[number]): string | null =>
     row.recordType === 'SalesOrderAmendment' ? (orderOfRevision.get(row.recordId) ?? null) : (orderOfRound.get(row.id) ?? designs.orderOf(row) ?? (requestIds.includes(row.recordId) ? row.recordId : null))
   for (const row of rows) {
-    if (row.status !== 'OPEN') continue
+    // An answer the customer gave some seconds ago, and can still take back, is given: it waits for nobody.
+    if (row.status !== 'OPEN' || row.answerHolds.length > 0) continue
     const id = orderOf(row)
     const scope = id ? scopeOf.get(id) : undefined
     if (!scope || !reader.seesApprovals(scope)) continue
@@ -291,7 +304,7 @@ export async function waitingForTheYes(db: Reader, orders: readonly { readonly i
   if (running.size === 0) return new Set()
   const revisions = await db.salesOrderAmendment.findMany({ where: { orderId: { in: [...running.keys()] } }, select: { id: true, orderId: true } })
   const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
-  const asks = orderOfRevision.size === 0 ? [] : await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }, select: { recordId: true, partyId: true } })
+  const asks = orderOfRevision.size === 0 ? [] : await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }, select: { recordId: true, partyId: true } })
   // The page's own gate: the ask's party is its order's (another customer's ask never counts, whatever revision it names).
   return new Set(asks.flatMap((ask) => {
     const orderId = orderOfRevision.get(ask.recordId)
@@ -301,7 +314,7 @@ export async function waitingForTheYes(db: Reader, orders: readonly { readonly i
 
 /** The same rule over the orders a where keeps (the orders list's `reaccept` term, the board's tile): read from the OPEN asks, never every order. */
 export async function waitingForTheYesWhere(db: Reader, base: Prisma.SalesOrderWhereInput): Promise<Prisma.SalesOrderWhereInput> {
-  const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
+  const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
   const revisions = asks.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(asks.map((ask) => ask.recordId))] } }, select: { orderId: true } })
   const orders = revisions.length === 0 ? [] : await db.salesOrder.findMany({ where: { AND: [base, { id: { in: [...new Set(revisions.map((row) => row.orderId))] } }] }, select: { id: true, partyId: true, status: true } })
   // And the orders not confirmed yet that wait for more of the customer's measures.

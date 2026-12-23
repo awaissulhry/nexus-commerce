@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, FileText } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { OpenItem } from '../../../_shared/api'
 import { amountText, dayInstant, itemLabel, money, type Phrase } from '../../../_shared/model'
 import { Placement } from '../../../_shared/placement'
-import { cameInHeld, placedOf, placesOf, WAYS, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
+import { cameInHeld, depositGoes, bankKept, placedOf, placesOf, WAYS, whichOf, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
 import { parseAmount } from '../../../_shared/model'
 import '../../../_shared/finance.css'
 import '../came-in.css'
@@ -21,8 +21,11 @@ export interface CameInModel {
   readonly today: string
   /** The paper the window was opened from. */
   readonly first: string | null
+  /** The customer says it paid: nobody has seen the money yet. */
+  readonly said?: boolean
   readonly customers: { readonly q: string; readonly found: readonly (CameInCustomer & { readonly sub: string })[] | null; readonly problem: string | null }
-  readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null }
+  /** The open papers; `within`: the little this person may write off when the bank kept it. */
+  readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null; readonly within?: number | null }
   readonly price: boolean
   readonly busy: boolean
   readonly problem: Phrase | null
@@ -58,11 +61,14 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
     return () => clearTimeout(timer)
   }, [q])
 
-  const need = cameInHeld(draft, items.value, model.today, model.first)
+  const need = cameInHeld(draft, items.value, model.today, model.first, items.within ?? 0)
   const held = model.busy ? f('held.busy') : need ? t(need) : model.asks.lock && model.lockReason.trim().length < 3 ? t('in.lock.need') : null
-  const plan = items.value ? placedOf(draft, items.value, model.first) : {}
-  const places = items.value ? placesOf(items.value, plan, model.first) : []
+  const plan = items.value ? placedOf(draft, items.value, model.first, items.within ?? 0) : {}
+  const places = items.value ? placesOf(items.value, plan, draft, model.first, items.within ?? 0) : []
+  const kept = bankKept(places, items.within ?? null)
+  const which = items.value ? whichOf(draft, items.value, model.first) : []
   const rest = withoutPlace(draft, plan)
+  const deposit = depositGoes(places.map((place) => place.item), draft.day)
   const currency = items.value?.[0]?.currency ?? 'EUR'
   const amount = parseAmount(draft.amount)
   return (
@@ -95,12 +101,13 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
         }}
       >
         {model.problem && <Banner tone="danger" title={f(model.problem.key, model.problem.params)} />}
+        {model.said && <Banner tone="info" title={t('in.said')} />}
         {model.asks.same && <Banner tone="warning" title={t('in.same.title')}>{t('in.same.body')}</Banner>}
         <div className="fw-fin-two">
           {draft.customer ? (
             <Field label={t('in.customer')}>
               <span className="fw-mci-who">
-                <b className="fw-fin-ellipsis">{draft.customer.name}</b>
+                <b className="fw-mci-name">{draft.customer.name}</b>
                 <Button size="sm" variant="link" onClick={() => actions?.onPick?.(null)}>
                   {t('in.other')}
                 </Button>
@@ -138,7 +145,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               model.customers.found.map((row) => (
                 <li key={row.id}>
                   <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId })}>
-                    <b className="fw-fin-ellipsis">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
+                    <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
                   </Button>
                 </li>
               ))
@@ -168,7 +175,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
           <section className="fw-mci-places" aria-label={t('in.places')}>
             <div className="fw-mci-placehead">
               <h3 className="fw-fin-h3">{t(draft.typed ? 'in.placesOwn' : 'in.places')}</h3>
-              {items.value && items.value.length > 0 && (
+              {items.value && items.value.length > 0 && which.length === 0 && (
                 <Button
                   size="sm"
                   variant="link"
@@ -182,19 +189,31 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               <Placement items={items.value} problem={items.problem} amount={amount ?? 0} currency={currency} typed={draft.typed ?? {}} setTyped={(typed) => actions?.onChange?.({ typed })} onRetry={() => actions?.onRetry?.()} price={model.price} />
             ) : items.value.length === 0 ? (
               <p className="fw-fin-hint">{t('in.nothingOpen')}</p>
+            ) : which.length > 0 ? (
+              <fieldset className="fw-mci-which">
+                <legend>{t('in.which', { count: which.length, amount: money(which[0]!.openAmount, which[0]!.currency, locale) })}</legend>
+                {which.map((item) => {
+                  const label = itemLabel(item)
+                  return (
+                    <Button key={item.id} variant="quiet" className="fw-mci-pick" onClick={() => actions?.onChange?.({ paper: item.id })}>
+                      <b className="fw-fin-ellipsis">{f(label.key, label.params)}</b> <span className="fw-fin-hint">{item.dueDate ? t(item.dueDate < model.today ? 'in.late' : 'in.due', { day: formatDate(dayInstant(item.dueDate), { locale }) }) : null}</span>
+                    </Button>
+                  )
+                })}
+              </fieldset>
             ) : (
               <ul className="fw-mci-list">
                 {places.map((place) => {
                   const label = itemLabel(place.item)
                   return (
                     <li key={place.item.id}>
-                      {place.left === 0 ? <Check size={16} className="fw-fin-ico is-ok" aria-hidden /> : <FileText size={16} aria-hidden />}
+                      {place.left === 0 || (draft.kept && kept !== null) ? <Check size={16} className="fw-fin-ico is-ok" aria-hidden /> : <FileText size={16} aria-hidden />}
                       <span className="fw-mci-what">
                         <b>
                           {f(label.key, label.params)} · {money(place.item.openAmount, place.item.currency, locale)}
                         </b>
                         <span className="fw-fin-hint">
-                          {[place.item.dueDate ? t(place.item.dueDate < model.today ? 'in.late' : 'in.due', { day: formatDate(dayInstant(place.item.dueDate), { locale }) }) : null, place.left === 0 ? t('in.paidAfter') : t('in.stays', { amount: money(place.left, place.item.currency, locale) })].filter(Boolean).join(' ')}
+                          {[place.item.dueDate ? t(place.item.dueDate < model.today ? 'in.late' : 'in.due', { day: formatDate(dayInstant(place.item.dueDate), { locale }) }) : null, place.left === 0 || (draft.kept && kept !== null) ? t('in.paidAfter') : t('in.stays', { amount: money(place.left, place.item.currency, locale) })].filter(Boolean).join(' ')}
                         </span>
                       </span>
                       <b className="fw-fin-num">{money(place.amount, place.item.currency, locale)}</b>
@@ -203,8 +222,11 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
                 })}
               </ul>
             )}
-            {rest > 0 && amount !== null && items.value && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
-            {places.some((place) => place.item.target === 'DEPOSIT_REQUEST' && place.item.fiscalDocument === 'TD02') && <p className="fw-fin-hint">{t('in.deposit')}</p>}
+            {rest > 0 && amount !== null && items.value && which.length === 0 && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
+            {kept !== null && which.length === 0 && (
+              <Checkbox checked={draft.kept === true} onChange={(event) => actions?.onChange?.({ kept: event.target.checked })} label={t('in.kept', { amount: money(kept, currency, locale) })} />
+            )}
+            {deposit && <p className="fw-fin-hint">{t(`in.${deposit.key}`, { number: deposit.number })}</p>}
           </section>
         )}
         {draft.way === 'BANK_TRANSFER' && (

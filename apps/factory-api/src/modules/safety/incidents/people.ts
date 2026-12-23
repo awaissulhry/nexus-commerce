@@ -5,6 +5,8 @@ import { INCIDENT_LIMITS, personProblems, refusalOf, type BodyPart, type BodySid
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, problemsError, refuse } from './access'
+import { startFatalReport } from './filings'
+import { isOurs, keepFatalBell } from './owed'
 
 /**
  * The people involved, corrected in the office (B-W2b-125; QHS-270; design plant.incidents record "People involved": "Injured
@@ -25,6 +27,7 @@ export interface PersonFields {
   readonly involvement: Involvement
   readonly employeeId?: string | null | undefined
   readonly outsideName?: string | null | undefined
+  readonly colleague?: boolean | undefined
   readonly bodyParts?: readonly BodyPart[] | undefined
   readonly bodySide?: BodySide | null | undefined
   readonly nature?: InjuryNature | null | undefined
@@ -41,7 +44,7 @@ async function placeOf(caller: CommandCaller, incidentId: string) {
 
 async function lockedOpen(tx: CommandTx, incidentId: string) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
-  const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true } })
+  const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, severity: true, occurredAt: true } })
   if (!row) throw new NotFoundError('Incident not found.')
   if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
   return row
@@ -60,10 +63,12 @@ async function checkPerson(tx: CommandTx, incident: Incident, fields: PersonFiel
   }
 }
 
-const rowData = (fields: PersonFields) => ({
+/** `colleague`: what the row says already; it stays until the person has a staff record. */
+const rowData = (fields: PersonFields, colleague = false) => ({
   involvement: fields.involvement,
   employeeId: fields.employeeId ?? null,
   outsideName: fields.outsideName?.trim().slice(0, INCIDENT_LIMITS.outsideName) || null,
+  colleague: !fields.employeeId && (fields.colleague ?? colleague),
   bodyParts: fields.involvement === 'INJURED' ? [...(fields.bodyParts ?? [])] : [],
   bodySide: fields.involvement === 'INJURED' ? (fields.bodySide ?? null) : null,
   nature: fields.involvement === 'INJURED' ? (fields.nature ?? null) : null,
@@ -73,6 +78,15 @@ const rowData = (fields: PersonFields) => ({
 
 function peopleChanged(tools: CommandTools, incident: Incident): void {
   tools.emit({ type: 'incident.changed', subject: incident.id, companyId: incident.companyId, siteId: incident.siteId, payload: { incidentId: incident.id, number: incident.number, change: 'PEOPLE_CHANGED', status: 'OPEN' } })
+}
+
+/** Of a fatal accident: the report of the one hurt person, and the bells while nobody wrote whose it is. */
+async function afterPeople(tools: CommandTools, incident: Incident): Promise<void> {
+  if (incident.severity === 'FATAL') {
+    await startFatalReport(tools, incident, false)
+    await keepFatalBell(tools, incident)
+  }
+  peopleChanged(tools, incident)
 }
 
 async function guard(caller: CommandCaller, incidentId: string) {
@@ -92,8 +106,8 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
     const incident = await lockedOpen(tools.tx, incidentId)
     await checkPerson(tools.tx, incident, body, null)
     await tools.tx.incidentPerson.create({ data: { id, siteId: incident.siteId, incidentId, ...rowData(body), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) }, select: { id: true } })
-    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : 'OUTSIDE' } })
-    peopleChanged(tools, incident)
+    tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : body.colleague ? 'COLLEAGUE' : 'OUTSIDE' } })
+    await afterPeople(tools, incident)
     return { person: { id, version: 1 } }
   })
   return { ...result, replayed }
@@ -107,17 +121,20 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
   if (problems.length > 0) throw problemsError(problems.map((problem) => ({ ...problem, path: problem.path.replace(/^person\//, '') })), 'The person is not valid.')
   const { result, replayed } = await command(caller, { name: 'safety.editIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
-    const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
+    const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, colleague: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
     if (!before) throw new NotFoundError('Person not found.')
     assertVersion('person', before.version, body.version)
     await checkPerson(tools.tx, incident, body, personId)
-    const data = rowData(body)
+    const data = rowData(body, before.colleague)
     // A filing names an injured person of the company: they stay that while it does (the filing's own guard reads them at insert only).
     if (before._count.inailFilings > 0 && (data.involvement !== 'INJURED' || data.employeeId !== before.employeeId)) refuse(refusalOf('PERSON_HAS_FILING', 'involvement'))
     const changedFields = (Object.keys(data) as (keyof typeof data)[]).filter((field) => JSON.stringify(data[field]) !== JSON.stringify((before as Record<string, unknown>)[field]))
-    await tools.tx.incidentPerson.update({ where: { id: personId }, data: { ...data, version: before.version + 1, updatedAt: tools.now }, select: { id: true } })
+    // The answer "no report by days" is of this person, hurt. A colleague who gets their name is the same person; another staff record, somebody
+    // from outside or somebody who was not hurt is not.
+    const other = data.involvement !== 'INJURED' || !isOurs(data) || (data.employeeId !== null && before.employeeId !== null && data.employeeId !== before.employeeId) ? { noDaysReportAt: null, noDaysReportById: null } : {}
+    await tools.tx.incidentPerson.update({ where: { id: personId }, data: { ...data, ...other, version: before.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.editIncidentPerson', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, after: { changed: changedFields } })
-    peopleChanged(tools, incident)
+    await afterPeople(tools, incident)
     return { person: { id: personId, version: before.version + 1 } }
   })
   return { ...result, replayed }
@@ -135,7 +152,7 @@ export async function removePerson(caller: CommandCaller, incidentId: string, pe
     if (before._count.inailFilings > 0) refuse(refusalOf('PERSON_HAS_FILING'))
     await tools.tx.incidentPerson.delete({ where: { id: personId }, select: { id: true } })
     tools.audit({ action: 'safety.removeIncidentPerson', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, before: { incidentId, involvement: before.involvement } })
-    peopleChanged(tools, incident)
+    await afterPeople(tools, incident)
     return { person: { id: personId, removed: true } }
   })
   return { ...result, replayed }

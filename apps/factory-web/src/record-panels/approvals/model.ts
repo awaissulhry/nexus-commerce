@@ -122,6 +122,9 @@ export function withdrawHeld(request: Pick<OfficeRequest, 'may' | 'status'>, can
   return null
 }
 
+/** What the confirm of taking back speaks of: a question that still waits goes whole; one that is over keeps its answer, only its files go back to the office. */
+export const takeBackWords = (request: Pick<OfficeRequest, 'status'> | undefined): 'withdraw' | 'filesBack' => (request !== undefined && request.status !== 'OPEN' ? 'filesBack' : 'withdraw')
+
 /** The API's refusal of an ask, as the dialog's words: at the field it points at, else one line. */
 export function askRefusal(error: unknown): { problems: Partial<Record<AskField, string>>; problem: string | null; reload?: boolean } {
   if (!isApiError(error)) return { problems: {}, problem: 'ask.problem.failed' }
@@ -159,9 +162,11 @@ export function readProblemOf(error: unknown): string {
   return 'problem.read'
 }
 
+/** A colleague was first, or the next design was asked meanwhile: nothing is left to do. */
+export const BACK_ALREADY = 'filesBack.already'
 export function withdrawRefusal(error: unknown): string {
   if (!isApiError(error)) return 'withdraw.problem.failed'
-  if (error.kind === 'conflict') return 'withdraw.problem.changed'
+  if (error.kind === 'conflict') return error.issues.some((issue) => issue.path === 'refusal/BACK_ALREADY') ? BACK_ALREADY : 'withdraw.problem.changed'
   if (error.kind === 'forbidden') return 'withdraw.problem.forbidden'
   if (error.kind === 'invalid') return 'withdraw.problem.reason'
   return 'withdraw.problem.failed'

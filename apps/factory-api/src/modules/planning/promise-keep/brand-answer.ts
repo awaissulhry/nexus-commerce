@@ -29,6 +29,7 @@ import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import type { RecordAdapter, RecordReverseFacts, RequestRef, ReverseInput } from '../../../platform/approvals-out/adapter'
+import { takeQuestionFilesBack } from '../../../platform/files/question-files'
 import { localeOf, lockRequest, RECORD, revokeLinksInCommand, sourceKeyOf } from '../../../platform/approvals-out/store'
 import { closeTasksInCommand, openTaskInCommand } from '../../../platform/portal/tasks/store'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
@@ -36,7 +37,7 @@ import { followInCommand } from '../../../platform/threads/followers'
 import { supervisorOfOrder } from '../../production/supervisor/resolver'
 import { readPromiseRows } from '../promise/store'
 import type { Reader } from '../store'
-import { KEEP_ORDER_STATUSES, readKeepLine, typedOf, type KeepLine, type ProposalRecord } from './store'
+import { customerLineOf, KEEP_ORDER_STATUSES, readKeepLine, typedOf, type KeepLine, type ProposalRecord } from './store'
 
 /**
  * B-PR-28 (production plan §3 "Brand alone: accept or refuse a new date", plain rule "A brand's 'no' to a new date does not undo
@@ -89,16 +90,8 @@ export async function askedOf(db: Client, requestIds: readonly string[]): Promis
   return out
 }
 
-/** The facts of the question: the order, its line and the dates asked (the order's own, nothing else). */
-const factsOf = (line: KeepLine, asked: RepromiseAsked): RepromiseFacts => ({
-  orderNumber: line.order.number,
-  customerRef: line.order.customerRef,
-  lineSeq: line.seq,
-  style: { code: line.style.code, name: line.style.name },
-  colourway: { code: line.colourway.code, name: line.colourway.name },
-  sizes: asked.sizes,
-  reasonCode: asked.reasonCode,
-})
+/** The facts of the question, as the customer names them: their order, the product, the dates asked. */
+const factsOf = (line: KeepLine, asked: RepromiseAsked, locale: ApprovalLocale): RepromiseFacts => ({ ...customerLineOf(line, locale), sizes: asked.sizes, reasonCode: asked.reasonCode })
 
 // ---- the ask, in sales' accept command ---------------------------------------------------------------------------------------
 
@@ -127,6 +120,7 @@ export async function withdrawOlderInCommand(tools: CommandTools, input: { reado
     if (current.status !== 'OPEN') continue
     await tx.approvalRequest.update({ where: { id }, data: { status: 'WITHDRAWN', withdrawnAt: now, withdrawnById: input.actorId, withdrawReason: NEWER_DATE_WORDS, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const revoked = await revokeLinksInCommand(tools, current, input.actorId)
+    await takeQuestionFilesBack(tools, id)
     await closeTasksInCommand(tools, { recordType: RECORD, recordId: id, sourceKey: sourceKeyOf(id), status: 'CANCELLED', doneById: null })
     tools.audit({ recordType: RECORD, recordId: id, companyId: current.companyId, reason: NEWER_DATE_WORDS, before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
     tools.emit({ type: 'approval_request.withdrawn', subject: id, companyId: current.companyId, payload: { requestId: id, kind: 'REPROMISE', recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
@@ -140,7 +134,7 @@ export async function askCustomerInCommand(tools: CommandTools, input: CustomerA
   const { tx, now } = tools
   const { line, context } = input
   const asked: RepromiseAsked = { proposalId: input.proposal.id, orderLineId: line.id, sizes: [...input.sizes], reasonCode: input.proposal.reasonCode }
-  const question = repromiseQuestion(factsOf(line, asked), input.locale)
+  const question = repromiseQuestion(factsOf(line, asked, input.locale), input.locale)
   await tx.approvalRequest.create({
     data: { id: input.requestId, companyId: line.companyId, recordType: 'SalesOrder', recordId: line.orderId, partyId: line.partyId, contactId: null, kind: 'REPROMISE', question, dueAt: input.dueAt, createdAt: now, updatedAt: now, createdById: context.actorId },
     select: { id: true },
@@ -177,7 +171,7 @@ async function repromiseRead(client: Client, orderId: string) {
 
 async function repromiseContent(client: Client, request: RequestRef, locale: ApprovalLocale) {
   const found = await questionOf(client, request)
-  return { facts: found ? repromiseFactsOf(factsOf(found.line, found.asked), locale) : [], revisedOrder: null }
+  return { facts: found ? repromiseFactsOf(factsOf(found.line, found.asked, locale), locale) : [], revisedOrder: null }
 }
 
 async function repromiseAnswerHeld(client: Client, request: RequestRef, locale: ApprovalLocale): Promise<string | null> {

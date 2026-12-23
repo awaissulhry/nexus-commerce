@@ -69,7 +69,9 @@ export type CountRow = z.infer<typeof countSchema>
 
 const person = z.string().nullable()
 const countRecordSchema = countSchema.extend({
-  people: z.object({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person }),
+  people: z.object({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person, takenBackBy: person.optional() }),
+  /** Written and taken back again: the stock is as before it. */
+  takenBackAt: z.string().nullable().optional(),
   summary: z.object({
     lines: z.number(),
     counted: z.number(),
@@ -100,6 +102,7 @@ const lineSchema = z.object({
   item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(['NONE', 'LOT', 'HIDE', 'SERIAL']), uom }),
   colour: ref.nullable(),
   lot: lotRef.nullable(),
+  owner: z.string().nullable(),
   hide: z.object({ id: z.string(), code: z.string(), area: z.string() }).nullable(),
   origin: z.enum(['SNAPSHOT', 'ADDED']),
   expected: z.string(),
@@ -257,6 +260,10 @@ export const sendBack = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>
 
 const appliedAnswer = z.object({ count: countRecordSchema, moves: z.array(z.object({ id: z.string(), lineId: z.string(), seq: z.number(), direction: z.enum(['IN', 'OUT']), baseQuantity: z.string() })) })
 /** gh-s4 (glitch hunt SK-4): `lockReason` — why the differences go into a soft-locked month (the API asked it). */
+/** One press: the yes and the differences in the stock, by the same person. */
+export const approveAndWrite = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, lockReason?: string) =>
+  api.post(`${countPath(count.id)}/approve`, { body: { version: count.version, write: true, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }, schema: appliedAnswer, ...key() })
+
 export const applyCount = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, lockReason?: string) =>
   api.post(`${countPath(count.id)}/apply`, { body: { version: count.version, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }, schema: appliedAnswer, ...key() })
 

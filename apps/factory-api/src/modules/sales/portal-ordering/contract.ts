@@ -15,7 +15,7 @@ import { CUSTOM_LINE_KINDS, CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sal
 // B-CP-077: the accept's line map.
 import { ACCEPT_MAP_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-CQ-030
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-CQ-030
 // od-s s.3 (order start): the draft's subject; Make style draft takes the Inquiry's body.
 import { styleDraftBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 // od-s s.4 (order start; addendum R1–R3): a row's sizing and open choices; Still open (information only).
@@ -213,6 +213,8 @@ const card = output({
   /** owb-pd-lm18s: + `hex`, the colour library's hex of the colour (null: none; the card's edge is the first colour's). */
   colours: z.array(output({ id: id(), code: z.string(), name: z.string(), hex: z.string().nullable() })),
   sizes: z.array(z.string()),
+  /** The leathers it is offered in, by name, in the factory's order: one or none asks nothing of who orders it. */
+  leathers: z.array(z.string()),
   /** "48–56". */
   range: z.string(),
   ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
@@ -224,6 +226,13 @@ const card = output({
    * it). null: none.
    */
   picture: output({ fileId: id(), small: z.boolean() }).nullable(),
+  /**
+   * Its last order of the customer and that order's lines of it (./last-order.ts): "Order again" copies them. null: never ordered, or the
+   * reader does not read orders.
+   */
+  last: output({ orderId: id(), lineIds: z.array(id()), yourNumber, day, pieces: z.number().int() }).nullable(),
+  /** What an own design that is not offered yet waits for; absent: nothing. */
+  waitsFor: z.enum(['DESIGN', 'PRICE']).optional(),
   /** owb-pd-lm18s: the customer's OWN orders with this style ("Order it again…"); a cancelled one left out. */
   orders: z.number().int(),
   /**

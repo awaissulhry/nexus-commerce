@@ -5,6 +5,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { issueDecision, PICKED_REASONS, returnDecision, reversalRefusal, undoRefusal, type HideState, type Refusal } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
+import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 // owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
@@ -24,6 +25,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
 import { otherCustomersLotIds } from '../trace/wall' // FR-1g
+import { givenBy, reopenGiven, settleGiven } from '../substitutions/give-back'
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
@@ -35,6 +37,7 @@ import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../rese
 import { remnantSizeRefusalAt } from '../remnants/size'
 // B-W2b-289 (SCM-179): the site's default issue place (taken from first) and return place (when none is named).
 import { defaultPlaceFor } from '../locations-depth/defaults'
+import { blockToday, dayOf } from '../locations-depth/places'
 import { assertRemnantMoveReversible, remnantsOnClose, remnantsOnIssue, remnantsOnIssueReversed, remnantsOnMoveReversed, remnantsOnWholeReturn, tagRemnantInCommand } from '../remnants/lifecycle'
 import {
   itemUnitsOf,
@@ -129,7 +132,7 @@ async function defaultFor(tx: CommandTx, siteId: string, itemId: string, purpose
 const defaultIssuePlace = (tx: CommandTx, siteId: string, itemId: string) => defaultFor(tx, siteId, itemId, 'ISSUE')
 
 /** The stock a request names, at the work order's site (another site's stock is not found). */
-async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef, path: string): Promise<Resolved> {
+async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef & Quantity & { readonly fromLocationId?: string | undefined; readonly ours?: boolean | undefined }, path: string, from: 'SHELF' | 'WORK'): Promise<Resolved> {
   const notFound = () => new ValidationError('This is not stock of the work order\'s site.', [{ path, message: 'Not a hide, lot or material of this site.' }])
   const named = [ref.code, ref.hideId, ref.lotId, ref.itemId].filter((value) => value !== undefined).length
   if (named !== 1) throw new ValidationError('Name the stock once: a scanned code, a hide, a lot or a material.', [{ path, message: 'Exactly one of code, hideId, lotId, itemId.' }])
@@ -176,7 +179,51 @@ async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef,
     const planned = await tx.workOrderMaterial.groupBy({ by: ['itemColourId'], where: { workOrderId: workOrder.id, itemId: item.id } })
     itemColourId = planned.length === 1 ? planned[0]!.itemColourId : null
   }
+  if (!lot && !ref.ours) lot = await theirLot(tx, workOrder, item.id, itemColourId, from, { quantity: quantityOf(item, ref, path)?.baseQuantity ?? null, placeId: ref.fromLocationId ?? null })
   return { item, itemColourId, lot, hide }
+}
+
+/**
+ * A thing kept without lots, named without one: what the work's own customer gave of it is a lot of theirs, and it goes first, the oldest, when
+ * it can be given now: it lies at the place that was named (or anywhere in the house), open, not on hold, and there is enough of it for all
+ * that was asked. Else it is ours (null: no lot), and theirs waits for a hand that names it: a few of theirs somewhere never stop ours. Only
+ * where nothing of ours is, theirs is meant, however few. To bring something back, the same is asked of what the work holds.
+ */
+async function theirLot(tx: CommandTx, workOrder: PickHeader, itemId: string, itemColourId: string | null, from: 'SHELF' | 'WORK', asked: { readonly quantity: string | null; readonly placeId: string | null }): Promise<LotRow | null> {
+  if (!workOrder.partyId) return null
+  const theirs = await tx.lot.findMany({ where: { siteId: workOrder.siteId, itemId, itemColourId, ownerPartyId: workOrder.partyId, qualityStatus: 'RELEASED' }, select: LOT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  if (theirs.length === 0) return null
+  const parts =
+    from === 'SHELF'
+      ? (await givableNow(tx, workOrder.siteId, itemId, itemColourId)).filter((part) => asked.placeId === null || part.locationId === asked.placeId).map((part) => ({ lotId: part.lotId, quantity: part.onHand }))
+      : (await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId, itemColourId })).map((row) => ({ lotId: row.lotId, quantity: new Dec(row.quantity) }))
+  const of = (lotId: string | null): Decimal => parts.filter((part) => part.lotId === lotId).reduce<Decimal>((sum, part) => sum.plus(part.quantity), ZERO)
+  const wanted = asked.quantity === null ? await stillNeeded(tx, workOrder, itemId, itemColourId) : new Dec(asked.quantity)
+  return theirs.find((lot) => of(lot.id).gt(0) && of(lot.id).gte(wanted)) ?? (of(null).gt(0) ? null : (theirs.find((lot) => of(lot.id).gt(0)) ?? null))
+}
+
+/** What of a thing a hand can give now: in the house, at an open place, not on hold. */
+async function givableNow(tx: CommandTx, siteId: string, itemId: string, itemColourId: string | null) {
+  const parts = await readSiteStock(tx, siteId, { itemIds: [itemId], itemColourId })
+  const places = await readLocations(tx, parts.map((part) => part.locationId))
+  const [closed, outside] = [closedOf([...places.values()]), await outsideOf(tx, [...places.keys()])]
+  const quality = await heldByQualityHolds(tx, { lotIds: parts.map((part) => part.lotId), hideIds: parts.map((part) => part.hideId), placeIds: placesWithoutLot(parts) })
+  return parts.filter((part) => !closed.has(part.locationId) && !outside.has(part.locationId) && !quality.holds(part))
+}
+
+/** Which of these places are closed now. */
+const closedOf = (places: readonly { readonly id: string; readonly blockedAt: Date | null; readonly blockReason: Parameters<typeof blockHolds>[0]['blockReason']; readonly blockedUntil: Date | null }[]): Set<string> =>
+  new Set(places.filter((place) => blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday())).map((place) => place.id))
+
+/** Which of these places are outside the house: at a workshop, a customer, in a van. */
+const outsideOf = async (tx: CommandTx, locationIds: readonly string[]): Promise<Set<string>> =>
+  new Set(locationIds.length === 0 ? [] : (await tx.location.findMany({ where: { id: { in: [...locationIds] }, kind: { in: [...AWAY_PLACES] as LocationKind[] } }, select: { id: true } })).map((place) => place.id))
+
+/** What the work order's list of materials still asks of a thing. */
+async function stillNeeded(tx: CommandTx, workOrder: PickHeader, itemId: string, itemColourId: string | null): Promise<Decimal> {
+  const planned = await tx.workOrderMaterial.aggregate({ where: { workOrderId: workOrder.id, itemId, itemColourId }, _sum: { baseQuantity: true } })
+  const given = (await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId, itemColourId })).reduce<Decimal>((sum, row) => sum.plus(row.quantity), ZERO)
+  return Dec.max(ZERO, dec(planned._sum.baseQuantity ?? ZERO).minus(given))
 }
 
 /** The work order, read and locked for issuing (another site's, or one the caller may not reach: not found). */
@@ -188,7 +235,13 @@ async function lockedWorkOrder(tools: CommandTools, workOrderId: string): Promis
   return workOrder
 }
 
-const quantityOf = (item: ItemRow, body: { readonly quantity?: string | undefined; readonly uom?: Uom | undefined; readonly baseQuantity?: string | undefined }, path: string) => {
+interface Quantity {
+  readonly quantity?: string | undefined
+  readonly uom?: Uom | undefined
+  readonly baseQuantity?: string | undefined
+}
+
+const quantityOf = (item: ItemRow, body: Quantity, path: string) => {
   if (body.quantity === undefined) return null
   const uom = body.uom ?? item.baseUom
   const base = baseQuantityOf({ quantity: body.quantity, uom, baseQuantity: body.baseQuantity ?? null }, itemUnitsOf(item))
@@ -207,6 +260,8 @@ export interface IssueInput extends StockRef {
   readonly baseQuantity?: string | undefined
   /** Take it from this location only (default: wherever the site holds it, by location code). */
   readonly fromLocationId?: string | undefined
+  /** A thing kept without lots, named without one: the caller means ours, and never what a customer gave of it (no route offers it). */
+  readonly ours?: boolean | undefined
   /** An over-issue (the office, inventory.issue.over): why. */
   readonly overIssueReason?: string | undefined
   /** B-W2b-100: a hide of another shade lot issued anyway (the office, inventory.shade.override): why. */
@@ -265,7 +320,7 @@ export async function issueInCommand(
   const { tx } = tools
   const reason = body.overIssueReason?.trim() || null
   if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.")
-  const stock = await resolveStock(tx, workOrder, body, path)
+  const stock = await resolveStock(tx, workOrder, body, path, 'SHELF')
   const { item, itemColourId, lot, hide } = stock
   // owr-ov-f: what this person may pass with a reason (the issue route, each with its right), as warnings. owr-ov-ffloor: the
   // floor too, on its sheet (FloorDoItAnyway) — the person doing the act holding the right (the team leader's narrow pass rights).
@@ -303,7 +358,7 @@ export async function issueInCommand(
   // What lies without a lot at a hold place is on hold: it is no stock of any work order (the place asked by name: postMoves says so).
   const onHold = lot === null && !body.fromLocationId ? (await heldByQualityHolds(tx, { lotIds: [], hideIds: [], placeIds: placesWithoutLot(lying) })).places : new Set<string>()
   // Nor is what lies outside the house (at a workshop, a customer, in a van): no hand here takes it, so it is taken only from a place that is named.
-  const outside = hide !== null || body.fromLocationId || lying.length === 0 ? new Set<string>() : new Set((await tx.location.findMany({ where: { id: { in: lying.map((balance) => balance.locationId) }, kind: { in: [...AWAY_PLACES] as LocationKind[] } }, select: { id: true } })).map((place) => place.id))
+  const outside = hide !== null || body.fromLocationId || lying.length === 0 ? new Set<string>() : await outsideOf(tx, lying.map((balance) => balance.locationId))
   const balances = lying.filter((balance) => !onHold.has(balance.locationId) && !outside.has(balance.locationId))
   const onHand = balances.reduce((sum, balance) => sum.plus(balance.onHand), ZERO)
   const colour = itemColourId ? await tx.itemColour.findUnique({ where: { id: itemColourId }, select: { code: true } }) : null
@@ -359,8 +414,10 @@ export async function issueInCommand(
   // (B-W2b-289: the site's default issue place for the material's kind first, when none is asked).
   const locations = await readLocations(tx, balances.map((balance) => balance.locationId))
   const preferred = hide === null && !body.fromLocationId && balances.length > 1 ? await defaultIssuePlace(tx, workOrder.siteId, item.id) : null
+  // A closed place comes last: it is asked for only what the open ones do not hold (then the ledger says why).
+  const closed = closedOf([...locations.values()])
   const sorted = [...balances].sort((a, b) =>
-    a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
+    closed.has(a.locationId) !== closed.has(b.locationId) ? (closed.has(a.locationId) ? 1 : -1) : a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
   )
   let left = new Dec(decision.baseQuantity)
   const takes: { locationId: string; baseQuantity: string }[] = []
@@ -534,7 +591,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
     async (tools) => {
       const workOrder = await lockedWorkOrder(tools, workOrderId)
       const { tx } = tools
-      const { item, itemColourId, lot, hide } = await resolveStock(tx, workOrder, body, 'body')
+      const { item, itemColourId, lot, hide } = await resolveStock(tx, workOrder, body, 'body', 'WORK')
       const measured = quantityOf(item, body, 'body')!
       // B-W2b-289 (SCM-179): where it goes back to: the place named, else the site's default return place.
       const toLocationId = body.toLocationId ?? (await defaultFor(tx, workOrder.siteId, item.id, 'RETURN'))
@@ -598,6 +655,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
       } else if (hide) {
         await remnantsOnWholeReturn(tools, hide.id, workOrder.id, toLocationId)
       }
+      await settleGiven(tools, { workOrderId: workOrder.id, itemId: item.id, itemColourId, companyId: workOrder.companyId })
       tools.audit({
         action: 'inventory.return',
         recordType: 'WorkOrder',
@@ -669,6 +727,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   const picked = moves.map((move) => ({ ...move, baseQuantity: move.baseQuantity.toString() }))
   const [short] = original.reason === 'ISSUE' ? shortAtWork(picked, await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: { in: [...new Set(moves.map((move) => move.itemId))] } })) : []
   const shortOf = short ? (await readItems(tx, [short.itemId])).get(short.itemId) : undefined
+  const given = original.reason === 'ISSUE' ? await givenBy(tools, moves.map((move) => move.id)) : null
   const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts, short: short ? { label: shortOf?.code ?? short.itemId, baseUom: shortOf?.baseUom ?? '', ...short } : null })
   if (refusal) refused(refusal)
   if (options.undo) {
@@ -707,6 +766,8 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)
+  if (given) await reopenGiven(tools, given, moves.map((move) => move.id), workOrder.companyId, options.note)
+  else if (original.reason !== 'ISSUE') await settleGiven(tools, { workOrderId: workOrder.id, itemId: original.itemId, itemColourId: original.itemColourId, companyId: workOrder.companyId })
   tools.audit({
     action: options.undo ? 'inventory.undoIssue' : 'inventory.reverseIssue',
     recordType: 'WorkOrder',

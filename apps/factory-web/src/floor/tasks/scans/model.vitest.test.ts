@@ -69,6 +69,10 @@ describe('what a scanned bundle opens', () => {
     expect(openingOf(done)).toMatchObject({ kind: 'already', operation: { id: 'o20' }, report: { own: true } })
   })
 
+  it('a basket that waits for its final inspection is no refusal: nothing is wrong, nothing is to press', () => {
+    expect(openingOf(card({ next: null, hint: { code: 'WAITS_INSPECTION', message: 'm', fix: 'f' } }))).toEqual({ kind: 'waits', code: 'WAITS_INSPECTION', message: 'm', fix: 'f' })
+  })
+
   it('another hint (nothing to do here, the operation before missing) is a refusal with its words', () => {
     expect(openingOf(card({ next: null, hint: { code: 'PREVIOUS_NOT_REPORTED', message: 'm', fix: 'f' } }))).toEqual({ kind: 'refused', code: 'PREVIOUS_NOT_REPORTED', message: 'm', fix: 'f' })
   })

@@ -13,7 +13,7 @@ import { workOrderSchema, type WorkOrder } from '../../_shared/api'
 const RELEASE_TARGET = 'production.work-orders.release'
 const bulkValue = z.union([z.string(), z.number(), z.null()])
 // owr-ov-b2 (BLOCKS B19): `passable` — every stop of the row may be passed with a reason: the review offers "Release as is…" for it.
-const refusal = z.object({ code: z.enum(BULK_REFUSALS), field: z.string().nullable().optional(), status: z.string().nullable().optional(), reasons: z.array(z.string()).optional(), passable: z.boolean().optional() })
+const refusal = z.object({ code: z.enum(BULK_REFUSALS), field: z.string().nullable().optional(), status: z.string().nullable().optional(), said: z.array(z.object({ en: z.string(), it: z.string() })).optional(), reasons: z.array(z.string()).optional(), passable: z.boolean().optional() })
 const previewSchema = z.object({
   rows: z.array(z.object({ id: z.string(), label: z.string(), version: z.number(), changes: z.array(z.object({ field: z.string(), now: bulkValue, next: bulkValue })), refusal: refusal.nullable() })),
 })

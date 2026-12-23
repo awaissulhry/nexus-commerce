@@ -6,6 +6,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { systemContext } from '../../../platform/outbox/system'
+import { madeToMeasureOf } from '../certificates/of-cell'
 import type { Reader } from '../register-of-rules/common'
 import { ensureW1Requirement, gateRequirements } from '../requirements/store'
 import { checkerFor, checksAsked, countryOf, marketOfCountry, overridesFor, readGateStyle, readMarkets, styleLabelTemplateId } from './facts'
@@ -78,39 +79,42 @@ export async function decideGate(db: Reader, ask: GateAsk): Promise<GateAnswer> 
 export async function workOrderTargets(db: Reader, workOrderId: string, cellIds?: readonly string[]): Promise<GateTarget[]> {
   const cells = await db.workOrderSize.findMany({
     where: { workOrderId, ...(cellIds ? { id: { in: [...cellIds] } } : {}) },
-    select: { id: true, colourwayId: true, size: true, colourway: { select: { code: true } }, salesOrderLine: { select: { order: { select: { shipTo: true } } } } },
+    select: { id: true, colourwayId: true, size: true, measurementProfileId: true, colourway: { select: { code: true } }, workOrder: { select: { kind: true } }, salesOrderLine: { select: { order: { select: { shipTo: true } } } } },
     orderBy: [{ id: 'asc' }],
   })
   const markets = await readMarkets(db)
   return cells.map((cell) => {
     const destination = countryOf((cell.salesOrderLine as { order?: { shipTo?: unknown } } | null)?.order?.shipTo ?? null)
     const market = marketOfCountry(destination, markets)
-    return { key: cell.id, label: `${cell.colourway.code} ${cell.size}`, colourwayId: cell.colourwayId, colourwayCode: cell.colourway.code, size: cell.size, destination, market, sellsThere: false }
+    return { key: cell.id, label: `${cell.colourway.code} ${cell.size}`, colourwayId: cell.colourwayId, colourwayCode: cell.colourway.code, size: cell.size, madeToMeasure: madeToMeasureOf(cell.workOrder, cell), measurementProfileId: cell.measurementProfileId, destination, market, sellsThere: false }
   })
 }
 
 /** A shipment's lines as the gate's targets, per style (one decision per style), for the shipment's destination. */
-export async function shipmentTargets(db: Reader, shipmentId: string): Promise<{ number: string; companyId: string; siteId: string; styles: Map<string, GateTarget[]> } | null> {
+export async function shipmentTargets(db: Reader, shipmentId: string, on: { /** Where the goods go now, when that is not the shipment's own address. */ readonly to?: unknown; /** Only these styles leave. */ readonly styleIds?: readonly string[] } = {}): Promise<{ number: string; companyId: string; siteId: string; styles: Map<string, GateTarget[]> } | null> {
   const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { id: true, number: true, companyId: true, siteId: true, shipTo: true } })
   if (!shipment) return null
   const lines = await db.shipmentLine.findMany({
     where: { shipmentId },
-    select: { id: true, size: true, workOrderSize: { select: { colourwayId: true, colourway: { select: { code: true } }, workOrder: { select: { styleId: true } } } } },
+    select: { id: true, size: true, workOrderSize: { select: { colourwayId: true, size: true, measurementProfileId: true, colourway: { select: { code: true } }, workOrder: { select: { styleId: true, kind: true } } } } },
     orderBy: [{ id: 'asc' }],
   })
   const markets = await readMarkets(db)
-  const destination = countryOf(shipment.shipTo)
+  const destination = countryOf(on.to !== undefined ? on.to : shipment.shipTo)
   const market = marketOfCountry(destination, markets)
   const styles = new Map<string, GateTarget[]>()
   const seen = new Set<string>()
   for (const line of lines) {
     const styleId = line.workOrderSize.workOrder.styleId
-    const key = `${styleId}|${line.workOrderSize.colourwayId}|${line.size}`
+    if (on.styleIds && !on.styleIds.includes(styleId)) continue
+    const { measurementProfileId } = line.workOrderSize
+    const madeToMeasure = madeToMeasureOf(line.workOrderSize.workOrder, line.workOrderSize)
+    const key = `${styleId}|${line.workOrderSize.colourwayId}|${line.size}|${madeToMeasure}|${measurementProfileId ?? ''}`
     if (seen.has(key)) continue
     seen.add(key)
     styles.set(styleId, [
       ...(styles.get(styleId) ?? []),
-      { key: line.id, label: `${line.workOrderSize.colourway.code} ${line.size}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, destination, market, sellsThere: false },
+      { key: line.id, label: `${line.workOrderSize.colourway.code} ${line.size}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, madeToMeasure, measurementProfileId, destination, market, sellsThere: false },
     ])
   }
   return { number: shipment.number, companyId: shipment.companyId, siteId: shipment.siteId, styles }

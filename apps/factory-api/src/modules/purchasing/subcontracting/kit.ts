@@ -15,7 +15,8 @@ import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { issueSourceDdtInCommand, printSourceDdt } from '../../shipping/ddt/sources'
 import { quantityText } from '../store'
-import { kitGoods, actFacts, detailInCommand } from './orders'
+import { heldByQualityHolds } from '../../quality/holds/stock'
+import { assertOwnGoods, kitGoods, actFacts, detailInCommand } from './orders'
 import { KIT_COLUMNS, officeOrder, readLocationRow, readOrder, sizesOf, type OrderRow } from './store'
 import type { OrderDetailView } from './views'
 import { recordBundlesSentInCommand } from './receive-back'
@@ -137,6 +138,10 @@ export async function sendKitAs(
         )
         if (goods.item.tracking !== 'NONE' && goods.lotId === null) throw refuse([{ path: `${at}/lotId`, message: `${goods.item.code} is tracked by ${goods.item.tracking.toLowerCase()}: name the lot that goes out.` }])
         if (goods.item.tracking === 'HIDE' && goods.hideId === null) throw refuse([{ path: `${at}/hideId`, message: `${goods.item.code} is tracked by the hide: name the hide that goes out.` }])
+        await assertOwnGoods(tools.tx, order, goods.lotId, at)
+        // Held by Quality now, also when the list was read before the hold: the lot, the hide, or a hold place for goods without a lot.
+        const held = await heldByQualityHolds(tools.tx, { lotIds: [goods.lotId], hideIds: [goods.hideId], placeIds: goods.lotId ? [] : [from.id] })
+        if (held.holds({ lotId: goods.lotId, hideId: goods.hideId, locationId: from.id })) throw refuse([{ path: `${at}/${goods.lotId ? 'lotId' : 'fromLocationId'}`, message: `${goods.item.code} is on hold there: Quality releases it before it goes to a workshop.` }])
         if (goods.lotId) {
           const lot = await tools.tx.lot.findUnique({ where: { id: goods.lotId }, select: { code: true, qualityStatus: true } })
           if (lot && lot.qualityStatus !== 'RELEASED') throw refuse([{ path: `${at}/lotId`, message: `Lot ${lot.code} is ${lot.qualityStatus.toLowerCase()}; only a released lot goes to a workshop.` }])

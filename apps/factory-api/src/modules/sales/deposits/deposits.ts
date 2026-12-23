@@ -1,10 +1,12 @@
+import type { CompanyAccount } from '@nexus/factory-domain/sales/deposits/bank'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { depositRequestFor, paymentInstructions, type BankDetails, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
+import { depositRequestFor, depositReference, paymentInstructions, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
+import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -179,6 +181,9 @@ export async function markDepositPaid(
 export async function reopenDepositInCommand(tools: CommandTools, requestId: string, reason: string): Promise<boolean> {
   const request = await tools.tx.depositRequest.findUnique({ where: { id: requestId }, select: { id: true, companyId: true, partyId: true, orderId: true, status: true, paidAt: true } })
   if (!request || request.status !== 'PAID') return false
+  // The database opens a paid deposit only for the command that names itself (…_deposit_money_onto_goods_invoice_guards).
+  const why = reason.trim().length >= 3 ? reason.trim().slice(0, 500) : 'Its money was taken back.'
+  await tools.tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['TAKE_BACK_PAID']::text[], ${why}) AS ok`
   await tools.tx.depositRequest.update({ where: { id: request.id }, data: { status: 'OPEN', paidAt: null, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'payments.depositReopened', recordType: 'DepositRequest', recordId: request.id, companyId: request.companyId, reason, before: { status: 'PAID', paidAt: request.paidAt ? toUtcIso(request.paidAt) : null }, after: { status: 'OPEN' } })
   tools.emit({ type: 'payment.deposit_reopened', subject: request.id, companyId: request.companyId, payload: { depositRequestId: request.id, partyId: request.partyId, orderId: request.orderId } })
@@ -191,6 +196,35 @@ export async function reopenDepositInCommand(tools: CommandTools, requestId: str
   return true
 }
 
+export const REST_ON_INVOICE = 'The goods are invoiced: their invoice asks for the rest.'
+
+/**
+ * Inside a command that holds these requests' money locks: they stop asking (OPEN → WAIVED, with why), with the steps of the plan that name
+ * them and those nobody asked for yet (`beforeShipping`: those of "pay before shipping" too); the invoice of the goods asks for the rest
+ * (payments/deposit-asked decides when).
+ */
+export async function restOnGoodsInvoiceInCommand(tools: CommandTools, orderId: string, requestIds: readonly string[], beforeShipping: boolean): Promise<string[]> {
+  const { tx, now } = tools
+  const order = await tx.salesOrder.update({ where: { id: orderId }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true, number: true, companyId: true, partyId: true } })
+  const requests = await tx.depositRequest.findMany({ where: { id: { in: [...requestIds] }, orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
+  const steps = await tx.salesOrderMilestone.findMany({
+    where: { orderId, status: 'OPEN', kind: { in: ['DEPOSIT', ...(beforeShipping ? (['BEFORE_SHIPPING'] as const) : [])] }, OR: [{ depositRequestId: null }, { depositRequestId: { in: requests.map((row) => row.id) } }] },
+    select: { id: true, kind: true, depositRequestId: true },
+    orderBy: { id: 'asc' },
+  })
+  for (const step of steps) await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { status: 'WAIVED', statusNote: REST_ON_INVOICE, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+  for (const request of requests) {
+    const milestoneIds = steps.filter((step) => step.depositRequestId === request.id).map((step) => step.id)
+    await tx.depositRequest.update({ where: { id: request.id }, data: { status: 'WAIVED', statusNote: REST_ON_INVOICE, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'orders.waiveDeposit', recordType: 'DepositRequest', recordId: request.id, companyId: order.companyId, before: { status: 'OPEN' }, after: { status: 'WAIVED', orderId, milestoneIds }, reason: REST_ON_INVOICE })
+    tools.emit({ type: 'deposit_request.waived', subject: request.id, companyId: order.companyId, payload: { depositRequestId: request.id, orderId, number: order.number, partyId: order.partyId, milestoneIds } })
+  }
+  const bare = steps.filter((step) => step.depositRequestId === null).map((step) => step.id)
+  if (bare.length > 0) tools.audit({ action: 'orders.waiveStep', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, before: { status: 'OPEN' }, after: { status: 'WAIVED', milestoneIds: bare }, reason: REST_ON_INVOICE })
+  if (steps.length > 0) tools.emit({ type: 'sales_order.schedule_changed', subject: orderId, companyId: order.companyId, payload: { orderId, number: order.number, change: 'WAIVED', milestoneIds: steps.map((step) => step.id), partyId: order.partyId } })
+  return requests.map((row) => row.id)
+}
+
 // ---- how to pay it -------------------------------------------------------------------------------------------------
 
 /**
@@ -198,22 +232,33 @@ export async function reopenDepositInCommand(tools: CommandTools, requestId: str
  * none. Read in the office or system scope only: the floor and partner roles cannot select these columns, so a deposit
  * page or a document reads it through the tenant's system caller. The invoicing XML (DatiPagamento MP05) can use it too.
  */
-export async function companyBankDetails(client: FactoryClient | CommandTx, companyId: string): Promise<BankDetails | null> {
-  const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bic: true, bankName: true } })
-  if (!row || row.iban === null || row.bankAccountHolder === null) return null
-  return { accountHolder: row.bankAccountHolder, iban: row.iban, bic: row.bic, bankName: row.bankName }
+export const companyBankDetails = (client: FactoryClient | CommandTx, companyId: string): Promise<CompanyAccount | null> => companyAccount(client, companyId)
+
+/** The company's account as an invoice's paper names it: its IBAN, or the number of an account without one. */
+export async function companyAccount(client: FactoryClient | CommandTx, companyId: string): Promise<CompanyAccount | null> {
+  const row = await client.company.findUnique({ where: { id: companyId }, select: { bankAccountHolder: true, iban: true, bankAccountNumber: true, bic: true, bankName: true } })
+  if (!row || row.bankAccountHolder === null || (row.iban === null && row.bankAccountNumber === null)) return null
+  return { accountHolder: row.bankAccountHolder, iban: row.iban, ...(row.bankAccountNumber ? { accountNumber: row.bankAccountNumber } : {}), bic: row.bic, bankName: row.bankName }
 }
 
 /** The company's bank account a deposit is paid to, or null when none is on record. Read in the office or system scope. */
 export const depositBankDetailsFor = companyBankDetails
 
 /**
- * The instructions of a request: amount, due date, reference, the company's account (read in the office or system scope).
- * B-OM-009: `documentKind` ORDER when the document is the order's number (a request made on an order): the reference names it.
+ * The words for the transfer of a request (Q2 = A: the office's number of its quote and version, or of the order it was made on, and the
+ * deposit's own code): the same on the page, in the mails and on the paper. (Inside the portal no answer holds an office
+ * number: payments/online portalDepositReference, with the same code.) Read in the office or system scope.
  */
-export async function instructionsFor(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'companyId' | 'amount' | 'currency' | 'dueDate' | 'kind'>, documentNumber: string, language: DocumentLanguage, documentKind: 'QUOTE' | 'ORDER' = 'QUOTE'): Promise<PaymentInstructions> {
+export async function transferReferenceOf(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'id' | 'orderId' | 'quoteVersionId'>, language: DocumentLanguage): Promise<string> {
+  const version = request.quoteVersionId ? await client.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, quote: { select: { number: true } } } }) : null
+  const order = !version && request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true } }) : null
+  return depositReference(request.id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language)
+}
+
+/** The instructions of a request: amount, due date, the reference to write, the company's account (read in the office or system scope). */
+export async function instructionsFor(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'id' | 'companyId' | 'orderId' | 'quoteVersionId' | 'amount' | 'currency' | 'dueDate' | 'kind'>, language: DocumentLanguage): Promise<PaymentInstructions> {
   const bank = await depositBankDetailsFor(client, request.companyId)
-  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, documentNumber, bank, language, documentKind })
+  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, reference: await transferReferenceOf(client, request, language), bank, language })
 }
 
 // B-W2b-309 (SAL-248): the non-refundable deposit (caparra penitenziale, c.c. art. 1386), the new kind only ---------------

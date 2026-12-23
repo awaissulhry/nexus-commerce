@@ -166,6 +166,11 @@ export function listRequests(api: ApiClient, query: RequestQuery, signal?: Abort
   return api.get('/purchasing/requests', { query: requestParams(query), schema: listSchema, signal })
 }
 
+const notCountedSchema = z.object({ things: z.array(z.object({ id: z.string(), name: z.string() })), stopped: z.array(z.object({ id: z.string(), name: z.string(), quantity: z.string(), uom: z.string() })) })
+export type NotCounted = z.infer<typeof notCountedSchema>
+/** What "To buy" does not ask for, because no order counts it (sewing thread, tape by the metre). */
+export const readNotCounted = (api: ApiClient, signal?: AbortSignal): Promise<NotCounted> => api.get('/purchasing/requests/not-counted', { schema: notCountedSchema, signal })
+
 const countsSchema = z.object({ asOf: z.string(), open: z.number(), needWithin14Days: z.number(), waitingApproval: z.number().nullable(), convertedToday: z.number() })
 export type RequestCounts = z.infer<typeof countsSchema>
 

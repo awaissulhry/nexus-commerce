@@ -108,7 +108,9 @@ export const sendPayload = (type: Pick<CallType, 'id' | 'code'>): Record<string,
 
 
 /** The payload of a queued close (the station's "It's solved" or "Cancel call"). */
-export const closePayload = (call: Pick<HelpCall, 'id'>, step: 'SOLVED' | 'CANCELLED'): Record<string, unknown> => ({ callId: call.id, step })
+export const closePayload = (call: Pick<HelpCall, 'id' | 'pressedAt'>, step: 'SOLVED' | 'CANCELLED'): Record<string, unknown> => ({ callId: call.id, step, ...sawPress(call) })
+/** An end of a call for a person hurt says which press this screen knew last: the office refuses it when they called again since. */
+export const sawPress = (call: { readonly pressedAt?: string | null | undefined }): { readonly sawPressAt?: string } => (call.pressedAt ? { sawPressAt: call.pressedAt } : {})
 
 /** Where the person is, is asked AFTER the call went out: only while a call sent from no station does not say it yet. */
 export const asksPlace = (call: Pick<HelpCall, 'saidPlace'>): boolean => Boolean(call.saidPlace) && call.saidPlace!.name === null
@@ -202,5 +204,5 @@ export function detailsHeld(words: string, online: boolean, ask?: AskDraft | nul
 }
 
 /** The refusals this screen has its own words for; any other shows the API's. */
-export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
+export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'CALLED_AGAIN', 'REQUEST_SET', 'REQUEST_WORDS'] as const
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)

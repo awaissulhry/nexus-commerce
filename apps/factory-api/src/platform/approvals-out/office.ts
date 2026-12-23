@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -9,7 +9,7 @@ import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, due
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, type Issue, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -24,6 +24,7 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
+import { takeQuestionFilesBack } from '../files/question-files'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
@@ -43,6 +44,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
+import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
@@ -80,9 +82,12 @@ function officeOf(request: FastifyRequest): { context: OfficeContext; actor: Act
 
 const scopeOf = (record: { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }) => ({ companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), ...(record.partyId ? { partyId: record.partyId } : {}) })
 
-function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask'): void {
+/** A request nobody has, and one beyond the reader's customers: the same words. */
+const REQUEST_GONE = 'Approval request not found.'
+
+function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask', gone = 'Record not found.'): void {
   const platform = mode === 'ask' ? PARTNERS_APPROVALS_ASK : PARTNERS_APPROVALS_VIEW
-  if (!can(actor, platform, scope)) throw new NotFoundError('Record not found.')
+  if (!can(actor, platform, scope)) throw new NotFoundError(gone)
   if (!can(actor, mode === 'ask' ? adapter.ask : adapter.view, scope)) throw new ForbiddenError(mode === 'ask' ? 'Asking a partner to approve this record needs a right your role does not hold over records of this kind.' : 'Seeing the approvals of this record needs the right to see records of this kind.')
 }
 
@@ -153,7 +158,7 @@ export async function wordsOfDesign(client: Client, recordType: string, recordId
  * customer (no link, no address, no contact). `words`: the designer reads the customer's words here; else the answer is its yes or no.
  */
 function forDesigner(view: OfficeView, words: boolean, passed = false): OfficeView {
-  const may = { ...view.may, withdraw: false }
+  const may = { ...view.may, withdraw: false, takeFilesBack: false }
   if (words) return { ...view, contactId: null, links: [], may }
   return {
     ...view,
@@ -207,7 +212,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const marked = rows.filter((row) => row.markupFileId !== null)
   const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
-  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, visibility: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const before = await askedAboutBefore(client, rows)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -222,6 +228,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
+      pictureBefore: before.has(row.id),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
@@ -273,10 +280,12 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
+    pictureBefore: reads.pictureBefore,
     files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
       withdraw: status === 'OPEN',
+      takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
       decideForParty: overrides && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
       reverse: overrides && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
     },
@@ -289,8 +298,8 @@ export async function officeRequest(request: FastifyRequest, requestId: string) 
   const { context, actor } = officeOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
-  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'view')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'view', REQUEST_GONE)
   return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
 }
 
@@ -302,7 +311,7 @@ export async function officeRequest(request: FastifyRequest, requestId: string) 
 export async function viewAfterOverride(request: FastifyRequest, requestId: string) {
   const { context, actor } = officeOf(request)
   const row = await request.withClient((client) => readOfficeRow(client, requestId))
-  if (!row) throw new NotFoundError('Approval request not found.')
+  if (!row) throw new NotFoundError(REQUEST_GONE)
   return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
 }
 
@@ -568,7 +577,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(
@@ -588,6 +597,10 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
+      // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
+      // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.
+      const refused = DESIGN_KINDS.includes(body.kind) ? await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'REFUSED', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) : []
+      for (const { id } of refused) await takeQuestionFilesBack(tools, id)
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
       if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
@@ -624,13 +637,34 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
   const { context, actor } = officeOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
-  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
   const problems = reasonProblems(body.reason)
   if (problems.length > 0) throw fail(problems, 'The reason is too long.')
   const reason = body.reason?.trim() || null
   await command(request, { name: 'partners.approvals.withdraw', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     await withdrawInCommand(tools, await lockRequest(tools.tx, requestId, body.version), context.actorId, reason)
+    return null
+  })
+  return officeRequest(request, requestId)
+}
+
+/**
+ * POST /approvals-out/:requestId/take-files-back: the files of a question that is over are the office's again. The customer said "this is not ours", or a
+ * wrong picture was seen late: they open it no more; what they answered, when and by whom stays. A question that still waits is withdrawn instead.
+ */
+export async function takeFilesBack(request: FastifyRequest, requestId: string, body: { readonly version: number }, idempotencyKey?: string) {
+  const { actor } = officeOf(request)
+  const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
+  const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
+  await command(request, { name: 'partners.approvals.takeFilesBack', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
+    const current = await lockRequest(tools.tx, requestId, body.version)
+    if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.')
+    const taken = await takeQuestionFilesBack(tools, requestId)
+    if (taken === 0) throw new DomainError('conflict', 'They are back already.', [{ path: 'refusal/BACK_ALREADY', message: 'They are back already.' }])
+    tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, after: { filesTakenBack: taken } })
     return null
   })
   return officeRequest(request, requestId)
@@ -657,6 +691,7 @@ async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId:
   if (problem) throw new InvalidStateError(problem)
   await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   const revoked = await revokeLinksInCommand(tools, current, byId)
+  await takeQuestionFilesBack(tools, current.id) // a wall: what was sent by mistake opens for the customer no more
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
   tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
   await designWithdrawn(tools, current.id, byId) // the designer's wall: the design that went with it waits again

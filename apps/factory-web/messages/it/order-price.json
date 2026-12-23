@@ -10,6 +10,7 @@
   "sum": "In tutto, senza IVA",
   "listed": "Il nostro prezzo prima: {price}",
   "agreed": "già concordato",
+  "fromList": "dal listino",
   "ask": {
     "title": "{customer} deve dire sì",
     "words": "Trova il prezzo nella sua Home, con Sì e No. Intanto l’ordine va avanti.",
@@ -22,6 +23,10 @@
   },
   "tooHigh": "{customer} trova il prezzo troppo alto",
   "waits": "{customer} non ha ancora risposto all’ultimo prezzo. Un nuovo prezzo chiede di nuovo.",
+  "second": {
+    "WAITS": "Prima si chiede a una seconda persona dei nostri. A {customer} si chiede dopo il suo sì.",
+    "NO": "Una seconda persona dei nostri ha detto no a questo prezzo: scrivine un altro."
+  },
   "waitsFor": {
     "TOO_HIGH": "La fattura aspetta: {customer} non ha detto sì a questo prezzo.",
     "NO_ANSWER": "La fattura aspetta: {customer} non ha detto sì a questo prezzo.",
@@ -53,6 +58,7 @@
     "missing_other": "Scrivi un prezzo per ancora {count} righe.",
     "wrong": "Un prezzo non è un numero che possiamo leggere.",
     "same": "Non è cambiato niente: scrivi un prezzo, o chiedi al cliente.",
+    "saidNo": "La seconda persona ha detto no a questo prezzo. Prima scrivi un altro prezzo.",
     "closed": "Questo ordine non prende più un nuovo prezzo.",
     "busy": "Sto salvando…",
     "free": "Un prezzo di 0: scrivi perché è gratis."
@@ -68,7 +74,9 @@
     "saved": "Il prezzo di {number} è indicato.",
     "undone": "Il prezzo di {number} è come prima.",
     "kept": "Il prezzo concordato dell’anno non è stato salvato. Scrivilo nella pagina Prezzi.",
-    "answered": "Il cliente ha già risposto: indica un nuovo prezzo."
+    "answered": "Il cliente ha già risposto: indica un nuovo prezzo.",
+    "asksAfter": "Il prezzo di {number} è scritto. Prima si chiede a una seconda persona, poi al cliente.",
+    "second": "Il prezzo di {number} è scritto. Si chiede a una seconda persona."
   },
   "card": {
     "LEFT": "Merce partita senza prezzo: non si può fatturare",

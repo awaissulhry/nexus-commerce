@@ -265,6 +265,7 @@ describe('an address the customer added for this order', () => {
     expect(shown.map((address) => address.id)).toEqual([whole, line])
     expect(shown[0]!.words).toContain('Made-up road 7')
     expect(shown[0]!.words).toContain('Made-up doorkeeper')
+    expect(look.lineAddresses).toEqual([])
     // A look writes nothing: they still wait.
     expect(await states()).toEqual(['WAITING', 'WAITING'])
     const confirm = (read?: readonly { id: string; version: number }[]) =>
@@ -285,9 +286,20 @@ describe('an address the customer added for this order', () => {
     expect(none).toEqual([])
     expect(changed).toMatchObject({ path: `address/${whole}/${shown[0]!.version + 1}`, message: expect.stringContaining('Made-up road 9') })
     expect(await states()).toEqual(['WAITING', 'WAITING'])
-    const done = await confirm([{ id: whole, version: shown[0]!.version + 1 }, shown[1]!])
+    // The card of the line's address is corrected too: the line ships by the words that were read, never by the copy it had.
+    await force(`UPDATE "PartyAddress" SET line1 = 'Made-up road 8', version = version + 1 WHERE id = $1`, [line])
+    const done = await confirm([{ id: whole, version: shown[0]!.version + 1 }, { id: line, version: shown[1]!.version + 1 }])
     expect(done.statusCode, JSON.stringify(done.json())).toBe(200)
+    expect(await admin(`SELECT DISTINCT "shipTo"->>'line1' AS street, "shipToAddressId" AS address FROM "SalesOrderLine" WHERE "orderId" = $1`, [done.json().made.salesOrderId])).toEqual([{ street: 'Made-up road 8', address: line }])
     expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+  })
+  it('an address typed at a line waits for nobody and is read in full before the press; one that stands above the button is not said twice', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+    await force(`UPDATE "PortalOrderRequestLine" SET "shipTo" = '{"name": "Made-up kiosk", "line1": "Made-up pier 4", "postalCode": "12345", "city": "Made-up Harbour", "country": "IT", "phone": "+39 000 000000"}'::jsonb WHERE "requestId" = $1`, [draft.id])
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+    expect(look.newAddresses).toEqual([])
+    expect(look.lineAddresses.length).toBeGreaterThan(0)
+    expect(look.lineAddresses[0]).toEqual({ seq: expect.any(Number), words: 'Made-up kiosk, Made-up pier 4, 12345 Made-up Harbour, IT, +39 000 000000' })
   })
 })
 
@@ -312,7 +324,7 @@ describe('what confirmed orders lack before their print, for who solves it', () 
       expect(more).toEqual([])
       expect(told).toMatchObject({ kind: 'CERTIFICATE', stopsPrint: true, maySolve: false, amount: null, on: { id: G.style } })
       expect(told!.orders.map((order: Json) => order.id)).toEqual(expect.arrayContaining([one, two]))
-      expect(Object.keys(told!).sort()).toEqual(['amount', 'count', 'kind', 'maySolve', 'on', 'orders', 'said', 'stopsPrint'])
+      expect(Object.keys(told!).sort()).toEqual(['amount', 'count', 'kind', 'maySolve', 'on', 'orders', 'said', 'solvedBy', 'stopsPrint'])
       expect((await call('reader', 'GET', '/production/print-start/needs')).statusCode).toBe(403)
       await force(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up', "closedAt" = now() WHERE id = ANY($1::uuid[])`, [[one, two]])
       expect((await mine('certificates'))[0]?.count ?? 0).toBe(row!.count - 2)
@@ -584,7 +596,7 @@ describe('the end of an order taken back', () => {
     // What still waited for an answer ended with it and stays ended: counted, for the window says it before the press.
     expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(0)
     await force(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", audience, "actorId", action, "recordType", "recordId", after, "requestId") SELECT $1, "tenantId", "companyId", 'SYSTEM', $1, 'orders.endAsks', 'SalesOrder', id, $3, 'made-up' FROM "SalesOrder" WHERE id = $2`, [newId(), id, JSON.stringify({ approvalRequestIds: [newId()], taskIds: [newId()], changeRequestIds: [newId()] })])
-    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(2)
+    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(3)
     await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
     expect((await call('reader', 'POST', `${orderUrl(id)}/close/take-back`, {})).statusCode).toBe(403)
     expect(await ok('sales', 'POST', `${orderUrl(id)}/close/take-back`, {})).toMatchObject({ status: 'SHIPPED' })

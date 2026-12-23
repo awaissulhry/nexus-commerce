@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -15,7 +15,7 @@ import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { putGeneratedFile, recordGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { proformaFactsOf, type ProformaFacts, type SampleValue } from './facts'
+import { PROFORMA_GONE, proformaFactsOf, type ProformaFacts, type SampleValue } from './facts'
 
 /**
  * The proforma invoice (B-W2b-391; LOG-058; factory-domain shipping/proforma/rules.ts). Office only, shipping.proforma.issue
@@ -49,7 +49,7 @@ async function factsFor(caller: CommandCaller, recordType: ProformaRecordType, r
   const context = officeOf(caller)
   const facts = await caller.withClient((db) => proformaFactsOf(db, recordType, recordId, asked))
   const scope = { companyId: facts.companyId, partyId: facts.partyId, ...(facts.siteId ? { siteId: facts.siteId } : {}) }
-  if (!can(actorOf(context), SHIPPING_PROFORMA_ISSUE, scope)) throw new ForbiddenError()
+  if (!can(actorOf(context), SHIPPING_PROFORMA_ISSUE, scope)) throw holds(actorOf(context), SHIPPING_PROFORMA_ISSUE) ? new NotFoundError(PROFORMA_GONE[recordType]) : new ForbiddenError()
   if (!holds(actorOf(context), 'money.price')) throw new ForbiddenError('A proforma shows prices: it needs the price grain.')
   return { context, facts }
 }

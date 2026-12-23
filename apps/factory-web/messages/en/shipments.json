@@ -424,7 +424,8 @@
       "ok_one": "{count} carton packed",
       "ok_other": "{count} cartons packed",
       "open_one": "{count} thing still to pack",
-      "open_other": "{count} things still to pack"
+      "open_other": "{count} things still to pack",
+      "ready": "Everything is in. The shipment is not marked as packed yet."
     },
     "ddt": {
       "name": "Delivery note issued",
@@ -975,14 +976,15 @@
       "NO_SETTINGS": "The site has no shipping settings, so no freight rule: type the freight by hand.",
       "CUSTOMER_COLLECTS": "The customer collects the goods: no freight is charged.",
       "BUYER_INCOTERM": "The customer's terms leave the carriage to the customer: no freight is charged.",
-      "NO_PRICE": "The order has no price (it is still to come, or it is a replacement order): the rule charges no freight.",
+      "NO_PRICE": "The order has no price, as a replacement order has none: the rule charges no freight.",
       "OTHER_CURRENCY": "The order is in another currency than the site's rule: type the freight by hand.",
       "RULE_NONE": "The site charges no freight by default.",
       "FREE_FROM": "The order reaches the site's free-freight value: the freight is free.",
       "PER_SHIPMENT": "The site's rule charges one amount per shipment.",
       "PER_PARCEL_one": "The site's rule charges one amount for the {parcels} parcel.",
       "PER_PARCEL_other": "The site's rule charges one amount for each of the {parcels} parcels.",
-      "NO_PARCELS": "The site's rule charges per parcel and the shipment has no parcel yet."
+      "NO_PARCELS": "The site's rule charges per parcel and the shipment has no parcel yet.",
+      "PRICE_TO_FOLLOW": "The price is still to come: the rule charges no freight until it is there."
     }
   },
   "invoice": {
@@ -1225,6 +1227,11 @@
     "reason": {
       "label": "Why",
       "held": "Say why (3 letters or more)"
+    },
+    "toProve": {
+      "label": "Still to prove",
+      "line_one": "{count} piece for {who}, left on {day}: file the papers that it arrived.",
+      "line_other": "{count} pieces for {who}, left on {day}: file the papers that they arrived."
     }
   },
   "export": {

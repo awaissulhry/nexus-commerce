@@ -80,12 +80,19 @@ export async function closedWindowSettled(page: Page): Promise<void> {
  * own Back has landed (closedWindowSettled, owr-b-74), so that Back never cancels it. Every stage and harness load goes through these two.
  */
 export async function gotoSettled(page: Page, url: string): Promise<void> {
-  await closedWindowSettled(page)
-  await page.goto(url)
+  await settledMove(page, () => page.goto(url))
 }
 export async function reloadSettled(page: Page): Promise<void> {
+  await settledMove(page, () => page.reload())
+}
+/** A window that is still on the screen because its page reads slowly closes a moment later: its Back cancels the load once. Then the load goes again. */
+async function settledMove(page: Page, move: () => Promise<unknown>): Promise<void> {
   await closedWindowSettled(page)
-  await page.reload()
+  await move().catch(async (error: Error) => {
+    if (!error.message.includes('net::ERR_ABORTED')) throw error
+    await closedWindowSettled(page)
+    await move()
+  })
 }
 
 export interface Person {
@@ -108,6 +115,8 @@ export interface Capture {
   /** The write's Idempotency-Key: a repeat with the same key answers from the first one's receipt (and its audit rows). */
   readonly idempotencyKey: string | null
   readonly body?: unknown
+  /** What was asked, kept only where it says if the answer writes anything (the papers of a shipment, with or without its box labels). */
+  readonly asked?: unknown
 }
 
 export interface Desk {
@@ -346,8 +355,9 @@ export class Flow {
       const type = response.headers()['content-type'] ?? ''
       const status = response.status()
       const path = `${url.pathname.slice(4)}${url.search}`
+      const asked = /^\/api\/shipping\/packing\/[^/]+\/papers$/.test(url.pathname) ? (response.request().postDataJSON() as unknown) : undefined
       const record = (body?: unknown) =>
-        this.captures.push({ stage: this.stage, kind, context: name, method, path, status, requestId: response.headers()['x-request-id'] ?? null, idempotencyKey: response.request().headers()['idempotency-key'] ?? null, ...(body === undefined ? {} : { body }) })
+        this.captures.push({ stage: this.stage, kind, context: name, method, path, status, requestId: response.headers()['x-request-id'] ?? null, idempotencyKey: response.request().headers()['idempotency-key'] ?? null, ...(body === undefined ? {} : { body }), ...(asked === undefined ? {} : { asked }) })
       // Floor and link answers are kept whole: the end checks look for cost, margin and price fields in them. Of the office
       // answers only the sign-in's (its first step, the password, writes nothing and asks for the code), and — end check
       // (fix-browser-1) — a bulk or cell edit's and a mail fill's (their answer says whether anything was written).

@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Invoice, Related } from '../../../../_shared/api'
 import { creditHeld, dayInstant, dueDateOf, money, PAYABLE, type FinanceAbilities, type Phrase } from '../../../../_shared/model'
 import type { Look, MailState, PaperFrame, Press } from '../../../desk/api'
-import { mailProblemKey, pressProblemOf, type Before } from '../../../desk/model'
+import { fixLink, mailProblemKey, pressProblemOf, type Before } from '../../../desk/model'
 import { GoesTo } from '../../../desk/view/GoesTo'
 import { PaperBeside } from '../../../desk/view/InvoicePanel'
 import { PaperWays } from '../../../desk/view/OtherPanels'
@@ -150,7 +150,7 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
   const t = useT('finance-desk')
   const f = useT('finance')
   const { invoice, prefix, can } = model
-  const hrefOf = (fix: CheckRow['fix']): string | null => (fix === 'party' ? (can.viewParties ? `${prefix}/sales/customers/${invoice.buyerPartyId}` : null) : fix === 'company' || fix === 'series' ? `${prefix}/finance/settings` : null)
+  const linkOf = (fix: CheckRow['fix']) => fixLink(fix, { prefix, partyId: invoice.buyerPartyId, companyId: invoice.companyId, draft: null, can })
   return (
     <Card header={t('front.before')} headingLevel={2} className="fw-ivf-card">
       {!model.checksRead ? (
@@ -160,15 +160,15 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
       ) : (
         <ul className="fw-ivf-checks">
           {model.checks.map((row) => {
-            const href = hrefOf(row.fix)
+            const link = linkOf(row.fix)
             return (
               <li key={row.key} className={`is-${row.state}`}>
                 {row.state === 'ok' ? <Check size={16} aria-hidden /> : row.state === 'warning' ? <AlertTriangle size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}
                 <span>{row.words.from === 'finance' ? f(row.words.key, row.words.params) : t(row.words.key, row.words.params)}</span>
                 {row.state !== 'ok' &&
-                  (href ? (
-                    <a className="fw-fin-link" href={href}>
-                      {t(row.fix === 'party' ? 'fix.party' : 'fix.company')}
+                  (link ? (
+                    <a className="fw-fin-link" href={link.href}>
+                      {t(link.key)}
                     </a>
                   ) : (row.fix === 'lines' || row.fix === 'text') && can.manageInvoices ? (
                     <Button size="sm" onClick={row.fix === 'lines' ? actions?.onEdit : actions?.onWords}>
@@ -310,6 +310,12 @@ function Money({ model, actions }: { readonly model: FrontModel; readonly action
             </dd>
           </div>
         ))}
+        {(invoice.writtenOffAmount ?? 0) > 0 && (
+          <div>
+            <dt>{t('front.writtenOff')}</dt>
+            <dd>− {m(invoice.writtenOffAmount)}</dd>
+          </div>
+        )}
         {payable && (
           <div className="is-sum">
             <dt>{t('front.open')}</dt>

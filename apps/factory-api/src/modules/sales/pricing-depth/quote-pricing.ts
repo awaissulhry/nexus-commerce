@@ -43,7 +43,7 @@ function rateOf(party: QuoteParty | null): string | null {
 export async function linePricesOf(client: Reader, quote: QuoteRow, version: VersionRow, now: Date) {
   const day = businessDate(version.createdAt)
   const lines = (await readLineRecords(client, version.id)).filter((line) => isGoodsLine(line))
-  const party = await quotePartyOf(client, quote.partyId, businessDate(now), now)
+  const party = await quotePartyOf(client, quote.partyId, businessDate(now), now, quote.companyId)
   const basis = priceBasisOf(version.taxMode)
   const rate = rateOf(party)
   const onBasis = (net: string) => listPriceOnBasis(net, basis, rate)
@@ -130,7 +130,7 @@ export async function quoteLineCheckView(caller: CommandCaller, quoteId: string)
   return caller.withClient(async (client) => {
     const version = await readCurrentVersion(client, quote)
     const lines = await readLineRecords(client, version.id)
-    const party = await quotePartyOf(client, quote.partyId, businessDate(now), now)
+    const party = await quotePartyOf(client, quote.partyId, businessDate(now), now, quote.companyId)
     const document = await quoteDocumentOf(client, quote, version, lines, party, now)
     return { versionId: version.id, priceListId: document.priceListId, findings: (await runLineChecks(client, document)).map(findingViewOf) }
   })

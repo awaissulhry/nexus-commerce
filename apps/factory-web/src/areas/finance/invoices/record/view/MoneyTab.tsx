@@ -7,7 +7,7 @@ import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Invoice } from '../../../_shared/api'
-import { dayInstant, daysBetween, decimal, dueDateOf, money, PAYABLE, STATUS_TONE } from '../../../_shared/model'
+import { dayInstant, daysBetween, decimal, dueDateOf, lawDayOf, money, PAYABLE, STATUS_TONE } from '../../../_shared/model'
 import { PartState } from '../../../_shared/parts'
 import type { InvoiceDepthSlots, InvoiceRecordActions, InvoiceRecordModel } from '../record-model'
 
@@ -27,7 +27,8 @@ export function MoneyTab({ invoice, model, actions, depth }: { invoice: Invoice;
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
   const m = (value: number | null | undefined) => money(value, invoice.currency, locale)
   const payable = PAYABLE.includes(invoice.docType)
-  const due = dueDateOf(invoice)
+  const agreed = dueDateOf(invoice)
+  const due = agreed ?? lawDayOf(invoice.issueDate)
   const overdue = payable && due && due < model.today && (invoice.openAmount ?? 0) > 0 ? daysBetween(due, model.today) : 0
   const deducted = invoice.lines.filter((line) => line.kind === 'DEPOSIT_DEDUCTION')
   if (!related) return <PartState problem={model.related.problem} label={t('money.title')} onRetry={() => actions?.onRetryPart?.('related')} />
@@ -40,8 +41,8 @@ export function MoneyTab({ invoice, model, actions, depth }: { invoice: Invoice;
           metrics={[
             { label: t('money.gross'), value: m(invoice.grossTotal) },
             { label: t('money.credited'), value: m(invoice.creditedAmount) },
-            { label: t('money.paid'), value: m(invoice.paidAmount) },
-            { label: t('money.open'), value: m(invoice.openAmount), hint: overdue > 0 ? t('money.overdue', { count: overdue }) : due ? t('money.dueOn', { date: day(due) }) : undefined },
+            { label: t('money.paid'), value: m(invoice.paidAmount), hint: (invoice.writtenOffAmount ?? 0) > 0 ? t('money.writtenOff', { amount: m(invoice.writtenOffAmount) }) : undefined },
+            { label: t('money.open'), value: m(invoice.openAmount), hint: [overdue > 0 ? t('money.overdue', { count: overdue }) : due ? t('money.dueOn', { date: day(due) }) : null, due && !agreed ? t(model.abroad ? 'money.weCount' : 'money.byLaw') : null].filter(Boolean).join(' · ') || undefined },
           ]}
         />
       )}

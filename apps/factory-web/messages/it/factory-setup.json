@@ -20,6 +20,7 @@
     "off": "spento"
   },
   "act": {
+    "look": "Guarda le misure di sempre",
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
@@ -97,6 +98,8 @@
       "open_one": "Ancora nessuna. “Compila” crea 1 lista",
       "open_other": "Ancora nessuna. “Compila” crea {count} liste",
       "none": "Nessuna lista è in uso",
+      "look": "{names}: le misure del corpo sono quelle di sempre da uomo e nessuno le ha ancora guardate. Con quelle non si stampa nessuna etichetta",
+      "lookNotMine": "{names}: nessuno ha ancora guardato le misure di sempre. Lo fa chi gestisce i prodotti",
       "notMine": "Ancora nessuna. Le crea chi gestisce i prodotti",
       "done_one": "1 lista",
       "done_other": "{count} liste"

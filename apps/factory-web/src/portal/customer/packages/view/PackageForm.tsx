@@ -7,7 +7,7 @@ import { Button, FilterChip } from '@nexus/ui/primitives'
 import { Field } from '@nexus/ui/components'
 import { DateField, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { Address, Courier, Transport } from '../api'
-import { pieceName, placeLine, placeReady, type Draft, type Picked } from '../model'
+import { pieceName, placeLine, placeReady, type Draft, type Picked, shareKey } from '../model'
 import type { PackageWords } from '../words'
 import { PiecePicture, Pictures } from './parts'
 
@@ -60,6 +60,24 @@ export function PackageForm({ words, picked, draft, to, seesAddress, couriers, t
                   <strong>{name}</strong>
                   <span>
                     {t('pieces', { count: quantity })} · {row.state === 'READY' ? t('page.readyToday') : row.readyOn ? t('form.readyOn', { day: day(row.readyOn) }) : t('page.waitsOpen')}
+                  </span>
+                </span>
+                <Button size="sm" variant="quiet" aria-label={t('form.take', { name })} onClick={() => onTakeOut(key)}>
+                  <X size={16} aria-hidden />
+                </Button>
+              </li>
+            )
+          })}
+          {picked.some.map(({ box, share, quantity }) => {
+            const key = shareKey(box.shipmentId, share)
+            const name = pieceName(t, share.piece)
+            return (
+              <li key={key}>
+                <PiecePicture piece={share.piece} />
+                <span>
+                  <strong>{name}</strong>
+                  <span>
+                    {t('pieces', { count: quantity })} · {t('ready.chipHere', { place: box.placeCity ?? box.placeName })}
                   </span>
                 </span>
                 <Button size="sm" variant="quiet" aria-label={t('form.take', { name })} onClick={() => onTakeOut(key)}>
@@ -210,6 +228,7 @@ function TransportLine({ words, transport, courier, picked }: { readonly words: 
   const { t, price } = words
   if (!picked) return null
   if (transport === null) return <p className="fw-ppk-transport is-reading">{t('price.reading')}</p>
+  if (!transport.decided) return <p className="fw-ppk-transport">{t('price.open')}</p>
   if (transport.payer === 'FACTORY') return <p className="fw-ppk-transport">{t('price.factory')}</p>
   if (transport.payer === 'CUSTOMER_ACCOUNT') return <p className="fw-ppk-transport">{courier.kind === 'COURIER' && courier.name ? t('price.account', { courier: courier.name }) : t('price.accountOwn')}</p>
   if (transport.price === undefined) return <p className="fw-ppk-transport">{t('price.agreed')}</p>

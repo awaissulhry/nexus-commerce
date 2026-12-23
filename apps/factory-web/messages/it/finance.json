@@ -23,12 +23,18 @@
     "problem": {
       "both": "Intestatario e IBAN vanno insieme (entrambi vuoti eliminano il conto).",
       "iban": "Un IBAN: due lettere, due cifre di controllo e il conto (spazi ammessi).",
-      "ibanCheck": "Le cifre di controllo dell’IBAN non tornano: confrontalo con quello della banca."
+      "ibanCheck": "Le cifre di controllo dell’IBAN non tornano: confrontalo con quello della banca.",
+      "bothNumber": "L’intestatario va insieme all’IBAN o al numero di conto (tutto vuoto toglie il conto).",
+      "one": "L’IBAN o il numero di conto, non tutti e due.",
+      "bank": "Scrivete la banca: un numero di conto da solo non basta."
     },
     "save": "Salva il conto bancario",
     "stepUp": "Il salvataggio chiede un nuovo codice dell’app di autenticazione.",
     "title": "Conto bancario",
-    "updated": "Aggiornato"
+    "updated": "Aggiornato",
+    "number": "Numero di conto",
+    "numberHint": "Solo se la vostra banca non ha un IBAN.",
+    "swift": "SWIFT / BIC"
   },
   "basis": {
     "GROSS": "Prezzi IVA inclusa",
@@ -85,7 +91,22 @@
     "SELF_INVOICE_OFF": "Le autofatture attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "SELF_INVOICE_KIND": "L’app non può fare questo tipo di autofattura.",
     "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
-    "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo."
+    "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo.",
+    "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura. Scrivilo. Oppure vai avanti e scrivi che non ce l’ha: si chiede una volta sola.",
+    "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
+    "COMPANY_REGIME": "La nostra azienda ha ancora un regime fiscale italiano, ma il suo paese non è l’Italia. Correggi uno dei due.",
+    "COMPANY_VAT_NUMBER": "La nostra azienda ha ancora una partita IVA italiana, ma il suo paese non è l’Italia. Correggi uno dei due.",
+    "GOODS_START": "La merce è partita da un paese diverso da quello dell’azienda. Chiedi al consulente come si tassa questa vendita: l’app non lo decide.",
+    "GOODS_START_COUNTRY": "La sede da cui è partita la merce non ha ancora un paese. Scrivi il suo indirizzo: quel paese decide l’imposta.",
+    "HOME_TAX_CHANGED": "L’aliquota della nostra azienda è cambiata dopo questa bozza. Elimina la bozza e rifalla.",
+    "HOME_TAX": "Una vendita nel nostro stesso paese ha bisogno della sua aliquota. La scrive una volta chi gestisce l’azienda.",
+    "BANK_MISSING": "La fattura non dice dove pagare: la nostra azienda non ha ancora un conto bancario.",
+    "DEPOSIT_TWICE": "La merce è partita o è stata fatturata prima di questi soldi. Questa fattura li chiederebbe due volte: elimina la bozza. I soldi vanno sulla fattura della merce.",
+    "PRICE_ZERO": "C’è merce a prezzo zero: un omaggio, o un prezzo che nessuno ha scritto?",
+    "TERMS_DIFFER": "Gli ordini di questa fattura hanno termini di pagamento diversi: scade secondo quelli del cliente. Guarda il giorno.",
+    "VAT_CHANGED": "Queste righe hanno IVA 0 come per un’azienda di un altro Stato UE, ma secondo i dati fiscali di oggi il cliente non lo è. Rifai la bozza dalla merce, oppure metti l’IVA sulle righe.",
+    "VAT_DIFFERS": "L’ordine dice IVA 0 e la partita IVA del cliente non è provata: questa fattura ha l’IVA italiana. Prima controlla il numero, oppure scrivi perché va così.",
+    "VAT_ZERO_HOME": "La merce è stata consegnata in Italia, e questa fattura ha IVA 0. Prima chiedi al consulente, oppure scrivi perché va bene così."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
@@ -515,6 +536,8 @@
     },
     "creditNotesTitle": "Note di credito di questa fattura",
     "creditOf": "Questa nota di credito corregge la fattura",
+    "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
+    "weCount": "nessun giorno concordato: contiamo 30 giorni",
     "credited": "Note di credito",
     "deductedHere": "Detratto in questa fattura: {amount} (IVA inclusa)",
     "deposit": "{kind} · ordine {order}",
@@ -548,7 +571,8 @@
     "td02Draft": "Fattura di acconto (bozza)",
     "td02PaidBy": "Una fattura di acconto si paga tramite la sua richiesta di acconto.",
     "td02Waits": "La fattura di acconto attende il pagamento",
-    "title": "Acconti e incassi"
+    "title": "Acconti e incassi",
+    "writtenOff": "{amount} abbuonati"
   },
   "natura": {
     "N1": "Esclusa (art. 15)",
@@ -742,6 +766,9 @@
       "reference": "Questo riferimento bancario è già registrato: un bonifico conta una volta sola.",
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "state": "Il suo stato ora non lo consente: viene riletto.",
+      "sdiAnotherWay": "Questa fattura è già andata al fisco per un’altra strada. Per mandarla lo stesso, apri la fattura e premi Invia.",
+      "sdiDepositNotSent": "La fattura dell’acconto non è arrivata al fisco, quindi anche questa resta qui. Riprova tra qualche minuto.",
+      "sdiDepositRefused": "Il fisco ha rifiutato la fattura dell’acconto. Prima ripara quella, poi manda questa.",
       "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
@@ -964,6 +991,10 @@
   "send": {
     "body": "La fattura del {date} va allo SDI tramite l’intermediario. La risposta arriva da sola.",
     "bodyAgain": "L’ultimo invio non si è concluso. Prima chiediamo all’intermediario, così la fattura del {date} non parte mai due volte.",
+    "depositsFirst": "La fattura dell’acconto {numbers} va prima, con lo stesso clic.",
+    "wentAnotherWay": "Questa fattura è già andata al fisco per un’altra strada: l’ha mandata il commercialista, o qualcuno l’ha detto. La mandi lo stesso?",
+    "allTheSame": "Mandala lo stesso",
+    "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
     "sending": "Invio in corso…",
     "title": "Inviare {number} allo SDI?",
     "titleAgain": "Inviare di nuovo {number}?"
@@ -1197,6 +1228,7 @@
     },
     "sentence": {
       "bank": "Questo conto va sulle tue fatture: scrivi il codice della tua app di autenticazione.",
+      "newAccount": "Si potrà chiedere ai clienti di pagare su questo conto: scrivi il codice della tua app di autenticazione.",
       "costing": "La scelta del metodo di costo per questa società è una decisione del commercialista: scrivi il codice della tua app di autenticazione.",
       "fix": "Correggere una fattura scartata e reinviarla: scrivi il codice della tua app di autenticazione.",
       "issue": "Emettere una fattura le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
@@ -1245,7 +1277,8 @@
     "summary": "Riepilogo IVA",
     "taxable": "Imponibile",
     "title": "Totali",
-    "vat": "IVA"
+    "vat": "IVA",
+    "writtenOff": "Abbuonato"
   },
   "vat": {
     "otherCode": "Natura {code} (vedi la norma stampata in fattura).",
@@ -1253,5 +1286,15 @@
     "vies": "La partita IVA del cliente era valida al VIES il {date}.",
     "whyLabel": "Perché senza IVA: {code}",
     "whyTitle": "Perché senza IVA?"
+  },
+  "homeTax": {
+    "title": "L’imposta sulle vostre fatture",
+    "type": "Scrivi l’aliquota",
+    "change": "Cambia l’aliquota",
+    "leaves": "La merce lascia il paese ({country})",
+    "stays": "La merce resta nel paese ({country})",
+    "export": "0 %, e la fattura dice “Esportazione di merci”",
+    "none": "Ancora nessuna aliquota: una tale fattura la aspetta",
+    "who": "La scrive il titolare sulla pagina dell’azienda."
   }
 }

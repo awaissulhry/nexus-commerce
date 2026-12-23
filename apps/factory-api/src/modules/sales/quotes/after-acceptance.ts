@@ -1,7 +1,7 @@
 import { depositDueDaysFor } from '../terms/store'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { acceptanceMail, customerPaperNumber, quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
+import { acceptanceMail, customerPaperNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { command, type CommandCaller } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { sendEmail } from '../../../platform/email-out/outbound'
@@ -54,7 +54,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`)
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true } })
-    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt)
+    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt, quote.companyId)
     const deposit = await requestDepositInCommand(
       tools,
       {
@@ -93,7 +93,7 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     const { tx } = tools
     const version = await tx.quoteVersion.findUnique({ where: { id: ids.versionId }, select: VERSION_FACTS })
     if (!version || version.status !== 'ACCEPTED') throw new InvalidStateError('The quote version is not accepted.')
-    const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true, number: true, customerSeq: true, contactId: true } })
+    const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true, customerSeq: true, contactId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { signerName: true, acceptedAt: true } })
     const contact = quote.contactId ? await tx.partyContact.findUnique({ where: { id: quote.contactId }, select: { email: true, status: true, erasedAt: true } }) : null
     const link = await tx.quoteAcceptance.findFirst({ where: { versionId: version.id }, select: { link: { select: { email: true } } } })
@@ -105,7 +105,7 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     // words KEEPS the office's (unique for the factory's bank).
     const number = customerPaperNumber('QUOTE', quote.customerSeq, version.revision)
     const deposit = await depositOfVersion(tx, version.id)
-    const depositText = deposit ? (await instructionsFor(tx, deposit, quoteDocumentNumber(quote.number, version.revision), language)).text : null
+    const depositText = deposit ? (await instructionsFor(tx, deposit, language)).text : null
     const file = version.documentSha256 ? await tx.storedFile.findFirst({ where: { recordType: 'Quote', recordId: ids.quoteId, sha256: version.documentSha256, status: 'AVAILABLE' }, select: { id: true } }) : null
     const sender = version.sentById ? await tx.user.findUnique({ where: { id: version.sentById }, select: { id: true, displayName: true, email: true } }) : null
     if (!to || !sender) {

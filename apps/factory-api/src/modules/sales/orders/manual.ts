@@ -13,7 +13,7 @@ import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/n
 import { depositRequestFor } from '@nexus/factory-domain/sales/deposits/deposits'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
-import { isIssueList, MAX_QUOTE_LINES, MAX_TEXT, priceBasisOf, versionTaxModeOf, type DepositKind, type SaleTaxMode } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isIssueList, MAX_QUOTE_LINES, MAX_TEXT, priceBasisOf, type DepositKind, type SaleTaxMode } from '@nexus/factory-domain/sales/quotes/quotes'
 import { depositDueDaysOf, quoteDefaultsOf, type Instalment } from '@nexus/factory-domain/sales/terms/terms'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { Dec, HUNDRED, parseDecimal } from '@nexus/factory-domain/tax/decimal'
@@ -37,7 +37,7 @@ import type { LineCheckLine } from '../line-checks/index' // owr-s2-ov2a
 import { decideTreatment, type SheetCache } from '../quotes/pricing'
 import { quoteRulesFor } from '../quotes/rules'
 import { billToWithoutAddress, partySnapshotsOf } from '../quotes/send'
-import { quotePartyOf, storedVat, type QuoteParty } from '../quotes/store'
+import { quotePartyOf, saleTaxModeOf, storedVat, type QuoteParty } from '../quotes/store'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
 import { orderTakingChecks } from '../../parties/holds/stops'
 import { termsForParty } from '../terms/terms'
@@ -154,7 +154,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const company = await db.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
   // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
-  const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, today, now), company.id)
+  const party = await withCompanyTerms(db, await quotePartyOf(db, body.partyId, today, now, company.id), company.id)
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   if (!party.isCustomer) return [{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }]
   // owr-s2-ov3 (BLOCKS A15–A18): the customer's stops, each the kit's check (passable by who may lift it), said beside the rest.
@@ -162,7 +162,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const stops: CheckResult[] = []
   if (party.row.status === 'BLOCKED' || party.row.status === 'ARCHIVED') stops.push(orderStopCheck(party.row.status === 'BLOCKED' ? 'PARTY_BLOCKED' : 'PARTY_ARCHIVED', ORDER_STOP_WORDS.party(party.row.legalName, party.row.status), may))
   const treatment = decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
+  const taxMode = saleTaxModeOf(party)
 
   // Its ORDERS contact, its default addresses (as a new quote takes them).
   const contactId =

@@ -293,6 +293,8 @@ export interface PlanResult {
   readonly warnings: readonly PlanWarning[]
   /** B-W2a-22: per requirement (same order), how its parts were covered, and the firm planned order it carries. */
   readonly netting: readonly RequirementNetting[]
+  /** The things of the order lines that are not counted for orders (PlanInput.uncounted): on no requirement above. */
+  readonly uncounted: readonly { readonly orderLineId: string; readonly itemId: string }[]
 }
 
 /** B-W2a-22: how one requirement was netted, part by part (./mrp/net), and the firm planned order it carries. */
@@ -375,6 +377,8 @@ export interface PlanInput {
    * whose order line no longer needs the material is free supply again. Left out: W2a's netting exactly.
    */
   readonly orderSpecific?: OrderSpecificInput
+  /** The materials that are not counted for orders (./mrp/counted): no order needs them here, so none is short of them. Left out: none. */
+  readonly uncounted?: ReadonlySet<string>
   /** B-W2b-GB29 (G222): the open sample work orders of no order line (`sampleOrderLines`); left out: none. */
   readonly sampleWorkOrders?: readonly PlanSampleWorkOrder[]
 }
@@ -431,6 +435,7 @@ export function planRequirements(input: PlanInput): PlanResult {
   const drafts: SourceDraft[] = []
   const draftOf = new Map<string, SourceDraft>()
   const bomLineSupplier = new Map<string, string | null>()
+  const uncounted = new Map<string, { readonly orderLineId: string; readonly itemId: string }>()
   let planned = 0
   // B-W2b-GB29 (G222): the sample work orders of no order line, as stand-in lines and cells after the orders.
   const samples = sampleOrderLines(input.sampleWorkOrders ?? [])
@@ -458,6 +463,8 @@ export function planRequirements(input: PlanInput): PlanResult {
         const code = items.get(bomLine.itemId)?.code ?? 'a material'
         if (colourIn(bomLine, line.colourwayId) === undefined) {
           warn({ code: 'COLOURWAY_NOT_IN_BOM', message: `${label}: BOM line ${bomLine.seq} (${code}) names no colour for this colourway; it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId })
+        } else if (input.uncounted?.has(bomLine.itemId)) {
+          continue // no order is short of it; only a colour nobody chose is still said
         } else if (netQuantity(bomLine, row.size) === null) {
           warn({ code: 'SIZE_NOT_IN_BOM', message: `${label}: size ${row.size} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
         } else if (!units || baseFactor(bomLine.uom, units) === null) {
@@ -465,13 +472,15 @@ export function planRequirements(input: PlanInput): PlanResult {
         }
       }
       // B-W2b-293: the multi-level explosion when the run gives it, else W1's one level.
-      const exploded = input.perGarment?.(line, row.size) ?? exactRequirements(revision.lines, { sizes: [row.size], colourwayIds: [line.colourwayId] }, unitsOf).map((need) => ({
+      const all = input.perGarment?.(line, row.size) ?? exactRequirements(revision.lines, { sizes: [row.size], colourwayIds: [line.colourwayId] }, unitsOf).map((need) => ({
         itemId: need.itemId,
         itemColourId: need.itemColourId,
         quantity: need.quantity,
         lineIds: need.lineIds,
       }))
       // B-W2b-318 (PLN-081): the material's and the garment's scrap and yield.
+      const exploded = input.uncounted?.size ? all.filter((need) => !input.uncounted!.has(need.itemId)) : all
+      for (const need of all) if (input.uncounted?.has(need.itemId)) uncounted.set(`${line.orderLineId}|${need.itemId}`, { orderLineId: line.orderLineId, itemId: need.itemId })
       const perPiece = withScrapYield(input.scrapYield, line, row.size, exploded)
       const draft: SourceDraft = { line, size: row.size, sizeIndex, ordered: row.pieces, made: 0, perPiece, openCells: [] }
       drafts.push(draft)
@@ -772,5 +781,5 @@ export function planRequirements(input: PlanInput): PlanResult {
   )
   const requirements = rows.map(({ netting: _netting, ...row }, index) => ({ seq: index + 1, ...row }))
   const netting = rows.map((row, index) => ({ seq: index + 1, itemId: row.itemId, itemColourId: row.itemColourId, ...row.netting }))
-  return { orderLines: planned, requirements, warnings, netting }
+  return { orderLines: planned, requirements, warnings, netting, uncounted: [...uncounted.values()] }
 }

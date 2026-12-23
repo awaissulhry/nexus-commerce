@@ -1083,6 +1083,13 @@ describe('owr-s1-5: deleted messages, the bin, photos, file tags, the floor tag,
     expect(html).toContain('aria-label="Reply"')
     expect(html.indexOf('fw-rt-quick')).toBeLessThan(html.indexOf('fw-rt-msg-more'))
   })
+  it('never more than two round buttons beside the arrow (a third stands outside the narrow chat): while OK is offered, the bin waits in the menu', () => {
+    const doors: CardActions = { onDelete: () => undefined, onReply: () => undefined, onOk: () => undefined }
+    const labels = (message: CardMessage) => [...withDoors(message, OWNER, doors).matchAll(/class="fw-rt-quick[^"]*" aria-label="([^"]+)"/g)].map((found) => found[1])
+    expect(labels(base)).toHaveLength(2)
+    expect(labels(base)).not.toContain('Delete this message')
+    expect(labels({ ...base, mine: true })).toContain('Delete this message')
+  })
   it('a quote of a deleted message says "This message was deleted", never its words', () => {
     expect(quoteOf({ id: 'q', author: 'Bianca Brand', excerpt: '', at: 'x', deleted: true }).text).toEqual({ key: 'deleted' })
   })

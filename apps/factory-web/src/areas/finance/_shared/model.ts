@@ -22,6 +22,7 @@ import {
 } from './api'
 import { parsePrice } from '../../../lib/typed-price'
 // N33: the filter bars above the lists.
+import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/ledger'
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
@@ -200,15 +201,20 @@ export const PAY_TONE: Record<PayState, Tone> = { NONE: 'neutral', BY_DEPOSIT: '
  * Whether an invoice is paid (A2 SCR-080 "Payment: Unpaid · Part paid · Paid · Overdue 12 days"): null without the price
  * grain (the column is not drawn). A draft is nothing yet; a TD02 is paid by its deposit; a TD04 asks nothing.
  */
-export function payStateOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'paidAmount' | 'openAmount' | 'dueDate'>, today: string): { state: PayState; days: number } | null {
+export function payStateOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'paidAmount' | 'openAmount' | 'dueDate'> & Partial<Pick<InvoiceRow, 'issueDate'>>, today: string): { state: PayState; days: number } | null {
   if (invoice.status === 'DRAFT') return { state: 'NONE', days: 0 }
   if (invoice.docType === 'TD02') return { state: 'BY_DEPOSIT', days: 0 }
   if (invoice.docType === 'TD04') return { state: 'CREDIT', days: 0 }
   if (invoice.openAmount === undefined) return null
   if (invoice.openAmount <= 0) return { state: 'PAID', days: 0 }
-  if (invoice.dueDate && invoice.dueDate < today) return { state: 'OVERDUE', days: daysBetween(invoice.dueDate, today) }
+  // Nobody agreed on a day: it counts from the day the law gives, as in To do and in the reminders.
+  const due = invoice.dueDate ?? lawDayOf(invoice.issueDate)
+  if (due && due < today) return { state: 'OVERDUE', days: daysBetween(due, today) }
   return { state: (invoice.paidAmount ?? 0) > 0 ? 'PART_PAID' : 'UNPAID', days: 0 }
 }
+
+/** The day an invoice counts from when nobody agreed on one: 30 days after its own. */
+export const lawDayOf = (issueDate: string | null | undefined): string | null => (issueDate ? addDays(issueDate, DAYS_WITHOUT_TERMS) : null)
 
 /** The invoice's due date from its payment terms (the first instalment that has one). */
 export function dueDateOf(invoice: Pick<Invoice, 'paymentTerms'>): string | null {
@@ -317,8 +323,10 @@ export function selectionHeld(ddts: ReadonlyArray<{ partyId: string; companyId: 
 }
 
 /** The type the rule suggests for these DDTs together: one DDT in its 12 days → TD01; else TD24 (one month). */
-export function suggestedType(ddts: ReadonlyArray<{ immediate: Pick<Deadline, 'state'> }>): 'TD01' | 'TD24' {
-  return ddts.length === 1 && ddts[0]!.immediate.state !== 'LATE' ? 'TD01' : 'TD24'
+export function suggestedType(ddts: ReadonlyArray<{ immediate: Pick<Deadline, 'state'> | null }>): 'TD01' | 'TD24' {
+  // A company outside Italy: one kind of invoice.
+  if (ddts.length > 0 && ddts.every((ddt) => ddt.immediate === null)) return 'TD01'
+  return ddts.length === 1 && ddts[0]!.immediate?.state !== 'LATE' ? 'TD01' : 'TD24'
 }
 
 // ---- the record: journey, next step, checks --------------------------------------------------------------------------------------
@@ -373,7 +381,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none'
+export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -390,6 +398,12 @@ export const CHECK_CODES = [
   'BUYER',
   'FATTURAPA',
   'DEPOSIT_NOT_OFF',
+  'DEPOSIT_TWICE',
+  'VAT_DIFFERS',
+  'VAT_CHANGED',
+  'VAT_ZERO_HOME',
+  'TERMS_DIFFER',
+  'PRICE_ZERO',
   'DEPOSIT_MISSING',
   'DEPOSIT_STATE',
   'DEPOSIT_CURRENCY',
@@ -425,8 +439,26 @@ export const CHECK_CODES = [
   'SELF_INVOICE_MISSING',
 ] as const
 
+/** What names one field that is missing: said by its own name, repaired at its own place. */
+const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
+  'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
+  'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },
+  'company/country/VAT_NUMBER': { key: 'check.COMPANY_VAT_NUMBER', fix: 'companyPage' },
+  'company/homeTaxRatePct/CHANGED': { key: 'check.HOME_TAX_CHANGED', fix: 'lines' },
+  'company/homeTaxRatePct': { key: 'check.HOME_TAX', fix: 'companyPage' },
+  'shipment/site/country': { key: 'check.GOODS_START_COUNTRY', fix: 'companyPage' },
+  'shipment/site': { key: 'check.GOODS_START', fix: 'companyPage' },
+  'company/bank': { key: 'check.BANK_MISSING', fix: 'bank' },
+}
+/** The missing fields a refusal names, as problems the page can lead to; empty: it names none. */
+export const namedProblems = (error: unknown): { code: string; path: string; message: string }[] =>
+  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: '' })).filter((problem) => NAMED_CHECKS[problem.path] !== undefined) : []
+
 /** A failed check as words and where to fix it (never the API's English). */
 export function checkOf(problem: { code: string; path: string }): { key: string; fix: CheckFix } {
+  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site').replace(/^override\/NO_TAX_NUMBER$/, 'party/taxIdentity/vatNumber')]
+  if (named) return named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path
   let fix: CheckFix = 'none'
@@ -610,7 +642,30 @@ export function paymentProblems(input: { partyId: string | null; amount: string;
   return problems
 }
 
-/** "Suggest": the amount placed on the items oldest first, each up to what it asks (minor units by item id). */
+const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, '').toUpperCase()
+/** A customer as the pages of the money name it: the name everybody knows it by, else its legal one. Papers and mails keep the legal name. */
+export const knownName = (party: { readonly name?: string | undefined; readonly tradeName?: string | null | undefined; readonly legalName: string }): string => party.name?.trim() || party.tradeName?.trim() || party.legalName
+
+/** Whether the bank's words name a paper: its own number, a deposit's code, or its order's number. */
+const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber' | 'code'>): boolean => [item.number, item.code, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
+
+/**
+ * The papers in the order money goes on them: one that asks exactly this amount before all (or a little more, what a bank keeps: `within`),
+ * then those the bank's words name, then the one due first. `ask`: several ask exactly this amount and the words name none of them alone: a
+ * person says which.
+ */
+export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber' | 'code'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
+  const due = [...items].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.date.localeCompare(b.date))
+  const named = words.trim() === '' ? [] : due.filter((item) => namedIn(words, item))
+  const exact = amount > 0 ? due.filter((item) => item.openAmount === amount) : []
+  const both = exact.filter((item) => named.includes(item))
+  const near = exact.length === 0 && named.length === 0 && amount > 0 ? due.filter((item) => (item.openAmount ?? 0) > amount && item.openAmount! - amount <= within) : []
+  const one = exact.length === 1 ? exact[0] : both.length === 1 ? both[0] : near.length === 1 ? near[0] : undefined
+  const front = one ? [one, ...named.filter((item) => item !== one)] : named
+  return { order: [...front, ...due.filter((item) => !front.includes(item))], ask: one || exact.length < 2 ? [] : exact }
+}
+
+/** "Suggest": the amount placed on the items in their order, each up to what it asks (minor units by item id). */
 export function suggestPlacement(items: readonly Pick<OpenItem, 'id' | 'openAmount'>[], amount: number): Record<string, number> {
   const plan: Record<string, number> = {}
   let left = amount
@@ -729,8 +784,13 @@ export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
+    const named = namedProblems(error)[0]
+    if (named) return { key: checkOf(named).key, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/WENT_ANOTHER_WAY')) return { key: 'problem.write.sdiAnotherWay', reload: true }
+    if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
+    if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
     const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
     if (first) return { key: `problem.write.${first}`, reload: false }
@@ -785,3 +845,6 @@ export function withParams(search: string, next: Readonly<Record<string, string 
   const text = params.toString()
   return text ? `?${text}` : ''
 }
+
+/** Whether an invoice is an Italian document: only there its kind has an Italian code. A buyer of a company outside Italy is kept plainly. */
+export const ofItaly = (invoice: { readonly billTo: Readonly<Record<string, unknown>> }): boolean => invoice.billTo.kind !== 'PLAIN'

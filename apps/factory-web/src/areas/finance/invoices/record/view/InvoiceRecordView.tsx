@@ -12,7 +12,7 @@ import { hasRecordPage, recordAddress } from '../../../../../lib/records/record-
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { Invoice } from '../../../_shared/api'
-import { creditHeld, dayInstant, nextStepOf, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
+import { creditHeld, dayInstant, knownName, nextStepOf, ofItaly, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
 import { refundHref, xmlHref } from '../../daily/model'
 import { RECORD_TABS, type InvoiceDepthSlots, type InvoiceRecordActions, type InvoiceRecordModel, type RecordTab } from '../record-model'
 import { DEPTH } from '../../test-mode/depth'
@@ -105,7 +105,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
   const checks = model.checks?.value ?? null
   const sdi = model.sdi?.value ?? null
   // Without a connection to the tax office nothing is sent there from here: the next step is the money.
-  const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === null
+  const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === 'accountant' || depth?.taxOffice === null
   const step = nextStepOf(invoice, sdi, model.can, checks, noTaxOffice)
   const stepHeld = step.held ? t(step.held.key, step.held.params) : model.busy ? t('held.busy') : null
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
@@ -203,10 +203,10 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           ref:
             hasRecordPage('Party', OFFICE_PAGES) && model.can.viewParties ? (
               <Link className="fw-fin-link" href={`${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}`}>
-                {invoice.party.legalName}
+                {knownName(invoice.party)}
               </Link>
             ) : (
-              invoice.party.legalName
+              knownName(invoice.party)
             ),
           // ONE pill: a draft's state, else where it is at SDI.
           status: draft || (noTaxOffice && invoice.status === 'ISSUED') ? <Pill tone={draft ? STATUS_TONE[invoice.status] : 'success'}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,
@@ -216,7 +216,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           // SDI & documents' "Number and date"), the orders are the Lines card's "Orders" fact (LinesTab).
           meta: (
             <>
-              <Tag tone="neutral">{t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType })}</Tag>
+              <Tag tone="neutral">{ofItaly(invoice) ? t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType }) : t(`docType.${invoice.docType}`)}</Tag>
               {model.can.price && pay && pay.state !== 'NONE' && <Tag tone={PAY_TONE[pay.state]}>{t(`pay.${pay.state}`, { count: pay.days })}</Tag>}
               {rejected && sdi?.deadline && <Tag tone="danger">{t(sdi.deadline.overdue ? 'record.resendOverdue' : 'record.resendBy', { date: day(sdi.deadline.deadline), count: sdi.deadline.workingDaysLeft })}</Tag>}
               {draft && invoice.deadline && (
@@ -291,7 +291,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
               {tab === 'sdi' && (
                 <div className="fw-fin-stack">
                   {/* A company without a connection to the tax office reads nothing of sending there. */}
-                  {noTaxOffice ? depth?.taxOffice === 'none' && <p className="fw-fin-hint">{desk('tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
+                  {noTaxOffice ? depth?.taxOffice != null && <p className="fw-fin-hint">{desk(depth.taxOffice === 'accountant' ? 'tax.accountant' : 'tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
                   <DocumentsTab invoice={invoice} model={model} actions={actions} />
                 </div>
               )}

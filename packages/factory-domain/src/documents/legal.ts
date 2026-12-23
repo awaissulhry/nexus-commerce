@@ -1,8 +1,9 @@
 import type { Issue } from '../core/errors'
 import { isCurrencyCode } from '../core/money'
+import { countryOfCompany, taxNumberName } from '../tax/abroad'
 import { parseDecimal } from '../tax/decimal'
 import { formatMajorAmount } from './format'
-import { countryName, DOCUMENT_WORDS } from './i18n'
+import { countryNameAnywhere, DOCUMENT_WORDS } from './i18n'
 import type { CompanyLegal, DocumentLanguage, PostalAddress } from './model'
 
 /**
@@ -28,10 +29,7 @@ import type { CompanyLegal, DocumentLanguage, PostalAddress } from './model'
 const SEPARATOR = ' · '
 
 /** The country a company's papers are made in: its registered office's, else the company's, else Italy. */
-export const companyCountry = (company: Pick<CompanyLegal, 'address' | 'country'>): string => {
-  const code = [company.address?.country, company.country].map((value) => value?.trim().toUpperCase() ?? '').find((value) => value !== '')
-  return code ?? 'IT'
-}
+export const companyCountry = (company: Pick<CompanyLegal, 'address' | 'country'>): string => countryOfCompany(company)
 
 /** Whether Italian law makes the company's papers (c.c. art. 2250, the e-invoice through SdI). */
 export const inItaly = (company: Pick<CompanyLegal, 'address' | 'country'>): boolean => companyCountry(company) === 'IT'
@@ -44,12 +42,15 @@ export const siteCountry = (site: { readonly address: unknown }, company: { read
 export const addressComplete = (address: PostalAddress | null | undefined): address is PostalAddress =>
   !!address && filled(address.line1) && filled(address.city) && filled(address.country) && (filled(address.postalCode) || address.country.trim().toUpperCase() !== 'IT')
 
-/** An address on one line: "Via Esempio 1, 20121 Milano (MI)", the country added when it is not Italy. */
-export function addressLine(address: PostalAddress, language: DocumentLanguage): string {
+/**
+ * An address on one line: "Via Esempio 1, 20121 Milano (MI)". The country is left out only between two addresses in Italy: `home` is the country of
+ * whoever writes the paper: on the paper of a company abroad Italy is a country like any other (null: the paper goes over a border, every address on it names its country).
+ */
+export function addressLine(address: PostalAddress, language: DocumentLanguage, home: string | null = 'IT'): string {
   const street = [address.line1, address.line2].filter((part): part is string => typeof part === 'string' && part.trim() !== '').map((part) => part.trim())
   const province = address.province?.trim() ? ` (${address.province.trim()})` : ''
   const place = `${address.postalCode?.trim() ?? ''} ${address.city.trim()}${province}`.trim()
-  const country = address.country.toUpperCase() === 'IT' ? [] : [countryName(address.country, language)]
+  const country = address.country.toUpperCase() === 'IT' && home === 'IT' ? [] : [countryNameAnywhere(address.country, language)]
   return [...street, place, ...country].join(', ')
 }
 
@@ -90,11 +91,11 @@ export function legalName(company: CompanyLegal, language: DocumentLanguage): st
 export function legalLines(company: CompanyLegal, language: DocumentLanguage): string[] {
   const words = DOCUMENT_WORDS[language].legal
   const lines: string[] = []
-  if (company.address) lines.push(`${words.registeredOffice}: ${addressLine(company.address, language)}`)
   const italian = inItaly(company)
+  if (company.address) lines.push(`${words.registeredOffice}: ${addressLine(company.address, language)}`)
   const tax = [
-    filled(company.vatNumber) ? `${words.vat} ${company.vatNumber.trim()}` : null,
-    filled(company.fiscalCode) ? `${italian ? words.fiscalCode : words.taxNumberAbroad} ${company.fiscalCode.trim()}` : null,
+    filled(company.vatNumber) ? `${italian ? words.vat : numberAbroad(company, 'vatNumber', language)} ${company.vatNumber.trim()}` : null,
+    filled(company.fiscalCode) ? `${italian ? words.fiscalCode : numberAbroad(company, 'fiscalCode', language)} ${company.fiscalCode.trim()}` : null,
   ].filter((part): part is string => part !== null)
   if (tax.length > 0) lines.push(tax.join(SEPARATOR))
   const register = (
@@ -115,6 +116,9 @@ export function legalLines(company: CompanyLegal, language: DocumentLanguage): s
   return lines
 }
 
+/** The name a company outside Italy gives its own tax number (tax/abroad.ts: NTN, STRN, VAT number, Tax number). */
+const numberAbroad = (company: CompanyLegal, field: 'vatNumber' | 'fiscalCode', language: DocumentLanguage): string => taxNumberName(companyCountry(company), field, company[field] ?? '', language)
+
 /** The register entry of a company outside Italy, as it wrote it (the office and the number, either may stand alone); null: none. */
 function registerAbroad(company: CompanyLegal, language: DocumentLanguage): string | null {
   const entry = [company.reaOffice, company.reaNumber].filter(filled).map((part) => part.trim())
@@ -127,7 +131,11 @@ export function legalFooter(company: CompanyLegal, language: DocumentLanguage): 
   return [
     legalName(company, language),
     company.address ? `${words.registeredOffice}: ${addressLine(company.address, language)}` : null,
-    filled(company.vatNumber) ? `${words.vat} ${company.vatNumber.trim()}` : !inItaly(company) && filled(company.fiscalCode) ? `${words.taxNumberAbroad} ${company.fiscalCode.trim()}` : null,
+    filled(company.vatNumber)
+      ? `${inItaly(company) ? words.vat : numberAbroad(company, 'vatNumber', language)} ${company.vatNumber.trim()}`
+      : !inItaly(company) && filled(company.fiscalCode)
+        ? `${numberAbroad(company, 'fiscalCode', language)} ${company.fiscalCode.trim()}`
+        : null,
     !inItaly(company) ? registerAbroad(company, language) : filled(company.reaOffice) && filled(company.reaNumber) ? words.rea(company.reaOffice.trim(), company.reaNumber.trim()) : null,
     company.shareCapital !== null && company.shareCapital !== undefined ? `${words.shareCapital} ${formatMajorAmount(company.shareCapital, company.currency, language)}` : null,
     company.soleShareholder === true ? words.soleShareholder : null,

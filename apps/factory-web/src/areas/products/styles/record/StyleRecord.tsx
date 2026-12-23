@@ -188,7 +188,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   /** The shipments that left with a paper taken back here, in words. */
   const [wentOut, setWentOut] = useState<string | null>(null)
   const [addingPapers, setAddingPapers] = useState(false)
-  const leftWith = (went: Parameters<typeof wentOutWords>[0]) => wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
+  const leftWith = (went: Parameters<typeof wentOutWords>[0], how: 'said' | 'saidBefore' = 'said'): string | null => {
+    const shipments = wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
+    return shipments === null ? null : t(`compliance.docs.wentOut.${how}`, { shipments })
+  }
   const [typeChanges, setTypeChanges] = useState<Part<StyleTypeChanges>>({ status: 'idle' })
   const [taskPeople, setTaskPeople] = useState<PanelRead<readonly Assignable[]> | null>(null)
   const [cost, setCost] = useState<Part<CostSheetView>>({ status: 'idle' })
@@ -427,7 +430,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // (anyone who may change the style) or the edit rule (product.styles.editRule.override) — opens the ONE "Do it anyway…" window; its
   // button sends the same write again with `override`. Another stop, or one this person may not pass, is the refusal as before.
   const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; send: (override: OverrideInput) => void } | null>(null)
-  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
+  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || warning.code === 'SIZE_ADDED' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
 
   /** One write; true when the server took it. A 409 reads the style again and says why. `anyway`: the act's words, sent again with a reason. */
   const run = useCallback(
@@ -791,7 +794,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // while the Overview shows for a person who reads the BOM (the gate's own right, product.bom.view) — its blockers are the rows, the
   // same blockers the ONE count (list-model thingsBeforeRelease) counts on the gate summary; read again when the draft's BOM changes.
   const draftId = value?.revisions.find((entry) => entry.status === 'DRAFT')?.id ?? null
-  const gateKey = `${versionKey ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}`
+  // The count and its rows are read at the same moments: a change of the product's own facts (its sizes, its kind) too, not only of the draft.
+  const gateKey = `${versionKey ?? ''}:${value?.version ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}:${routing.status === 'ready' ? routing.value.revision.version : ''}`
   const gateWanted = can.bomView && tab === 'overview' && draftId !== null
   const [gateDetail, setGateDetail] = useState<Part<GateView>>({ status: 'idle' })
   useEffect(() => {
@@ -916,6 +920,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       if (draft && draft.id !== revisionId) router.replace(hrefFor('overview', draft.id))
       setDialog({ kind: 'release' })
     },
+    onColour: () => setDialog({ kind: 'colourway', colourwayId: null }),
     onChanged: reloadAll,
   })
 
@@ -1158,12 +1163,14 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             run(async () => {
               if (!revisionId) return
               const sha256 = await sha256Of(file)
+              let before: string | null = null
               // One PDF for both papers: the same file, once for each of them.
               for (const paper of both ? ([kind, kind === 'USER_INFORMATION' ? 'DECLARATION_OF_CONFORMITY' : 'USER_INFORMATION'] as const) : [kind]) {
                 const announced = await announceDocument(api, styleId, { revisionId, kind: paper, language, number: paper === kind ? number : null, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256, ...(both ? { holdsBoth: true } : {}) })
                 await putToStore(announced.upload, file)
-                await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+                before ??= leftWith(await confirmDocument(api, styleId, announced.documentId, announced.fileId), 'saidBefore')
               }
+              setWentOut(before)
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
           onTellCompliance: (draft) =>
@@ -1175,7 +1182,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onTakeBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             void run(async () => {
-              setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId)))
+              setWentOut(leftWith((await takeBackDocument(api, styleId, documentId, fileId)).wentOut))
               await again()
             }).then((went) => {
               if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => {
@@ -1187,12 +1194,13 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onAddPapers: () => setAddingPapers(true),
           onPutBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            let inForce = true
             void run(async () => {
-              await takeBackDocument(api, styleId, documentId, fileId, true)
+              inForce = (await takeBackDocument(api, styleId, documentId, fileId, true)).inForce
               setWentOut(null)
               await again()
             }).then((put) => {
-              if (put) doneWithUndo({ message: t('compliance.docs.putBackDone'), undo: async (key) => setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId, false, key))), onAnswer: () => void again() })
+              if (put) doneWithUndo({ message: t(inForce ? 'compliance.docs.putBackDone' : 'compliance.docs.putBackOld'), undo: async (key) => setWentOut(leftWith((await takeBackDocument(api, styleId, documentId, fileId, false, key)).wentOut)), onAnswer: () => void again() })
             })
           },
           onDownload: (documentId, fileId) => {

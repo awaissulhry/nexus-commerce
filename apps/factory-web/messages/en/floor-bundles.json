@@ -235,6 +235,10 @@
     "WORK_ORDER_ON_HOLD": {
       "message": "The work order is on hold: its bundles change once quality lifts the hold.",
       "fix": "Put the bundle aside and ask your team leader."
+    },
+    "LABELS_AT_SPLIT": {
+      "message": "That number cannot be right.",
+      "fix": "Count once more how many of these garments have their label."
     }
   },
   "split": {
@@ -269,6 +273,13 @@
       "quantity": "Type how many come off: 1 to {max}"
     },
     "done_one": "{count} garment split off {parent} into new bundle {code} ({reason}). {live} stay in {parent}.",
-    "done_other": "{count} garments split off {parent} into new bundle {code} ({reason}). {live} stay in {parent}."
+    "done_other": "{count} garments split off {parent} into new bundle {code} ({reason}). {live} stay in {parent}.",
+    "labels": {
+      "title_one": "Does this garment have its label?",
+      "title_other": "How many of these {count} have their label?",
+      "body": "Some garments of this bundle have their garment label and some have none. Look at the ones that come off.",
+      "pad": "With a label",
+      "held": "Type how many have their label: 0 to {max}"
+    }
   }
 }

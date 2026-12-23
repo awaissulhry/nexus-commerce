@@ -59,7 +59,7 @@ export const NAMED_CALLS = USUAL_CALLS.map(({ code }) => {
 /** Nothing of the usual things is there; the person may fill in every part. */
 export const EMPTY_SETUP: SetupAnswer = {
   numbers: { companies: [{ companyId: COMPANIES[0]!.id, code: COMPANIES[0]!.code, name: 'Officina Demo', may: true, needed: START_KINDS.length, missing: missingSeries }] },
-  sizes: { may: true, lists: 0, missing: USUAL_SCALES.map(({ code, name }) => ({ code, name })) },
+  sizes: { may: true, lists: 0, missing: USUAL_SCALES.map(({ code, name }) => ({ code, name })), look: [] },
   departments: { may: true, departments: [], missingCentres: [], missingStations: [] },
   baskets: { sites: [{ ...plant, on: false, may: true }] },
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
@@ -82,7 +82,7 @@ export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morning
 export const NO_PHONES: PhonesLine = { count: 0, broken: 0, names: [], more: 0, withoutPhone: 0, ringNow: 0, phones: [] }
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
-  sizes: { may: true, lists: 2, missing: [] },
+  sizes: { may: true, lists: 2, missing: [], look: [] },
   departments: { may: true, departments: SIX, missingCentres: [], missingStations: [] },
   baskets: { sites: [{ ...plant, on: true, may: true }] },
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },

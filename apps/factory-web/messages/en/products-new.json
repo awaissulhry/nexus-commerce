@@ -12,7 +12,7 @@
   "wayLine": {
     "LIKE": "Sizes, materials and route come along",
     "DESIGN": "Their page is here already",
-    "EMPTY": "Only a name. All the rest later"
+    "EMPTY": "Name, sizes and colours. All the rest later"
   },
   "make": "Make it",
   "busy": "It is being made. Wait a moment.",
@@ -78,7 +78,8 @@
     "onlyThey": "Only {name} sees and orders it.",
     "fill": "There is no Undo: change it later on its page.",
     "askFill": "The production manager gets a card and puts it into use. There is no Undo: change it later on its page.",
-    "empty": "It starts as a draft."
+    "empty": "It starts as a draft.",
+    "emptyNoColour": "It starts as a draft. Without a colour it stays one."
   },
   "which": "Which design?",
   "fromOrder": "from their order {number}",
@@ -114,7 +115,11 @@
     "askedCertificate": "{name} was asked about the certificate.",
     "askFailed": "The card could not be written: ask on its page.",
     "leftOut": "Some parts could not come along: look at its page.",
-    "undone": "Taken back. It is in the archive."
+    "undone": "Taken back. It is in the archive.",
+    "certificateWaits": {
+      "NOT_IN_USE": "The certificate is not put on it yet: say it when the product is in use.",
+      "OTHER_PARTS": "The certificate is not put on it: its leather, lining, protectors or thread are not the same. Quality looks first."
+    }
   },
   "problem": {
     "gone": "This product was changed or filled by somebody else. The list is new now.",
@@ -122,6 +127,7 @@
     "failed": "It was not made. Try again.",
     "lost": "No answer. Press again: it is never made twice.",
     "read": "The products could not be read.",
+    "lists": "The kinds and the sizes could not be read. Press again: they are read once more.",
     "kindFits": "This kind does not fit the copied product. Choose another kind.",
     "forbidden": "You may not make a product here."
   },
@@ -144,7 +150,12 @@
       "PICTURE": "Picture and design page",
       "PRICE": "Price",
       "MATERIALS": "Materials",
-      "ROUTE": "Route"
+      "ROUTE": "Route",
+      "AMOUNTS": "How much of a material",
+      "COLOUR": "Colour of a material",
+      "MINUTES": "Minutes of the route",
+      "SIZES": "Sizes",
+      "COLOURWAY": "Colour"
     },
     "line": {
       "CLASS": "Protective clothing needs its class",
@@ -155,7 +166,12 @@
       "PICTURE": "The basket’s card has no picture yet",
       "PRICE": "Nobody typed a price yet",
       "MATERIALS": "The app cannot say what to buy or what it costs",
-      "ROUTE": "It takes the normal route through all departments"
+      "ROUTE": "It takes the normal route through all departments",
+      "AMOUNTS": "A material has no amount: the app cannot say how much to buy",
+      "COLOUR": "A material has no colour: the app cannot say which one to buy",
+      "MINUTES": "A department has no minutes: its work counts nothing in the cost and in the plan",
+      "SIZES": "No size is chosen yet",
+      "COLOURWAY": "It has no colour yet"
     },
     "stops": {
       "NOTHING": "stops nothing",
@@ -173,7 +189,12 @@
       "PICTURE": "Add…",
       "PRICE": "Type it…",
       "MATERIALS": "Add…",
-      "ROUTE": "Choose…"
+      "ROUTE": "Choose…",
+      "AMOUNTS": "Type it…",
+      "COLOUR": "Choose…",
+      "MINUTES": "Type them…",
+      "SIZES": "Choose…",
+      "COLOURWAY": "Add…"
     },
     "who": "{name} does it",
     "nobody": "Nobody may do it yet",
@@ -182,5 +203,10 @@
     "asked": "{name} was asked.",
     "askedNobody": "The card waits for somebody who may do it.",
     "failed": "What is open could not be read."
-  }
+  },
+  "sizes": "Sizes",
+  "sizeList": "{from} to {to}",
+  "toMeasure": "Made to measure",
+  "colours": "Colours",
+  "coloursPlaceholder": "For example: Black, Red"
 }

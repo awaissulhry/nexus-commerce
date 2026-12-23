@@ -15,6 +15,17 @@ const lookSchema = z.object({
   notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })),
   /** The delivery addresses the customer added that the yes to the order is the yes to, each at the version it is read. */
   newAddresses: z.array(z.object({ id: z.string(), version: z.number().int(), words: z.string() })).default([]),
+  /** The lines that do not go where the order goes: where, in full, as the order takes it. */
+  lineAddresses: z.array(z.object({ seq: z.number().int(), words: z.string() })).default([]),
+  /** What each line costs and where that comes from; the amounts are absent for who sees no prices; null: the order cannot be made yet. */
+  prices: z
+    .object({
+      currency: z.string(),
+      lines: z.array(z.object({ seq: z.number().int(), from: z.enum(['AGREED', 'OFFER', 'LIST', 'HAND', 'COLOUR', 'NONE']), price: z.string().nullable().optional(), pieces: z.number().int(), seen: z.boolean() })),
+      depositAmount: z.number().int().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
   ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE']), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
@@ -43,7 +54,7 @@ export const takeConfirmBack = (api: ApiClient, orderId: string, body: { reason?
   api.post(`${order(orderId)}/confirm/take-back`, { body, schema: backAnswer, idempotencyKey })
 
 const printBack = z.object({ orderId: z.string(), workOrders: z.number().int(), baskets: z.number().int() })
-export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
+export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string; printId?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
   api.post(`/production/orders/${encodeURIComponent(orderId)}/print-start/take-back`, { body, schema: printBack, idempotencyKey })
 
 const endBack = z.object({ orderId: z.string(), number: z.string(), status: z.string() })
@@ -63,7 +74,7 @@ const takeBacksSchema = z.object({
   orderId: z.string(),
   number: z.string(),
   version: z.number().int(),
-  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
+  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), print: z.object({ id: z.string(), of: z.array(z.string()) }).nullable().default(null), door: takeBackDoorOut() })),
   confirm: z.object({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
   asksEnded: z.number().int().default(0),
 })

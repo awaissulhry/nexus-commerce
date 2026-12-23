@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { classificationOf, DOCUMENT_KINDS, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import type { ShipmentDocumentsView } from '@nexus/factory-domain/shipping/documents/contracts'
@@ -11,6 +11,7 @@ import {
   type ContactFacts,
   type DocOnFile,
   type FileFacts,
+  type ReplacedPaper,
   type SharedFile,
   type ShipmentDocuments,
   type ShipmentDocumentsFacts,
@@ -147,6 +148,80 @@ export async function annulledNotesOf(db: Reader, shipmentId: string): Promise<{
     if (file) found.push({ sha256: file.sha256, number: note.number, date: note.documentDate.toISOString().slice(0, 10) })
   }
   return found
+}
+
+/** A file on a shipment whose content is a paper that was wrong for goods on it, and was taken back. */
+export interface WrongPaper {
+  readonly fileId: string
+  readonly shipmentId: string
+  readonly sha256: string
+  readonly documentId: string
+  readonly styleId: string
+  readonly kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'
+  readonly language: string
+  readonly revision: number
+  /** The day it was taken back (YYYY-MM-DD), by the history of the paper. */
+  readonly on: string
+}
+
+export interface PapersOnShipments {
+  readonly wrong: readonly WrongPaper[]
+  /** The papers each file is of NOW, for goods on its shipment: one filed in the wrong place first is named by where it belongs. By the file. */
+  readonly standsFor: ReadonlyMap<string, readonly string[]>
+}
+
+/**
+ * THE question what the papers on a shipment are (the customer's link, the pages after login, the mail): the content says it, also of a PDF somebody
+ * put on by hand. It is judged by the shipment the file was given to: a paper counts for goods of its product at the very revision they were made to.
+ * One that was taken back and stands for none of these goods now is a wrong one, wherever else the same PDF is right.
+ */
+export async function papersOnShipments(db: Reader, shipmentIds: readonly string[]): Promise<PapersOnShipments> {
+  const none: PapersOnShipments = { wrong: [], standsFor: new Map() }
+  const on = [...new Set(shipmentIds)]
+  const files = on.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', recordId: { in: on }, status: 'AVAILABLE' }, select: { id: true, recordId: true, sha256: true }, orderBy: { id: 'asc' } })
+  const papers = files.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: { in: ['AVAILABLE', 'REMOVED'] }, sha256: { in: [...new Set(files.map((file) => file.sha256))] } }, select: { id: true, recordId: true, sha256: true, status: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
+  // Nothing was ever taken back: each is what its source says.
+  if (!papers.some((paper) => paper.status === 'REMOVED')) return none
+  const documents = new Map((await db.complianceDocument.findMany({ where: { id: { in: [...new Set(papers.map((paper) => paper.recordId))] } }, select: { id: true, styleId: true, kind: true, language: true, revision: true, status: true } })).map((row) => [row.id, row]))
+  const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: on } }, select: { shipmentId: true, workOrderId: true } })
+  const orders = new Map((await db.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true } })).map((order) => [order.id, order]))
+  const revisions = new Map((await db.styleRevision.findMany({ where: { id: { in: [...new Set([...orders.values()].flatMap((order) => (order.styleRevisionId ? [order.styleRevisionId] : [])))] } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision]))
+  const goods = lines.flatMap((line) => {
+    const order = orders.get(line.workOrderId)
+    return order ? [{ shipmentId: line.shipmentId, styleId: order.styleId, revision: order.styleRevisionId ? (revisions.get(order.styleRevisionId) ?? null) : null }] : []
+  })
+  const isFor = (shipmentId: string, document: { readonly styleId: string; readonly revision: number }) => goods.some((piece) => piece.shipmentId === shipmentId && piece.styleId === document.styleId && (piece.revision === null || piece.revision === document.revision))
+  // The day it was taken back is in the history of the paper: the file's own row may be written again.
+  const backs = await db.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: [...documents.keys()] }, action: 'product.compliance.takeBackDocumentFile' }, select: { at: true, after: true }, orderBy: { at: 'asc' } })
+  const takenBack = new Map(backs.map((row) => [(row.after as { fileId?: string } | null)?.fileId, row.at]))
+  const wrong: WrongPaper[] = []
+  const standsFor = new Map<string, readonly string[]>()
+  for (const file of files) {
+    const its = papers.flatMap((paper) => {
+      const document = paper.sha256 === file.sha256 ? documents.get(paper.recordId) : undefined
+      return document && isFor(file.recordId, document) ? [{ paper, document }] : []
+    })
+    const stands = its.filter(({ paper, document }) => paper.status === 'AVAILABLE' && (document.status === 'ISSUED' || document.status === 'SUPERSEDED')).map(({ document }) => document.id)
+    if (stands.length > 0) {
+      standsFor.set(file.id, [...new Set(stands)])
+      continue
+    }
+    const back = its.find(({ paper }) => paper.status === 'REMOVED')
+    if (!back || (back.document.kind !== 'DECLARATION_OF_CONFORMITY' && back.document.kind !== 'USER_INFORMATION')) continue
+    const { paper, document } = back
+    wrong.push({ fileId: file.id, shipmentId: file.recordId, sha256: file.sha256, documentId: document.id, styleId: document.styleId, kind: document.kind as WrongPaper['kind'], language: document.language, revision: document.revision, on: businessDate(takenBack.get(paper.id) ?? paper.updatedAt) })
+  }
+  return { wrong, standsFor }
+}
+
+/** The wrong papers of one shipment as its customer's page and mail name them. */
+export async function replacedPapersOf(db: Reader, shipmentId: string): Promise<ReplacedPaper[]> {
+  const { wrong } = await papersOnShipments(db, [shipmentId])
+  const styles = new Map((wrong.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wrong.map((paper) => paper.styleId) } }, select: STYLE_SELECT })).map((style) => [style.id, style]))
+  return wrong.flatMap((paper) => {
+    const style = styles.get(paper.styleId)
+    return style ? [{ sha256: paper.sha256, kind: paper.kind, language: paper.language, style: { id: style.id, code: style.code, name: style.name, revision: paper.revision }, on: paper.on }] : []
+  })
 }
 
 /** Every fact of the shipment's documents, and what the rules make of them; `only`: of these styles alone (some pieces leave on their own). */

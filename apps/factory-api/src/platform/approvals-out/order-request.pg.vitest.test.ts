@@ -187,6 +187,9 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     const walled = await as(salesB.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 404)
     expect(walled.error.message).toBe('Record not found.')
     await as(salesB.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`, undefined, 404)
+    // A question to customer A, by its own id: a question nobody has.
+    const asked = async (id: string) => [(await as(salesB.browser, 'GET', `/approvals-out/${id}`, undefined, 404)).error.message, (await as(salesB.browser, 'POST', `/approvals-out/${id}/withdraw`, { version: 1 }, 404)).error.message]
+    expect(await asked(sentAsk.id)).toEqual(await asked(newId()))
     // The designer is on no order of A's yet.
     await as(designer.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 404)
     await as(designer.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`, undefined, 404)
@@ -313,6 +316,22 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designWaits).toBe(false)
     expect(((await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]).filter((card) => card.orderId === orderId)).toEqual([])
     expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
+  })
+
+  it('a new drawing of one line after the yes: the list, the band and the print say that the yes was for the picture before; the same drawing under another name says nothing', async () => {
+    const line = (await one<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq LIMIT 1`, [orderId])).id
+    /** Planted: a line's drawing comes in by an upload of the browser, which no test here can make. */
+    const drawing = async (originalName: string, body: Buffer) => {
+      const file = await storeGeneratedFile(h.files, system(), { companyId: world.companyA, recordType: 'SalesOrderLine', recordId: line, kind: 'PHOTO', originalName, contentType: 'image/png', body })
+      await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET category = 'ARTWORK' WHERE id = '${file.id}'; COMMIT`)
+    }
+    const said = async () => [(await sheetRow())?.news.design, (await orderList())[0]?.pictureBefore, (await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designBefore]
+    h.clock.advance(60_000)
+    // What the customer said yes to, put on the line as a file of its own with another name.
+    await drawing('Made-up, another name.png', PNG)
+    expect(await said()).toEqual(['APPROVED', false, false])
+    await drawing('Made-up, another drawing.png', Buffer.concat([PNG, Buffer.from('Made-up')]))
+    expect(await said()).toEqual(['BEFORE', true, true])
   })
 })
 

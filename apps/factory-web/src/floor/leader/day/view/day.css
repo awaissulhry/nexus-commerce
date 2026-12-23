@@ -1,0 +1,360 @@
+/*
+ * The team leader's day on a phone: layout only, DS tokens only, logical properties (Urdu reads right to left). A colour is one of the ten
+ * grid tones through the tone class (`--fw-dept-*`), light and dark from the tokens. Every control is a DS FloorButton (48 px and more).
+ */
+.fw-dy-card {
+  display: grid;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12);
+  border: 2px solid var(--nds-primary);
+  border-radius: var(--nds-radius-2xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-dy-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-dy-head > svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--nds-primary);
+}
+.fw-dy-head > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--nds-density-font-body) * 1.15);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-dy-time {
+  flex: none;
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.fw-dy-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-dy-stat {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  padding: var(--nds-space-8) var(--nds-space-4);
+  border: 1px solid var(--fw-dept-rule);
+  border-radius: var(--nds-radius-xl);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  text-align: center;
+}
+.fw-dy-stat > b {
+  font-size: 1.5rem;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.fw-dy-stat > span {
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.2;
+}
+.fw-dy-quiet,
+.fw-dy-lead {
+  margin: 0;
+  color: var(--nds-text-2);
+}
+.fw-dy-handed,
+.fw-dy-kept {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-dy-kept {
+  color: var(--nds-warning-text);
+}
+.fw-dy-handed > svg,
+.fw-dy-kept > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-dy-bar {
+  display: block;
+  height: 0.625rem;
+  overflow: hidden;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+}
+.fw-dy-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nds-success);
+}
+.fw-dy-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── a card with its edge in its tone: the picture, two lines, its acts under it ─────────────────────────────────────────── */
+.fw-dy-sec,
+.fw-dy-cards,
+.fw-dy-rows {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-dy-cards,
+.fw-dy-list,
+.fw-dy-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-dy-item {
+  display: grid;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-inline-start: 6px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: var(--nds-shadow-card);
+}
+.fw-dy-item.is-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+.fw-dy-item-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--fw-dept-fg);
+}
+.fw-dy-item-icon > svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.fw-dy-item.is-line > .nds-floor-btn {
+  flex: none;
+}
+.fw-dy-item-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--nds-density-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.fw-dy-item-head {
+  cursor: pointer;
+}
+button.fw-dy-item-head:focus-visible {
+  outline: 3px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-dy-item-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-dy-item-text > b {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-dy-item-text > span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.3;
+}
+.fw-dy-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--nds-space-8);
+}
+/* Two acts beside each other on 360 px, each on one line. */
+.fw-dy-acts > .nds-floor-btn {
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding-inline: var(--nds-space-6);
+  font-size: var(--nds-density-font-label);
+}
+.fw-dy-acts > .nds-floor-btn .nds-floor-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-dy-list {
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.fw-dy-list > li {
+  padding: var(--nds-space-6) var(--nds-space-10);
+}
+.fw-dy-list > li + li {
+  border-block-start: 1px solid var(--nds-border);
+}
+.fw-dy-notice {
+  align-items: center;
+}
+.fw-dy-notice > span:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* A button that is on looks on. */
+.nds-floor-btn:is([data-on='true'], .fw-dy-person[aria-pressed='true'], .fw-dy-day[aria-pressed='true']) {
+  border-color: var(--fw-dept-solid, var(--fw-dept-fg));
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}
+
+/* ── the window that shares baskets out ──────────────────────────────────────────────────────────────────────────────────── */
+/* As high as it gets from the start: the names that open under a row push only what is below it, so nothing ever slides under the thumb. */
+@media (max-width: 719.98px) {
+  .nds-backdrop.sheet > .nds-modal.fw-dy-share {
+    min-height: 90dvh;
+  }
+}
+.fw-dy-share .nds-modal-f > .nds-floor-btn {
+  flex: 1 1 100%;
+}
+.fw-dy-rows {
+  gap: 0;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+}
+.fw-dy-row {
+  display: grid;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding: var(--nds-space-6) var(--nds-space-8);
+}
+.fw-dy-row + .fw-dy-row {
+  border-block-start: 1px solid var(--nds-border);
+}
+.fw-dy-row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-dy-row-text {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fw-dy-row-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.3;
+}
+.fw-dy-row-sub[data-late='true'],
+.fw-dy-row-stop {
+  color: var(--nds-danger);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-dy-row-ask {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  line-height: 1.3;
+}
+.fw-dy-row-stop {
+  font-size: var(--nds-density-font-label);
+}
+.nds-floor-btn.fw-dy-who {
+  flex: 0 1 auto;
+  max-width: 52%;
+  padding-inline: var(--nds-space-8);
+}
+.fw-dy-who .nds-floor-btn-label,
+.fw-dy-person .nds-floor-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.fw-dy-who-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-dy-who-go,
+.fw-dy-person-on {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-dy-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-6);
+  padding-block-end: var(--nds-space-4);
+}
+.nds-floor-btn.fw-dy-person {
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: var(--nds-space-8);
+}
+.fw-dy-person-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+  text-align: start;
+}
+.fw-dy-person-text > small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-normal, 400);
+}
+.fw-dy-note {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+}
+.fw-dy-note > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-dy-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
+  gap: var(--nds-space-8);
+}
+.nds-floor-btn.fw-dy-day {
+  min-width: 0;
+  padding-inline: var(--nds-space-4);
+}
+.fw-dy-day .nds-floor-btn-label {
+  display: grid;
+  justify-items: center;
+  line-height: 1.2;
+}

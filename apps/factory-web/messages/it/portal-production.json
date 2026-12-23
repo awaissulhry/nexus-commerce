@@ -46,12 +46,13 @@
     "here": "{count} di {of} pz qui",
     "none": "Nessun ordine qui",
     "searching": "Ordini che corrispondono a “{q}”",
-    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è in una delle cinque fasi.",
+    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è tutto in una colonna.",
     "notStarted_one": "{count} ordine non ancora iniziato:",
     "notStarted_other": "{count} ordini non ancora iniziati:",
     "elsewhere_one": "{count} ordine in lavorazione, senza un reparto da mostrare ora:",
     "elsewhere_other": "{count} ordini in lavorazione, senza un reparto da mostrare ora:",
-    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli."
+    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli.",
+    "notBegun": "Il lavoro sui vostri pezzi non è ancora iniziato. Li vedrete in queste colonne appena inizia."
   },
   "use": {
     "hint": "Gli ordini urgenti passano per primi tra i vostri ordini quando pianifichiamo di nuovo."
@@ -163,8 +164,8 @@
     "ordersLabel": "Gli ordini di questa segnalazione",
     "what": "Che cosa non va?",
     "whatHint": "Scrivetelo come lo scrivereste a noi: la conversazione di ogni ordine riceve questo messaggio.",
-    "pictures": "Foto (facoltative)",
     "pointer": {
+      "open": "Riguarda un file o un messaggio…",
       "label": "Riguarda (facoltativo)",
       "hint": "Un file che vi abbiamo condiviso su questo ordine, o un messaggio della sua conversazione.",
       "none": "Niente in particolare",
@@ -200,9 +201,7 @@
       "sending": "Invio…",
       "offline": "Nessuna connessione: riprovate quando siete di nuovo online.",
       "empty": "Scrivete prima che cosa non va.",
-      "long": "Al massimo {max} caratteri.",
-      "uploading": "Una foto sta ancora arrivando. Un momento.",
-      "scanning": "Controlliamo che la foto non abbia virus. Un momento."
+      "long": "Al massimo {max} caratteri."
     },
     "failed": {
       "unavailable": "Il messaggio non è stato inviato: non siamo raggiungibili.",
@@ -228,7 +227,8 @@
       "answeredNoDate": "Risposto",
       "answeredIn": "Risposto nel vostro ordine {seq}",
       "answeredInRef": "Risposto in {ref}"
-    }
+    },
+    "told": "La fabbrica lo ha. Risponde nella chat di questo ordine."
   },
   "bulk": {
     "selectAll": "Seleziona tutti e {count}",

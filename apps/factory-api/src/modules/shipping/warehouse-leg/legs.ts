@@ -1,30 +1,41 @@
 import type { Prisma } from '@nexus/factory-db'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
+import { noteGoesTo } from '@nexus/factory-domain/shipping/ddt'
 import { SHIPPING_MANAGE, SHIPPING_PLAN, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
+import { PART_WORDS, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 // owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" — a warning in the act's audit row, never a stop.
 import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
-import { passChecks } from '../../../platform/overrides/overrides'
+import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { withGateRecords } from '../../compliance/gates/gate'
 import { mayOn, officeContextOf } from '../access'
+import { COLLECTION_INCOMPLETE } from '../collection/collection'
+import type { PackCallers } from '../cells'
 import { countryOf as toCountryOf, leavingFrom, shipToPlace } from '../customs/facts'
 import { liveDdtOf } from '../ddt/store'
 import { markAwaitedInCommand } from '../documents/evidence'
-import { lawHoldsFor, lawPapersChecks } from '../documents/law'
+import { lawHoldsFor } from '../documents/law'
+import { askAtTheDoor } from '../leaving/door'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
-import { askedAddressesOf } from '../packages/store'
+import { askedAddressesOf, askedPiecesOf, piecesAskedOf } from '../packages/store'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { holdPackages } from '../warehouse-parts/package'
 import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
+import { printNewLabels } from './print-new-labels'
+import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
+import { customerAddressOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
 /**
@@ -86,30 +97,56 @@ export interface ForwardBody {
   readonly trackingNumber: string | null
   readonly overrides?: readonly OrderWarningKind[] | undefined
   readonly override?: OverrideInput | undefined
+  /** This press prints the new labels itself (at the warehouse's printer; without one the page opens them): then none is asked about. */
+  readonly printsLabels?: boolean | undefined
+  /** The customer fetches it: who takes it. */
+  readonly collectedBy?: { readonly name: string; readonly plate?: string | null | undefined } | undefined
 }
 
-/** POST /shipping/shipments/:shipmentId/forward (shipping.manage): Send on to the customer. */
-export async function sendOn(caller: CommandCaller, shipmentId: string, body: ForwardBody, idempotencyKey?: string) {
+/** POST /shipping/shipments/:shipmentId/forward (shipping.manage): Send on to the customer, each box with a new label (./new-labels.ts). */
+export async function sendOn(callers: PackCallers, shipmentId: string, body: ForwardBody, idempotencyKey?: string) {
+  const { caller } = callers
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const carrier = body.carrier?.trim() ? body.carrier.trim() : null
   const trackingNumber = body.trackingNumber?.trim() ? body.trackingNumber.trim() : null
-  const { result } = await command(caller, { name: LEG_FORWARDED_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
+  const { result } = await withGateRecords(caller, idempotencyKey, () => command(caller, { name: LEG_FORWARDED_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     const leg = await legOf(tools.tx, current.id)
     if (!leg) refusedLeg('NO_LEG')
     // Once pieces left on their own the rest goes the same way (../warehouse-parts), each with its own note.
     if (leg.forwardedAt === null && (await partsStand(tools.tx, current.id))) partRefused('PARTS_LEFT')
+    // Nor while a package waits for some pieces of it: those leave with that package.
+    await holdPackages(tools, current.partyId)
+    const waits = leg.forwardedAt === null ? wholeHeld(await piecesAskedOf(tools.tx, current.id)) : null
+    if (waits) partRefused(waits)
+    // The customer fetches the box there: who takes it, as at the factory's own door, with the same words that are allowed.
+    const typed = body.collectedBy ? collectionProblems({ collectedByName: body.collectedBy.name || undefined, vehiclePlate: body.collectedBy.plate || undefined }) : []
+    if (typed.length > 0) throw new ValidationError(typed[0]!.message, typed.map((problem) => ({ ...problem, path: problem.path.replace('body/', 'body/collectedBy/').replace('collectedByName', 'name').replace('vehiclePlate', 'plate') })))
+    const fetched = (await tools.tx.packageLine.count({ where: { warehouseShipmentId: current.id, boxPieces: false, takenOutAt: null, package: { state: 'CONFIRMED', courier: 'COLLECTS' } } })) > 0
+    const taker = body.collectedBy ? { name: collectorOf(body.collectedBy.name), plate: body.collectedBy.plate ? plateOf(body.collectedBy.plate) : null } : null
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
-    // The papers of the law, asked again at this door: they were passed on the way to a warehouse outside the EU, not on the way into it.
-    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) }), body.override)
-    // settle L2 (R39 (a)): the goods leave to the customer now — a payment due is a warning the caller passes on (409 until then).
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
+    // The same question as at the factory's door (../leaving/door.ts), asked again here: a paper may have been taken back since, and the
+    // market is the customer's now, not our warehouse's. The label on the box says our warehouse: a new one goes over it, printed by this press.
+    const to = await customerAddressOf(tools.tx, current)
+    // The sale's note was made for the address of that moment: the paper in the van and the label on the box say the same place. The note of the way to
+    // our warehouse says our warehouse, and is not asked (the invoice may travel instead of a sale's note).
+    const printed = live?.reason === 'SALE' ? await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { recipient: true, destination: true } }) : null
+    if (printed && !noteGoesTo(printed, to)) refusedLeg('NOTE_ELSEWHERE')
+    const { warnings: passed } = await askAtTheDoor(tools, current, {
+      toOurWarehouse: false,
+      law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
+      boxLabels: body.printsLabels !== true,
+      more: fetched && !taker?.name ? [{ code: COLLECTION_INCOMPLETE, words: PART_WORDS.WHO_TAKES.en, said: PART_WORDS.WHO_TAKES, overridable: true }] : [],
+      to,
+      override: body.override,
+      overrides: body.overrides,
+    })
     const withoutLabel = leg.customerLabelFileId === null
     await tools.tx.shipmentWarehouseLeg.update({
       where: { id: leg.id },
-      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, version: { increment: 1 } },
+      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, ...(to !== null && typeof to === 'object' ? { sentTo: to as Prisma.InputJsonObject } : {}), version: { increment: 1 } },
       select: { id: true },
     })
     tools.audit({
@@ -124,6 +161,8 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
         forwardedWithoutLabel: withoutLabel,
         customerLabelFileId: leg.customerLabelFileId,
         ddt: live?.number ?? null,
+        // Who took it stands on the leg, here only that a name was kept.
+        ...(taker?.name ? { collectedByName: true, vehiclePlate: taker.plate !== null } : {}),
         carrier,
         trackingNumber,
         // Sent on without the customer's label: allowed, with this warning in the history (design `sendOn`).
@@ -137,8 +176,9 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     await markAwaitedInCommand(tools, current)
     tools.emit({ type: 'shipment.forwarded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, warehouseSiteId: leg.warehouseSiteId, withoutLabel, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
     return { shipmentId: current.id, forwardedAt: iso(tools.now), forwardedWithoutLabel: withoutLabel, version: tools.record!.version }
-  })
-  return result
+  }))
+  const newLabels = body.printsLabels === true ? await printNewLabels(callers, shipment, idempotencyKey) : null
+  return { ...result, newLabels }
 }
 
 /**
@@ -198,7 +238,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
           { status: { not: 'CANCELLED' } },
         ],
       },
-      select: { id: true, status: true, version: true, companyId: true, siteId: true, partyId: true, salesOrderId: true },
+      select: { id: true, number: true, status: true, version: true, companyId: true, siteId: true, partyId: true, salesOrderId: true },
       orderBy: { id: 'asc' },
     })
     const legs = await legsOf(client, shipments.map((shipment) => shipment.id))
@@ -208,8 +248,14 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     // owr-s3-4 step 1 (R6 B3): a payment step due before shipping still open on an order of the shipment — the row shows the yellow
     // line BEFORE "Send on" is pressed (the same rule Send on itself warns with: ./payment.ts leavingWarningsOf).
     const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
-    const paymentDue = new Map<string, boolean>()
-    for (const shipment of shipments) if (legs.has(shipment.id)) paymentDue.set(shipment.id, (await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false })).length > 0)
+    const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
+    const asks = new Map<string, OrderWarningKind[]>()
+    for (const shipment of shipments) if (legs.has(shipment.id)) asks.set(shipment.id, await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false }))
+    // Only while they are on the road: once the customer has them nobody can put a paper on them.
+    const labels = await newLabelsOf(client, shipments.filter((shipment) => shipment.status === 'SHIPPED'))
+    // Who fetched a whole box there. The office's alone: the shared read of a leg (./store.ts) leaves it out.
+    const takers = new Map((await client.shipmentWarehouseLeg.findMany({ where: { shipmentId: { in: shipments.map((shipment) => shipment.id) }, collectedByName: { not: null } }, select: { shipmentId: true, collectedByName: true, vehiclePlate: true } })).map((leg) => [leg.shipmentId, { name: leg.collectedByName!, plate: leg.vehiclePlate }]))
+    const printing = await printsLabelsAt(client, [...legs.values()].map((leg) => leg.warehouseSiteId))
     const borders = await bordersOf(client, shipments.flatMap((shipment) => { const leg = legs.get(shipment.id); return leg?.arrivedAt && leg.forwardedAt === null ? [{ shipmentId: shipment.id, warehouseSiteId: leg.warehouseSiteId, salesOrderId: shipment.salesOrderId }] : [] }))
     return {
       legs: shipments.flatMap((shipment) => {
@@ -226,11 +272,15 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             arrivedAt: leg.arrivedAt ? iso(leg.arrivedAt) : null,
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
+            takenBy: takers.get(shipment.id) ?? null,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
-            paymentDue: paymentDue.get(shipment.id) ?? false, // owr-s3-4 (B3)
+            paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)
+            leavingAsks: asks.get(shipment.id) ?? [],
             gone: gone.get(shipment.id) ?? 0,
+            asked: wanted.get(shipment.id) ?? 0,
             border: borders.get(shipment.id) ?? null,
-            may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), gone.get(shipment.id) ?? 0),
+            newLabel: labels.has(shipment.id) ? { ...newLabelView(labels.get(shipment.id)!), prints: printing.has(leg.warehouseSiteId) } : null,
+            may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), (gone.get(shipment.id) ?? 0) + (wanted.get(shipment.id) ?? 0)),
           },
         ]
       }),
@@ -254,8 +304,8 @@ async function bordersOf(client: CommandTx, here: readonly { readonly shipmentId
   )
 }
 
-/** Pieces that left on their own end "Send on" for the whole. */
-const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, gone: number): M => (gone > 0 ? { ...may, sendOn: false } : may)
+/** Pieces that left on their own, or that a package waits for, end "Send on" for the whole. */
+const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, single: number): M => (single > 0 ? { ...may, sendOn: false } : may)
 
 const cityOf = (address: unknown): string | null => {
   if (address === null || typeof address !== 'object') return null
@@ -302,6 +352,7 @@ export async function ourWarehouses(caller: CommandCaller) {
     )
     // What is still there: the pieces that left on their own are not.
     const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
+    const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
     for (const [shipmentId, count] of gone) pieces.set(shipmentId, (pieces.get(shipmentId) ?? 0) - count)
     const borders = await bordersOf(client, legs.filter((leg) => leg.arrivedAt !== null).map((leg) => ({ shipmentId: leg.shipmentId, warehouseSiteId: leg.warehouseSiteId, salesOrderId: leg.shipment.salesOrderId })))
     const customerOf = (partyId: string) => {
@@ -313,6 +364,7 @@ export async function ourWarehouses(caller: CommandCaller) {
         const here = legs.filter((leg) => leg.warehouseSiteId === site.id)
         return {
           siteId: site.id,
+          companyId: site.companyId,
           code: site.code,
           name: site.name,
           city: cityOf(site.address),
@@ -326,6 +378,7 @@ export async function ourWarehouses(caller: CommandCaller) {
               salesOrders: (orders.get(leg.shipment.id) ?? []).map((order) => ({ id: order.id, number: order.number })),
               pieces: pieces.get(leg.shipment.id) ?? 0,
               gone: gone.get(leg.shipment.id) ?? 0,
+              asked: wanted.get(leg.shipment.id) ?? 0,
               arrivedAt: iso(leg.arrivedAt!),
               border: borders.get(leg.shipmentId) ?? null,
               labelSentAt: leg.customerLabelAt ? iso(leg.customerLabelAt) : null,

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
+import { HOLD_LOST } from './hold'
 import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS } from './kinds' // B-PR-24: APPROVAL_DECISIONS
 
 /**
@@ -10,6 +11,8 @@ import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS } from './kinds' //
  *   approval_request.asked      the office asked (the request, its APPROVAL link and the partner's task in one command)
  *   approval_request.answered   the partner answered (APPROVED, APPROVED_WITH_CHANGES or REFUSED), by its link or portal
  *   approval_request.answer_held  the partner answered and may still take it back for some seconds (./hold.ts): no screen of the office hears it
+ *   approval_request.answer_not_taken  an answer that waited could not be given (withdrawn, changed, answered first, no right any more)
+ *   approval_request.colleague_asked  a person of the customer who may not answer it (no prices) asked the colleagues who may
  *   approval_request.withdrawn  the office withdrew an open request (its link stops, its task is cancelled)
  *   approval_request.expired    nobody answered by the due time (the expiry job)
  *
@@ -49,6 +52,19 @@ export const events = [
     context: 'approvals-out',
     description: 'A customer answered an approval request in its portal and can take the answer back for some seconds; the worker makes it the answer at `finalAt` (./hold.ts).',
     payload: z.strictObject({ holdId: z.uuid(), requestId: z.uuid(), partyId: z.uuid(), finalAt: z.string() }),
+  }),
+  defineEvent({
+    type: 'approval_request.answer_not_taken',
+    context: 'approvals-out',
+    description: 'An answer a customer could take back for some seconds could not become the answer at the end (./hold.ts HOLD_LOST): the person who gave it is told why.',
+    payload: z.strictObject({ holdId: z.uuid(), requestId: z.uuid(), partyId: z.uuid(), reason: z.enum(HOLD_LOST) }),
+    live: live(['requestId', 'partyId']),
+  }),
+  defineEvent({
+    type: 'approval_request.colleague_asked',
+    context: 'approvals-out',
+    description: 'A person of the customer who may not answer a request with an amount in it (their role sees no prices) asked the colleagues who may: they read it in their bell.',
+    payload: z.strictObject({ requestId: z.uuid(), partyId: z.uuid(), askedById: z.uuid() }),
   }),
   defineEvent({
     type: 'approval_request.withdrawn',

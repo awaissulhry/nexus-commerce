@@ -48,7 +48,7 @@ export interface CustomerHomeViewModel {
    * Waiting for you: what needs a yes (`looks`), the other rows, how many wait in all, and how many orders are in work (the one line when
    * nothing waits). `error`: a read failed (what was read stays).
    */
-  waiting: { readonly state: Async; readonly looks: readonly Ask[]; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly inWork: number | null }
+  waiting: { readonly state: Async; readonly looks: readonly Ask[]; /** What only a colleague who sees prices answers. */ readonly colleagues?: ReactNode; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly inWork: number | null }
   /** The page's batch picture read; none: the placeholder. */
   pictures?: ReadPictures | null
   /** A read takes longer than a second: "Still loading…". */
@@ -284,7 +284,7 @@ function Work({ model, first, pictures, slow, onRetry }: { model: NonNullable<Cu
 /**
  * owb-po-lm1c — a card's status chip as the prototype draws it (ui.js `lifeChip`): the life word alone, at the DS's md size (the
  * shared life model: tone, mark, outlined before the work); in production the department the work is at now ("3 Patch & print",
- * lib/department's chip in its tone) from the order's department bar — without one, the life word "In production".
+ * lib/department's chip in its tone) from the order's department bar — without one, the board's own word ("Cutting"), else the life word.
  */
 // owb-po-lm7 (S2's StateChip `size="md"`, #2229): the life word is the ONE shared chip at the DS md size (the copy drawn here went); in
 // production the department now (the shared DeptChip: StateChip carries no department).
@@ -293,7 +293,7 @@ function CardChip({ card }: { card: WorkCard }) {
   const list = useMemo(() => fixedDepartments(say), [say])
   const now = card.life === 'IN_PRODUCTION' ? (card.departments?.find((step) => step.state === 'NOW') ?? null) : null
   if (now) return <DeptChip dept={departmentByNo(list, now.no) ?? unknownDepartment(now.no, say('unknown', { no: now.no }))} />
-  return <StateChip life={card.life} size="md" />
+  return <StateChip life={card.life} stage={card.stage} size="md" />
 }
 
 /**
@@ -329,7 +329,7 @@ function Waiting({ model, packages, answers, pictures, slow, actions }: { model:
       ))}
     </ul>
   )
-  const nothing = model.state === 'ready' && model.count === 0 && model.looks.length === 0 && model.items.length === 0
+  const nothing = model.state === 'ready' && model.count === 0 && model.looks.length === 0 && model.items.length === 0 && !model.colleagues
   return (
     <Card padded className={nothing ? 'fw-pch-card' : 'fw-pch-card fw-pch-tone-yellow is-waiting'} role="region" aria-labelledby="fw-pch-waiting">
       <div className="fw-pch-cardhead" data-nothing={nothing || undefined}>
@@ -354,6 +354,7 @@ function Waiting({ model, packages, answers, pictures, slow, actions }: { model:
         <>
           {model.looks.length > 0 && answers ? <Looks asks={model.looks} answers={answers} /> : null}
           {waits.length > 0 ? list(waits, t('waiting.title')) : null}
+          {model.colleagues ?? null}
           {packages}
           {later.length > 0 ? (
             <>

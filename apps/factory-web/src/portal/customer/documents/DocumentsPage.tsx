@@ -20,12 +20,12 @@ import {
   libraryRowOf,
   NS,
   panelStateAfterStart,
+  partOf,
   payHeld,
   payRowsOf,
   POLL_MS,
   sectionsOf,
   startRefusal,
-  totalsOf,
   type ConformityDoc,
   type DocumentsAddress,
   type LibraryRow,
@@ -38,6 +38,8 @@ import type { CustomerDocument } from './preview/api'
 import { useDocumentPreview } from './preview/usePreview'
 import { DocumentsClosedView, DocumentsView } from './view/DocumentsView'
 import type { PayDialogModel } from './view/PayDialog'
+import { payDeskModelOf } from './pay/model'
+import { usePayDesk } from './pay/use-pay-desk'
 import { useDocumentWords } from './words'
 
 /**
@@ -110,14 +112,14 @@ function DocumentsContainer() {
   const seesConformity = can('portal.customerDocuments.conformity')
   const seesPrices = frame.access?.role?.seesPrices ?? true
   const admins = (frame.access?.admins ?? []).map((admin) => admin.displayName)
-  const sections = sectionsOf(address.group, { toPay: seesToPay, conformity: seesConformity })
+  const part = partOf(address, seesToPay)
+  const sections = sectionsOf(part, address.group, { conformity: seesConformity })
 
   const [library, setLibrary] = useState<Async<LibraryRead>>(LOADING)
   const [items, setItems] = useState<CustomerDocument[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
   const [updates, setUpdates] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
-  const [paySelected, setPaySelected] = useState<string[]>([])
   const [openItems, setOpenItems] = useState<Async<OpenItemsRead>>(LOADING)
   const [conformity, setConformity] = useState<Async<ConformityRead>>(LOADING)
   const [slow, setSlow] = useState(false)
@@ -158,15 +160,12 @@ function DocumentsContainer() {
   }
   const readOpenItems = useCallback(() => {
     if (!seesToPay) return
-    fetchOpenItems(api, undefined, address.f2)
+    fetchOpenItems(api)
       .then((value) => {
         setOpenItems({ state: 'ready', value })
-        // N33: a row the bar now hides is no longer picked ("Download N" counts what the list shows).
-        const shown = new Set(payRowsOf(value).map((row) => row.key))
-        setPaySelected((current) => current.filter((key) => shown.has(key)))
       })
       .catch(keep(setOpenItems))
-  }, [api, seesToPay, address.f2])
+  }, [api, seesToPay])
   const readConformity = useCallback(() => {
     if (!seesConformity) return
     fetchConformity(api, '')
@@ -270,6 +269,16 @@ function DocumentsContainer() {
   // ── to pay ──
   const payRows = useMemo(() => payRowsOf(openItems.value), [openItems.value])
   const today = todayInRome()
+  const desk = usePayDesk({
+    api,
+    rows: payRows,
+    ready: openItems.state === 'ready',
+    words,
+    reload: () => {
+      readOpenItems()
+      frame.refreshTasks()
+    },
+  })
   const payFacts = { preview, offline, mayPay: openItems.value?.mayPay ?? false, card: openItems.value?.card ?? null }
   const statement = seesToPay && seesPrices && !preview ? () => void window.open(statementHref(locale), '_blank', 'noopener') : null
 
@@ -344,10 +353,11 @@ function DocumentsContainer() {
     readOpenItems()
   }
 
-  // ── an invoice's record opens here (`?invoice=<id>`): its Pay pop-up, or why not; `tab=messages`: its conversation ──
+  // ── one paper opens here (`?invoice=<id>`, `?deposit=<id>`): ticked alone, or why not; `tab=messages`: an invoice's conversation ──
   const handled = useRef<string | null>(null)
   useEffect(() => {
-    const id = address.invoice
+    const kind = address.invoice ? 'invoice' : 'deposit'
+    const id = address.invoice ?? address.deposit
     if (!id || handled.current === id) return
     // ---- B-TH-276 (P-CUS-DOCS [P10]): an old address of the invoice's conversation goes to the conversation's own page (the portal's
     // generic page: its summary and its thread as the main column), replacing this address — no pop-up, Back does not bounce.
@@ -365,21 +375,20 @@ function DocumentsContainer() {
     }
     if (openItems.state === 'loading') return
     handled.current = id
-    const row = payRows.find((entry) => entry.target.kind === 'invoice' && entry.target.id === id)
-    if (row) openPay(row)
-    else setNotice({ key: openItems.state === 'error' ? 'invoice.unread' : 'invoice.nothingOpen', tone: 'info' })
+    const row = payRows.find((entry) => entry.target.kind === kind && entry.target.id === id)
+    if (row) desk.only(row.key)
+    else setNotice({ key: openItems.state === 'error' ? 'invoice.unread' : kind === 'deposit' ? 'invoice.depositPaid' : 'invoice.nothingOpen', tone: 'info' })
   })
 
   // ── the address ──
-  const go = (next: Partial<DocumentsAddress>) => router.replace(`${pathname}${addressQuery({ ...address, ...next })}`, { scroll: false })
+  const go = (next: Partial<DocumentsAddress>) => router.replace(`${pathname}${addressQuery({ ...address, part: seesToPay ? 'papers' : null, ...next })}`, { scroll: false })
 
   // ── the band ──
   const asOf = library.value?.asOf ?? null
-  usePortalBand(documentsBandOf({ t, asOf: asOf ? words.time(asOf) : null, onStatement: statement, statementHeld: offline ? t('held.offline') : null }))
+  usePortalBand(documentsBandOf({ t, tabs: seesToPay ? { active: part, href: (to) => `${pathname}?part=${to}`, owed: openItems.value ? desk.owed : null } : null, asOf: asOf ? words.time(asOf) : null, onStatement: statement, statementHeld: offline ? t('held.offline') : null }))
 
   // ── the model ──
   const libraryRead = library.value
-  const totals = totalsOf(openItems.value).map((total) => ({ open: words.money(total.open, total.currency), overdue: total.overdue > 0 ? words.money(total.overdue, total.currency) : null }))
   const payModel: PayDialogModel | null = pay
     ? {
         row: pay.row,
@@ -410,19 +419,19 @@ function DocumentsContainer() {
         notice,
         slow,
         toPay: sections.toPay
-          ? {
+          ? payDeskModelOf({
               state: openItems.state,
-              rows: openItems.state === 'loading' ? null : payRows,
-              totals,
-              overdue: openItems.value?.counts.overdue ?? 0,
-              facts: payFacts,
+              rows: payRows,
+              ticked: desk.ticked,
               today,
-              selected: paySelected,
+              prefix: frame.prefix,
+              facts: payFacts,
+              held: held ? t(held) : null,
+              mayNot: can('portal.payments.notify') ? null : t('desk.mayNot'),
+              telling: desk.telling,
+              takingBack: desk.takingBack,
               busy: viewer.busy ?? bulkBusy,
-              held,
-              prefix: frame.prefix, // B-TH-276: an invoice row's "Ask about this invoice"
-              f: address.f2, // N33
-            }
+            })
           : null,
         library: {
           state: library.state,
@@ -455,26 +464,18 @@ function DocumentsContainer() {
         onDismissNotice: () => setNotice(null),
         onDismissProblem: viewer.dismissProblem,
         toPay: {
-          onPay: openPay,
-          onTab: (row, fileId, contentType) => viewer.openInTab({ fileId, contentType }, row.key),
-          onSelect: setPaySelected,
-          onDownloadMany: (ids) => {
-            if (held || bulkBusy) return
-            const files = payRows.filter((row) => ids.includes(row.key) && row.pdfFileId)
-            setBulkBusy('pay')
-            void (async () => {
-              try {
-                for (const row of files) await viewer.downloadId(row.pdfFileId!, row.key)
-              } finally {
-                setBulkBusy(null)
-              }
-            })()
-          },
+          onTick: desk.tick,
+          onTell: (rows) => void desk.tell(rows),
+          onTakeBack: (row) => void desk.takeBack(row),
+          onCard: openPay,
+          onFile: (row, fileId, contentType) => viewer.openInTab({ fileId, contentType }, row.key),
+          onCopy: (text) => void desk.copy(text),
+          ...(can('threads.read') ? { onChat: () => frame.ask(null) } : {}),
+          ...(can('threads.read') && can('portal.comment') ? { onChatPaid: (message: string) => frame.ask(null, { text: message }) } : {}),
           onRetry: () => {
             setOpenItems(LOADING)
             readOpenItems()
           },
-          onTerm: (f2) => go({ f2 }), // N33
         },
         library: {
           onSearch: (q) => go({ q }),

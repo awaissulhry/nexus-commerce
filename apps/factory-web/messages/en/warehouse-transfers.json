@@ -97,6 +97,7 @@
   },
   "lifecycle": {
     "DRAFT": "Draft",
+    "PREPARED": "Paper ready, not left",
     "IN_TRANSIT": "In transit",
     "PARTLY_RECEIVED": "Partly received",
     "RECEIVED": "Received",
@@ -149,7 +150,7 @@
     "TOO_MANY_LINES": "A transfer has at most 200 lines.",
     "NO_PICK_PLACE": "Every line needs the location it is picked from.",
     "NOT_ENOUGH_STOCK": "A line takes more than its location holds now.",
-    "LOT_NOT_SENT": "A blocked or rejected lot does not travel.",
+    "LOT_NOT_SENT": "It is on hold: Quality releases it first.",
     "LOT_REQUIRED": "This material is tracked by lot: pick the lot.",
     "HIDE_REQUIRED": "This material is tracked hide by hide: one line per hide.",
     "NOT_TRACKED": "This material has no lots.",
@@ -167,9 +168,12 @@
     "NO_TRANSFER_SERIES": "The sending company has no transfer series: an administrator sets it up under numbering.",
     "NO_LOT_SERIES": "The receiving company has no lot series: an administrator sets it up under numbering.",
     "DDT_NOT_PRINTABLE": "The delivery note cannot be printed as it stands: complete the companies’ legal data and addresses.",
-    "NO_DDT": "No delivery note yet: it is issued when the transfer ships.",
+    "NO_DDT": "No delivery note yet: it is made when the transfer ships, or before.",
     "NO_RIGHT_FROM": "Only the sending site’s warehouse does this.",
-    "NO_RIGHT_TO": "Only the receiving site’s warehouse does this."
+    "NO_RIGHT_TO": "Only the receiving site’s warehouse does this.",
+    "PAPER_MADE": "Its delivery note is made: nothing on it changes. If it is wrong, cancel the transfer and write a new one.",
+    "NO_PAPER": "Make its delivery note first.",
+    "UNDO_OVER": "Only who said “It left” takes it back, within five minutes."
   },
   "problem": {
     "invalid": "Some fields are not right: see below.",
@@ -278,7 +282,12 @@
     "stale": "Changed by someone else at {time}.",
     "reload": "Reload",
     "cancelledBanner": "Cancelled: {reason}",
-    "lateBanner": "Late: it was expected on {day}."
+    "lateBanner": "Late: it was expected on {day}.",
+    "leave": "It left",
+    "left": "It left.",
+    "paperBanner": "Delivery note {ddt} is ready. The goods are still here, and nobody keeps them apart: put them aside until they leave.",
+    "undo": "Undo",
+    "leftBack": "Taken back. Delivery note and goods are as before."
   },
   "tab": {
     "lines": "Lines",
@@ -366,7 +375,8 @@
     "saveTracking": "Save tracking",
     "saved": "Saved.",
     "openTracking": "Open the tracking page",
-    "draftTracking": "Own van or carrier, packages and weight are given when it ships."
+    "draftTracking": "Own van or carrier, packages and weight are given when it ships.",
+    "waits": "The delivery note is made: it and the lines never change. The driver writes the hour of leaving on it by hand."
   },
   "ship": {
     "title": "Ship {number}",
@@ -392,7 +402,11 @@
     "languageEn": "English",
     "submit": "Ship and issue delivery note",
     "done": "Shipped with delivery note {ddt}.",
-    "donePdfMissing": "Shipped with delivery note {ddt}; its PDF is not stored yet: print it again."
+    "donePdfMissing": "Shipped with delivery note {ddt}; its PDF is not stored yet: print it again.",
+    "paperOnly": "Only make the delivery note",
+    "paperOnlyHint": "It leaves later? Make only the delivery note now: the warehouse says “It left” on its phone when the goods go.",
+    "paperDone": "Delivery note {ddt} is ready. The goods are still here, and nobody keeps them apart: put them aside until they leave.",
+    "paperPdfMissing": "Delivery note {ddt} is made; its PDF is not stored yet: print it again. The goods are still here."
   },
   "receive": {
     "title": "Receive {number}",
@@ -458,6 +472,7 @@
     "body": "A draft that never left is cancelled; it stays in the list.",
     "reason": "Why",
     "submit": "Cancel transfer",
-    "done": "Cancelled."
+    "done": "Cancelled.",
+    "bodyPaper": "It never left. Delivery note {ddt} is cancelled with it, and its number is not used again."
   }
 }

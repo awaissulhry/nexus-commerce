@@ -18,7 +18,9 @@ import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { settingsRowOf, settingsRows } from '../receivables/store'
 import { toleranceOf } from '../payments/write-offs/sums'
+import { quoteRulesFor } from '../sales/quotes/rules'
 import { officeContextOf } from './store'
+import { taxOfficeOf } from './tax-office'
 
 /**
  * GET /invoicing/settings/topics?companyId (invoices.view over the company): what is set once about a company's money, one short
@@ -32,10 +34,10 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
   const may = (permission: Permission): boolean => can(actor, permission, { companyId: query.companyId })
   if (!isUuid(query.companyId) || !may(INVOICES_VIEW)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (db) => {
-    const company = await db.company.findUnique({ where: { id: query.companyId }, select: { id: true, currency: true, country: true, address: true, iban: true, bankName: true } })
+    const company = await db.company.findUnique({ where: { id: query.companyId }, select: { id: true, currency: true, country: true, address: true, iban: true, bankAccountNumber: true, bankName: true } })
     if (!company) throw new NotFoundError('Company not found.')
     const ofCompany = { OR: [{ companyId: company.id }, { companyId: null }] }
-    const bank = may(COMPANY_BANK_VIEW) ? { set: company.iban !== null, bankName: company.bankName } : null
+    const bank = may(COMPANY_BANK_VIEW) ? { set: company.iban !== null || company.bankAccountNumber !== null, bankName: company.bankName } : null
     const terms = may(PAYMENT_TERMS_VIEW) ? { active: await db.paymentTerms.count({ where: { ...ofCompany, status: 'ACTIVE' } }) } : null
 
     let reminders = null
@@ -49,9 +51,8 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
 
     let deposits = null
     if (may(QUOTES_VIEW)) {
-      const rows = await db.salesSettings.findMany({ where: ofCompany, select: { companyId: true, defaultDepositPct: true } })
-      const row = rows.find((entry) => entry.companyId === company.id) ?? rows.find((entry) => entry.companyId === null) ?? null
-      deposits = { defaultPct: row?.defaultDepositPct == null ? null : row.defaultDepositPct.toString() }
+      // The rules in force, as every new quote and order asks them: without a row of the company they are the app's own.
+      deposits = { defaultPct: (await quoteRulesFor(db, company.id)).defaultDepositPct }
     }
 
     const codes = await db.taxCode.findMany({ where: { companyId: company.id, status: 'ACTIVE' }, select: { natura: true, verification: true } })
@@ -62,7 +63,7 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
     if (italian) {
       const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } }, select: { mode: true, status: true } })
       const only = accounts.length === 1 ? accounts[0]! : null
-      taxOffice = { linked: only !== null && only.status === 'ACTIVE', practice: only !== null && only.mode !== 'LIVE' }
+      taxOffice = { linked: only !== null && only.status === 'ACTIVE', practice: only !== null && only.mode !== 'LIVE', accountant: (await taxOfficeOf(db, company.id)) === 'accountant' }
     }
 
     const currencies = may(CURRENCIES_VIEW) ? { base: company.currency, others: (await db.currency.findMany({ where: { companyId: company.id, active: true, code: { not: company.currency } }, select: { code: true }, orderBy: { code: 'asc' } })).map((row) => row.code) } : null

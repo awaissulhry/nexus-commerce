@@ -20,6 +20,7 @@ import {
   type DeliveryState,
 } from '@nexus/factory-domain/email-delivery/rules'
 import { failureCodeOf, isNotTrueAnyMore, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailbox'
+import { returnedWhyOf } from '@nexus/factory-domain/email/returned'
 import type { OutboundStatus, SuppressionReason } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
@@ -29,7 +30,7 @@ import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/where'
 import { recordLabelOf } from '../../threads/labels'
 import { suppressedAmong } from '../outbound'
-import { canGoAgain } from './again'
+import { canGoAgain, movedAfterReturn, toBlock } from './again'
 import { movedOf, sentAnew, withMoved } from '../mailbox/still-true'
 import type { BlockedView, DeliveryView } from './contract'
 
@@ -101,6 +102,7 @@ const OUTBOUND = {
   complainedAt: true,
   failedAt: true,
   failureCode: true,
+  bounceKind: true,
   waitingFor: true,
   messageId: true,
   sesMessageId: true,
@@ -226,8 +228,12 @@ async function linksOf(client: Client, rows: readonly OutboundRow[]): Promise<Ma
   return out
 }
 
-/** Mails that reached nobody: failed, came back, or wait for the factory's own mailbox. */
-const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
+/** Mails that reached nobody: failed, came back (also from a full mailbox), or wait for the factory's own mailbox. */
+const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: 'SENT', bounceKind: { not: null } }, { status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
+
+/** An invitation that did not go: did a later one to the same person go? */
+const linkWentLater = async (client: Client, { id, recordType, recordId, templateKey, queuedAt }: OutboundRow): Promise<boolean> =>
+  (await client.emailOutbound.count({ where: { id: { not: id }, recordType, recordId, templateKey, queuedAt: { gte: queuedAt }, status: { in: ['SENT', 'DELIVERED'] } } })) > 0
 
 const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
 
@@ -281,14 +287,20 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     // Somebody of these has another address now: a person sends it there, so the old one is not asked about any more.
     const movedIn = new Map<string, Awaited<ReturnType<typeof movedOf>>>()
     for (const row of shown) if (canGoAgain(row) && can(actor, EMAIL_SEND, { companyId: row.companyId })) movedIn.set(row.id, await movedOf(client, row))
+    // It came back, and the person's address was corrected since: the same words can go there.
+    for (const row of shown) if (row.status === 'BOUNCED' && can(actor, EMAIL_SEND, { companyId: row.companyId })) movedIn.set(row.id, await movedAfterReturn(client, row))
+    // Another mail server called its address wrong: a person decides.
+    const blockable = new Set<string>()
+    for (const row of shown) if (row.status === 'BOUNCED' && can(actor, EMAIL_SEND, { companyId: row.companyId }) && (await toBlock(client, row)).length > 0) blockable.add(row.id)
+    const blockedNow = await suppressedAmong(client, shown.filter((row) => row.status === 'BOUNCED' || row.status === 'FAILED').flatMap((row) => recipientsOf(row).map((address) => address.toLowerCase())))
     const goesTo = (row: OutboundRow) => recipientsOf(withMoved(row, movedIn.get(row.id) ?? [])).map((address) => address.toLowerCase())
     const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap(goesTo))
     const mails: DeliveryView[] = []
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
-      const offered = againOf(actor, row, goesTo(row), blockedOf, now)
-      // Somebody sent the same anew: this one would arrive a second time.
-      const anew = offered === 'SEND' && (await sentAnew(client, row))
+      const offered = row.status === 'BOUNCED' ? ((movedIn.get(row.id)?.length ?? 0) > 0 && now.getTime() - row.queuedAt.getTime() <= MAX_AGAIN_AGE_MS ? 'SEND' : blockable.has(row.id) ? 'BLOCK' : null) : againOf(actor, row, goesTo(row), blockedOf, now)
+      // Somebody sent the same anew: this one would arrive a second time. (A new link went to this person: no other one is asked for.)
+      const anew = row.status === 'BOUNCED' ? false : offered === 'SEND' ? await sentAnew(client, row) : offered === 'NEW_LINK' && (await linkWentLater(client, row))
       const again = anew ? null : offered
       const mayStop = row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId })
       const visible = [...row.to, ...row.cc]
@@ -309,6 +321,8 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         attempts: row.attempts,
         problem: row.status === 'FAILED' || row.status === 'BOUNCED' || row.status === 'COMPLAINED' || row.lastError ? row.lastError : null,
         code: row.status === 'FAILED' ? failureCodeOf(row) : null,
+        back: returnedWhyOf(row),
+        blocked: recipientsOf(row).some((address) => blockedNow.has(address.toLowerCase())),
         waitingFor: row.waitingFor,
         again,
         mayStop,

@@ -186,6 +186,8 @@ export interface KeeperRow {
   readonly healthSetUntil: BusinessDate | null
   readonly waitingOn: WaitingOn | null
   readonly waitingSince: Date | null
+  /** The farthest stage its pieces reached, for the customer (null: none kept, or a stage set by hand stands). */
+  readonly farthestStage: BrandStage | null
   readonly version: number
 }
 
@@ -195,6 +197,8 @@ export interface KeeperTarget {
    * stored stage — under a hand stage the stored one is the shown one.
    */
   readonly stage: BrandStage | null
+  /** The stage the customer reads of the same facts (facts.ts `farthest`): never behind the farthest its pieces reached. */
+  readonly farthest: BrandStage | null
   /** B-MS-004 (R2): where the work reached, `done` ignored (facts.ts `reached`): the stage a hand stage gives way to with no goods line open. */
   readonly reached: BrandStage
   /** The computed health now (null: nothing left to make). */
@@ -209,6 +213,8 @@ export interface KeepPlan {
   readonly data: {
     stage?: BrandStage
     stageAt?: Date
+    farthestStage?: BrandStage | null
+    farthestAt?: Date | null
     health?: BrandHealth | null
     healthAt?: Date | null
     waitingOn?: WaitingOn
@@ -246,6 +252,13 @@ export function planKeep(input: { readonly row: KeeperRow | null; readonly targe
   if (shown !== null && shown !== previousStage) {
     data.stage = shown
     data.stageAt = now
+  }
+  // What the customer reads never walks back (production-brand/stages stageForCustomer): the farthest its pieces reached is kept beside the
+  // stage; new pieces to make end it. A stage set by hand is what the customer reads, forward or back: none is kept while it stands.
+  const farthest = handStays ? null : target.stage === null ? (row?.farthestStage ?? null) : target.farthest
+  if (farthest !== (row?.farthestStage ?? null)) {
+    data.farthestStage = farthest
+    data.farthestAt = farthest === null ? null : now
   }
   // The told rule as before: a forward move of `stage` (what the customer reads), only while a goods line is open.
   const stageReached = target.stage !== null && shown !== null && movedForward(previousStage, shown) ? { stage: shown, previous: previousStage } : null
@@ -305,6 +318,7 @@ const ROW_SELECT = {
   healthSetUntil: true,
   waitingOn: true,
   waitingSince: true,
+  farthestStage: true,
   version: true,
 } as const
 
@@ -315,6 +329,7 @@ async function readRow(db: Reader, orderId: string): Promise<KeeperRow | null> {
     ...row,
     stage: row.stage as BrandStage,
     stageSet: row.stageSet as BrandStage | null, // B-MS-004
+    farthestStage: row.farthestStage as BrandStage | null,
     // B-SC-003: the floor at the set, read only while a hand stage stands (one indexed audit read).
     handFloor: row.stageSet !== null ? await readHandFloor(db, row.id) : null,
     health: row.health as BrandHealth | null,
@@ -330,6 +345,7 @@ const targetOf = (facts: OrderProductionFacts, row: KeeperRow | null): KeeperTar
   const planned = facts.computed !== undefined
   return {
     stage: facts.stage?.stage ?? null,
+    farthest: facts.farthest?.stage ?? null,
     reached: facts.reached, // B-MS-004
     computed: planned ? (facts.computed ?? null) : (row?.health ?? null),
     waiting: planned || row === null || row.waitingOn === null ? facts.waiting : { on: row.waitingOn, since: row.waitingSince },
@@ -713,6 +729,8 @@ async function writePlan(tools: CommandTools, facts: OrderProductionFacts, row: 
           stageAt: columns.stageAt ?? now,
           health: columns.health ?? null,
           healthAt: columns.healthAt ?? null,
+          farthestStage: columns.farthestStage ?? null,
+          farthestAt: columns.farthestAt ?? null,
           ...(columns.waitingOn ? { waitingOn: columns.waitingOn, waitingSince: columns.waitingSince ?? now } : {}),
         },
         select: { id: true },

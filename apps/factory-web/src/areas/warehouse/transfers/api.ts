@@ -90,6 +90,21 @@ export function shipTransfer(api: ApiClient, transferId: string, body: ShipBody,
   return api.post(`${one(transferId)}/ship`, { body, schema: shipAnswer, ...key(idempotencyKey) })
 }
 
+/** Its paper with its number, before it leaves. */
+export function prepareTransfer(api: ApiClient, transferId: string, body: ShipBody, idempotencyKey?: string): Promise<ShipAnswer> {
+  return api.post(`${one(transferId)}/prepare`, { body, schema: shipAnswer, ...key(idempotencyKey) })
+}
+
+/** It left, with the paper made before. */
+export function leaveTransfer(api: ApiClient, transferId: string, version: number, idempotencyKey?: string): Promise<TransferView> {
+  return api.post(`${one(transferId)}/leave`, { body: { version }, schema: oneTransfer, ...key(idempotencyKey) }).then(answer)
+}
+
+/** It did not leave after all: its paper stays ready. */
+export function leaveTransferBack(api: ApiClient, transferId: string, version: number, idempotencyKey?: string): Promise<TransferView> {
+  return api.post(`${one(transferId)}/leave/back`, { body: { version }, schema: oneTransfer, ...key(idempotencyKey) }).then(answer)
+}
+
 export function receiveTransfer(api: ApiClient, transferId: string, body: ReceiveBody, idempotencyKey?: string): Promise<TransferView> {
   return api.post(`${one(transferId)}/receive`, { body, schema: oneTransfer, ...key(idempotencyKey) }).then(answer)
 }

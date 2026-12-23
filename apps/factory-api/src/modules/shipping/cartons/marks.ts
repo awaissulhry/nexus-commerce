@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cartonMarks, DEFAULT_MARK_ROWS, type CartonMarks, type MarkAddress } from '@nexus/factory-domain/shipping/cartons/marks'
 import { countKnown } from '@nexus/factory-domain/shipping/cartons/rules'
 import { markValuesOf, netWeightKg, type MarkTemplate } from '@nexus/factory-domain/shipping/packaging/rules'
@@ -14,8 +16,11 @@ import { readPrinter } from '../../../platform/print/printers'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
+import { takeBackLabels } from './label-jobs'
 import { markLogoBytes } from './logos'
 import { boxSignInOf } from './sign-in'
+import { newLabelsOf } from '../warehouse-leg/new-labels'
+import { addressMark, wayOf, type Way } from '../warehouse-leg/way'
 import { cartonLinesOf, labelContentsOf, labelPrints, labelsDue, numberedOf, readBench, renumberCartons, type Bench } from './store'
 import { shipmentMarkTemplate } from './template'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
@@ -39,6 +44,9 @@ import { orderRefsOfShipment } from '../shipments/orders-of'
  * While the shipment is a DRAFT they first give every closed carton its place and the count ("n of N"), then record the marks printed (Parcel.marksPrintedAt) in one command on the Shipment. The order, the
  * customer, the ship-to and the sender are read as the tenant's system for a floor device (the floor reads none of them);
  * what the floor receives is the label itself.
+ *
+ * Goods in OUR warehouse go on to the customer: from then on a label says the customer's address and prints at that warehouse (../warehouse-leg/way),
+ * whoever prints it. The history keeps a mark of that address, so that a label with another one is seen (../warehouse-leg/new-labels).
  */
 
 /**
@@ -50,8 +58,8 @@ const fingerprint = (bench: Bench, parcelId: string): string => {
   return JSON.stringify({ version: parcel.version, seq: parcel.seq, closed: parcel.cartonNumber !== null, count: bench.parcels.length, gross: parcel.grossWeightKg?.toFixed(4) ?? null, type: parcel.packagingTypeId, contents: labelContentsOf(bench, parcelId).map((content) => [content.lineId, content.quantity]) })
 }
 
-/** The cartons whose marks are asked: those named (each one that prints now), else those due. */
-function chosenCartons(bench: Bench, parcelIds: readonly string[] | undefined, asked: { readonly status: string; readonly office: boolean }): Bench['parcels'] {
+/** The cartons whose marks are asked: those named (each one that prints now), else those due (`fresh`: those that need the customer's address on them). */
+function chosenCartons(bench: Bench, parcelIds: readonly string[] | undefined, asked: { readonly status: string; readonly office: boolean }, fresh: readonly string[] | null): Bench['parcels'] {
   assertPrintable(asked)
   if (parcelIds !== undefined) {
     const chosen = parcelIds.map((id) => bench.parcels.find((parcel) => parcel.id === id))
@@ -60,10 +68,14 @@ function chosenCartons(bench: Bench, parcelIds: readonly string[] | undefined, a
     if (open.length > 0) throw new InvalidStateError(`Carton ${open.join(', ')} is not closed: close it first (its contents and number make its marks).`)
     return chosen as Bench['parcels']
   }
-  const due = labelsDue(bench, asked)
+  const due = fresh ? bench.parcels.filter((parcel) => fresh.includes(parcel.id)) : labelsDue(bench, asked)
   if (due.length === 0) throw new InvalidStateError("No carton's marks are due: close a carton first, or name the cartons to print again.")
   return due
 }
+
+/** Out of our own warehouse: the boxes whose new label is not on paper yet. Null: they are where they were packed, or not there yet. */
+const freshOf = (reader: CommandCaller, shipment: ShipmentHeader, way: Way): Promise<readonly string[] | null> =>
+  way.since === null ? Promise.resolve(null) : reader.withClient(async (client) => ((await newLabelsOf(client, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good).map((box) => box.id))
 
 /** While the goods are here; the office also once they left (a box that left without its label). */
 function assertPrintable(asked: { readonly status: string; readonly office: boolean }): void {
@@ -76,7 +88,7 @@ const askedOf = (context: { readonly audience: string }, shipment: Pick<Shipment
 const address = (value: unknown): MarkAddress => (value && typeof value === 'object' ? (value as MarkAddress) : {})
 
 /** The marks of the cartons, read as `reader` (the caller in the office, the tenant's system for a floor device). */
-async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: Bench, cartons: Bench['parcels'], more = false): Promise<{ parcelId: string; marks: CartonMarks }[]> {
+async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: Bench, cartons: Bench['parcels'], way: Way, more = false): Promise<{ parcelId: string; marks: CartonMarks }[]> {
   return reader.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })
     // B-OP-042 (order page N6, lines-derived; R-8: read as the office or the tenant's system, never as the floor): each carton
@@ -108,7 +120,7 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
       const dimensions = parcel.lengthCm && parcel.widthCm && parcel.heightCm ? { length: parcel.lengthCm.toFixed(2), width: parcel.widthCm.toFixed(2), height: parcel.heightCm.toFixed(2) } : null
       const marks = cartonMarks(template, {
         sender: settings ? address(settings.senderAddress) : null,
-        shipTo: address(header?.shipTo),
+        shipTo: address(way.since ? way.shipTo : header?.shipTo),
         // B-OP-042: the carton's own orders (one: as before).
         customerOrder: ordersIn(parcel.id).length > 1 ? [...new Set(ordersIn(parcel.id).flatMap((ref) => (ref.customerRef ? [ref.customerRef] : [])))].join(', ') || null : (ordersIn(parcel.id)[0]?.customerRef ?? order?.customerRef ?? null),
         orderNumber: ordersIn(parcel.id).map((ref) => ref.number).join(', ') || (order?.number ?? ''),
@@ -128,6 +140,9 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
   })
 }
 
+/** A mark of all that a label says, the same on a printer and as a PDF: two labels of one box are told apart by it (./label-jobs oldLabelIsOn). */
+const saysOf = (marks: CartonMarks): string => createHash('sha256').update(JSON.stringify(marks)).digest('hex').slice(0, 24)
+
 /** The logos of the cartons' label (one template: the same on each), read and decoded once, outside any command's transaction. */
 const logosOf = async (reader: CommandCaller, shipment: ShipmentHeader, marked: readonly { marks: CartonMarks }[]): Promise<MarkLogoArt> =>
   markLogoArt(await markLogoBytes(reader, shipment.companyId, [...new Set(marked.flatMap((entry) => entry.marks.logos.map((logo) => logo.fileId)))], shipment.partyId))
@@ -139,8 +154,9 @@ async function recordMarks(
   marked: readonly { parcelId: string; marks: CartonMarks }[],
   fingerprints: ReadonlyMap<string, string>,
   spec: { name: 'shipping.printMarks' | 'shipping.marksPdf'; idempotencyKey: string | undefined; input: object },
+  way: Way,
   jobsFor: (tools: CommandTools) => Promise<{ jobId: string; parcelId: string }[]>,
-): Promise<{ jobs: { jobId: string; parcelId: string }[] }> {
+): Promise<{ jobs: { jobId: string; parcelId: string }[]; /** The moment of it: labels older than that are not good any more. */ at?: string }> {
   const { result } = await command(caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: { shipmentId: shipment.id, ...spec.input }, record: { type: 'Shipment', id: shipment.id } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     assertPrintable(askedOf(tools.context, current))
@@ -159,9 +175,9 @@ async function recordMarks(
       const number = parcel.cartonNumber === null && current.status !== 'DRAFT' ? { cartonNumber: parcel.seq, cartonCount: now.parcels.length } : {}
       await tools.tx.parcel.update({ where: { id: entry.parcelId }, data: { ...number, marksPrintedAt: tools.now, marksCount: entry.marks.box.count, version: { increment: 1 } }, select: { id: true } })
     }
-    tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code })), jobs: jobs.map((job) => job.jobId) } })
+    tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, ...(way.since ? { to: addressMark(way.shipTo) } : {}), cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code, says: saysOf(entry.marks) })), jobs: jobs.map((job) => job.jobId) } })
     tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, status: current.status, change: 'parcels', partyId: shipment.partyId /* B-SA-004 */ } })
-    return { jobs }
+    return { jobs, at: toUtcIso(tools.now) }
   })
   return result
 }
@@ -184,12 +200,13 @@ export interface PrintMarksBody {
 export async function printMarks(callers: { caller: CommandCaller; system: (tenantId: string) => CommandCaller }, shipmentId: string, body: PrintMarksBody, idempotencyKey?: string) {
   const caller = callers.caller
   const { context, shipment } = await benchShipment(caller, shipmentId)
-  const settings = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { labelPrinterId: true } }))
+  const way = await readerOf(caller, callers.system).withClient((client) => wayOf(client, shipment))
+  const settings = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: way.siteId }, select: { labelPrinterId: true } }))
   const printerId = body.printerId ?? settings?.labelPrinterId ?? null
   if (!printerId) throw new ValidationError('No label printer.', [{ path: 'body/printerId', message: "Choose a label printer, or set the site's (shipping settings); the marks also print as a PDF." }])
   const printer = await readPrinter(caller, printerId)
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
-  if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a label printer of the shipment's site." }])
+  if (printer.siteId !== way.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a label printer of the place where the boxes are." }])
   if (printer.kind !== 'LABEL_ZPL' || printer.dpi === null || printer.labelWidthMm === null || printer.labelHeightMm === null) {
     throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Choose a label printer (ZPL); the marks also print as a PDF.' }])
   }
@@ -198,15 +215,15 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const copies = body.copies ?? 1
 
   const bench = await caller.withClient((client) => readBench(client, shipment.id))
-  const cartons = chosenCartons(bench, body.parcelIds, askedOf(context, shipment))
-  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons, body.more)
+  const cartons = chosenCartons(bench, body.parcelIds, askedOf(context, shipment), await freshOf(readerOf(caller, callers.system), shipment, way))
+  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons, way, body.more)
   const problems = marked.flatMap((entry) => marksStockProblems(entry.marks, stock))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.slice(0, 1))
   const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
   const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies, art)]))
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
 
-  return recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, async ({ tx, audit, emit, now, context: inside }) => {
+  const made = await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, way, async ({ tx, audit, emit, now, context: inside }) => {
     const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
     const requester =
@@ -241,6 +258,9 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
     }
     return jobs
   })
+  // An older label of these boxes that still waits at a printer: only the new one comes out.
+  await takeBackLabels(callers, shipment, made.jobs.map((job) => job.parcelId), made.at)
+  return { jobs: made.jobs }
 }
 
 /** shipping.pack: the cartons' marks as one PDF (any printer); recorded as printed. */
@@ -248,11 +268,14 @@ export async function marksPdfOf(callers: { caller: CommandCaller; system: (tena
   const caller = callers.caller
   const { context, shipment } = await benchShipment(caller, shipmentId)
   const bench = await caller.withClient((client) => readBench(client, shipment.id))
-  const cartons = chosenCartons(bench, body.parcelIds, askedOf(context, shipment))
-  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
+  const way = await readerOf(caller, callers.system).withClient((client) => wayOf(client, shipment))
+  const cartons = chosenCartons(bench, body.parcelIds, askedOf(context, shipment), await freshOf(readerOf(caller, callers.system), shipment, way))
+  const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons, way)
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
   const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
-  await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
+  const { at } = await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, way, async () => [])
+  // The label on paper is this one: what still waits at a label printer does not come out as well.
+  await takeBackLabels(callers, shipment, marked.map((entry) => entry.parcelId), at)
   const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1, art)
   const fileName = marked.length === 1 ? `${marked[0]!.marks.code.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` : `${shipment.number.replace(/[^A-Za-z0-9._-]/g, '_')}-marks.pdf`
   return { pdf, fileName }

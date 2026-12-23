@@ -242,13 +242,16 @@ describe('put away by scan (SCM-202) and the receipt that asks it', () => {
     expect(scan).toMatchObject({ from: { code: 'A1-RCV' }, suggestion: { location: { code: 'A1-BULK-01' }, why: 'DEFAULT' } })
     expect(scan.tasks.map((entry: Json) => entry.id)).toContain(task.id)
     const first = await ok(call('tablet', 'POST', '/inventory/putaway', { code: lot, placeCode: 'BIN-A1-BULK-01', quantity: '15', taskId: task.id }), 201)
-    expect(first.tasks).toEqual([expect.objectContaining({ id: task.id, status: 'TAKEN' })])
+    // 15 of the 40 are on the shelf: the list says the 25 that are left, on the tablet and in the office.
+    expect(first.tasks).toEqual([expect.objectContaining({ id: task.id, status: 'TAKEN', quantity: '25.0000' })])
+    expect((await ok(call('tablet', 'GET', '/inventory/tasks/inbox'))).tasks.find((entry: Json) => entry.id === task.id)).toMatchObject({ quantity: '25.0000', uom: 'M' })
+    expect((await ok(call('warehouse', 'GET', `/inventory/tasks/${task.id}`))).task.quantity).toBe('25.0000')
     expect(paths(await refused(call('tablet', 'POST', `/inventory/tasks/${task.id}/done`, {}), 409))).toContain('refusal/STILL_THERE')
     const rest = await ok(call('tablet', 'POST', '/inventory/putaway', { code: lot, placeCode: 'BIN-A1-BULK-01' }), 201)
     expect(rest.tasks).toEqual([expect.objectContaining({ id: task.id, status: 'DONE' })])
     expect(await taskRow(task.id)).toMatchObject({ status: 'DONE', takenByWorkerId: A.worker, doneByWorkerId: A.worker })
     const undone = await ok(call('tablet', 'POST', `/inventory/bin-moves/${rest.moveIds[0]}/undo`), 201)
-    expect(undone.tasks).toEqual([expect.objectContaining({ kind: 'PUT_AWAY', status: 'OPEN', from: expect.objectContaining({ code: 'A1-RCV' }), note: 'Asked again: the move that did it was undone.' })])
+    expect(undone.tasks).toEqual([expect.objectContaining({ kind: 'PUT_AWAY', status: 'OPEN', quantity: '25.0000', from: expect.objectContaining({ code: 'A1-RCV' }), note: 'Asked again: the move that did it was undone.' })])
   })
 
   it('the put-away asked again is done when its goods leave the dock', async () => {

@@ -98,9 +98,9 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
   const t = useT('print-start')
   const s = useT('shipments')
   const preview = model.preview
-  const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t('start.act'), icon: <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
+  const act = model.state === 'ready' && preview && startStateOf(preview) !== 'printed' ? { words: t(nothingPrints(preview) ? 'start.actStart' : 'start.act'), icon: nothingPrints(preview) ? undefined : <Printer size={14} aria-hidden />, onAct: () => actions.onStart?.(), held: model.held ? t(model.held.key, model.held.params) : null, busy: model.busy } : null
   return (
-    <WindowShell open={model.open} onClose={actions.onClose} title={t('start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
+    <WindowShell open={model.open} onClose={actions.onClose} title={t(preview && nothingPrints(preview) ? 'start.actStart' : 'start.title')} subtitle={model.orderNumber ?? undefined} act={act} size="xl" width={860 /* owr-s2-24: P/office.js:160 modalShell(…, true) `.modal.wide` */} icon={Printer} tone="violet">
       <div className="fw-pwin">
         {model.state === 'reading' ? <PartReading rows={4} /> : null}
         {model.state === 'failed' ? <Banner tone="danger" title={t('start.readFailed')}>{model.readProblem ? s(model.readProblem) : null}</Banner> : null}
@@ -113,6 +113,12 @@ export function PrintStartView({ model, actions = NO_ACTIONS }: { model: PrintSt
       </div>
     </WindowShell>
   )
+}
+
+/** No page and no basket card comes out of this press: it only starts the work, and says so. */
+export const nothingPrints = (preview: PrintPreview): boolean => {
+  const sum = printSumOf(preview)
+  return startStateOf(preview) === 'ready' && sum.pages === 0 && !sum.cards
 }
 
 /**
@@ -154,6 +160,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           <span className="fw-print-why">{t('start.designWaitsWhy')}</span>
         </Note>
       ) : null}
+      {preview.designBefore ? (
+        <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
+          <b className="fw-print-note-b">{t('start.designBefore')}</b>
+          <span className="fw-print-why">{t('start.designBeforeWhy')}</span>
+        </Note>
+      ) : null}
       {model.firstPiece ? (
         <Note tone={model.firstPiece.step === 'YES' ? 'ok' : 'warn'} icon={<AlertTriangle aria-hidden />}>
           <b className="fw-print-note-b">{t(`start.first.${model.firstPiece.step}`, { piece: `${model.firstPiece.label} · ${model.firstPiece.size}` })}</b>
@@ -161,7 +173,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         </Note>
       ) : null}
       <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null }} actions={actions} />
-      <p className="fw-print-sum">{withParts(sentence, parts)}</p>
+      <p className="fw-print-sum">{nothingPrints(preview) ? t(sum.cards === null ? 'start.sum.nothingYet' : 'start.sum.nothing') : withParts(sentence, parts)}</p>
       {/* An order without a team goes to its site's only team at the press: said before it, and one press leaves it without. */}
       {preview.onlyTeam ? (
         <Note
@@ -175,6 +187,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : preview.teams ? (
         <p className="fw-print-mu">{teamsSaid(preview.teams, t)}</p>
       ) : null}
+      {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
       <details className="fw-pwin-look">

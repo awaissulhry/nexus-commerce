@@ -119,7 +119,7 @@ export interface ReturnCreditPlan {
 }
 
 /** The description of a credit note's line: the RMA, its line, what the invoice billed (FatturaPA Descrizione, ≤ 1000). */
-export const returnLineDescription = (rmaNumber: string, seq: number, billed: string): string => `Reso ${rmaNumber} riga ${seq}: ${billed}`.slice(0, MAX_DESCRIPTION)
+export const returnLineDescription = (rmaNumber: string, seq: number, billed: string, abroad = false): string => `${abroad ? 'Return' : 'Reso'} ${rmaNumber} ${abroad ? 'line' : 'riga'} ${seq}: ${billed}`.slice(0, MAX_DESCRIPTION)
 
 /** The credit per piece (major units, 6 decimals) that gives back exactly `credit` for `pieces` (to the cent, < 10,000 pieces). */
 export function pricePerPiece(credit: MinorUnits, pieces: number, currency: string): string {
@@ -183,7 +183,7 @@ export function planReturnCredit(rma: ReturnFacts, lines: readonly ReturnedLine[
       seq: line.seq,
       core: {
         kind: 'GOODS',
-        description: returnLineDescription(rma.number, line.seq, line.billedBy.description),
+        description: returnLineDescription(rma.number, line.seq, line.billedBy.description, line.billedBy.vat.kind === 'ABROAD'),
         itemCode: line.billedBy.itemCode,
         quantity: pieces.toFixed(4),
         uom: line.billedBy.uom,
@@ -202,7 +202,7 @@ export function planReturnCredit(rma: ReturnFacts, lines: readonly ReturnedLine[
     creditOfId: invoice.id,
     invoiceNumber: invoice.number!,
     currency: invoice.currency,
-    causale: creditCausale('RETURN', `RMA ${rma.number}`, { number: invoice.number!, issueDate: invoice.issueDate! }),
+    causale: creditCausale('RETURN', `RMA ${rma.number}`, { number: invoice.number!, issueDate: invoice.issueDate! }, planned.some((line) => line.core.vat.kind === 'ABROAD')),
     lines: planned,
     netTotal: planned.reduce((sum, line) => sum + line.netAmount, 0),
   }))

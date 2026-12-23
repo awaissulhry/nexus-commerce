@@ -179,6 +179,8 @@ export const productionBoardSchema = productionListSchema.extend({
   lanes: z.array(boardLane),
   /** The orders of `items` in no lane. */
   unplaced: z.array(z.string()),
+  /** Pieces of each order that can go into a new package now; an older answer says none. */
+  sendable: z.array(z.object({ orderId: z.string(), pieces: z.number() })).default([]),
   /** The board does not hold every piece (one order has more work than a board counts). */
   more: z.boolean(),
 })
@@ -316,7 +318,7 @@ export type FinalState = (typeof FINAL_STATES)[number]
 export type BrandCheckKind = (typeof BRAND_CHECK_KINDS)[number]
 export type DefectClass = (typeof DEFECT_CLASSES)[number]
 
-const releasedFigures = { ordered: z.number(), released: z.number(), reversed: z.number() }
+const releasedFigures = { ordered: z.number(), released: z.number() }
 
 const qualityLine = z.object({
   lineId: z.string(),

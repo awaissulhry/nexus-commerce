@@ -1,4 +1,6 @@
-import { certificateGateFor, type GateAnswer } from '../../compliance/certificates/gate'
+import type { GateAnswer } from '../../compliance/certificates/gate'
+import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
+import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
@@ -17,9 +19,11 @@ import {
 } from '@nexus/factory-domain/quality/release/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { readDocuments, readLabel, STYLE_SELECT, styleFactsOf } from '../../product/compliance/read'
+import { labelsAfter } from '../../production/serials/label-log'
 import { readCells, readSerials, readStyle, type CellRow, type LabelHeader } from '../../production/serials/store'
 import type { Signer } from './access'
 import { outdatedCheckOf } from './basket-check'
+import { looksOfCell } from './lot-baskets'
 import {
   fourEyesRows,
   labelsOfCell,
@@ -122,14 +126,22 @@ export const cellText = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string 
 export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode' | 'size'>): string {
   if (answer.outcome === 'covered' && answer.certificate) {
     const c = answer.certificate
-    return `Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.`
+    // Made to measure: who releases it reads what the print asked about, the places on the body and never a number.
+    const notCompared = notComparedWords(answer.compared)
+    return `Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.${notCompared ? ` ${notCompared}` : ''}`
   }
   if (answer.outcome === 'not_required') return answer.message ?? 'No certificate is needed.'
   return answer.reasons.map((reason) => reason.message).join(' ') || `No valid certificate covers ${cellText(cell)} today.`
 }
 
 export async function certificateOf(db: Reader, header: Pick<LabelHeader, 'styleId'>, cell: CellRow, today: BusinessDate): Promise<GateAnswer> {
-  return certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, today)
+  return certificateOfCell(db, { ...cell, styleId: header.styleId }, today)
+}
+
+/** The certificates of the garments that name a record of measures: the floor reads them ahead, through the system view (null: there are none). */
+export async function certificatesAhead(db: Reader, header: Pick<LabelHeader, 'id' | 'styleId'>, today: BusinessDate): Promise<ReadonlyMap<string, GateAnswer> | null> {
+  const measured = (await readCells(db, header.id)).filter((cell) => cell.measurementProfileId !== null)
+  return measured.length === 0 ? null : certificatesOfCells(db, new Map(measured.map((cell) => [cell.id, { ...cell, styleId: header.styleId }])), today)
 }
 
 // ---- the rule in force ----------------------------------------------------------------------------------------------------------
@@ -150,6 +162,8 @@ export interface GateInput {
   readonly inspection: InspectionRow | null
   /** Garments asked (a release); null: the gate as it stands. */
   readonly quantity: number | null
+  /** The one basket whose garments are asked about before a check of it is signed (else the inspection says it). */
+  readonly basketId?: string | undefined
   /** SERIAL: the serials named (a release). */
   readonly serialIds: readonly string[]
   /** The releaser (or the viewer, for a read); null: nobody yet. */
@@ -158,6 +172,8 @@ export interface GateInput {
   readonly inspector: Identity | null
   /** Read before (the office: in the transaction; the floor: through the system view). */
   readonly documents: readonly ComplianceCheck[]
+  /** Read ahead for the floor (certificatesAhead); null: read here. */
+  readonly certificates: ReadonlyMap<string, GateAnswer> | null
   readonly today: BusinessDate
   /** The makers of the work order, where the caller read them already (the database asks its own at the signature and the release). */
   readonly makers?: Makers | undefined
@@ -198,20 +214,22 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     if (!serial) serialProblems.push('A serial named is not a serial of this cell.')
     else if (!readyIds.has(id)) serialProblems.push(`Serial ${serial.serial} is ${serial.status}${serial.shipmentLineId ? ' and packed' : ''}: only MADE, unpacked serials are released.`)
   }
-  const certificate = await certificateOf(db, header, cell, input.today)
+  const certificate = input.certificates?.get(cell.id) ?? (await certificateOf(db, header, cell, input.today))
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
   const makers = input.makers ?? (await makersOf(db, header.id))
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
+  const looks = inspection ? await looksOfCell(db, inspection, cell.id) : null
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
-    cell: { label: cellText(cell), pieces: cell.quantity, netReleased },
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
+    cell: { label: cellText(cell), pieces: cell.quantity, netReleased, looked: looks?.once },
     quantity: input.quantity,
     tracking,
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },
-    labels: { printed: tracking === 'BATCH' ? labels.printed : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
+    // What these garments lack themselves: the label another basket was released without is not theirs to wait for (production/serials/owed).
+    labels: { printed: tracking === 'BATCH' ? netReleased + (input.quantity ?? 1) - (await labelsAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).lacks : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
     documents: input.documents.map((check) => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),

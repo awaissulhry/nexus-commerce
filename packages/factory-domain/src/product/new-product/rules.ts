@@ -27,6 +27,13 @@ export const NOTHING_STOPS = ['NO_LINES', 'NO_STEPS', 'MINUTES_NOT_POSITIVE', 'Q
 export type MayStayEmpty = (typeof NOTHING_STOPS)[number]
 export const mayStayEmpty = (code: string): code is MayStayEmpty => (NOTHING_STOPS as readonly string[]).includes(code)
 
+/**
+ * Why "the certificate covers it too" is not written although it was ticked: the product is not in use yet (a draft can still get another
+ * leather), or what a type examination looks at is not the same as on the product it was made like.
+ */
+export const COVER_WAITS = ['NOT_IN_USE', 'OTHER_PARTS'] as const
+export type CoverWaits = (typeof COVER_WAITS)[number]
+
 /** Whether a draft may be filled from another product: never used, one draft revision, no material and no step of its own. */
 export type FillRefusal = 'NOT_DRAFT' | 'HAS_PARTS' | 'SAME_PRODUCT' | 'OTHER_COMPANY'
 export function fillRefusal(facts: { readonly status: string; readonly revisions: readonly { readonly status: string }[]; readonly lines: number; readonly steps: number; readonly sameProduct: boolean; readonly sameCompany: boolean }): FillRefusal | null {

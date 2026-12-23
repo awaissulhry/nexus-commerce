@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { DISCARD_WORDS } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { dropEmptyRowsInCommand, filledByMap, valuedLines } from './empty-rows' // s2-grid (N3)
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -10,8 +11,9 @@ import { ORDERS_MANAGE, ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-doma
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { STYLE_DRAFTS_MAX } from '@nexus/factory-domain/sales/inquiries/rules'
 import { decisionProblem, refuseReasonProblem, type AcceptAs, type DraftLaterPart } from '@nexus/factory-domain/sales/portal-ordering/office'
-import { draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { readThisPrice, draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
+import type { PriceFrom } from '@nexus/factory-domain/sales/order-price/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -21,7 +23,7 @@ import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, typ
 import { whatItWaitsFor } from '../orders-depth/approval'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
-import { lineAddressFor } from '../../brand-privacy/mask' // N22
+import { lineAddressFor, personHidden, typedFor } from '../../brand-privacy/mask' // N22
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
@@ -76,7 +78,8 @@ import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
 import { overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { addressesUnread, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { addressesUnread, addressInFull, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -160,10 +163,18 @@ async function seenRequestsWhere(caller: CommandCaller, context: OfficeContext):
 /** od-fx9 (walk W-25): the customer's name as office record bands show it — its trade name, else its legal name. */
 const nameOfParty = (party: { readonly legalName: string; readonly tradeName: string | null } | null | undefined): string => party?.tradeName ?? party?.legalName ?? ''
 
-async function namesOf(caller: CommandCaller, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+type NameOn = (row: Pick<RequestRow, 'id' | 'companyId' | 'partyId'>, userId: string | null) => string | null
+
+/** Who did it, by name. To a designer who may not write to the customer, a person of the customer is the customer (brand-privacy/mask.ts personHidden). */
+async function namesOf(caller: CommandCaller, actor: Actor, userIds: readonly (string | null)[]): Promise<NameOn> {
   const ids = [...new Set(userIds.filter((id): id is string => id !== null))]
-  if (ids.length === 0) return new Map()
-  return caller.withClient(async (client) => new Map((await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName])))
+  const rows = ids.length === 0 ? [] : await caller.withClient((client) => client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, party: { select: { legalName: true, tradeName: true } } } }))
+  const people = new Map(rows.map((person) => [person.id, person]))
+  return (row, userId) => {
+    const person = userId === null ? undefined : people.get(userId)
+    if (!person) return null
+    return person.party && personHidden(actor, row, row.id) ? nameOfParty(person.party) : person.displayName
+  }
 }
 
 export async function listOfficeRequests(caller: CommandCaller, query: { readonly status: RequestStatus | 'OPEN' | 'ALL'; readonly partyId?: string | undefined; readonly q?: string | undefined }) {
@@ -183,7 +194,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
   const lines = await caller.withClient((client) => readLines(client, rows.map((row) => row.id)))
   const people = await caller.withClient((client) => readPeople(client, rows.map((row) => row.id))) // B-CP-075: a by-person line's pieces
   const parties = await caller.withClient(async (client) => new Map((await client.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row])))
-  const names = await namesOf(caller, rows.map((row) => row.sentById))
+  const names = await namesOf(caller, actorOf(context), rows.map((row) => row.sentById))
   return {
     requests: rows.map((row) => {
       const own = lines.filter((line) => line.requestId === row.id)
@@ -197,7 +208,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
         customerRef: row.customerRef,
         requestedDate: dayText(row.requestedDate),
         sentAt: iso(row.sentAt),
-        sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
+        sentBy: names(row, row.sentById),
         decidedAt: iso(row.decidedAt),
         lines: totals.lines,
         pieces: totals.pieces,
@@ -290,7 +301,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
   const ids = rows.map((row) => row.id)
   // B-CP-075: who saved it last is the draft's own column (lastEditedById); a draft saved before the column, its newest portal audit row.
   const editors = await lastEditors(caller, rows.filter((row) => row.lastEditedById === null).map((row) => row.id))
-  const names = await namesOf(caller, [...rows.map((row) => row.createdById), ...rows.map((row) => row.lastEditedById), ...[...editors.values()].map((entry) => entry.actorId)])
+  const names = await namesOf(caller, actor, [...rows.map((row) => row.createdById), ...rows.map((row) => row.lastEditedById), ...[...editors.values()].map((entry) => entry.actorId)])
   const catalogues = new Map<string, CustomerCatalogue>()
   const mtms = new Map<string, MadeToMeasure>() // B-CP-075
   for (const companyId of new Set(rows.map((row) => row.companyId))) {
@@ -345,11 +356,11 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
     // B-CP-075: who saved it last — the draft's own column, else (a draft saved before it) its newest portal audit row, else who started it.
     const editorId = row.lastEditedById ?? edited?.actorId ?? row.createdById
     out.set(row.id, {
-      startedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
+      startedBy: names(row, row.createdById),
       startedAt: iso(row.createdAt)!,
-      lastEditedBy: editorId ? (names.get(editorId) ?? null) : null,
+      lastEditedBy: names(row, editorId),
       lastEditedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
-      title: row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords), // B-CP-005: else the line's own words; od-s s.3: the subject first
+      title: typedFor(actor, scope, row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords)), // B-CP-005: else the line's own words; od-s s.3: the subject first
       people: roster.length, // B-CP-075
       later, // B-CP-075
       thread: mayOnThread(actor, THREADS_READ, 'PortalOrderRequest', scope) ? { messages: thread?._count.messages ?? 0, lastAt: iso(thread?.lastMessageAt ?? null), designerAsked: false } : null,
@@ -444,7 +455,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const shipTo = row.shipToAddressId && sees.address ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: row.shipToAddressId! }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, status: true, approvalStatus: true } })) : null
   // The addresses a yes to it is the yes to (Accept shows and names them): only where this reader may see where it goes.
   const newAddresses = sees.address && (row.status === 'SENT' || row.status === 'DRAFT') ? await caller.withClient(async (client) => waitingAddresses(client, row.partyId, await addressIdsOfRequest(client, row))) : []
-  const names = await namesOf(caller, [row.sentById, row.decidedById, row.createdById])
+  const names = await namesOf(caller, actorOf(context), [row.sentById, row.decidedById, row.createdById])
   const salesOrder = row.salesOrderId ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true } })) : null
   const quote = row.quoteId ? await caller.withClient((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
   const actor = actorOf(context)
@@ -533,9 +544,9 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       ...(sees.address ? {} : { shipToHidden: true }), // N22
       newAddresses,
       sentAt: iso(row.sentAt),
-      sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
+      sentBy: names(row, row.sentById),
       decidedAt: iso(row.decidedAt),
-      decidedBy: row.decidedById ? (names.get(row.decidedById) ?? null) : null,
+      decidedBy: names(row, row.decidedById),
       refuseReason: row.refuseReason,
       withdrawnAt: iso(row.withdrawnAt),
       salesOrder,
@@ -1042,16 +1053,31 @@ export async function carryLineLayout(tx: CommandTools['tx'], requestId: string,
   await tx.salesOrder.update({ where: { id: orderId }, data: { lineLayout: lineLayout as Prisma.InputJsonValue }, select: { id: true } })
 }
 
+const NO_WORDS = { name: null, line2: null, province: null, contactName: null, phone: null, deliveryNotes: null } as const
+/** Each line's own delivery address as an order takes it now: the card of the address book as it reads, else what was typed at the line. */
+async function lineAddressesNow(db: Reader, lines: readonly LineRow[]): Promise<Map<string, LineShipTo>> {
+  const own = lines.filter((line) => line.shipTo !== null)
+  const ids = [...new Set(own.flatMap((line) => (line.shipToAddressId ? [line.shipToAddressId] : [])))]
+  const cards = new Map((ids.length === 0 ? [] : await db.partyAddress.findMany({ where: { id: { in: ids }, status: 'ACTIVE' }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true } })).map((card) => [card.id, card]))
+  return new Map(own.map((line) => {
+    const card = line.shipToAddressId ? cards.get(line.shipToAddressId) : undefined
+    return [line.id, card ? lineShipToOf(card) : (line.shipTo as unknown as LineShipTo)]
+  }))
+}
+
 /**
  * s2-grid (session 2 PR 1, the Owner's plan D8): a request line's own delivery address (its copy and its address-book entry) onto
  * every order line the accept's map made from it, in the accept's transaction. A line going "as the order" writes nothing.
+ * An address of the address book is taken as its card reads now, as the order's own is: a card corrected since is not shipped by its old words.
  */
 export async function carryLineAddresses(tx: CommandTools['tx'], read: readonly LineRow[], lineMap: readonly AcceptLineMapEntry[]): Promise<void> {
   const byId = new Map(read.map((line) => [line.id, line]))
+  const copies = await lineAddressesNow(tx, read)
   for (const entry of lineMap) {
     const line = byId.get(entry.requestLineId)
-    if (!line || line.shipTo === null) continue
-    for (const into of entry.into) await tx.salesOrderLine.update({ where: { id: into.lineId }, data: { shipTo: line.shipTo as Prisma.InputJsonValue, shipToAddressId: line.shipToAddressId }, select: { id: true } })
+    const copy = line ? copies.get(line.id) : undefined
+    if (!line || !copy) continue
+    for (const into of entry.into) await tx.salesOrderLine.update({ where: { id: into.lineId }, data: { shipTo: copy as unknown as Prisma.InputJsonValue, shipToAddressId: line.shipToAddressId }, select: { id: true } })
   }
 }
 
@@ -1284,15 +1310,41 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     heldWords(error)
     return { checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
   })
-  return { current, warnings, held, ...met, about: held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : null }
+  // Where a line goes when it does not go with the order, in full, as the order takes it.
+  const lines = await readLines(tools.tx, [current.id])
+  const copies = await lineAddressesNow(tools.tx, lines)
+  const lineAddresses = lines.flatMap((line) => {
+    const copy = copies.get(line.id)
+    return copy ? [{ seq: line.seq, addressId: line.shipToAddressId, words: addressInFull({ ...NO_WORDS, ...copy }) }] : []
+  })
+  return { current, warnings, held, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
 }
-/** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered; null: it cannot be made yet. */
-async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<AboutOrder | null> {
+/** What each line of the order this Confirm would make costs and where that comes from, and the deposit it asks: said before the press, never taken silently. */
+export interface ConfirmPrices {
+  readonly currency: string
+  /** `seq`: the customer's own line. `seen`: the customer read this price before (shown, agreed, or its own); false: it read none, the confirmation tells it. */
+  readonly lines: readonly { readonly seq: number; readonly from: PriceFrom; readonly price: string | null; readonly pieces: number; readonly seen: boolean }[]
+  readonly depositAmount: number | null
+}
+/** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered, and its prices; null: it cannot be made yet. */
+async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<{ readonly about: AboutOrder | null; readonly prices: ConfirmPrices | null }> {
   const { read, plan } = await acceptPlanIn(tools.tx, current, body, true)
   const codes = [...new Set(checks.filter((check) => check.overridable).map((check) => check.code))]
   const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
-  if (isIssueList(order)) return null
-  return { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false }
+  if (isIssueList(order)) return { about: null, prices: null }
+  const asked = new Map(read.map((line) => [line.seq, line]))
+  const lines = order.priced.lines.flatMap((line, place): ConfirmPrices['lines'][number][] => {
+    const seq = plan.lines[place]?.requestSeq
+    if (seq === undefined) return []
+    const from: PriceFrom = line.priceToFollow === true ? 'NONE' : line.yearPrice === 'OFFER' ? 'OFFER' : (line.priceSource ?? 'LIST')
+    const own = asked.get(seq)
+    const read = readThisPrice(priceText(line.unitPrice), { unitPriceShown: priceOrNull(own?.unitPriceShown ?? null), brandUnitPrice: priceOrNull(own?.brandUnitPrice ?? null) })
+    return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || read }]
+  })
+  return {
+    about: { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false },
+    prices: { currency: order.currency, lines, depositAmount: order.depositAmount },
+  }
 }
 /** A stop in words (anything else is thrown on). */
 function heldWords(error: unknown): string {
@@ -1328,6 +1380,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
     const { tx, now } = tools
     let current = await lockRequest(tx, requestId, sent.version)
     if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
+    if (current.discardAt !== null) throw new InvalidStateError(DISCARD_WORDS.BY_CUSTOMER.en)
     await dropEmptyRowsInCommand(tools, current, context.actorId, filledByMap(sent)) // s2-grid (N3): a row with no value never becomes an order line; one the map fills has its value
     // s2-lines-tabs (D3, D7): the new products and colours first, in this command: a check below that refuses leaves none of them.
     // The customer's own draft designs next: a colour or sizes they still lack, asked in the ONE 409 below (other-products/own-design.ts).

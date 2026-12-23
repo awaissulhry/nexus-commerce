@@ -63,7 +63,12 @@ export type PriceVersion = z.infer<typeof versionSchema>
 const listCustomerSchema = z.object({ id: z.string(), code: z.string(), legalName: z.string(), status: z.string(), companyId: z.string().nullable(), version: z.number(), from: z.string().nullable().default(null), fromSource: z.enum(['ROW', 'AUDIT']).nullable().default(null) })
 export type ListCustomer = z.infer<typeof listCustomerSchema>
 
+/** Why a list is not this reader's to change or to give, though they keep price lists. */
+const listHeld = z.enum(['EVERY_CUSTOMER', 'NOT_THEIRS']).nullable().default(null)
+
 export const listDetailSchema = listRowSchema.omit({ customers: true }).extend({
+  changeHeld: listHeld,
+  giveHeld: listHeld,
   note: z.string().nullable(),
   createdAt: z.string(),
   createdById: z.string().nullable(),

@@ -12,7 +12,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { Qty } from '../../../../_shared/stock/parts'
 import type { CountLine, CountReason, CountRecord } from '../../api'
-import { differenceSelectable } from '../../model'
+import { differenceSelectable, reasonsFor } from '../../model'
 import { KeysModal, Money, PartState, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -50,7 +50,7 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
           <span className="fw-st-ellipsis">
             <span className="fw-st-num">{data.seq}</span> · {data.item.code} · {data.item.name}
           </span>
-          <span className="fw-st-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-st-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null, data.owner ? t('line.owner', { name: data.owner }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const ExpectedCell = ({ data }: ICellRendererParams<CountLine>) => (data ? <Qty value={data.expected} uom={data.item.uom} decimals={4} /> : null)
@@ -96,7 +96,7 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
       return (
         <Select size="sm" aria-label={t('diff.reasonOf', { seq: data.seq })} value={data.reasonCode ?? ''} onChange={(event) => latest.current?.onReason?.(data, event.target.value || null)}>
           <option value="">{t('diff.pickReason')}</option>
-          {(reasons ?? []).map((reason) => (
+          {reasonsFor(reasons ?? [], [data.difference]).map((reason) => (
             <option key={reason.code} value={reason.code}>
               {locale === 'en' ? reason.labelEn : reason.labelIt}
             </option>

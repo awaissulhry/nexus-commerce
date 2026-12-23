@@ -41,6 +41,7 @@ const SESSIONS: Record<string, SessionContext> = {
   manager: office(permissionsOf('production_manager')),
   designer: office(permissionsOf('designer')),
   onlyP2: office(permissionsOf('production_manager'), [A.p2]),
+  onlyP1: office(permissionsOf('production_manager'), [A.p1]),
 }
 
 type Json = Record<string, any>
@@ -214,22 +215,63 @@ describe('the orders that do not take it by themselves', () => {
     )
   }
 
-  it('part shipped: it is left out and named, never a refusal; the rest of it is made to the version of its first pieces', async () => {
+  it('its first piece left before anything was printed: the rest still takes the change; printed and part shipped: left out and named', async () => {
     const old = await inUse()
-    const shipped = await order()
-    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [shipped])
+    const firstLeft = await order()
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [firstLeft])
+    const printed = await order()
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $2, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $1`, [printed, newId()])
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [printed])
+    // Printed, and the print was taken back: it was not printed.
+    const [back, taken] = [await order(), newId()]
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $2, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $1`, [back, taken])
+    await force(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "takesBackId") SELECT $2, "tenantId", "companyId", "partyId", id, 'TAKEN_BACK', '[]', '[]', $3 FROM "SalesOrder" WHERE id = $1`, [back, newId(), taken])
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [back])
     const waits = await order()
     const { line, qty } = await oneAmount(old.id)
     const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
-    expect(stayedOf(answer, shipped)).toMatchObject({ why: 'SHIPPED', version: old.revision })
-    expect(await lineVersions(shipped)).toEqual([old.id])
+    expect(stayedOf(answer, printed)).toMatchObject({ why: 'SHIPPED', version: old.revision })
+    expect(stayedOf(answer, firstLeft)).toBeUndefined()
+    expect(await lineVersions(printed)).toEqual([old.id])
+    expect(await lineVersions(firstLeft)).toEqual([answer.version.id])
+    expect([stayedOf(answer, back), await lineVersions(back)]).toEqual([undefined, [answer.version.id]])
     expect(await lineVersions(waits)).toEqual([answer.version.id])
-    // Back again works too.
+    // Nothing else of a line of a part-shipped order changes, and of a printed one not the version either.
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [printed, answer.version.id])).rejects.toThrow(/its lines change only/)
+    await expect(admin(`UPDATE "SalesOrderLine" SET "description" = 'Made-up' WHERE "orderId" = $1`, [firstLeft])).rejects.toThrow(/its lines change only/)
     await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
-    // The print asks once and makes the old version.
-    expect((await ok('manager', 'GET', `/production/orders/${shipped}/print-start`)).overrideCodes).toContain('OLD_VERSION')
-    await print(shipped)
-    expect(await workVersions(shipped)).toEqual([old.id])
+  })
+
+  it('a prepared work order that is on hold never stops the save: its order keeps its version and says why; the hold lifted, it takes the new one', async () => {
+    const old = await inUse()
+    const [paused, waits] = [await order(), await order()]
+    const [cell] = await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 ORDER BY s.id LIMIT 1`, [paused])
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: cell!.line, sizes: [{ size: cell!.size, quantity: 1 }] }] }, 201)
+    await admin(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'DRAFT', "heldAt" = now(), "holdReason" = 'Made-up: the customer asked to wait' WHERE id = $1`, [workOrder.id])
+    const { line, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(stayedOf(answer, paused)).toMatchObject({ why: 'HELD', version: old.revision })
+    expect([await lineVersions(paused), await workVersions(paused), await lineVersions(waits)]).toEqual([[old.id], [old.id], [answer.version.id]])
+    const take = () => ok('manager', 'POST', url('take-version'), { versionId: answer.version.id, orders: [paused] })
+    expect((await take()).stayed).toMatchObject([{ id: paused, why: 'HELD' }])
+    await admin(`UPDATE "WorkOrder" SET status = 'DRAFT', "heldFromStatus" = NULL, "heldAt" = NULL, "holdReason" = NULL WHERE id = $1`, [workOrder.id])
+    expect((await take()).moved).toMatchObject([{ id: paused }])
+    expect([await lineVersions(paused), await workVersions(paused)]).toEqual([[answer.version.id], [answer.version.id]])
+  })
+
+  it('a prepared work order that was left on a finished order never stops the save', async () => {
+    const old = await inUse()
+    const over = await order()
+    const [cell] = await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 LIMIT 1`, [over])
+    const [site] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Site" WHERE code = 'A1' OR id = $1 LIMIT 1`, [A.siteA1])
+    await ok('manager', 'POST', '/production/work-orders', { siteId: site!.id, lines: [{ salesOrderLineId: cell!.line, sizes: [{ size: cell!.size, quantity: 1 }] }] }, 201)
+    await force(`UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = $1`, [over])
+    const { line, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(stayedOf(answer, over)).toMatchObject({ why: 'OVER' })
+    expect(await workVersions(over)).toEqual([old.id])
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+    await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up' WHERE id IN (SELECT "workOrderId" FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1)`, [cell!.line])
   })
 
   it('the customer said yes to the design: a change they see leaves the order as it is, and says so; what only the factory sees goes along; a tick takes it', async () => {
@@ -287,8 +329,185 @@ describe('the orders that do not take it by themselves', () => {
   })
 })
 
+describe('orders on an older version', () => {
+  it('one that kept its version takes the one in use with one press, and goes back with another; a yes of the customer does not hold the person’s own press', async () => {
+    const old = await inUse()
+    const mine = await order()
+    const { line, qty } = await oneAmount(old.id)
+    const saved = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] }, orders: { leave: [mine] } })
+    expect((await ok('manager', 'GET', url('who-gets-it'))).older).toContainEqual({ id: mine, number: expect.any(String), version: old.revision, yesTo: null, why: null, mayTake: true })
+    const take = { versionId: saved.version.id, orders: [mine] }
+    expect((await call('sales', 'POST', url('take-version'), take)).statusCode).toBe(403)
+    const taken = await ok('manager', 'POST', url('take-version'), take)
+    expect(taken).toMatchObject({ moved: [{ id: mine, from: old.id }], stayed: [] })
+    expect(await lineVersions(mine)).toEqual([saved.version.id])
+    await ok('manager', 'POST', url('take-version'), { versionId: old.id, orders: [mine] })
+    expect(await lineVersions(mine)).toEqual([old.id])
+    expect((await call('manager', 'POST', url('take-version'), { versionId: old.id, orders: [newId()] })).statusCode).toBe(404)
+    // A draft that was thrown away was never in use: no order takes it.
+    const [thrown] = await admin<{ id: string }>(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") SELECT $1, "tenantId", "styleId", 900, 'OBSOLETE', now(), now() FROM "StyleRevision" WHERE id = $2 RETURNING id::text`, [newId(), old.id])
+    expect((await call('manager', 'POST', url('take-version'), { versionId: thrown!.id, orders: [mine] })).statusCode).toBe(404)
+    await force(`DELETE FROM "StyleRevision" WHERE id = $1`, [thrown!.id])
+  })
+
+  it('one order takes it: the work prepared for another order is not touched, also of a customer the person may not see; prepared together, they go together', async () => {
+    const old = await inUse()
+    const [mine, other] = [await order(), await order()]
+    const cellOf = async (id: string) => (await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 1 ORDER BY l.seq, s.id LIMIT 1`, [id]))[0]!
+    const [site] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Site" WHERE id = $1`, [A.siteA1])
+    const prepare = async (...ids: string[]): Promise<string> => {
+      const lines = []
+      for (const [index, id] of ids.entries()) {
+        const cell = await cellOf(id)
+        // One work order has one line for each colour and size: the second order takes its next size.
+        const [size] = index === 0 ? [cell.size] : (await admin<{ size: string }>(`SELECT size FROM "SalesOrderLineSize" WHERE "lineId" = $1 AND size <> $2 AND quantity > 0 ORDER BY id LIMIT 1`, [cell.line, (await cellOf(ids[0]!)).size])).map((row) => row.size)
+        lines.push({ salesOrderLineId: cell.line, sizes: [{ size: size!, quantity: 1 }] })
+      }
+      return (await ok('manager', 'POST', '/production/work-orders', { siteId: site!.id, lines }, 201)).workOrder.id
+    }
+    const versionOf = async (workOrderId: string) => (await admin<{ v: string }>(`SELECT "styleRevisionId"::text AS v FROM "WorkOrder" WHERE id = $1`, [workOrderId]))[0]!.v
+    const [work, othersWork] = [await prepare(mine), await prepare(other)]
+    const { line, qty } = await oneAmount(old.id)
+    const saved = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] }, orders: { leave: [mine, other] } })
+    expect([await versionOf(work), await versionOf(othersWork)]).toEqual([old.id, old.id])
+
+    // The other order is of another customer, whom this person may not see.
+    await force(`UPDATE "SalesOrder" SET "partyId" = $2 WHERE id = $1`, [other, A.p2])
+    await force(`UPDATE "SalesOrderLine" SET "partyId" = $2 WHERE "orderId" = $1`, [other, A.p2])
+    const take = (versionId: string, orders: string[], session = 'onlyP1') => ok(session, 'POST', url('take-version'), { versionId, orders })
+    expect(await take(saved.version.id, [mine])).toMatchObject({ moved: [{ id: mine }], stayed: [] })
+    expect([await versionOf(work), await versionOf(othersWork), await lineVersions(other)]).toEqual([saved.version.id, old.id, [old.id]])
+    expect((await call('onlyP1', 'POST', url('take-version'), { versionId: saved.version.id, orders: [other] })).statusCode).toBe(404)
+    // Backwards the same: the one that goes back takes nobody with it.
+    expect(await take(saved.version.id, [other], 'manager')).toMatchObject({ moved: [{ id: other }] })
+    expect(await take(old.id, [mine])).toMatchObject({ moved: [{ id: mine }] })
+    expect([await versionOf(work), await versionOf(othersWork), await lineVersions(other)]).toEqual([old.id, saved.version.id, [saved.version.id]])
+
+    // One work order for two orders: neither goes alone, and the answer says why; named both, they go.
+    const [third, fourth] = [await order(), await order()]
+    for (const id of [third, fourth]) await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [id, old.id])
+    const both = await prepare(third, fourth)
+    await force(`UPDATE "WorkOrder" SET "styleRevisionId" = $2 WHERE id = $1`, [both, old.id])
+    expect(await take(saved.version.id, [third], 'manager')).toMatchObject({ moved: [], stayed: [{ id: third, why: 'TOGETHER' }] })
+    expect([await versionOf(both), await lineVersions(third)]).toEqual([old.id, [old.id]])
+    expect((await take(saved.version.id, [third, fourth], 'manager')).moved).toHaveLength(2)
+    expect(await versionOf(both)).toBe(saved.version.id)
+  })
+
+  it('the full way of a product takes the orders along too, by the same rule', async () => {
+    const old = await inUse()
+    const mine = await order()
+    const draft = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, use: false, materials: { change: [{ lineId: (await oneAmount(old.id)).line.id, qty: '3' }] } })
+    const now = (await versions()).find((row) => row.id === draft.version.id)!
+    const release = url(`revisions/${now.id}/release`)
+    const asked = await call('manager', 'POST', release, { version: now.version })
+    if (asked.statusCode === 409) await ok('manager', 'POST', release, { version: now.version, override: { reason: 'Made-up: go on', codes: [...new Set(((asked.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path.split('/').at(-1)!))] } })
+    expect(await lineVersions(mine)).toEqual([now.id])
+  })
+
+  it('an Undo never wipes out what somebody saved after it: it says who and when', async () => {
+    const old = await inUse()
+    const { line, qty } = await oneAmount(old.id)
+    const first = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    const next = await oneAmount(first.version.id)
+    const second = await ok('manager', 'POST', url('save-and-use'), { revisionId: first.version.id, version: first.version.version, materials: { change: [{ lineId: next.line.id, qty: next.qty }] } })
+    const undo = url(`revisions/${old.id}/use-again`)
+    expect(await paths('manager', undo, { instead: first.version.id })).toEqual(['refusal/CHANGED_SINCE'])
+    expect((await inUse()).id).toBe(second.version.id)
+    await ok('manager', 'POST', undo, { instead: second.version.id })
+  })
+})
+
+describe('what comes along', () => {
+  it('a ready route brings its minutes, and what is still empty is said before the press', async () => {
+    const old = await inUse()
+    const route = await routeOf(old.id)
+    const [other] = await admin<{ id: string }>(`SELECT d.id::text AS id FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND NOT (d.id::text = ANY($2)) AND EXISTS (SELECT 1 FROM "Operation" o WHERE o."departmentId" = d.id AND o."departmentDefault") ORDER BY d.number LIMIT 1`, [A.tenant, route.map((step) => step.departmentId)])
+    const added = other?.id ?? route[0]!.departmentId
+    const body = { revisionId: old.id, version: old.version, route: [route[0]!, { departmentId: added, minutes: '12.5' }, ...route.slice(1)] }
+    expect((await ok('manager', 'POST', url('save-and-use/look'), body)).empty).not.toContain('MATERIALS')
+    const answer = await ok('manager', 'POST', url('save-and-use'), body)
+    const steps = (await ok('manager', 'GET', url(`revisions/${answer.version.id}/routing`))).routing.steps as Json[]
+    expect(Number(steps[1]!.standardMinutes)).toBe(12.5)
+    const now = await inUse()
+    await force(`UPDATE "RoutingOperation" SET "standardMinutes" = 0 WHERE "revisionId" = $1 AND seq = $2`, [now.id, steps[1]!.seq])
+    const { line, qty } = await oneAmount(now.id)
+    expect((await ok('manager', 'POST', url('save-and-use/look'), { revisionId: now.id, version: now.version, materials: { change: [{ lineId: line.id, qty }] } })).empty).toContain('MINUTES')
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+  })
+
+  it('a factory that changes a product by a change order: the look still says who takes it, and that the press asks why', async () => {
+    const waits = await order()
+    await force(`INSERT INTO "ProductSettings" ("id", "tenantId", "editRuleConcept", "editRuleDevelopment", "editRuleSampling", "editRuleApproved", "editRuleInProduction", "editRulePhaseOut", "editRuleDiscontinued") VALUES ($1, $1, 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER') ON CONFLICT (id) DO UPDATE SET "editRuleConcept" = 'CHANGE_ORDER', "editRuleDevelopment" = 'CHANGE_ORDER', "editRuleSampling" = 'CHANGE_ORDER', "editRuleApproved" = 'CHANGE_ORDER', "editRuleInProduction" = 'CHANGE_ORDER', "editRulePhaseOut" = 'CHANGE_ORDER', "editRuleDiscontinued" = 'CHANGE_ORDER'`, [A.tenant])
+    try {
+      const now = await inUse()
+      const { line, qty } = await oneAmount(now.id)
+      const body = { revisionId: now.id, version: now.version, materials: { change: [{ lineId: line.id, qty }] } }
+      const before = (await versions()).length
+      const look = await ok('manager', 'POST', url('save-and-use/look'), body)
+      expect(look.stops).toEqual([{ words: expect.stringMatching(/change order/i), asks: true }])
+      expect((look.orders as Json[]).map((one) => one.id)).toContain(waits)
+      expect(await versions()).toHaveLength(before)
+      expect(await paths('manager', url('save-and-use'), body)).toEqual(['override/NEEDS_CHANGE_ORDER'])
+    } finally {
+      await force(`DELETE FROM "ProductSettings" WHERE id = $1`, [A.tenant])
+    }
+  })
+
+  it('made to measure only: it goes into use without a size, and without a colour the look says what is missing', async () => {
+    const [scale] = await admin<{ id: string }>(`SELECT "sizeScaleId"::text AS id FROM "Style" WHERE id = $1`, [style])
+    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
+    const draft = (await ok('manager', 'POST', `/product/styles/${made.id}/revisions`, {}, 201)).revision as Json
+    const [leather] = await admin<{ id: string; uom: string }>(`SELECT i.id::text AS id, i."consumptionUom"::text AS uom FROM "Item" i JOIN "BomLine" b ON b."itemId" = i.id WHERE b."revisionId" = $1 LIMIT 1`, [(await inUse()).id])
+    const body = async () => ({ revisionId: draft.id, version: (await admin<{ version: number }>(`SELECT version FROM "StyleRevision" WHERE id = $1`, [draft.id]))[0]!.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
+    expect((await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use/look`, await body())).stops).toContainEqual({ words: 'The style has no active colourway.', asks: false })
+    await ok('manager', 'POST', `/product/styles/${made.id}/colourways`, { code: 'BLK', name: 'Black' }, 201)
+    expect((await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use/look`, await body())).stops).toEqual([])
+    await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use`, await body())
+    expect((await admin<{ status: string; sizes: string[] }>(`SELECT status::text AS status, sizes FROM "Style" WHERE id = $1`, [made.id]))[0]).toEqual({ status: 'ACTIVE', sizes: [] })
+    expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1`, [made.id])).toHaveLength(0)
+    // In sizes: the first time it goes into use, each colour and size can be ordered at once; a SKU switched off stays off at the next one.
+    const [base] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
+    const sized = (await ok('manager', 'POST', '/product/styles', { code: `SZD-${run}`.toUpperCase(), name: 'Made-up jacket', productType: 'JACKET', sizeScaleId: scale!.id, sizes: base!.sizes, ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] }, 201)).style as Json
+    const first = (await ok('manager', 'POST', `/product/styles/${sized.id}/revisions`, {}, 201)).revision as Json
+    await ok('manager', 'POST', `/product/styles/${sized.id}/save-and-use`, { revisionId: first.id, version: first.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
+    expect(await admin(`SELECT id FROM "Variant" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [sized.id])).toHaveLength(base!.sizes.length * 2)
+  })
+
+  it('another material on a row keeps its amount, its place and its department', async () => {
+    const old = await inUse()
+    const { line } = await oneAmount(old.id)
+    const itemId = newId()
+    await force(`INSERT INTO "Item" SELECT * FROM jsonb_populate_record(NULL::"Item", (SELECT to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', $3::text, 'name', 'Made-up other one', 'kind', 'TRIM') FROM "Item" i WHERE id = $1))`, [line.item.id, itemId, `OTHER-${run}`.toUpperCase()])
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, itemId, itemColourId: null }] } })
+    const same = (await materialsOf(answer.version.id)).find((one) => one.seq === line.seq)!
+    expect(same).toMatchObject({ item: { id: itemId }, qty: line.qty, uom: line.uom, placement: line.placement, routingStep: line.routingStep })
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+  })
+})
+
 describe('what the certificate covers', () => {
+  /** Earlier changes looked at: what is in use now is the approved type. */
+  const allChecked = () => force(`UPDATE "TypeChangeReview" SET status = 'NOT_NEEDED' WHERE status = 'OPEN'`)
+
+  it('one protector less, or another way to sew it, is a change that Quality looks at; how much leather is not', async () => {
+    await allChecked()
+    const old = await inUse()
+    const lines = await materialsOf(old.id)
+    const kinds = new Map((await admin<{ id: string; kind: string }>(`SELECT id::text AS id, kind::text AS kind FROM "Item" WHERE id = ANY($1::uuid[])`, [lines.map((line) => line.item.id)])).map((row) => [row.id, row.kind]))
+    const touched = async (lineId: string, qty: string): Promise<number> => (await ok('manager', 'POST', url('save-and-use/look'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId, qty }] } })).certificates.length
+    const protector = lines.find((line) => kinds.get(line.item.id) === 'PROTECTOR' && !line.sizeDependent)!
+    const other = lines.find((line) => kinds.get(line.item.id) !== 'PROTECTOR' && !line.sizeDependent)!
+    expect(await touched(protector.id, String(Number(protector.qty) + 1))).toBe(1)
+    expect(await touched(other.id, String(Number(other.qty) + 1))).toBe(0)
+    // Without the step that sews it.
+    const route = await routeOf(old.id)
+    const [sewn] = await admin<{ department: string }>(`SELECT "departmentId"::text AS department FROM "RoutingOperation" WHERE "revisionId" = $1 AND "workCentreKind" IN ('SEWING', 'ASSEMBLY') LIMIT 1`, [old.id])
+    if (sewn) expect((await ok('manager', 'POST', url('save-and-use/look'), { revisionId: old.id, version: old.version, route: route.filter((step) => step.departmentId !== sewn.department) })).certificates).toHaveLength(1)
+  })
+
   it('another protector: said before the press, a card for who checks it, and the print asks until the check is done', async () => {
+    await allChecked()
     const old = await inUse()
     const lines = await materialsOf(old.id)
     const [protector] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Item" WHERE id = ANY($1::uuid[]) AND (kind = 'PROTECTOR' OR "isPpeComponent")`, [lines.map((line) => line.item.id)])

@@ -1,8 +1,9 @@
 'use client'
 
-import { forwardRef, useMemo, type ComponentPropsWithoutRef } from 'react'
+import { forwardRef, useContext, useMemo, type ComponentPropsWithoutRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
+import { WindowHelpContext } from '../window-shell/window-help'
 import { windowIconOf } from '../window-shell/window-icons'
 import { useStoreAddresses } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1)
 import {
@@ -123,8 +124,12 @@ function own<T extends object>(words: T, given: Partial<T> | undefined | null): 
  * (lib/window-shell/window-width.css, from 720 px; a phone keeps the bottom sheet). Without `width` the window's `className` passes
  * untouched, as before.
  */
-export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly icon?: LucideIcon | null; readonly tone?: WindowTone } & { readonly width?: WindowWidth }
-export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => {
+export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly icon?: LucideIcon | null; readonly tone?: WindowTone } & { readonly width?: WindowWidth } & {
+    /** False: the app's own help (lib/window-shell/window-help) does not stand in this window's head — it is about help itself. */
+    readonly help?: boolean
+  }
+export const Modal = ({ icon, tone, title, width, help = true, ...props }: ModalProps) => {
+  const Help = useContext(WindowHelpContext)
   // owr-b-60 (FINISH row 3; P nav.js:7): with a window open, the browser's Back (a phone's swipe) closes it first
   useBackClosesWindow(props.open, props.onClose)
   // owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): a window that names no icon takes the one its title's words give (the design's
@@ -135,6 +140,7 @@ export const Modal = ({ icon, tone, title, width, ...props }: ModalProps) => {
   <DsModal
     {...props}
     className={classWithWidth(props.className, width)}
+    {...(Help && help ? { headerActions: <>{props.headerActions}<Help close={props.onClose} /></> } : {})}
     title={tile && title != null ? (
       <WindowTitle icon={tile} tone={tone ?? auto?.tone}>
         {title}

@@ -77,6 +77,8 @@ export const inspectionOut = output({
   overrideReason: z.string().nullable(),
   inspector: who,
   assigned: assignedOut.nullable(),
+  /** The baskets a lot looks at, kept when it is opened: they go on when it passes, and no other. */
+  baskets: z.array(output({ bundleId: id(), code: z.string().nullable(), garments: z.number().int() })),
   /** B-W2b-17: by when it is due (the office sets it while OPEN), and whether it is past it. */
   dueAt: instant().nullable(),
   overdue: z.boolean(),
@@ -150,6 +152,14 @@ const inspectionParams = input({ inspectionId: id() })
 const releaseParams = input({ releaseId: id() })
 const inspectionAnswer = output({ inspection: inspectionOut })
 
+/** The baskets a new inspection can look at: at the quality step one by one; the garments that went past it with no inspection, and their baskets. */
+const lotToPickOut = output({
+  baskets: z.array(output({ bundleId: id(), code: z.string(), garments: z.number().int(), open: z.boolean().describe('An open inspection looks at it already.') })),
+  past: z.number().int(),
+  pastIds: z.array(id()),
+  free: z.number().int().describe('The garments the next inspection can look at: what no open inspection looks at.'),
+})
+
 /** A quality hold of a work order as the bench shows it (B-W2a-75): no person's name, the placer's kind only. */
 const benchHoldOut = output({
   id: id(),
@@ -194,6 +204,8 @@ export const workOrderFinalContract = defineContract({
       maker: makerOut,
       documents: z.array(output({ code: z.string(), message: z.string() })),
       rule: output({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
+      /** What a new inspection of this order can look at. */
+      waiting: lotToPickOut,
       /** B-W2a-75: the ACTIVE quality holds of the work order (releasing and packing wait for quality), oldest first. */
       holds: z.array(benchHoldOut),
     }),
@@ -244,6 +256,8 @@ export const benchWorkOrdersContract = defineContract({
           pieces: z.number().int(),
           /** Good garments at the final operation; null: the routing has no scanned operation. */
           finished: z.number().int().nullable(),
+          /** The baskets that wait at the quality step for a final inspection, and the garments that went past it with none. */
+          waiting: lotToPickOut,
           /** Garments released (less reversals). */
           released: z.number().int(),
           /** The OPEN inspection of the work order (the bench continues it), or null. */
@@ -274,6 +288,8 @@ export const openInspectionContract = defineContract({
   body: input({
     workOrderId: id(),
     lotSize: plan.lotSize,
+    /** The baskets at the quality step it looks at: they go on when it passes. Left out: all that wait there, when the lot is as many. */
+    basketIds: z.array(id()).min(1).max(2_000).optional(),
     // W1's typed sampling plan: every field, or none (B-W2b-97: the plan's fixed sample or the AQL profile then gives it).
     sampleSize: plan.sampleSize.optional(),
     inspectionLevel: plan.inspectionLevel.optional(),
@@ -308,6 +324,8 @@ export const updateInspectionContract = defineContract({
   body: input({
     version,
     lotSize: plan.lotSize.optional(),
+    /** Other baskets than the ones it was opened for (the lot is at least their garments). */
+    basketIds: z.array(id()).min(1).max(2_000).optional(),
     sampleSize: plan.sampleSize.optional(),
     inspectionLevel: plan.inspectionLevel.optional(),
     aqlMajor: plan.aqlMajor.optional(),
@@ -726,6 +744,8 @@ export const sheetOut = output({
     noNumber: z.number().int(),
     done: z.boolean(),
     ok: z.boolean().nullable(),
+    /** No garment has a label yet: nothing is scanned here, a person looks at each label when it is sewn in. */
+    later: z.boolean(),
     words,
     scans: z.number().int(),
     batchNumber: z.string().nullable(),

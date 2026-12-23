@@ -1,11 +1,11 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 import { givenBasketsOf, HAND_REFUSALS, orderSteps } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
-import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
+import { DISPATCH_REFUSALS } from '@nexus/factory-domain/production/dispatch/rules'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -17,7 +17,7 @@ import { lockBundleScans, scanWorkOrderLock, type Reader } from '../scans/store'
 import { readOperationRows } from '../terminal/store'
 import { contextOf, knownSite, refuse, type DispatchContext } from './access'
 import { assignInCommand, assignmentView, emitChange, type PreparedAssign } from './assignments'
-import { givesToday, todayAt } from './gives'
+import { giveDays, giveIsOver, givesToday } from './gives'
 import { heldBack } from './held-back'
 import { orderBaskets } from './order-baskets'
 import { ownTeamChecks } from './own-team'
@@ -58,8 +58,8 @@ export interface OrderGiveBody {
 async function toGiveOf(caller: CommandCaller, context: DispatchContext, input: { readonly salesOrderId: string; readonly teamId: string | undefined; readonly workerId: string; readonly siteId: string; readonly now: Date }) {
   const { baskets, noTeam } = await orderBaskets(caller, context, { salesOrderId: input.salesOrderId, siteId: input.siteId, teamId: input.teamId })
   if (noTeam) refuse(TEAM_DAY_REFUSALS.NO_TEAM)
-  const day = await caller.withClient((db: Reader) => todayAt(db, input.siteId, input.now))
-  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, day, input.workerId))
+  const days = await giveDays(caller, input.siteId, input.now)
+  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, days, input.workerId))
   // A basket reported at the step it stands at already is no open work there (./order-baskets.ts doneHere): left out, never a refusal.
   const open = baskets.filter((basket) => !basket.doneHere)
   const doneHere = baskets.filter((basket) => basket.doneHere).map((basket) => basket.bundleId)
@@ -70,7 +70,7 @@ async function toGiveOf(caller: CommandCaller, context: DispatchContext, input: 
   // Both read once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
   const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: input.workerId })
   const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
-  return { plan, teamChecks, track, doneHere }
+  return { plan, days, teamChecks, track, doneHere }
 }
 
 /** POST /production/dispatch/orders/:salesOrderId/give (see the file's head). */
@@ -84,8 +84,8 @@ export async function giveOrder(caller: CommandCaller, salesOrderId: string, bod
   const held = await heldBack(() => toGiveOf(caller, context, { salesOrderId, teamId: body.teamId, workerId: worker.id, siteId: site.id, now }))
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
-    const { plan, teamChecks, track, doneHere } = held()
-    const gives = await giveSteps(tools, { context, site, workerId: worker.id, body, steps: plan.steps, teamChecks, track, groupId })
+    const { plan, days, teamChecks, track, doneHere } = held()
+    const gives = await giveSteps(tools, { context, site, workerId: worker.id, body, steps: plan.steps, days, teamChecks, track, groupId })
     return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs], doneHere }
   })
   return result
@@ -101,6 +101,7 @@ export interface StepsGiven {
   readonly steps: ReadonlyMap<string, readonly string[]>
   readonly teamChecks: readonly CheckResult[]
   readonly track: PreparedAssign['track']
+  readonly days: PreparedAssign['days']
   readonly groupId: string
 }
 
@@ -110,7 +111,7 @@ export async function giveSteps(tools: CommandTools, act: StepsGiven) {
   let checks = act.teamChecks
   for (const [operationId, bundleIds] of act.steps) {
     const passing = checks
-    const prepared: PreparedAssign = { context: act.context, site: act.site, body: { workerId: act.workerId, workOrderOperationId: operationId, bundleIds, overrideReason: act.body.overrideReason, note: act.body.note, override: act.body.override }, track: act.track, teamChecks: () => passing, groupId: act.groupId }
+    const prepared: PreparedAssign = { context: act.context, site: act.site, days: act.days, body: { workerId: act.workerId, workOrderOperationId: operationId, bundleIds, overrideReason: act.body.overrideReason, note: act.body.note, override: act.body.override }, track: act.track, teamChecks: () => passing, groupId: act.groupId }
     const given = await assignInCommand(tools, prepared)
     checks = [] // passed with the first step's warnings: one reason for the whole act
     gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })
@@ -121,6 +122,8 @@ export async function giveSteps(tools: CommandTools, act: StepsGiven) {
 /** One basket of a group to undo: where it is held now, and whom it goes back to (null: nobody). */
 interface UndoItem {
   readonly rowId: string
+  /** The day of the give (before midnight in a night shift: the day before). */
+  readonly day: BusinessDate
   readonly bundleId: string
   readonly workOrderId: string
   readonly operationId: string
@@ -141,27 +144,29 @@ export async function undoGiveGroup(caller: CommandCaller, groupId: string, idem
   if (!siteId || given.some((row) => row.siteId !== siteId)) refuse(HAND_REFUSALS.GROUP_UNKNOWN)
   if (context.audience === 'floor' && given.some((row) => (row.byWorkerId ? row.byWorkerId !== context.actorId : row.deviceId !== context.deviceId))) refuse(HAND_REFUSALS.GROUP_UNKNOWN)
   const site = await knownSite(caller, context, siteId!, PRODUCTION_DISPATCH_MANAGE).catch(() => refuse(HAND_REFUSALS.GROUP_UNKNOWN))
-  const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
-  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day))
+  const days = await giveDays(caller, site.id, now)
+  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, days))
   const changed: string[] = []
   const items: UndoItem[] = []
   for (const row of given) {
     if (!row.bundleId || !row.workOrderId || !row.operationId || !row.workerId) continue
     const held = rows.find((entry) => entry.id === row.sourceId && entry.workerId === row.workerId && entry.bundleIds.includes(row.bundleId!))
     if (!held) changed.push(row.bundleId)
-    else items.push({ rowId: held.id, bundleId: row.bundleId, workOrderId: row.workOrderId, operationId: row.operationId, fromWorkerId: row.workerId, backTo: row.fromWorkerId })
+    else items.push({ rowId: held.id, day: held.workDate.toISOString().slice(0, 10), bundleId: row.bundleId, workOrderId: row.workOrderId, operationId: row.operationId, fromWorkerId: row.workerId, backTo: row.fromWorkerId })
   }
   // The act writes in the tenant's system view on the floor (a take back deletes a day row); its history's facts are read there too.
   const writer = context.audience === 'floor' ? systemView(caller) : caller
   const by = context.audience === 'floor' ? { workerId: context.actorId, deviceId: context.deviceId } : undefined
   const key = idempotencyKey ?? (context.audience === 'floor' ? `${context.deviceId}.undo-give.${groupId}` : undefined)
   const { result } = await command(writer, { name: 'production.undoGiveGroup', idempotencyKey: key, input: { groupId } }, async (tools) => {
-    if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
-    await lockDay(tools.tx, context.tenantId, site.id, day)
+    const ofDays = [...new Set(items.map((item) => item.day))].sort()
+    if (ofDays.some((day) => giveIsOver(day, days))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+    for (const day of ofDays) await lockDay(tools.tx, context.tenantId, site.id, day)
     const undone: string[] = []
     const acts: TrackAct[] = []
     const touched = new Set<string>()
     for (const item of items) {
+      const { day } = item
       const row = await assignmentRow(tools.tx, item.rowId)
       if (!row || row.workerId !== item.fromWorkerId || !row.bundleIds.includes(item.bundleId) || (await workedSince(tools, context, site.id, item))) {
         changed.push(item.bundleId)

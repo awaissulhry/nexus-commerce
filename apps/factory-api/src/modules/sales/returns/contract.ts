@@ -552,7 +552,7 @@ export const completeLinePhotoContract = defineContract({ params: input({ return
 // The imports of this block stay with it (the file is shared by two builders).
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { AMOUNT_LIMITS, AMOUNT_MATCHES } from '@nexus/factory-domain/sales/returns/amounts'
-import { PICTURES_MAX } from '../../product/images/small-pictures'
+import { PICTURES_MAX } from '../../product/images/small-pictures-answer'
 import { ORDER_MAX } from '../../../platform/files/order'
 
 const s4Words = output({ en: z.string(), it: z.string() })

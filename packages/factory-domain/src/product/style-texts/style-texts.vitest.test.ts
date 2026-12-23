@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { declarationSender, partyMaySee, privateLabelRefusal, shownTo } from './private-label'
+import { EVERY_CUSTOMER_STOP_WORDS, EVERY_CUSTOMER_STOPS, everyCustomerStop, declarationSender, partyMaySee, privateLabelRefusal, shownTo } from './private-label'
 import { everyName, normaliseLanguage, resolveText, textProblems, type StoredText } from './rules'
 
 const style = { name: 'Seed jacket', nameI18n: { it: 'Giacca seme', en: 'Seed jacket EN' }, description: 'W1 description' }
@@ -46,8 +46,12 @@ describe('the text a reader gets (fallback)', () => {
 
 describe('private label (PRD-010, Owner 11-09 question 3)', () => {
   it('shows a brand style to its brand only and names who sends its declaration', () => {
-    expect(shownTo({ brandPartyId: null })).toBe('EVERY_CUSTOMER')
-    expect(shownTo({ brandPartyId: 'b' })).toBe('BRAND_ONLY')
+    expect(shownTo({ brandPartyId: null, forEveryCustomer: false })).toBe('WHO_HAS_IT')
+    expect(shownTo({ brandPartyId: null, forEveryCustomer: true })).toBe('EVERY_CUSTOMER')
+    expect(shownTo({ brandPartyId: 'b', forEveryCustomer: false })).toBe('BRAND_ONLY')
+    // The tick: never on a product of one brand, a draft or an archived one, each with its words.
+    expect([everyCustomerStop({ brandPartyId: 'b', status: 'ACTIVE' }), everyCustomerStop({ brandPartyId: null, status: 'DRAFT' }), everyCustomerStop({ brandPartyId: null, status: 'ARCHIVED' }), everyCustomerStop({ brandPartyId: null, status: 'ACTIVE' })]).toEqual(['BRAND', 'DRAFT', 'ARCHIVED', null])
+    for (const stop of EVERY_CUSTOMER_STOPS) expect(EVERY_CUSTOMER_STOP_WORDS[stop].length).toBeGreaterThan(10)
     expect(partyMaySee({ brandPartyId: 'b' }, 'b')).toBe(true)
     expect(partyMaySee({ brandPartyId: 'b' }, 'c')).toBe(false)
     expect(partyMaySee({ brandPartyId: null }, 'c')).toBe(true)

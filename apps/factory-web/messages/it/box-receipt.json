@@ -33,7 +33,7 @@
   "arrivedAtWarehouse": "La spedizione è arrivata nel nostro magazzino.",
   "readOnly": {
     "office": "Il tuo ruolo può vedere i colli ma non segnarli ricevuti. Chiedi a chi gestisce le spedizioni.",
-    "portal": "Il vostro accesso permette di vedere i colli ma non di segnarli ricevuti. Chiedete a chi gestisce il portale nella vostra azienda."
+    "portal": "Il vostro accesso permette di vedere i colli ma non di dire che sono arrivati. Chiedete a chi gestisce il portale nella vostra azienda."
   },
   "failed": "Non salvato. Riprovare.",
   "retry": "Riprova",
@@ -55,10 +55,10 @@
       "DELIVERED": "L'ultimo collo ha reso la spedizione consegnata. Per annullare un collo, prima annulla la consegna sulla spedizione."
     },
     "portal": {
-      "NOT_LEFT": "La spedizione non è ancora partita dalla fabbrica: potete segnare i colli ricevuti dopo la partenza.",
+      "NOT_LEFT": "La spedizione non è ancora partita dalla fabbrica: potete dire che un collo è arrivato dopo la partenza.",
       "CANCELLED": "La spedizione è annullata.",
       "CAME_BACK": "La spedizione è tornata in fabbrica.",
-      "AT_OUR_WAREHOUSE": "I colli passano prima dal magazzino della fabbrica: potete segnarli ricevuti dopo l'inoltro.",
+      "AT_OUR_WAREHOUSE": "I colli passano prima dal magazzino della fabbrica: potete dire che sono arrivati dopo l'inoltro.",
       "DELIVERED": "La spedizione è consegnata. Per annullare un collo, chiedete alla fabbrica."
     }
   },
@@ -70,7 +70,9 @@
     "inside_other": "pezzi all'interno",
     "whole": "Apri tutta la spedizione",
     "alsoIn": "Anche un'altra azienda ha un collo con questo codice:",
-    "byScan": "L'ha segnato la scansione."
+    "byScan": "Segnato ora.",
+    "picture": "Immagine dell'ordine",
+    "last": "È l'ultimo collo della spedizione."
   },
   "notFound": {
     "title": "Non trovato",
@@ -93,5 +95,24 @@
     "what": "Cosa c'è in ogni collo e quali sono arrivati.",
     "loading": "Lettura dei colli…",
     "failed": "Non è stato possibile leggere i colli."
+  },
+  "customer": {
+    "receive": "È arrivato",
+    "receiveOf": "Il collo {seq} è arrivato",
+    "undoOf": "Annulla: il collo {seq} non è arrivato",
+    "receivedWord": "È arrivato:",
+    "count_one": "{received} di {count} collo è arrivato",
+    "count_other": "{received} di {count} colli sono arrivati",
+    "markAll_one": "{count} è arrivato",
+    "markAll_other": "Sono arrivati tutti e {count}",
+    "markBoth": "Sono arrivati entrambi",
+    "markOther_one": "È arrivato anche l’altro",
+    "markOther_other": "Sono arrivati anche gli altri {count}",
+    "allReceived_one": "Il collo è arrivato.",
+    "allReceived_other": "Tutti i {count} colli sono arrivati.",
+    "bothReceived": "Entrambi i colli sono arrivati.",
+    "page": {
+      "received": "Il collo {seq} è arrivato"
+    }
   }
 }

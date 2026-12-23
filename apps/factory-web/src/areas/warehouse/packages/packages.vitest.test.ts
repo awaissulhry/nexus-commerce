@@ -6,7 +6,7 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { fullSchema, officePackageSchema, type OfficePackage } from './api'
 import { benched, FULL, lacking, missingLine, pack, piece, PIECES, sent, stopped, toPack } from './fixtures'
-import { addPiece, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, pickFirst, picturesOf, refusalOf, rowKeyOf, rowsFound, undoable, waysOf } from './model'
+import { addPiece, allPacked, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, payerOf, pickFirst, pickSome, piecesToSend, picturesOf, refusalOf, rowKeyOf, rowsFound, tickBox, undoable, waysOf } from './model'
 import { PackageCard, type CardActions } from './view/PackageCard'
 import { PackagesOff } from './view/PackagesOff'
 import { PackagesSettingsView } from './view/PackagesSettingsView'
@@ -18,7 +18,7 @@ const LOCALES = ['en', 'it'] as const
 const wordsFor = (locale: 'en' | 'it') => officeWordsOf(createTranslator(locale, messagesFor(locale, [NS])[NS]!), locale, () => new Date('2026-12-22T10:00:00.000Z'))
 const draw = (element: ReactElement, locale: 'en' | 'it' = 'en'): string => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS, 'ds-words', 'warehouse-dispatch']) }, element))
 const none = () => undefined
-const ACTIONS: CardActions = { onYes: none, onSend: none, onChange: none, onNo: none, onOther: none, onFirst: none, onOffer: none, onDoSo: none, onKeep: none, onStop: none, onTakeBack: none, onAgain: none }
+const ACTIONS: CardActions = { onYes: none, onSend: none, onChange: none, onNo: none, onPayer: none, onOther: none, onFirst: none, onOffer: none, onDoSo: none, onKeep: none, onStop: none, onTakeBack: none, onAgain: none }
 const card = (value: OfficePackage, more: { mayAnswer?: boolean; mayPack?: boolean; late?: boolean } = {}, locale: 'en' | 'it' = 'en') =>
   draw(createElement(PackageCard, { words: wordsFor(locale), prefix: '/w/SEED', pack: value, choices: {}, busy: false, mayAnswer: more.mayAnswer ?? true, mayPack: more.mayPack ?? true, late: more.late ?? false, actions: ACTIONS }), locale)
 
@@ -111,6 +111,9 @@ describe('"New package…"', () => {
     expect(countOf(draft, PIECES)).toBe(35)
     expect(newPackageOf(place, draft, PIECES)).toBeNull()
     expect(newPackageOf(place, NEW_DRAFT, PIECES)).toBeNull()
+    // The page gives the customer it picked, with their name: only what the server takes is sent (it refuses a word it does not know).
+    const picked = { ...place, name: 'Seed Customer' }
+    expect(Object.keys(newPackageOf(picked, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)!).sort()).toEqual(['boxPieces', 'boxes', 'companyId', 'courier', 'lines', 'partyId', 'to', 'wantedOn', 'whenNotReady', 'word'])
     const collects = newPackageOf(place, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)
     // Never more than there are.
     expect(collects).toMatchObject({ lines: [{ quantity: 2, size: 'L' }], boxes: ['box-1'], whenNotReady: 'ASK' })
@@ -121,8 +124,8 @@ describe('"New package…"', () => {
 describe('drawn', () => {
   const RAW = /\b(card|facts|warn|missing|way|foot|bench|act|held|settings|kinds)\.[a-zA-Z_]+/
   it('a price on no shipment is said with its sum, only to who sees prices', () => {
-    const lost = toPack({ transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' }, unbilled: 2400 })
-    expect(card(lost)).toMatch(/The transport price of €\s24 is on no shipment now: bill it by hand/)
+    const lost = toPack({ transport: { payer: 'CUSTOMER', decided: true, price: 2400, currency: 'EUR' }, unbilled: 2400 })
+    expect(card(lost)).toMatch(/The transport price of €\s?24 is on no shipment now: bill it by hand/)
     expect(card(toPack({ ...lost, unbilled: 0 }))).not.toContain('on no shipment')
     expect(card(toPack())).not.toContain('on no shipment')
   })
@@ -155,6 +158,23 @@ describe('drawn', () => {
     expect(html).toContain('Seed Racing must say yes to this.')
     expect(html).not.toContain('nothing on the invoice')
   })
+  it('nobody said who pays the transport: Yes waits for one tap; the next time the last choice stands there and Yes is one press', () => {
+    const unsaid = pack({ transport: { payer: 'FACTORY', decided: false, price: 0, currency: 'EUR' }, payerAsk: { last: null } })
+    const first = card(unsaid)
+    expect(first).toContain('nobody said yet who pays')
+    expect(first).not.toContain('we pay')
+    expect(first).toContain('Say first who pays the transport.')
+    expect(first).toContain('We pay it')
+    expect(first).toContain('Seed Racing pays it')
+    expect(first.match(/checked=""/g)).toBeNull()
+    const next = card(pack({ transport: { payer: 'FACTORY', decided: false, price: 0, currency: 'EUR' }, payerAsk: { last: 'CUSTOMER' } }))
+    expect(next.match(/checked=""/g)).toHaveLength(1)
+    expect(next).not.toContain('Say first who pays the transport.')
+    expect([payerOf(unsaid, undefined), payerOf(unsaid, 'FACTORY'), payerOf(pack({ payerAsk: { last: 'CUSTOMER' } }), 'FACTORY'), payerOf(pack(), 'FACTORY')]).toEqual([null, 'FACTORY', 'FACTORY', null])
+    // A rule or the customer's terms say it already: nothing is asked.
+    expect(card(pack())).not.toContain('We pay it')
+    expect(card(unsaid, { mayAnswer: false })).not.toContain('We pay it')
+  })
   it('who may not answer reads whom to ask, and has no button', () => {
     const html = card(lacking(), { mayAnswer: false, mayPack: false })
     expect(html).toContain('Ask Sales, the production manager or the warehouse')
@@ -169,7 +189,7 @@ describe('drawn', () => {
     expect(card(sent())).toContain('Take it back')
   })
   it('a person who sees no price reads "as agreed"', () => {
-    expect(card(pack({ transport: { payer: 'CUSTOMER', currency: 'EUR' } }))).toContain('they pay, as agreed')
+    expect(card(pack({ transport: { payer: 'CUSTOMER', decided: true, currency: 'EUR' } }))).toContain('they pay, as agreed')
   })
   it('while no customer can ask, the page says so; the switch is there for who may press it', () => {
     const line = (locale: 'en' | 'it', may: boolean) => draw(createElement(PackagesOff, { words: wordsFor(locale), busy: false, onSwitch: may ? none : null }), locale)
@@ -178,6 +198,29 @@ describe('drawn', () => {
     expect(line('en', false)).toContain('Who keeps “Carriers &amp; shipping” can switch it on.')
     expect(line('en', false)).not.toContain('<button')
     expect(line('it', true)).toContain('Attiva')
+  })
+
+  it('single pieces of a box in our warehouse: asked for a customer who called, and sent from the card', () => {
+    const place = { companyId: 'c', partyId: 'p' }
+    const BLACK = PIECES.boxes[0]!.shares[0]!.piece
+    const start = { ...NEW_DRAFT, courier: { kind: 'COLLECTS' as const, name: null } }
+    const some = pickSome(start, 'box-1', BLACK, 2)
+    expect(newPackageOf(place, some, PIECES)).toMatchObject({ lines: [], boxes: [], boxPieces: [{ shipmentId: 'box-1', salesOrderLineId: BLACK.salesOrderLineId, size: BLACK.sizeKey, quantity: 2 }] })
+    // The whole box, or single pieces of it: never both.
+    const whole = tickBox(some, 'box-1')
+    expect([whole.boxes, whole.some, countOf(whole, PIECES)]).toEqual([['box-1'], {}, 30])
+    expect(pickSome(whole, 'box-1', BLACK, 1)).toMatchObject({ boxes: [] })
+    const box = { shipmentId: 'box-1', number: 'SEED-SH-0009', status: 'SHIPPED', stage: 'WAITS' as const, pieces: 2, packer: null, some: true, partId: null }
+    const waits = toPack({ shipments: [box] })
+    expect([piecesToSend(waits)?.shipmentId, kindOf(waits), allPacked(waits)]).toEqual(['box-1', 'PACK', false])
+    // Its other box left first: the pieces of the warehouse still wait on the card.
+    expect(kindOf(toPack({ stage: 'ON_THE_WAY', shipments: [box] }))).toBe('PACK')
+    const left = toPack({ stage: 'ON_THE_WAY', shipments: [{ ...box, stage: 'ON_THE_WAY', partId: 'part-1' }] })
+    expect([piecesToSend(left), kindOf(left), allPacked(left)]).toEqual([null, 'OVER', true])
+    const card = (onPieces: boolean) => draw(createElement(PackageCard, { words: wordsFor('en'), prefix: '/w/SEED', pack: waits, choices: {}, busy: false, mayAnswer: true, mayPack: true, late: false, actions: ACTIONS, ...(onPieces ? { onPieces: none } : {}) }))
+    expect(card(true)).toContain('Send pieces…')
+    expect(card(true)).toContain('2 pieces lie in our warehouse, in the box SEED-SH-0009.')
+    expect(card(true)).not.toContain('>Pack…')
   })
 
   it('the switch is off until somebody turns it on, and products without a kind are said beside it', () => {

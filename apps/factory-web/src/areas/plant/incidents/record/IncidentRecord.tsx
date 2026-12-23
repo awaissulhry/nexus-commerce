@@ -14,6 +14,7 @@ import {
   actionDone,
   addAction,
   addFiling,
+  answerDays,
   cancelIncident,
   editAction,
   editFiling,
@@ -35,9 +36,10 @@ import {
   type IncidentPerson,
   type InailFiling,
 } from '../api'
-import { editBody, filingDraftOf, filingPeople, filingPlan, incidentOfChange, incidentsCan, makeBodyOf, newActionBody, newActionDraft, problemOf, readProblemOf } from '../model'
+import { editBody, filingDraftOf, filingPeople, filingPlan, firstWithoutRecord, whoFirst, incidentOfChange, incidentsCan, makeBodyOf, newActionBody, newActionDraft, problemOf, readProblemOf } from '../model'
 import { RECORD_TABS, type FilingsOpen, type IncidentRecordModel, type PageNotice, type Protected, type RecordDialog, type RecordTab } from '../view-model'
 import { HurtCallWindow } from '../hurt-calls/HurtCallWindow'
+import { WhoWindow } from '../who/WhoWindow'
 import { IncidentRecordView } from './view/IncidentRecordView'
 
 type Loaded = IncidentRecordModel['loaded']
@@ -155,15 +157,51 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     }
   }
 
+  // ---- "Say who it was" ----------------------------------------------------------------------------------------------------
+  const [who, setWho] = useState<{ readonly person: IncidentPerson; readonly then: 'filing' | null } | null>(null)
+  /** The person as they are now, in what is open on this page: nothing protected is read again for it. */
+  const saidWhoItWas = (person: IncidentPerson) => setPeople((current) => (current.state === 'open' ? { ...current, value: current.value.map((entry) => (entry.id === person.id ? person : entry)) } : current))
+  /**
+   * The filing on the one due first; a hurt person without an answer comes before one that waits for its certificate. Where whoever is asked has
+   * no name yet, who it was comes first: INAIL's report needs it.
+   */
+  const openFiling = (opened: FilingsOpen, injured: readonly IncidentPerson[]) => {
+    const first = opened.filings.find((filing) => filing.status === 'DUE') ?? (incident?.inail.question === 'DAYS' ? null : (opened.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null))
+    const unnamed = first ? null : whoFirst(injured)
+    if (unnamed) return setWho({ person: unnamed, then: 'filing' })
+    fresh()
+    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(injured), incident?.inail.question === 'WHOSE', injured.filter((person) => person.involvement === 'INJURED').length), busy: false, problem: null, done: [] })
+  }
+  // Another page's button leads to exactly this window (`?who=1`): the note first, as before every opening of the people; a link opens nothing itself.
+  const asksWho = params.get('who') === '1'
+  const whoAsked = useRef(false)
+  useEffect(() => {
+    if (!asksWho || whoAsked.current || !incident || !incident.canPeople || incident.status !== 'OPEN') return
+    whoAsked.current = true
+    setDialog({ kind: 'peopleNote', then: 'who' })
+  }, [asksWho, incident])
+
+  // Today's button opens the filing itself (`?file=1`), recorded in the same way.
+  const asksFile = params.get('file') === '1'
+  const fileAsked = useRef(false)
+  useEffect(() => {
+    if (!asksFile || fileAsked.current || !incident || !incident.canPeople || incident.status !== 'OPEN') return
+    fileAsked.current = true
+    void Promise.all([openFilingsNow(), openPeopleNow()]).then(([opened, injured]) => (opened && injured ? openFiling(opened, injured) : undefined))
+  })
+
   /** After the note: the filings and the people (the filing dialog names its person), then the dialog on the filing due first. */
   const confirmNote = async () => {
     const then = dialog?.kind === 'peopleNote' ? dialog.then : 'filings'
     setDialog(null)
+    if (then === 'who') {
+      const unnamed = firstWithoutRecord((people.state === 'open' ? people.value : await openPeopleNow()) ?? [])
+      if (unnamed) setWho({ person: unnamed, then: null })
+      return
+    }
     const [openedFilings, openedPeople] = await Promise.all([filings.state === 'open' ? Promise.resolve(filings.value) : openFilingsNow(), people.state === 'open' ? Promise.resolve(people.value) : openPeopleNow()])
     if (then !== 'filings' || !openedFilings) return
-    const first = openedFilings.filings.find((filing) => filing.status === 'DUE') ?? openedFilings.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
-    fresh()
-    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(openedPeople ?? [])), busy: false, problem: null, done: [] })
+    openFiling(openedFilings, openedPeople ?? [])
   }
 
   // ---- the actions ---------------------------------------------------------------------------------------------------------
@@ -243,6 +281,12 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     busy()
     const done: string[] = [...dialog.done]
     try {
+      if (plan.none && !done.includes('add')) {
+        const person = people.state === 'open' ? people.value.find((entry) => entry.id === plan.none!.personId) : undefined
+        if (!person) throw new Error('the person was not read')
+        await answerDays(api, incident.id, person, true, `${writeKey.current}.none`)
+        done.push('add')
+      }
       let target: { id: string; version: number } | null = filing ? { id: filing.id, version: filing.version } : null
       if (plan.add && !done.includes('add')) {
         const added = await addFiling(api, incident.id, plan.add, `${writeKey.current}.add`)
@@ -265,11 +309,25 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
       }
       fresh()
       setDialog(null)
-      setNotice({ tone: 'success', key: plan.file ? 'notice.filed' : 'notice.filingSaved' })
+      setNotice({ tone: 'success', key: plan.none ? 'notice.noDays' : plan.file ? 'notice.filed' : 'notice.filingSaved' })
       await read()
       await openFilingsNow()
+      if (plan.none) await openPeopleNow()
     } catch (error) {
       setDialog((current) => (current?.kind === 'filing' ? { ...current, busy: false, problem: problemOf(error), done } : current))
+    }
+  }
+
+  /** "0 days" taken back: the question is asked again. */
+  const askDaysAgain = async (person: IncidentPerson) => {
+    if (!incident) return
+    try {
+      await answerDays(api, incident.id, person, false, newIdempotencyKey())
+      setNotice({ tone: 'success', key: 'notice.daysOpen' })
+      await read()
+      await openPeopleNow()
+    } catch (error) {
+      setNotice({ tone: 'danger', key: problemOf(error).key })
     }
   }
 
@@ -381,6 +439,10 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
           onDismissNotice: () => setNotice(null),
           onOpenPeople: () => void openPeopleNow(),
           onHidePeople: () => setPeople({ state: 'closed' }),
+          onWho: (person, then) => {
+            setDialog(null)
+            setWho({ person, then: then ?? null })
+          },
           onOpenFilings: () => void openFilingsNow(),
           onHideFilings: () => setFilings({ state: 'closed' }),
           onConfirmNote: () => void confirmNote(),
@@ -393,8 +455,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
             fresh()
             // A filing needs the protected reads first: the note says so; with both open the dialog opens at once.
             if (next?.kind === 'peopleNote' && filings.state === 'open' && people.state === 'open') {
-              const first = filings.value.filings.find((filing) => filing.status === 'DUE') ?? filings.value.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
-              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value)), busy: false, problem: null, done: [] })
+              openFiling(filings.value, people.value)
               return
             }
             setDialog(next)
@@ -419,6 +480,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
           onFilingDraft: (draft) => setDialog((current) => (current?.kind === 'filing' ? { ...current, draft, problem: null } : current)),
           onFilingSave: () => void saveFiling(),
           onFilingNeeded: (filing, needed) => void setNeeded(filing, needed),
+          onDaysAgain: (person) => void askDaysAgain(person),
           onOpenReceipt: (filing) => {
             if (incident && filing.receipt) void openAddress(receiptAddress(api, incident.id, filing.id, filing.receipt.fileId))
           },
@@ -429,6 +491,22 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
           onCallOpen: () => setCallOpen(incident?.fromCall?.id ?? null),
         }}
       />
+      {who && incident ? (
+        <WhoWindow
+          incident={{ id: incident.id, companyId: incident.companyId }}
+          person={who.person}
+          canPick={can.pickPeople}
+          onSaid={(person) => {
+            saidWhoItWas(person)
+            if (who.then !== 'filing' || (!person.employee && !person.colleague) || filings.state !== 'open' || people.state !== 'open') return
+            const now = people.value.map((entry) => (entry.id === person.id ? person : entry))
+            // Of a fatal accident the name starts the report: what is there now is read again.
+            if (incident.inail.question === 'WHOSE') void openFilingsNow().then((opened) => (opened ? openFiling(opened, now) : undefined))
+            else openFiling(filings.value, now)
+          }}
+          onClose={() => setWho(null)}
+        />
+      ) : null}
       {callOpen ? <HurtCallWindow callId={callOpen} onClose={() => setCallOpen(null)} /> : null}
     </>
   )

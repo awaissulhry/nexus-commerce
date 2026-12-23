@@ -25,6 +25,8 @@
   "action": {
     "DRAFT_STARTED": "Draft started",
     "DRAFT_CHANGED": "Draft changed",
+    "DRAFT_DELETED": "Draft deleted",
+    "DRAFT_BROUGHT_BACK": "Draft brought back",
     "LINES_ADDED": "Lines added",
     "LINE_CHANGED": "Line changed",
     "LINE_TAKEN_OUT": "Line taken out",
@@ -73,6 +75,7 @@
     "DESIGNER_CONTACT": "Contact of the designer with the customer",
     "DESIGNER_PASS": "A word of the designer or the customer passed on",
     "CHANGED_ON_FLOOR": "Changed on the floor",
+    "SENT_BACK_ON_FLOOR": "Sent back",
     "DESIGN_ON_FLOOR": "New design on the floor",
     "FILE_READERS_CHANGED": "Who sees the file changed",
     "FLOOR_PHOTO_KEPT": "Floor photo kept inside",
@@ -99,6 +102,8 @@
   "what": {
     "DRAFT_STARTED": "Draft order",
     "DRAFT_CHANGED": "Draft order",
+    "DRAFT_DELETED": "Draft order",
+    "DRAFT_BROUGHT_BACK": "Draft order",
     "LINES_ADDED": "Line added",
     "LINE_CHANGED": "Line",
     "LINE_TAKEN_OUT": "Line taken out",
@@ -147,6 +152,7 @@
     "DESIGNER_CONTACT": "Design",
     "DESIGNER_PASS": "Design",
     "CHANGED_ON_FLOOR": "Basket",
+    "SENT_BACK_ON_FLOOR": "Sent back",
     "DESIGN_ON_FLOOR": "Design",
     "FILE_READERS_CHANGED": "Who sees the file",
     "FLOOR_PHOTO_KEPT": "Photo",

@@ -104,13 +104,14 @@ export const supplierPricesImportAdapter = Object.freeze({
     return rows.map((row): RowIssue[] => {
       const party = named.parties.get(String(row.key.supplier))
       if (!party) return [{ column: 'supplier', message: `No supplier has the code ${String(row.key.supplier)}.` }]
+      // A party beyond this person's customers and suppliers is one that is not there: its name is never said.
+      if (!mayKeep(actor, { companyId: scope.companyId, partyId: party.id })) return [{ column: 'supplier', message: `No supplier has the code ${String(row.key.supplier)}.` }]
       const name = party.tradeName ?? party.legalName
       if (!isPurchaseParty(party.roles as never)) return [{ column: 'supplier', message: `${name} is not a supplier: give it the supplier role first.` }]
       if (party.status === 'ARCHIVED') return [{ column: 'supplier', message: `${name} is archived: it is no approved source any more.` }]
       if (party.companyId !== null && party.companyId !== scope.companyId) {
         return [{ column: 'supplier', message: scope.companyId === null ? `${name} supplies one company only: import its prices for that company.` : `${name} is another company's supplier.` }]
       }
-      if (!mayKeep(actor, { companyId: scope.companyId, partyId: party.id })) return [{ column: 'supplier', message: `Keeping ${name}'s prices needs the right to keep approved sources over it and the import's company.` }]
       const item = named.items.get(String(row.key.material))
       if (!item) return [{ column: 'material', message: `No material has the code ${String(row.key.material)}.` }]
       if (item.companyId !== null && item.companyId !== scope.companyId) {

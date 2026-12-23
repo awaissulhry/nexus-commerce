@@ -53,11 +53,11 @@ export const designFileOk = (file: DesignFileRow, workOrder: { readonly tenantId
   sheetFileOk(file)
 
 /**
- * The picture of one side (FRONT or BACK) the sheet draws: of the style (any revision) or of the work order's revision, of no colourway or
+ * The picture of one side (FRONT or BACK; null: one whose side nobody marked) the sheet draws: of the style (any revision) or of the work order's revision, of no colourway or
  * of the cell's, whose file the floor may see (`shown`); the cell's colourway's own first, then the revision's own, the main one, the
  * first by its place in the gallery, the oldest. null: none.
  */
-export function designImageOf(images: readonly DesignImageRow[], view: 'FRONT' | 'BACK', at: { readonly revisionId: string | null; readonly colourwayId: string }, shown: ReadonlySet<string>): string | null {
+export function designImageOf(images: readonly DesignImageRow[], view: 'FRONT' | 'BACK' | null, at: { readonly revisionId: string | null; readonly colourwayId: string }, shown: ReadonlySet<string>): string | null {
   const fits = images.filter((image) => image.view === view && (image.revisionId === null || image.revisionId === at.revisionId) && (image.colourwayId === null || image.colourwayId === at.colourwayId) && shown.has(image.fileId))
   const rank = (image: DesignImageRow): readonly number[] => [image.colourwayId === at.colourwayId ? 0 : 1, image.revisionId !== null && image.revisionId === at.revisionId ? 0 : 1, image.isMain ? 0 : 1, image.seq, image.createdAt.getTime()]
   const sorted = [...fits].sort((a, b) => {

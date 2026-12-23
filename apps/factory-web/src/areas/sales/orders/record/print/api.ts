@@ -58,7 +58,7 @@ export const previewSchema = z.object({
       workOrderNumber: z.string().nullable().optional(),
       /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
       codeNumber: z.string().optional(),
-      /** The picture its basket cards carry (the design of the line, else the order's picture, else the product's front); null: none. */
+      /** Of a piece without a design page: its product's picture, as its basket cards carry it; null: the design page is the card's picture too, or none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),
@@ -67,6 +67,7 @@ export const previewSchema = z.object({
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
+  designBefore: z.boolean().default(false),
   /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
   teams: z.array(z.object({ name: z.string(), inCharge: z.boolean() })).optional(),
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
@@ -75,6 +76,8 @@ export const previewSchema = z.object({
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
   /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
   onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+  /** Prepared work orders that make another order too: that one stays prepared. */
+  dividedFrom: z.array(z.string()).optional(),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
@@ -105,6 +108,7 @@ export const materialsSchema = z.object({
       lines: z.array(z.number()),
     }),
   ),
+  notCounted: z.array(z.object({ id: z.string(), name: z.string() })),
 })
 export type MaterialsRead = z.infer<typeof materialsSchema>
 export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })

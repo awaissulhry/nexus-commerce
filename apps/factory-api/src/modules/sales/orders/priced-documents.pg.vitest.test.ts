@@ -225,7 +225,7 @@ describe('the invoice copy, its FatturaPA XML and the SDI copies are born priced
     // Its files made again by the issue's own step (the seed wrote its rows by hand).
     await force(`UPDATE "Invoice" SET "xmlFileId" = NULL, "pdfFileId" = NULL WHERE id = $1`, [invoice!.id])
     const made = await makeInvoiceFiles(processFiles(), system(), invoice!.id)
-    expect([await pricedOf(made.xmlFileId), await pricedOf(made.pdfFileId)]).toEqual([true, true])
+    expect([await pricedOf(made.xmlFileId!), await pricedOf(made.pdfFileId)]).toEqual([true, true])
     expect((await call('salesWorker', 'GET', `/files/${made.pdfFileId}`)).status).toBe(404)
     // A rejected invoice's corrected XML and copy (sdi/files.ts), before the send names them.
     const corrected = await prepareCorrectedFiles(processFiles(), system(), invoice!.id, '00099')

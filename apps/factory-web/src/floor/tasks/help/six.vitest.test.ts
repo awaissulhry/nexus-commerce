@@ -39,6 +39,15 @@ describe('what each picture sends', () => {
     expect(offer.more).toEqual([])
   })
 
+  it('with no basket in hand, on a device that scans one: what is about a basket is one tile, and nothing of it is lost', () => {
+    const offer = helpOffer(USUAL, { onBasket: false, baskets: true })
+    expect([offer.six.map((tile) => tile.picture), offer.aboutBasket]).toEqual([['machine', 'material', 'leader', 'other'], true])
+    // The basket is known, the device scans none, or the site has no such call: the pictures as they are, no tile.
+    expect(helpOffer(USUAL, { onBasket: true, baskets: true })).toMatchObject({ aboutBasket: false })
+    expect(helpOffer(USUAL, { onBasket: false }).aboutBasket).toBe(false)
+    expect(helpOffer([type('TEAM_LEADER')], { onBasket: false, baskets: true }).aboutBasket).toBe(false)
+  })
+
   it('on a basket "Design not clear" asks its designer, and the asks about the basket are one row each', () => {
     const offer = helpOffer(USUAL, { onBasket: true })
     expect(sends(offer).design).toBe('ASK_UNCLEAR')
@@ -63,7 +72,7 @@ describe('what each picture sends', () => {
 
 describe('the window', () => {
   const offer = helpOffer(USUAL, { onBasket: false })
-  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onDanger: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
+  const view = (locale: FloorLocale, six = offer.six) => draw(createElement(SixPictures, { six, more: [], online: true, stateOf: (id: string) => (id === 'type-MATERIAL' ? 'Seen' : null), onHurt: () => undefined, onDanger: () => undefined, onPicture: () => undefined, onMore: () => undefined }), locale)
 
   it('"Someone is hurt" stands before every picture, and also where the site has no calls at all', () => {
     const html = view('en')
@@ -96,7 +105,7 @@ describe('it fits one look on a phone (390 × 844)', () => {
     const floor = css('../../floor.css')
     expect(floor).toMatch(/@container nds-floor-frame \(max-width: 479\.98px\) \{[\s\S]*?--nds-density-target-gap: var\(--nds-density-gap\);/)
     expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) \.nds-floor-btn-label \{\s*min-width: min-content;\s*overflow-wrap: break-word;\s*hyphens: manual;/)
-    expect(floor).toMatch(/\.nds-floor-frame \.nds-floor-tile-label \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
+    expect(floor).toMatch(/:is\(\.nds-floor-frame, \.fw-floor-dialog\) :is\(\.nds-floor-tile-label, \.nds-floor-reason-label\) \{\s*overflow-wrap: break-word;\s*hyphens: manual;/)
   })
 })
 

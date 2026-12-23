@@ -36,7 +36,7 @@
       "noRight": "Puoi vedere le immagini, non modificarle.",
       "noUpload": "Il tuo ruolo non può inviare file: puoi ordinare le immagini e aggiungere i file immagine del prodotto.",
       "archived": "Lo prodotto è archiviato: le sue immagini sono in sola lettura finché non viene riattivato.",
-      "rule": "La regola di modifica del prodotto non consente modifiche nel suo stato: sposta il prodotto o avvia prima una revisione."
+      "rule": "La regola di modifica del prodotto non consente modifiche nel suo stato: sposta il prodotto o avvia prima una versione."
     },
     "empty": {
       "title": "Nessuna immagine",
@@ -51,9 +51,9 @@
     "calloutCount_one": "{count} richiamo",
     "calloutCount_other": "{count} richiami",
     "main": "Immagine principale",
-    "revision": "Revisione {revision}",
+    "revision": "Versione {revision}",
     "notInPdf": "Non nel PDF della scheda tecnica (vi entra un JPEG o PNG fino a 4 MB)",
-    "frozen": "La revisione {revision} è rilasciata: questa immagine resta com’è. Spostala o rendila principale; per una modifica, aggiungi un’immagine alla revisione in bozza.",
+    "frozen": "La versione {revision} è rilasciata: questa immagine resta com’è. Spostala o rendila principale; per una modifica, aggiungi un’immagine alla versione in bozza.",
     "menu": {
       "view": "Apri a dimensione piena",
       "main": "Rendila principale",
@@ -66,7 +66,7 @@
       "edit": "Dettagli…",
       "remove": "Rimuovi…",
       "label": "Azioni per {name}",
-      "editFrozen": "Cambia solo il lato: la revisione {revision} è rilasciata"
+      "editFrozen": "Cambia solo il lato: la versione {revision} è rilasciata"
     },
     "kind": {
       "SKETCH": "Figurino",
@@ -82,10 +82,10 @@
       "kind": "Che cos’è",
       "colourway": "Variante",
       "noColourway": "Nessuna variante in particolare",
-      "revision": "Revisione",
-      "revisionHint": "Un’immagine di una revisione in bozza si blocca con essa al rilascio.",
-      "noRevision": "Lo prodotto, qualunque revisione",
-      "draftRevision": "Revisione {revision} (bozza)",
+      "revision": "Versione",
+      "revisionHint": "Un’immagine di una versione in bozza si blocca con essa al rilascio.",
+      "noRevision": "Lo prodotto, qualunque versione",
+      "draftRevision": "Versione {revision} (bozza)",
       "caption": "Didascalia",
       "captionHint": "Cosa mostra, fino a {max} caratteri.",
       "side": "Lato mostrato"
@@ -94,7 +94,7 @@
       "title": "Dettagli dell’immagine",
       "save": "Salva i dettagli",
       "captionLong": "Una didascalia ha fino a {max} caratteri su una riga",
-      "frozen": "La revisione {revision} è rilasciata: qui cambia solo il lato."
+      "frozen": "La versione {revision} è rilasciata: qui cambia solo il lato."
     },
     "viewer": {
       "position": "Immagine {at} di {of}",
@@ -147,7 +147,7 @@
       "BACK": "Mostrata come dietro sul cesto in reparto, nelle immagini dell’ordine e nella scheda prodotto: per la sua variante, o per ogni colore se non ne ha.",
       "DETAIL": "Un dettaglio: resta nella galleria e non è mai mostrata come davanti o dietro."
     },
-    "sideMoves": "{name} ha ora il segno {side} per questa variante e revisione: salvando, passa a questa immagine."
+    "sideMoves": "{name} ha ora il segno {side} per questa variante e versione: salvando, passa a questa immagine."
   },
   "styles": {
     "gallery": {
@@ -158,9 +158,9 @@
   "patterns": {
     "title": "File dei cartamodelli",
     "failed": "Impossibile caricare i file dei cartamodelli",
-    "noRevision": "Avvia una revisione: i file dei cartamodelli appartengono a una revisione.",
+    "noRevision": "Avvia una versione: i file dei cartamodelli appartengono a una versione.",
     "loading": "Caricamento dei file dei cartamodelli…",
-    "intro": "Revisione {revision} ({status}) · cartamodelli, piazzamenti e file CAD per gamma taglie (DXF-AAMA, Lectra, Gerber)",
+    "intro": "Versione {revision} ({status}) · cartamodelli, piazzamenti e file CAD per gamma taglie (DXF-AAMA, Lectra, Gerber)",
     "revisionStatus": {
       "DRAFT": "bozza",
       "RELEASED": "rilasciata",
@@ -175,10 +175,10 @@
       "OTHER": "Altro file"
     },
     "kindHint": {
-      "PATTERN": "I pezzi del cartamodello: la specifica della revisione, bloccata al rilascio.",
-      "MARKER": "Un piazzamento per il taglio; si può aggiungere anche a una revisione rilasciata.",
+      "PATTERN": "I pezzi del cartamodello: la specifica della versione, bloccata al rilascio.",
+      "MARKER": "Un piazzamento per il taglio; si può aggiungere anche a una versione rilasciata.",
       "CAD": "Un disegno CAD del capo: la specifica, bloccata al rilascio.",
-      "OTHER": "Qualsiasi altro file della revisione (un plot, una nota)."
+      "OTHER": "Qualsiasi altro file della versione (un plot, una nota)."
     },
     "format": {
       "DXF_AAMA": "DXF-AAMA",
@@ -211,7 +211,7 @@
     },
     "add": {
       "button": "Aggiungi file",
-      "title": "Aggiungi un file alla revisione {revision}",
+      "title": "Aggiungi un file alla versione {revision}",
       "subtitle": "DXF (AAMA), plot HP-GL o PDF, fino a 200 MB, inviato a parti",
       "send": "Invia e aggiungi",
       "pickFirst": "Scegli prima il file",
@@ -224,8 +224,8 @@
     "bulk": {
       "remove_one": "Rimuovi {count}",
       "remove_other": "Rimuovi {count}",
-      "frozen_one": "{count} è un cartamodello o un file CAD della revisione rilasciata {revision}",
-      "frozen_other": "{count} sono cartamodelli o file CAD della revisione rilasciata {revision}"
+      "frozen_one": "{count} è un cartamodello o un file CAD della versione rilasciata {revision}",
+      "frozen_other": "{count} sono cartamodelli o file CAD della versione rilasciata {revision}"
     },
     "banner": {
       "noRight": "Puoi vedere i file dei cartamodelli, non modificarli.",
@@ -233,22 +233,22 @@
       "archived": "Lo prodotto è archiviato: i suoi file sono in sola lettura finché non viene riattivato.",
       "rule": "La regola di modifica del prodotto non consente modifiche nel suo stato."
     },
-    "frozenKinds": "La revisione {revision} è rilasciata: i cartamodelli e i file CAD restano come sono; si possono ancora aggiungere piazzamenti e altri file.",
+    "frozenKinds": "La versione {revision} è rilasciata: i cartamodelli e i file CAD restano come sono; si possono ancora aggiungere piazzamenti e altri file.",
     "held": {
       "noRight": "Il tuo ruolo può vedere i file, non modificarli",
       "noUpload": "Il tuo ruolo non può inviare file",
       "archived": "Lo prodotto è archiviato: riattivalo prima",
       "rule": "La regola di modifica del prodotto non lo consente in questo stato",
       "offline": "Offline: i file si modificano quando torna la connessione",
-      "frozen": "La revisione {revision} è rilasciata: nessun nuovo cartamodello o file CAD"
+      "frozen": "La versione {revision} è rilasciata: nessun nuovo cartamodello o file CAD"
     },
-    "frozenRow": "Un cartamodello o un file CAD della revisione rilasciata {revision} non cambia",
-    "table": "File dei cartamodelli della revisione",
+    "frozenRow": "Un cartamodello o un file CAD della versione rilasciata {revision} non cambia",
+    "table": "File dei cartamodelli della versione",
     "count_one": "{count} file",
     "count_other": "{count} file",
     "empty": {
       "title": "Ancora nessun file",
-      "body": "Aggiungi il cartamodello, i piazzamenti o il disegno CAD di questa revisione."
+      "body": "Aggiungi il cartamodello, i piazzamenti o il disegno CAD di questa versione."
     },
     "field": {
       "kind": "Tipo",
@@ -283,7 +283,7 @@
       "title_other": "Rimuovere {count} file?",
       "confirm_one": "Rimuovi {count}",
       "confirm_other": "Rimuovi {count}",
-      "body": "I file e le loro versioni restano tra i file della revisione."
+      "body": "I file e le copie di prima restano tra i file della versione."
     },
     "notice": {
       "added": "{name} aggiunto.",
@@ -295,11 +295,11 @@
     "problem": {
       "write": "La modifica non è stata salvata. Riprova.",
       "moved": "Qualcuno ha modificato questo file nel frattempo: l’elenco è stato riletto.",
-      "state": "La revisione è cambiata nel frattempo o il file è bloccato: l’elenco è stato riletto.",
+      "state": "La versione è cambiata nel frattempo o il file è bloccato: l’elenco è stato riletto.",
       "invalid": "Qualcosa di scelto non è valido: controlla i campi.",
       "gone": "Il file non c’è più: l’elenco è stato riletto.",
       "read": "I file non si sono potuti leggere. Riprova.",
-      "readForbidden": "Il tuo ruolo non legge i file di questa revisione."
+      "readForbidden": "Il tuo ruolo non legge i file di questa versione."
     }
   },
   "pins": {

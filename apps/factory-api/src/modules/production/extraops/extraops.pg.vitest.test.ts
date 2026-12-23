@@ -228,6 +228,24 @@ describe('the scan at it', () => {
     const undone = await ok('op', 'POST', `/production/scans/${answer.scan.id}/undo`, { clientScanId: cid('undo') }, 201)
     expect(undone.scan.kind).toBe('UNDO')
     await ok('op', 'POST', '/production/scans', report(row.id, step, 12), 201)
+    // It is no way past the final inspection of the product: the same basket is not packed.
+    await rules('WARN', 'WARN')
+    expect(refusalOf(await no('op', 'POST', '/production/scans', report(row.id, ops.pack, 12, { kindReason: 'Made-up reason' }), 409))).toBe('refusal/NOT_CHECKED')
+    await rules('STRICT', 'STRICT')
+  })
+
+  it('a basket that never came to Quality is not packed, with extra work on it or without, also where a skipped step is only warned about', async () => {
+    await rules('WARN', 'WARN')
+    try {
+      const packed = async (id: string) => refusalOf(await no('op', 'POST', '/production/scans', report(id, ops.pack, 12, { kindReason: 'Made-up reason' }), 409))
+      const plain = await bundle()
+      expect(await packed(plain.id)).toBe('refusal/NOT_CHECKED')
+      // Sewn, and still not looked at.
+      await ok('op', 'POST', '/production/scans', report(plain.id, ops.sew, 12), 201)
+      expect(await packed(plain.id)).toBe('refusal/NOT_CHECKED')
+    } finally {
+      await rules('STRICT', 'STRICT')
+    }
   })
 
   it('counts good garments only, and at most the bundle\'s own', async () => {

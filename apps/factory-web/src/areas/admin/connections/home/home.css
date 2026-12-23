@@ -34,6 +34,11 @@
   min-width: 0;
 }
 
+/* Beside long words the picture keeps its size. */
+.fw-cnx-service > svg {
+  flex: none;
+}
+
 .fw-cnx-cell {
   display: flex;
   flex-direction: column;
@@ -119,6 +124,13 @@ p.fw-cnx-sub,
 .fw-cnx-window > ol,
 .fw-cnx-window > ul {
   margin: 0;
+}
+
+/* What belongs to one tick stands closer together than the window's parts. */
+.fw-cnx-reads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
 }
 
 /* A number, not a page of it. */

@@ -117,8 +117,8 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 type StepOrder = Pick<OrderRow, 'id' | 'number' | 'companyId' | 'partyId' | 'currency'>
 
 /** The customer's tax profile now (the fiscal decision of a step's request), read once per command. B-OM-011: + the money plan's. */
-export async function profileNow(tx: CommandTx, partyId: string, now: Date): Promise<CustomerTaxProfile | null> {
-  return (await quotePartyOf(tx, partyId, businessDate(now), now))?.profile ?? null
+export async function profileNow(tx: CommandTx, partyId: string, now: Date, companyId: string): Promise<CustomerTaxProfile | null> {
+  return (await quotePartyOf(tx, partyId, businessDate(now), now, companyId))?.profile ?? null
 }
 
 /**
@@ -168,7 +168,7 @@ async function createStepRequest(tools: CommandTools, order: StepOrder, step: Pi
 export async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
   const ids: string[] = []
   // B-W2a-F2: a before-shipping step with its day gets its own deposit request, made first (the step names it).
-  const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now) : null
+  const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now, order.companyId) : null
   for (const step of steps) {
     const id = newId()
     const depositRequestId = step.depositRequestId ?? (step.kind === 'BEFORE_SHIPPING' ? await createStepRequest(tools, order, step, profile, id) : null)
@@ -370,7 +370,11 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
     : []
   const reversed = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
   const live = allocations.filter((row) => row.reversalOfId === null && !reversed.has(row.id))
-  const paymentIds = [...new Set(live.map((row) => row.payment.id))]
+  // What was moved from a deposit onto an invoice is still what was paid on it: listed with it, and undone with it.
+  const movedRows = ids.length > 0 ? await db.paymentAllocation.findMany({ where: { invoiceId: { not: null }, carriedFrom: { depositRequestId: { in: ids } } }, select: { id: true, amount: true, carriedFrom: { select: { depositRequestId: true } }, payment: { select: { id: true, receivedOn: true, externalRef: true, method: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : []
+  const movedBack = new Set((movedRows.length > 0 ? await db.paymentAllocation.findMany({ where: { reversalOfId: { in: movedRows.map((row) => row.id) } }, select: { reversalOfId: true } }) : []).map((row) => row.reversalOfId))
+  const moved = movedRows.flatMap((row) => (movedBack.has(row.id) ? [] : [{ id: row.id, amount: row.amount, depositRequestId: row.carriedFrom!.depositRequestId, payment: row.payment }]))
+  const paymentIds = [...new Set([...live, ...moved].map((row) => row.payment.id))]
   const writtenOff = new Set((paymentIds.length > 0 ? await db.paymentWriteOff.findMany({ where: { paymentId: { in: paymentIds }, reversalOfId: null, reversals: { none: {} } }, select: { paymentId: true } }) : []).map((row) => row.paymentId))
   const hardLocks = paymentIds.length > 0 ? await db.periodLock.findMany({ where: { companyId: order.companyId, status: 'LOCKED', level: 'HARD' }, select: { periodStart: true, periodEnd: true } }) : []
   const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
@@ -401,7 +405,20 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
     depositInvoiced: (requestId: string) =>
       issued.filter((row) => row.depositRequestId === requestId && row.status !== 'REJECTED').reduce((sum, row) => sum + row.grossTotal - credits.filter((credit) => credit.creditOfId === row.id).reduce((of, credit) => of + credit.grossTotal, 0), 0),
     depositInvoiceDraft: (requestId: string) => td02s.some((row) => row.depositRequestId === requestId && row.status === 'DRAFT'),
-    paymentsOf: (requestId: string) => live.filter((row) => row.depositRequestId === requestId),
+    /** Each payment on a request once: what of it lies there (`lies`), and with it what was moved from there onto an invoice (`amount`). */
+    paymentsOf: (requestId: string) => {
+      const by = new Map<string, { id: string; amount: number; lies: number; payment: (typeof live)[number]['payment'] }>()
+      for (const row of live.filter((entry) => entry.depositRequestId === requestId)) {
+        const seen = by.get(row.payment.id)
+        by.set(row.payment.id, { id: seen?.id ?? row.id, amount: (seen?.amount ?? 0) + row.amount, lies: (seen?.lies ?? 0) + row.amount, payment: row.payment })
+      }
+      for (const row of moved.filter((entry) => entry.depositRequestId === requestId)) {
+        const seen = by.get(row.payment.id)
+        by.set(row.payment.id, { id: seen?.id ?? row.id, amount: (seen?.amount ?? 0) + row.amount, lies: seen?.lies ?? 0, payment: row.payment })
+      }
+      return [...by.values()].sort((a, b) => a.payment.receivedOn.getTime() - b.payment.receivedOn.getTime() || a.payment.id.localeCompare(b.payment.id))
+    },
+    liesOn: (requestId: string) => live.filter((row) => row.depositRequestId === requestId).reduce((sum, row) => sum + row.amount, 0),
     writeOffStanding: (paymentId: string) => writtenOff.has(paymentId),
     hardLocked: (day: Date) => hardLocks.some((lock) => lock.periodStart <= day && lock.periodEnd >= day),
     /** B-OM-027: the TD02 issued for a payment (its allocation on the request), or null. */
@@ -486,7 +503,7 @@ export async function getSchedule(caller: CommandCaller, orderId: string) {
                 undo: undoVerdictOf({
                   mayAct: mayUndo,
                   request: { status: request.status, fiscalDocument: request.fiscalDocument },
-                  depositInvoiceIssued: depositInvoiceHolds({ paid, taking: allocation.amount, invoiced: facts.depositInvoiced(request.id) }),
+                  depositInvoiceIssued: depositInvoiceHolds({ paid: facts.liesOn(request.id), taking: allocation.lies, invoiced: facts.depositInvoiced(request.id) }),
                   depositInvoiceDraft: facts.depositInvoiceDraft(request.id),
                   writeOffStanding: facts.writeOffStanding(allocation.payment.id),
                   hardLocked: facts.hardLocked(allocation.payment.receivedOn),
@@ -569,7 +586,7 @@ export async function requestStep(caller: CommandCaller, orderId: string, milest
     if (dueDate === null) {
       throw new ValidationError('Say the day this step falls due.', [{ path: 'body/dueDate', message: `This step of order ${order.number} has no due day (the order had no promise date when it was made): give the day the customer pays it.` }])
     }
-    const profile = await profileNow(tx, step.partyId, tools.now)
+    const profile = await profileNow(tx, step.partyId, tools.now, order.companyId)
     const requestId = await createStepRequest(tools, { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId, currency: order.currency }, { kind: step.kind, amount: step.amount, sharePct: step.sharePct === null ? null : step.sharePct.toFixed(4), dueDate }, profile, step.id)
     if (requestId === null) throw new InvalidStateError(`This step of order ${order.number} asks nothing.`)
     await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { depositRequestId: requestId, dueDate: asDay(dueDate), updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })

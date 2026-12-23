@@ -53,8 +53,8 @@ describe('the registry', () => {
     const release = bulkTargetOf('production.work-orders.release')!
     expect(release).toMatchObject({ permission: 'workorders.release', maxRows: 50 })
     expect(release.fields.status).toMatchObject({ kind: 'choice', choices: ['RELEASED'] })
-    expect(release.fields.status!.held!({ status: 'DRAFT', blocking: ['CERTIFICATE'] })).toEqual({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['CERTIFICATE'] })
-    expect(release.fields.status!.held!({ status: 'DRAFT', blocking: [] })).toBeNull()
+    expect(release.fields.status!.held!({ status: 'DRAFT', blocking: ['CERTIFICATE'], asks: [] })).toEqual({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['CERTIFICATE'] })
+    expect(release.fields.status!.held!({ status: 'DRAFT', blocking: [], asks: [] })).toBeNull()
     expect(release.fields.status!.read({ status: 'IN_PROGRESS', blocking: [] })).toBe('RELEASED')
   })
 

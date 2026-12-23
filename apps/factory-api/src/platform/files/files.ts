@@ -59,6 +59,9 @@ import { keyShownTo } from './thumbs/outside'
 import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
+import { opensSheetOf } from '../imports/jobs'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
+import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
 import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
@@ -68,8 +71,9 @@ import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order f
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
-import { namesOutside } from './chat-names'
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
+import { unsentPortalFiles } from '../threads/chat/unsent-files'
+import { questionFileOnlyNarrows, questionFileStays } from './question-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
@@ -274,16 +278,21 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   if (isMeasurementSheet(row) && !(await opensMeasurementSheets(caller, row))) throw new NotFoundError('File not found.')
   // fix-wall-1: by id (the file, its download, preview and versions) the same 404 as a wrong id for a walled file outside the office.
   if (!office && (await walledForOutside(caller, [row.id])).has(row.id)) throw new NotFoundError('File not found.')
+  // What somebody of the customer has not sent yet opens for its writer alone, by its id too (the same 404).
+  if ((office || context.audience === 'partner') && row.visibility.includes('PARTNER')) {
+    const tenant = office ? caller : tenantSystemOf(caller, context.tenantId)
+    if (!tenant || (await tenant.withClient((client) => unsentPortalFiles(client, [row.id], office ? null : context.actorId))).size > 0) throw new NotFoundError('File not found.')
+  }
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')
   return asOutsideNames(caller, context, row)
 }
 
-/** Session 5 N23 (the brand wall): a file a floor person or the office sent in a chat with the brand, for a reader outside the office: its plain name (./chat-names.ts). */
+/** Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand, for a reader outside the office: its plain name. */
 async function asOutsideNames(caller: CommandCaller, context: RequestContext, row: Row): Promise<Row> {
   if (outsidePartyOf(context) === null) return row
-  return (await namesOutside(caller, [row]))[0]!
+  return (await caller.withClient((client) => plainFloorNames(client, [row])))[0]!
 }
 
 // ---- B-CP-014 (customer page plan, the money wall D6, L1, L6; review B1): the priced-file lock ------------------------------
@@ -311,6 +320,10 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The sheet of an import says what the import says: it opens to who sees that import.
+  if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
+  // The PDF of a price list: for who sees that list, as it prices now.
+  if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
   // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
   // the factory reads files too).
   if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
@@ -579,6 +592,7 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   // ---- end B-OF-014
   // B-TH-003: through the generic route a portal or link share reaches the record's own party only.
   const sharing: Sharing = path.generic ? await withRecordParty(caller, input, asked) : asked
+  questionFileStays({ recordType: input.recordType, visibility: sharing.visibility })
   const retention = retentionFor(input.kind, input.retainUntil ? new Date(input.retainUntil) : null, now)
   // B-TH-083: the tick files it as a measurement sheet (a document, an attachment or a photo of one; never for a floor).
   const category: FileCategory | null = input.measurementSheet ? MEASUREMENT_SHEET_CATEGORY : (input.category ?? null)
@@ -1039,12 +1053,14 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
   // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
   const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
-  // A customer's message in its ten seconds: its files are not the office's yet (they may still be taken back).
-  const unsent = context.audience === 'office' && listed.some((row) => row.visibility.includes('PARTNER')) ? await caller.withClient((client) => client.chatWait.findMany({ where: { recordType: record.recordType, recordId: record.recordId, fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { attachmentFileIds: true } })) : []
-  const waits = new Set(unsent.flatMap((row) => row.attachmentFileIds))
-  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
-  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name; what the office sent in the chat too.
-  const rows = outsidePartyOf(context) === null ? open : await namesOutside(caller, open)
+  // A customer's message that has not gone: its files are nobody's but its writer's yet, for the office and for a colleague of theirs.
+  const asTenant = context.audience === 'office' ? caller : context.audience === 'partner' ? tenantSystemOf(caller, context.tenantId) : null
+  const shared = listed.filter((row) => row.visibility.includes('PARTNER')).map((row) => row.id)
+  const waits = asTenant && shared.length > 0 ? await asTenant.withClient((client) => unsentPortalFiles(client, shared)) : new Set<string>()
+  const shut = context.audience === 'office' && record.recordType === PRICE_LIST_PDF_RECORD ? await shutListPdfs(caller, record.recordId, listed.map((row) => row.id)) : new Set<string>()
+  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !shut.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
+  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
+  const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
   const opens = !rows.some(isMeasurementSheet) || (await opensMeasurementSheets(caller, { ...record, companyId: rows[0]?.companyId ?? null }))
   // B-CP-014: a reader who does not see prices sees a record's priced files locked (counted, never named, no checksum).
@@ -1081,6 +1097,7 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
 export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { version?: number | undefined; reason?: string | undefined }, idempotencyKey?: string) {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  questionFileStays(before)
   assertTransition(fileMachine, before.status, 'DELETED', { legalHold: before.legalHold, retainUntil: before.retainUntil, now: runtime.clock.now() })
   // B-OF-012: a paper Nexus made (a generated document, an invoice's file, a proof of delivery, a return label) is never removed.
   if ((await caller.withClient((client) => madePapersOf(client, [fileId]))).size > 0) throw new ConflictError(MADE_WORDS.delete)
@@ -1147,6 +1164,7 @@ export async function setVisibility(
   })
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
+  questionFileOnlyNarrows(before, sharing.visibility)
   return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
 }
 

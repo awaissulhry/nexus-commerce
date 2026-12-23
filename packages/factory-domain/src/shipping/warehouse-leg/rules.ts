@@ -43,6 +43,7 @@ export const LEG_REFUSALS = [
   'NOT_ARRIVED',
   'SENT_ON_ALREADY',
   'NO_SALE_DDT',
+  'NOTE_ELSEWHERE',
   'LABEL_FILE',
   'LABEL_AFTER_SEND_ON',
   // delivered by hand or by a carrier's tracking before Send on
@@ -102,6 +103,10 @@ export const LEG_WORDS: Readonly<Record<LegRefusalCode, { readonly en: string; r
   SENT_ON_ALREADY: {
     en: 'It was sent on to the customer already.',
     it: 'È già stata inoltrata al cliente.',
+  },
+  NOTE_ELSEWHERE: {
+    en: 'The delivery note says another address than the one the goods go to now: make the note again, or put the address of the order back.',
+    it: 'Il documento di trasporto riporta un indirizzo diverso da quello a cui va ora la merce: emettilo di nuovo, oppure rimetti l’indirizzo dell’ordine com’era.',
   },
   NO_SALE_DDT: {
     en: 'Issue the sale DDT to the customer first: the goods travel on with it.',
@@ -223,11 +228,17 @@ export function legMayOf(facts: Pick<LegFacts, 'shipmentStatus' | 'arrived' | 'f
 /**
  * The warnings when goods leave (settle L2, R39 (a): a payment due is a warning, not a hold): an OPEN before-shipping payment step
  * of any order on the shipment → PAYMENT_DUE_AT_SHIP, but only when the goods leave TO THE CUSTOMER — a shipment going to our own
- * warehouse first leaves without it (the goods stay ours); its Send on asks it.
+ * warehouse first leaves without it (the goods stay ours); its Send on asks it. The same moment asks about its price: a second person's yes that
+ * waits or was refused, and a piece that has no price yet. Never a stop.
  */
-export function leavingWarnings(facts: { readonly openBeforeShipping: number; readonly toOurWarehouse: boolean }): OrderWarningKind[] {
-  if (facts.toOurWarehouse || facts.openBeforeShipping <= 0) return []
-  return ['PAYMENT_DUE_AT_SHIP']
+export function leavingWarnings(facts: { readonly openBeforeShipping: number; readonly priceYes?: readonly ('WAITS' | 'NO')[]; readonly withoutPrice?: number; readonly toOurWarehouse: boolean }): OrderWarningKind[] {
+  if (facts.toOurWarehouse) return []
+  return [
+    ...(facts.openBeforeShipping > 0 ? (['PAYMENT_DUE_AT_SHIP'] as const) : []),
+    ...(facts.priceYes?.includes('NO') ? (['PRICE_YES_NO'] as const) : []),
+    ...(facts.priceYes?.includes('WAITS') ? (['PRICE_YES_WAITS'] as const) : []),
+    ...((facts.withoutPrice ?? 0) > 0 ? (['PRICE_TO_FOLLOW'] as const) : []),
+  ]
 }
 
 /** The snapshot of a warehouse site's address as a shipment's ship-to (SalesOrder.shipTo's shape), or null when it is not complete. */

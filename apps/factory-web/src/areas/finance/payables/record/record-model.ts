@@ -1,4 +1,4 @@
-import type { Candidates, SupplierInvoice } from '../api'
+import type { Candidates, InvoiceRow, SupplierInvoice } from '../api'
 import type { PayablesCan, Phrase, RecordTab } from '../model'
 
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'not_found' } | { status: 'forbidden' } | { status: 'error'; problem: string }
@@ -23,6 +23,7 @@ export type RecordDialog =
   | { readonly kind: 'reopen'; readonly reason: string }
   | { readonly kind: 'void'; readonly reason: string }
   | { readonly kind: 'pay'; readonly paidOn: string; readonly paymentRef: string }
+  | { readonly kind: 'names'; readonly creditOfId: string }
   | { readonly kind: 'withoutOrder' }
   | { readonly kind: 'line'; readonly lineId: string | null; readonly draft: LineDraft }
   | { readonly kind: 'removeLine'; readonly lineId: string }
@@ -36,6 +37,8 @@ export interface SupplierInvoiceModel {
   readonly invoice: Loaded<SupplierInvoice>
   /** The PO lines and subcontract orders a line may bill (the Lines tab's Combobox); null: not asked (no mapping allowed). */
   readonly candidates: { readonly value: Candidates | null; readonly problem: string | null } | null
+  /** The invoices of its supplier a credit note may be for; null: being read. */
+  readonly bills?: readonly InvoiceRow[] | null
   /** The line whose mapping is being saved (autosave per cell), and a refused one with its words. */
   readonly savingLine: string | null
   readonly lineProblem: { readonly lineId: string; readonly phrases: readonly Phrase[] } | null
@@ -61,3 +64,10 @@ export interface SupplierInvoiceActions {
   onConfirm?: (dialog: RecordDialog) => void
   onDownload?: (fileId: string) => void
 }
+
+/** An open credit note: a person says which invoice it is for. */
+export const mayName = (invoice: Pick<SupplierInvoice, 'kind' | 'status'>): boolean => invoice.kind === 'CREDIT_NOTE' && (invoice.status === 'RECEIVED' || invoice.status === 'APPROVED' || invoice.status === 'DISPUTED')
+
+/** The invoices a credit note may be for: of its own currency, those still to pay first (a paid one takes nothing off any more). */
+export const billsFor = (note: Pick<SupplierInvoice, 'currency' | 'creditOf'>, rows: readonly InvoiceRow[]): InvoiceRow[] =>
+  rows.filter((row) => row.kind === 'INVOICE' && row.currency === note.currency && (row.id === note.creditOf?.id || (row.status !== 'PAID' && row.status !== 'VOIDED')))

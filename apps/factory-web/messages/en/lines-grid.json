@@ -44,7 +44,13 @@
     "other": "Other",
     "otherHint": "use your own words",
     "otherWords": "use your own words: “{words}”",
-    "none": "Nothing found: type your own words and choose Other."
+    "none": "Nothing found: type your own words and choose Other.",
+    "ownWords": "Type it in your own words",
+    "takeWords": "Use these words",
+    "backToList": "Back to the list",
+    "reading": "Reading your products…",
+    "spoken": "A list is open. The arrow keys move in it, Enter takes, Tab or Escape leaves it as it was.",
+    "spokenSheet": "A list is open. The arrow keys move in it, Enter takes, Escape closes it as it was."
   },
   "cell": {
     "choose": "Choose or type…",
@@ -329,5 +335,22 @@
     "foot": "No trip to the Prices page. Saved with “Review and save”. It is agreed once {customer} says yes.",
     "done": "Done",
     "review": "Agreed price {year}"
+  },
+  "quick": {
+    "choose": "Choose a product",
+    "ownSize": "Own size or measures…",
+    "own": "Something else…",
+    "more": "More of this line",
+    "less": "Less of this line",
+    "anotherSize": "Another size",
+    "anotherProduct": "Another product",
+    "done": "Done",
+    "who": "Who is it for?",
+    "whoAll": "Who are they for?",
+    "whoOf": "Who is it for? ({place} of {count})",
+    "whoHint": "Name of the person",
+    "whoWhy": "Used only to make this order.",
+    "measures": "Measures…",
+    "anotherLike": "One more like this"
   }
 }

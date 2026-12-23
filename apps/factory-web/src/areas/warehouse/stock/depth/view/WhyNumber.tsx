@@ -58,6 +58,7 @@ export function WhyNumber({ state, prefix, onRetry }: { state: Loaded<Why> | nul
       <p className="fw-wd-muted" title={what}>
         {what}
       </p>
+      {Number(why.ofCustomers) > 0 ? <p className="fw-wd-muted">{t('wd.why.ofCustomers', { quantity: q(why.ofCustomers), unit })}</p> : null}
       <p className="fw-wd-muted">{t('wd.why.formula')}</p>
       <SummaryTable
         label={t('wd.why.tableLabel')}

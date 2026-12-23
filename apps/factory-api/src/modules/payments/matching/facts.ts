@@ -1,6 +1,8 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { HandPayment, MatchFacts, OpenItem, PartyFacts, SupplierItem } from '@nexus/factory-domain/payments/matching/match'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
+import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
+import { paidOnDeposits } from '../paid-on-deposit'
 import type { Reader } from '../store'
 import { toleranceOf, underpaymentsWrittenOff } from '../write-offs/sums'
 
@@ -9,7 +11,7 @@ import { toleranceOf, underpaymentsWrittenOff } from '../write-offs/sums'
  *
  *   items       the issued TD01/TD24 invoices still open (gross − issued credit notes − allocations − UNDERPAYMENT
  *               write-offs, the sums of payments' open items) and the OPEN deposit requests (amount − allocations),
- *               each with its number (a request: its order's)
+ *               each with its number (a request: its order's, and its own code)
  *   payments    the bank transfers typed by hand (RECEIVED) that no bank line is yet (no live accepted match)
  *   suppliers   the supplier invoices (kind INVOICE, not VOIDED) no bank line paid yet: what is paid is gross less
  *               withholding
@@ -34,10 +36,10 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
     ? []
     : await db.depositRequest.findMany({
         where: { companyId, status: 'OPEN', ...(only.depositRequestIds ? { id: { in: [...only.depositRequestIds] } } : {}) },
-        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, order: { select: { number: true } } },
+        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, order: { select: { number: true, customerRef: true } }, quoteVersion: { select: { quote: { select: { number: true } } } } },
       })
   const requestIds = requests.map((request) => request.id)
-  const paidRequests = requestIds.length === 0 ? [] : await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } })
+  const paidRequests = await paidOnDeposits(db, requestIds)
   const items: OpenItem[] = [
     ...invoices.map((invoice) => ({
       kind: 'INVOICE' as const,
@@ -53,8 +55,11 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
       id: request.id,
       partyId: request.partyId,
       number: request.order?.number ?? null,
+      code: depositCode(request.id),
+      quoteNumber: request.quoteVersion?.quote.number ?? null,
+      ownNumber: request.order?.customerRef?.trim() || null,
       currency: request.currency,
-      open: openOnDeposit(request.amount, paidRequests.find((row) => row.depositRequestId === request.id)?._sum.amount ?? 0),
+      open: openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0),
       date: businessDate(request.createdAt),
     })),
   ]

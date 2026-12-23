@@ -1,4 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { markValues, type ExistingRecord, type RowIssue } from '@nexus/factory-domain/imports/importer'
 import { listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -10,7 +11,8 @@ import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope, WriteRow } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'
-import { dayText, dayValue, ENTRY_COLUMNS, lockList, priceOf, type EntryRow } from '../pricelists/store'
+import { dayText, dayValue, ENTRY_COLUMNS, lockList, priceListWall, priceOf, whyNotChange, type EntryRow } from '../pricelists/store'
+import { styleBrandWhere } from '../../product/styles/store'
 import { BREAK_COLUMNS } from './store'
 // B-W2b-380 (XF6:04): the version's own row (style *) and a style's size surcharges.
 import { styleSurchargesOf, surchargeIssues, surchargesRowValues, versionPartsOf, versionRowIssues, versionRowValues, writeStyleSurcharges, writeWideBreaks } from '../pricelists/import-version'
@@ -68,12 +70,13 @@ interface StyleFacts {
   readonly colourways: ReadonlyMap<string, { readonly id: string; readonly status: string }>
 }
 
-async function factsOf(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[]) {
+/** `reader`: whose sheet it is. A list or a product they do not see on its page (../pricelists/store.ts) is one that is not there. */
+async function factsOf(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[], reader?: Actor) {
   const listCodes = [...new Set(keys.map((key) => keyText(key).list))]
-  const lists = listCodes.length === 0 ? [] : await client.priceList.findMany({ where: { code: { in: listCodes } }, select: { id: true, code: true, companyId: true, currency: true, status: true } })
+  const lists = listCodes.length === 0 ? [] : await client.priceList.findMany({ where: { AND: [{ code: { in: listCodes } }, reader ? priceListWall(reader) : {}] }, select: { id: true, code: true, companyId: true, currency: true, status: true } })
   const drafts = lists.length === 0 ? [] : await client.priceListVersion.findMany({ where: { listId: { in: lists.map((row) => row.id) }, status: 'DRAFT' }, select: { id: true, listId: true, revision: true } })
   const styleCodes = [...new Set(keys.map((key) => keyText(key).style))]
-  const styles = styleCodes.length === 0 ? [] : await client.style.findMany({ where: { code: { in: styleCodes.filter((code) => code !== EVERY_STYLE) } }, select: { id: true, code: true, companyId: true, status: true, sizes: true } })
+  const styles = styleCodes.length === 0 ? [] : await client.style.findMany({ where: { AND: [{ code: { in: styleCodes.filter((code) => code !== EVERY_STYLE) } }, reader ? styleBrandWhere(reader, PRICE_LISTS_VIEW) : {}] }, select: { id: true, code: true, companyId: true, status: true, sizes: true } })
   const colourways = styles.length === 0 ? [] : await client.colourway.findMany({ where: { styleId: { in: styles.map((row) => row.id) } }, select: { id: true, styleId: true, code: true, status: true } })
   const entries = drafts.length === 0 ? [] : await client.priceListEntry.findMany({ where: { versionId: { in: drafts.map((row) => row.id) } }, select: ENTRY_COLUMNS, orderBy: [{ validFrom: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }] })
   const breaks = drafts.length === 0 ? [] : await client.priceBreak.findMany({ where: { versionId: { in: drafts.map((row) => row.id) }, entryId: { not: null } }, select: BREAK_COLUMNS })
@@ -225,11 +228,19 @@ export const priceListImportAdapter = Object.freeze({
     return records
   },
 
-  async check(client, rows: readonly CheckRow[], scope) {
-    const facts = await factsOf(client, rows.map((row) => row.key))
+  async check(client, rows: readonly CheckRow[], scope, actor) {
+    const facts = await factsOf(client, rows.map((row) => row.key), actor)
+    // A list they see and do not change (the one of the house, one that prices somebody else too) is not changed by a sheet either.
+    const kept = new Map<string, string>()
+    for (const list of facts.lists.values()) {
+      const why = await whyNotChange(client, actor, list.id)
+      if (why) kept.set(list.code, why)
+    }
     const earlier: DatedEntry[] = []
     return rows.map((row) => {
       const resolved = resolve(facts, row.key, scope)
+      const why = kept.get(keyText(row.key).list)
+      if (why) return [{ column: 'list', message: why }]
       if (!resolved.ok) return resolved.issues
       if (resolved.kind === 'VERSION') return versionRowIssues(row.values)
       const own = rowIssues(resolved, row.values)

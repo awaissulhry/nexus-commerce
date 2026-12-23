@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
-import { basketPlace, effectiveMoves, sentBackOf, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, effectiveMoves, lastMove, sentBackOf, standingForStart, type BasketPlace, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
@@ -13,10 +13,12 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
+import { garmentsAt, leftAfterCount } from '@nexus/factory-domain/production/baskets/garments'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
+import { inspectionStateOf } from '../../quality/final/waits-inspection'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
-import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { capAt, standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { CAME_BACK_REASON, standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
@@ -36,16 +38,21 @@ import { netReleasedOf, standingChecksOf } from '../../quality/final/basket-chec
 import { checkRightsOf, checkStandingOf, readFinalHeader } from './check-state'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
+import { readCorrectionRequests } from '../scans/corrections-store'
 import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
-import { givenToday } from '../dispatch/gives'
+import { giveDays, givenToday } from '../dispatch/gives'
+import { helpedTeamOf, isOwnTeam } from './helped-team'
 import type { BasketView, HISTORY_KINDS } from './contract'
+import { measuresHere } from './measures-in-hand'
+import { newCountWaits } from './new-count-waits'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
-import { toMeasureOf } from './to-measure'
+import { withoutName } from '@nexus/factory-domain/production/baskets/person-left-out'
+import { measuredPersonsOf, toMeasureOf } from './to-measure'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
@@ -201,6 +208,36 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
   })
 }
 
+/**
+ * The new count of a basket that came back (./new-count-waits.ts): `waits` until it is answered, wherever the basket is by now, with the garments that
+ * are left once the answer is yes; to a team leader also a count somebody asked to correct; `refused` when the answer was no since it last came back here and nothing was asked since.
+ */
+async function newCountOf(
+  caller: CommandCaller,
+  basket: { readonly bundle: { readonly id: string; readonly code: string }; readonly route: readonly ScanOperation[]; readonly flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }; readonly scans: readonly ScanFact[]; readonly place: BasketPlace; readonly moves: readonly MoveFact[] },
+  readerId: string | null,
+  leads: boolean,
+): Promise<{ readonly waits: BasketView['countWaits']; readonly refused: boolean }> {
+  const { place, moves, scans } = basket
+  const waiting = await caller.withClient((client) => newCountWaits(client, scans))
+  // A count somebody asked to correct stops nothing here; the team leader is led to this page for their yes (the row of their home), so they find it here.
+  const asked = waiting === null && leads ? ((await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [...standingScans(scans).values()].map((scan) => scan.id), status: 'PENDING' }))).at(-1) ?? null) : null
+  if (asked) return { waits: { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }, refused: false }
+  if (waiting) {
+    const counts = { goodQuantity: waiting.goodQuantity, scrapQuantity: waiting.scrapQuantity, reworkQuantity: waiting.reworkQuantity }
+    const good = leftAfterCount(basket.bundle, basket.route, waiting.workOrderOperationId, basket.flow, counts)
+    return { waits: { requestId: waiting.id, version: waiting.version, good, scrap: waiting.scrapQuantity, rework: waiting.reworkQuantity, lines: waiting.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && waiting.askedById === readerId }, refused: false }
+  }
+  const cameBack = lastMove(moves)
+  const counted = place.how !== 'MOVE' || cameBack === null ? undefined : [...standingScans(scans).values()].find((scan) => scan.workOrderOperationId === place.operationId)
+  if (!counted) return { waits: null, refused: false }
+  const last = (await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [counted.id] })))
+    .filter((request) => request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBack!.serverTime.getTime())
+    .sort((a, b) => a.serverTime.localeCompare(b.serverTime))
+    .at(-1)
+  return { waits: null, refused: last?.status === 'REFUSED' }
+}
+
 /** GET /production/baskets/:bundleId (see the file's head). */
 export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, query: { readonly via?: 'scan' | 'tap' | undefined } = {}): Promise<BasketView> {
   const context = floorOrOffice(caller)
@@ -212,6 +249,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const bundleId = card.bundle.id
   const workOrderId = card.workOrder.id
   const now = serverClock.now()
+  const days = floor ? await giveDays(caller, card.workOrder.siteId, now) : []
 
   const facts = await caller.withClient(async (db: Reader) => {
     const bundle = await readBundle(db, bundleId)
@@ -247,19 +285,18 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // What a press here would sign (./check-once.ts).
     const garments = checked.passStepId === null ? flow.quantity : Math.max(0, garmentsAtCheck(bundle, route, checked.passStepId, flow) - (await netReleasedOf(db, bundleId)))
     // How many garments reached the step it is at: a bad one counted before it is no garment to count here.
-    const step = place.operationId ? route.find((operation) => operation.id === place.operationId) : undefined
-    const reached = step ? capAt(route, step, { code: bundle.code, quantity: flow.quantity }, flow.standing, bundleId) : null
-    const atStep = reached?.ok ? Math.min(flow.quantity, reached.cap) : flow.quantity
+    const atStep = garmentsAt(bundle, route, place.operationId, flow)
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
+    const helpTeam = workerTeam === null || !floor ? null : await helpedTeamOf(db, floor, businessDate(now, await siteTimeZone(db, card.workOrder.siteId)))
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
-    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, now }) : false
+    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, days }) : false
     // owr-s5-6 (F2): the help-takes of the basket (their note says so), for its history.
     const helps = await db.dispatchAssignment.findMany({ where: { bundleIds: { has: bundleId }, note: HELP_TAKE_NOTE }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 20, select: { createdAt: true, workerId: true, workOrderOperationId: true } })
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, atStep, finalHeader, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, atStep, finalHeader, workerTeam, helpTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -268,9 +305,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
-  const { order, ownFacts, toMeasure } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
+  const { order, ownFacts, toMeasure, person } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
     const orderFacts = await orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId })
-    return { order: orderFacts, ownFacts: await lineOwnFactsOf(db, orderFacts), toMeasure: (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null }
+    const madeTo = (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null
+    // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
+    // At every other step it is read as it was typed: it can belong on the garment.
+    const atMeasures = facts.place.operationId !== null && facts.stepDepartment.get(facts.place.operationId)?.workCentreKind === 'CUTTING'
+    const of = floor && madeTo && atMeasures ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null) : null
+    const own = await lineOwnFactsOf(db, orderFacts)
+    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
   })
   // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
   const holderName = !facts.holderId
@@ -314,7 +357,13 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const takeOverPlace = facts.place.operationId ? facts.operations.find((operation) => operation.id === facts.place.operationId) : undefined
   const mayTakeOver = openByOther && takeOverPlace !== undefined && takeOverAnywayOf({ rows: facts.timingRows, subject: facts.subject, place: { bundleCode: card.bundle.code, operation: takeOverPlace }, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId, restrictedToThem } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
+  // The check is nobody's team's: whoever checks and releases opens every team's basket at its quality step, as their home lists it (./home.ts
+  // forCheck), and one that went on while its release waits; and who signed it reads what became of it. A restricted order stays with the people it was
+  // given to.
+  const atCheck = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION'
+  const signed = facts.standingCheck !== null && (facts.standingCheck.release === null || (floor !== null && facts.standingCheck.inspectorWorkerId === floor.actorId))
+  const checksIt = (atCheck || signed) && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
   const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
@@ -382,9 +431,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       ? null
       : {
           way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null } : null,
-          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments, here: facts.way.way === 'TILES' }) : null,
+          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { bundleId: facts.own.id, workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments, here: facts.way.way === 'TILES' }) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
+
+  const stands = facts.place.operationId
+  const inspection: BasketView['inspection'] =
+    hidden || stands === null || !facts.finalHeader || (facts.way === null && byId.get(stands)?.workCentreKind !== 'PACKING')
+      ? null
+      : await caller.withClient((client) => inspectionStateOf(client, { workOrder: facts.finalHeader!, bundleId, route: facts.route, operationId: stands, way: facts.way }))
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
@@ -419,7 +474,30 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const answer = facts.calls.find((row) => row.status === 'SOLVED' && floorGroupOf(row.typeCode) === 'ASK' && (row.resolutionNote ?? '').trim() !== '' && row.solvedAt !== null) ?? null
 
   // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
-  const sentBack: BasketView['sentBack'] = hidden ? null : sentBackOf(facts.moves, atQuality)
+  // What the customer and the office wrote, on the page of a garment made to one person's measures: the wish stays, their name goes, and it is said.
+  let nameLeft = false
+  const said = (text: string) => {
+    const out = person?.name ? withoutName(text, person.name) : { text, left: false }
+    nameLeft ||= out.left
+    return out
+  }
+  const back = hidden ? null : sentBackOf(facts.moves, atQuality)
+  const sentBack: BasketView['sentBack'] = back && { ...back, note: back.note === null ? null : said(back.note).text }
+  const wishes = hidden
+    ? []
+    : ownFacts.map((fact) => {
+        // A value chosen from a list, a number or a day is nobody's name.
+        if (fact.kind !== 'TEXT') return fact
+        const { text, left } = said(fact.value)
+        return left ? { ...fact, value: text, nameLeftOut: true } : fact
+      })
+  const changed = designNote ? { words: said(designWordsOf(designNote.text)).text, at: designNote.at, seen: false } : null
+  const written = notes.map((note) => ({ at: note.at, words: said(note.text).text, fileIds: [] }))
+  const answerWords = answer ? said(answer.resolutionNote!.trim()).text : ''
+  // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.
+  const { stop } = floor && toMeasure && !hidden && holds(actor, 'floor.work') ? await measuresHere(caller, floor, { bundleId, workOrderId, workOrderSizeId: facts.own.workOrderSizeId, toMeasure: true }) : { stop: 'ON_PAPER' as const }
+  const measures = stop === null ? ('OPEN' as const) : stop === 'NOT_STARTED' ? ('START_FIRST' as const) : null
+  const newCount = hidden ? { waits: null, refused: false } : await newCountOf(caller, facts, floor?.actorId ?? null, floor !== null && holds(actor, FLOOR_LEAD))
 
   return {
     scanned: query.via === 'scan',
@@ -434,7 +512,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       workOrderNumber: card.workOrder.number,
       salesOrderId: order.salesOrderId,
       salesOrderNumber: order.salesOrderNumber,
-      customerCode: order.customerCode ?? '',
+      customerCode: person?.privateCustomer ? '' : (order.customerCode ?? ''),
       due: facts.header?.dueDate ? facts.header.dueDate.toISOString().slice(0, 10) : null,
       // The cell's size and colour; the label says what the basket is (owb-fl-lm8: the product's name and the part it carries,
       // as every basket row says it); owb-fl-lm11 (look row 4): the leather what it is made of — the cell's colourway's name, as the
@@ -444,8 +522,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       rush: card.workOrder.rush,
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
       // owb-fl-lm13 (look row 4): the line's own columns (the customer's facts and words); none on a restricted basket.
-      ownColumns: hidden ? [] : ownFacts,
-      toMeasure: hidden ? null : toMeasure,
+      ownColumns: wishes,
+      toMeasure: hidden || !toMeasure ? null : { ...toMeasure, measures, nameLeftOut: nameLeft },
       // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
       restricted: order.floorRestricted,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
@@ -467,22 +545,26 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     here,
     hold,
     // owr-s5-14 (look/S5.md W-82): the note's words without its "The design changed:" prefix (the yellow note's title says it).
-    changedDesign: designNote ? { words: designWordsOf(designNote.text), at: designNote.at, seen: false } : null,
+    changedDesign: changed,
     flags: {
       first: facts.first,
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
       problem: await withHeard(caller, callOf(facts.calls, 'PROBLEM', now, floor?.deviceId ?? null)),
       ask: await withHeard(caller, askOf(facts.calls, now, floor?.deviceId ?? null)),
-      answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!), pictures: hidden ? [] : await answerPicturesOf(caller, answer.id, card.workOrder.siteId) } : null,
+      answer: answer ? { callId: answer.id, words: answerWords, at: toUtcIso(answer.solvedAt!), pictures: hidden ? [] : await answerPicturesOf(caller, answer.id, card.workOrder.siteId) } : null,
     },
     restricted,
     access,
     quality,
     check,
+    inspection,
+    helpsTeam: facts.helpTeam !== null && facts.helpTeam === basketTeamId,
     sentBack,
+    countWaits: newCount.waits,
+    countRefused: newCount.refused,
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
-    notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
+    notes: written,
     history: historyOf({
       reports: facts.scans.filter((scan) => scan.kind !== 'UNDO' && !voidedIds(facts.scans).has(scan.id)),
       moves: facts.moves,

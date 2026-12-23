@@ -27,12 +27,12 @@ const rowSchema = z.object({
   mine: z.boolean(),
   account: z.object({ id: z.string(), masked: z.string(), holder: z.string() }).nullable(),
   inList: z.object({ id: z.string(), weekStart: z.string(), approved: z.boolean() }).nullable(),
-  creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), hasYes: z.boolean() })),
+  creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), currency: z.string().optional(), hasYes: z.boolean(), named: z.boolean().optional() })),
   /** What is transferred now: the amount less the credit notes with a yes. */
   transfer: z.number().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
-const paidSchema = z.object({ ...base, paidOn: z.string(), words: z.string().nullable() })
+const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), words: z.string().nullable() })
 export type PaidRow = z.infer<typeof paidSchema>
 export const toPaySchema = z.object({ rows: z.array(rowSchema), paid: z.array(paidSchema), credits: z.number(), weekEnds: z.string(), nextDue: z.string().nullable(), more: z.boolean(), readAt: z.string() })
 export type ToPay = z.infer<typeof toPaySchema>

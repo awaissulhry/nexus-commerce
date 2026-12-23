@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { sellsAbroad } from '../../../../lib/session/session'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { readFromStore, storeUrl } from '../../../../record-panels/store'
@@ -27,7 +28,7 @@ import {
 } from '../../_shared/api'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
-import { abilitiesOf, lineInputsOf, readProblem, recordTouched, romeToday, writeProblem } from '../../_shared/model'
+import { abilitiesOf, knownName, lineInputsOf, readProblem, recordTouched, romeToday, writeProblem } from '../../_shared/model'
 import { releaseOverpayment } from '../daily/api'
 import { withCharge, withoutLine } from '../daily/model'
 import { PART_LOADING, tabOf, type InvoiceDepthSlots, type InvoiceRecordModel, type Loaded, type Part, type RecordDialog } from './record-model'
@@ -211,8 +212,10 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
 
   const version = () => current.current?.version ?? 1
   const sendNow = async (key: string) => {
+    // The window asked "send it all the same?" only when it knew that the invoice went another way.
+    const asked = sdiRef.current?.wentAnotherWay === true
     const fresh = await getSdi(api, invoiceId)
-    const answer = await guard('stepUp.sentence.sdi', () => sendToSdi(api, invoiceId, fresh.version, key))
+    const answer = await guard('stepUp.sentence.sdi', () => sendToSdi(api, invoiceId, fresh.version, key, asked))
     sdiRef.current = answer
     setSdi(part(answer))
     return answer
@@ -232,7 +235,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
+  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), abroad: sellsAbroad(session.company), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
   const value = invoice.status === 'ready' ? invoice.value : null
   const took = (next: Invoice) => {
     setValue(next)
@@ -250,7 +253,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     today: romeToday(),
     stepUp: { guard, ensureFresh },
     onChanged: took,
-    onRead: () => void load(),
+    onRead: () => load(),
     onDialog: (kind) => {
       setDialog({ kind })
       setDialogProblem(null)
@@ -287,7 +290,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         send: { run: front.press, busy: front.pressing, undo: front.undo },
         taxOffice: front.taxOffice,
         money: front.money,
-        dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: value.party.legalName }} onClose={() => setDebitOpen(false)} /> : null,
+        dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: knownName(value.party) }} onClose={() => setDebitOpen(false)} /> : null,
       }
     : undefined
 
@@ -295,14 +298,14 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   // customer only (the API's thread party is its buyer), its files are this invoice's; only with threads.read.
   const readsThreads = session.permissions.includes('threads.read')
   const record = value && readsThreads ? { type: 'Invoice', id: value.id, companyId: value.companyId, siteId: null } : null
-  const title = value ? `${value.number ?? value.docType} · ${value.party.legalName}` : ''
+  const title = value ? `${value.number ?? value.docType} · ${knownName(value.party)}` : ''
 
   return (
     <>
     <InvoiceRecordView
       model={model}
       depth={depth}
-      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number ?? value.docType} party={{ id: value.buyerPartyId, name: value.party.legalName }} partyRole="customer" /> : null}
+      thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number ?? value.docType} party={{ id: value.buyerPartyId, name: knownName(value.party) }} partyRole="customer" /> : null}
       actions={{
         onRetry: () => void load(),
         onRetryPart: () => value && loadParts(value),

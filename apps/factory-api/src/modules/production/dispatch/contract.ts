@@ -339,8 +339,8 @@ export const orderGiveContract = defineContract({
 export const giveManyContract = defineContract({
   body: input({
     gives: z.array(input({ workerId: id(), bundleIds: z.array(id()).min(1).max(MAX_BASKETS_PER_ACT) })).min(1).max(SHARE_PEOPLE_MAX),
-    /** The baskets that somebody has and the person pressing saw it: they go on to the new person. Any other basket that somebody has stops the press. */
-    passOn: z.array(id()).max(MAX_BASKETS_PER_ACT).optional(),
+    /** The baskets that somebody has and the person pressing saw it, each with whom they saw it (a bare id: not said): they go on to the new person. Any other basket that somebody has, or that somebody else has by now, stops the press. */
+    passOn: z.array(z.union([id(), input({ bundleId: id(), workerId: id() })])).max(MAX_BASKETS_PER_ACT).optional(),
     note: z.string().trim().max(DISPATCH_LIMITS.note).optional(),
     override: overrideField().optional(),
   }),
@@ -444,7 +444,8 @@ export const floorLineContract = defineContract({
 
 const noteView = output({
   id: id(),
-  lineId: id(),
+  /** The line it is of; null: a team's that has no line. */
+  lineId: id().nullable(),
   shiftDate: businessDate(),
   shiftLabel: z.string(),
   topics: z.array(output({ topic: z.enum(HANDOVER_TOPICS), icon: z.string(), tone: z.string(), labelIt: z.string(), labelEn: z.string() })),
@@ -460,7 +461,8 @@ export const handoverContract = defineContract({
 })
 
 export const writeHandoverBody = input({
-  lineId: id(),
+  /** The line; absent: the team the signed-in leader leads, when it has no line (the floor only). */
+  lineId: id().optional(),
   date: businessDate().optional(),
   shiftLabel: z.string().trim().min(1).max(HANDOVER_LIMITS.shiftLabel).optional(),
   topics: z.array(z.enum(HANDOVER_TOPICS)).max(HANDOVER_TOPICS.length),

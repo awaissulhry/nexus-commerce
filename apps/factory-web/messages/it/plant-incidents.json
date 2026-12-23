@@ -96,6 +96,7 @@
     "actions_other": "{count} azioni aperte",
     "body": "Un evento chiuso conserva tutto; si può riaprire.",
     "confirm": "Chiudi",
+    "doubt": "Quello che è scritto sulla persona non va d’accordo con “{severity}”. Guardalo una volta prima di chiudere.",
     "filings_one": "{count} denuncia INAIL in attesa",
     "filings_other": "{count} denunce INAIL in attesa",
     "title": "Chiudi {number}"
@@ -169,6 +170,7 @@
     "waitingHint": "Le 48 ore partono dalla ricezione del certificato medico."
   },
   "filingDialog": {
+    "zero": "Nessun giorno perso: per questa persona l’INAIL non vuole la denuncia per giorni. Dopo un infortunio mortale: nemmeno la denuncia normale. La tua risposta resta.",
     "calls": "Questa assenza richiede la {type}.",
     "certificateAt": "Certificato ricevuto il",
     "certificateHint": "Fa partire le 48 ore.",
@@ -177,6 +179,7 @@
     "daysHint": "Giorni di assenza oltre il giorno dell’evento.",
     "dueBy": "Da inviare entro il {at} (48 ore dopo).",
     "fatal": "Infortunio mortale o con pericolo di morte",
+    "fatalOutside": "Era la persona esterna? La denuncia la fa la sua azienda. Allora togli la spunta e scrivi i giorni di ognuno dei nostri: 0 è una risposta.",
     "fatalHint": "Entro {at}: 24 ore dall’infortunio, con qualsiasi mezzo che ne provi l’invio (DPR 1124/1965 art. 53). Non si attendono assenza né certificato.",
     "fatalTitle": "Denuncia entro 24 ore dall’infortunio",
     "fatalTypeHint": "Scade 24 ore dopo l’infortunio; non richiede assenza né certificato.",
@@ -227,6 +230,7 @@
     "cancelled": "Un evento annullato non cambia più.",
     "company": "Scegli prima un’azienda nella barra in alto.",
     "filing": {
+      "who": "Prima di’ chi era: la denuncia all’INAIL vuole una persona dell’anagrafica. Solo 0 giorni non la vuole.",
       "absence": "Indica i giorni di assenza come numero intero.",
       "filedAt": "Indica quando è stata inviata.",
       "person": "Scegli la persona ferita.",
@@ -364,9 +368,12 @@
     "body": "La denuncia INAIL nomina la persona ferita e indica l’assenza: dati protetti. L’apertura viene registrata.",
     "confirm": "Apri e registra",
     "title": "Aprire le denunce di {number}?",
-    "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci."
+    "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci.",
+    "whatPeople": "Si aprono le persone di questo infortunio; restano su questa pagina finché le nascondi o esci."
   },
   "notice": {
+    "daysOpen": "I giorni sono chiesti di nuovo.",
+    "noDays": "La tua risposta resta: per questa persona nessuna denuncia per giorni.",
     "actionAdded": "Azione aggiunta.",
     "actionCancelled": "Azione annullata.",
     "actionDone": "Azione fatta.",
@@ -396,6 +403,8 @@
     "seen_other": "{count} eventi segnati come visti dalla sicurezza."
   },
   "people": {
+    "daysAgain": "Chiedi di nuovo i giorni",
+    "noDays": "non serve la denuncia per giorni",
     "confirm": "Mostra le persone ({count})",
     "confirmBody": "I nomi e le lesioni dei {count} eventi di questa pagina restano nell’elenco finché li nascondi o esci. Non vanno mai in un’esportazione o in una stampa.",
     "confirmNote": "Chi si è fatto male e come: dati protetti. L’apertura viene registrata.",
@@ -416,7 +425,9 @@
   "person": {
     "firstAid": "Primo soccorso prestato",
     "hospital": "Inviato in ospedale",
-    "outside": "esterno"
+    "outside": "esterno",
+    "unnamed": "Un collega, non ancora nominato",
+    "colleague": "uno dei nostri, senza scheda"
   },
   "photos": {
     "add": "Aggiungi una foto",
@@ -482,6 +493,8 @@
     "CERTIFICATE_IN_FUTURE": "Il certificato è arrivato al più tardi adesso.",
     "CERTIFICATE_MISSING": "Registra prima quando è arrivato il certificato medico: fa partire le 48 ore.",
     "COURSE_NOT_ACTIVE": "Il corso non è un corso attivo dell’azienda.",
+    "LOST_DAYS_IS_INJURY": "Solo un infortunio può avere giorni persi: lascialo come infortunio, o cambia prima la gravità.",
+    "FATAL_IS_INJURY": "Solo un infortunio può essere mortale: di’ prima che una persona si è fatta male.",
     "FATAL_NO_CERTIFICATE": "Un infortunio mortale si denuncia entro 24 ore dall’infortunio, non dal certificato: niente certificato né assenza.",
     "FILED_BEFORE_CERTIFICATE": "La denuncia si invia dopo la ricezione del certificato.",
     "FILED_BEFORE_EVENT": "La denuncia si invia dopo che l’incidente è avvenuto.",
@@ -499,6 +512,13 @@
     "NO_FILING_NEEDED": "Un’assenza inferiore a un giorno oltre quello dell’evento non richiede denuncia INAIL.",
     "NO_MACHINE": "Un intervento riguarda una macchina: scegli la macchina.",
     "OCCURRED_IN_FUTURE": "È successo al più tardi adesso.",
+    "NO_SEVERITY": "Nessuno ha ancora detto quanto è grave: indicalo nella segnalazione (Gravità).",
+    "CANCEL_INAIL_HAS_IT": "L’INAIL ha già una denuncia: non è un errore, quindi chiudilo.",
+    "CANCEL_SERIOUS": "È scritto come giorni persi o mortale. Se è stato scritto due volte o per errore, cambia prima la gravità; poi annullalo.",
+    "OWES_NOBODY": "Nessuno è scritto come ferito: scrivi chi, o indica un’altra gravità.",
+    "OWES_WHOSE": "Nessuno ha scritto di chi è la denuncia all’INAIL: scrivila, o indica un’altra gravità.",
+    "OWES_DAYS": "Una persona ferita non ha ancora una risposta: scrivi quanti giorni resta a casa (0 è una risposta), o indica un’altra gravità.",
+    "OWES_NORMAL": "Nessuno ha detto se l’INAIL riceve anche la denuncia normale: scrivila, o di’ che non serve.",
     "PERSON_HAS_FILING": "Questa persona ha una denuncia INAIL: resta nell’evento.",
     "PERSON_OTHER_COMPANY": "La persona lavora per un’altra azienda: indicala come esterno.",
     "PERSON_TWICE": "Questa persona è indicata due volte.",
@@ -511,7 +531,9 @@
     "WHERE_OTHER_SITE": "La postazione o la macchina deve essere di questo sito.",
     "CALL_HAS_REPORT": "Questa chiamata ha già la sua segnalazione.",
     "HAS_OTHER_CALL": "Questa segnalazione viene da un’altra chiamata.",
-    "CALL_OPEN": "La chiamata è ancora aperta: prima ci va qualcuno."
+    "CALL_OPEN": "La chiamata è ancora aperta: prima ci va qualcuno.",
+    "REFUSED_REPORT_DONE": "Qualcuno è arrivato prima di te: questa segnalazione è già stata fatta o archiviata.",
+    "PERSON_NOT_NAMED": "Resta aperto finché una persona ferita non ha un nome: indica prima chi era."
   },
   "reopen": {
     "body": "Torna aperto: azioni e denunce si possono cambiare.",
@@ -534,7 +556,7 @@
     "kind": "Cosa è successo",
     "machine": "Macchina",
     "nature": "Natura della lesione",
-    "noStaffList": "L’elenco del personale è aperto all’ufficio sicurezza e a HR: indica un esterno per nome, oppure lascia vuoto e l’ufficio sicurezza aggiunge le persone.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi un collega a mano; l'ufficio sicurezza lo trova poi nell'elenco.",
     "none": "Nessuna",
     "outside": "Un esterno",
     "outsideName": "Nome",
@@ -565,12 +587,15 @@
     "when": "Quando",
     "where": "Dove",
     "whereHint": "Una postazione, una macchina o un luogo a parole: almeno uno.",
-    "who": "Chi"
+    "who": "Chi",
+    "colleague": "Un collega",
+    "colleagueHint": "Puoi lasciarlo vuoto e indicare chi era più tardi."
   },
   "reporter": {
     "anonymous": "Inviato senza nome: nessun lavoratore o tablet registrato.",
     "office": "Qualcuno dell’ufficio",
     "system": "Aperto dal blocco macchina (una segnalazione di pericolo).",
+    "unknown": "Non si sa: il dispositivo l’ha inviata più tardi, e nessuno può dire chi ha premuto.",
     "worker": "{name} (dal reparto)",
     "workerHidden": "Un lavoratore della postazione (il sito non registra i lavoratori per nome)."
   },
@@ -594,6 +619,7 @@
     "title": "Cosa chiede la legge"
   },
   "severity": {
+    "FATAL": "Mortale, o in pericolo di vita",
     "FIRST_AID": "Primo soccorso",
     "LOST_DAYS": "Giorni persi",
     "NONE": "Nessuna lesione",
@@ -671,10 +697,12 @@
     "when": "Quando",
     "where": "Dove",
     "fromCall": "Viene da",
-    "calledAt": "Una chiamata di aiuto del {at}"
+    "calledAt": "Una chiamata di aiuto del {at}",
+    "ownPhone": "Da un telefono personale"
   },
   "hurtCall": {
-    "title": "{count, plural, one {Una chiamata per una persona ferita è senza segnalazione} other {# chiamate per una persona ferita sono senza segnalazione}}",
+    "title_one": "Una chiamata per una persona ferita è senza segnalazione",
+    "title_other": "{count} chiamate per una persona ferita sono senza segnalazione",
     "calledAt": "Chiamata del {at} · {place}",
     "called": "Chiamata del {at}",
     "late": "In ritardo",
@@ -695,7 +723,9 @@
     "saidIs": "La {number} è la segnalazione di questa chiamata.",
     "callerHurt": "Si è fatto male chi ha chiamato",
     "callerHurtHint": "Il nome entra nella segnalazione dalla chiamata. Qui non si vede.",
-    "byNobody": "Nessuno l’ha chiusa",
+    "stillOpen": "Ancora aperta: nessuno l’ha chiusa",
+    "closeIt": "È finita: chiudi la chiamata",
+    "calledTwice": "Chiamata due volte, poi ritirata",
     "calledOff": "Un’altra persona l’ha chiusa come errore",
     "came": "Sono venuti: {people}",
     "cameAt": "{name} {at}",
@@ -709,7 +739,7 @@
     "close": "Chiudi",
     "reading": "Lettura della chiamata…",
     "who": "Chi ha chiamato",
-    "nobodySignedIn": "Nessuno era entrato sul tablet",
+    "namesNobody": "Questa chiamata non nomina nessuno: nessuno era entrato, oppure questa sede non conserva chi.",
     "words": "Cosa ha scritto",
     "answer": "Cosa è stato risposto",
     "files": "Foto e note vocali",
@@ -718,5 +748,35 @@
     "erased": "Chi ha chiamato e le parole sono stati cancellati dopo il loro tempo.",
     "recorded": "Questa apertura è stata registrata.",
     "nothingLeft": "Non resta nulla da leggere."
+  },
+  "who": {
+    "title": "Indica chi era",
+    "openOf": "Indica chi era: {name}",
+    "staff": "Dall'elenco del personale",
+    "find": "Scrivi il nome",
+    "nobody": "Nessuno nell'elenco del personale ha questo nome.",
+    "noStaffList": "L'elenco del personale è aperto all'ufficio sicurezza e alle risorse umane. Scrivi qui il nome.",
+    "byHand": "Non è nell'elenco del personale",
+    "save": "Salva il nome",
+    "said": "Scritto: {name}."
+  },
+  "refused": {
+    "title_one": "Una segnalazione dal reparto non è arrivata",
+    "title_other": "{count} segnalazioni dal reparto non sono arrivate",
+    "sentAt": "Inviata il {at}",
+    "fromTablet": "Da un tablet",
+    "hurt": "Dice chi si è fatto male o era presente",
+    "thrownAway": "Eliminata dal dispositivo, nessuno della sicurezza l’ha letta",
+    "open": "Leggila",
+    "make": "Fai la segnalazione",
+    "noneOf": "Nessuna segnalazione da quella inviata il {at}",
+    "reason": {
+      "HERE_ALREADY": "È già qui",
+      "MISTAKE": "È stata inviata per errore"
+    },
+    "saidAway": "Archiviata: non se ne fa una segnalazione.",
+    "windowTitle": "Una segnalazione non arrivata",
+    "sender": "Inviata da",
+    "why": "Perché non è stata accettata"
   }
 }

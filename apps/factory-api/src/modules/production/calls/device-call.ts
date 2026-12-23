@@ -3,7 +3,7 @@ import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { hereSince, hurtStatus, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
-import { isOpenCall, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
+import { isOpenCall, isPressedNow, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { requireDevice } from '../../../platform/auth/floor/device'
 import type { FloorDevice } from '../../../platform/auth/floor/store'
@@ -17,7 +17,7 @@ import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { closedSafetyOf, safetyCallsOf, type Presser } from './own'
-import { lapseOldCalls, pressedAgain } from './ring'
+import { pressedAgain, ringOldCalls } from './ring'
 import { routedStationOf } from './routed-station'
 import { AlreadyOpen, isOpenCallClash, knownPlaceOf, raiseCallInCommand, stepInCommand, tellPlace } from './station'
 import { callByClientEvent, readCall, siteOf, stationOf, type CallRow } from './store'
@@ -53,11 +53,12 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
 
   const type = await safetyTypeOf(system, { id: device.siteId, companyId: device.companyId }, key)
   const who = presserOf(device, type, sentAtOf(occurredAt, now))
-  const after = await lapseOldCalls(system, who)
+  await ringOldCalls(system, who)
   // An old one is no answer to this press (it was rung again beside it); of the others nobody knows whose it is, so all of them ring.
   const alive = async () => (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
   const open = await alive()
-  if (open.length > 0 && !body.another) {
+  // Kept with no network on a device that stands at no station: nobody knows where it was, so it may be for somebody else, and it is a call of its own.
+  if (open.length > 0 && !body.another && (device.stationId !== null || isPressedNow(who.pressedAt, now))) {
     for (const call of open) await pressedAgain(system, call, who.pressedAt, `${key}:${call.id}`)
     return { call: { id: open.at(-1)!.id }, existing: true }
   }
@@ -67,16 +68,17 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   const standsAt = own?.status === 'ACTIVE' ? own : null
   const station = standsAt ?? (await routedStationOf(system, at, { bundleId: null, typeId: type.id, lineId: device.lineId }).then((id) => system.withClient((db) => stationOf(db, id))))
   const site = (await system.withClient((db) => siteOf(db, device.siteId)))!
-  // Kept while its person was signed in, and sent when their session had ended: it says the department they were in at that moment.
+  // Kept while its person was signed in, and sent when their session had ended: it says the department they had said
+  // by that moment. One taken over from their last session (no placeToldAt) is where they stood yesterday: no call names it.
   const then = standsAt ? null : await system.withClient((db) => db.floorSession.findFirst({
-    where: { siteId: device.siteId, deviceId: device.id, AND: [{ OR: [{ departmentId: { not: null } }, { atWarehouse: true }] }], startedAt: { lte: who.pressedAt }, endsAt: { gte: who.pressedAt }, idleExpiresAt: { gte: who.pressedAt }, OR: [{ endedAt: null }, { endedAt: { gte: who.pressedAt } }] },
+    where: { siteId: device.siteId, deviceId: device.id, AND: [{ OR: [{ departmentId: { not: null }, placeToldAt: { lte: who.pressedAt } }, { atWarehouse: true }] }], startedAt: { lte: who.pressedAt }, endsAt: { gte: who.pressedAt }, idleExpiresAt: { gte: who.pressedAt }, OR: [{ endedAt: null }, { endedAt: { gte: who.pressedAt } }] },
     orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
     select: { departmentId: true, atWarehouse: true },
   }))
   const place = standsAt ? null : await knownPlaceOf(system, device.companyId, { departmentId: then?.departmentId ?? null, lineId: device.lineId, atWarehouse: then?.atWarehouse })
   try {
     const { result } = await command(system, { name: 'production.sendDeviceCall', idempotencyKey: key, input: { deviceId: device.id }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
-      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), after, another: body.another, type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
+      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), another: body.another, type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
       return { callId: id }
     })
     return { call: { id: result.callId }, existing: false }

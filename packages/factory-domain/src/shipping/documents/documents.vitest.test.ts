@@ -19,7 +19,7 @@ import {
   type ShipmentDocumentsFacts,
   type StyleOnShipment,
 } from './documents'
-import { documentsLinkMail } from './mail'
+import { countsNoMore, documentsLinkMail } from './mail'
 
 const sha = (seed: string) => seed.padEnd(64, '0')
 const file = (seed: string) => ({ id: `0195f5d0-0000-7000-8000-${seed.padStart(12, '0')}`, originalName: `${seed}.pdf`, sha256: sha(seed), sizeBytes: 100 })
@@ -155,7 +155,7 @@ describe('what a link lists', () => {
     const result = shipmentDocuments(facts({ wantedLanguage: 'it', styles, shared: files }))
     const listed = linkDocuments(files, result.documents)
     expect(listed.map((entry) => [entry.kind, entry.title])).toEqual([
-      ['DDT', 'DDT 12/2026'],
+      ['DDT', 'Delivery note 12/2026'],
       ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, JKT revision 1 (it)'],
       ['USER_INFORMATION', 'User information, JKT revision 1 (it)'],
       ['OTHER', 'czzz-other.pdf'],
@@ -212,7 +212,7 @@ describe('who gets the link, and a new one', () => {
 })
 
 describe('the link mail', () => {
-  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['DDT 12/2026', 'EU Declaration of Conformity, JKT revision 1 (it)'], expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
+  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['Delivery note 12/2026', 'EU Declaration of Conformity, JKT revision 1 (it)'], declaration: true, expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
 
   it('carries the link in the mail, never in the text the thread keeps', () => {
     const url = 'http://localhost:3200/l#token=t.p.l.secret'
@@ -221,16 +221,28 @@ describe('the link mail', () => {
     expect(sent.body).toContain(`on this page:\n${url}`)
     expect(sent.body).toContain('(your order PO-77)')
     expect(sent.body).toContain('- EU Declaration of Conformity, JKT revision 1 (it)')
-    expect(sent.body).toContain('The link works until 24/11/2027, 10:00 (Europe/Rome).')
+    // A day that is true on every clock, not an hour of ours.
+    expect(sent.body).toContain('The link works until 23 November 2027.')
+    expect(sent.body).not.toContain('Europe/')
+    expect(documentsLinkMail({ ...input, declaration: false }, url).subject).toBe('Shipment SH-1: documents')
     const kept = documentsLinkMail(input, null)
     expect(kept.body).not.toContain('token')
     expect(kept.body).toContain('[A personal link, sent by e-mail only: it is not kept here.]')
     expect(kept.body.replace('[A personal link, sent by e-mail only: it is not kept here.]', url)).toBe(sent.body)
   })
 
+  it('marks what counts no more', () => {
+    expect(countsNoMore('Delivery note 1/2026', { annulled: true, replacedOn: null }, 'en', true)).toBe('Delivery note 1/2026 (annulled, not valid any more)')
+    expect(countsNoMore('Dichiarazione', { annulled: false, replacedOn: '2026-12-23' }, 'it', true)).toBe('Dichiarazione (sostituita il 23 dicembre 2026)')
+    // Nothing replaced it yet: that is not said.
+    expect(countsNoMore('Declaration', { annulled: false, replacedOn: '2026-12-23' }, 'en', false)).toBe('Declaration (not valid since 23 December 2026)')
+    expect(countsNoMore('Delivery note 2/2026', { annulled: false, replacedOn: null }, 'en', true)).toBe('Delivery note 2/2026')
+  })
+
   it('writes Italian, and says a renewal is one', () => {
     const sent = documentsLinkMail({ ...input, locale: 'it', customerRef: null, renewal: true }, 'http://localhost:3200/l#token=x')
     expect(sent.subject).toBe('Spedizione SH-1: documenti e dichiarazione di conformità')
+    expect(sent.body).toContain('Il link funziona fino al 23 novembre 2027.')
     expect(sent.body).toContain('come richiesto, ecco un nuovo link ai documenti della spedizione SH-1:')
     expect(documentsLinkMail({ ...input, locale: 'it', customerRef: '#12' }, null).body).toContain('ecco i documenti della spedizione SH-1 (vostro ordine #12).')
   })

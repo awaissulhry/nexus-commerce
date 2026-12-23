@@ -177,3 +177,205 @@ export class MadeUpMailServer {
     say('220 mx.made-up.example ESMTP made-up - msmtp')
   }
 }
+
+// ---- a mailbox that can be looked into ---------------------------------------------------------------------------------------------
+
+/** A letter in the made-up mailbox: its whole text (CRLF or not) and when it came. */
+export interface MadeUpLetter {
+  readonly raw: string
+  readonly at: Date
+}
+
+const crlf = (text: string): string => text.replace(/\r?\n/g, '\r\n')
+/** A MIME text's head (with the blank line that ends it) and what comes after. */
+function split(raw: string): { readonly head: string; readonly body: string } {
+  const at = raw.indexOf('\r\n\r\n')
+  return at < 0 ? { head: `${raw}\r\n\r\n`, body: '' } : { head: raw.slice(0, at + 4), body: raw.slice(at + 4) }
+}
+function partOf(raw: string, number: number): string | null {
+  const { head, body } = split(raw)
+  const mark = /boundary="?([^";\r\n]+)"?/i.exec(head.replace(/\r\n[ \t]+/g, ' '))?.[1]
+  return mark ? (body.split(`--${mark}`)[number]?.replace(/^\r\n/, '').replace(/\r\n$/, '') ?? null) : null
+}
+const linesNamed = (head: string, names: readonly string[]): string =>
+  `${(head.match(/^[^\s:][^:\r\n]*:[^\r\n]*\r\n(?:[ \t][^\r\n]*\r\n)*/gm) ?? []).filter((line) => names.includes(line.slice(0, line.indexOf(':')).toUpperCase())).join('')}\r\n`
+
+/**
+ * A made-up mailbox for reading (IMAP) on this machine, full of letters: it writes down every command, answers only what the app may
+ * ask for, and keeps in `wrong` whatever else it was told. `opened` are the letters of which anything was given out.
+ */
+export class MadeUpMailbox {
+  readonly told: string[] = []
+  readonly wrong: string[] = []
+  readonly opened = new Map<number, string[]>()
+  letters: readonly MadeUpLetter[] = []
+  password: string | null = 'abcdefghijklmnop'
+  validity = 7
+  /** The number of the first letter; the next ones count on. */
+  first = 101
+  /** The letter at which it says "too much, later"; 'ALL': at every one. */
+  noAt: number | 'ALL' | null = null
+  /** The answer to a sign-in that is refused. */
+  signInRefusal = 'NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)'
+  readonly #server: Server
+  readonly #open = new Set<Socket>()
+
+  constructor() {
+    this.#server = createServer((socket) => this.#talk(socket))
+  }
+
+  static async start(): Promise<MadeUpMailbox> {
+    const made = new MadeUpMailbox()
+    await new Promise<void>((resolve) => made.#server.listen(0, '127.0.0.1', resolve))
+    return made
+  }
+
+  reset(letters: readonly MadeUpLetter[] = this.letters): void {
+    this.told.length = 0
+    this.wrong.length = 0
+    this.opened.clear()
+    this.letters = letters
+    this.password = 'abcdefghijklmnop'
+    this.noAt = null
+  }
+
+  async stop(): Promise<void> {
+    for (const socket of this.#open) socket.destroy()
+    await new Promise<void>((resolve) => this.#server.close(() => resolve()))
+  }
+
+  /** The way to it: port 993 leads here, every other port the way of `sending`. */
+  road(sending: SmtpRoad): SmtpRoad {
+    const { port } = this.#server.address() as AddressInfo
+    return {
+      ...sending,
+      open: (asked, secure, signal) =>
+        asked.port !== 993
+          ? sending.open(asked, secure, signal)
+          : new Promise((resolve, reject) => {
+              if (!secure) return reject(new Error('a mailbox is never read without encryption'))
+              const socket = connect({ host: '127.0.0.1', port })
+              socket.once('connect', () => resolve(socket))
+              socket.once('error', reject)
+            }),
+    }
+  }
+
+  #talk(socket: Socket): void {
+    this.#open.add(socket)
+    socket.on('close', () => this.#open.delete(socket))
+    socket.on('error', () => undefined)
+    let read = ''
+    let signedIn = false
+    let looking = false
+    const say = (text: string) => socket.write(text, 'latin1')
+    const uidOf = (index: number) => this.first + index
+    const command = (tag: string, line: string) => {
+      this.told.push(line)
+      const refuse = () => {
+        this.wrong.push(line)
+        say(`${tag} BAD not for this app\r\n`)
+      }
+      if (/^LOGIN /.test(line)) {
+        signedIn = this.password !== null && line.endsWith(` "${this.password}"`)
+        return say(signedIn ? `* CAPABILITY IMAP4rev1\r\n${tag} OK signed in (Success)\r\n` : `${tag} ${this.signInRefusal}\r\n`)
+      }
+      if (line === 'LOGOUT') return socket.end(`* BYE\r\n${tag} OK bye\r\n`)
+      if (!signedIn) return refuse()
+      if (line === 'EXAMINE INBOX') {
+        looking = true
+        return say(`* FLAGS (\\Answered \\Seen)\r\n* ${this.letters.length} EXISTS\r\n* OK [UIDVALIDITY ${this.validity}] made up\r\n${tag} OK [READ-ONLY] INBOX selected. (Success)\r\n`)
+      }
+      if (!looking) return refuse()
+      const search = /^UID SEARCH UID (\d+):\* SINCE (\S+) OR FROM "([^"]+)" FROM "([^"]+)"$/.exec(line)
+      if (search) {
+        const since = Date.parse(`${search[2]!.replace(/-/g, ' ')} UTC`)
+        const newest = uidOf(this.letters.length - 1)
+        const found = this.letters.flatMap((entry, index) => {
+          const from = linesNamed(split(crlf(entry.raw)).head, ['FROM']).toLowerCase()
+          const inRange = uidOf(index) >= Number(search[1]) || uidOf(index) === newest
+          return inRange && entry.at.getTime() >= since && (from.includes(search[3]!) || from.includes(search[4]!)) ? [uidOf(index)] : []
+        })
+        return say(`* SEARCH${found.map((uid) => ` ${uid}`).join('')}\r\n${tag} OK SEARCH completed (Success)\r\n`)
+      }
+      const fetch = /^UID FETCH (\d+) \(UID ((?:BODY\.PEEK\[[^\]]+\](?:<0\.\d+>)? ?)+)\)$/.exec(line)
+      if (!fetch) return refuse()
+      if (this.noAt === 'ALL' || Number(fetch[1]) === this.noAt) return say(`${tag} NO [THROTTLED] made up: too much, later\r\n`)
+      const index = Number(fetch[1]) - this.first
+      const raw = this.letters[index] ? crlf(this.letters[index]!.raw) : null
+      if (raw === null) return say(`${tag} OK Success\r\n`)
+      let answer = `* ${index + 1} FETCH (UID ${fetch[1]}`
+      for (const [, key, cut] of fetch[2]!.matchAll(/BODY\.PEEK\[([^\]]+)\](?:<0\.(\d+)>)?/g)) {
+        const named = /^(?:(\d+)\.)?HEADER\.FIELDS \(([^)]+)\)$/.exec(key!)
+        const mime = /^(\d+)\.MIME$/.exec(key!)
+        const part = /^(\d+)$/.exec(key!)
+        const inside = named?.[1] ? partOf(raw, Number(named[1])) : raw
+        const value = named ? (inside === null ? null : linesNamed(split(named[1] ? split(inside).body : inside).head, named[2]!.split(' '))) : mime ? ((found) => (found === null ? null : split(found).head))(partOf(raw, Number(mime[1]))) : part ? ((found) => (found === null ? null : split(found).body))(partOf(raw, Number(part[1]))) : null
+        if (!named && !mime && !part) return refuse()
+        this.opened.set(Number(fetch[1]), [...(this.opened.get(Number(fetch[1])) ?? []), key!])
+        const given = value === null ? null : cut ? value.slice(0, Number(cut)) : value
+        answer += ` BODY[${key}]${cut ? '<0>' : ''} ${given === null ? 'NIL' : `{${Buffer.byteLength(given, 'latin1')}}\r\n${given}`}`
+      }
+      return say(`${answer})\r\n${tag} OK Success\r\n`)
+    }
+    say('* OK made-up mailbox ready\r\n')
+    socket.on('data', (data: Buffer) => {
+      read += data.toString('latin1')
+      for (let end = read.indexOf('\r\n'); end >= 0; end = read.indexOf('\r\n')) {
+        const line = read.slice(0, end)
+        read = read.slice(end + 2)
+        const at = line.indexOf(' ')
+        command(line.slice(0, at), line.slice(at + 1))
+      }
+    })
+  }
+}
+
+/**
+ * A letter as a mail service writes it when a mail did not arrive (made up), with the check it writes on top of its own; `from`: another
+ * server's. `inside`: the words of the mail that came back, as they send it along; `head`: other lines instead of the numbers.
+ */
+export function returnedLetter(about: { readonly mailId: string; readonly address: string; readonly code?: string; readonly action?: string; readonly diagnostic?: string; readonly from?: string; readonly named?: boolean; readonly words?: string; readonly inside?: string; readonly head?: string; readonly within?: 'mail' | 'nothing' }): string {
+  const { mailId, address, code = '5.1.1', action = 'failed', from = 'Mail Delivery Subsystem <mailer-daemon@googlemail.com>', named = true } = about
+  const own = about.from === undefined
+  return `Delivered-To: orders@seed-a.example
+Authentication-Results: mx.google.com;
+       dkim=${own ? 'pass header.i=@googlemail.com' : 'none'};
+       dmarc=${own ? 'pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=googlemail.com' : 'none header.from=customer.example'}
+From: ${from}
+To: orders@seed-a.example
+Auto-Submitted: auto-replied
+Subject: Delivery Status Notification (Failure)
+${about.head ?? (named ? `References: ${mailId}\nIn-Reply-To: ${mailId}\n` : '')}Message-ID: <${Math.random().toString(36).slice(2)}.GMR@mail.example>
+Content-Type: multipart/report; boundary="made-up-mark"; report-type=delivery-status
+
+--made-up-mark
+Content-Type: text/plain; charset="UTF-8"
+
+** Address not found **
+${about.words ?? `Your message was not delivered to ${address}.`}
+
+--made-up-mark
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mail.example
+Arrival-Date: Tue, 22 Dec 2026 10:00:00 -0800 (PST)
+${named ? `X-Original-Message-ID: ${mailId}\n` : ''}
+Final-Recipient: rfc822; ${address}
+Action: ${action}
+Status: ${code}
+Diagnostic-Code: smtp; ${about.diagnostic ?? `550-${code} made up`}
+
+${about.within === 'nothing' ? '' : `--made-up-mark
+Content-Type: message/rfc822
+
+Message-ID: ${mailId}
+From: orders@seed-a.example
+To: ${address}
+Subject: ${about.inside ?? 'Your order'}
+
+${about.inside ?? 'The words of the mail that came back.'}
+`}--made-up-mark--
+`
+}
+

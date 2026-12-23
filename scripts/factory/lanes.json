@@ -141,6 +141,7 @@
         "packages/factory-domain/src/threads/**",
         "scripts/factory/check-image-private.mjs",
         "scripts/factory/check-integration-calls.mjs",
+        "scripts/factory/check-mailbox-reading.mjs",
         "scripts/factory/{check-event-contract,check-cron-clustered}.mjs"
       ]
     },

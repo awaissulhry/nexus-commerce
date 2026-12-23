@@ -22,7 +22,7 @@ import { readOpenCrew, settleCrew } from './crew-store'
 import { modeRulesOf, requireDevice, shownLine, STATION_SELECT, stationRef, type DeviceRequest } from './device'
 import { siteEmergencyNumber } from './emergency'
 import { lastPlaceOf } from './own-phone'
-import { floorStepUpUntil } from './step-up'
+import { floorStepUpUntil, CHECK_PIN_VALID_MS, floorCheckUntil } from './step-up'
 import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, deviceTiming, siteCrewSize, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
 import { floorSignInRefused } from '../../audit/security-events/sign-in'
@@ -360,6 +360,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     emergencyNumber: await siteEmergencyNumber(client, device.siteId),
   }))
   const stepUpUntil = floorStepUpUntil(session.pinVerifiedAt)
+  const checkUntil = await floorCheckUntil(request, { id: session.id, deviceId: device.id, pinVerifiedAt: session.pinVerifiedAt }, auth.clock.now())
   return {
     // Fix round 21 Dec (FR-5, R3 #13): the worker's own employee number — the new-PIN pad names "not your employee number" at once.
     worker: { id: session.workerId, displayName: session.worker.displayName, locale: session.worker.locale, employeeCode: session.worker.employeeCode },
@@ -377,6 +378,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
       endsAt: toUtcIso(session.endsAt),
       idleMinutes: timing.idleMinutes,
       stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null,
+      checkUntil: checkUntil ? toUtcIso(checkUntil) : null,
     },
     pinMustChange: session.worker.pinMustChange,
     // A person's own phone: does it keep them signed in until the shift ends (./own-phone.ts)? Null on every other device.
@@ -419,7 +421,7 @@ export async function changePin(auth: OfficeAuth, request: FastifyRequest, body:
 }
 
 /** The signed-in worker proves their PIN again (step-up.ts): signing acts and My day open for a short while. */
-export async function floorStepUp(auth: OfficeAuth, request: FastifyRequest, body: { pin: string }): Promise<{ stepUpUntil: string }> {
+export async function floorStepUp(auth: OfficeAuth, request: FastifyRequest, body: { pin: string }): Promise<{ stepUpUntil: string; checkUntil: string }> {
   const session = floorSessionOf(request)
   const now = auth.clock.now()
   const wrong = () => new ValidationError('The PIN is wrong.', [{ path: 'pin', message: 'Wrong PIN.' }])
@@ -446,7 +448,7 @@ export async function floorStepUp(auth: OfficeAuth, request: FastifyRequest, bod
     const marked = await tx.floorSession.updateMany({ where: { id: session.id, endedAt: null }, data: { pinVerifiedAt: at } })
     if (marked.count !== 1) throw new ConflictError('This sign-in ended meanwhile. Sign in again.')
     audit({ recordType: 'FloorSession', recordId: session.id, after: { pinVerifiedAt: toUtcIso(at) } })
-    return toUtcIso(floorStepUpUntil(at)!)
+    return { stepUpUntil: toUtcIso(floorStepUpUntil(at)!), checkUntil: toUtcIso(new Date(at.getTime() + CHECK_PIN_VALID_MS)) }
   })
-  return { stepUpUntil: result }
+  return result
 }

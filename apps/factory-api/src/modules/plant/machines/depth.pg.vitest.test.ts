@@ -236,7 +236,7 @@ describe('the register\'s depth, the tiles as filters and the status wall', () =
 describe('QR tags to a label printer (QHS-164)', () => {
   it('lists the label printers, queues one tag per machine, refuses a retired one in words, reads the newest job', async () => {
     const printers = (await ok('manager', 'GET', `/plant/machines/tags/printers?siteId=${A.siteA1}`)).printers
-    expect(printers).toEqual([expect.objectContaining({ code: 'LBL-01', labelWidthMm: 100, labelHeightMm: 50, dpi: 203, siteCode: 'A1' })])
+    expect(printers).toEqual([expect.objectContaining({ code: 'LBL-01', labelWidthMm: 100, labelHeightMm: 150, dpi: 203, siteCode: 'A1' })])
     expect(await no('keeper', 'GET', `/plant/machines/tags/printers?siteId=${A.siteA1}`, undefined, 403)).toMatchObject({ code: 'forbidden' })
     const made = (await ok('manager', 'POST', '/plant/machines', { siteId: A.siteA1, assetNumber: `TAG-${run}`.toUpperCase(), classId: Object.values(plant.classIds)[0] }, 201)).machine
     const retired = (await ok('manager', 'POST', `/plant/machines/${made.id}/retire`, { version: made.version, reason: 'Sold (made-up)' })).machine

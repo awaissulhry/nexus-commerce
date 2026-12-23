@@ -84,7 +84,7 @@ const WORDS = {
   it: {
     pricesConsumer: 'Prezzi IVA inclusa (Codice del Consumo, art. 49).',
     pricesBusiness: "Prezzi al netto dell'IVA.",
-    pricesVatLater: "Prezzi al netto dell'IVA. L'IVA sarà aggiunta in seguito.",
+    pricesVatLater: "Prezzi al netto dell'IVA. L'IVA arriva con la fattura.",
     validity: (date: string) => `Offerta valida fino al ${date}.`,
     firm: (date: string) => `Offerta irrevocabile: ci impegniamo a mantenerla ferma fino al ${date} (art. 1329 c.c.).`,
     delivery: (date: string) => `Consegna prevista entro il ${date}.`,
@@ -101,7 +101,7 @@ const WORDS = {
   en: {
     pricesConsumer: 'Prices include VAT (Italian Consumer Code, art. 49).',
     pricesBusiness: 'Prices exclude VAT.',
-    pricesVatLater: 'Prices exclude VAT. VAT is added later.',
+    pricesVatLater: 'Prices exclude VAT. VAT comes with the invoice.',
     validity: (date: string) => `Offer valid until ${date}.`,
     firm: (date: string) => `Firm offer: we will not withdraw it before ${date} (Italian Civil Code, art. 1329).`,
     delivery: (date: string) => `Expected delivery by ${date}.`,

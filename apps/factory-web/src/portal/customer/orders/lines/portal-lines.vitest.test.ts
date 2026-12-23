@@ -19,9 +19,9 @@ import { askStoriesOf } from '../view/AsksChangesWindow'
 import { lineAsksSchema, type LineAsksRead } from './api'
 import { linesHostOf, typedPieces } from './design-data'
 import { knownOf } from '../../../../lib/lines-grid/order/schema'
-import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
+import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, someFixed, type HeldContext } from './model'
 import { PortalLines, type PortalLinesHost } from './PortalLines'
-import { sendAsks } from './send-asks'
+import { readFirst, sendAsks } from './send-asks'
 import { newLineProducts } from './use-product-materials'
 
 const asksPrices = vi.hoisted(() => ({ on: false }))
@@ -130,6 +130,16 @@ describe('what may be asked of a line', () => {
     const closed = context({ rules: { change: FREE, lines: [{ ...rule, change: no('The cutting started.'), note: FREE, address: no('It is packed.') }] } })
     expect(['pieces', 'size', 'colour', 'note', 'deliver', 'material'].map((cell) => heldOfCell(row, cell, closed))).toEqual(['The cutting started.', 'The cutting started.', 'The cutting started.', null, 'It is packed.', 'The cutting started.'])
   })
+  it('a size that is fixed says which part and why in its cell, before anything is typed; the others of the line stay open', () => {
+    const words = said('This size cannot change any more: cutting started')
+    const cut = { ...rule, frozen: [{ size: '48', freeze: { state: 'BLOCKED' as const, words } }, { size: '50', freeze: { state: 'CHANGE_REQUEST' as const, words: said('A price may apply') } }] }
+    const rules = { change: FREE, lines: [cut] }
+    const of = (size: string, cell: string) => heldOfCell({ ...row, size }, cell, context({ rules }))
+    expect([of('48', 'pieces'), of('48', 'size'), of('48', 'note'), of('50', 'pieces')]).toEqual([words.en, words.en, null, null])
+    // Another row of the line cannot be moved into it either.
+    expect(askRefusalOf({ size: { kind: 'words', text: '48' } }, { ...row, size: '50' }, [], askRulesOf(cut), { door: 'portal', own: [], materials: [], otherMaterial: 'Other' })).toMatchObject({ cell: 'size', words })
+    expect([someFixed(rules), someFixed({ lines: [rule] }), someFixed(null)]).toEqual([true, false, false])
+  })
   it('who may not ask, and while the rules are read; the own columns and the own price have their own right', () => {
     expect(heldOfCell(row, 'pieces', context({ askHeld: 'Only buyers ask.' }))).toBe('Only buyers ask.')
     expect(heldOfCell(row, 'own:c1', context({ askHeld: 'Only buyers ask.' }))).toBeNull()
@@ -154,6 +164,14 @@ describe('what may be asked of a line', () => {
 // ---- "Ask the factory" -----------------------------------------------------------------------------------------------------------------------
 const askRow = (over: Record<string, unknown> = {}) => ({ id: 'A1', clientKey: 'r-1', version: 1, status: 'ASKED', words: said('New, waits'), kind: 'TEXT', style: null, colourway: null, description: 'A tag', garmentType: null, colourText: null, size: 'XS', pieces: 5, sizeText: null, madeToMeasure: false, note: null, shipTo: null, shipToAddressId: null, choices: [], ownValues: [], filesCount: 0, files: [], removedFiles: [], missing: [], lineId: null, againOfId: null, canAskAgain: false, refuseReason: null, createdAt: '2026-12-17T10:00:00Z', answeredAt: null, withdrawnAt: null, mine: true, ...over })
 const listOf = (asks: unknown[] = []): LineAsksRead => ({ asOf: '2026-12-17T10:00:00Z', orderId: 'O1', newLines: { possible: true, words: null }, asks }) as unknown as LineAsksRead
+
+describe('what a change means is read before it goes', () => {
+  it('a part that is fixed or has a price opens the window; so does a change nobody could read; anything else goes at once', () => {
+    const free = { frozen: [], blocked: false, priced: false }
+    const part = { field: 'sizes', lineId: 'L1', line: '1', size: '48', state: 'CHANGE_REQUEST' as const, words: said('A price may apply') }
+    expect([free, { ...free, priced: true }, { ...free, frozen: [part] }, { ...free, blocked: true }, null].map(readFirst)).toEqual([false, true, true, true, true])
+  })
+})
 
 describe('"Ask the factory": the change of the order’s lines, then the new lines', () => {
   const typed: Typed = [[{ key: 'L1~48', cells: { pieces: { kind: 'number', value: 5 } } }], [{ key: 'r-1', cells: { product: { kind: 'words', text: 'A tag' }, size: { kind: 'words', text: 'One size' }, pieces: { kind: 'number', value: 50 } } }, { key: 'r-2', cells: { product: { kind: 'words', text: 'A bag' } } }]]

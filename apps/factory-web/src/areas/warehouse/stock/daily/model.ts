@@ -79,6 +79,8 @@ export interface ReservableLine {
   readonly held: number
   /** What hides' own HIDE reservations hold of the row (the API's rows.reserved, summed). */
   readonly hideReserved: number
+  /** A customer's own: a reservation of any lot never stands on it. */
+  readonly ofCustomer?: boolean | undefined
 }
 
 const keyOf = (siteId: string, itemId: string, colourId: string | null) => `${siteId}|${itemId}|${colourId ?? '-'}`
@@ -111,7 +113,7 @@ export function spreadReservations(lines: readonly ReservableLine[], reservation
   const lotFirst = [...reservations].sort((a, b) => (a.lotId === null ? 1 : 0) - (b.lotId === null ? 1 : 0))
   for (const entry of lotFirst) {
     const key = keyOf(entry.siteId, entry.itemId, entry.itemColourId)
-    const rows = lines.filter((line) => line.siteId === entry.siteId && line.itemId === entry.itemId && line.colourId === entry.itemColourId && (entry.lotId === null || line.lotId === entry.lotId))
+    const rows = lines.filter((line) => line.siteId === entry.siteId && line.itemId === entry.itemId && line.colourId === entry.itemColourId && (entry.lotId === null ? !line.ofCustomer : line.lotId === entry.lotId))
     // The API's lot figure includes its hides' own reservations, which the rows already carry.
     const already = entry.lotId === null ? 0 : rows.reduce((sum, row) => sum + row.hideReserved, 0)
     const amount = round((decimalValue(entry.reserved) ?? 0) - already)

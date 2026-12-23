@@ -14,6 +14,8 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
+import { formatQuantity } from '@nexus/factory-domain/documents/format'
+import { UNITS } from '@nexus/factory-domain/product/units/units'
 import { notGoodWords, planCame, type CameLine } from '../deliveries/came'
 import { holdPlaceInCommand, holdPlaceOf, materialPlaces, placeKey } from '../deliveries/places'
 import { blockersOf } from '../receipts/read'
@@ -24,7 +26,12 @@ import { untoldGoesToo } from '../receipts/untold'
 import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from '../receipts/store'
 import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
-import { queueTags } from '../receiving/tags'
+import { queueLotLabels, queueTags } from '../receiving/tags'
+import { withUndoLeft } from './undo-left'
+
+/** "3 pcs", "2,5 m": a quantity as people write it, in the paper's language. */
+const amountWords = (quantity: string, uom: Uom, locale: 'it' | 'en'): string =>
+  `${formatQuantity(quantity, locale)} ${uom === 'PCS' && locale === 'en' ? 'pcs' : UNITS[uom].dimension === 'ITEM' ? UNITS[uom].name[locale] : UNITS[uom].symbol}`
 
 /**
  * A DELIVERY AT THE DOOR, taken in on a phone (inventory.receive at the device's own site). The numbers are what is still open of the order,
@@ -84,7 +91,7 @@ export interface TakeInBody {
   }[]
 }
 
-const keyFor = (name: string, key: string): string => `${name}.${createHash('sha256').update(key).digest('hex').slice(0, 48)}`
+export const keyFor = (name: string, key: string): string => `${name}.${createHash('sha256').update(key).digest('hex').slice(0, 48)}`
 
 /** POST /inventory/warehouse-phone/deliveries/:orderId */
 export async function takeIn(caller: CommandCaller & { readonly log?: { warn(details: object, message: string): void } }, orderId: string, body: TakeInBody, idempotencyKey: string | undefined) {
@@ -126,12 +133,25 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     // A thing without lots has nothing that says why it is on hold: its own line of the receipt does, written with the receipt itself.
     const noted = planned.lines.map((line) => {
       const part = planned.badQuantity.has(line.purchaseOrderLineId) ? planned.bad.find((entry) => entry.line.id === line.purchaseOrderLineId) : undefined
-      return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${part.quantity} ${part.uom})` } : line
+      return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${amountWords(part.quantity, part.uom as Uom, locale)})` } : line
     })
     const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: noted }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places }).catch((error: unknown) => {
       // More than the order allows: the door never decides that, and the phone says so in its own words.
       if (error instanceof DomainError && error.code === 'conflict' && (error.issues ?? []).length > 0 && error.issues!.every((issue) => /^body\/lines\/\d+\/(quantity|differenceReason)$/.test(issue.path))) throw deliveryRefused('MORE', error.message)
       throw error
+    })
+    // The good part of what has no label: where the books say it lies is where the person puts it.
+    const placed = loose.flatMap((line) => {
+      const place = places.get(line.id)
+      const came = planned.lines.find((entry) => entry.purchaseOrderLineId === line.id)
+      const good = new Dec(came?.quantity ?? '0').minus(new Dec(planned.badQuantity.get(line.id) ?? '0'))
+      return place && good.gt(0) ? [{ name: nameOf(line), quantity: quantityText(good), uom: line.uom as string, place: place.code }] : []
+    })
+    const numbered = await tx.lot.findMany({ where: { receiptLine: { receiptId: recorded.receiptId } }, orderBy: { code: 'asc' }, select: { id: true, code: true, receiptLine: { select: { purchaseOrderLineId: true } } } })
+    const lyingAt = new Map((numbered.length === 0 ? [] : await tx.stockMove.findMany({ where: { lotId: { in: numbered.map((lot) => lot.id) }, toLocation: { isNot: null } }, select: { lotId: true, toLocation: { select: { code: true } } } })).map((move) => [move.lotId, move.toLocation!.code]))
+    const toMark = numbered.flatMap((lot) => {
+      const line = orderLines.find((entry) => entry.id === lot.receiptLine?.purchaseOrderLineId)
+      return line && items.get(line.itemId)!.tracking === 'LOT' ? [{ name: nameOf(line), code: lot.code, place: lyingAt.get(lot.id) ?? null }] : []
     })
     const onHold = planned.bad.map((part) => ({ name: nameOf(part.line), quantity: part.quantity, uom: part.uom as string, place: hold!.code }))
     // Where the things with a label lie now: at the door, to be put away; or, waiting for a test, at the hold place already.
@@ -151,7 +171,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       return open.gt(0) && base.gt(0) ? [{ name: nameOf(line), quantity: quantityText(hide ? open : open.times(line.quantity.toString()).dividedBy(base)), uom: (hide ? items.get(line.itemId)!.baseUom : line.uom) as string }] : []
     })
     tools.audit({ action: 'inventory.takeIn', recordType: 'GoodsReceipt', recordId: recorded.receiptId, companyId: order.companyId, siteId: order.siteId, after: { number: recorded.number, purchaseOrderId: order.id, onHold: onHold.length, missing: missing.length } })
-    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, missing, faults: planned.bad.map((part) => ({ orderLineId: part.line.id, fault: part.fault, word: part.word, quantity: part.quantity, uom: part.uom as string })), undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
+    return { receiptId: recorded.receiptId, number: recorded.number, things: planned.lines.length, atDoor: linesAt((id) => id !== hold?.id), waiting: hold && waiting > 0 ? { things: waiting, place: hold.code } : null, onHold, placed, toMark, missing, faults: planned.bad.map((part) => ({ orderLineId: part.line.id, fault: part.fault, word: part.word, quantity: part.quantity, uom: part.uom as string })), undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
   })
   // command() refused a floor write without a key before this point. The receipt stands whatever comes now; a resend of the press runs it again.
   const key = idempotencyKey!
@@ -162,17 +182,24 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
   }
   let labels: number | null = null
   try {
-    const printed = await queueTags(caller, context, result.receiptId, { printerId: undefined, language: undefined, requestKey: null })
+    const printed = await queueTags(caller, context, result.receiptId, { printerId: undefined, language: locale, requestKey: null })
     labels = printed.printer ? await caller.withClient((db) => db.hide.count({ where: { lot: { receiptLine: { receiptId: result.receiptId } } } })) : null
   } catch (error) {
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the labels were not printed')
   }
-  const { faults, ...answer } = result
+  // A roll or a box gets its label too; where none could be sent to the printer, its number is written on it.
+  const printed = await queueLotLabels(caller, context, result.receiptId, (error, code) => caller.log?.warn({ err: error, lot: code }, 'warehouse phone: a lot label was refused')).catch((error: unknown) => {
+    caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the lot labels were not printed')
+    return new Set<string>()
+  })
+  if (printed.size > 0) labels = (labels ?? 0) + printed.size
+  const { faults, ...rest } = result
+  const answer = { ...rest, toMark: rest.toMark.filter((lot) => !printed.has(lot.code)) }
   const written = await writeFaults(asTenantSystem(caller, context), { receiptId: result.receiptId, faults, workerId: context.actorId }, keyFor('take-in-faults', key)).catch((error: unknown) => {
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: what is not good was not written on the receipt')
     return false
   })
-  return { ...answer, faultsWritten: written, labels }
+  return { ...withUndoLeft(answer), faultsWritten: written, labels }
 }
 
 /**
@@ -199,15 +226,16 @@ export async function takeDeliveryBack(caller: CommandCaller, receiptId: string,
   const context = receiverOf(caller)
   const now = serverClock.now()
   const seen = await caller.withClient(async (db) => {
-    const receipt = isUuid(receiptId) ? await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, number: true, companyId: true, siteId: true, status: true, version: true, createdAt: true, createdById: true } }) : null
+    const receipt = isUuid(receiptId) ? await db.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, number: true, companyId: true, siteId: true, status: true, version: true, kind: true, createdAt: true, createdById: true } }) : null
     if (!receipt || receipt.siteId !== context.siteId) return null
     const moves = await readReceiptMoves(db, receipt.id)
-    const own = moves.length > 0 && (await db.stockMove.count({ where: { id: { in: moves.map((move) => move.id) }, deviceId: context.deviceId, createdById: context.actorId } })) === moves.length
+    // What a customer gave was written by the system for the worker: the receipt names who took it in.
+    const own = receipt.kind === 'CUSTOMER_SUPPLIED' ? receipt.createdById === context.actorId : moves.length > 0 && (await db.stockMove.count({ where: { id: { in: moves.map((move) => move.id) }, deviceId: context.deviceId, createdById: context.actorId } })) === moves.length
     return { receipt, own, blockers: receipt.status === 'POSTED' ? await blockersOf(db, moves) : null }
   })
   if (!seen || !can(actorOf(context), INVENTORY_RECEIVE, { companyId: seen.receipt.companyId, siteId: seen.receipt.siteId })) throw new NotFoundError('Goods receipt not found.')
   const { receipt } = seen
-  if (!seen.own) throw deliveryRefused('NOT_YOURS', 'Only who took it in takes it back, on the same phone. The office can do it too.')
+  if (!seen.own) throw deliveryRefused('NOT_YOURS', receipt.kind === 'CUSTOMER_SUPPLIED' ? 'Only who took it in takes it back. The office can do it too.' : 'Only who took it in takes it back, on the same phone. The office can do it too.')
   const input = { receiptId: receipt.id }
   const key = keyFor('take-in-back', idempotencyKey ?? '')
   const run = () =>

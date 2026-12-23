@@ -15,6 +15,7 @@
   },
   "refusal": {
     "DATABASE": "Qualcuno l'ha cambiato nello stesso momento: è stato riletto, riprova.",
+    "NOT_SENT": "Ci sono fatture non ancora al fisco: di’ chi le manda.",
     "SWITCH_OFF": "Attende il commercialista: il suo interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "IN_FORCE": "Un codice in vigore non si modifica mai: crea una nuova versione da un giorno successivo.",
     "OVERLAP": "Un'altra versione di questo codice copre alcuni di questi giorni: cambia prima i suoi giorni.",
@@ -748,6 +749,22 @@
     "stepUp": "Cambiare come la società invia le fatture elettroniche: scrivi il codice della tua app di autenticazione.",
     "wentLive": "La società è in produzione: ora le fatture vanno davvero allo SDI.",
     "backInTest": "La società è tornata in prova: nulla va allo SDI.",
+    "gives": {
+      "title": "Chi manda le nostre fatture al fisco?",
+      "app": "L’app",
+      "appSays": "Ogni fattura parte con il tuo clic.",
+      "appNotLinked": "L’app non è ancora collegata. Fino ad allora ogni fattura resta in Da fare, e per ognuna dici che è partita.",
+      "accountant": "Il nostro commercialista",
+      "accountantSays": "Prende i file delle fatture dall’app. Per una nuova fattura non si chiede più niente a nessuno. Una rifiutata dal fisco resta in Da fare.",
+      "savedAccountant": "Salvato. Quello che emetti da ora va con il commercialista.",
+      "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse mentre le mandava il commercialista sono andate con lui.",
+      "waiting_one": "{count} fattura non è ancora al fisco: {numbers}",
+      "waiting_other": "{count} fatture non sono ancora al fisco: {numbers}",
+      "waitingAsk": "Chi la manda? Quello che emetti da ora va con il commercialista.",
+      "waitingAccountant": "Il commercialista, anche questo",
+      "waitingApp": "L’app: resta in Da fare",
+      "waitingCancel": "Annulla"
+    },
     "days": {
       "title": "Entro quando è all’Agenzia?",
       "explain": "In Da fare vedi ogni fattura che ha il numero e non è ancora arrivata, con il suo ultimo giorno. Una fattura del mese ha sempre il 15 del mese dopo.",

@@ -6,7 +6,7 @@ import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { transmitBy, type NotAtTaxOffice } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { daysBetween } from '@nexus/factory-domain/receivables/ledger'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { readDdts } from '../from-shipment/store'
 import { outcomeOf } from '../presses/store'
 import { officeInvoice, type Reader } from '../store'
@@ -17,7 +17,7 @@ import { MAX_WORK_ROWS } from './contract'
 /**
  * Invoices of an Italian company that have their number and are not at the tax office: a press that was refused before the sending began, one
  * nobody asked it for, or a company without a connection, whose bookkeeper sends the file. Each with the day it must be there. A person says
- * "It went another way" (one row in the history, POST /invoicing/invoices/sent-elsewhere), and the row goes; the same press takes that back.
+ * "It went another way" (or once for the company: what was issued while its accountant gives them in is no row here; one row in the history, POST /invoicing/invoices/sent-elsewhere), and the row goes; the same press takes that back.
  */
 export async function notSentOf(db: Reader, where: Prisma.InvoiceWhereInput, today: BusinessDate) {
   const found = await db.invoice.findMany({
@@ -65,6 +65,12 @@ export async function notSentOf(db: Reader, where: Prisma.InvoiceWhereInput, tod
   return { count: views.length, rows: views.sort((a, b) => a.daysLeft - b.daysLeft || (a.number ?? '').localeCompare(b.number ?? '')).slice(0, MAX_WORK_ROWS) }
 }
 
+/** One row in the history of the invoice, and the word for the orders that wait for it. */
+export function writeSentElsewhere(tools: CommandTools, invoice: { readonly id: string; readonly companyId: string; readonly buyerPartyId: string }, sent: boolean, by?: 'ACCOUNTANT'): void {
+  tools.audit({ action: SENT_ELSEWHERE, recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, before: { sent: !sent }, after: { sent, ...(by ? { by } : {}) } })
+  tools.emit({ type: 'invoice.sent_elsewhere', subject: invoice.id, companyId: invoice.companyId, payload: { invoiceId: invoice.id, partyId: invoice.buyerPartyId, sent } })
+}
+
 /** POST /invoicing/invoices/sent-elsewhere (invoices.manage): "It went another way" for one or several, and the way back. */
 export async function saySentElsewhere(caller: CommandCaller, body: { readonly invoiceIds: readonly string[]; readonly sent: boolean }, idempotencyKey?: string): Promise<{ changed: string[] }> {
   const ids = [...new Set(body.invoiceIds)].sort()
@@ -80,8 +86,7 @@ export async function saySentElsewhere(caller: CommandCaller, body: { readonly i
       if (!invoice) throw new NotFoundError('Invoice not found.')
       if (body.sent && (invoice.status !== 'ISSUED' || (await taxOfficeOf(tx, invoice.companyId)) === null)) throw new InvalidStateError(`${invoice.number ?? 'It'} does not wait for the tax office.`)
       if (said.has(id) === body.sent) continue
-      tools.audit({ action: SENT_ELSEWHERE, recordType: 'Invoice', recordId: id, companyId: invoice.companyId, before: { sent: !body.sent }, after: { sent: body.sent } })
-      tools.emit({ type: 'invoice.sent_elsewhere', subject: id, companyId: invoice.companyId, payload: { invoiceId: id, partyId: invoice.buyerPartyId, sent: body.sent } })
+      writeSentElsewhere(tools, invoice, body.sent)
       changed.push(id)
     }
     if (changed.length === 0) tools.audit({ action: SENT_ELSEWHERE, recordType: 'Invoice', recordId: ids[0]!, after: { sent: body.sent, unchanged: true } })

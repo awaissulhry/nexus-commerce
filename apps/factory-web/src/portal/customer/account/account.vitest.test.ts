@@ -135,8 +135,11 @@ describe('delivery addresses', () => {
   })
 
   it('checks the form as the API does and sends it trimmed', () => {
-    expect(addressProblems(EMPTY_ADDRESS)).toEqual({ line1: 'address.problem.line1', postalCode: 'address.problem.postalCode', city: 'address.problem.city' })
-    expect(addressProblems({ ...EMPTY_ADDRESS, line1: 'Via 1', postalCode: '201', city: 'Milano' })).toEqual({ postalCode: 'address.problem.capIt' })
+    expect(addressProblems(EMPTY_ADDRESS)).toEqual({ line1: 'address.problem.line1', postalCode: 'address.problem.postalCode', city: 'address.problem.city', province: 'address.problem.province' })
+    expect(addressProblems({ ...EMPTY_ADDRESS, line1: 'Via 1', postalCode: '201', city: 'Milano', province: 'MI' })).toEqual({ postalCode: 'address.problem.capIt' })
+    // The province is asked before it is sent, of an Italian address only.
+    expect(addressProblems({ ...EMPTY_ADDRESS, line1: 'Via 1', postalCode: '20100', city: 'Milano', province: 'Milano' })).toEqual({ province: 'address.problem.province' })
+    expect(addressProblems({ ...EMPTY_ADDRESS, line1: 'Rue 1', postalCode: '75001', city: 'Paris', country: 'FR' })).toEqual({})
     expect(addressProblems({ ...EMPTY_ADDRESS, line1: 'Rue 1', postalCode: '75001', city: 'Paris', country: 'fra' })).toEqual({ country: 'address.problem.country' })
     expect(addressBody({ ...EMPTY_ADDRESS, line1: ' Via 1 ', postalCode: '20100', city: 'Milano', province: 'mi', country: 'it', name: ' ' })).toMatchObject({ name: null, line1: 'Via 1', province: 'MI', country: 'IT', deliveryNotes: null })
     expect(addressLine({ line1: 'Via 1', line2: null, postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT' })).toBe('Via 1, 20100 Milano (MI), IT')

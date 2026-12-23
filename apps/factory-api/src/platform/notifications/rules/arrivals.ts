@@ -1,6 +1,7 @@
 import { can } from '@nexus/factory-domain/core/permissions'
 import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/events'
 import { events as returnEvents } from '@nexus/factory-domain/portal-returns/events'
+import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { priceFactsOf, priceRecordOf } from '../../../modules/sales/order-price/facts'
 import { setsPrices } from '../../../modules/sales/order-price/read'
@@ -16,12 +17,13 @@ import { customerOf, orderManagersOf } from './brand-production'
  *                               its orders (orders.manage over the company and the customer). Has a line no price yet, whoever of them sees
  *                               prices reads that they set it — the same card stands on their Today (modules/sales/order-price/read).
  *   open_order_point.reminded   a colleague asks once more: whoever sets prices, or the designers on the order, hear what is still open.
+ *   sales_order.price_not_asked  our own yes to a price is there, and nobody of the customer can be asked here: who set it asks them.
  *   return_request.sent         the customer wants to send something back: whoever keeps returns (sales.returns.manage), over the same place.
  *
  * The customer's name and our number only: never an amount, never the customer's words. Somebody limited to other customers hears nothing.
  */
 
-const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents].find((event) => event.type === type)!.payload.parse(raw) as T
+const payloadOf = <T>(type: string, raw: unknown): T => [...orderingEvents, ...returnEvents, ...salesEvents].find((event) => event.type === type)!.payload.parse(raw) as T
 
 export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
   {
@@ -58,6 +60,18 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
       const actorId = await officeActorOf(context, recordType, recordId)
       const who = await whoHas(context.tx, context.tenantId, { kind, recordId, what }, context.now)
       return who.filter((person) => person.id !== actorId).map((person): Draft => ({ userId: person.id, category: 'ASSIGNMENT', record: { type: recordType, id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: what === 'PRICE' ? 'notifications.orders.remindPrice' : 'notifications.orders.remindDesign', params: { customer: customer.name }, actorId }))
+    },
+  },
+  {
+    name: 'orders.priceNotAsked',
+    events: ['sales_order.price_not_asked'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { orderId, what, setById } = payloadOf<{ orderId: string; what: 'PRICE' | 'DEPOSIT'; setById: string }>('sales_order.price_not_asked', raw)
+      const record = await priceRecordOf(context.tx, 'ORDER', orderId)
+      const customer = record ? await customerOf(context, record.partyId) : null
+      const reader = await context.reader(setById)
+      if (!record || !customer || !reader || !setsPrices(record)(reader.actor)) return []
+      return [{ userId: setById, category: 'ASSIGNMENT', record: { type: 'SalesOrder', id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: what === 'DEPOSIT' ? 'notifications.orders.depositNotAsked' : 'notifications.orders.priceNotAsked', params: { customer: customer.name }, actorId: null }]
     },
   },
   {

@@ -5,11 +5,12 @@ import type { BusinessDate } from '../../core/time'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentPayment, DocumentReference, PostalAddress, ProformaFacts, ProformaPurpose, VatSummary } from '../../documents/model'
 import { customerOrderRefOf } from '../../sales/customer-numbers'
 import { customerPaperNumber } from '../../sales/quotes/document'
+import { ABROAD_REASONS } from '../../tax/abroad'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { isNaturaCode } from '../../tax/natura'
 import { ITALIAN_VAT_RATES } from '../../tax/vat-rates'
 import { computeVat, lineAmount, type PriceBasis } from '../../tax/vat-summary'
-import { nonTaxable, taxable, type VatTreatment } from '../../tax/vat-treatment'
+import { nonTaxable, taxable, taxedAbroad, type VatTreatment } from '../../tax/vat-treatment'
 
 /**
  * The proforma invoice (B-W2b-391; LOG-058 "Pro-forma for customs and samples; the W1 deposit request is FIN-066"; SAL-197
@@ -100,17 +101,19 @@ export function proformaSourceProblems(source: Pick<ProformaSource, 'purpose' | 
 }
 
 /** The treatment of a line's stored VAT (rate "22.00", or "0.00" with its Natura); null: one a proforma cannot print. */
-export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: string | null): VatTreatment | null {
+export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: string | null, abroad = false): VatTreatment | null {
   const rate = vatRatePct === null ? null : parseDecimal(vatRatePct)
   if (rate === null) return null
   if (vatNature !== null) return rate.isZero() && isNaturaCode(vatNature) ? nonTaxable(vatNature, vatNature) : null
+  // A sale inside the country of a company outside Italy: the rate it typed, whatever it is.
+  if (abroad) return taxedAbroad(rate.toFixed(), ABROAD_REASONS.TAX.en)
   const whole = ITALIAN_VAT_RATES.find((candidate) => new Dec(candidate).toFixed(2) === rate.toFixed(2))
   return whole === undefined ? null : taxable(whole)
 }
 
 /** The rate and nature a line or a total prints for a treatment. */
 const printed = (treatment: VatTreatment): { rate: DecimalString; nature: string | null } =>
-  treatment.kind === 'TAXABLE' ? { rate: String(treatment.rate), nature: null } : { rate: '0', nature: treatment.natura }
+  treatment.kind === 'NON_TAXABLE' ? { rate: '0', nature: treatment.natura } : { rate: String(treatment.rate), nature: null }
 
 /** The proforma as a document (without the company, which the API reads from its Company row). */
 export function proformaDocument(source: ProformaSource): Omit<DocumentInput, 'company' | 'sample'> {
@@ -180,7 +183,7 @@ export function customsDescription(goods: string, customs: { readonly hsCode: st
  * how a deposit request's proforma names its order and its quote — the order as its customer names it (its PO, else its own "#12",
  * sales/customer-numbers customerOrderRefOf, with the order's date), the quote by its own number and version ("#3 v2",
  * sales/quotes/document customerPaperNumber); never the office's SO-… or QT-…: the input holds no office number. The same names
- * go into its line ("Acconto sull'ordine #12"). The proforma prints no bank reference (the deposit page keeps the office's there).
+ * go into its line ("Acconto sull'ordine #12"). Under "How to pay" it asks for the same words as the deposit's page.
  */
 export function prepaymentNames(input: {
   readonly order: { readonly customerRef: string | null; readonly customerSeq: number | null; readonly orderDate: BusinessDate } | null

@@ -36,7 +36,10 @@ const noticeView = output({
   fileId: id().nullable(),
   amount: money.price(z.number().int()),
   currency: z.string(),
-  state: z.enum(['OPEN', 'RECORDED', 'DISMISSED']),
+  /** TAKEN_BACK: the customer said it did not pay after all, before our answer. */
+  state: z.enum(['OPEN', 'RECORDED', 'DISMISSED', 'TAKEN_BACK']),
+  /** The invoice it pays, when the customer paid an invoice (`step` is then null). */
+  invoice: output({ id: id(), number: z.string() }).nullable(),
   at: instant(),
 })
 
@@ -55,6 +58,10 @@ export const NOTICE_NOT_FOUND = 'Payment notice not found.'
 export const NOTICE_ANSWERED_WORDS = Object.freeze({
   en: 'This notice was answered already: it is answered once.',
   it: 'Questo avviso ha già una risposta: si risponde una volta sola.',
+})
+export const NOTICE_TAKEN_BACK_WORDS = Object.freeze({
+  en: 'The customer took this notice back: it did not pay yet.',
+  it: 'Il cliente ha ritirato questo avviso: non ha ancora pagato.',
 })
 /** owr-s3-asks: the words go into a notice and a mail: never an amount (the money wall). */
 export const NOTICE_PRICE_WORDS = Object.freeze({
@@ -80,6 +87,7 @@ const NOTICE_COLUMNS = {
   state: true,
   createdAt: true,
   milestone: { select: { id: true, label: true, kind: true } },
+  invoice: { select: { id: true, number: true } },
 } as const
 
 type NoticeRow = {
@@ -93,8 +101,9 @@ type NoticeRow = {
   readonly fileId: string | null
   readonly amount: number
   readonly currency: string
-  readonly state: 'OPEN' | 'RECORDED' | 'DISMISSED'
+  readonly state: 'OPEN' | 'RECORDED' | 'DISMISSED' | 'TAKEN_BACK'
   readonly createdAt: Date
+  readonly invoice: { readonly id: string; readonly number: string | null } | null
   readonly milestone: { readonly id: string; readonly label: string | null; readonly kind: string } | null
 }
 
@@ -109,6 +118,7 @@ const viewOf = (row: NoticeRow) => ({
   amount: asMoney('price', row.amount),
   currency: row.currency,
   state: row.state,
+  invoice: row.invoice ? { id: row.invoice.id, number: row.invoice.number ?? '' } : null,
   at: toUtcIso(row.createdAt),
 })
 
@@ -135,6 +145,7 @@ export async function answerPaymentNotice(caller: CommandCaller, orderId: string
     const row = rows[0]
     if (!row) throw new NotFoundError(NOTICE_NOT_FOUND)
     if (row.version !== body.version) throw new StaleVersionError('PaymentNotice', noticeId, row.version, body.version)
+    if (row.state === 'TAKEN_BACK') throw new InvalidStateError(NOTICE_TAKEN_BACK_WORDS.en)
     if (row.state !== 'OPEN') throw new InvalidStateError(NOTICE_ANSWERED_WORDS.en)
     await tools.tx.paymentNotice.update({ where: { id: noticeId }, data: { state: body.state, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { noticeId, state: 'OPEN' }, after: { noticeId, state: body.state, ...(words ? { words } : {}) } })

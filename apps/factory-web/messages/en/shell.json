@@ -117,7 +117,7 @@
       "machines": "Machines & tools",
       "preventive": "Preventive & statutory checks",
       "safety": "Health & safety",
-      "incidents": "Incidents",
+      "incidents": "Accidents",
       "health": "Health surveillance",
       "calendar": "Safety calendar",
       "ppe": "PPE for workers",
@@ -262,7 +262,7 @@
     "warehouse": {
       "area": "Warehouse",
       "inbound": "Inbound",
-      "receipts": "Receipts",
+      "receipts": "Deliveries",
       "outbound": "Outbound",
       "shipments": "Shipments",
       "settings": "Settings",
@@ -271,7 +271,7 @@
       "stock": "Stock",
       "hides": "Hides",
       "lots": "Lots & traceability",
-      "moves": "Movements",
+      "moves": "History",
       "locations": "Locations",
       "inTheWarehouse": "In the warehouse",
       "picking": "Picking & kits",
@@ -313,11 +313,11 @@
     "signOut": "Sign out",
     "bell": {
       "label": "Notifications",
-      "count_one": "Notifications: {count} unread",
-      "count_other": "Notifications: {count} unread",
-      "countMore": "Notifications: more than {count} unread",
-      "none": "Notifications: nothing unread",
-      "unknown": "Notifications: the count is not available now",
+      "count_one": "{count} unread message",
+      "count_other": "{count} unread messages",
+      "countMore": "More than {count} unread messages",
+      "none": "No unread messages",
+      "unknown": "Messages: the number is not available now",
       "open": "Open your notifications"
     },
     "chat": {
@@ -635,7 +635,16 @@
     "connect": "Connect your mailbox",
     "goOn": "Let mail go on",
     "ask": "The Owner or an administrator can connect the mailbox.",
-    "look": "See Connections"
+    "look": "See Connections",
+    "notYours": {
+      "title": "Your role may not send mail for {company}",
+      "who": "Who may: {names}.",
+      "ask": "Ask the Owner.",
+      "goesOn": "The answer goes on in the name of {company}, because the first mail came from there.",
+      "other": "Or open the customer under a company where you may."
+    },
+    "inName": "It goes on in the name of {company}.",
+    "noAddress": "{company} has no mail address yet: it is not sent"
   },
   "start": {
     "withThis": "Start with this page",

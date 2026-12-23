@@ -25,7 +25,7 @@
     "OBSOLETE": "Obsolete"
   },
   "list": {
-    "intro": "The PPE garment labels: what each sewn-in label says, where every value comes from, and which revision work orders print.",
+    "intro": "The PPE garment labels: what each sewn-in label says, where every value comes from, and which version work orders print.",
     "new": "New label",
     "table": "Labels",
     "search": "Search code, name, style, maker",
@@ -42,7 +42,7 @@
     "bulkExport_other": "Export {count} labels",
     "count_one": "{count} label",
     "count_other": "{count} labels",
-    "codeRevision": "{code} r{revision}",
+    "codeRevision": "{code}, version {revision}",
     "shared": "Shared",
     "sharedHint": "Named by several styles",
     "notPpe": "Not PPE",
@@ -73,10 +73,10 @@
     }
   },
   "row": {
-    "menu": "Actions for {code} r{revision}",
+    "menu": "Actions for {code}, version {revision}",
     "open": "Open",
     "openNewTab": "Open in a new tab",
-    "revise": "New revision…",
+    "revise": "New version…",
     "retire": "Retire…",
     "copy": "Copy code"
   },
@@ -86,7 +86,7 @@
   },
   "csv": {
     "code": "Code",
-    "revision": "Revision",
+    "revision": "Version",
     "name": "Name",
     "style": "Style",
     "languages": "Languages",
@@ -102,10 +102,10 @@
     "exported_other": "{count} labels exported.",
     "copied": "Copied {code}.",
     "copyFailed": "The code could not be copied: select it and copy it by hand.",
-    "activated": "{code} r{revision} is active: garment labels print from it from now on.",
-    "retired": "{code} r{revision} is retired.",
-    "retiredReleased_one": "{code} r{revision} is retired: {count} released style revision names it and can no longer release a work order until it names an active label.",
-    "retiredReleased_other": "{code} r{revision} is retired: {count} released style revisions name it and can no longer release a work order until they name an active label."
+    "activated": "{code}, version {revision} is active: garment labels print from it from now on.",
+    "retired": "{code}, version {revision} is retired.",
+    "retiredReleased_one": "{code}, version {revision} is retired: {count} version of a product in use names it and can no longer release a work order until it names an active label.",
+    "retiredReleased_other": "{code}, version {revision} is retired: {count} versions of products in use name it and can no longer release a work order until they name an active label."
   },
   "keys": {
     "title": "Keyboard shortcuts",
@@ -117,7 +117,7 @@
   },
   "new": {
     "title": "New label",
-    "intro": "Revision 1 starts as a draft: it may be incomplete; its record lists what to fix before it can be activated.",
+    "intro": "Version 1 starts as a draft: it may be incomplete; its record lists what to fix before it can be activated.",
     "kind": "Whose label",
     "kindStyle": "A style’s own label",
     "kindShared": "Shared by several styles",
@@ -134,7 +134,7 @@
     "from": "Start from",
     "fromHint": "Another label’s content (another style’s, a company template), or the defaults.",
     "fromDefaults": "The defaults (the legal maker of the style, it + en, 50 × 80 mm)",
-    "fromOption": "{code} r{revision} · {name}",
+    "fromOption": "{code}, version {revision} · {name}",
     "width": "Width (mm)",
     "widthHint": "20 to 150 mm",
     "height": "Height (mm)",
@@ -142,7 +142,7 @@
     "after": "Create opens the draft: the builder, its preview and its checks.",
     "create": "Create draft label",
     "problem": {
-      "taken": "A label with this code exists already: open it, or start a new revision of it.",
+      "taken": "A label with this code exists already: open it, or start a new version of it.",
       "invalid": "It was refused as it is: check the code, the languages and the size.",
       "forbidden": "Your role may not write labels for this company.",
       "failed": "The label could not be created. Try again."
@@ -155,8 +155,8 @@
     "unsaved": "Save your changes first: the activation checks what is saved.",
     "problems_one": "{count} thing to fix first (see the rule checks)",
     "problems_other": "{count} things to fix first (see the rule checks)",
-    "draftExists": "Revision {revision} is a draft already: edit it, or retire it first.",
-    "isDraft": "This revision is the draft: edit it here.",
+    "draftExists": "Version {revision} is a draft already: edit it, or retire it first.",
+    "isDraft": "This version is the draft: edit it here.",
     "retired": "It is retired already.",
     "noPrint": "Your role may not send labels to a printer.",
     "noPrinter": "No label printer is set up: an administrator adds one in Devices & printers.",
@@ -179,14 +179,14 @@
   },
   "record": {
     "back": "Labels & marking",
-    "title": "{code} r{revision}",
+    "title": "{code}, version {revision}",
     "kind": "PPE garment label",
     "more": "More actions",
     "changed": "Someone changed this label at {time}.",
     "changedDirty": "Your unsaved changes are kept on this page until you reload.",
     "reload": "Reload",
-    "frozenActive": "{code} r{revision} is active: never edited. A change is a new revision; work orders keep the revision they were released with.",
-    "frozenRetired": "{code} r{revision} is retired: kept as it was. Start a new revision to use its content again.",
+    "frozenActive": "{code}, version {revision} is active: never edited. A change is a new version; work orders keep the version they were released with.",
+    "frozenRetired": "{code}, version {revision} is retired: kept as it was. Start a new version to use its content again.",
     "viewOnly": "You can view this draft, not change it."
   },
   "tab": {
@@ -195,8 +195,8 @@
     "prints": "Test prints"
   },
   "action": {
-    "activate": "Activate revision {revision}",
-    "revise": "New revision {revision}",
+    "activate": "Activate version {revision}",
+    "revise": "New version {revision}",
     "retire": "Retire…",
     "test": "Print test label",
     "sheet": "Print sheet (PDF)",
@@ -228,7 +228,7 @@
     "saveFailed": "The draft could not be saved. Try again.",
     "activateFailed": "The label could not be activated. Try again.",
     "retireFailed": "The label could not be retired. Try again.",
-    "reviseFailed": "The new revision could not be started. Try again.",
+    "reviseFailed": "The new version could not be started. Try again.",
     "testFailed": "The test label could not be sent. Try again.",
     "retryFailed": "The print could not be sent again. Try again.",
     "name": "The label needs a name.",
@@ -425,7 +425,7 @@
     "dateHint": "Today by default; any day for a check ahead or back.",
     "failed": "The preview could not be drawn",
     "noStyleTitle": "No style to draw the label on",
-    "needStyle": "A shared label is previewed on a style that names it; no style revision names it yet.",
+    "needStyle": "A shared label is previewed on a style that names it; no version of a product names it yet.",
     "loading": "Drawing the label…",
     "fits": "Fits",
     "notFits": "Does not fit",
@@ -441,6 +441,7 @@
     "STYLE": "From the style",
     "CERTIFICATE": "From the certificate",
     "SIZE_SCALE": "From the size scale",
+    "MEASUREMENTS": "From the record of measures",
     "COLOURWAY": "From the colourway",
     "WORK_ORDER": "From the work order",
     "SERIAL": "From the serial",
@@ -448,7 +449,7 @@
     "SAMPLE": "Sample"
   },
   "sheet": {
-    "name": "Label {code} r{revision}",
+    "name": "Label {code}, version {revision}",
     "ce": "CE marking (stand-in)",
     "pictogram": "Pictogram {standard} class {class} (stand-in)",
     "care": "{words} (stand-in)",
@@ -517,30 +518,30 @@
     "other": "Nothing else."
   },
   "activate": {
-    "title": "Activate {code} r{revision}",
-    "intro": "Activating is the label’s approval: every rule check passes, and from now on garment labels print from this revision.",
-    "frozen": "Active labels are never edited: a change is revision {next}.",
-    "workOrders": "Work orders keep the revision they were released with.",
-    "olderActive": "An older revision stays active until you retire it: style revisions and work orders that name it keep it.",
-    "confirm": "Activate revision {revision}"
+    "title": "Activate {code}, version {revision}",
+    "intro": "Activating is the label’s approval: every rule check passes, and from now on garment labels print from this version.",
+    "frozen": "Active labels are never edited: a change is version {next}.",
+    "workOrders": "Work orders keep the version they were released with.",
+    "olderActive": "An older version stays active until you retire it: versions of products and work orders that name it keep it.",
+    "confirm": "Activate version {revision}"
   },
   "retire": {
-    "title": "Retire {code} r{revision}",
+    "title": "Retire {code}, version {revision}",
     "reach": "No new work order is released with it.",
-    "released_one": "{count} released style revision names it ({styles}): it cannot release a work order until it names an active label.",
-    "released_other": "{count} released style revisions name it ({styles}): they cannot release a work order until they name an active label.",
-    "noReleased": "No released style revision names it.",
+    "released_one": "{count} version of a product in use names it ({styles}): it cannot release a work order until it names an active label.",
+    "released_other": "{count} versions of products in use name it ({styles}): they cannot release a work order until they name an active label.",
+    "noReleased": "No version of a product in use names it.",
     "kept": "Work orders already released keep it, and its prints stay on record.",
-    "back": "It is never deleted: a new revision can start from it.",
+    "back": "It is never deleted: a new version can start from it.",
     "reason": "Why (kept in the history)",
     "reasonHint": "Optional, at most 500 characters.",
     "confirm": "Retire"
   },
   "revise": {
-    "title": "Start revision {revision} of {code}",
-    "intro": "A copy of revision {revision}, as a draft: revision {next}. Edit it, then activate it.",
-    "keeps": "This revision stays as it is; work orders keep the revision they were released with.",
-    "confirm": "Start revision {revision}"
+    "title": "Start version {revision} of {code}",
+    "intro": "A copy of version {revision}, as a draft: version {next}. Edit it, then activate it.",
+    "keeps": "This version stays as it is; work orders keep the version they were released with.",
+    "confirm": "Start version {revision}"
   },
   "discard": {
     "title": "Discard your changes?",
@@ -548,7 +549,7 @@
     "confirm": "Discard the changes"
   },
   "test": {
-    "title": "Print a test label: {code} r{revision}",
+    "title": "Print a test label: {code}, version {revision}",
     "intro": "A sample on a label printer, marked TEST – not for garments; the job is kept with the label.",
     "printer": "Printer",
     "pickPrinter": "Choose a label printer",
@@ -573,19 +574,19 @@
     "FAILED": "Not printed"
   },
   "versions": {
-    "title": "Revisions of this code",
-    "intro": "Every revision is kept; only a draft is edited.",
-    "revision": "Revision",
+    "title": "Versions of this code",
+    "intro": "Every version is kept; only a draft is edited.",
+    "revision": "Version",
     "status": "Status",
     "updated": "Updated",
-    "this": "r{revision} (this one)",
-    "revisionN": "r{revision}",
-    "usedBy": "Who uses this revision",
-    "usedByIntro": "The style revisions that name it and the work orders released with it.",
-    "styleRevisions": "Style revisions",
+    "this": "Version {revision} (this one)",
+    "revisionN": "Version {revision}",
+    "usedBy": "Who uses this version",
+    "usedByIntro": "The versions of products that name it and the work orders released with it.",
+    "styleRevisions": "Versions of products",
     "style": "Style",
-    "styleRevision": "Revision",
-    "noStyle": "No style revision names it yet.",
+    "styleRevision": "Version",
+    "noStyle": "No version of a product names it yet.",
     "workOrders_one": "{count} work order released with it",
     "workOrders_other": "{count} work orders released with it",
     "noWorkOrders": "No work order is released with it yet.",
@@ -595,7 +596,7 @@
   },
   "prints": {
     "title": "Test prints",
-    "intro": "Every test print of this revision, newest first.",
+    "intro": "Every test print of this version, newest first.",
     "failed": "The test prints could not be read",
     "empty": "No test print yet",
     "emptyBody": "Print test label sends a sample to a label printer.",

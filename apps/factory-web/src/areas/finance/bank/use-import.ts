@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { isStepUpCancelled } from '../_shared/hooks'
 import { dryRun, FORMAT_EXTENSIONS, importStatement, listAccounts, uploadStatement, type BankFormat, type ReadAsk, type StatementColumn } from './api'
 import { formatOfName, isSheet, mappingOf, readProblem, writeProblem, type BankCan } from './model'
 import type { ImportModel } from './view/ImportDialog'
@@ -15,7 +16,9 @@ const START: ImportModel = { step: 'file', fileName: null, format: null, account
  * count as `expectNew`, lines that cannot be read only with `skipErrors`; one Idempotency-Key per import) → done (the lines
  * and their suggestions; the page reads again).
  */
-export function useImport(api: ApiClient, can: BankCan, companyId: string | null, open: boolean, onImported: () => void) {
+type Guard = <T>(sentence: string, work: () => Promise<T>) => Promise<T>
+
+export function useImport(api: ApiClient, can: BankCan, companyId: string | null, open: boolean, onImported: () => void, guard: Guard) {
   const [model, setModel] = useState<ImportModel>(START)
   const file = useRef<File | null>(null)
   const uploaded = useRef<{ fileId: string; format: BankFormat } | null>(null)
@@ -69,11 +72,15 @@ export function useImport(api: ApiClient, can: BankCan, companyId: string | null
     if (!uploaded.current || !state.plan || state.busy) return
     setModel((current) => ({ ...current, busy: true, problems: null, step: 'importing' }))
     try {
-      const imported = await importStatement(api, { ...ask(state, uploaded.current.fileId), expectNew: state.plan.counts.new, ...(state.skipErrors ? { skipErrors: true } : {}) }, importKey.current)
+      const { plan } = state
+      const { fileId } = uploaded.current
+      const send = () => importStatement(api, { ...ask(state, fileId), expectNew: plan.counts.new, ...(state.skipErrors ? { skipErrors: true } : {}), ...(plan.asks ? { ourAccount: plan.asks.iban } : {}) }, importKey.current)
+      // A new account of the company: its yes asks a fresh code, as the company's own account does.
+      const imported = await (plan.asks ? guard('stepUp.sentence.newAccount', send) : send())
       setModel((current) => ({ ...current, busy: false, imported, step: 'done' }))
       onImported()
     } catch (error) {
-      setModel((current) => ({ ...current, busy: false, problems: writeProblem(error), step: 'review' }))
+      setModel((current) => ({ ...current, busy: false, problems: isStepUpCancelled(error) ? null : writeProblem(error), step: 'review' }))
     }
   }
 

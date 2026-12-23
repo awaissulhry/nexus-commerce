@@ -1,11 +1,12 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
+import { DEFAULT_SCAN_SUBJECT } from '@nexus/factory-domain/production/settings/monitoring'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, severityDoubtful, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -14,9 +15,10 @@ import { emergencyOf, siteEmergencyNumber } from '../../../platform/auth/floor/e
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
-import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isoOrNull, peopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
+import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isOwnPhone, isoOrNull, peopleCounts, type PeopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
 import { actionsOf } from './actions'
 import { photosOf } from './files'
+import { questionOf } from './owed'
 
 /**
  * The incidents' reads (B-W2b-125; design plant.incidents: band countdown chip, deadline banner, tiles, the anonymised list,
@@ -73,6 +75,9 @@ function cursorWhere(cursor: string | undefined): Prisma.IncidentWhereInput {
 }
 
 /** The list row everyone with the view sees. */
+/** The list says how many, never whether somebody is not named yet: that is asked in the record. */
+const listedPeople = (counts: PeopleCounts | undefined) => ({ count: counts?.count ?? 0, injured: counts?.injured ?? 0 })
+
 function rowOf(row: IncidentRow, extra: { people: { count: number; injured: number }; actions: { open: number; overdue: number }; inail: ReturnType<typeof inailSummaryOf>; photos: number }) {
   return {
     id: row.id,
@@ -127,7 +132,7 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
     const last = page[page.length - 1]
     return {
       now: now.toISOString(),
-      incidents: page.map((row) => rowOf(row, { people: people.get(row.id) ?? { count: 0, injured: 0 }, actions: actions.get(row.id) ?? { open: 0, overdue: 0 }, inail: inailSummaryOf(deadlines.get(row.id) ?? []), photos: photos.get(row.id) ?? 0 })),
+      incidents: page.map((row) => rowOf(row, { people: listedPeople(people.get(row.id)), actions: actions.get(row.id) ?? { open: 0, overdue: 0 }, inail: inailSummaryOf(deadlines.get(row.id) ?? []), photos: photos.get(row.id) ?? 0 })),
       nextCursor: rows.length > limit && last ? `${last.occurredAt.toISOString()}|${last.id}` : null,
       canReport: holds(actorOf(context), SAFETY_INCIDENTS_REPORT),
     }
@@ -182,15 +187,17 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
       const worker = await db.worker.findUnique({ where: { id: row.reportedByWorkerId }, select: { displayName: true } })
       if (worker) workers.set(row.reportedByWorkerId, worker.displayName)
     }
-    const devices = new Map<string, string>()
+    const devices = new Map<string, { name: string; ownPhone: boolean }>()
     if (row.deviceId) {
-      const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { name: true } })
-      if (device) devices.set(row.deviceId, device.name)
+      const device = await db.device.findUnique({ where: { id: row.deviceId }, select: { name: true, mode: true, personalWorkerId: true } })
+      if (device) devices.set(row.deviceId, { name: device.name, ownPhone: isOwnPhone(device) })
     }
     const request = row.maintenanceRequestId ? await db.maintenanceRequest.findUnique({ where: { id: row.maintenanceRequestId }, select: { id: true, status: true, unsafe: true } }) : null
-    const count = people.get(row.id) ?? { count: 0, injured: 0 }
+    const count = people.get(row.id) ?? { count: 0, injured: 0, unnamed: 0 }
+    const { question } = await questionOf(db, row.id)
     const canManage = may(context, SAFETY_INCIDENTS_MANAGE, row)
     const canPeople = may(context, SAFETY_INCIDENTS_PEOPLE, row)
+    const doubt = canPeople && row.status === 'OPEN' && severityDoubtful(row.severity as IncidentSeverity | null) && (await db.incidentPerson.count({ where: { incidentId: row.id, involvement: 'INJURED', sentToHospital: true } })) > 0
     return {
       now: now.toISOString(),
       incident: {
@@ -215,9 +222,9 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
         closed: row.closedAt ? { at: row.closedAt.toISOString(), by: row.closedById ? (users.get(row.closedById) ?? null) : null } : null,
         cancelled: row.cancelledAt ? { at: row.cancelledAt.toISOString(), by: row.cancelledById ? (users.get(row.cancelledById) ?? null) : null, reason: row.cancelReason } : null,
         /** "One person involved": everyone with the view sees the count; the names and injuries through POST …/people/open. */
-        people: { ...count, canOpen: canPeople && count.count > 0 },
+        people: { ...count, canOpen: canPeople && count.count > 0, doubt },
         actions: actions.map(({ ownerId, doneById, ...action }) => ({ ...action, owner: ownerId ? { id: ownerId, name: users.get(ownerId) ?? '' } : null, doneBy: doneById ? (users.get(doneById) ?? null) : null })),
-        inail: { deadlines: deadlines.get(row.id) ?? [], canOpen: canPeople && (deadlines.get(row.id) ?? []).length > 0, law: INCIDENT_LAW, rule: ruleOf() },
+        inail: { question, deadlines: deadlines.get(row.id) ?? [], canOpen: canPeople && (deadlines.get(row.id) ?? []).length > 0, law: INCIDENT_LAW, rule: ruleOf() },
         photos,
         version: row.version,
         canManage,
@@ -276,10 +283,17 @@ export async function floorStart(request: FastifyRequest) {
         }),
       )
     : []
+  // Who else was hurt or there: the people of the site by name, as its tablets name them. A site that keeps no names gives none: "a colleague".
+  const colleagues = await asTenantSystem(request).withClient(async (db) => {
+    const settings = await db.productionSettings.findFirst({ where: { siteId: context.siteId }, select: { scanSubject: true } })
+    if ((settings?.scanSubject ?? DEFAULT_SCAN_SUBJECT) !== 'WORKER') return []
+    return db.worker.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, displayName: true }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 500 })
+  })
   return {
     emergency: { number: local.number, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
     here: local.station ? { station: local.station, machines: local.machines } : null,
     areas: local.areas,
+    colleagues: colleagues.map((row) => ({ id: row.id, name: row.displayName })),
     anonymousKinds: [...ANONYMOUS_KINDS],
   }
 }

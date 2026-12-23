@@ -19,12 +19,13 @@ import { actorOf } from '../../../core/context'
 import { MAX_COPY_HOPS } from '../../../platform/files/content-wall'
 import { fileRecordParty, fileRecordScope, reachesFileRecord, type FileRecordScope } from '../../../platform/files/record-scope'
 import { recordLabelOf } from '../../../platform/threads/labels'
+import { unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
 import { mayOnThread, PAPER_THREAD_GATES, wallScopeOf } from '../../../platform/threads/records'
 import { holdsFile, wordsWhere } from '../../../platform/threads/designer-wall' // the designer's wall
 import { BODY_DATA_CATEGORIES } from '../../production/order-files/read'
 import { seesEveryCustomer } from '../../quality/wall'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
-import { orderLinesArtwork } from '../configurator/artwork'
+import { orderLinesArtwork } from '../configurator/line-designs'
 import { PROFILE_RECORD } from '../mtm/store'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
@@ -382,13 +383,10 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
     const [type, recordId] = key.split(':') as [string, string]
     byType.set(type, [...(byType.get(type) ?? []), recordId])
   }
-  // A customer's message in its ten seconds, or one that could not go: its files are not the office's yet (as platform/files listFiles).
-  const unsent = [...byType].length === 0 ? [] : await db.chatWait.findMany({ where: { fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] }, OR: [...byType].map(([recordType, ids]) => ({ recordType, recordId: { in: ids } })) }, select: { attachmentFileIds: true } })
   const fetched = (await db.storedFile.findMany({
     where: {
       status: removed ? 'REMOVED' : 'AVAILABLE', // s3-files (N11): ?removed=true reads the removed ones
       supersededAt: null,
-      ...(unsent.length > 0 ? { id: { notIn: unsent.flatMap((row) => row.attachmentFileIds) } } : {}),
       OR: [
         ...[...byType].map(([recordType, ids]) => ({ recordType, recordId: { in: ids } })),
         ...(upstream.size > 0 ? [{ id: { in: [...upstream.keys()] } }] : []),
@@ -400,7 +398,9 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
     take: ORDER_FILES_CAP + 1,
   })) as FileRow[]
   const truncated = fetched.length > ORDER_FILES_CAP
-  const files = fetched.slice(0, ORDER_FILES_CAP)
+  // A customer's message in its ten seconds, or one that could not go: its files are not the office's yet (as platform/files listFiles).
+  const unsent = await unsentPortalFiles(db, fetched.map((file) => file.id))
+  const files = fetched.slice(0, ORDER_FILES_CAP).filter((file) => !unsent.has(file.id))
 
   // ---- the wall, per record (its scope read once) and per file ------------------------------------------------------------
   const scopes = new Map<string, FileRecordScope>()

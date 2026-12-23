@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, Camera, Check, CircleAlert, CircleCheckBig, ClipboardPen, Clock, CloudOff, Coffee, Flame, Hand, House, Layers, MessageSquareWarning, Minus, Pause, Play, Plus, ScanLine, Send, ShieldAlert, ShieldOff, TriangleAlert, UserRoundCheck, Workflow, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, CircleAlert, CircleCheckBig, ClipboardPen, Clock, CloudOff, Coffee, Flame, Hand, Hourglass, House, Layers, MessageSquareWarning, Minus, Pause, Play, Plus, ScanLine, Send, ShieldAlert, ShieldCheck, ShieldOff, TriangleAlert, UserRoundCheck, Workflow, Wrench, X } from 'lucide-react'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner, type FloorAction, type FloorActions } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -140,6 +140,8 @@ export type OperationStep =
   | { readonly kind: 'extra'; readonly card: BundleCard; readonly back: OperationStep; readonly choices: ExtraChoices | null; readonly draft: ExtraDraft; readonly problem?: TaskProblem | null; readonly busy?: boolean }
   | { readonly kind: 'already'; readonly card: BundleCard; readonly operation: CardOperation; readonly report: CardReport; readonly undo: boolean }
   | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly card: BundleCard | null; readonly scanned: string }
+  /** The basket waits for its final inspection: calm, for the person did right and has nothing to press. */
+  | { readonly kind: 'waits'; readonly code: string; readonly message: string; readonly fix: string | null; readonly card: BundleCard; readonly scanned: string }
   | { readonly kind: 'wrongType'; readonly type: LabelType; readonly code: string }
   | { readonly kind: 'notOnTablet'; readonly code: string }
   /** Another factory's label, or a misread code. */
@@ -208,6 +210,8 @@ export interface OperationViewModel {
   timeZone?: string
   /** B-W2b-82: this person may add an unplanned operation (production.extraops.add). */
   mayAdd?: boolean
+  /** This person opens the page of the final inspection. */
+  mayInspect?: boolean
   /**
    * F-SA-247: the newest order change of the bundle's work order (null: none) and whether this tablet tapped "Got it" on it; its line
    * shows on a bundle not started here (never over a running one) and on the refusal of a held work order (STOP).
@@ -236,6 +240,7 @@ export type OperationAction =
   | { type: 'send' }
   | { type: 'retry' }
   | { type: 'home' }
+  | { type: 'inspection'; code: string }
   | { type: 'leave'; leave: boolean }
   // B-W2b-69
   | { type: 'start' }
@@ -479,6 +484,25 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
         </>
       )
       break
+
+    case 'waits': {
+      const { code } = step.card.bundle
+      const words = refusalWords({ code })(step.code)
+      const fix = words?.fix ?? step.fix
+      // The final inspection sends the basket on: its page is one press away.
+      actions = model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code }) }] : [home, scanAnother]
+      body = (
+        <>
+          <FloorState tone="info" icon={<Hourglass />} title={words?.message ?? step.message} alert>
+            <p className="fw-floor-card-code">{step.scanned}</p>
+            {fix ? <p className="fw-floor-state-text">{fix}</p> : null}
+          </FloorState>
+          {model.done ? <DoneStrip done={model.done} t={t} /> : null}
+          <UnplannedActions card={step.card} current={null} mayAdd={model.mayAdd ?? false} online={model.online} t={t} send={send} />
+        </>
+      )
+      break
+    }
 
     case 'refused': {
       const card = step.card

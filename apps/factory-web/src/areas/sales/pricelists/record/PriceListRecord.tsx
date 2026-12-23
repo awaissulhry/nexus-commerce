@@ -9,7 +9,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLive } from '../../../parties/_shared/hooks'
 import { findCustomers, findStyles, getStyle } from '../../quotes/api'
 import { activateVersion, compareVersions, getPriceList, getVersion, moveList, nextVersion, setCustomers, setPrices, type PriceEntry, type PriceListDetail, type PriceRow, type VersionAnswer } from '../api'
-import { abilitiesOf, parseListPrice, raisePlan, romeToday, tabOf, versionToShow } from '../model'
+import { abilitiesOf, onList, parseListPrice, raisePlan, romeToday, tabOf, versionToShow } from '../model'
 import { PriceListsMessages, type Loaded } from '../parts'
 import { customersProblem, readProblem, writeProblem } from '../problems'
 import type { CellState, CompareView, CustomerPick, PriceListRecordModel, RecordDialog, StylePick } from './record-model'
@@ -283,8 +283,10 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
       .catch((error: unknown) => setCompare((current) => (current.beforeId === beforeId && current.afterId === afterId ? { ...current, problem: readProblem(error), loading: false } : current)))
   }
 
+  // What this person does on THIS list (a person kept to some customers keeps the lists of theirs alone).
+  const here = onList(can, value)
   // B-W2b-343: Breaks & surcharges (its own reads and writes) and Import prices (the wizard on the list's company).
-  const breaks = useBreaks({ api, list: value, version: shown, entries: prices.answer?.entries ?? [], can, tab, dialog, setDialog: setDialogState, setDialogProblem, onList: () => void loadList() })
+  const breaks = useBreaks({ api, list: value, version: shown, entries: prices.answer?.entries ?? [], can: here, tab, dialog, setDialog: setDialogState, setDialogProblem, onList: () => void loadList() })
   const [importing, setImporting] = useState(false)
 
   const versionHref = (versionId: string, nextTab = 'prices') => `${prefix}/sales/price-lists/${encodeURIComponent(listId)}?tab=${nextTab}&version=${encodeURIComponent(versionId)}`
@@ -293,7 +295,7 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     prefix,
     tab,
     today: romeToday(),
-    can,
+    can: here,
     list: can.view ? list : { status: 'forbidden' },
     versionId: shown?.id ?? null,
     prices,
@@ -469,7 +471,7 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
         onReactivate: () => value && void listWrite(() => moveList(api, value, 'reactivate'), { tone: 'success', words: { key: 'archive.reactivated', params: { code: value.code } } }, 'archive.refusedReactivate'),
         // B-W2b-343
         breaks: breaks.actions,
-        onImport: can.manage ? () => setImporting(true) : undefined,
+        onImport: here.manage ? () => setImporting(true) : undefined,
         onDays: (entry, days) => {
           const answer = answerRef.current
           const price = parseListPrice(days.price)

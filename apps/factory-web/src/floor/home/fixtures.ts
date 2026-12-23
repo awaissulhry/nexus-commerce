@@ -1,5 +1,7 @@
 import { defineDesignScreen } from '../../lib/design/design-screen'
+import type { CallForMe } from '../calls/api'
 import { signedInFrame, onFloor } from '../frame/fixtures'
+import type { FrameModel } from '../frame/view/FloorFrameView'
 import { homeTiles, tilePage, type FloorMode } from '../model'
 import { BOXES_WAIT } from '../tasks/pack/phone/fixtures'
 import type { OpenItem } from '../tasks/scans/timing'
@@ -33,6 +35,14 @@ const home = (mode: FloorMode | null, extra: Partial<HomeViewModel> = {}, permis
 
 // B-W2b-69: "Unfinished on this tablet". Made-up tickets only.
 const open = (state: OpenItem['state'], extra: Partial<OpenItem> = {}): OpenItem => ({ bundleId: 'b-123', bundleCode: 'B-000123', operation: { id: 'op-30', seq: 30, code: 'SEW-SLV', name: 'Attaccare maniche' }, state, pausedAt: state === 'PAUSED' ? '2026-10-29T10:58:00.000Z' : null, runningSince: state === 'RUNNING' ? '2026-10-29T09:12:00.000Z' : null, pausedAtClockOut: false, ...extra })
+
+// Two people call while a window is open. Made-up people.
+const calling = (id: string, hurt: boolean, by: string, name: string): CallForMe => ({
+  emergency: null,
+  id, status: 'SENT', type: { code: hurt ? 'SAFETY' : 'TEAM_LEADER', kind: hurt ? 'OTHER' : 'SUPERVISOR', labelIt: hurt ? 'Sicurezza' : 'Capo squadra', labelEn: hurt ? 'Safety' : 'Team leader', labelI18n: {} }, group: hurt ? null : 'PROBLEM', hurt,
+  place: { told: 'STATION', name, maybe: null }, basket: null, note: null, by, device: null, sentAt: '2026-10-29T09:12:00.000Z', escalated: false, mine: false, here: false, comers: [], rung: 0, pressedAt: null, again: false, before: null, closed: null,
+})
+const TWO_CALLS: NonNullable<FrameModel['calls']> = { list: [calling('call-2', false, 'Bea Demo', 'SEW-02'), calling('call-1', true, 'Carlo Demo', 'CUT-02')], sent: {}, cards: {}, number: '112', unsent: null }
 
 export const designScreen = defineDesignScreen<HomeViewModel>({
   screen: 'SCR-022',
@@ -77,6 +87,7 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
     { id: 'phone', label: 'A person\'s own phone', model: home(null, { frame: signedInFrame('home.title', { showHome: false, station: { name: null, site: 'Stabilimento Demo Nord' } }) }, OPERATOR, false, 0, 'PHONE'), note: 'No warehouse tile: Clock, My day, Scan anything.' },
     { id: 'move-held', label: 'A page this tablet cannot open offline', model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, online: false, moveHeld: true }), offline: { held: null } }), note: 'B-W2b-F6: the screen stays and says why, here and on every floor screen: never the browser\'s error page.' },
     { id: 'no-tiles', label: 'Nothing to do with this role', model: home('cutting', {}, ['print.view']), note: 'A worker without floor.work: no tile, the words say whom to ask.' },
+    { id: 'call-over-window', label: 'Two calls while a window is open', model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, menuOpen: true, calls: TWO_CALLS }) }), note: 'A person hurt first, then who needs the leader: the cards stand in the open window, above it, with their presses; the window under them stays as it is (frame/CallsHere.tsx).' },
     { id: 'operator-menu', label: 'Operator menu open', model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, menuOpen: true }) }), note: 'Switch person (scan a badge), the language for this session, Sign out.' },
     { id: 'help', label: 'Help open', model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, helpOpen: true }) }), note: 'W1: words only; calling for help is W2b.' },
     {

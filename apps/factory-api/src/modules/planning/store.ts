@@ -58,6 +58,7 @@ export const ITEM_COLUMNS = {
   minOrderQty: true,
   orderMultiple: true,
   requiresCrViTest: true,
+  isPpeComponent: true,
   currency: true,
 } as const satisfies Prisma.ItemSelect
 export type ItemRow = Prisma.ItemGetPayload<{ select: typeof ITEM_COLUMNS }>

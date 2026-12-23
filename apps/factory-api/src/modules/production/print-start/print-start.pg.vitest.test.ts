@@ -225,9 +225,13 @@ describe('2.2 the preview: what it would do', () => {
     try {
       expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(true)
       await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, [approvalId])
-      expect((await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).designWaits).toBe(false)
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: false })
+      // The yes, and then another picture on the order: the window says that the yes was for the picture before.
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now() + interval '1 minute' WHERE id = $1`, [ids.off, newId()])
+      expect(await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)).toMatchObject({ designWaits: false, designBefore: true })
     } finally {
       await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [approvalId])
+      await force(`UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL WHERE id = $1`, [ids.off])
     }
   })
 })
@@ -272,6 +276,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
       expect(row.lines.length, JSON.stringify(row)).toBeGreaterThan(0)
       expect(seqs).toEqual(expect.arrayContaining(row.lines))
     }
+    expect(read.notCounted).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
     expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
@@ -739,10 +744,12 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
     await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = $2, "baseSize" = $3, quantity = 1 WHERE id = $1`, [unit.id, profile!.id, unit.size])
     const [style] = await admin<{ code: string; mtmAllowed: boolean; measurementTemplateId: string | null }>(`SELECT code, "mtmAllowed", "measurementTemplateId" FROM "Style" WHERE id = $1`, [unit.styleId])
     await force(`UPDATE "Style" SET "mtmAllowed" = true, "measurementTemplateId" = NULL WHERE id = $1`, [unit.styleId])
+    // Its certificate covers what is made to measure (the law's own question: production/baskets/check-once has the one that does not).
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [unit.styleId])
     try {
       // 1. The preview: warnings only (no WORK_ORDERS, no CELLS stop), a reason asked; nothing kept.
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
-      expect(preview).toMatchObject({ state: 'READY', refused: false, overrideCodes: ['MEASUREMENTS'] })
+      expect(preview).toMatchObject({ state: 'READY', refused: false, overrideCodes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] })
       const problems = preview.problems as { code: string; class: string; words: string }[]
       expect(problems.every((problem) => problem.class === 'WARN'), JSON.stringify(problems)).toBe(true)
       const measures = problems.filter((problem) => problem.code === 'MEASUREMENTS')
@@ -750,6 +757,8 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
         expect.stringContaining(`${style!.code} has no measurement template: choose the template its made-to-measure units are measured with.`),
         expect.stringContaining('wait for the factory review'),
       ])
+      // Its record says a chest, and the sizes a height too: what was not compared is said, by the place and never with a number.
+      expect(problems.find((problem) => problem.code === 'MEASURES_NOT_COMPARED')!.words).toMatch(/^Line \d+: not compared with the certificate: height\.$/)
       expect(await workOrdersOf(order)).toEqual([])
 
       // 2. The press without the reason: 409 in words, every warning listed; nothing kept.
@@ -763,9 +772,9 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
 
       // 3. With the reason: printed — the unit's work order made and RELEASED (its one cell names the profile), its one basket made at print.
       // owr-ov-b1: the override kit's shape — a reason too short, or the code not named, is still refused.
-      expect((await call('sales', 'POST', start(order), { version, ...material, override: { reason: 'no', codes: ['MEASUREMENTS'] } })).statusCode).toBe(400)
+      expect((await call('sales', 'POST', start(order), { version, ...material, override: { reason: 'no', codes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] } })).statusCode).toBe(400)
       expect((await refused('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['BOM_GAP'] } }, 409)).issues.map((issue: Json) => issue.path)).toContain('problem/MEASUREMENTS')
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['MEASUREMENTS'] } })
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] } })
       const made = await workOrdersOf(order)
       expect(made).toHaveLength(1)
       expect(made[0]!.status).toBe('RELEASED')
@@ -782,7 +791,7 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
       // 4. The print's audit names every warning it went past (`warnings`) and the override kit's note; the release's keeps its
       // override and CELLS OVERRIDDEN.
       const [printAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [order])
-      expect(printAudit!.after).toMatchObject({ printId: printed.printId, overridden: { codes: expect.arrayContaining(['MEASUREMENTS']) } })
+      expect(printAudit!.after).toMatchObject({ printId: printed.printId, overridden: { codes: expect.arrayContaining(['MEASUREMENTS', 'MEASURES_NOT_COMPARED']) } })
       expect((printAudit!.after.warnings as Json[]).filter((entry) => entry.code === 'MEASUREMENTS').map((entry) => entry.words)).toEqual(measures.map((problem) => problem.words))
       expect(printAudit!.reason ?? printAudit!.after.overridden.reason).toBeTruthy()
       const [releaseAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [made[0]!.id])
@@ -878,6 +887,7 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
     await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = $2, quantity = 1 WHERE id = $1`, [unit.id, unit.size])
     const [style] = await admin<{ mtmAllowed: boolean }>(`SELECT "mtmAllowed" FROM "Style" WHERE id = $1`, [unit.styleId])
     await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [unit.styleId])
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [unit.styleId])
     try {
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
       expect(preview).toMatchObject({ refused: false })
@@ -902,6 +912,47 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
       expect(releaseAudit!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['MEASUREMENTS']), reason: expect.any(String) })
     } finally {
       await force(`UPDATE "Style" SET "mtmAllowed" = $2 WHERE id = $1`, [unit.styleId, style!.mtmAllowed])
+    }
+  })
+
+  it('a unit whose order names no size: the size its product starts from, or "to measure" for a product that has no sizes', async () => {
+    const one = async (number: string) => {
+      await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+      const order = await orderId(number)
+      const [unit] = await admin<{ id: string; styleId: string }>(`SELECT id, "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
+      await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+      await force(`DELETE FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [order, unit!.id])
+      await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = NULL, quantity = 1 WHERE id = $1`, [unit!.id])
+      return { order, styleId: unit!.styleId }
+    }
+    const printed = async (order: string) => {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      expect(preview.refused ? JSON.stringify(preview.problems) : '').toBe('')
+      expect(preview.overrideCodes).not.toContain('SIZE_RANGE')
+      await ok('sales', 'POST', start(order), { version: await versionOf(order), ...(preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}), override: { reason: REASON, codes: preview.overrideCodes } })
+      const [made] = await workOrdersOf(order)
+      return (await admin<{ size: string; quantity: number }>(`SELECT size, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [made!.id]))[0]
+    }
+    const { order, styleId } = await one('SO-PRINT-MTMBASE')
+    const [style] = await admin<{ mtmAllowed: boolean; sizes: string[]; baseSize: string | null }>(`SELECT "mtmAllowed", sizes, "baseSize" FROM "Style" WHERE id = $1`, [styleId])
+    const covers = await admin<{ id: string; sizes: string[]; allows: boolean }>(`SELECT id, sizes, "allowsMadeToMeasure" AS allows FROM "CertificateCoverage" WHERE "styleId" = $1`, [styleId])
+    await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [styleId])
+    await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [styleId])
+    try {
+      expect(await printed(order)).toEqual({ size: style!.baseSize ?? style!.sizes[0], quantity: 1 })
+
+      // The product has no sizes at all. The law first: its certificate has to say that it covers what is made to measure.
+      await force(`UPDATE "Style" SET sizes = '{}', "baseSize" = NULL WHERE id = $1`, [styleId])
+      await force(`UPDATE "CertificateCoverage" SET sizes = '{}', "allowsMadeToMeasure" = false WHERE "styleId" = $1`, [styleId])
+      const second = await one('SO-PRINT-MTMSIZE')
+      const held = await ok('sales', 'GET', `/production/orders/${second.order}/print-start`)
+      expect(held.refused).toBe(true)
+      expect((held.problems as Json[]).filter((problem) => problem.class === 'LAW').map((problem) => problem.words).join(' ')).toContain('does not cover made-to-measure units')
+      await force(`UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = true WHERE "styleId" = $1`, [styleId])
+      expect(await printed(second.order)).toEqual({ size: 'MTM', quantity: 1 })
+    } finally {
+      await force(`UPDATE "Style" SET "mtmAllowed" = $2, sizes = $3, "baseSize" = $4 WHERE id = $1`, [styleId, style!.mtmAllowed, style!.sizes, style!.baseSize])
+      for (const cover of covers) await force(`UPDATE "CertificateCoverage" SET sizes = $2, "allowsMadeToMeasure" = $3 WHERE id = $1`, [cover.id, cover.sizes, cover.allows])
     }
   })
 })
@@ -1190,8 +1241,20 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     expect(await codes()).toContain('CUSTOMER_ASKS')
     // Today of whoever prints says the same, and who answers it; nothing of who asked.
     const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
-    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true }])
-    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false }])
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true, solvedBy: [] }])
+    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false, solvedBy: [] }])
+    // Which role answers it is said by its name, never who keeps the roles while another can; and only a role that somebody holds at the company.
+    const holds = async (name: string, rights: string[], everywhere = true) => {
+      const [role, person] = [newId(), newId()]
+      await force(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions, "updatedAt") VALUES ($1, $2, $3, $4, 'OFFICE', $5, now())`, [role, A.tenant, `custom.${role}`, name, rights])
+      await force(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, 'Made-up Person', 'ACTIVE', now())`, [person, A.tenant, `${person}@example.com`])
+      await force(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day')`, [newId(), A.tenant, person, role, everywhere, everywhere ? [] : [newId()]])
+    }
+    await holds('Seed keeper', ['orders.manage', 'roles.assign'])
+    expect((await today('printer'))[0]!.solvedBy.map((role: Json) => role.name)).toEqual(['Seed keeper'])
+    await holds('Seed sales desk', ['orders.manage'])
+    await holds('Seed other company', ['orders.manage'], false)
+    expect((await today('printer'))[0]!.solvedBy.map((role: Json) => role.name)).toEqual(['Seed sales desk'])
     await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
     expect(await codes()).not.toContain('CUSTOMER_ASKS')
     expect(await today('sales')).toEqual([])

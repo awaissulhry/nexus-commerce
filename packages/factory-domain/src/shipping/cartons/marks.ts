@@ -71,10 +71,11 @@ const WORDS = Object.freeze({
 } as const satisfies Record<MarkLanguage, { fields: Record<ShippingMarkField, string> }>)
 
 /**
- * The label of a customer with no template and a company with no default: the box and its pieces big on top, then what the
- * plan names for brand orders (the ship-to, the customer's order number, the style, the sizes) with the batch.
+ * The label of a customer with no template and a company with no default: the box and its pieces big on top, then the ship-to, the customer's
+ * order number, the colour and the sizes with the batch. Never the product: every stranger on the way reads a box, and need not know what is in
+ * it. A template that names the product was chosen, and keeps it.
  */
-export const DEFAULT_MARK_FIELDS: readonly ShippingMarkField[] = Object.freeze(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'CUSTOMER_ORDER', 'STYLE', 'COLOUR', 'SIZES', 'BATCH'])
+export const DEFAULT_MARK_FIELDS: readonly ShippingMarkField[] = Object.freeze(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'CUSTOMER_ORDER', 'COLOUR', 'SIZES', 'BATCH'])
 const DEFAULT_BIG: readonly ShippingMarkField[] = ['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO']
 export const DEFAULT_MARK_ROWS: readonly MarkTemplateRow[] = Object.freeze(rowsOfFields(DEFAULT_MARK_FIELDS).map((row) => ({ ...row, big: DEFAULT_BIG.includes(row.field) })))
 
@@ -149,7 +150,7 @@ export interface MarkRow {
   readonly named: boolean
 }
 
-/** One product in the box: a style in a colour, with its sizes. */
+/** One table of sizes: a product in a colour; '' for what the label does not say (then what it can not tell apart is one table). */
 export interface MarkGroup {
   readonly style: string
   readonly colour: string
@@ -167,7 +168,7 @@ export interface CartonMarks {
   readonly logos: readonly { readonly fileId: string }[]
   readonly box: { readonly number: number; readonly count: number | null }
   readonly pieces: number
-  /** One per style and colour in the box, in the box's order. */
+  /** One per style and colour the label names, in the box's order. */
   readonly groups: readonly MarkGroup[]
   /** In the template's order: only rows that are on and have something to show. */
   readonly rows: readonly MarkRow[]
@@ -221,12 +222,24 @@ const addressLines = (address: MarkAddress, language: MarkLanguage): string[] =>
 const styleOf = (content: MarkContent): string => markText(`${content.styleCode} ${content.styleName}`)
 const colourOf = (content: MarkContent): string => markText(content.colourwayName) || markText(content.colourwayCode)
 
-/** The products in the box, each size once (two batches of a size add up), in the style's size order. */
-export function markGroups(contents: readonly MarkContent[]): MarkGroup[] {
-  const groups = new Map<string, { style: string; colour: string; range: readonly string[]; sizes: Map<string, number> }>()
+/** What a label says of a product: a row that is switched on. */
+export interface MarkNames {
+  readonly style: boolean
+  readonly colour: boolean
+}
+const EVERYTHING: MarkNames = { style: true, colour: true }
+
+/**
+ * The products in the box, each size once (two batches of a size add up), in the style's size order. What the label does not name is not in it:
+ * two products of one colour on a label without the product are one table, never two that look the same, and never a name slipped in.
+ */
+export function markGroups(contents: readonly MarkContent[], says: MarkNames = EVERYTHING): MarkGroup[] {
+  const groups = new Map<string, { style: string; colour: string; range: string[]; sizes: Map<string, number> }>()
   for (const content of contents) {
-    const key = JSON.stringify([content.styleCode, content.colourwayCode])
-    const group = groups.get(key) ?? { style: styleOf(content), colour: colourOf(content), range: content.range ?? [], sizes: new Map<string, number>() }
+    const colour = says.colour ? colourOf(content) : ''
+    const key = says.style ? JSON.stringify([content.styleCode, says.colour ? content.colourwayCode : '']) : colour
+    const group = groups.get(key) ?? { style: says.style ? styleOf(content) : '', colour, range: [], sizes: new Map<string, number>() }
+    for (const size of content.range ?? []) if (!group.range.includes(size)) group.range.push(size)
     group.sizes.set(content.size, (group.sizes.get(content.size) ?? 0) + content.quantity)
     groups.set(key, group)
   }
@@ -236,14 +249,14 @@ export function markGroups(contents: readonly MarkContent[]): MarkGroup[] {
 const piecesOf = (contents: readonly MarkContent[]): number => contents.reduce((sum, content) => sum + content.quantity, 0)
 
 /** The sizes in words, "50 × 2 · 52 × 3", with the product before them when the box holds more than one. */
-function sizesLines(contents: readonly MarkContent[]): string[] {
-  const groups = markGroups(contents)
+function sizesLines(contents: readonly MarkContent[], says: MarkNames): string[] {
+  const groups = markGroups(contents, says)
   const sizes = (group: MarkGroup) => group.sizes.map((entry) => `${entry.size} × ${entry.quantity}`).join(' · ')
-  return groups.map((group) => (groups.length === 1 ? sizes(group) : `${group.style}, ${group.colour}: ${sizes(group)}`))
+  return groups.map((group) => (groups.length === 1 ? sizes(group) : `${[group.style, group.colour].filter((part) => part !== '').join(', ')}: ${sizes(group)}`))
 }
 
 /** The value lines of a field, empty when it has nothing to show. */
-function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLanguage): string[] {
+function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLanguage, says: MarkNames): string[] {
   switch (field) {
     case 'SHIP_TO':
       return addressLines(facts.shipTo, language)
@@ -262,7 +275,7 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     case 'COLOUR':
       return distinct(facts.contents.map(colourOf))
     case 'SIZES':
-      return sizesLines(facts.contents)
+      return sizesLines(facts.contents, says)
     case 'QUANTITY':
       return [String(piecesOf(facts.contents))]
     case 'CARTON_NUMBER':
@@ -287,10 +300,10 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
 }
 
 /** A template's row as it prints, or null: switched off, or nothing to show (no value typed on the shipment included). */
-function rowOf(row: MarkTemplateRow, facts: MarkFacts, language: MarkLanguage): MarkRow | null {
+function rowOf(row: MarkTemplateRow, facts: MarkFacts, language: MarkLanguage, says: MarkNames): MarkRow | null {
   if (!row.on) return null
   const own = row.kind === 'OWN'
-  const lines = (own ? [(row.perShipment ? facts.values[row.id] : row.text) ?? ''] : linesOf(row.field, facts, language)).map(markText).filter((line) => line !== '')
+  const lines = (own ? [(row.perShipment ? facts.values[row.id] : row.text) ?? ''] : linesOf(row.field, facts, language, says)).map(markText).filter((line) => line !== '')
   if (lines.length === 0) return null
   const name = markText(row.name ?? '')
   return {
@@ -304,10 +317,14 @@ function rowOf(row: MarkTemplateRow, facts: MarkFacts, language: MarkLanguage): 
   }
 }
 
+/** Whether a label says this: its row is there and switched on. */
+export const saysField = (rows: readonly MarkTemplateRow[], field: ShippingMarkField): boolean => rows.some((row) => row.kind === 'FIELD' && row.field === field && row.on)
+
 /** The marks of a carton from the template that prints them (packaging/rules templateFor, markRowsOf). */
 export function cartonMarks(template: MarkTemplate, facts: MarkFacts): CartonMarks {
   const language = markLanguageOf(template.language)
   const code = cartonMarkCode(facts.shipmentNumber, facts.cartonNumber)
+  const says: MarkNames = { style: saysField(template.rows, 'STYLE'), colour: saysField(template.rows, 'COLOUR') }
   return {
     language,
     code,
@@ -315,7 +332,7 @@ export function cartonMarks(template: MarkTemplate, facts: MarkFacts): CartonMar
     logos: template.logos.map((logo) => ({ fileId: logo.fileId })),
     box: { number: facts.cartonNumber, count: facts.cartonCount },
     pieces: piecesOf(facts.contents),
-    groups: markGroups(facts.contents),
-    rows: template.rows.flatMap((row) => rowOf(row, facts, language) ?? []),
+    groups: markGroups(facts.contents, says),
+    rows: template.rows.flatMap((row) => rowOf(row, facts, language, says) ?? []),
   }
 }

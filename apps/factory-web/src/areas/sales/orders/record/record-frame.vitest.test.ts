@@ -613,7 +613,8 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     // F-OC-201 (W2): the customer's new yes is asked by the ONE helper on the revision (never on the order).
     expect(source('./revised-order-ask.ts')).toContain('askApproval(')
     const money = source('./use-money-acts.ts')
-    for (const call of ['sendDepositLink(', 'recordDepositPayment(', 'sendToSdi(', 'useScheduleSteps(']) expect(money, call).toContain(call)
+    for (const call of ['sendDepositLink(', 'sendToSdi(', 'useScheduleSteps(']) expect(money, call).toContain(call)
+    expect(source('./OrderRecord.tsx')).toContain('useCameIn({') // money that came in: Finance's one window
     expect(source('./use-production-acts.ts')).toContain('useBrandHealth(')
     expect(source('./use-overview-acts.ts')).toContain('onOpenLine: setOverviewLine')
     // F-OS-101 (L5): the deliveries READ (each row's Dates cell). owb-of-lm16 (pin moved): the Parcels (n) fold's cartons read went with
@@ -877,7 +878,7 @@ describe('F-OP-129 — the order page at the end in the design screen: Review an
 
   it('a shared shipment names the other order it carries; one made elsewhere names its paper DDT (F-OP-122, F-OP-123)', () => {
     expect(textOf(draw('f-op-129-ship-shared'))).toContain('Also carries SO-2026-0151')
-    expect(textOf(draw('f-op-129-ship-elsewhere'))).toContain('Made elsewhere · DDT 123/2026')
+    expect(textOf(draw('f-op-129-ship-elsewhere'))).toContain('Made elsewhere · delivery note 123/2026')
     // owb-ss-lm1d: the typed link (F-OP-135, Track ›) is on the shipment's page (Carrier); the line opens that page.
     expect(draw('f-op-129-ship-tracking')).toMatch(/aria-label="Open shipment [^"]+"/)
   })
@@ -1004,7 +1005,7 @@ describe('Z02 cleanups — the waiting call reads the open yeses only; no date r
 
   it('a live change reads the order under the credit\'s Check again dialog (nothing typed in it), as under the deposit\'s and Before → after', () => {
     const container = readFileSync(new URL('./OrderRecord.tsx', import.meta.url), 'utf8')
-    expect(container).toContain("open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck'")
+    expect(container).toContain("open.kind !== 'depositLink' && open.kind !== 'compare' && open.kind !== 'creditCheck'")
     // Ask for a yes… keeps the typed-work guard (its note is typed).
     expect(container).not.toContain("open.kind !== 'creditAsk'")
   })

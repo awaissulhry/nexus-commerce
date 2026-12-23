@@ -17,6 +17,8 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { openInvoices, settingsFor } from '../../receivables/store'
 import { invoiceWall } from '../invoices'
+import { depositsWaitingForVat } from '../order-vat/reads'
+import { termsOfOrders } from '../terms'
 import { mayOn, officeContextOf, type Reader } from '../store'
 import { priceHoldsInvoice } from '../../sales/order-price/may-invoice'
 import { ddtDeadlines } from '../from-shipment/deadlines'
@@ -33,6 +35,9 @@ import { notSentOf } from './tax-office'
  * the draft of one is not a draft that waits. Read only.
  */
 
+/** Goods of a company outside Italy have no last day: after those that have one. */
+const NO_LAST_DAY = Number.MAX_SAFE_INTEGER
+
 const page = <T>(rows: readonly T[]): { count: number; rows: T[] } => ({ count: rows.length, rows: rows.slice(0, MAX_WORK_ROWS) })
 const nameOf = (party: { readonly legalName: string; readonly tradeName: string | null } | undefined): string => party?.tradeName?.trim() || party?.legalName || '—'
 const day = (value: Date): string => value.toISOString().slice(0, 10)
@@ -47,6 +52,9 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
   const { customers } = await shippedNotInvoiced(caller, { companyId })
   const lineIds = customers.flatMap((customer) => [...customer.ddts, ...customer.shipments].flatMap((entry) => entry.lines.map((line) => line.salesOrderLineId)))
   const { prices, names } = await caller.withClient(async (db) => ({ prices: await orderPrices(db, lineIds), names: await namesOf(db, customers.map((customer) => customer.partyId)) }))
+  // The payment terms of the orders on a row: goods of other terms are another invoice.
+  const terms = await caller.withClient((db) => termsOfOrders(db, customers.flatMap((customer) => [...customer.ddts.flatMap((ddt) => ddt.orders), ...customer.shipments.flatMap((shipment) => shipment.orders)].map((order) => order.id))))
+  const termsOf = (orders: readonly { readonly id: string }[]): string => [...new Set(orders.map((order) => terms.get(order.id) ?? ''))].sort().join('+')
   type Line = (typeof customers)[number]['ddts'][number]['lines'][number]
   // What a draft holds already waits as that draft.
   const free = (lines: readonly Line[]): Line[] => lines.filter((line) => new Dec(line.notInvoiced).minus(line.inDraft).gt(0))
@@ -64,18 +72,18 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
     return [
       ...customer.ddts.flatMap((ddt) => {
         const lines = free(ddt.lines)
-        return lines.length === 0 ? [] : [{ key: `ddt|${ddt.ddtId}`, ddtId: ddt.ddtId, shipmentId: null, salesOrderId: null, companyId: ddt.companyId, party, orders: ddt.orders, ...about(lines), leftOn: ddt.date, until: ddt.deadline.dueBy, daysLeft: ddt.deadline.daysLeft, monthly }]
+        return lines.length === 0 ? [] : [{ key: `ddt|${ddt.ddtId}`, ddtId: ddt.ddtId, shipmentId: null, salesOrderId: null, companyId: ddt.companyId, party, orders: ddt.orders, terms: termsOf(ddt.orders), ...about(lines), leftOn: ddt.date, until: ddt.deadline?.dueBy ?? null, daysLeft: ddt.deadline?.daysLeft ?? null, monthly }]
       }),
       // A shipment without a delivery note is invoiced order by order.
       ...customer.shipments.flatMap((shipment) =>
         shipment.orders.flatMap((order) => {
           const lines = free(shipment.lines).filter((line) => (line.orderId ?? shipment.orders[0]!.id) === order.id)
-          return lines.length === 0 ? [] : [{ key: `shipment|${shipment.shipmentId}|${order.id}`, ddtId: null, shipmentId: shipment.shipmentId, salesOrderId: order.id, companyId: shipment.companyId, party, orders: [order], ...about(lines), leftOn: shipment.shippedOn, until: shipment.deadline.dueBy, daysLeft: shipment.deadline.daysLeft, monthly: false }]
+          return lines.length === 0 ? [] : [{ key: `shipment|${shipment.shipmentId}|${order.id}`, ddtId: null, shipmentId: shipment.shipmentId, salesOrderId: order.id, companyId: shipment.companyId, party, orders: [order], terms: termsOf([order]), ...about(lines), leftOn: shipment.shippedOn, until: shipment.deadline?.dueBy ?? null, daysLeft: shipment.deadline?.daysLeft ?? null, monthly: false }]
         }),
       ),
     ]
   })
-  const shown = page(rows.sort((a, b) => a.daysLeft - b.daysLeft || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
+  const shown = page(rows.sort((a, b) => (a.daysLeft ?? NO_LAST_DAY) - (b.daysLeft ?? NO_LAST_DAY) || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
   // The rule the invoice itself asks (no price yet, or the customer did not agree to it), so no row looks ready that the press would refuse.
   // Asked for the rows that are shown only: it reads each order's history.
   const holds = await caller.withClient((db) => priceHoldsInvoice(db, shown.rows.flatMap((row) => row.lineIds)))
@@ -164,6 +172,7 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
         lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0)),
         currency: row.currency,
         dueDate,
+        dueDateKnown: row.dueDateKnown,
         daysLate,
         reminded: sent.length,
         remindedAt: last ? toUtcIso(last) : null,
@@ -228,6 +237,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
     return {
       asOf: today,
       goods,
+      vat: await depositsWaitingForVat(db, context, company),
       refused: await refusedOf(db, where, now),
       notSent: await notSentOf(db, where, today),
       said: holds(actor, PAYMENTS_VIEW) ? await saidOf(db, { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentNoticeWhereInput, company] }) : null,

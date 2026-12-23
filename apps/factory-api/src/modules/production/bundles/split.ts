@@ -8,8 +8,10 @@ import type { FloorContext, OfficeContext } from '../../../core/context'
 import { useScanIds } from '../../../platform/numbering/scan-ids'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { checkStopsParting } from '../../quality/final/basket-check'
+import { takeOverPlace } from '../baskets/parted'
 import { refuse as refuseChecked } from '../scans/access'
 import { floorRecordSubjectFor } from '../settings/subject'
+import { labelsAtSplit } from '../serials/label-log'
 import { assertFloorReady, bundleView, mayBundle, postedBy, printTickets, refused, ticketBase, ticketOf, ticketPrinter, workerOf } from './bundles'
 import { withTicketCodes, type TicketCodes } from './codes'
 import { deviceStationOf, lockBundle, lockCells, readBundle, readBundleByClientEvent, readCellLabels, readHeader, type BundleHeader, type BundleRow } from './store'
@@ -23,7 +25,7 @@ import { deviceStationOf, lockBundle, lockCells, readBundle, readBundleByClientE
  *   lock → the parent row FOR UPDATE → the rules (factory-domain production/bundles/split: an ACTIVE bundle of a RELEASED
  *   or IN_PROGRESS work order; a held one in words; 1 … live − 1 garments) → the next ticket code (the tenant's BUNDLE
  *   counter, or the tablet's own block with a queue event) → the child row (same cell and part, the parent's cut log
- *   entries: genealogy) → audits (child, parent, work order) → production.bundle_split.
+ *   entries: genealogy; the basket's hand moves and route: baskets/parted) → audits (child, parent, work order) → production.bundle_split.
  *
  * The parent keeps its quantity as cut (W1 freezes it); its live garments are its quantity less its children's. The
  * scans read both through bundles/flow.ts. The …_production_w2a_guards Bundle_split_check trigger is the last word. The
@@ -38,6 +40,10 @@ export interface SplitInput {
   readonly ticketCode?: string | undefined
   readonly printerId?: string | null | undefined
   readonly language?: LabelLanguage | undefined
+  /** How many of them have their garment label: only where some of the bundle have it and some not. */
+  readonly labelled?: number | undefined
+  /** The page asks it when it is refused (LABELS_AT_SPLIT); without this nobody is asked, and the labels stay with the bundle as far as they can. */
+  readonly asksLabels?: boolean | undefined
 }
 
 type Worker = FloorContext | OfficeContext
@@ -53,7 +59,7 @@ async function holdReasonOf(tools: CommandTools, workOrderId: string): Promise<s
  */
 export async function splitInCommand(
   tools: CommandTools,
-  args: { readonly parentId: string; readonly quantity: number; readonly reason: SplitReason; readonly note?: string | null | undefined; readonly clientEventId?: string | undefined; readonly ticketCode?: string | undefined; readonly language?: LabelLanguage | undefined; readonly codes: TicketCodes },
+  args: { readonly parentId: string; readonly quantity: number; readonly reason: SplitReason; readonly note?: string | null | undefined; readonly clientEventId?: string | undefined; readonly ticketCode?: string | undefined; /** How many of the garments that go off have their garment label. */ readonly labelled?: number | undefined; /** The page can ask it: refused in words where somebody has to say it. */ readonly asksLabels?: boolean | undefined; readonly language?: LabelLanguage | undefined; readonly codes: TicketCodes },
 ) {
   const context = tools.context as Worker
   const { tx } = tools
@@ -69,6 +75,12 @@ export async function splitInCommand(
   // Its final check, and its release, speaks of every garment of it: taken back first (quality/final/basket-check).
   const checked = await checkStopsParting(tx, { id: parent.id, code: parent.code, workOrderId: workOrder.id })
   if (checked) refuseChecked(checked)
+
+  // A basket with a label on some of its garments: only who holds them sees which ones go off.
+  const of = parent.part === null ? await tx.workOrder.findUnique({ where: { id: workOrder.id }, select: { style: { select: { garmentTracking: true } } } }) : null
+  const asked = of ? await labelsAtSplit(tx, { id: parent.id, cellId: parent.workOrderSizeId, tracking: of.style.garmentTracking, live: liveGarments(parent.quantity, children), quantity: args.quantity }) : null
+  if (asked && args.labelled === undefined && args.asksLabels) refused({ code: 'LABELS_AT_SPLIT', message: `Some garments of bundle ${parent.code} have their label and some have none: say how many of these ${args.quantity} have it.` })
+  if (asked && args.labelled !== undefined && (args.labelled < asked.least || args.labelled > asked.most)) refused({ code: 'LABELS_AT_SPLIT', message: `From ${asked.least} to ${asked.most} of these ${args.quantity} garments can have their label: count them once more.` })
 
   // Who it names: on the floor the site's rules (409 in words; at a station site nobody); in the office the user.
   const createdById =
@@ -91,6 +103,7 @@ export async function splitInCommand(
       part: parent.part,
       cutLogIds: [...parent.cutLogIds],
       parentBundleId: parent.id,
+      labelsTaken: asked ? (args.labelled ?? null) : null,
       deviceId: context.audience === 'floor' ? context.deviceId : null,
       clientEventId: args.clientEventId ?? null,
       createdAt: tools.now,
@@ -99,6 +112,7 @@ export async function splitInCommand(
     },
     select: { id: true },
   })
+  await takeOverPlace(tx, parent.id, { id, siteId: workOrder.siteId, workOrderId: workOrder.id })
   const live = liveGarments(parent.quantity, [...children, { quantity: args.quantity, status: 'ACTIVE' }])
   const note = args.note?.trim() || null
   const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
@@ -166,7 +180,7 @@ export async function splitBundle(caller: CommandCaller, bundleId: string, body:
   const outcome = await withTicketCodes(caller, (codes) =>
     command(caller, { name: 'production.splitBundle', idempotencyKey, input: { bundleId, ...body } }, async (tools) => {
       await lockWorkOrderIssues(tools.tx, context.tenantId, workOrder.id)
-      const split = await splitInCommand(tools, { parentId: bundleId, quantity: body.quantity, reason: body.reason, note: body.note, clientEventId: body.clientEventId, ticketCode: body.ticketCode, language: body.language, codes })
+      const split = await splitInCommand(tools, { parentId: bundleId, quantity: body.quantity, reason: body.reason, note: body.note, clientEventId: body.clientEventId, ticketCode: body.ticketCode, labelled: body.labelled, asksLabels: body.asksLabels, language: body.language, codes })
       return { bundle: split.view, parent: split.parent, ticket: split.ticket }
     }),
   )

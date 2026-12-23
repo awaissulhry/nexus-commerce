@@ -11,11 +11,14 @@ import it_ from '../../../../../messages/it/stock-now.json'
 import { HistoryView, type HistoryModel } from '../history/view/HistoryView'
 import { opensStockList, stockRights } from '../model'
 import { stockWordsFor } from '../words'
-import type { StockNow } from './api'
+import type { Act, StockNow } from './api'
 import { act, countAct, countRow, countWindow, finishedRow, leatherItem, leatherRow, lyingPart, nowRow, PLACES, stockItem, stockNow } from './fixtures'
 import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, giveBody, giveDraft, giveHeld, groupsOf, isOver, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, placeOf, placesFor, problemOf, sourcesOf, withOrder } from './model'
 import { sayWith } from './say'
+import { actWho } from './view/Acts'
 import { ActBackWindow } from './view/ActBackWindow'
+import { BandSlotContext } from '../../../../shell/office/band-slot'
+import { StockTabs } from '../view/StockTabs'
 import { CountWindow } from './view/CountWindow'
 import { GiveWindow } from './view/GiveWindow'
 import { MoveWindow } from './view/MoveWindow'
@@ -211,7 +214,7 @@ describe('"Count…"', () => {
   it('holds while a number is missing or another count holds it', () => {
     expect(countHeld(facts, typed, false)).toBeNull()
     expect(countHeld(facts, { ...typed, typed: { [countKey(facts.lines[0]!)]: 'x' } }, false)).toEqual({ key: 'count.held.number', params: { thing: 'Zip black, 60 cm' } })
-    expect(countHeld(countWindow({ countedBy: ['SC-1'] }), EMPTY_COUNT, false)?.key).toBe('count.held.other')
+    expect(countHeld(countWindow({ countedBy: ['SC-1'] }), EMPTY_COUNT, false)?.key).toBe('count.held.counts')
     expect(countHeld(countWindow({ lines: [] }), EMPTY_COUNT, false)?.key).toBe('count.held.nothing')
   })
   it('says what differs beside each line', () => {
@@ -242,6 +245,30 @@ describe('what happened', () => {
     expect(button(act({ back: { way: 'DELIVERY' } }))).toBe('DELIVERY')
     expect(button(act({ back: { way: 'NONE', why: 'CUT' } }))).toBeNull()
   })
+  it('a count names who counted and who wrote it into the stock; one name when it is one person', () => {
+    const said = (over: Partial<Act>, locale: 'en' | 'it' = 'en') => actWho(countAct(over), say[locale])
+    const count = countAct().count!
+    expect(said({ by: 'Seed Sofia' })).toBe('counted by Seed Walter, written by Seed Sofia')
+    expect(said({ by: 'Seed Sofia' }, 'it')).toBe('contato da Seed Walter, scritto da Seed Sofia')
+    expect(said({ by: 'Seed Walter' })).toBe('Seed Walter')
+    expect(said({ by: 'Seed Sofia', count: { ...count, countedBy: ['Seed Walter', 'Seed Vito'] } })).toBe('counted by Seed Walter, Seed Vito, written by Seed Sofia')
+    // A plant that shows no worker's name: who wrote it, or nobody.
+    expect(said({ by: 'Seed Sofia', count: { ...count, countedBy: [] } })).toBe('Seed Sofia')
+    expect(said({ by: null, count: { ...count, countedBy: [] } })).toBeNull()
+    expect(said({ by: 'Seed Sofia', isBack: true })).toBe('Seed Sofia')
+    expect(actWho(act({ by: 'Seed Walter' }), say.en)).toBe('Seed Walter')
+  })
+
+  it('the heading of every tab is the name of the whole, in the row the shell keeps for it', () => {
+    const claims: string[] = []
+    const slot = { element: null, claim: () => (claims.push('claimed'), () => undefined) }
+    const html = render(createElement(BandSlotContext.Provider, { value: slot }, createElement(StockTabs, { on: 'deliveries', prefix: '/w/SCA', permissions: WAREHOUSE, counts: null })))
+    // Without a row of the shell the tabs alone name the page: no second heading.
+    expect(html).not.toContain('<h1')
+    expect(html).toContain('Deliveries')
+    expect([stockWordsFor('en')('title'), stockWordsFor('it')('title')]).toEqual(['Stock', 'Giacenze'])
+  })
+
   it('the history shows each act with its amount and its button, in both languages', () => {
     const history: HistoryModel = { prefix: '/w/SCA', permissions: WAREHOUSE, counts: null, acts: [act(), countAct(), act({ id: 'mv-3', back: { way: 'NONE', why: 'CUT' } }), act({ id: 'mv-4', isBack: true, back: { way: 'NONE', why: 'IS_BACK' } })], more: true, busy: false, failed: false, q: '', show: 'all', oneThing: false, undoing: null }
     const html = render(createElement(HistoryView, { model: history, say: say.en, onAction: nothing }))

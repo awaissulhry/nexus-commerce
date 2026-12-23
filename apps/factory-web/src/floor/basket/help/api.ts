@@ -1,3 +1,4 @@
+import { SEND_LIMIT_MS } from '../../queue/model'
 import { z } from 'zod'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { askAgainWhileBusy } from '../../../lib/api/ask-again'
@@ -8,7 +9,7 @@ import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../tasks/shared/task-api'
-import { CALL_ANSWER, CALL_SEND } from '../../tasks/help/model'
+import { CALL_ANSWER, CALL_SEND, sawPress } from '../../tasks/help/model'
 
 /**
  * owb-fl8 — the calls of a basket's problems and asks on a phone (pick C: no floor chat; settles 2–5 of _owb-fl-common.md;
@@ -85,12 +86,12 @@ export type CallTypeRow = z.infer<typeof typeSchema>
 export type CallTypes = z.infer<typeof typesSchema>
 
 /** The site's active types of one group (server B: the station's route, floor.work; the office route is production.calls.view). */
-export const readCallTypes = (api: ApiClient, group: CallGroup): Promise<TaskOutcome<CallTypes>> => floorRead(api, '/production/calls/station/types', { query: { for: group }, schema: typesSchema })
+export const readCallTypes = (api: ApiClient, group: CallGroup): Promise<TaskOutcome<CallTypes>> => floorRead(api, '/production/calls/station/types', { query: { for: group }, schema: typesSchema, limitMs: SEND_LIMIT_MS })
 
 // ---- raise --------------------------------------------------------------------------------------------------------------------
 
 const raisedSchema = z.object({
-  call: z.object({ id: z.string(), status: z.string(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional() }),
+  call: z.object({ id: z.string(), status: z.string(), note: z.string().nullable().optional(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional() }),
   existing: z.boolean(),
 })
 export type Raised = z.infer<typeof raisedSchema>
@@ -114,7 +115,7 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
     kind: CALL_SEND,
     payload,
     keepsWhenBusy: true,
-    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: raisedSchema, idempotencyKey: clientEventId }),
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/calls/station', { body: { ...payload, clientEventId }, schema: raisedSchema, idempotencyKey: clientEventId, limitMs: SEND_LIMIT_MS }),
     ...(note ? { note } : {}),
   })
 }
@@ -126,10 +127,11 @@ export type AnswerStep = 'ON_THE_WAY' | 'SOLVED' | 'CANCELLED'
 /** To a person hurt also: I am here, and I cannot come (floor/calls). */
 export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
+/** `pressedAt`: a person hurt, when they pressed last as this screen knows it; it goes with the end of the call only. */
+export const answerPayload = (callId: string, step: HurtStep, pressedAt: string | null = null): Record<string, unknown> => ({ callId, step, ...(step === 'SOLVED' || step === 'CANCELLED' ? sawPress({ pressedAt }) : {}) })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep, pressedAt: string | null = null) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step, pressedAt))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 
@@ -174,7 +176,7 @@ export type DepartmentPicked = z.infer<typeof pickSchema>
 
 /** The pick: the department, and the station when the department has several at the site. Online only (it is the session). */
 export const pickDepartment = (api: ApiClient, departmentId: string, stationId?: string) =>
-  floorWrite(api, 'POST', '/floor/session/department', { body: { departmentId, ...(stationId ? { stationId } : {}) }, schema: pickSchema })
+  floorWrite(api, 'POST', '/floor/session/department', { body: { departmentId, ...(stationId ? { stationId } : {}) }, schema: pickSchema, limitMs: SEND_LIMIT_MS })
 
 /** Kinds a later PR adds to factory-domain floor-sync (server B's fl3): typed here so next build stays green until both land. */
 export const kindOf = (kind: string): FloorSyncKind => kind as FloorSyncKind

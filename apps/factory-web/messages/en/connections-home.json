@@ -166,6 +166,7 @@
     "keyKeeps_one": "Your address and your limit stay. 1 mail waits: it goes with the new password.",
     "keyKeeps_other": "Your address and your limit stay. {count} mails wait: they go with the new password.",
     "keyStays": "Your address and your limit stay. Until the new password works, the old one is used.",
+    "keyAgain": "Your address and your limit stay. Mail goes again when the new password works.",
     "other": {
       "title_one": "1 mail waits for {address}",
       "title_other": "{count} mails wait for {address}",
@@ -208,6 +209,8 @@
     "whereLine": "Three pictures, one minute",
     "show": "Show me",
     "hide": "Hide",
+    "returned": "Look for mails that came back",
+    "returnedLine": "Only letters that say “this mail did not arrive”. It reads no other letter. One press switches it off.",
     "practice": {
       "FAKE": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
       "SANDBOX": "This is a test server: mails go only to this mailbox itself, never to a customer."
@@ -253,11 +256,15 @@
     "from": "From now on mails leave from {address}. Answers come to the same mailbox.",
     "gone_one": "1 mail waited. It leaves now.",
     "gone_other": "{count} mails waited. They leave now.",
-    "oldKey": "Now delete the old password at {service}: until then it still opens your mailbox.",
+    "oldKey": "Now delete the old password at Google: until then it still opens your mailbox.",
     "waited_one": "1 thing was made while there was no mail. Look at it, then send it.",
     "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
     "sendWaited_one": "Look at it…",
-    "sendWaited_other": "Look at the {count}…"
+    "sendWaited_other": "Look at the {count}…",
+    "later": "Later",
+    "ask": "Do you want to hear when a mail did not arrive?",
+    "askLine": "The app looks in this mailbox only for letters that say so. It reads no other letter. Google has no smaller key: the app password could open the whole mailbox.",
+    "askYes": "Yes, look for these letters only"
   },
   "problem": {
     "WRONG_PASSWORD": {
@@ -294,6 +301,11 @@
       "title": "{service} says: enough mails for today",
       "do": "This mailbox sent its mails of 24 hours. Try again tomorrow.",
       "short": "enough mails for today"
+    },
+    "TOO_FAST": {
+      "title": "{service} asks us to go slower",
+      "do": "Too many mails went at once. Wait some minutes, then try again.",
+      "short": "too many mails at once, wait a little"
     },
     "NO_SUCH_SERVER": {
       "title": "This mail server does not exist",
@@ -354,6 +366,17 @@
     "title": "Pause mail?",
     "body": "No mail leaves until somebody presses “Go on”. A mail waits at most 3 days."
   },
+  "returned": {
+    "title": "Let the app look for mails that came back?",
+    "go": "Switch on",
+    "only": "It looks only for letters of a mail server that say “this mail did not arrive”.",
+    "takes": "It takes from them: which of our mails, which address, and why. Nothing else is kept.",
+    "never": "It reads no other letter. It never deletes, moves or answers one, and never marks one as read.",
+    "then": "Who sent the mail gets a task. An address is blocked only when Google itself says that it is wrong.",
+    "key": "Google has no smaller key: the app password could open the whole mailbox. The app asks for these letters only, and one press switches it off.",
+    "on": "The app looks for mails that came back.",
+    "off": "The app looks no more."
+  },
   "stop": {
     "title": "Do not send this mail?",
     "body": "It never leaves. You can write a new one at any time.",
@@ -377,7 +400,8 @@
     "let": "Mail may go to {address} again.",
     "sent_one": "1 is on its way.",
     "sent_other": "{count} are on their way.",
-    "sentSome": "{gone} of {count} are on their way. The others did not go: they stay in the list."
+    "sentSome": "{gone} of {count} are on their way. The others did not go: they stay in the list.",
+    "blocked": "No mail goes to this address any more."
   },
   "card": {
     "title": "Mail from {address}",
@@ -414,7 +438,22 @@
     },
     "answers": "Answers come to the same mailbox",
     "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it.",
-    "cameBackLine": "We cannot see mails that come back; look into this mailbox."
+    "cameBackLine": "We cannot see mails that come back; look into this mailbox.",
+    "returned": {
+      "on": "The app looks for mails that came back",
+      "looked": "Last look {at}. Came back in 30 days: {count}",
+      "notYet": "It looks when a mail has gone",
+      "only": "Only letters that say “this mail did not arrive”. It reads no other letter.",
+      "practice": "Practice: a mail to an address that begins with “wrong” or “full” comes back.",
+      "onAct": "Switch off",
+      "off": "Nobody sees mails that come back",
+      "offLine": "Look into this mailbox yourself, or let the app look.",
+      "offAct": "Let the app look…",
+      "stopped": "The app cannot look for mails that came back",
+      "stoppedLine": "The mail service does not let it read with this password. Mails still leave. Look into this mailbox yourself, or try again.",
+      "noLine": "The mail service said no three times. Mails still leave. Look into this mailbox yourself, or try again.",
+      "stoppedAct": "Try again…"
+    }
   },
   "waited": {
     "title": "Made while there was no mail",
@@ -441,6 +480,12 @@
     "ended_one": "1 invitation ended meanwhile. Invite that person again on their page.",
     "ended_other": "{count} invitations ended meanwhile. Invite those persons again on their page."
   },
+  "codes": {
+    "title_one": "Tell this person their code",
+    "title_other": "Tell each person their code",
+    "subtitle": "You see it once",
+    "why": "The invitation stays in this mailbox after it went, and who opens the mailbox can read it. So the link asks 6 numbers too. Tell them by voice, not by mail. A lost code: invite the person again. Only the newest code counts."
+  },
   "notSent": {
     "to": "To",
     "about": "About",
@@ -457,17 +502,23 @@
     "more": "Show more",
     "waits": "Waits",
     "empty": "Every mail left",
-    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox."
+    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox.",
+    "block": "Block this address"
   },
   "why": {
-    "cameBack": "It came back: the address does not work. It is blocked now.",
+    "back": {
+      "WRONG_ADDRESS": "It came back: the address does not work. It is blocked now.",
+      "WRONG_NOT_BLOCKED": "It came back: a mail server says that the address does not work. It is not blocked. Ask them.",
+      "FULL": "It came back: the mailbox there is full. Send it again later, or call them.",
+      "REFUSED": "It came back: their mail server did not take it. Reach them another way."
+    },
     "complained": "The person said it is spam. The address is blocked now.",
     "unknown": "The mail service did not take it.",
     "waits": {
       "DAILY_LIMIT": "Today’s mails are used up. It goes by itself.",
       "PAUSED": "Mail is paused.",
       "SIGN_IN": "The mailbox must be connected again.",
-      "NO_ANSWER": "The mail service does not answer. The app tries again.",
+      "NO_ANSWER": "The mail service does not answer, or asked us to go slower. The app tries again.",
       "NOT_NOW": "The mail service does not take this mail now. The app tries again."
     },
     "code": {
@@ -482,6 +533,7 @@
       "NOT_REACHED": "The mail service did not answer.",
       "NOT_SAFE": "The mail server is not safe.",
       "NOT_NOW": "The mail service did not take this mail at that moment.",
+      "TOO_FAST": "Too many mails went at once. The mail service closed the line.",
       "ADDRESS_REFUSED": "The mail service did not take an address. Look for a wrong letter.",
       "TOO_BIG": "The mail is too big. Send the files as a link.",
       "MAIL_REFUSED": "The mail service did not take this mail.",
@@ -514,7 +566,7 @@
     "since": "Since",
     "let": "Let mail go…",
     "empty": "No address is blocked",
-    "emptyLine": "No mail goes to an address that stands here. We cannot see mails that come back; look into your mailbox.",
+    "emptyLine": "No mail goes to an address that stands here: a mail came back from it, or somebody of us stopped it.",
     "reason": {
       "BOUNCE": "A mail came back: the address did not work",
       "COMPLAINT": "The person said our mail is spam",
@@ -573,7 +625,8 @@
     "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",
     "SENT_ANEW": "The same was sent anew meanwhile. This one would arrive a second time.",
     "RECORD_OVER": "The order was cancelled meanwhile. Nothing was sent.",
-    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
+    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped.",
+    "CANNOT_LOOK": "The app can look for mails that came back only in a Google mailbox."
   },
   "refused": "This did not work: {why}",
   "failed": "This did not work. Try again.",

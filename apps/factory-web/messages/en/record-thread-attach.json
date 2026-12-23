@@ -44,6 +44,7 @@
     "tooMany": "At most {max} files in one message",
     "officeFile": "Share or take off the office-only file first",
     "stay": "These files are the office’s. Showing them to {party} needs the right to share files: take them off, or write to “Office only”",
+    "notOwn": "“{name}” is a file of this record. To {party} you send only what you put in yourself: take it off, or ask a colleague who may share files",
     "mailLimit": "Files over 10 MB together cannot go by email — send fewer"
   },
   "clip": {

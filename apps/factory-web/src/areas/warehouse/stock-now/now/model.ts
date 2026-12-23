@@ -257,7 +257,7 @@ export function differenceOf(says: string, counted: string): Difference {
 }
 export const countedOf = (line: CountRow, draft: CountDraft, comma: boolean): string => draft.typed[countKey(line)] ?? typed(line.says, comma)
 export function countHeld(facts: CountWindow, draft: CountDraft, comma: boolean): Phrase | null {
-  if (facts.countedBy.length > 0) return { key: 'count.held.other', params: { number: facts.countedBy.join(', ') } }
+  if (facts.countedBy.length > 0) return { key: 'count.held.counts', params: { count: facts.countedBy.length, number: facts.countedBy.join(', ') } }
   if (facts.tooMany) return { key: 'count.held.many' }
   const line = facts.lines.find((entry) => differenceOf(entry.says, countedOf(entry, draft, comma)).state === 'NO_NUMBER')
   if (line) return { key: 'count.held.number', params: { thing: line.item.name } }

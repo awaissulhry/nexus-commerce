@@ -1,13 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { isPerPersonCode, placeLocaleOf, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeLocaleOf, placeOfStation, placeShown, stationShown, type PlaceLocale } from '@nexus/factory-domain/production/calls/place'
 import { hereSince, hurtStatus, isOldCall, lifeOf, RING_EVERY_MINUTES } from '@nexus/factory-domain/production/calls/ring'
 import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import { actorOf } from '../../../core/context'
-import { readsHealthOfCall } from '../../safety/incidents/call-health'
+import { opensHealthOfCall, readsHealthOfCall } from '../../safety/incidents/call-health'
 import type { CallContext } from './access'
 import { siteNumberOf } from './emergency'
 import { placeReaderOf } from './place-words'
@@ -39,6 +39,7 @@ export const CALL_COLUMNS = {
   // Where its sender stands, when not at the station (factory-domain calls/place); whose call it is.
   standsElsewhere: true,
   place: true,
+  callerPlace: true,
   perPerson: true,
   reasonCode: true,
   requestedQuantity: true,
@@ -88,9 +89,9 @@ export const statusOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'seenAt' | 
 export const onTheWayOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'onTheWayAt' | 'onTheWayById' | 'comers'>): { readonly at: Date | null; readonly by: string | null } =>
   row.perPerson && isOpenCall(row.status) ? { at: row.comers[0]?.comingAt ?? null, by: row.comers[0]?.personId ?? null } : { at: row.onTheWayAt, by: row.onTheWayById }
 
-/** The health in a call for a person hurt (its words, its answer, who called): once it is closed only safety and the caller read it (safety/incidents/hurt-calls). */
+/** The health in a call for a person hurt (its words, its answer, who called): once it is closed only the caller reads it here; the safety people open it through their own door (safety/incidents/call-health). */
 export const readsHealth = (context: CallContext, row: Pick<CallRow, 'siteId' | 'station' | 'status' | 'workerId' | 'type'>): boolean =>
-  readsHealthOfCall(actorOf(context), scopeOfCall(row), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)
+  readsHealthOfCall(actorOf(context), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)
 
 /** A call's company and site, for can(). */
 export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ companyId: row.station.companyId, siteId: row.siteId })
@@ -176,6 +177,11 @@ export interface CallPlace {
   readonly deviceStationId: string | null
   /** The session's department pick (FloorSession.departmentId); null: none. */
   readonly departmentId: string | null
+  /**
+   * Where they stood in their last session on their own phone, and have not said today (FloorSession.placeToldAt): asked ("Still at Cutting?"),
+   * never named as the place of a call. Null: said, or none.
+   */
+  readonly notSaid: { readonly departmentId: string; readonly stationId: string | null } | null
   /** The device is a PHONE (its words when no station is known). */
   readonly phone: boolean
 }
@@ -184,13 +190,15 @@ export interface CallPlace {
  * The device's current session's department pick (FloorSession.departmentId, .stationId; set by POST /floor/session/department,
  * cleared with the session). Only the session of the worker signed in now counts; none → nulls.
  */
-export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: string; readonly actorId: string }): Promise<{ readonly departmentId: string | null; readonly stationId: string | null; readonly phone: boolean }> {
+export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: string; readonly actorId: string }): Promise<Pick<CallPlace, 'departmentId' | 'stationId' | 'notSaid' | 'phone'>> {
   const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { mode: true, currentSessionId: true } })
   const phone = device?.mode === 'PHONE'
-  if (!device?.currentSessionId) return { departmentId: null, stationId: null, phone }
-  const session = await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { workerId: true, endedAt: true, departmentId: true, stationId: true } })
-  if (!session || session.workerId !== context.actorId || session.endedAt !== null) return { departmentId: null, stationId: null, phone }
-  return { departmentId: session.departmentId ?? null, stationId: session.stationId ?? null, phone }
+  const nowhere = { departmentId: null, stationId: null, notSaid: null, phone }
+  if (!device?.currentSessionId) return nowhere
+  const session = await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { workerId: true, endedAt: true, departmentId: true, stationId: true, placeToldAt: true } })
+  if (!session || session.workerId !== context.actorId || session.endedAt !== null) return nowhere
+  if (session.departmentId !== null && session.placeToldAt === null) return { ...nowhere, notSaid: { departmentId: session.departmentId, stationId: session.stationId } }
+  return { departmentId: session.departmentId, stationId: session.stationId, notSaid: null, phone }
 }
 
 /** How far a tablet's clock may be off, and a tap before its sign-in was kept, and the sign-in still counts. */
@@ -219,9 +227,9 @@ export async function callPlaceOf(db: Reader, context: { readonly deviceId: stri
   if (session.stationId) {
     const station = await db.station.findUnique({ where: { id: session.stationId }, select: { lineId: true, status: true } })
     // The office closed that station since: the person stands at none, and their call goes to who hears it all the same.
-    if (station?.status === 'ACTIVE') return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
+    if (station?.status === 'ACTIVE') return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, notSaid: null, phone: session.phone }
   }
-  return { stationId: device.stationId, lineId: device.lineId, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
+  return { stationId: device.stationId, lineId: device.lineId, deviceStationId: device.stationId, departmentId: session.departmentId, notSaid: session.notSaid, phone: session.phone }
 }
 // ── end owb-fl3 ──
 
@@ -405,15 +413,16 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   // The office's own read: the floor's role reads nothing of the alarms.
   const ringing = new Set(options.callers ? (await db.callAlarm.findMany({ where: { callId: { in: rows.flatMap((row) => (row.perPerson ? [row.id] : [])) }, endedAt: null, nextRoundAt: { not: null } }, select: { callId: true } })).map((alarm) => alarm.callId) : [])
   const waiting = await waitingOf(db, rows.map((row) => row.id))
-  const elsewhere = rows.filter((row) => row.standsElsewhere || row.place !== null)
-  const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
+  const elsewhere = rows.filter((row) => row.standsElsewhere || row.callerPlace !== null)
+  const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place ?? row.callerPlace, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
   return rows.map((row) => {
     // In the language of who reads it.
-    const read = row.standsElsewhere || row.place !== null ? readPlace({ place: row.place, companyId: row.station.companyId }) : null
-    const said = row.standsElsewhere ? read : null
+    const said = row.standsElsewhere ? readPlace({ place: row.place, companyId: row.station.companyId }) : null
+    const caller = row.callerPlace === null ? null : readPlace({ place: row.callerPlace, companyId: row.station.companyId })
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
     const health = readsHealth(context, row)
+    const withCaller = (place: { readonly code: string; readonly name: string }) => (caller && health ? { ...place, name: stationShown(place.name, caller.place, caller.locale) } : place)
     return {
       id: row.id,
       version: row.version,
@@ -426,11 +435,15 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       old: row.perPerson && isOldCall(row, row.comers, now),
       /** The last sign of life of a call for a person hurt: of the caller, or of who saw it or comes. */
       aliveAt: row.perPerson ? toUtcIso(lifeOf(row, row.comers)) : null,
+      /** When they pressed last. */
+      pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
-      // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet. Where a person hurt
-      // went from their station is told as their words are.
-      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: read && health ? stationShown(row.station.name, read.place, read.locale) : row.station.name }) },
+      // Where its sender stood: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet. Where who called for a
+      // person hurt is since is told as their words are.
+      station: { id: row.station.id, ...withCaller(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
       saidPlace: said ? { name: said.place } : null,
+      /** The place of the call alone, in the reader's language: its station, or what was said; null: not said yet. */
+      where: said ? said.place : placeOfStation(row.station),
       calledBy: callers && health && row.perPerson && row.workerId ? (callers.get(row.workerId)?.name ?? null) : null,
       emergency: row.perPerson ? (numbers.get(row.siteId) ?? null) : null,
       ring: row.perPerson ? { count: row.rungCount, comingAt: iso(row.comers.at(-1)?.comingAt ?? null), here: row.comers.some((comer) => hereSince(row, comer) !== null), rings: ringing.has(row.id) } : null,
@@ -441,6 +454,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       note: health ? row.note : null,
       /** A closed call for a person hurt keeps words this reader does not read: only the safety people do. */
       healthHidden: !health && row.healthErasedAt === null,
+      /** This reader may open them there: who called and what was said, each opening recorded (POST /safety/incidents/calls/:callId/open). */
+      healthOpens: !health && row.healthErasedAt === null && opensHealthOfCall(actorOf(context), scopeOfCall(row)),
       reasonCode: row.reasonCode,
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),

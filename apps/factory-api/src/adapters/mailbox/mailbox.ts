@@ -1,9 +1,11 @@
 import { z } from 'zod'
-import { isPassingProblem, MAILBOX_PORTS, mailboxProblemOf, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import { isPassingProblem, MAILBOX_PORTS, MAILBOX_SERVICES, mailboxProblemOf, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import type { FakeSes } from '../ses/fake'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
 import { SecretError } from '../../platform/secrets/envelope'
-import type { MailboxAdapter, MailboxKey, OutgoingMail, SentMail } from '../../platform/email-out/port'
+import { RETURN_SERVICES } from '@nexus/factory-domain/email/returned'
+import type { MailboxAdapter, MailboxKey, OutgoingMail, ReturnedAsk, ReturnedLetters, SentMail } from '../../platform/email-out/port'
+import { ImapError, lookForReturned, READING_SERVERS } from './imap'
 import { internetRoad, SmtpError, visitMailServer, type SmtpRoad } from './smtp'
 
 /**
@@ -16,6 +18,7 @@ import { internetRoad, SmtpError, visitMailServer, type SmtpRoad } from './smtp'
  *   send          one connection for one mail. SANDBOX (a test server): only to the mailbox's own address, so nothing ever reaches
  *                 a customer from there
  *   check         signs in and leaves: nothing is sent
+ *   returned      looks for letters that say "this mail did not arrive", and for nothing else (imap.ts)
  *
  * What the mail service says becomes one of the codes of factory-domain email/mailbox (ProviderError.problem), so a page says it in
  * plain words. An answer, even a refusal, means that the service is up: the gateway's circuit does not count it.
@@ -38,6 +41,11 @@ export function problemOf(error: SmtpError): MailboxProblem {
 
 const refusal = (code: MailboxProblem, message: string, answered: boolean, response?: unknown): ProviderError =>
   new ProviderError(`Mail service: ${message}`, { problem: code, retryable: isPassingProblem(code), answered, response })
+
+const returnedSchema = z.object({ service: z.enum(MAILBOX_SERVICES), address: z.string().min(3) })
+/** One look: a sign-in, a question, and a few letters. */
+export const RETURNED_VISIT_MS = 40_000
+const countsOf = ({ letters, reports, strangers, others, skipped }: ReturnedLetters) => ({ letters, ours: reports.length, strangers, others, skipped })
 
 export interface MailboxAdapterOptions {
   /** Default: the internet (smtp.ts internetRoad). Tests give a made-up server on this machine. */
@@ -88,20 +96,52 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
       return mail ? { sesMessageId: `smtp-${mail.outboundId}` } : null
     } catch (error) {
       if (!(error instanceof SmtpError)) throw error
-      throw refusal(problemOf(error), error.message, error.answer !== null, { smtp: error.answer?.code ?? null, enhanced: error.answer?.enhanced ?? null, step: error.step, network: error.network })
+      // A mailbox that is only tried says nothing about the one that is connected: its account's circuit does not count it.
+      throw refusal(problemOf(error), error.message, key !== null || error.answer !== null, { smtp: error.answer?.code ?? null, enhanced: error.answer?.enhanced ?? null, step: error.step, network: error.network })
+    }
+  }
+
+  async function returned(call: GatewayCall, ask: ReturnedAsk): Promise<ReturnedLetters> {
+    if (call.account.mode === 'FAKE') throw refusal('OTHER', 'a FAKE account uses the fake mailbox', true)
+    const settings = returnedSchema.safeParse(call.account.settings)
+    const server = settings.success ? READING_SERVERS[settings.data.service] : undefined
+    const own = settings.success ? RETURN_SERVICES[settings.data.service] : undefined
+    if (!settings.success || !server || !own) throw refusal('OTHER', 'this mailbox cannot be asked what came back', true)
+    const password = await keptPassword(call)
+    if (!password) throw refusal('WRONG_PASSWORD', 'no key is kept for this mailbox', true)
+    try {
+      const letters = await lookForReturned({
+        host: server.host,
+        port: server.port,
+        own,
+        login: { user: settings.data.address, password },
+        ask,
+        signal: AbortSignal.any([call.signal, AbortSignal.timeout(options.visitMs ?? RETURNED_VISIT_MS)]),
+        open: (signal) => road.open(server, true, signal),
+      })
+      // The ledger keeps how many, never which.
+      call.answer({ response: countsOf(letters) })
+      return letters
+    } catch (error) {
+      if (!(error instanceof ImapError)) throw error
+      const code: MailboxProblem = error.network === null ? (error.wrongKey ? 'WRONG_PASSWORD' : 'NOT_NOW') : NOT_SAFE.test(error.network) ? 'NOT_SAFE' : 'NOT_REACHED'
+      // Reading is another door than sending: when it does not open, mails still go, so the account's circuit does not count it.
+      throw refusal(code, error.message, true, { step: error.step, network: error.network })
     }
   }
 
   return Object.freeze({
     send: async (call: GatewayCall, mail: OutgoingMail, key: MailboxKey | null = null) => (await visit(call, mail, key))!,
     check: async (call: GatewayCall, key: MailboxKey | null = null) => void (await visit(call, null, key)),
+    returned,
   })
 }
 
 /**
  * The mailbox of a FAKE account (local and test: the practice factory): nothing leaves the process, a mail is kept where the fake
  * SES keeps its own (so the practice factory's test mailbox shows it). It lets in every key that looks like an app password, and
- * says "wrong password" to any other, so both answers can be seen there.
+ * says "wrong password" to any other, so both answers can be seen there. A mail to an address that begins with `wrong` or `full` comes
+ * back, so this can be seen too.
  */
 export function fakeMailbox(ses: FakeSes): MailboxAdapter {
   const signIn = async (call: GatewayCall, key: MailboxKey | null) => {
@@ -116,6 +156,16 @@ export function fakeMailbox(ses: FakeSes): MailboxAdapter {
     async check(call: GatewayCall, key: MailboxKey | null = null) {
       await signIn(call, key)
       call.answer({ httpStatus: 200 })
+    },
+    async returned(call: GatewayCall, ask: ReturnedAsk) {
+      await signIn(call, null)
+      const reports = (await ask.sentLately()).flatMap(({ mailId, addresses }) => {
+        const failed = addresses.flatMap((address) => (address.startsWith('wrong') ? [{ address, code: '5.1.1' }] : address.startsWith('full') ? [{ address, code: '5.2.2' }] : []))
+        return failed.length > 0 ? [{ mailId, own: true, report: { failed, later: 0 } }] : []
+      })
+      const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, skipped: 0, stuck: null, mailboxRefuses: false, at: { validity: 1, uid: 0 } }
+      call.answer({ response: countsOf(letters) })
+      return letters
     },
   })
 }

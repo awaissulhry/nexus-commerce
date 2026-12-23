@@ -122,6 +122,8 @@ export const sheetSchema = z.object({
     noNumber: z.number(),
     done: z.boolean(),
     ok: z.boolean().nullable(),
+    /** No garment has a label yet: nothing is scanned at this inspection. */
+    later: z.boolean().optional(),
     words: z.string(),
     scans: z.number(),
     batchNumber: z.string().nullable(),
@@ -180,7 +182,7 @@ export const readPlans = (api: ApiClient, workOrderId: string, lotSize: number) 
 const openedSchema = z.object({ inspection: z.object({ id: z.string(), version: z.number() }) })
 
 /** Opens the inspection on the plan: the lot only, the plan gives the sample inside the command (keep `key` for a resend). */
-export const openOnPlan = (api: ApiClient, body: { workOrderId: string; lotSize: number; planId: string }, key: string) =>
+export const openOnPlan = (api: ApiClient, body: { workOrderId: string; lotSize: number; planId: string; basketIds?: readonly string[] }, key: string) =>
   floorWrite(api, 'POST', '/quality/inspections', { body, schema: openedSchema, idempotencyKey: key })
 
 export const readSheet = (api: ApiClient, inspectionId: string, language: string) => floorRead(api, `/quality/inspections/${seg(inspectionId)}/sheet`, { query: { language }, schema: sheetSchema })

@@ -6,15 +6,15 @@ import { CALL_COLUMNS, openCallOf, type CallRow, type Reader } from './store'
 /**
  * Whose open call a second tap shows. A call for help never waits behind the call of another person:
  *
- *   SAFETY                       one call for each person, also at one station (two people hurt are two calls): the open one of the person
- *                                signed in, whatever device they press; where a call names nobody, the one this device sent within the
- *                                minute (a second tap): a later press may be somebody else's, so it is a call of its own
+ *   SAFETY                       who calls is often not who is hurt, so a person may have several open calls, and a press closes none of them: which
+ *                                of them it answers is factory-domain calls/press (./station.ts). Here only the second tap of one press is
+ *                                the same call: ten seconds; where a call names nobody a minute, unless the press says "another person"
  *   at no station                one call for each device and kind, and for each person named: the open one this device sent for them
  *   every other kind, at a       one call for each station and kind, whoever presses there: the machine is down once
  *   station
  *
- * The database keeps the same three rules (…_production_help_call_place_guards; of a call that names nobody only the second tap, ten seconds),
- * so two taps in one moment end as one call.
+ * The database keeps the same three rules (…_production_help_call_place_guards; of a person hurt only the second tap, ten seconds), so two taps in one
+ * moment end as one call.
  */
 
 export interface Presser {
@@ -27,7 +27,7 @@ export interface Presser {
   readonly stationId: string | null
   /** When they pressed. */
   readonly pressedAt: Date
-  /** The press says that it is for another person than the open call's (a device where nobody is signed in). */
+  /** The press says that it is for another person than the open calls'. */
   readonly another?: boolean | undefined
 }
 
@@ -37,17 +37,17 @@ const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
 const safetyOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ perPerson: true, workerId: who.workerId, ...(who.workerId === null ? { deviceId: who.deviceId } : {}) })
 const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ standsElsewhere: true, perPerson: false, bundleId: null, deviceId: who.deviceId, workerId: who.workerId })
 
-/** Of the SAFETY calls that name nobody only one of the same moment is surely the same person's. */
+/** Of the calls for a person hurt only one of the same moment is surely about the same person. */
 const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt' | 'another'>): Prisma.HelpCallWhereInput => {
-  const moment = who.another ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs
-  return who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - moment), lte: new Date(who.pressedAt.getTime() + moment) } }
+  const moment = who.another || who.workerId !== null ? CALL_LIMITS.anotherPressMs : CALL_LIMITS.samePressMs
+  return { sentAt: { gte: new Date(who.pressedAt.getTime() - moment), lte: new Date(who.pressedAt.getTime() + moment) } }
 }
 
-/** Every open call for a person hurt that is this person's (it names nobody: this device's). */
-export const safetyCallsOf = (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>
-  db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 20, select: CALL_COLUMNS })
+/** The open calls for a person hurt that are this person's (they name nobody: this device's): the twenty newest, the newest last. No press closes one. */
+export const safetyCallsOf = async (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>
+  (await db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], take: 20, select: CALL_COLUMNS })).reverse()
 
-/** The person's own open call of the kind, or null. */
+/** The person's own open call of the kind that a press of this moment is the second tap of, or (every kind but SAFETY) that it shows; or null. */
 export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
   if (!isPerPersonCode(who.type.code) && who.stationId !== null) return openCallOf(db, who.stationId, who.type.id, null)
   return db.helpCall.findFirst({
@@ -59,7 +59,8 @@ export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | n
 
 /** The person's last call for a person hurt, closed since this moment; null: none, or they have an open one. */
 export async function closedSafetyOf(db: Reader, who: Omit<Presser, 'type' | 'stationId' | 'pressedAt'>, since: Date): Promise<CallRow | null> {
-  const last = await db.helpCall.findFirst({ where: { siteId: who.siteId, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: CALL_COLUMNS })
+  // One that is about the same person as another call was closed by nobody.
+  const last = await db.helpCall.findFirst({ where: { siteId: who.siteId, lapsedAt: null, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: CALL_COLUMNS })
   const at = last?.solvedAt ?? last?.cancelledAt ?? null
   return last && at && at >= since ? last : null
 }
@@ -79,18 +80,20 @@ export interface LatePress {
 /**
  * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was SOLVED after they pressed.
  * They called again another way and got their help, so the late press rings nobody. A call that was taken back answers nothing: nobody came.
- * SAFETY is about the person, wherever they called from. Every other kind is about a place, and help for another machine is no help for
- * this one: only a call from the same station or department answers it, or one from no station that is said to be there or whose place nobody said.
+ * Every kind but SAFETY: it is about a place, and help for another machine is no help for this one, so only a call from the same station or department
+ * answers it, or one from no station that is said to be there or whose place nobody said. A press for a person hurt is never answered like this: a
+ * solved call rings nobody, and who pressed may have found another person (./station.ts sendCall).
  */
-export function answeredSince(db: Reader, press: LatePress): Promise<CallRow | null> {
-  const samePlace: Prisma.HelpCallWhereInput = isPerPersonCode(press.type.code) || press.bundleId !== null
+export function answeredSince(db: Reader, press: LatePress): Promise<CallRow[]> {
+  const samePlace: Prisma.HelpCallWhereInput = press.bundleId !== null
     ? {}
     : press.station === null
       ? { standsElsewhere: true, ...(press.place === null ? {} : { OR: [{ place: null }, { place: press.place }] }) }
       : { OR: [{ standsElsewhere: false, stationId: press.station.id }, { standsElsewhere: true, place: null }, { standsElsewhere: true, place: placeOfStation(press.station) }] }
-  return db.helpCall.findFirst({
+  return db.helpCall.findMany({
     where: { siteId: press.siteId, typeId: press.type.id, bundleId: press.bundleId, workerId: press.workerId, teamId: null, status: 'SOLVED', solvedAt: { gte: press.pressedAt }, AND: [samePlace] },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+    take: 20,
     select: CALL_COLUMNS,
   })
 }

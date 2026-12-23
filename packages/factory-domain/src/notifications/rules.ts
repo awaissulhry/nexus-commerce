@@ -110,9 +110,13 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
   'notifications.mailbox.refuses': { en: 'The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why', it: 'Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché' },
   'notifications.mailbox.limitSet': { en: '{actor} set the limit of {title} to {count} mails in 24 hours', it: '{actor} ha messo il limite di {title} a {count} email in 24 ore' },
+  'notifications.mailbox.returnsOn': { en: '{actor} switched on: the app looks in {title} for letters that say “this mail did not arrive”', it: '{actor} ha acceso: l’app cerca in {title} le lettere che dicono «questa email non è arrivata»' },
+  'notifications.mailbox.returnsOff': { en: '{actor} switched off: the app no longer looks in {title} for mails that came back', it: '{actor} ha spento: l’app non cerca più in {title} le email tornate indietro' },
+  'notifications.mailbox.returnsStopped': { en: 'The app cannot look in {title} for mails that came back: open Connections. Mails still leave', it: 'L’app non può cercare in {title} le email tornate indietro: apri Connessioni. Le email partono lo stesso' },
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
+  'notifications.mailbox.connectedLooks': { en: '{actor} connected the mailbox {title}: mails leave from it now, and the app looks there for letters that say “this mail did not arrive”', it: '{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»' },
   'notifications.mailbox.disconnected': { en: '{actor} disconnected the mailbox {title}: no mail leaves from it any more', it: '{actor} ha scollegato la casella {title}: da lì non parte più nessuna email' },
   'notifications.mailbox.paused': { en: '{actor} paused the mailbox {title}: mails wait', it: '{actor} ha messo in pausa la casella {title}: le email aspettano' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).
@@ -146,6 +150,10 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-GB29 (G221): a pre-production gate marked done, or started before, to its owner ({record}: the order's number).
   'notifications.planning.gatePassed': { en: 'A gate you own on order {record} was marked done', it: 'Un gate di cui sei responsabile sull’ordine {record} è stato segnato come fatto' },
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
+  // The customer answered to the piece that was made first (modules/production/one-first/notices.ts): to who made it and who prints the rest
+  // ({record}: the order's number).
+  'notifications.production.firstYes': { en: 'The customer said yes to the first piece of order {record}: make the rest', it: 'Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto' },
+  'notifications.production.firstChange': { en: 'The customer wants a change on the first piece of order {record}', it: 'Il cliente vuole un cambio sul primo pezzo dell’ordine {record}' },
   // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
   // missing, or to who may release it as the second person ({record}: the basket's code).
   'notifications.quality.releaseDeclaration': { en: 'Basket {record} passed its check. The EU declaration is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto' },
@@ -153,13 +161,24 @@ export const MESSAGE_TEMPLATES = {
   'notifications.quality.releaseBothPapers': { en: 'Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket', it: 'Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto' },
   'notifications.quality.releaseCertificate': { en: 'Basket {record} passed its check. The certificate is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releasePaper': { en: 'Basket {record} passed its check. A paper is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto' },
+  // A stock count ({title}: its place or material) waits for its second person, or for somebody who may correct the stock.
+  'notifications.counts.second': { en: '{actor} asks you for the second yes: count {record} of {title}', it: '{actor} ti chiede il secondo sì: conteggio {record} di {title}' },
+  'notifications.counts.apply': { en: '{actor} counted {title}. Look at count {record} and write it into the stock', it: '{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza' },
+  'notifications.counts.approved': { en: '{actor} said yes to count {record} of {title}: write it into the stock', it: '{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza' },
+  'notifications.counts.takenBack': { en: '{actor} took back count {record} of {title}: the stock is as it was before', it: '{actor} ha annullato il conteggio {record} di {title}: la giacenza è come prima' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
   'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
+  // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
+  'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
+  'notifications.safety.reportRefusedDue': { en: '{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}', it: '{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}' },
+  'notifications.safety.reportRefusedLate': { en: '{record}: a report of an accident that did not arrive is late: it was to be read by {title}', it: '{record}: una segnalazione di infortunio non arrivata è in ritardo: era da leggere entro {title}' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
+  'notifications.safety.fatalOpen': { en: 'Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}' },
+  'notifications.safety.fatalOpenLate': { en: 'Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before
   // ({kind}: the file's name; {title}: the expiry date, Europe/Rome), to the record's owner and its followers.
@@ -173,6 +192,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.partners.linkAsked': { en: 'Somebody asks for a new link for {title} of {record}: send it only to the number or address you know', it: 'È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci' },
   'notifications.partners.triesEnded': { en: 'Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost', it: 'Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono' },
   'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
+  // An office login (platform/auth/office/notices.ts), to the person who sent the link ({title}: whose login).
+  'notifications.logins.codeTries': { en: 'Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail', it: 'Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail' },
+  'notifications.logins.passwordByLinkMine': { en: 'Your password was changed by a link. If it was not you, tell your office at once', it: 'La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio' },
+  'notifications.logins.passwordByLink': { en: 'The password of {title} was changed by a link. Ask them if it was them', it: 'La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the
@@ -293,6 +316,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.customerAcceptedChange': { en: '{customer} accepted the changed order {record}', it: '{customer} ha accettato l’ordine modificato {record}' },
   'notifications.orders.customerRefusedChange': { en: '{customer} refused the changed order {record}: it waits on us', it: '{customer} ha rifiutato l’ordine modificato {record}: ora tocca a noi' },
   'notifications.orders.cameIn': { en: '{customer} sent an order: {record}', it: '{customer} ha inviato un ordine: {record}' },
+  'notifications.orders.priceNotAsked': { en: '{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself', it: '{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu' },
+  'notifications.orders.depositNotAsked': { en: '{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now', it: '{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato' },
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },

@@ -1,3 +1,4 @@
+import { countedPrices, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { startWithLastColumns, startWithLastLayout } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns; s2-grid: and layout
@@ -47,7 +48,7 @@ import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
 import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { draftPrivacy } from '../../brand-privacy/portal' // N22
-import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { factsOf, factsOfLine, namedByCustomer, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
 import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
@@ -269,6 +270,8 @@ export const requestNumberFor = (door: DraftWriter['door'], row: { readonly numb
 const orderNumberFor = (door: DraftWriter['door'], order: { readonly number: string; readonly customerSeq: number | null; readonly customerRef: string | null }): string =>
   door === 'portal' ? ownNumberWords(order.customerSeq, order.customerRef) : order.number
 
+const priceThen = (line: { readonly unitPrice: { toString(): string }; readonly priceToFollow: boolean }): string | null => (line.priceToFollow ? null : line.unitPrice.toString())
+
 async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promise<Map<string, SourceFacts>> {
   const ids = [...new Set(lines.flatMap((line) => (line.sourceOrderLineId ? [line.sourceOrderLineId] : [])))]
   if (ids.length === 0) return new Map()
@@ -276,9 +279,11 @@ async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promis
   const rows = await writer.scoped((client) =>
     client.salesOrderLine.findMany({
       where: { id: { in: ids }, order: { partyId: writer.partyId } },
-      select: { id: true, kind: true, unitPrice: true, styleRevisionId: true, order: { select: { id: true, number: true, customerRef: true, orderDate: true, customerSeq: true /* B-TH-304 */ } }, sizes: { select: { size: true, quantity: true } } },
+      select: { id: true, kind: true, unitPrice: true, priceToFollow: true, styleRevisionId: true, order: { select: { id: true, number: true, customerRef: true, orderDate: true, customerSeq: true /* B-TH-304 */ } }, sizes: { select: { size: true, quantity: true } } },
     }),
   )
+  // At the customer's door the price of then is the one they know (sales/order-price/counted).
+  const counted = writer.door === 'portal' ? await writer.inTenant((db) => countedPrices(db, [...new Set(rows.map((row) => row.order.id))])) : new Map<string, CountedOrder>()
   const revisionIds = [...new Set(rows.flatMap((row) => (row.styleRevisionId ? [row.styleRevisionId] : [])))]
   const revisions = revisionIds.length === 0 ? new Map<string, number>() : await writer.inTenant(async (db) => new Map((await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision])))
   // W2b-5 (B-W2b-280): a fee line is never a reorder's source.
@@ -294,7 +299,7 @@ async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promis
         orderDate: dayText(row.order.orderDate)!,
         line: {
           kind: row.kind,
-          unitPrice: row.unitPrice.toString(),
+          unitPrice: priceThen(counted.get(row.order.id)?.lines.get(row.id) ?? row),
           revision: row.styleRevisionId ? (revisions.get(row.styleRevisionId) ?? null) : null,
           sizes: row.sizes.filter((size) => size.size !== null && size.quantity > 0).map((size) => ({ size: size.size!, quantity: size.quantity })),
         },
@@ -455,7 +460,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const removedLines = officeAdds ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
-  const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
+  const materials = officeAdds
+    ? await writer.inTenant(async (db) => materialsOf(db, row.partyId, writer.locale, writer.door === 'portal' ? await namedByCustomer(db, { companyId: row.companyId, partyId: row.partyId, day }) : undefined))
+    : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remade = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110 "Remake of SEED-SO-0013"): the office's read adds the past order's OFFICE number —
@@ -471,7 +478,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
   const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
-  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
+  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
@@ -1372,7 +1379,8 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
     for (const line of catalogueLines(await readLines(tools.tx, [row.id]))) { // B-CP-005: catalogue lines only
       const now = prices.get(line.id) ?? null // owr-s4-1: by line (a leather is per line)
       const before = priceOrNull(line.unitPriceShown)
-      if (now === null || (before !== null && Number(before) === Number(now))) continue
+      // One that is there no more goes too: the price comes later.
+      if (before === null ? now === null : now !== null && Number(before) === Number(now)) continue
       await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { unitPriceShown: now, version: { increment: 1 } }, select: { id: true } })
       changed.push({ lineId: line.id, before, after: now })
     }

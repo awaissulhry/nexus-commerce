@@ -292,6 +292,11 @@ export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // F-CA-117 (customer People & addresses, lane ca-; Z16): a delivery address a customer added in the portal (its record: the
   // customer) is checked on the customer's People & addresses, at its Addresses — never every Party link (RECORD_PAGES stays).
   DELIVERY_ADDRESS: '/sales/customers/[id]?tab=people#addresses',
+  // Garments that wait for the final inspection of their order (its record: the work order): the Quality check page at that order.
+  FINAL_INSPECTION: '/quality/check?open=[id]',
+  // What a supplier changed or sent is answered on the supplier's own page, at its Documents: never on its page as a customer.
+  SUPPLIER_CHANGE: '/purchasing/suppliers/[id]?tab=documents',
+  SUPPLIER_DOCUMENT: '/purchasing/suppliers/[id]?tab=documents',
 })
 
 /** An API list route → the web page that shows it (with the same query). */

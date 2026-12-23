@@ -5,6 +5,7 @@ import type { GateView, ReleasedScopeView, SetScopeBody } from '@nexus/factory-d
 import { isWhole, orderedScope, sameScope, scopeCells, scopeWords, waitingWords, widenProblems, type ReleaseScope, type ScopeStyle } from '@nexus/factory-domain/product/release/scope'
 import type { WorkOrderScope } from '@nexus/factory-domain/product/release/work-orders'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
+import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { assertMayWrite, bumpRevision, contextOf, findRevision, lockStyleRow, readColourways, readRevisionFor } from '../bom/store'
@@ -61,9 +62,9 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
     await requireEditRule(tx, styleId, draft ? 'DRAFT' : 'RELEASE')
 
     const held = await readScopeRow(tx, revisionId)
-    const range = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true } })
+    const range = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, mtmAllowed: true } })
     const colourways = await readColourways(tx, styleId)
-    const style: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: range.sizes }
+    const style: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: range.sizes, toMeasure: isToMeasureOnly(range) }
     const before = orderedScope(held.scope, style)
     const next = orderedScope({ colourwayIds: body.colourwayIds, sizes: body.sizes }, style)
     // A later release that adds nothing is refused (the gate's preview of the same scope is not).
@@ -111,13 +112,13 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
 
 /** What the style's RELEASED revision is released for, with its cells (null revision: none released). */
 export async function releasedScopeOf(db: Reader, styleId: string): Promise<ReleasedScopeView> {
-  const style = await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, sizes: true } })
+  const style = await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, sizes: true, mtmAllowed: true } })
   if (!style) throw new NotFoundError('Style not found.')
   const revision = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
   if (!revision) return { style: { id: style.id, code: style.code }, revision: null, scope: null, cells: [], waiting: null }
   const held = await readScopeRow(db, revision.id)
   const colourways = await readColourways(db, styleId)
-  const scopeStyle: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: style.sizes }
+  const scopeStyle: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: style.sizes, toMeasure: isToMeasureOnly(style) }
   const scope = orderedScope(held.scope, scopeStyle)
   const cells = scopeCells(scope, scopeStyle)
   const codeOf = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))

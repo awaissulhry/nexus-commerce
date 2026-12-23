@@ -273,14 +273,14 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
           {initialOf(name)}
         </span>
       )}
-      {/* The logo is decoration beside the name in text: the theme is the `.dark` class, the dark logo a second image. */}
+      {/* The logo says the name, so no text repeats it. The theme is the `.dark` class, the dark logo a second image. */}
       {brand?.logoUrl && (
         <>
-          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
-          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt="" />}
+          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt={name ?? ''} />
+          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt={name ?? ''} />}
         </>
       )}
-      <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>
+      {!brand?.logoUrl && <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>}
     </div>
   )
 }
@@ -881,7 +881,8 @@ function FirstVisit({
   const switchLocale = useLocaleSwitch()
   const [name, setName] = useState(screen.displayName)
   const [summaries, setSummaries] = useState<Summaries>('DAILY')
-  const [accepted, setAccepted] = useState(false)
+  /** The terms this person said yes to; null: none. */
+  const [acceptedFor, setAcceptedFor] = useState<string | null>(null)
   const [checked, setChecked] = useState<ReturnType<typeof firstVisitProblems> | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const acceptBox = useRef<HTMLInputElement>(null)
@@ -889,9 +890,9 @@ function FirstVisit({
   const company = portalName ?? t('head.portal')
   const problems = checked ?? (model.fieldErrors ? { name: model.fieldErrors.name, terms: model.fieldErrors.terms } : {})
   const terms = screen.terms
-  // The terms shown changed (another language, a newer version): the yes was for the other text.
+  // The terms shown changed (another language, a newer version): the yes was for the other text, so the tick is off as they are drawn.
   const shownTerms = terms.state === 'ready' ? `${terms.locale}:${terms.label}` : terms.state
-  useEffect(() => setAccepted(false), [shownTerms])
+  const accepted = acceptedFor === shownTerms
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -988,7 +989,7 @@ function FirstVisit({
                 checked={accepted}
                 onChange={(event) => {
                   const on = event.currentTarget.checked
-                  setAccepted(on)
+                  setAcceptedFor(on ? shownTerms : null)
                   // The yes was given: the "accept the terms" problem goes at once, not at the next press.
                   setChecked(problemsAfterTick(problems, on))
                 }}

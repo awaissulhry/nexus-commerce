@@ -45,7 +45,7 @@ import { AskBar, ComposerHeld, ComposerRow, composerKeys, LinkBar, ReaderTabs, R
 import { audienceOf, audiencesOf, AUDIENCE_TONE, draftForAudience, hintKey, voiceAudienceOf, type Audience, type VoiceAudience } from '../model'
 import { answersFloor, crossedAsked, floorAsks, floorToOf, floorToWords, withoutCrossed, type FloorTo } from '../model'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
-import { roomDraft } from '../model'
+import { hintName, roomDraft } from '../model'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
@@ -54,7 +54,7 @@ import { CameraButton } from '../../attachments/view/AttachmentTray'
 import { RepliesInBoxContext } from '../../helpers/view/SavedReplies'
 import '../../parts/parts.css'
 import '../composer.css'
-import { MailNowLine } from '../../../mail-now/view/MailNowLine'
+import { MailNowLine, type MailOf } from '../../../mail-now/view/MailNowLine'
 
 export interface ComposerProps {
   context: ComposerContext
@@ -66,6 +66,8 @@ export interface ComposerProps {
   /** The draft carries files (a message of files alone may go). */
   hasFiles?: boolean
   sending?: boolean
+  /** Reply mode, a customer that all companies share: in whose name this mail goes. */
+  mail?: MailOf | null | undefined
   /** Reply mode: To, Cc and Subject (B-TH-207). */
   recipients?: ReactNode
   /** The files of the message (B-TH-206). */
@@ -300,6 +302,8 @@ export function Composer(props: ComposerProps) {
           tone: AUDIENCE_TONE[one],
           icon: <Icon size={14} aria-hidden />,
           label: tabWords(one),
+          // Through the office the whole sentence gets shorter: the line over the box says it too.
+          ...(one === 'customer' ? { name: context.passOn ? tabWords(one) : party } : {}),
           pressed: audience === one,
           held,
           ...(one === 'floor' && !room ? { about: context.recordType === 'SalesOrder' ? t('floor.onOrder', { limit: FLOOR_TEXT }) : t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT }) } : {}),
@@ -452,7 +456,7 @@ export function Composer(props: ComposerProps) {
   // The microphone stands where Send stands while the box is empty: every reader but an e-mail's.
   const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context) && !filesStay(draft, context))
   const mic = micShows ? { label: t('voice.office.record'), onRecord: voice.start } : null
-  const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party })
+  const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party: hintName(party) })
 
   return (
     <ComposerRow
@@ -466,7 +470,7 @@ export function Composer(props: ComposerProps) {
         props.recipients && (
           <>
             {props.recipients}
-            <MailNowLine hand="message" />
+            <MailNowLine hand="message" mail={props.mail} />
           </>
         )
       }

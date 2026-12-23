@@ -56,7 +56,7 @@ const REQUESTS: OfficeRequest[] = [
     question: 'Il logo sul petto: posizione e misura come nel file?',
     answer: { at: '2026-11-06T15:05:00.000Z', typedName: 'Marco Esempio', words: 'Il logo va 2 cm più in alto.', via: 'PORTAL', personName: 'Marco Esempio', markup: null },
     links: [],
-    may: { withdraw: false },
+    may: { withdraw: false, takeFilesBack: true },
     version: 2,
   }),
   request(4, { kind: 'LEATHER', status: 'WITHDRAWN', withdrawn: { at: '2026-11-05T09:00:00.000Z', byName: 'Carlo Prova', reason: 'Cambiato fornitore della pelle.' }, links: [{ id: id(304), email: null, expiresAt: '2026-11-09T16:00:00.000Z', used: false, revoked: true, lastUsedAt: null }], may: { withdraw: false }, version: 2 }),
@@ -104,5 +104,6 @@ export const designScreen = defineDesignScreen<ApprovalsWindowCaseModel>({
     { id: 'link-once', label: 'The link given once', model: base({ link: { url: 'https://factory.example.com/l#token=demo-token-not-real', label: 'SO-2026-0042' }, notice: { key: 'note.linkOnce', tone: 'info' } }), note: 'Copy the link; it is not shown again.' },
     { id: 'mailed', label: 'Asked by e-mail', model: base({ notice: { key: 'note.mailed', tone: 'success' } }) },
     { id: 'withdraw', label: 'Withdraw (the confirm)', model: base({ withdraw: { requestId: REQUESTS[0]!.id, reason: '' } }) },
+    { id: 'files-back', label: 'Take the file of an answered request back (the confirm)', model: base({ withdraw: { requestId: REQUESTS[2]!.id, reason: '' } }) },
   ],
 })

@@ -50,7 +50,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
                   <b>{t(standing.mine ? 'passedByYou' : 'passed', { piece: basketNameOf(row.code), time: formatDateTime(standing.passedAt, { locale }) })}</b>
                   {standing.faults ? <span>{t('passedOver', { words: standing.faults })}</span> : null}
                   {waits.length > 0 || standing.secondPerson ? (
-                    <ul className="fw-q-lines">
+                    <ul className="fw-qc-things">
                       {waits.map((wait) => (
                         <WaitLine key={wait.code} wait={wait} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
                       ))}
@@ -88,7 +88,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
 export function PagePane({ model, row }: { readonly model: QualityCheckModel; readonly row: WaitingRow }) {
   const t = useT(CHECK_NS)
   const why = row.way.why === 'OPEN_CHECK' || row.way.why === 'PASSED_CHECK' || row.way.why === 'OLD_RELEASE' || row.way.why === 'PART' ? row.way.why : 'PLAN'
-  const href = row.way.inspectionId ? `${model.prefix}/quality/inspections/${encodeURIComponent(row.way.inspectionId)}` : `${model.prefix}/quality/inspections?new=1`
+  const href = row.way.inspectionId ? `${model.prefix}/quality/inspections/${encodeURIComponent(row.way.inspectionId)}` : `${model.prefix}/quality/inspections?new=1&workOrder=${encodeURIComponent(row.workOrderId)}`
   return (
     <>
       <PaneHead model={model} rows={[row]} />

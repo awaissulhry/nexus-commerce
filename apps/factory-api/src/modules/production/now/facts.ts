@@ -6,6 +6,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import type { CommandTx } from '../../../core/command'
 import { reasonWords, type ReasonFact } from '../../../platform/reasons/service'
 import { basketFacts, LIVE_WORK, type BasketFact } from '../baskets/board-store'
+import { STANDING_PRINT } from '../print-start/standing'
 import type { Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
 
@@ -39,9 +40,9 @@ const ORDER = {
   promiseDate: true,
   customerRef: true,
   portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 },
-  prints: { where: { kind: 'FIRST' }, select: { id: true }, take: 1 },
+  prints: { where: STANDING_PRINT, select: { id: true }, take: 1 },
   orderTeams: { where: { endedAt: null }, orderBy: { inCharge: 'desc' }, select: { team: { select: { id: true, name: true } } } },
-  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { siteId: true, quantity: true, style: { select: { name: true } } } },
+  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { id: true, siteId: true, quantity: true, styleId: true, colourwayId: true, style: { select: { name: true } } } },
 } as const satisfies Prisma.SalesOrderSelect
 export type OrderNow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER }>
 
@@ -76,13 +77,20 @@ export async function basketsNow(db: Reader, actor: Actor, sites: readonly SiteN
   return { ...read, facts: await notLeft(db, read.facts) }
 }
 
-/** Without the baskets whose garments left: a cell's sent garments take its ready baskets away, one after the other. */
+/**
+ * Without the baskets whose garments left: a cell's sent garments take its ready baskets away, one after the other. When every garment of the
+ * cell is gone, all its baskets are, also one that nobody scanned on to the end: a parcel handed over by hand leaves its basket where it was.
+ */
 async function notLeft(db: Reader, facts: readonly BasketFact[]): Promise<BasketFact[]> {
-  const cells = [...new Set(facts.filter((fact) => fact.ready).map((fact) => fact.workOrderSizeId))]
+  const cells = [...new Set(facts.map((fact) => fact.workOrderSizeId))]
   if (cells.length === 0) return [...facts]
   const sent = await db.shipmentLine.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cells }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }, _sum: { quantity: true } })
   const leftOf = new Map(sent.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
+  const allOf = new Map<string, number>()
+  for (const fact of facts) allOf.set(fact.workOrderSizeId, (allOf.get(fact.workOrderSizeId) ?? 0) + fact.quantity)
+  const gone = new Set(cells.filter((cell) => (leftOf.get(cell) ?? 0) > 0 && leftOf.get(cell)! >= allOf.get(cell)!))
   return facts.filter((fact) => {
+    if (gone.has(fact.workOrderSizeId)) return false
     const left = fact.ready ? (leftOf.get(fact.workOrderSizeId) ?? 0) : 0
     if (left < fact.quantity) return true
     leftOf.set(fact.workOrderSizeId, left - fact.quantity)

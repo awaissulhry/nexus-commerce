@@ -237,6 +237,12 @@ export function hidesFromList(text: string, grades: readonly string[], comma: bo
   return { hides: read.hides.map((hide) => newHide({ supplierCode: hide.supplierCode ?? '', area: typed(hide.area, comma), grade: hide.grade && grades.includes(hide.grade) ? hide.grade : null })), skipped: read.skipped }
 }
 
+/** What a customer gives is kept as a lot of theirs, also of a thing we keep without lots; leather kept hide by hide comes on its own page. */
+export const comesAsLot = (tracking: string): boolean => tracking === 'LOT' || tracking === 'NONE'
 /** Less than is still due of something was typed (nothing, or not whole): then a person may say that this is all. */
 export const comesShort = (lines: readonly { readonly open: string }[], came: readonly string[]): boolean =>
   lines.some((line, index) => compareDecimals(numberOf(came[index] ?? '') ?? '0', line.open) < 0)
+/** More than is still due of something was typed: what is over goes to the customer's other orders. */
+export const comesOver = (lines: readonly { readonly open: string }[], came: readonly string[]): boolean => lines.some((line, index) => compareDecimals(numberOf(came[index] ?? '') ?? '0', line.open) > 0)
+/** Nothing of these came, before or now: "that is all" does not end them, nobody could make the order without them. */
+export const staysAsked = <Line extends { readonly came: boolean }>(lines: readonly Line[], came: readonly string[]): readonly Line[] => lines.filter((line, index) => !line.came && compareDecimals(numberOf(came[index] ?? '') ?? '0', '0') === 0)

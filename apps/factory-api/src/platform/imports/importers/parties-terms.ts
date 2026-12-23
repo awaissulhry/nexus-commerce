@@ -9,7 +9,7 @@ import { termsOfRow, TERMS_COLUMNS, type ImportedTerms } from '@nexus/factory-do
 import type { PartyRole } from '@nexus/factory-domain/parties/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { assignmentPlan } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { PAYMENT_TERMS_VIEW } from '@nexus/factory-domain/sales/terms/permissions'
 import type { InvoiceTiming } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -17,7 +17,7 @@ import { ApiError } from '../../../core/errors'
 import { serverClock } from '../../../core/time'
 import { givePriceListInCommand } from '../../../modules/sales/pricelists/assignments'
 import { listCodesOf, listProblemFor } from '../../../modules/sales/pricelists/lists'
-import { dayText } from '../../../modules/sales/pricelists/store'
+import { dayText, priceListWall, whyNotGive } from '../../../modules/sales/pricelists/store'
 // Types only: the registry lists the parties adapter, which uses this file.
 import type { CheckRow, ImportScope } from '../registry'
 
@@ -128,7 +128,13 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
   const listCodes = [...new Set(rows.map((row) => text(row.values.list)).filter((code): code is string => code !== null))]
   const lists = await client.priceList.findMany({ where: { OR: [{ code: { in: listCodes } }, { id: { in: listIds } }] }, select: LIST })
   const listByCode = new Map(lists.map((row) => [row.code, row]))
+  const seen = new Set((await client.priceList.findMany({ where: { AND: [{ code: { in: listCodes } }, priceListWall(actor)] }, select: { id: true } })).map((row) => row.id))
   const listById = new Map(lists.map((row) => [row.id, row]))
+  const notToGive = new Map<string, string>()
+  for (const list of lists) {
+    const why = seen.has(list.id) ? await whyNotGive(client, actor, list) : null
+    if (why) notToGive.set(list.id, why)
+  }
 
   // The dated list history (B-W2b-16) of the customers whose list a row changes: at most one change per customer per day.
   const changing = rows.flatMap((row) => {
@@ -155,10 +161,10 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
     const listCode = text(row.values.list)
     if (listCode !== null) {
       const list = listByCode.get(listCode)
-      if (!list || !can(actor, PRICE_LISTS_VIEW, scoped(list.companyId))) issues.push({ column: 'list', message: `No price list ${listCode} you may see.` })
+      if (!list || !seen.has(list.id)) issues.push({ column: 'list', message: `No price list ${listCode} you may see.` })
       else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', message: `You may not give customers ${list.code}: that needs the right to keep price lists.` })
       else {
-        const problem = listProblemFor(list, subject)
+        const problem = notToGive.get(list.id) ?? listProblemFor(list, subject)
         if (problem) issues.push({ column: 'list', message: problem })
         else if (party && list.id !== party.priceListId) {
           const rowsOfParty = history.filter((entry) => entry.partyId === party.id).map((entry) => ({ id: entry.id, priceListId: entry.priceListId, validFrom: dayText(entry.validFrom)!, validTo: dayText(entry.validTo) }))

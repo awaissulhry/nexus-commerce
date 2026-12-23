@@ -47,7 +47,8 @@ export type AuthScreen =
   | { kind: 'reset'; code?: boolean }
   | { kind: 'reset-done' }
   | { kind: 'invite-checking' }
-  | { kind: 'invite'; tenant: string; email: string; displayName: string; expiresAt: string }
+  /** `code`: the invitation asks the code the office told. */
+  | { kind: 'invite'; tenant: string; email: string; displayName: string; expiresAt: string; code?: boolean }
   /**
    * The invitation was accepted: the authenticator app is offered (required by some roles). `noCompany`: the person
    * has no role yet, so there is nothing to open (an administrator gives the roles).
@@ -83,7 +84,7 @@ export type AuthAction =
   /** A forced or reset password. */
   | { type: 'new-password'; password: string; code?: string }
   | { type: 'forgot'; company: string; email: string }
-  | { type: 'accept'; displayName: string; password: string }
+  | { type: 'accept'; displayName: string; password: string; code?: string }
   /** Glitch hunt B24: read the invitation again after a read that failed in passing (the page keeps the token). */
   | { type: 'retry' }
   | { type: 'enrol'; now: boolean }
@@ -481,31 +482,26 @@ function NewPasswordForm({
   asksCode = false,
 }: Omit<FormProps<null>, 'screen'> & { email: string | null; submit: string; after?: ReactNode; asksCode?: boolean }) {
   const t = useT('auth')
-  const [code, setCode] = useState('')
-  const [codeMissing, setCodeMissing] = useState(false)
+  const told = useToldCode(asksCode, autoFocus)
   const [values, setValues] = useState({ password: '', confirmation: '' })
   const order = NEW_PASSWORD_FIELDS
   const fields = useFieldProblems(errors, order)
-  useFirstFocus(autoFocus, fields.refs, order)
+  useFirstFocus(autoFocus && !asksCode, fields.refs, order)
   const change = (name: (typeof order)[number], value: string) => {
     setValues((current) => ({ ...current, [name]: value }))
     fields.clear(name)
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const missing = asksCode && !OFFICE_CODE.test(code.trim())
-    setCodeMissing(missing)
-    if (busy || !fields.accept(checkNewPassword(values, { email })) || missing) return
-    onAction?.({ type: 'new-password', password: values.password, ...(asksCode ? { code: code.trim() } : {}) })
+    if (busy) return
+    const fine = fields.accept(checkNewPassword(values, { email }))
+    if (!told.accept() || !fine) return
+    onAction?.({ type: 'new-password', password: values.password, ...told.sent })
   }
   return (
     <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
-      {asksCode ? (
-        <Field label={t('newPassword.code')} hint={t('newPassword.codeHint')} error={codeMissing ? t('newPassword.codeMissing') : undefined}>
-          <Input name="office-code" inputMode="numeric" autoComplete="off" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} />
-        </Field>
-      ) : null}
+      {told.field}
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
         <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
@@ -577,26 +573,66 @@ function ForgotForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
   )
 }
 
+/** The six numbers the office told beside a mailed link: the first field, where the cursor starts; `accept` says it when they are missing. */
+function useToldCode(asked: boolean, autoFocus: boolean | undefined) {
+  const t = useT('auth')
+  const box = useRef<HTMLInputElement>(null)
+  const [code, setCode] = useState('')
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    if (asked && autoFocus) box.current?.focus()
+  }, [asked, autoFocus])
+  return {
+    sent: asked ? { code: code.trim() } : {},
+    accept: () => {
+      const fine = !asked || OFFICE_CODE.test(code.trim())
+      setMissing(!fine)
+      if (!fine) box.current?.focus()
+      return fine
+    },
+    field: asked ? (
+      <Field label={t('newPassword.code')} hint={t('newPassword.codeHint')} error={missing ? t('newPassword.codeMissing') : undefined}>
+        <Input
+          ref={box}
+          name="office-code"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={6}
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value)
+            setMissing(false)
+          }}
+        />
+      </Field>
+    ) : null,
+  }
+}
+
 function InviteForm({ screen, busy, problem, errors, autoFocus, onAction }: FormProps<Extract<AuthScreen, { kind: 'invite' }>>) {
   const t = useT('auth')
   const [values, setValues] = useState({ displayName: screen.displayName, password: '', confirmation: '' })
+  const told = useToldCode(screen.code === true, autoFocus)
   const order = INVITE_FIELDS
   const fields = useFieldProblems(errors, order)
-  useFirstFocus(autoFocus, fields.refs, INVITE_FOCUS)
+  useFirstFocus(autoFocus && screen.code !== true, fields.refs, INVITE_FOCUS)
   const change = (name: (typeof order)[number], value: string) => {
     setValues((current) => ({ ...current, [name]: value }))
     fields.clear(name)
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (busy || !fields.accept(checkInvitation(values, screen.email))) return
-    onAction?.({ type: 'accept', displayName: values.displayName, password: values.password })
+    if (busy) return
+    const fine = fields.accept(checkInvitation(values, screen.email))
+    if (!told.accept() || !fine) return
+    onAction?.({ type: 'accept', displayName: values.displayName, password: values.password, ...told.sent })
   }
   return (
     <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={screen.email} readOnly hidden />
+      {told.field}
       <Field label={t('invite.name')} hint={t('invite.nameHint')} error={fields.text('displayName')}>
         <Input ref={fields.bind('displayName')} name="name" autoComplete="name" value={values.displayName} onChange={(event) => change('displayName', event.target.value)} />
       </Field>

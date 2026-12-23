@@ -20,6 +20,7 @@ export const manifest = defineManifest({
   // The whole payment taken back in one press (the handler asks payments.record too, for what it comes off).
   'POST /payments/:paymentId/take-back': { audiences: ['office'], permission: 'payments.void', scope: 'record' },
   'POST /payments/:paymentId/undo': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
+  'POST /payments/deposit-requests/:depositRequestId/invoice': { audiences: ['office'], permission: 'invoices.issue', scope: 'record' },
   'POST /payments/deposit-requests/:depositRequestId/link': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'GET /payments/link/deposit': { audiences: ['link'], permission: 'links.open', scope: 'record' },
   // B-W2a-61 (FIN-127, FIN-122; refunds.ts, credit-balance.ts): refunds to customers (money out: payments.refund; a refund
@@ -48,6 +49,9 @@ export const manifest = defineManifest({
   'POST /payments/link/pay/intents': { audiences: ['link'], permission: 'links.open', scope: 'party' },
   'GET /payments/link/pay/intents/:intentId': { audiences: ['link'], permission: 'links.open', scope: 'party' },
   'GET /portal/payments/open-items': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
+  // "I paid it": told for one paper or many, taken back while nobody answered (an invoice also asks portal.payments.view: ./online/paid-notices).
+  'POST /portal/payments/notices': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
+  'POST /portal/payments/notices/take-back': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
   'GET /portal/payments/statement': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
   'GET /portal/payments/statement/pdf': { audiences: ['partner'], permission: 'portal.payments.view', scope: 'party' },
   'POST /portal/payments/intents': { audiences: ['partner'], permission: 'portal.payments.pay', scope: 'party' },

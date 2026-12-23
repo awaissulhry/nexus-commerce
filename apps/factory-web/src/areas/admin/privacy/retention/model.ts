@@ -1,4 +1,4 @@
-import { RULE_LIMITS, type RetentionAction } from '@nexus/factory-domain/privacy/retention/retention'
+import { leastMonthsOf, RULE_LIMITS, type RetentionAction } from '@nexus/factory-domain/privacy/retention/retention'
 import type { StepUpModel } from '../../shared/model'
 import type { Read } from '../model'
 import type { Phrase } from '../requests/model'
@@ -24,8 +24,9 @@ export const retentionCan = (permissions: readonly string[]): RetentionCan => {
 }
 
 /** The record types the sweep knows (B-W2b-405's registry), each worded `dp.ret.type.<Type>.*`; any other: "Other records". */
-// B-TH-053: Inquiry — the prospects of closed requests.
-export const RETENTION_TYPE_NAMES = ['ReportRun', 'CronRun', 'IntegrationErrorItem', 'InboundEmail', 'ExportJob', 'Invoice', 'Inquiry'] as const
+// B-TH-053: Inquiry — the prospects of closed requests. HelpCall: the health in the calls for a hurt person. ApprovalRequest, LinkEvidence: the
+// address and the browser of an answer.
+export const RETENTION_TYPE_NAMES = ['ReportRun', 'CronRun', 'IntegrationErrorItem', 'InboundEmail', 'ExportJob', 'Invoice', 'Inquiry', 'HelpCall', 'ApprovalRequest', 'LinkEvidence'] as const
 const KNOWN: ReadonlySet<string> = new Set(RETENTION_TYPE_NAMES)
 export const typeKey = (recordType: string, part: 'name' | 'countsFrom') => `dp.ret.type.${KNOWN.has(recordType) ? recordType : 'other'}.${part}`
 /** What an applying sweep does with the action, in the page's words. */
@@ -33,7 +34,7 @@ export const doesKey = (recordType: string, action: RetentionAction) => (KNOWN.h
 
 /** The purges that run on their own dates (each by its own job), worded `dp.ret.purge.<key>.*`. */
 // B-W2b-GF1 (G274): accessPackages, a person's data package deleted 30 days after it was made.
-export const PURGE_KEYS = ['measurementPhotos', 'portalCodes', 'linkDrafts', 'largeUploads', 'exportFiles', 'accessPackages', 'boxPhotos', 'callRings'] as const
+export const PURGE_KEYS = ['measurementPhotos', 'portalCodes', 'linkDrafts', 'largeUploads', 'exportFiles', 'accessPackages', 'boxPhotos', 'callRings', 'keptAnswers'] as const
 export const purgeKnown = (key: string) => (PURGE_KEYS as readonly string[]).includes(key)
 /** Records the privacy pack keeps for good, worded `dp.ret.kept.<Type>`. */
 export const KEPT_KEYS = ['DataRequest', 'ErasureRecord', 'RetentionRule', 'RetentionSweep'] as const
@@ -94,6 +95,7 @@ export function ruleDraftHeld(draft: RuleDraft, types: readonly RetentionType[],
   if (type && !type.companyScoped && draft.companyId) return 'dp.ret.form.held.group'
   const months = monthsOf(draft)
   if (months === null || months < RULE_LIMITS.minMonths || months > RULE_LIMITS.maxMonths) return 'dp.ret.form.held.months'
+  if (months < leastMonthsOf(draft.recordType)) return 'dp.ret.form.held.law'
   if (type && type.actions.length === 0) return 'dp.ret.form.held.noAction'
   if (!draft.thenAction || (type && !type.actions.includes(draft.thenAction))) return 'dp.ret.form.held.action'
   const reason = draft.legalReason.trim()

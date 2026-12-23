@@ -4,7 +4,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { BookCustomer } from '../book/api'
 import type { DeliveryAddress } from '../account/api'
-import type { Address, AskBody, Courier, Pack, PackLine, PackageOrder, Piece, PieceRow, PiecesRead, Place, Sent, Share, WarehouseRow } from './api'
+import type { Address, AskBody, Courier, Pack, PackLine, PackageOrder, Piece, PieceRow, PiecesRead, Place, Sent, Share, WarehouseRow, WarehouseShare } from './api'
 
 /**
  * The rules of the customer's Packages page, without a page: which tab and which ask an address names, what is ticked, where it goes, what
@@ -60,9 +60,12 @@ export function ordersName(t: Translate, orders: readonly PackageOrder[]): strin
   const names = orders.map((order) => (order.seq === null ? (order.ref ?? '—') : String(order.seq)))
   return t('orders', { list: `${names.slice(0, -1).join(', ')} ${t('and')} ${names.at(-1)!}` })
 }
-/** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone never read the same. */
-export const pieceName = (t: Translate, piece: Pick<Piece, 'name' | 'colour' | 'size'>): string => [piece.name, piece.colour, piece.size ?? t('made')].filter((part) => part !== '').join(' · ')
-export const pieceUnder = (t: Translate, piece: Pick<Piece, 'colour' | 'size'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : t('made')].filter((part) => part !== '').join(' · ')
+type NamedPiece = Pick<Piece, 'name' | 'colour' | 'size' | 'person'>
+/** Made to measure: for whom, when the customer said it. */
+const madeWords = (t: Translate, piece: Pick<Piece, 'person'>): string => (piece.person ? t('madeFor', { person: piece.person }) : t('made'))
+/** One piece in one line, "Seed jacket · Red · 54": two pieces that differ in the colour alone, or in their person, never read the same. */
+export const pieceName = (t: Translate, piece: NamedPiece): string => [piece.name, piece.colour, piece.size ?? madeWords(t, piece)].filter((part) => part !== '').join(' · ')
+export const pieceUnder = (t: Translate, piece: Omit<NamedPiece, 'name'>): string => [piece.colour, piece.size ? t('size', { size: piece.size }) : madeWords(t, piece)].filter((part) => part !== '').join(' · ')
 
 /** The sentence of a refusal this page knows, in the reader's language; null: another one. */
 export function refusalSaid(error: unknown, locale: Locale): string | null {
@@ -147,10 +150,12 @@ export interface ListAsk {
 }
 export interface ShownList {
   readonly factory: readonly PieceRow[]
+  /** In a package already, or being packed: nothing to tick. */
+  readonly taken: readonly PieceRow[]
   readonly soon: readonly PieceRow[]
   /** Not ready, and nobody can name the day (none is promised, or the promised one is over). */
   readonly late: readonly PieceRow[]
-  /** Whole boxes, by the warehouse they lie in. */
+  /** Boxes with what is still in them, by the warehouse they lie in. */
   readonly warehouses: readonly { readonly place: string; readonly boxes: readonly WarehouseRow[] }[]
   readonly counts: Readonly<Record<Filter, number>>
   readonly shown: number
@@ -162,6 +167,11 @@ const finds = (query: string, piece: Piece, forWhom: string | null): boolean => 
   return [piece.name, piece.colour, piece.size ?? '', piece.order.ref ?? '', piece.order.seq === null ? '' : String(piece.order.seq), forWhom ?? ''].some((part) => part.toLowerCase().includes(wanted))
 }
 
+/** The pieces of a box that may be picked one by one: none of a box with a single piece in it (the box is the piece), and only the asked order's. */
+export const singlesOf = (box: Pick<WarehouseRow, 'inPackage' | 'whole' | 'pieces' | 'shares'>, order: string | null): WarehouseShare[] =>
+  box.inPackage || (box.whole && box.pieces === 1) ? [] : box.shares.filter((share) => order === null || share.piece.order.id === order)
+export const shareKey = (shipmentId: string, share: Pick<WarehouseShare, 'salesOrderLineId' | 'sizeKey'>): string => `${shipmentId}|${share.salesOrderLineId}|${share.sizeKey}`
+
 /** What the list shows, and how many each filter counts (with the search and the order, without the filter itself). */
 export function shownList(read: Pick<PiecesRead, 'rows' | 'boxes'>, ask: ListAsk, nameOf: (orderId: string) => string | null): ShownList {
   const rows = read.rows.filter((row) => (ask.order === null || row.piece.order.id === ask.order) && finds(ask.query, row.piece, nameOf(row.piece.order.id)))
@@ -169,24 +179,37 @@ export function shownList(read: Pick<PiecesRead, 'rows' | 'boxes'>, ask: ListAsk
   const coming = rows.filter((row) => row.state === 'SOON')
   const soon = coming.filter((row) => row.readyOn !== null)
   const late = coming.filter((row) => row.readyOn === null)
-  const factory = rows.filter((row) => row.state !== 'SOON').sort((a, b) => Number(a.state !== 'READY') - Number(b.state !== 'READY'))
-  const ready = factory.filter((row) => row.state === 'READY').length
+  const factory = rows.filter((row) => row.state === 'READY')
+  const ready = factory.length
   const counts = { ALL: ready + coming.length + boxes.length, READY: ready, WAREHOUSE: boxes.length, SOON: coming.length }
   const keeps = (filter: Filter) => ask.filter === 'ALL' || ask.filter === filter
   const places = keeps('WAREHOUSE') ? [...new Set(boxes.map((box) => box.placeCity ?? box.placeName))] : []
   const shown: Omit<ShownList, 'shown'> = {
     factory: keeps('READY') ? factory : [],
+    taken: ask.filter === 'ALL' ? rows.filter((row) => row.state === 'IN_PACKAGE' || row.state === 'PACKING') : [],
     soon: keeps('SOON') ? soon : [],
     late: keeps('SOON') ? late : [],
     warehouses: places.map((place) => ({ place, boxes: boxes.filter((box) => (box.placeCity ?? box.placeName) === place) })),
     counts,
   }
-  return { ...shown, shown: shown.factory.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+  return { ...shown, shown: shown.factory.length + shown.taken.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
 }
 
-/** Why a box can not be ticked; null: it can. A box goes on whole, so one that is wanted only in part is not offered for that part. */
-export function boxHeld(box: Pick<WarehouseRow, 'inPackage' | 'shares'>, order: string | null): 'IN_PACKAGE' | 'OTHER_ORDERS' | null {
+/**
+ * Which folded groups stand open: what is not ready yet when it is asked for, when a piece of it is ticked, or when nothing else can be ticked;
+ * what cannot be ticked at all only when it is searched for, or stands alone.
+ */
+export function openGroups(list: ShownList, ask: Pick<ListAsk, 'query' | 'filter'>, draft: Pick<Draft, 'picks'>): { readonly notReady: boolean; readonly taken: boolean } {
+  const searched = ask.query.trim() !== ''
+  const now = list.factory.length + list.warehouses.length
+  const waiting = [...list.soon, ...list.late]
+  return { notReady: searched || ask.filter === 'SOON' || now === 0 || waiting.some((row) => (draft.picks[rowKey(row)] ?? 0) > 0), taken: searched || now + waiting.length === 0 }
+}
+
+/** Why the whole box can not be ticked; null: it can. Its single pieces can be ticked all the same, unless the box is in a package. */
+export function boxHeld(box: Pick<WarehouseRow, 'inPackage' | 'whole' | 'shares'>, order: string | null): 'IN_PACKAGE' | 'PART' | 'OTHER_ORDERS' | null {
   if (box.inPackage) return 'IN_PACKAGE'
+  if (!box.whole) return 'PART'
   return order !== null && box.shares.some((share) => share.piece.order.id !== order) ? 'OTHER_ORDERS' : null
 }
 
@@ -196,6 +219,8 @@ export interface Draft {
   /** Pieces by row (rowKey). */
   readonly picks: Readonly<Record<string, number>>
   readonly boxes: readonly string[]
+  /** Single pieces of a box in our warehouse (shareKey). */
+  readonly some: Readonly<Record<string, number>>
   /** What the person chose; null: the likeliest known place stands in. */
   readonly to: Address | null
   readonly courier: Courier
@@ -203,18 +228,34 @@ export interface Draft {
   readonly wantedOn: string | null
   readonly word: string
 }
-export const EMPTY: Draft = Object.freeze<Draft>({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, whenNotReady: 'ASK', wantedOn: null, word: '' })
+export const EMPTY: Draft = Object.freeze<Draft>({ picks: {}, boxes: [], some: {}, to: null, courier: { kind: 'FACTORY_PICKS', name: null }, whenNotReady: 'ASK', wantedOn: null, word: '' })
 
 export const pickRow = (draft: Draft, row: PieceRow, quantity: number): Draft => {
   const { [rowKey(row)]: _gone, ...rest } = draft.picks
   const count = Math.max(0, Math.min(row.quantity, Math.trunc(quantity)))
   return { ...draft, picks: count === 0 ? rest : { ...rest, [rowKey(row)]: count } }
 }
-export const tickBox = (draft: Draft, shipmentId: string, on: boolean): Draft => ({ ...draft, boxes: on ? [...new Set([...draft.boxes, shipmentId])] : draft.boxes.filter((id) => id !== shipmentId) })
+const someBut = (draft: Draft, gone: (key: string) => boolean): Draft['some'] => Object.fromEntries(Object.entries(draft.some).filter(([key]) => !gone(key)))
+/** The whole box: its single pieces are in it. */
+export const tickBox = (draft: Draft, shipmentId: string, on: boolean): Draft => ({
+  ...draft,
+  boxes: on ? [...new Set([...draft.boxes, shipmentId])] : draft.boxes.filter((id) => id !== shipmentId),
+  some: someBut(draft, (key) => key.startsWith(`${shipmentId}|`)),
+})
+/** Single pieces of a box: out of the whole box, when that was ticked. All of them together are the box again. */
+export function pickShare(draft: Draft, box: WarehouseRow, share: WarehouseShare, quantity: number): Draft {
+  const key = shareKey(box.shipmentId, share)
+  const count = Math.max(0, Math.min(share.free, Math.trunc(quantity)))
+  const some = { ...someBut(draft, (entry) => entry === key), ...(count > 0 ? { [key]: count } : {}) }
+  if (box.whole && box.shares.every((entry) => some[shareKey(box.shipmentId, entry)] === entry.quantity)) return tickBox(draft, box.shipmentId, true)
+  return { ...draft, boxes: draft.boxes.filter((id) => id !== box.shipmentId), some }
+}
 
 export interface Picked {
   readonly rows: readonly { readonly row: PieceRow; readonly quantity: number }[]
   readonly boxes: readonly WarehouseRow[]
+  /** Single pieces of a box in our warehouse. */
+  readonly some: readonly { readonly box: WarehouseRow; readonly share: WarehouseShare; readonly quantity: number }[]
   readonly pieces: number
   readonly notReady: number
   /** The orders the pieces are of, the first ticked first. */
@@ -227,12 +268,14 @@ export function pickedOf(draft: Draft, read: Pick<PiecesRead, 'rows' | 'boxes'> 
     const row = byKey.get(key)
     return row && Math.min(quantity, row.quantity) > 0 ? [{ row, quantity: Math.min(quantity, row.quantity) }] : []
   })
-  const boxes = (read?.boxes ?? []).filter((box) => draft.boxes.includes(box.shipmentId) && box.inPackage === null)
+  const boxes = (read?.boxes ?? []).filter((box) => draft.boxes.includes(box.shipmentId) && box.whole)
+  const some = (read?.boxes ?? []).flatMap((box) => box.shares.map((share) => ({ box, share, quantity: Math.min(draft.some[shareKey(box.shipmentId, share)] ?? 0, share.free) }))).filter((entry) => entry.quantity > 0)
   const orders = new Map<string, PackageOrder>()
   for (const { row } of rows) orders.set(row.piece.order.id, row.piece.order)
   for (const box of boxes) for (const share of box.shares) orders.set(share.piece.order.id, share.piece.order)
+  for (const { share } of some) orders.set(share.piece.order.id, share.piece.order)
   const count = (list: readonly { readonly quantity: number }[]) => list.reduce((sum, entry) => sum + entry.quantity, 0)
-  return { rows, boxes, pieces: count(rows) + boxes.reduce((sum, box) => sum + box.pieces, 0), notReady: count(rows.filter(({ row }) => row.state === 'SOON')), orders: [...orders.values()] }
+  return { rows, boxes, some, pieces: count(rows) + count(some) + boxes.reduce((sum, box) => sum + box.pieces, 0), notReady: count(rows.filter(({ row }) => row.state === 'SOON')), orders: [...orders.values()] }
 }
 
 export const NO_PLACE: Address = Object.freeze({ from: 'TYPED', name: '', lines: '', postcode: null, city: '', country: null, phone: null })
@@ -247,6 +290,7 @@ export function askOf(draft: Draft, picked: Picked, to: Address | null, shownPri
   return {
     lines: [...lines.values()],
     boxes: picked.boxes.map((box) => box.shipmentId),
+    boxPieces: picked.some.map(({ box, share, quantity }) => ({ shipmentId: box.shipmentId, salesOrderLineId: share.salesOrderLineId, size: share.sizeKey, quantity })),
     to: draft.courier.kind === 'COLLECTS' ? (to ?? NO_PLACE) : to!,
     courier: draft.courier,
     whenNotReady: draft.whenNotReady,
@@ -278,8 +322,13 @@ export function draftFrom(pack: Pack, read: Pick<PiecesRead, 'rows' | 'boxes'>):
       left -= take
     }
   }
-  const boxes = [...new Set(pack.lines.flatMap((line) => (line.boxId ? [line.boxId] : [])))].filter((id) => read.boxes.some((box) => box.shipmentId === id && box.inPackage === null))
-  return { picks, boxes, to: pack.to && !isHidden(pack.to) ? pack.to : null, courier: pack.courier.kind === 'FACTORY_PICKS' ? { kind: 'FACTORY_PICKS', name: null } : pack.courier, whenNotReady: pack.whenNotReady, wantedOn: pack.wantedOn, word: pack.word ?? '' }
+  const boxes = [...new Set(pack.lines.flatMap((line) => (line.boxId && !line.boxPieces ? [line.boxId] : [])))].filter((id) => read.boxes.some((box) => box.shipmentId === id && box.whole))
+  const some: Record<string, number> = {}
+  for (const line of pack.lines) {
+    const share = line.boxId && line.boxPieces ? read.boxes.find((box) => box.shipmentId === line.boxId)?.shares.find((entry) => entry.salesOrderLineId === line.salesOrderLineId && entry.sizeKey === line.sizeKey) : undefined
+    if (share && share.free > 0) some[shareKey(line.boxId!, share)] = Math.min(line.quantity, share.free)
+  }
+  return { picks, boxes, some, to: pack.to && !isHidden(pack.to) ? pack.to : null, courier: pack.courier.kind === 'FACTORY_PICKS' ? { kind: 'FACTORY_PICKS', name: null } : pack.courier, whenNotReady: pack.whenNotReady, wantedOn: pack.wantedOn, word: pack.word ?? '' }
 }
 
 // ---- a package as it stands -----------------------------------------------------------------------------------------------------------------------------
@@ -338,11 +387,13 @@ export function invoiceNote(t: Translate, pack: Pick<Pack, 'lines'>, chosen: Rea
   return { sent: list(swapped.map((entry) => entry.sent)), later: list(swapped.map((entry) => entry.later)) }
 }
 
-/** The pictures of a row: each product once, with how many pieces of it. */
+/** What tells two pieces apart in a row of small pictures: two suits of one product with two designs stay two. */
+export const lookOf = (piece: Pick<Piece, 'name' | 'colour' | 'picture'>): string => `${piece.name}|${piece.colour}|${piece.picture?.url ?? ''}`
+/** The pictures of a row: each look once, with how many pieces of it. */
 export function pictureSet(shares: readonly Share[], max = 3): { readonly shown: readonly Share[]; readonly more: number } {
   const byName = new Map<string, Share>()
   for (const share of shares) {
-    const key = `${share.piece.name}|${share.piece.colour}`
+    const key = lookOf(share.piece)
     byName.set(key, { piece: share.piece, quantity: (byName.get(key)?.quantity ?? 0) + share.quantity })
   }
   const all = [...byName.values()]

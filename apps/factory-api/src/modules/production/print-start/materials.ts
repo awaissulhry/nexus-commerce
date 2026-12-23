@@ -10,25 +10,29 @@ import { draftGroupsOf, goodsLinesOf, printOrder, workOrdersOf } from './store'
  * before the start: how much it needs, how much lies here for it, when the rest comes, and the lines it is for. Read apart from the print's
  * checks (it reads the plan of the site), so the window opens at once and the names come after.
  *
- *   planned    false: no plan knows a need of it (its products have no released list of materials). Never "nothing is missing"
+ *   planned    false: none of its products has a list of materials in use, so nobody can say what is short. Never "nothing is missing"
  *   counted    false: nobody ever counted this material at the site. It may lie there: the app cannot know ("0 left" is another thing)
  *   comesOn    the day all of it is here; null: something of it is not ordered
+ *   notCounted sewing thread, tape by the metre: no order counts it, so nobody says here that it is short
  *
  * An order made at two sites is asked at each. No money, no supplier and no customer is named.
  */
 export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
   const { order } = await printOrder(caller, orderId)
   return caller.withClient(async (client) => {
-    if (!PRINT_START_ORDER_STATUSES.includes(order.status)) return { orderId: order.id, planned: true, missing: [] }
+    if (!PRINT_START_ORDER_STATUSES.includes(order.status)) return { orderId: order.id, planned: true, missing: [], notCounted: [] }
     const lines = await goodsLinesOf(client, order.id)
     const siteIds = [...new Set([...(await workOrdersOf(client, lines.map((line) => line.id))).map((workOrder) => workOrder.siteId), ...(await draftGroupsOf(client, order, lines)).flatMap((group) => (group.siteId ? [group.siteId] : []))])]
     const sites = await client.site.findMany({ where: { id: { in: siteIds } }, select: SITE_COLUMNS, orderBy: { code: 'asc' } })
-    let planned = false
+    const lists = await client.bomLine.count({
+      where: { OR: [{ revisionId: { in: lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])) } }, { revision: { status: 'RELEASED' }, styleId: { in: lines.map((line) => line.styleId) } }] },
+    })
     const missing: ReturnType<typeof shown>[] = []
+    const notCounted = new Map<string, string>()
     for (const site of sites) {
       const [answer] = await missingFor(client, site, { orderIds: [order.id] })
       if (!answer?.planned) continue
-      planned = true
+      for (const thing of answer.notCounted) notCounted.set(thing.id, thing.name)
       const short = answer.materials.filter((row) => new Dec(row.missing).gt(0))
       if (short.length === 0) continue
       const itemIds = [...new Set(short.map((row) => row.item.id))]
@@ -39,7 +43,7 @@ export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
         lines.filter((line) => uses.some((use) => use.itemId === itemId && (line.styleRevisionId ? use.revisionId === line.styleRevisionId : use.styleId === line.styleId) && (use.colourwayId === null || use.colourwayId === line.colourwayId))).map((line) => line.seq)
       missing.push(...short.map((row) => shown(row, counted.has(row.item.id), linesOf(row.item.id))))
     }
-    return { orderId: order.id, planned, missing }
+    return { orderId: order.id, planned: lists > 0, missing, notCounted: [...notCounted].map(([id, name]) => ({ id, name })) }
   })
 }
 

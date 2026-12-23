@@ -16,6 +16,8 @@ export interface Tile {
   readonly key: string
   readonly stepId: string | null
   readonly departmentId: string
+  /** Of the ready route it came from; left out: the department's own. */
+  readonly minutes?: string | undefined
 }
 
 /** A material that comes in with the press. */
@@ -26,6 +28,37 @@ export interface NewMaterial {
   readonly qty: string
   readonly uom: BomLine['uom']
   readonly placement: string
+  /** Its colour; null: none chosen (the foot of the page says so). */
+  readonly colour: MaterialColour | null
+}
+
+export interface MaterialColour {
+  readonly id: string
+  readonly name: string
+}
+
+/** Another material on a row: what the row is for, its amount and its department stay. */
+export interface Swap {
+  readonly itemId: string
+  readonly name: string
+  /** The colours the new material comes in. */
+  readonly colours: readonly MaterialColour[]
+  /** A row with one colour. */
+  readonly colourId: string | null
+  /** A row whose colour goes by the product's colour: each as the new material has it; null: it has no such colour. */
+  readonly byColour: readonly { readonly colourwayId: string; readonly itemColourId: string | null }[] | null
+}
+
+/** The same colours on the new material, by their names; a material in one colour only has that one. */
+export function swapOf(line: Pick<BomLine, 'colourDependent' | 'colours' | 'itemColour'>, material: { readonly id: string; readonly name: string }, colours: readonly MaterialColour[]): Swap {
+  const same = (colour: { readonly name: string } | null): string | null => colours.find((one) => one.name.trim().toLowerCase() === colour?.name.trim().toLowerCase())?.id ?? (colours.length === 1 ? colours[0]!.id : null)
+  return {
+    itemId: material.id,
+    name: material.name,
+    colours,
+    colourId: line.colourDependent ? null : same(line.itemColour),
+    byColour: line.colourDependent ? line.colours.map((cell) => ({ colourwayId: cell.colourwayId, itemColourId: same(cell.itemColour) })) : null,
+  }
 }
 
 export interface Draft {
@@ -37,8 +70,10 @@ export interface Draft {
   readonly sizes: Readonly<Record<string, Readonly<Record<string, string>>>>
   readonly out: readonly string[]
   readonly add: readonly NewMaterial[]
+  /** Rows that take another material. */
+  readonly swaps: Readonly<Record<string, Swap>>
 }
-export const NO_CHANGE: Draft = Object.freeze({ route: null, amounts: {}, sizes: {}, out: [], add: [] })
+export const NO_CHANGE: Draft = Object.freeze({ route: null, amounts: {}, sizes: {}, out: [], add: [], swaps: {} })
 
 /** The route as tiles; null: work of it is done outside or by no department, and only the full list below changes such a route. */
 export function tilesOf(routing: Pick<RoutingView, 'steps'> | null): readonly Tile[] | null {
@@ -70,12 +105,12 @@ export function added(tiles: readonly Tile[], departmentId: string, key: string)
   return [...tiles.slice(0, at), { key, stepId: null, departmentId }, ...tiles.slice(at)]
 }
 
-/** A ready route put on the product: a department that was there keeps its step, each once. */
-export function taken(base: readonly Tile[], departmentIds: readonly string[], keyOf: (index: number) => string): Tile[] {
+/** A ready route put on the product: a department that was there keeps its step (and its minutes), each once; a new one brings the ready route's minutes. */
+export function taken(base: readonly Tile[], steps: readonly { readonly departmentId: string; readonly minutes?: string | null | undefined }[], keyOf: (index: number) => string): Tile[] {
   const free = [...base]
-  return departmentIds.map((departmentId, index) => {
+  return steps.map(({ departmentId, minutes }, index) => {
     const at = free.findIndex((tile) => tile.departmentId === departmentId)
-    return at < 0 ? { key: keyOf(index), stepId: null, departmentId } : free.splice(at, 1)[0]!
+    return at < 0 ? { key: keyOf(index), stepId: null, departmentId, ...(minutes && Number(minutes) > 0 ? { minutes } : {}) } : free.splice(at, 1)[0]!
   })
 }
 
@@ -151,6 +186,7 @@ export function changesOf(draft: Draft, facts: Facts): readonly Words[] {
   const changed = changedAmounts(draft, facts.bom)
   for (const { line, next } of changed.one) words.push({ key: 'change.amount', params: { name: lineName(line, lines), from: facts.amount(line.qty, line.uom), to: facts.amount(next, line.uom) } })
   for (const { line, cells } of changed.sizes) words.push({ key: 'change.sizes', params: { name: lineName(line, lines), sizes: cells.map((cell) => cell.size).join(', ') } })
+  for (const line of lines) if (draft.swaps[line.id] && !draft.out.includes(line.id)) words.push({ key: 'change.swap', params: { from: lineName(line, lines), to: draft.swaps[line.id]!.name } })
   for (const line of lines) if (draft.out.includes(line.id)) words.push({ key: 'change.materialOut', params: { name: lineName(line, lines) } })
   for (const row of draft.add) words.push({ key: 'change.materialIn', params: { name: row.name } })
   return words
@@ -160,12 +196,17 @@ export function changesOf(draft: Draft, facts: Facts): readonly Words[] {
 export function saveOut(draft: Draft, facts: Pick<Facts, 'bom' | 'routing'>, at: { readonly revisionId: string; readonly version: number }, use: boolean, ask?: string): SaveOut {
   const base = tilesOf(facts.routing)
   const changed = changedAmounts(draft, facts.bom)
-  const change = [...changed.one.map(({ line, next }) => ({ lineId: line.id, qty: next })), ...changed.sizes.map(({ line, cells }) => ({ lineId: line.id, sizes: cells }))]
-  const add = draft.add.map(({ itemId, qty, uom, placement }) => ({ itemId, qty, uom, ...(placement.trim() ? { placement: placement.trim() } : {}) }))
+  // Another material first: the row's new amount is then an amount of the new one.
+  const swapped = (facts.bom?.lines ?? []).flatMap((line) => {
+    const swap = draft.out.includes(line.id) ? undefined : draft.swaps[line.id]
+    return swap ? [{ lineId: line.id, itemId: swap.itemId, ...(swap.byColour ? { colours: swap.byColour } : { itemColourId: swap.colourId }) }] : []
+  })
+  const change = [...swapped, ...changed.one.map(({ line, next }) => ({ lineId: line.id, qty: next })), ...changed.sizes.map(({ line, cells }) => ({ lineId: line.id, sizes: cells }))]
+  const add = draft.add.map(({ itemId, qty, uom, placement, colour }) => ({ itemId, qty, uom, ...(placement.trim() ? { placement: placement.trim() } : {}), ...(colour ? { itemColourId: colour.id } : {}) }))
   const materials = { ...(change.length > 0 ? { change } : {}), ...(add.length > 0 ? { add } : {}), ...(draft.out.length > 0 ? { remove: draft.out } : {}) }
   return {
     ...at,
-    ...(draft.route && base && !sameRoute(draft.route, base) ? { route: draft.route.map((tile) => ({ ...(tile.stepId ? { stepId: tile.stepId } : {}), departmentId: tile.departmentId })) } : {}),
+    ...(draft.route && base && !sameRoute(draft.route, base) ? { route: draft.route.map((tile) => ({ ...(tile.stepId ? { stepId: tile.stepId } : {}), departmentId: tile.departmentId, ...(!tile.stepId && tile.minutes ? { minutes: tile.minutes } : {}) })) } : {}),
     ...(Object.keys(materials).length > 0 ? { materials } : {}),
     use,
     ...(!use && ask ? { ask: ask.slice(0, 200) } : {}),

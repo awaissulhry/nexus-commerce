@@ -5,7 +5,7 @@ import { press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at each station, with the network off, then on',
+  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing, with the network off, then on; then the baskets wait for the final inspection',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
 
@@ -24,7 +24,8 @@ export default defineStage({
       await context.setOffline(true)
       await press(make)
       await expect(page.getByText('3 tickets made here').first()).toBeVisible()
-      await expect(page.getByText(words('floor-bundles')('tickets.offline')).first()).toBeVisible()
+      // On a tablet the floor's "this device" reads "this tablet" (floor/frame/device-words): one name for the thing in the hand.
+      await expect(page.getByText(words('floor-bundles')('tickets.offline').replace('this device', 'this tablet')).first()).toBeVisible()
       expect(await waiting(page)).toBe(3)
       await flow.shot(page, 'bundles-offline')
       await context.setOffline(false)
@@ -40,8 +41,6 @@ export default defineStage({
     const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean][] = [
       ['CUT', 'cutter', 'Op 10', false],
       ['SEW', 'sewer', 'Op 20', true],
-      ['QC', 'qc', 'Op 30', false],
-      ['PACK', 'packer', 'Op 40', false],
     ]
     for (const [key, who, op, offline] of stations) {
       await flow.step(`${op} at ${key}: every bundle reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
@@ -62,12 +61,15 @@ export default defineStage({
             await expect(finish).toBeVisible()
           }
           await context.setOffline(true)
-          for (const code of [...bundles].reverse()) {
+          for (const [before, code] of [...bundles].reverse().entries()) {
             if (!(await card(code).isVisible())) await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
+            // A quick hand scans the next ticket while the one before is still being saved: that one is kept, and this card stays open.
+            await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(before)
+            await expect(card(code)).toBeVisible()
             await expect(page.getByText(new RegExp(`^${op} · `)).first()).toBeVisible()
             await press(finish)
-            await expect(page.getByText('Saved on this tablet').first()).toBeVisible()
           }
+          await expect(page.getByText('Saved on this tablet', { exact: true }).first()).toBeVisible()
           // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
           await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(bundles.length)
           // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
@@ -89,9 +91,23 @@ export default defineStage({
       })
     }
 
+    await flow.step('at the quality bench a ticket says that its basket waits for the final inspection, before anybody presses', async () => {
+      const device = await tablet(flow, 'QC')
+      const { page } = device
+      await signIn(flow, device, await worker(flow, 'qc'))
+      await tile(page, 'Operation')
+      const code = bundles[0]!
+      await scanUntil(page, code, page.getByText(words('floor-scans')('refusal.WAITS_INSPECTION.message', { code })), { field: 'Scan the bundle ticket' })
+      // Nothing to press here, so nothing of it waits on the tablet and nothing is refused.
+      await expect(page.getByRole('button', { name: /^Finish\b/ })).toHaveCount(0)
+      expect(await waiting(page)).toBe(0)
+      await flow.shot(page, 'scan-waits-for-inspection')
+    })
+
     await flow.settle()
     const planner = await flow.desk('planner')
     const wip = await flow.read(planner.page, `/production/scans/work-orders/${workOrder.id}/wip`)
-    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
+    // Sewn, the baskets stand at quality. Nobody presses Done there: the final inspection sends them on (13b), and packing comes after it.
+    expect(wip).toMatchObject({ allFinished: false, readyToComplete: false })
   },
 })

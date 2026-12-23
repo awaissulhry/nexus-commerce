@@ -1,3 +1,4 @@
+import { PRICE_YES_OVER_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
@@ -6,7 +7,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
-import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, watchedBy, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -62,6 +63,8 @@ export interface OrderApprovalPlan {
   readonly requesterId: string | null
   /** Who decides it by the rule; null: nobody but the asker. */
   readonly approver: { readonly roleId: string | null; readonly userId: string | null } | null
+  /** The facts the rules that hold ask about. */
+  readonly fields: readonly string[]
 }
 
 /** The SALES_ORDER rules on the order as it will be made (see the file's head). `requesterId`: who asks (default: the person acting). */
@@ -73,26 +76,126 @@ export async function planOrderApproval(tools: CommandTools, input: { readonly c
 export async function orderRuleOf(db: Reader, input: { readonly companyId: string; readonly shape: OrderShape; readonly requesterId: string | null; readonly actorId: string | null }, now: Date): Promise<OrderApprovalPlan> {
   const { requesterId } = input
   const rules = await db.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: RULE_COLUMNS })
-  if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null }
+  if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null, fields: [] }
   const askers = [...new Set([requesterId, input.actorId].filter((id): id is string => id !== null))]
   const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, now)
-  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null }
+  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null, fields: [...new Set(choice.matched.flatMap((rule) => watchedBy(parseCondition(rule.condition)?.rows.map((row) => row.field) ?? [])))] }
 }
 
 /**
  * THE SECOND PERSON'S YES TO A PRICE THAT CAME LATER: the order went on meanwhile, so what it still lacks is asked where the work starts and where
- * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused.
- * Null: nobody was asked, or the yes is there.
+ * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused,
+ * and the sum of today would be asked again. Null: nobody was asked, the yes is there, or who decides has set the price of today themselves.
+ * The question is about the whole they saw: a part that was split off since asks it with the order it came from (`priceWholeOf`).
  */
 export async function priceYesOpen(db: Reader, orderId: string): Promise<'WAITS' | 'NO' | null> {
-  const task = await db.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true } })
-  if (!task || task.status === 'APPROVED') return null
-  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  const task = await priceTaskOf(db, orderId)
+  if (!task || task.status === 'APPROVED' || task.over) return null
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { status: true, companyId: true } })
   if (!order || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED') return null
-  if (task.status === 'REJECTED') return 'NO'
   if (task.status === 'PENDING') return 'WAITS'
-  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await orderShapeOf(db, order), requesterId: null, actorId: null }, serverClock.now())
-  return rule.waits ? 'WAITS' : null
+  const by = task.status === 'REJECTED' ? null : task.withdrawnById
+  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await wholeShapeOf(db, task.recordId), requesterId: by, actorId: by }, serverClock.now())
+  if (!rule.waits || (by !== null && rule.approver === null)) return null
+  return task.status === 'REJECTED' ? 'NO' : 'WAITS'
+}
+
+const SPLITS_FOLLOWED = 10
+export interface PriceTask {
+  readonly id: string
+  readonly status: string
+  /** The order it was asked on: this one, or the one it was split from since. */
+  readonly recordId: string
+  readonly withdrawnById: string | null
+  readonly decidedAt: Date | null
+  readonly preview: unknown
+  /** Nobody has to say yes any more: what they refused, or were asked, is not there now. */
+  readonly over: boolean
+}
+/** The newest request for this order's yes: its own, else that of the order it was split from, as it stood at the split. */
+export async function priceTaskOf(db: Reader, orderId: string): Promise<PriceTask | null> {
+  let id = orderId
+  let until: Date | undefined
+  for (let step = 0; step <= SPLITS_FOLLOWED; step += 1) {
+    const first = await db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], select: { requestedAt: true } })
+    // Asked before the split: the question, and what became of it since, is about this part too.
+    if (first && (until === undefined || first.requestedAt <= until)) {
+      const newest = await db.approvalTask.findFirstOrThrow({ where: { ...ON_ORDER, recordId: id }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, recordId: true, withdrawnById: true, decidedAt: true, preview: true } })
+      return { ...newest, over: (await yesOverOf(db, id)).has(newest.id) }
+    }
+    const split: { readonly at: Date; readonly after: unknown } | null = await db.auditLog.findFirst({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: id }, select: { at: true, after: true } })
+    const from = ((split?.after ?? {}) as { readonly splitFrom?: unknown }).splitFrom
+    if (!split || typeof from !== 'string') return null
+    until = split.at
+    id = from
+  }
+  return null
+}
+const ON_ORDER = { kind: 'SALES_ORDER', recordType: 'SalesOrder' } as const
+
+/**
+ * Nobody has to say yes any more to what this question asked, or to what was refused: what is asked later is a new question. The mark names the very
+ * question it ends. Its row is written when the press ends, so within the press it is kept beside its transaction.
+ */
+export function priceYesOverInCommand(tools: CommandTools, input: { readonly task: PriceTask; readonly companyId: string; readonly byOrderId: string }): void {
+  tools.audit({ action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: input.task.recordId, companyId: input.companyId, after: { taskId: input.task.id, by: input.byOrderId } })
+  OVER_IN_PRESS.set(tools.tx, new Set([...(OVER_IN_PRESS.get(tools.tx) ?? []), input.task.id]))
+}
+const OVER_IN_PRESS = new WeakMap<object, ReadonlySet<string>>()
+
+/** The questions on this order that are over. */
+async function yesOverOf(db: Reader, orderId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.auditLog.findMany({ where: { action: PRICE_YES_OVER_ACTION, recordType: 'SalesOrder', recordId: orderId }, select: { after: true } })
+  const ids = rows.map((row) => ((row.after ?? {}) as { readonly taskId?: unknown }).taskId).filter((id): id is string => typeof id === 'string')
+  return new Set([...ids, ...(OVER_IN_PRESS.get(db) ?? [])])
+}
+
+/**
+ * When the question began that waits now, or got a no: the first request since the last yes, or since nobody had to be asked any more. What was
+ * written from then on is what our second person has not said yes to. Null: nobody was asked.
+ */
+export async function openYesSince(db: Reader, orderId: string): Promise<Date | null> {
+  const task = await priceTaskOf(db, orderId)
+  if (!task) return null
+  const over = await yesOverOf(db, task.recordId)
+  let since: Date | null = null
+  for (const one of await db.approvalTask.findMany({ where: { ...ON_ORDER, recordId: task.recordId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, requestedAt: true } })) {
+    if (one.status === 'APPROVED' || over.has(one.id)) break
+    since = one.requestedAt
+  }
+  return since
+}
+
+/** What a yes to this order's price is about: the order, and every part split off it (or off such a part) since that yes was first asked. */
+export async function priceWholeOf(db: Reader, orderId: string): Promise<string[]> {
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true } })
+  const first = order ? await db.approvalTask.findFirst({ where: { ...ON_ORDER, recordId: orderId }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], select: { requestedAt: true } }) : null
+  if (!order || !first) return [orderId]
+  const later = await db.salesOrder.findMany({ where: { companyId: order.companyId, partyId: order.partyId, createdAt: { gte: first.requestedAt }, id: { not: orderId } }, select: { id: true } })
+  const splits = later.length === 0 ? [] : await db.auditLog.findMany({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: { in: later.map((row) => row.id) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
+  const whole = [orderId]
+  // Oldest first: a part of a part comes after it.
+  for (const split of splits) if (whole.includes(String((split.after as { readonly splitFrom?: unknown } | null)?.splitFrom))) whole.push(split.recordId)
+  return whole
+}
+
+/** One order of the whole as it stood before a change of it: its sum and its lines of then. */
+export interface OrderBefore {
+  readonly orderId: string
+  readonly netAmount: number
+  readonly lines: readonly { readonly id: string; readonly kind: string; readonly quantity: number; readonly unitPrice: string }[]
+}
+
+/** The facts of that whole, as the rules for a second person read them; `was`: with this order of it as it stood before. */
+export async function wholeShapeOf(db: Reader, orderId: string, was?: OrderBefore): Promise<OrderShape> {
+  const found = await db.salesOrder.findMany({ where: { id: { in: await priceWholeOf(db, orderId) } }, select: { id: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  const rows = found.map((row) => (row.id === was?.orderId ? { ...row, netAmount: was.netAmount } : row))
+  const own = rows.find((row) => row.id === orderId)
+  if (!own) throw new NotFoundError('Sales order not found.')
+  const shapeOf = (row: (typeof rows)[number]) => orderShapeOf(db, row, row.id === was?.orderId ? was.lines : undefined)
+  const shape = await shapeOf(own)
+  const parts = await Promise.all(rows.filter((row) => row.id !== orderId).map(shapeOf))
+  return { ...shape, netAmount: rows.reduce((sum, row) => sum + row.netAmount, 0), lines: [...shape.lines, ...parts.flatMap((part) => part.lines)] }
 }
 
 /** A rule on the money of an order that has no price yet: who is asked once the price is there. Null: no such rule. */
@@ -104,15 +207,20 @@ export async function yesWhenPriced(db: Reader, companyId: string, now: Date): P
 }
 
 /** The request after the order row (see the file's head): the task's id, or null when nobody could ask. */
-export async function askOrderApproval(tools: CommandTools, orderId: string, plan: OrderApprovalPlan | null, options: { readonly goesOn?: boolean } = {}): Promise<string | null> {
+export async function askOrderApproval(tools: CommandTools, orderId: string, plan: OrderApprovalPlan | null, options: { readonly goesOn?: boolean; readonly note?: string | null } = {}): Promise<string | null> {
   if (!plan?.waits || !plan.askable || plan.requesterId === null) return null
-  const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: orderId, requester: { userId: plan.requesterId }, changes: SALES_ORDER_CHANGES, ...(options.goesOn ? { evenIfHeld: true } : {}) })
+  const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: orderId, requester: { userId: plan.requesterId }, changes: SALES_ORDER_CHANGES, ...(options.note ? { note: options.note } : {}), ...(options.goesOn ? { evenIfHeld: true } : {}) })
   return outcome.asked ? outcome.taskId : null
 }
 
 /** The order's shape from its rows (the request's re-read, the record's read): the same facts the plan saw. */
-export async function orderShapeOf(db: Reader, order: { readonly id: string; readonly partyId: string; readonly currency: string; readonly netAmount: number; readonly priorityLevel: string; readonly quoteVersionId: string | null }): Promise<OrderShape> {
-  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { kind: true, quantity: true, unitPrice: true, priceSteps: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+export async function orderShapeOf(db: Reader, order: { readonly id: string; readonly partyId: string; readonly currency: string; readonly netAmount: number; readonly priorityLevel: string; readonly quoteVersionId: string | null }, was?: OrderBefore['lines']): Promise<OrderShape> {
+  const stored = await db.salesOrderLine.findMany({ where: { orderId: order.id, ...(was ? { id: { in: was.map((line) => line.id) } } : { takenOut: false }) }, select: { id: true, kind: true, quantity: true, unitPrice: true, priceSteps: true, quoteLineId: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+  // A price typed later takes the line's own steps away (the database): the list price it is a discount of still stands on its quote line.
+  const quoted = stored.flatMap((line) => (line.priceSteps === null && line.quoteLineId !== null ? [line.quoteLineId] : []))
+  const ofQuote = new Map((quoted.length === 0 ? [] : await db.quoteLine.findMany({ where: { id: { in: quoted } }, select: { id: true, priceSteps: true } })).map((line) => [line.id, line.priceSteps]))
+  const stepsOf = new Map(stored.map((line) => [line.id, line.priceSteps ?? (line.quoteLineId === null ? null : (ofQuote.get(line.quoteLineId) ?? null))]))
+  const lines = was ?? stored
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
   return {
     currency: order.currency,
@@ -120,14 +228,17 @@ export async function orderShapeOf(db: Reader, order: { readonly id: string; rea
     customerCode: party?.code ?? null,
     priorityLevel: order.priorityLevel as SalesOrderPriorityLevel,
     fromQuote: order.quoteVersionId !== null,
-    lines: lines.map((line) => ({ kind: line.kind, quantity: line.quantity, unitPrice: line.unitPrice.toString(), priceSteps: line.priceSteps as unknown })),
+    lines: lines.map((line) => ({ kind: line.kind, quantity: line.quantity, unitPrice: line.unitPrice.toString(), priceSteps: (stepsOf.get(line.id) ?? null) as unknown })),
   }
 }
 
 const lockRow = (tx: CommandTx, orderId: string) => tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
 
-/** SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. */
-export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
+/**
+ * SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. True: the order had gone on already, so what
+ * waited for this yes goes out now (order-price/after-yes). An order that waited for it asked everything when it was made.
+ */
+export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<boolean> {
   const { tx } = tools
   await lockRow(tx, task.recordId)
   const order = await tx.salesOrder.findUnique({ where: { id: task.recordId }, select: { id: true, number: true, status: true, companyId: true, /* B-SA-001 */ partyId: true } })
@@ -135,19 +246,20 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
   // Asked once its price was there: the order went on meanwhile, the yes stands in its history.
   if (order.status !== 'PENDING_APPROVAL') {
     tools.audit({ action: 'orders.priceApprovalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById } })
-    return
+    return true
   }
   const hold = await creditHoldOf(tx, order.id)
   if (hold) {
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'CREDIT', creditCheckId: hold.checkId } })
-    return
+    return false
   }
   // B-W2b-358: the yes is kept; the order waits for the factory review of a made-to-measure unit (the CONFIRM lets it go on).
   if (await waitsForMeasures(tx, order.id)) {
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'MEASUREMENTS' } })
-    return
+    return false
   }
   await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { taskId: task.id, decidedById: task.decidedById } })
+  return false
 }
 
 /** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled with the reason. */
@@ -248,6 +360,9 @@ async function namesOf(db: Reader, userIds: readonly (string | null)[], roleIds:
   }
 }
 
+const unaskedWhileItGoesOn = async (db: Reader, order: { readonly id: string; readonly status: string }): Promise<boolean> =>
+  order.status !== 'PENDING_APPROVAL' && (await priceYesOpen(db, order.id)) === 'WAITS' && (await db.approvalTask.count({ where: { ...ON_ORDER, recordId: (await priceTaskOf(db, order.id))!.recordId, status: 'PENDING' } })) === 0
+
 /** GET /sales/orders/:orderId/approval (orders.view): why the order waits, its requests, who decides, what the caller may do. */
 export async function approvalState(caller: CommandCaller, orderId: string) {
   const context = officeContextOf(caller)
@@ -278,7 +393,8 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
         mine: task.requestedById === context.actorId,
       })),
       may: {
-        ask: waiting && pending === null && !hold,
+        // Also an order that went on, whose question about its price was taken back.
+        ask: (waiting && pending === null && !hold) || (await unaskedWhileItGoesOn(db, order)),
         // owr-ov-a5 (BLOCKS A29): the person who asked, or one who decides requests (approvals.decide) — "Do it anyway…" with a reason.
         withdraw: pending !== null && (pending.requestedById === context.actorId || mayDecide(context, order.companyId)),
       },
@@ -292,6 +408,17 @@ const noteOf = (note: string | null | undefined): string | null => {
   return words
 }
 
+/** The question about the price of an order that went on, asked again after it was taken back; one that is open still is not asked twice. */
+async function askWhileItGoesOn(tools: CommandTools, input: { readonly id: string; readonly companyId: string; readonly requesterId: string; readonly note: string | null }) {
+  const root = (await priceTaskOf(tools.tx, input.id))!.recordId
+  if ((await tools.tx.approvalTask.count({ where: { ...ON_ORDER, recordId: root, status: 'PENDING' } })) > 0) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
+  const plan = await planOrderApproval(tools, { companyId: input.companyId, shape: await wholeShapeOf(tools.tx, root), requesterId: input.requesterId })
+  if (plan.waits && !plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', message: 'Nobody else to decide.' }])
+  const taskId = await askOrderApproval(tools, root, plan, { goesOn: true, note: input.note })
+  tools.audit({ action: 'orders.askApproval', recordType: 'SalesOrder', recordId: input.id, companyId: input.companyId, after: { taskId } })
+  return { taskId, confirmed: false, waitsFor: null }
+}
+
 /** POST /sales/orders/:orderId/approval (orders.manage): a yes asked for a waiting order that has no request standing. */
 export async function askAgain(caller: CommandCaller, orderId: string, body: { readonly note?: string | null | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
@@ -300,6 +427,8 @@ export async function askAgain(caller: CommandCaller, orderId: string, body: { r
   const { result } = await command(caller, { name: 'orders.askApproval', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     await lockRow(tools.tx, order.id)
     const fresh = await tools.tx.salesOrder.findUnique({ where: { id: order.id }, select: { status: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+    // An order that went on, whose question was taken back: it is asked again, on what it is today.
+    if (fresh && fresh.status !== 'PENDING_APPROVAL' && (await priceYesOpen(tools.tx, order.id)) === 'WAITS') return askWhileItGoesOn(tools, { id: order.id, companyId: fresh.companyId, requesterId: context.actorId, note })
     if (!fresh || fresh.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for a yes.`)
     // Taken back: the Confirm asks everything again (the customer blocked or on hold, their number, the credit), and asks the second person itself.
     if (await takenBackNoYesSince(tools.tx, order.id)) throw new InvalidStateError(TAKEN_BACK_WORDS.en)

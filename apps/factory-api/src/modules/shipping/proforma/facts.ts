@@ -4,12 +4,19 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
+import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
+import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
 import { Dec, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
+import { sellerAbroadOf } from '../../invoicing/abroad'
+import { noDepositInvoiceNow } from '../../invoicing/order-vat/facts'
 import { companyBankDetails } from '../../sales/deposits/deposits'
+import { priceYesOpen } from '../../sales/orders-depth/approval'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
 
@@ -70,9 +77,12 @@ export interface SampleValue {
   readonly currency?: string | undefined
 }
 
+/** The words of a record nobody has, and of one beyond the reader's customers: the same. */
+export const PROFORMA_GONE: Readonly<Record<ProformaRecordType, string>> = Object.freeze({ Shipment: 'Shipment not found.', SampleShipment: 'Sample shipment not found.', DepositRequest: 'Deposit request not found.' })
+
 /** The proforma facts of a record, or 404 when the caller's scope does not reach it. */
 export async function proformaFactsOf(db: CommandTx, recordType: ProformaRecordType, recordId: string, asked: SampleValue = {}): Promise<ProformaFacts> {
-  if (!isUuid(recordId)) throw new NotFoundError(`${recordType} not found.`)
+  if (!isUuid(recordId)) throw new NotFoundError(PROFORMA_GONE[recordType])
   if (recordType === 'Shipment') return shipmentFacts(db, recordId)
   if (recordType === 'SampleShipment') return sampleFacts(db, recordId, asked)
   return depositFacts(db, recordId)
@@ -81,7 +91,7 @@ export async function proformaFactsOf(db: CommandTx, recordType: ProformaRecordT
 /** A shipment (customs): its goods priced as the order sells them, its parcels, weights and origin. */
 async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<ProformaFacts> {
   const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { id: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, number: true, status: true, shipTo: true } })
-  if (!shipment) throw new NotFoundError('Shipment not found.')
+  if (!shipment) throw new NotFoundError(PROFORMA_GONE.Shipment)
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
     select: { billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
@@ -96,14 +106,20 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   })
   const orderLineIds = [...new Set(lines.map((line) => line.salesOrderLineId))]
   const orderLines = new Map(
-    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, vatRatePct: true, vatNature: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
+    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, priceToFollow: true, vatRatePct: true, vatNature: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
   )
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: { grossWeightKg: true } })
   const live = await db.ddt.findFirst({ where: { shipmentId, cancellations: { none: {} } }, select: { number: true } })
   const language = paperLanguageOf(order?.language)
   const problems: string[] = []
   if (shipment.status === 'CANCELLED') problems.push(`${shipment.number} is cancelled: it has no proforma.`)
+  // A price our own second person has not said yes to stands on no paper for the customer.
+  for (const { id } of paperOrders) {
+    const open = await priceYesOpen(db, id)
+    if (open && !problems.includes(PAPER_AFTER_YES_WORDS[open].en)) problems.push(PAPER_AFTER_YES_WORDS[open].en)
+  }
 
+  const abroad = (await sellerAbroadOf(db, shipment.companyId)) !== null
   // One proforma line per order line and price (a size of its own price is a line of its own), sizes in the description.
   const groups = new Map<string, { orderLineSeq: number; code: string; goods: string; sizes: Map<string, number>; quantity: number; unitPrice: string; treatment: ProformaLineInput['treatment'] | null; customs: { hsCode: string | null; originCountry: string | null } }>()
   let netMass = new Dec(0)
@@ -120,6 +136,11 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       problems.push(`${style.code} ${colour.code} ${line.size}: no order line prices it.`)
       continue
     }
+    if (orderLine.priceToFollow) {
+      const words = `${style.code} ${colour.code}: its price is still to come. Set the price on the order first.`
+      if (!problems.includes(words)) problems.push(words)
+      continue
+    }
     const unitPrice = (orderLine.sizes.find((size) => size.size === line.size)?.unitPrice ?? orderLine.unitPrice).toString()
     const key = `${orderLine.id}|${unitPrice}`
     const group = groups.get(key) ?? {
@@ -129,7 +150,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       sizes: new Map<string, number>(),
       quantity: 0,
       unitPrice,
-      treatment: treatmentOfStored(orderLine.vatRatePct?.toFixed(2) ?? null, orderLine.vatNature),
+      treatment: treatmentOfStored(orderLine.vatRatePct?.toFixed(2) ?? null, orderLine.vatNature, abroad),
       customs: { hsCode: style.hsCode, originCountry: style.originCountry },
     }
     group.sizes.set(line.size, (group.sizes.get(line.size) ?? 0) + line.quantity)
@@ -189,9 +210,9 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
 /** A sample shipment (samples): its round's cells, valued by the person (or by the round's charge), for customs. */
 async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: SampleValue): Promise<ProformaFacts> {
   const shipment = await db.sampleShipment.findUnique({ where: { id: sampleShipmentId }, select: { id: true, roundId: true, partyId: true, direction: true, shipToAddressId: true, sentAt: true, carrierName: true } })
-  if (!shipment) throw new NotFoundError('Sample shipment not found.')
+  if (!shipment) throw new NotFoundError(PROFORMA_GONE.SampleShipment)
   const round = await db.sampleRound.findUnique({ where: { id: shipment.roundId }, select: { companyId: true, number: true, styleId: true, cells: true, chargeAmountMinor: true, chargeCurrency: true } })
-  if (!round) throw new NotFoundError('Sample shipment not found.')
+  if (!round) throw new NotFoundError(PROFORMA_GONE.SampleShipment)
   const style = await db.style.findUnique({ where: { id: round.styleId }, select: { code: true, name: true, hsCode: true, originCountry: true, netMassKg: true } })
   const company = await db.company.findUnique({ where: { id: round.companyId }, select: { currency: true } })
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true, language: true } })
@@ -253,8 +274,8 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
 
 /** A deposit request (prepayment): the amount asked, VAT included, at its order's (or quote's) rate, due on its day. */
 async function depositFacts(db: CommandTx, depositRequestId: string): Promise<ProformaFacts> {
-  const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true } })
-  if (!request) throw new NotFoundError('Deposit request not found.')
+  const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true, fiscalDocument: true } })
+  if (!request) throw new NotFoundError(PROFORMA_GONE.DepositRequest)
   const order = request.orderId ? await db.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, customerRef: true, customerSeq: true, orderDate: true, billTo: true, language: true, paymentTerms: true } }) : null
   const version = request.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, billTo: true, language: true, quote: { select: { number: true, customerSeq: true } } } }) : null
   const vatLine = request.orderId
@@ -266,11 +287,14 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
   const language = paperLanguageOf(order?.language ?? version?.language)
   // A paper that asks for a payment says where to pay it.
   const bank = await companyBankDetails(db, request.companyId)
+  const abroad = (await sellerAbroadOf(db, request.companyId)) !== null
+  // No invoice of its own: from outside Italy, for a business of the EU whose number is checked, or by the rule it was asked with.
+  const noDepositInvoice = abroad || request.fiscalDocument === 'NONE' || (await noDepositInvoiceNow(db, request, serverClock.now()))
   const problems: string[] = []
-  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? 'This deposit is paid: its invoice is the document now.' : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
+  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? (noDepositInvoice ? 'This deposit is paid: the invoice of the goods takes it off.' : 'This deposit is paid: its invoice is the document now.') : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
   // Undecided VAT (no tax details yet): the amount asked, and that VAT is added later.
   const vatLater = vatLine !== null && vatLine.vatRatePct === null
-  const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature) : null
+  const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature, abroad) : null
   if (!treatment && !vatLater) problems.push('The order has no VAT the proforma can print the payment with.')
   // The office's name of the record (its screens only: the proforma list's label), as before.
   const quoteNumber = version ? `${version.quote.number}/${version.revision}` : null
@@ -299,8 +323,8 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       basis: vatLater ? 'NET' : 'GROSS',
       ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
-      facts: { dueDate: dayOf(request.dueDate) },
-      payment: bank ? { method: 'MP05', bank } : null,
+      facts: { dueDate: dayOf(request.dueDate), ...(noDepositInvoice ? { noDepositInvoice } : {}) },
+      payment: bank ? { method: 'MP05', bank, reference: depositReference(request.id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language) } : null,
     },
   }
 }

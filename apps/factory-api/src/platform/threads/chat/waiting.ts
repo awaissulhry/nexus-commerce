@@ -9,7 +9,7 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_WAIT_GIVE_UP_MS, CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -23,9 +23,9 @@ import type { AboutKind } from '../about'
 import type { AttachmentView } from '../contract'
 import { contactsInForce } from '../designer/contacts'
 import { hideFiles, showFiles, type FilesToShow } from '../designer/show-files'
-import { postPartnerMessage } from '../partner/service'
+import { POST_ACTION, postPartnerMessage } from '../partner/service'
 import { NO_WORDS } from './no-words'
-import { mayShowFiles, postPortalReply, replyWaits, type ReplyInput } from '../replies'
+import { mayShowFiles, postPortalReply, REPLY_COMMAND, replyWaits, type ReplyInput } from '../replies'
 import { contextOf, visibleAttachments, type RecordRef } from '../threads'
 
 /**
@@ -183,7 +183,7 @@ async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, 
   await mayShowFiles(writer, record, shown.fileIds, row.createdAt)
   if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, shown)
   const { remindInDays, ...extra } = extraShape.parse(row.extra)
-  const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, `chat-wait-${row.id}`)
+  const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, waitKey(row.id))
   if (remindInDays !== undefined) await remindWriter(writer, record, message.id, new Date(now.getTime() + remindInDays * 86_400_000), row.id)
   return message
 }
@@ -201,12 +201,33 @@ async function remindWriter(writer: CommandCaller, record: RecordRef, messageId:
   })
 }
 
+/** The key the message is written with: however often it is tried, it is one message. */
+const waitKey = (waitId: string): string => `chat-wait-${waitId}`
+
+/** The message this one became, by the receipt of its own key; null: it did not go yet. */
+async function messageOf(system: CommandCaller, row: Row): Promise<string | null> {
+  const receipt = await system.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: row.fromPortal ? POST_ACTION : REPLY_COMMAND, key: waitKey(row.id) }, select: { response: true } }))
+  const id = (receipt?.response as { result?: { message?: { id?: unknown } } } | null | undefined)?.result?.message?.id // as core/command.ts keeps an answer
+  return typeof id === 'string' ? id : null
+}
+
+/** Taken up again after it went: what may be missing is done, and it is that message. */
+async function wentAlready(system: CommandCaller, row: Row): Promise<{ readonly id: string } | null> {
+  const id = await messageOf(system, row)
+  if (id === null) return null
+  // What comes after the message may be missing: the writer's reminder (its own key makes it one).
+  const { remindInDays } = extraShape.parse(row.extra)
+  const now = serverClock.now()
+  if (!row.fromPortal && remindInDays !== undefined) await remindWriter(await asWriter(system, row.authorId, now), { type: row.recordType, id: row.recordId }, id, new Date(now.getTime() + remindInDays * 86_400_000), row.id)
+  return { id }
+}
+
 /** The portal person's own post. */
 async function postAsPerson(row: Row, record: RecordRef, person: ((row: WaitRow) => Promise<FastifyRequest | null>) | undefined): Promise<{ readonly id: string }> {
   if (!person) throw new Error(`chat message ${row.id} was written on the portal: this caller cannot send it`)
   const request = await person(row)
   if (!request) throw new ForbiddenError()
-  return (await postPartnerMessage(request, record, { ...portalExtra.parse(row.extra), body: row.bodyText, attachments: row.attachmentFileIds }, `chat-wait-${row.id}`)).message
+  return (await postPartnerMessage(request, record, { ...portalExtra.parse(row.extra), body: row.bodyText, attachments: row.attachmentFileIds }, waitKey(row.id))).message
 }
 
 /** The portal person as the request they would make now (null: they may not use the portal any more), for who has the database at hand. */
@@ -238,20 +259,29 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
   const record = { type: row.recordType, id: row.recordId }
   // The office's files are shown to the customer with the message; the customer's own are both sides' already.
   const shown = { shownFor: row.id, record, partyId: row.partyId, fileIds: row.fromPortal ? [] : row.attachmentFileIds }
-  try {
-    const message = row.fromPortal ? await postAsPerson(row, record, options.person) : await postAsWriter(system, row, record, shown, now)
-    await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId: message.id } }, async (tools) => {
-      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId: message.id, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
-      tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'SENT', messageId: message.id } })
+  const sentAs = async (messageId: string): Promise<'SENT'> => {
+    await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId } }, async (tools) => {
+      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
+      tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'SENT', messageId } })
       return { sent: true }
     })
     return 'SENT'
+  }
+  try {
+    // Taken up again: it may be a message already (it went, and the server went down before this row said so). Then no check of today can say it did not go.
+    const message = (row.state === 'GOING' ? await wentAlready(system, row) : null) ?? (row.fromPortal ? await postAsPerson(row, record, options.person) : await postAsWriter(system, row, record, shown, now))
+    return await sentAs(message.id)
   } catch (error) {
-    if (!(error instanceof DomainError)) {
+    const refused = error instanceof DomainError
+    if (!refused && now.getTime() - row.goesAt.getTime() < CHAT_WAIT_GIVE_UP_MS) {
       await letGo(system, row, version).catch(() => undefined)
       throw error // nobody's refusal: it is tried again
     }
-    const problem = chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) })
+    // Never "not sent" for what went: the message can be there, and only what comes after it failed.
+    const went = await messageOf(system, row)
+    if (went !== null) return sentAs(went)
+    // A refusal; or it failed for so long that it never goes: said to its writer, not tried for ever.
+    const problem = refused ? chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) }) : 'OTHER'
     await command(system, { name: 'threads.chatWaitFailed', input: { waitId, problem } }, async (tools) => {
       await hideFiles(tools, { ...shown, companyId: row.companyId })
       await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'FAILED', problem, version: { increment: 1 }, updatedAt: tools.now } })

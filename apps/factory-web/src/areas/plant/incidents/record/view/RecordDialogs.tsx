@@ -1,6 +1,6 @@
 'use client'
 
-import { Ban, CheckCheck, ClipboardCheck, Eye, FilePlus2, GraduationCap, RotateCcw, Save, Wrench, X } from 'lucide-react'
+import { Ban, CheckCheck, ClipboardCheck, Eye, FilePlus2, GraduationCap, RotateCcw, Save, Wrench, X, UserCheck } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
@@ -17,6 +17,7 @@ import {
   filingDraftHeld,
   filingDraftOf,
   filingPeople,
+  firstWithoutRecord,
   filingPlan,
   filingTypeFor,
   filingsWaiting,
@@ -48,7 +49,7 @@ export function RecordDialogs({ model, incident, actions }: { model: IncidentRec
     case 'photo':
       return <PhotoDialog dialog={dialog} incident={incident} actions={actions} />
     case 'peopleNote':
-      return <PeopleNoteDialog incident={incident} actions={actions} />
+      return <PeopleNoteDialog incident={incident} filings={dialog.then === 'filings'} actions={actions} />
     default:
       return null
   }
@@ -85,8 +86,10 @@ function MoveDialog({ dialog, incident, actions }: { dialog: Extract<RecordDialo
           <ul className="fw-inc-list">
             <li>{t('close.actions', { count: actionsOpen(incident) })}</li>
             <li>{t('close.filings', { count: filingsWaiting(incident) })}</li>
+            {held?.startsWith('refusal.') ? <li>{t(held)}</li> : null}
           </ul>
         )}
+        {dialog.kind === 'close' && !held && incident.people.doubt && <Banner tone="warning" title={t('close.doubt', { severity: t(`severity.${incident.severity ?? 'UNKNOWN'}`) })} />}
       </div>
     </Modal>
   )
@@ -357,11 +360,13 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
   const when = useWhen()
   const filings = model.filings.state === 'open' ? model.filings.value.filings : []
   const people = model.people.state === 'open' ? filingPeople(model.people.value) : []
+  const outside = model.people.state === 'open' && model.people.value.some((person) => person.involvement === 'INJURED' && person.employee === null && !person.colleague)
+  const unnamed = model.people.state === 'open' ? firstWithoutRecord(model.people.value) : null
   const draft = dialog.draft
   const filing = draft.filingId === 'new' ? null : (filings.find((entry) => entry.id === draft.filingId) ?? null)
   const set = (change: Partial<typeof draft>) => actions?.onFilingDraft?.({ ...draft, ...change })
   const now = new Date()
-  const held = filingDraftHeld(draft, filing, { occurredAt: incident.occurredAt, now }) ?? (planEmpty(filingPlan(draft, filing)) ? 'held.noChange' : null)
+  const held = filingDraftHeld(draft, filing, { occurredAt: incident.occurredAt, now, people }) ?? (planEmpty(filingPlan(draft, filing)) ? 'held.noChange' : null)
   const type = filing ? filing.type : draft.fatal ? 'FATAL' : filingTypeFor(draft.expectedAbsenceDays)
   const certificateAt = draft.certificateReceivedAt ? new Date(draft.certificateReceivedAt) : null
   const dueBy = certificateAt ? new Date(certificateAt.getTime() + incident.inail.rule.hoursAfterCertificate * 3_600_000).toISOString() : null
@@ -407,7 +412,12 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
         {draft.filingId === 'new' && (
           <Checkbox label={t('filingDialog.fatal')} checked={draft.fatal} onChange={(event) => set({ fatal: event.target.checked, ...(event.target.checked ? { expectedAbsenceDays: '', certificateReceivedAt: '', certificateReference: '' } : {}) })} />
         )}
-        {draft.fatal && <Banner tone="warning" title={t('filingDialog.fatalTitle')}>{t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}</Banner>}
+        {draft.fatal && (
+          <Banner tone="warning" title={t('filingDialog.fatalTitle')}>
+            {t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}
+            {outside && draft.filingId === 'new' ? ` ${t('filingDialog.fatalOutside')}` : ''}
+          </Banner>
+        )}
         {draft.filingId === 'new' ? (
           <div className="fw-inc-form-row">
             <Field label={t('filingDialog.person')} required error={at('incidentPersonId')} hint={people.length === 0 ? t('filingDialog.noPerson') : undefined}>
@@ -415,13 +425,20 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
                 <option value="">{t('filingDialog.choosePerson')}</option>
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {personName(person)}
+                    {personName(person, t)}
                   </option>
                 ))}
               </Select>
             </Field>
+            {unnamed ? (
+              <span>
+                <Button size="sm" onClick={() => actions?.onWho?.(unnamed, 'filing')}>
+                  <UserCheck size={13} aria-hidden /> {t('who.openOf', { name: personName(unnamed, t) })}
+                </Button>
+              </span>
+            ) : null}
             {!draft.fatal && (
-              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() ? t('refusal.NO_FILING_NEEDED') : t('filingDialog.daysHint')}>
+              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() === '0' ? t('filingDialog.zero') : draft.expectedAbsenceDays.trim() ? t('held.filing.absence') : t('filingDialog.daysHint')}>
                 <Input inputMode="numeric" value={draft.expectedAbsenceDays} onChange={(event) => set({ expectedAbsenceDays: event.target.value })} />
               </Field>
             )}
@@ -490,14 +507,15 @@ function PhotoDialog({ dialog, incident, actions }: { dialog: Extract<RecordDial
 }
 
 /** Before a protected read the page says what it opens and that the opening is recorded (PrivacyNote), then reads. */
-function PeopleNoteDialog({ incident, actions }: { incident: IncidentRecord; actions?: IncidentRecordActions | undefined }) {
+/** What opens is what was asked for: the filings (with the people in them), or the people alone. */
+function PeopleNoteDialog({ incident, filings, actions }: { incident: IncidentRecord; filings: boolean; actions?: IncidentRecordActions | undefined }) {
   const t = useWords()
   const ds = useDsWords()
   return (
     <Modal
       open
       onClose={() => actions?.onDialog?.(null)}
-      title={t('note.title', { number: incident.number })}
+      title={filings ? t('note.title', { number: incident.number }) : t('people.confirmTitle')}
       size="sm"
       footer={
         <>
@@ -509,8 +527,8 @@ function PeopleNoteDialog({ incident, actions }: { incident: IncidentRecord; act
       }
     >
       <div className="fw-inc-stack">
-        <PrivacyNote level="protected" variant="panel" recorded text={t('note.body')} whoMore={t('people.who')} law={<PeopleLaw />} labels={ds.privacyNote} />
-        <p className="fw-inc-muted">{t('note.what')}</p>
+        <PrivacyNote level="protected" variant="panel" recorded text={t(filings ? 'note.body' : 'people.confirmNote')} whoMore={t('people.who')} law={<PeopleLaw />} labels={ds.privacyNote} />
+        <p className="fw-inc-muted">{t(filings ? 'note.what' : 'note.whatPeople')}</p>
       </div>
     </Modal>
   )

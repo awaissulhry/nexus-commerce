@@ -5,7 +5,7 @@ import { pageLineOf } from '@nexus/factory-domain/production/print-start/page-co
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { givesToday, todayAt } from '../dispatch/gives'
+import { giveDaysOf, givesToday } from '../dispatch/gives'
 import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -16,11 +16,12 @@ import { readingRight } from './read'
 import { departmentLooks, hereOfDevice } from './store'
 
 /**
- * GET /production/baskets/of-page?number= — the baskets of a printed design page. The page of a line with ONE basket carries that basket's
+ * GET /production/baskets/of-page?number= — the baskets of a printed design page, or of a garment's label. The page of a line with ONE basket carries that basket's
  * own code (its card's: the phone opens it with no question here). Every other page, each page printed before that rule and the traveller
  * carry the WORK ORDER NUMBER, with the line's number after it where the work order makes several lines (factory-domain
  * print-start/page-code): the phone asks which baskets are made from it, opens the one there is, or lets the person tap the one in their hands.
  *
+ *   batch  a garment's label carries the BATCH number of its work order: the same baskets, found by it
  *   who    the floor that may read a basket (./read.ts readingRight), at its device's own site
  *   what   the live baskets of the work order that are not ready to ship, each as a row of the phone's lists: the reader's own first, then
  *          the ones at the phone's department, then the others, by code. A number of no work order here: none.
@@ -39,11 +40,11 @@ export async function basketsOfPage(caller: CommandCaller, query: { readonly num
   const numbers = bare ? [number, `${bare[1]}-${bare[2]}-${bare[3]}`] : [number]
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db: Reader) => {
-    const named = (wanted: readonly string[]): Prisma.BundleWhereInput => ({ siteId: context.siteId, workOrder: { is: { OR: wanted.map((one) => ({ number: { equals: one, mode: 'insensitive' as const } })) } } })
+    const named = (wanted: readonly string[]): Prisma.BundleWhereInput => ({ siteId: context.siteId, workOrder: { is: { OR: wanted.flatMap((one) => [{ number: { equals: one, mode: 'insensitive' as const } }, { batchNumber: { equals: one, mode: 'insensitive' as const } }]) } } })
     let { facts } = await basketFacts(db, named(numbers), now, { profiles: true })
     const line = facts.length === 0 ? pageLineOf(number) : null
     if (line) facts = (await basketFacts(db, { AND: [named([line.workOrderNumber]), { workOrderSize: { salesOrderLine: { is: { seq: line.seq } } } }] }, now, { profiles: true })).facts
-    const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
+    const gives = await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now), context.actorId)
     const given = new Set(facts.filter((fact) => gives.some((row) => rowOpens(row, fact))).map((fact) => fact.bundleId))
     const lead = holds(actorOf(context), FLOOR_LEAD)
     const open = facts.filter((fact) => !fact.ready && (!fact.restricted || lead || given.has(fact.bundleId)))

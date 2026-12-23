@@ -9,6 +9,8 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/facto
 // owr-ov-d (BLOCKS D9, D11): release from an inspection that did not pass, and overs above a cell's pieces, with a reason.
 import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
+import { atQuality, lotToPick } from './waits-inspection'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import {
   fourEyesWords,
   judgedAgain,
@@ -40,7 +42,7 @@ import { benchHolds } from './bench-hold'
 import { finalWorkOrder, inspectorOf, mayOn, officeOf, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 // B-PR-06: the brand wall (a release per cell follows its cell's work order).
 import { viaCell } from '../../production/work-orders/scope'
-import { cellGate, cellText, documentBlockers, identityOf, inspectorSigner, makerCheck, ReleaseRefusedError, ruleInForce, type Identity } from './facts'
+import { cellGate, cellText, certificatesAhead, documentBlockers, identityOf, inspectorSigner, makerCheck, ReleaseRefusedError, ruleInForce, type Identity } from './facts'
 import { callerIdentity, qualityNumber, signatureOf } from './inspections'
 // B-W2b-254 (PRD-272): the one compliance gate at the final release (QHS-051 as a requirement); refusals become GateEvents.
 import { finalReleaseGate } from '../../compliance/gates/at-steps'
@@ -86,6 +88,7 @@ const today = () => businessDate(serverClock.now())
 /** The floor's system-view reads (the office reads them in the transaction): the documents and the people. */
 export interface PreRead {
   readonly documents: Awaited<ReturnType<typeof documentBlockers>> | null
+  readonly certificates: Awaited<ReturnType<typeof certificatesAhead>>
   readonly releaser: Identity
   readonly inspector: Identity | null
 }
@@ -95,6 +98,7 @@ export async function preRead(caller: CommandCaller, header: LabelHeader, inspec
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     documents: context.audience === 'office' ? null : await documentBlockers(client, header),
+    certificates: context.audience === 'office' ? null : await certificatesAhead(client, header, today()),
     releaser: await identityOf(client, signerOf(context)),
     inspector: inspectorRow ? await identityOf(client, inspectorSigner(inspectorRow)) : null,
   }))
@@ -131,6 +135,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       releaser: pre.releaser,
       inspector: pre.inspector,
       documents: pre.documents ?? (await documentBlockers(db, header)),
+      certificates: pre.certificates,
       today: today(),
     }),
   ).catch((error: unknown) => {
@@ -220,6 +225,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     releaser: pre.releaser,
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
+    certificates: pre.certificates,
     today: businessDate(now),
     makers: work.makers,
   })
@@ -258,7 +264,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   if (saysItIsOnIt(body.override?.reason) && inside.warnings.some((warning) => warning.code === LABELS_OUTSIDE)) {
     await lockLabelCells(tx, context.tenantId, header.siteId, [body.workOrderSizeId])
     const bare = labelsOwed(gate.facts.cell.netReleased + body.quantity, gate.facts.labels.printed)
-    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim() })
+    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim(), bundleId: current.bundleId })
   }
   for (const serialId of serialIds) {
     await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -287,8 +293,11 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
 export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
   const reversals = await readReversals(db, { releaseId: row.id })
   const reversed = reversals.reduce((sum, entry) => sum + entry.quantity, 0)
-  const checks = reversals.length === 0 ? [] : await decidedChecksOf(db, await readWorkOrderInspections(db, row.workOrderId))
-  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, garments: entry.quantity }, checks)
+  const inspections = reversals.length === 0 ? [] : await readWorkOrderInspections(db, row.workOrderId)
+  const checks = await decidedChecksOf(db, inspections)
+  // Only a check of the baskets it was released from answers for garments taken back.
+  const baskets = lotBasketsOf(inspections.find((entry) => entry.id === row.inspectionId)?.lotBaskets).map((basket) => basket.bundleId)
+  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, baskets, garments: entry.quantity }, checks)
   const held = reversals.filter(holds).reduce((sum, entry) => sum + entry.quantity, 0)
   const certificates = row.certificateIds.length ? await db.certificate.findMany({ where: { id: { in: row.certificateIds } }, select: { id: true, number: true, standard: true, ppeClass: true, status: true, validTo: true } }) : []
   const serials = await db.garmentSerial.findMany({ where: { releaseId: row.id }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
@@ -441,6 +450,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_VIEW)
   const viewer = await callerIdentity(caller)
   const documents = context.audience === 'office' ? null : await asTenantSystem(caller).withClient((client) => documentBlockers(client, header))
+  const certificates = context.audience === 'office' ? null : await asTenantSystem(caller).withClient((client) => certificatesAhead(client, header, today()))
   const inspectorsOf = async (rows: readonly { inspectorWorkerId: string | null; inspectorUserId: string | null }[]) => {
     const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
     return reader.withClient(async (client) => {
@@ -453,12 +463,13 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   const asked = query.inspectionId === undefined ? null : (inspectionsRows.find((row) => row.id === query.inspectionId) ?? null)
   if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.')
   const passed = [...inspectionsRows].reverse().filter((row) => row.status === 'PASSED')
-  const newestPassed = (asked?.bundleId && asked.status === 'PASSED' ? asked : null) ?? (asked && asked.bundleId === null ? passed.find((row) => row.bundleId === null) : null) ?? passed[0] ?? null
+  // The newest that passed; once its garments are all released, an older one whose own baskets still wait for their release.
+  const left = passed.length < 2 ? new Map<string, number>() : await caller.withClient(async (db) => new Map(await Promise.all(passed.map(async (row) => [row.id, row.lotSize - (await releasedFrom(db, row.id))] as const))))
+  const newest = passed.find((row, index) => (left.get(row.id) ?? 1) > 0 && (index === 0 || row.bundleId !== null || lotBasketsOf(row.lotBaskets).length > 0)) ?? passed[0] ?? null
+  const newestPassed = (asked?.bundleId && asked.status === 'PASSED' ? asked : null) ?? (asked && asked.bundleId === null ? (passed.find((row) => row.id === asked.id && lotBasketsOf(row.lotBaskets).length > 0) ?? passed.find((row) => row.bundleId === null)) : null) ?? newest
   const [newestInspector] = newestPassed ? await inspectorsOf([newestPassed]) : [null]
-  const basketIds = [asked?.bundleId, newestPassed?.bundleId].filter((id): id is string => Boolean(id))
-  const cellOfBasket = new Map(basketIds.length === 0 ? [] : (await caller.withClient((db) => db.bundle.findMany({ where: { id: { in: basketIds } }, select: { id: true, workOrderSizeId: true } }))).map((bundle) => [bundle.id, bundle.workOrderSizeId]))
-  const askedCell = asked?.bundleId ? cellOfBasket.get(asked.bundleId) : undefined
-  const judgedCell = newestPassed?.bundleId ? cellOfBasket.get(newestPassed.bundleId) : undefined
+  const askedBasket = asked?.bundleId
+  const askedCell = askedBasket ? (await caller.withClient((db) => db.bundle.findUnique({ where: { id: askedBasket }, select: { workOrderSizeId: true } })))?.workOrderSizeId : undefined
   // B-W2a-75: the holds the bench shows (the NCR's number: the floor's role reads no NCR, so as the tenant's system).
   const holds = await (context.audience === 'office' ? caller : asTenantSystem(caller)).withClient((client) => benchHolds(client, header.id))
   return caller.withClient(async (client) => {
@@ -470,7 +481,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
     const cellViews = []
     for (const cell of cells) {
       if (askedCell !== undefined && cell.id !== askedCell) continue
-      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, today: today(), makers })
+      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, certificates, today: today(), makers })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
         workOrderSizeId: cell.id,
@@ -479,8 +490,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
         pieces: cell.quantity,
         released: counts.released - counts.reversed,
         labelsPrinted: (await labelsOfCell(db, cell.id)).printed,
-        // A check of one basket releases garments of its own colour and size only.
-        releasable: judgedCell !== undefined && cell.id !== judgedCell ? 0 : releasable(gate.facts),
+        releasable: releasable(gate.facts),
         readySerials: gate.readySerials,
         summary: releaseSummary(gate.checks),
         checks: gate.checks,
@@ -500,6 +510,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
       maker: makerCheck(viewer, makers, header.number),
       documents: docs.map((check) => ({ code: check.code, message: check.message })),
       rule: { rule: rule.rule, source: rule.source, words: fourEyesWords(rule.rule, rule.conditions), customerListed: cells.some((cell) => cell.partyId !== null && rule.partyIds.includes(cell.partyId)) },
+      waiting: lotToPick((await atQuality(db, [header.id]))[0], inspectionsRows.filter((row) => row.status === 'OPEN')),
       holds,
     }
   })

@@ -3,7 +3,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
 import { isPerPersonCode, maybeShown, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
-import { hereSince } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
@@ -18,6 +18,7 @@ import { siteTimeZone } from '../scans/store'
 import { floorOf, mayCall } from './access'
 import { designerHeard } from './designer-asks'
 import { placeReaderOf } from './place-words'
+import { siteNumberOf } from './emergency'
 import { ringingPhones } from './phone-ring/phones'
 import { rangFor } from './phone-ring/rang'
 import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf, type CallRow, type Reader, readsHealth } from './store'
@@ -197,7 +198,7 @@ export interface CallForMe {
   readonly group: FloorCallGroup | null
   /** A person is hurt. */
   readonly hurt: boolean
-  /** `maybe`: they called again from a phone, and may be there now: said under the station. */
+  /** `maybe`: where who called is since, a line of its own under the place. */
   readonly place: { readonly told: ToldPlace; readonly name: string | null; readonly maybe: string | null }
   readonly basket: { readonly id: string; readonly code: string; readonly name: string } | null
   readonly note: string | null
@@ -215,12 +216,16 @@ export interface CallForMe {
   readonly here: boolean
   readonly comers: { readonly name: string | null; readonly office: boolean; readonly minutes: number; readonly here: boolean }[]
   readonly rung: number
+  /** When they pressed last. */
+  readonly pressedAt: string | null
   /** The reader said "I am here", and the person called again since: they say it anew. */
   readonly again: boolean
-  /** The person called again from another place (./station.ts callFromElsewhere): where they were when the reader was coming. */
+  /** Who called said that it is the same person, who is in another place now (./same.ts): where the reader was coming to. */
   readonly before: string | null
   /** The reader was on the way, and somebody else closed it a moment ago: who (a role). */
   readonly closed: CallCloser | null
+  /** A person hurt: the number to call at the site of the call. Null: another kind of call. */
+  readonly emergency: string | null
 }
 
 /** Who was on the way reads this long that the call was closed, so they know why its card is gone and may still go and look. */
@@ -259,12 +264,13 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const hears = (row: CallRow) => heard.get(row.id)?.workerIds.includes(context.actorId) ?? false
     // A person hurt stays with everybody who hears it until it is solved, whoever comes; every other call is with the one who took it.
     const open = rows.filter((row) => (!answers || row.perPerson || mayCall(context, PRODUCTION_CALLS_ANSWER, row)) && (row.perPerson ? comes(row) || hears(row) : row.status === 'ON_THE_WAY' ? comes(row) : hears(row)))
-    // An open call for a person hurt stands before one that is over.
-    const mine = [...open.filter((row) => row.perPerson), ...closed, ...open.filter((row) => !row.perPerson)]
+    // An open call for a person hurt stands before one that is over, and both before one of long ago that nobody closed: nothing hides the call of now.
+    const old = (row: CallRow) => row.perPerson && isOldCall(row, row.comers, now)
+    const mine = [...open.filter((row) => row.perPerson && !old(row)), ...closed, ...open.filter(old), ...open.filter((row) => !row.perPerson)]
     if (mine.length === 0) return { calls: [] }
     const words = await codeWordsOf(db, mine.map((row) => row.type.code))
     // The place in the language of who goes there.
-    const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
+    const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place ?? row.callerPlace, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await namesOf(db, mine.flatMap((row) => [...(row.workerId ? [row.workerId] : []), ...row.comers.map((comer) => comer.personId)])) : new Map<string, string>()
     const floorIds = new Set((await db.worker.findMany({ where: { id: { in: mine.flatMap((row) => row.comers.map((comer) => comer.personId)) } }, select: { id: true } })).map((worker) => worker.id))
     const alone = mine.flatMap((row) => (row.perPerson && row.deviceId ? [row.deviceId] : []))
@@ -286,10 +292,12 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     // A restricted order's basket is named to team leaders only: anybody else reads that a basket is meant, and asks the person.
     const bundleIds = holds(actorOf(context), 'floor.lead') ? [] : mine.flatMap((row) => row.bundle?.id ?? [])
     const scopes = await basketScopesOf(db, bundleIds.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: bundleIds } }, select: { id: true, workOrderSizeId: true } }))
+    const emergency = mine.some((row) => isPerPersonCode(row.type.code)) ? await siteNumberOf(db, context.siteId) : null
     return {
       calls: mine.map((row) => {
         const basket = row.bundle && !scopes.get(row.bundle.id)?.restricted ? { id: row.bundle.id, code: row.bundle.code, name: basketNameOfCode(row.bundle.code) } : null
         const said = readPlace({ place: row.place, companyId: row.station.companyId })
+        const caller = row.callerPlace === null ? null : readPlace({ place: row.callerPlace, companyId: row.station.companyId }).place
         const place = toldPlaceOf({ standsElsewhere: row.standsElsewhere, place: row.place, stationCode: row.station.code, basket: basket?.name ?? null, team: null }, said.locale)
         return {
           id: row.id,
@@ -297,7 +305,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           type: { code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
           group: floorGroupOf(row.type.code),
           hurt: isPerPersonCode(row.type.code),
-          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: place.told === 'STATION' ? maybeShown(said.place, said.locale) : null },
+          place: { told: place.told, name: place.told === 'STATION' ? placeOfStation(row.station) : place.told === 'NEAR' ? said.place : null, maybe: maybeShown(caller, said.locale) },
           basket,
           // Closed a moment ago for who was coming: its words and the name are for safety from now on.
           note: readsHealth(context, row) ? row.note : null,
@@ -314,7 +322,9 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
             .filter((comer) => comer.personId !== context.actorId)
             .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
+          pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
           closed: closers.get(row.id) ?? null,
+          emergency: isPerPersonCode(row.type.code) ? emergency : null,
         }
       }),
     }

@@ -16,9 +16,10 @@ import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
 import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
 import { BoxesWait } from './view/BoxesPart'
+import { BoxView, type BoxViewModel } from './view/BoxView'
 import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxNow, boxSizes, closedBoxOf, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_COMES_MS, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, otherWeight, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxNow, boxSizes, closedBoxOf, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_COMES_MS, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, oldLabelSays, openBoxes, openBoxOf, otherWeight, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -223,10 +224,12 @@ describe('the customer\'s package', () => {
 
 describe('small things', () => {
   it('a label is printed, on its way, or not printed', () => {
-    expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['printed', 'printing', 'failed', 'failed', 'failed'])
+    expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['madePdf', 'printing', 'failed', 'failed', 'failed'])
     // Sent is not printed: after a while the page says what to look at, and never "Printed" before the printer said so.
     const after = (job: 'QUEUED' | 'SENT' | 'PRINTED', ms: number) => labelState({ current: true, job, problem: false, ms })
     expect([after('QUEUED', 5_000), after('QUEUED', LABEL_COMES_MS), after('SENT', LABEL_COMES_MS), after('PRINTED', LABEL_COMES_MS)]).toEqual(['printing', 'slow', 'sent', 'printed'])
+    // A PDF has no printer that says anything: the page asks, on this phone and on every other.
+    expect(labelState({ current: true, job: 'PDF', problem: false })).toBe('madePdf')
   })
   it('why a label did not print has words for each code, and for one nobody knows', () => {
     expect([labelProblemOf('invalid_state'), labelProblemOf('something_new'), labelProblemOf(null)]).toEqual(['invalid_state', 'other', 'other'])
@@ -302,15 +305,62 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('label-sent')).toContain('Nothing came out?')
     expect(html('label-sent')).toContain('>Again<')
   })
+  it('a label that is not good any more: red on the packed row, on the box what to do with one press; never "it did not print"', () => {
+    const row = { ...BOXES.packed[0]!, paper: null }
+    const line = (labelsDue: number[]) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, labelsDue }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(line([1])).toContain('Print the label of box 1')
+    expect(line([1, 3])).toContain('Print the labels of boxes 1, 3')
+    expect(line([])).not.toContain('Print the label')
+    // On hold, or without its paper: the row says both, what holds it first.
+    const both = draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, hold: 'CREDIT', labelsDue: [1] }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(both.indexOf('On hold')).toBeGreaterThan(-1)
+    expect(both.indexOf('On hold')).toBeLessThan(both.indexOf('Print the label of box 1'))
+    expect(html('label-old')).toContain('This label is not good any more')
+    expect(html('label-old')).toContain('>Print<')
+    expect(html('label-old')).not.toContain('It did not print')
+    expect([labelState({ current: false, job: null, problem: false, before: true }), labelState({ current: false, job: null, problem: false, before: false })]).toEqual(['old', 'failed'])
+  })
   it('a box opened again says that its old label goes away; a box that never had one does not', () => {
     expect(html('opened-again')).toContain('This box had a label. Throw it away')
     expect(html('full')).not.toContain('This box had a label')
+    // At the printer already: it can not be called back.
+    expect(html('opened-again-sent')).toContain('Throw it away, also if it comes out only now')
+  })
+  it('garments without a label are said while they go in and when the box is closed; not on a box that somebody else packs', () => {
+    const at = (id: string) => draw(createElement(BoxView, { model: designScreen.cases.find((item) => item.id === id)!.model as BoxViewModel, owed: 'OWED-CARD', onAction: () => undefined }), 'en').includes('OWED-CARD')
+    expect(['full', 'done', 'taken'].map(at)).toEqual([true, true, false])
+  })
+  it('two labels may come out: the page says which one is right', () => {
+    // The printer prints them one after the other. Never by the weight: the label does not print it unless somebody chose it.
+    expect(html('two-labels')).toContain('Two labels may come out. The last one is the right one.')
+    expect(html('two-labels')).not.toMatch(/fw-px-label[^]*?\d kg[^]*?<\/div>/)
+    expect(html('done')).not.toContain('Two labels')
+    // The new one did not print, or nobody printed it, or it is at another printer: the last one that comes out is the OLD one.
+    expect(html('two-labels-failed')).toMatch(/It did not print[^<]*\. The old label may still come out\. Throw it away\./)
+    expect(['done', 'label-failed'].map((id) => [html(id).includes('The box is closed'), html(id).includes('Put this label on it')])).toEqual([[true, true], [true, false]])
+    expect(html('two-labels-failed')).not.toContain('The last one')
+    expect((['printing', 'slow', 'sent', 'printed', 'failed', 'old', 'madePdf'] as const).map((label) => oldLabelSays(label, true))).toEqual(['done.two', 'done.two', 'done.two', 'done.two', 'done.oldComes', 'done.oldComes', 'done.twoPdf'])
+    expect(oldLabelSays('printing', false)).toBe('done.oldComes')
+  })
+  it('a closed box without a weight is weighed first; the next box is not a second blue button', () => {
+    expect(html('not-weighed')).toContain('Box 1 has no weight yet')
+    expect(html('not-weighed')).toContain('Weigh box 1')
+    expect(html('not-weighed')).not.toContain('It is packed')
+    const blue = (id: string) => (html(id).match(/nds-floor-btn primary/g) ?? []).length
+    expect([blue('not-weighed'), blue('not-marked'), blue('done')]).toEqual([1, 1, 1])
+  })
+  it('a label made as a PDF asks whether it is on the box, and makes the PDF again', () => {
+    expect(html('label-pdf')).toContain('Made as a PDF. Is it on the box?')
+    expect(html('label-pdf')).toContain('>Again<')
   })
   it('the list says of a full box that it only waits for its paper', () => {
     const row = BOXES.toPack.find((entry) => entry.paper !== null)!
     const list = (packed: number) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
-    expect(list(row.pieces)).toContain('All in. Quinn Demo makes the paper')
+    expect(list(row.pieces)).toContain('All in. The paper is missing: ask Quinn Demo')
     expect(list(0)).toContain('Paper missing: Quinn Demo')
+    // The app asked, or the office: the packer has nobody to look for.
+    const asked = draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed: row.pieces, paper: { ...row.paper!, asked: 'Ada Demo' } }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(asked).toContain('All in. Ada Demo was asked for the paper')
   })
   it('a box closed but not marked packed asks for the one press that is left', () => {
     expect(html('not-marked')).toContain('It is packed')

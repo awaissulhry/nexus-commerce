@@ -12,7 +12,7 @@ type Case = { kind: 'box'; model: BoxPageModel } | { kind: 'not-found' | 'not-fo
 
 const page = (over: Partial<BoxPageModel> = {}): Case => ({
   kind: 'box',
-  model: { door: 'portal', code: 'SH-48213-2', number: 'SH-48213', seq: 2, boxes: sampleBoxes(), shipmentHref: '#', company: null, alsoIn: [], busy: null, failure: null, scanned: false, byScan: false, ...over },
+  model: { door: 'portal', code: 'SH-48213-2', number: 'SH-48213', seq: 2, boxes: sampleBoxes(), ...(over.door === 'office' ? { brand: null, orderId: null } : { brand: { name: 'Pelletteria Esempio', logoUrl: null, logoDarkUrl: null, accent: '#7a1f3d' }, orderId: 'order-1' }), shipmentHref: '#', company: null, alsoIn: [], busy: null, failure: null, scanned: false, byScan: false, ...over },
 })
 
 const drawn = (model: Case) => {
@@ -25,12 +25,13 @@ const BoxCase = ({ model }: { model: Case }) => createElement(WithMessages, { na
 
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-box-page',
-  title: 'A box\'s QR: what is inside, and "Received"',
+  title: 'A box\'s QR: what is inside, and "It is here" (the office: "Received")',
   view: BoxCase,
   cases: [
     { id: 'open', label: 'On the way: what is inside, Received at the bottom', model: page() },
     { id: 'received', label: 'Received: the green head, what is still to come, Undo', model: page({ boxes: withReceived(sampleBoxes(), [1, 2]) }) },
-    { id: 'by-scan', label: 'Marked by the scan itself: the foot says so, Undo', model: page({ scanned: true, byScan: true, boxes: withReceived(sampleBoxes(), [1, 2]) }) },
+    { id: 'last-to-come', label: 'Scanned, the last one to come: nothing is marked, one big button', model: page({ scanned: true, boxes: withReceived(sampleBoxes(), [1, 3]) }) },
+    { id: 'by-scan', label: 'It marked itself: the foot says so, Undo', model: page({ scanned: true, byScan: true, boxes: withReceived(sampleBoxes(), [1, 2]) }) },
     { id: 'last-own', label: 'The last box, in the minute after its own press: Undo', model: page({ scanned: true, byScan: true, boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'DELIVERED' } }) },
     { id: 'last', label: 'The last box, later: delivered; Undo is the factory\'s', model: page({ boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'DELIVERED', may: { receive: true, held: null, undoHeld: 'DELIVERED' } } }) },
     { id: 'at-our-warehouse', label: 'The last box at our warehouse: the shipment arrived there', model: page({ door: 'office', company: 'SCA', boxes: { ...withReceived(sampleBoxes(), [1, 2, 3]), state: 'AT_OUR_WAREHOUSE' } }) },

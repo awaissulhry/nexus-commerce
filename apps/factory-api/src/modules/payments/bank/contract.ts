@@ -22,7 +22,7 @@ export const matchViewSchema = output({
   id: id(),
   version: z.number().int(),
   partyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   confidence: z.enum(MATCH_CONFIDENCES),
   confidenceWords: z.string(),
   reasons: z.array(output({ code: z.enum(MATCH_REASONS), words: z.string() })),
@@ -161,7 +161,10 @@ const planSchema = output({
   statementId: id(),
   companyId: id(),
   format,
-  account: output({ id: id(), iban: z.string(), currency: z.string() }),
+  /** `id` null: the company does not have this account here yet. */
+  account: output({ id: id().nullable(), iban: z.string(), currency: z.string() }),
+  /** "This file is from … at …. Is this your account?": the import with `ourAccount` makes it. */
+  asks: output({ iban: z.string(), holder: z.string(), bankName: z.string().nullable(), bic: z.string().nullable(), /** May this person say yes to it (companies.bank.manage)? `who`: who may, when not. */ mayAdd: z.boolean(), who: z.array(z.string()) }).nullable(),
   fileIban: z.string().nullable(),
   ready: z.boolean(),
   period: output({ start: businessDate(), end: businessDate() }).nullable(),
@@ -197,6 +200,6 @@ export const dryRunStatementContract = defineContract({
 })
 
 export const importStatementContract = defineContract({
-  body: input({ ...readBody, skipErrors: z.boolean().optional(), expectNew: z.number().int().min(0).optional() }),
+  body: input({ ...readBody, skipErrors: z.boolean().optional(), expectNew: z.number().int().min(0).optional(), /** The dry run's `asks.iban`: a person said that it is the company's own. */ ourAccount: z.string().max(42).optional() }),
   response: { 201: planSchema.extend({ lineIds: z.array(id()), suggested: z.number().int() }) },
 })

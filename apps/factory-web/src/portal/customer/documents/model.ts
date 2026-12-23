@@ -2,7 +2,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { ApiErrorKind, ApiIssue } from '../../../lib/api/errors'
 import type { CustomerDocument, DocumentFile } from './preview/api'
 import { isPreviewable, mainFileOf, orderWords } from './preview/model'
-import type { CardOffer, ConformityStyle, DocRef, IntentStatus, LibraryChip, LibraryRead, OpenItemsRead, PaymentIntent, PayMethod, ReceivedState } from './api'
+import type { CardOffer, ConformityStyle, DocRef, IntentStatus, LibraryChip, LibraryRead, OpenInvoice, OpenItemsRead, PaymentIntent, PayMethod, ReceivedState } from './api'
 // ---- B-TH-276 (P-CUS-DOCS.library [P10]): an invoice's conversation is its own page (the portal's generic page), never a pop-up.
 import { conversationHref } from '../../shell/record/model'
 import { termOfAddress } from '../../../list-frame/filters/model'
@@ -55,19 +55,28 @@ export const GROUPINGS = ['newest', 'order', 'style'] as const
 export type Grouping = (typeof GROUPINGS)[number]
 export const isGrouping = (value: unknown): value is Grouping => typeof value === 'string' && (GROUPINGS as readonly string[]).includes(value)
 
+/** The page's two sides: what is to pay, and the papers. */
+export type DocumentsPart = 'pay' | 'papers'
+
 export interface DocumentsAddress {
+  /** The side the address names; null: none (partOf decides). */
+  part: DocumentsPart | null
   group: LibraryChip
   q: string
   by: Grouping
   versions: 'current' | 'all'
   /** `?invoice=<id>`: an invoice's record opens here (RECORD_PAGES) — its Pay pop-up when it can be paid. */
   invoice: string | null
+  /** `?deposit=<id>`: Home's "Pay" opens here, with this deposit ticked alone. */
+  deposit: string | null
   /** `?tab=messages` with an invoice: an old address of its conversation (B-TH-276: replaced by the conversation's page). */
   messages: boolean
-  /** N33: the library bar's term (`f`) and To pay's (`f2`: the page's second grid). */
+  /** N33: the library bar's term. */
   f: string
-  f2: string
 }
+
+/** "Pay" of one deposit: the page that can take it, with it ticked (the order's Money tab only shows it before its day). */
+export const payDepositHref = (prefix: string, depositRequestId: string): string => `${prefix}/documents?deposit=${encodeURIComponent(depositRequestId)}`
 
 // ---- B-TH-276 (P-CUS-DOCS.library [P10]; PL3-F03: no Ask modal) -----------------------------------------------------------------
 /** An invoice's conversation: the portal's generic page `/open/Invoice/<id>?view=conversation` (its summary, its PDF one click away). */
@@ -99,29 +108,39 @@ export function addressOf(params: { get(name: string): string | null } | null | 
   const group = params?.get('group') ?? null
   const by = params?.get('by') ?? null
   const invoice = params?.get('invoice') ?? null
+  const deposit = params?.get('deposit') ?? null
+  const part = params?.get('part')
   return {
+    part: part === 'pay' || part === 'papers' ? part : null,
     group: isChip(group) ? group : 'ALL',
     q: (params?.get('q') ?? '').slice(0, 80),
-    by: isGrouping(by) ? by : 'newest',
+    by: isGrouping(by) ? by : 'order', // a paper is looked for by its order
     versions: params?.get('versions') === 'all' ? 'all' : 'current',
     invoice: invoice && UUID.test(invoice) ? invoice : null,
+    deposit: deposit && UUID.test(deposit) ? deposit : null,
     messages: params?.get('tab') === 'messages',
     f: termOfAddress(params),
-    f2: termOfAddress(params, 'f2'),
   }
 }
 
 /** The address of a state of the page (defaults left out). */
-export function addressQuery(address: Pick<DocumentsAddress, 'group' | 'q' | 'by' | 'versions'> & Partial<Pick<DocumentsAddress, 'f' | 'f2'>>): string {
+export function addressQuery(address: Pick<DocumentsAddress, 'group' | 'q' | 'by' | 'versions'> & Partial<Pick<DocumentsAddress, 'f' | 'part'>>): string {
   const params = new URLSearchParams()
+  if (address.part) params.set('part', address.part)
   if (address.group !== 'ALL') params.set('group', address.group)
   if (address.q.trim()) params.set('q', address.q.trim())
-  if (address.by !== 'newest') params.set('by', address.by)
+  if (address.by !== 'order') params.set('by', address.by)
   if (address.versions === 'all') params.set('versions', 'all')
   if (address.f) params.set('f', address.f)
-  if (address.f2) params.set('f2', address.f2)
   const text = params.toString()
   return text ? `?${text}` : ''
+}
+
+/** The side that opens: what is to pay, for who may see it, unless the address asks for a paper (a side, a search, a group of papers). */
+export function partOf(address: Pick<DocumentsAddress, 'part' | 'group' | 'q'>, seesToPay: boolean): DocumentsPart {
+  if (!seesToPay) return 'papers'
+  if (address.part) return address.part
+  return address.q.trim() !== '' || (address.group !== 'ALL' && address.group !== 'FINANCE') ? 'papers' : 'pay'
 }
 
 // ── which documents ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,9 +152,9 @@ export interface ChipView {
 /** ALL and the groups the role sees, in the API's order (a group the role does not see never shows). */
 export const chipsOf = (read: Pick<LibraryRead, 'chips'> | null): ChipView[] => (read ? read.chips.map((entry) => ({ chip: entry.chip, count: entry.count })) : [])
 
-/** What a chip shows besides the library: To pay with Invoices & statements, conformity with Conformity, both with All. */
-export function sectionsOf(group: LibraryChip, can: { toPay: boolean; conformity: boolean }): { toPay: boolean; conformity: boolean } {
-  return { toPay: can.toPay && (group === 'ALL' || group === 'FINANCE'), conformity: can.conformity && (group === 'ALL' || group === 'CONFORMITY') }
+/** What stands on the open side: what is to pay; or the papers, with the conformity of each product under All and Conformity. */
+export function sectionsOf(part: DocumentsPart, group: LibraryChip, can: { conformity: boolean }): { toPay: boolean; library: boolean; conformity: boolean } {
+  return { toPay: part === 'pay', library: part === 'papers', conformity: part === 'papers' && can.conformity && (group === 'ALL' || group === 'CONFORMITY') }
 }
 
 // ── all documents ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -148,6 +167,8 @@ export interface LibraryRow {
   readonly order: { readonly id: string; readonly words: string } | null
   /** The record it is of when that is not an order (a shipment, an invoice, a style). */
   readonly forLabel: string | null
+  /** The label says by itself what it is ("Delivery note 12/2026"). */
+  readonly forSays: boolean
   readonly forType: string | null
   /** B-TH-276: the record's id (an invoice's: its conversation page). */
   readonly forId: string | null
@@ -159,6 +180,8 @@ export interface LibraryRow {
   readonly isNew: boolean
   readonly current: boolean
   readonly replacedBy: { readonly id: string | null; readonly version: number } | null
+  /** It was wrong and was taken back on that day. */
+  readonly notValidSince: string | null
   readonly expiresOn: string | null
   readonly files: readonly DocumentFile[]
   /** A PDF (or a picture) previews in place; anything else is downloaded. */
@@ -178,7 +201,8 @@ export function libraryRowOf(document: CustomerDocument, locale: Locale, opened:
     title: document.title[locale],
     order: order ? { id: order.id, words: orderWords(order) } : null,
     // An order's own document names the order only; a shipment's, an invoice's names it beside the order.
-    forLabel: forType === 'SalesOrder' ? null : (document.for?.label ?? null),
+    forLabel: forType === 'SalesOrder' ? null : (document.for?.words?.[locale] ?? document.for?.label ?? null),
+    forSays: document.for?.words !== undefined,
     forType,
     forId: document.for?.id ?? null, // B-TH-276
     style: document.style ?? null,
@@ -189,6 +213,7 @@ export function libraryRowOf(document: CustomerDocument, locale: Locale, opened:
     isNew: document.new && !opened.has(document.id),
     current: document.current,
     replacedBy: document.replacedBy ? { id: document.replacedBy.id, version: document.replacedBy.version } : null,
+    notValidSince: document.notValidSince ?? null,
     expiresOn: document.expiresOn ?? null,
     files: document.files,
     previewable: file ? isPreviewable(file.contentType) : false,
@@ -252,7 +277,17 @@ export interface PayRow {
   /** The latest online payment of it. */
   readonly payment: PaymentIntent | null
   readonly canPay: boolean
+  /** The customer's own orders it is of ("Your order 9"). */
+  readonly orders: OpenInvoice['orders']
+  /** Where to pay it by bank transfer: the account the paper says, and what to write; null: none on record. */
+  readonly bank: OpenInvoice['bank']
+  readonly reference: string
+  /** "I paid it", told and not refused. */
+  readonly told: OpenInvoice['told']
+  readonly mayTell: boolean
 }
+
+const payOf = (row: Pick<OpenInvoice, 'orders' | 'bank' | 'reference' | 'told' | 'mayTell'>) => ({ orders: row.orders, bank: row.bank, reference: row.reference, told: row.told, mayTell: row.mayTell })
 
 export function payRowsOf(read: OpenItemsRead | null): PayRow[] {
   if (!read) return []
@@ -274,6 +309,7 @@ export function payRowsOf(read: OpenItemsRead | null): PayRow[] {
     xmlFileId: row.xmlFileId,
     payment: row.payment,
     canPay: row.canPay,
+    ...payOf(row),
   }))
   const deposits: PayRow[] = read.deposits.map((row) => ({
     key: `deposit:${row.depositRequestId}`,
@@ -293,6 +329,7 @@ export function payRowsOf(read: OpenItemsRead | null): PayRow[] {
     xmlFileId: null,
     payment: row.payment,
     canPay: row.canPay,
+    ...payOf(row),
   }))
   // The most overdue first, then by due date.
   return [...invoices, ...deposits].sort((a, b) => b.daysLate - a.daysLate || a.dueDate.localeCompare(b.dueDate) || a.number.localeCompare(b.number))
@@ -319,13 +356,9 @@ export const SDI_STATUSES = ['ISSUED', 'SENT', 'DELIVERED', 'NOT_DELIVERABLE', '
 /** "Overdue by 3 days" / "Due today" / "Due on 12 Nov": the due date in words (`due.*` keys). */
 export function dueWords(row: Pick<PayRow, 'daysLate' | 'dueDate' | 'dueDateKnown'>, today: string): { key: string; params?: Record<string, string | number>; tone: 'danger' | 'warning' | 'neutral' } {
   if (row.daysLate > 0) return { key: 'due.overdue', params: { count: row.daysLate }, tone: 'danger' }
+  if (!row.dueDateKnown) return { key: 'due.onIssue', tone: 'neutral' }
   if (row.dueDate.slice(0, 10) === today) return { key: 'due.today', tone: 'warning' }
-  return { key: row.dueDateKnown ? 'due.on' : 'due.onIssue', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
-}
-
-/** What is open, per currency (the band of To pay): "€ 2,480.00 to pay · € 1,240.00 overdue". */
-export function totalsOf(read: OpenItemsRead | null): { currency: string; open: number; overdue: number }[] {
-  return (read?.byCurrency ?? []).filter((row) => row.open !== undefined && row.open > 0).map((row) => ({ currency: row.currency, open: row.open!, overdue: row.overdue ?? 0 }))
+  return { key: 'due.on', params: { date: row.dueDate.slice(0, 10) }, tone: 'neutral' }
 }
 
 /** A payment under way (the bank decides, or someone started it): Pay opens it where it stands. */

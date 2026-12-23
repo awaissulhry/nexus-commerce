@@ -24,7 +24,10 @@
     "deliveries": "Consegne",
     "profile": "Profilo",
     "accounting": "Contabilità",
-    "auditRoom": "Sala revisione"
+    "auditRoom": "Sala revisione",
+    "moneyPapers": "Pagamenti e documenti",
+    "papers": "Documenti",
+    "moneyShort": "Pagamenti"
   },
   "top": {
     "home": "Portale {name}: Home",
@@ -51,17 +54,18 @@
       "jobs": "Lavorazioni",
       "pos": "Ordini d'acquisto",
       "samples": "Campioni",
-      "projects": "Progetti"
+      "projects": "Progetti",
+      "products": "Prodotti"
     }
   },
   "bell": {
     "label": "Notifiche",
     "open": "Apri le vostre notifiche",
-    "unread_one": "Notifiche: {count} da leggere",
-    "unread_other": "Notifiche: {count} da leggere",
-    "unreadMore_one": "Notifiche: più di {count} da leggere",
-    "unreadMore_other": "Notifiche: più di {count} da leggere",
-    "none": "Notifiche: nulla da leggere",
+    "unread_one": "{count} messaggio da leggere",
+    "unread_other": "{count} messaggi da leggere",
+    "unreadMore_one": "Più di {count} messaggio da leggere",
+    "unreadMore_other": "Più di {count} messaggi da leggere",
+    "none": "Nessun messaggio da leggere",
     "title": "Notifiche",
     "markAll": "Segna tutte come lette",
     "marking": "Le segno come lette…",

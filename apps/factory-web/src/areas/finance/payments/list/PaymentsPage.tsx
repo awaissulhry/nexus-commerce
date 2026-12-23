@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { getInvoice, listPayments, takePaymentBack, type PaymentRow } from '../../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/hooks'
-import { abilitiesOf, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem, type Phrase } from '../../_shared/model'
+import { abilitiesOf, knownName, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem, type Phrase } from '../../_shared/model'
 import { softLocked, takeBackProblem } from '../../money/came-in/model'
 import { useCameIn } from '../../money/came-in/use-came-in'
 import { TakeBackWindow } from '../../money/came-in/view/TakeBackWindow'
@@ -166,7 +166,7 @@ function PaymentsContainer() {
 
   // `?new=1` (`&invoice=`, `&party=`): "Money came in" opens with what the address names; its close takes them out of the address.
   const cameIn = useCameIn({
-    onBooked: () => void load(),
+    onBooked: () => load(),
     onClose: () => {
       if (params?.get('new')) router.replace(pathname, { scroll: false })
     },
@@ -181,11 +181,11 @@ function PaymentsContainer() {
       try {
         if (invoiceId) {
           const invoice = await getInvoice(api, invoiceId)
-          return cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId })
+          return cameIn.open({ customer: { id: invoice.buyerPartyId, name: knownName(invoice.party), companyId: invoice.companyId }, invoiceId })
         }
         if (partyId && companyId) {
           const party = await getParty(api, partyId)
-          return cameIn.open({ customer: { id: party.id, name: party.legalName, companyId } })
+          return cameIn.open({ customer: { id: party.id, name: knownName(party), companyId } })
         }
       } catch {
         // What the address names cannot be read: the window opens without it.
@@ -238,7 +238,7 @@ function PaymentsContainer() {
   const refundItems: RefundRow[] | null = refundRowsFrom(refundRows, openUnder, refundList.items)
   const refunds: PaymentsListModel['refunds'] =
     rows === 'refunds'
-      ? { prefix, can: refundCan, rows: refundRows, filter: f2, ...(refundRows === 'open' ? { customers: rowChoices(refundRowsFrom('open', openRefunds, null), (row) => (row.kind === 'refund' ? { value: row.refund.partyId, label: row.refund.party.legalName } : { value: row.note.partyId, label: row.note.party.legalName })) } : {}), items: refundItems, problem: refundRows === 'open' ? openProblem : refundList.problem, more: refundRows === 'open' ? false : refundList.more }
+      ? { prefix, can: refundCan, rows: refundRows, filter: f2, ...(refundRows === 'open' ? { customers: rowChoices(refundRowsFrom('open', openRefunds, null), (row) => (row.kind === 'refund' ? { value: row.refund.partyId, label: knownName(row.refund.party) } : { value: row.note.partyId, label: knownName(row.note.party) })) } : {}), items: refundItems, problem: refundRows === 'open' ? openProblem : refundList.problem, more: refundRows === 'open' ? false : refundList.more }
       : null
 
   // B-W2b-425: the tiles and rows of what is not placed and what came back unpaid; the Ri.Ba. batch (`?riba=new|<batch id>`).
@@ -352,7 +352,7 @@ function PaymentsContainer() {
           onExport: (ids) => {
             const picked = (notPlaced.items ?? []).filter((row) => ids.includes(row.id))
             const header = [t('csv.date'), t('csv.customer'), t('csv.reference'), ...(can.price ? [t('csv.amount'), p('notPlaced.csv.unplaced')] : []), p('notPlaced.csv.waiting'), p('notPlaced.csv.openItems'), p('notPlaced.csv.withinTolerance')]
-            const rowsOut = picked.map((row) => [row.receivedOn, row.party.legalName, row.externalRef, ...(can.price ? [money(row.amount, row.currency, locale), money(row.unplacedAmount, row.currency, locale)] : []), String(row.waitingDays), String(row.openItems), row.writeOffWithinTolerance ? p('notPlaced.csv.yes') : p('notPlaced.csv.no')])
+            const rowsOut = picked.map((row) => [row.receivedOn, knownName(row.party), row.externalRef, ...(can.price ? [money(row.amount, row.currency, locale), money(row.unplacedAmount, row.currency, locale)] : []), String(row.waitingDays), String(row.openItems), row.writeOffWithinTolerance ? p('notPlaced.csv.yes') : p('notPlaced.csv.no')])
             downloadText(`not-placed-${romeToday()}.csv`, csvOf(header, rowsOut))
           },
         },
@@ -407,7 +407,7 @@ function PaymentsContainer() {
           const key = newIdempotencyKey()
           void refundWrite(
             () => recordRefund(api, refundAskOf(target, draft), key),
-            (refund) => ({ tone: 'success', words: { key: refund.status === 'PAID' ? 'notice.refundPaid' : 'notice.refundDue', params: { amount: money(refund.amount, refund.currency, locale), customer: refund.party.legalName } } }),
+            (refund) => ({ tone: 'success', words: { key: refund.status === 'PAID' ? 'notice.refundPaid' : 'notice.refundDue', params: { amount: money(refund.amount, refund.currency, locale), customer: knownName(refund.party) } } }),
           ).then(dropRefundParam)
         },
         onCloseRefund: () => {

@@ -92,13 +92,13 @@ export type BoxAction =
   | { readonly type: 'undo' }
   | DoneAction
 
-export function BoxView({ model, camera, onAction, onFrame, children }: { readonly model: BoxViewModel; readonly camera?: CameraScanner; readonly onAction: (action: BoxAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly children?: ReactNode }) {
+export function BoxView({ model, camera, owed, onAction, onFrame, children }: { readonly model: BoxViewModel; readonly camera?: CameraScanner; /** The garments that have no label yet (floor/labels-owed): said while they go in; it stops nothing here, the box can not leave. */ readonly owed?: ReactNode; readonly onAction: (action: BoxAction) => void; readonly onFrame?: (action: FrameAction) => void; readonly children?: ReactNode }) {
   const t = useT(BOX_NS)
   const phone = Boolean(model.frame.phone)
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={model.state === 'ready' ? <Dock model={model} t={t} onAction={onAction} /> : undefined}>
       <div className="fw-px" data-wide={phone ? undefined : 'true'}>
-        <Body model={model} t={t} camera={camera} phone={phone} onAction={onAction} />
+        <Body model={model} t={t} camera={camera} owed={owed} phone={phone} onAction={onAction} />
       </div>
       {model.page ? <Windows model={model} t={t} camera={camera} onAction={onAction} /> : null}
       {children}
@@ -106,7 +106,7 @@ export function BoxView({ model, camera, onAction, onFrame, children }: { readon
   )
 }
 
-function Body({ model, t, camera, phone, onAction }: { readonly model: BoxViewModel; readonly t: Translate; readonly camera?: CameraScanner; readonly phone: boolean; readonly onAction: (action: BoxAction) => void }) {
+function Body({ model, t, camera, owed, phone, onAction }: { readonly model: BoxViewModel; readonly t: Translate; readonly camera?: CameraScanner; readonly owed?: ReactNode; readonly phone: boolean; readonly onAction: (action: BoxAction) => void }) {
   const retry = (
     <FloorButton size="md" variant="secondary" icon={<RotateCcw />} onClick={() => onAction({ type: 'retry' })}>
       {t('state.retry')}
@@ -140,7 +140,7 @@ function Body({ model, t, camera, phone, onAction }: { readonly model: BoxViewMo
     case 'list':
       return <ListPage model={model} t={t} camera={camera} phone={phone} onAction={onAction} />
     case 'ready':
-      return model.page ? <BoxPagePart model={model} page={model.page} t={t} camera={camera} phone={phone} onAction={onAction} /> : null
+      return model.page ? <BoxPagePart model={model} page={model.page} t={t} camera={camera} owed={owed} phone={phone} onAction={onAction} /> : null
   }
 }
 
@@ -188,7 +188,7 @@ function CodeField({ t, camera, disabled, onCode }: { readonly t: Translate; rea
   )
 }
 
-function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly camera?: CameraScanner; readonly phone: boolean; readonly onAction: (action: BoxAction) => void }) {
+function BoxPagePart({ model, page, t, camera, owed, phone, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly camera?: CameraScanner; readonly owed?: ReactNode; readonly phone: boolean; readonly onAction: (action: BoxAction) => void }) {
   const { box } = page
   const { stage } = model
   const saved = model.rows.reduce((sum, row) => sum + row.saved, 0)
@@ -213,6 +213,7 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
           )}
           {box.paper ? <PaperCard model={model} t={t} /> : null}
           <DonePart model={model.done} t={t} onAction={onAction} />
+          {owed}
         </div>
         <div className="fw-px-main">
           <Pieces model={model} t={t} onAction={onAction} />
@@ -221,17 +222,19 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
     )
   }
   const scans = stage === 'pack' || stage === 'full' || stage === 'waiting'
+  const opened = page.bench.cartons.find((carton) => carton.id === model.openBoxId) ?? null
   return (
     <>
       <div className="fw-px-side">
         <BoxHead row={box} t={t} saved={saved} />
         {box.paper && stage !== 'taken' ? <PaperCard model={model} t={t} /> : null}
+        {scans ? owed : null}
         {stage === 'taken' ? <TakenCard model={model} page={page} t={t} onAction={onAction} /> : null}
         {stage === 'hold' ? <StopCard icon={<Pause />} title={t('hold.title')} body={t('hold.body')} /> : null}
         {scans ? <OpenBoxes model={model} page={page} t={t} onAction={onAction} /> : null}
-        {scans && page.bench.cartons.some((carton) => carton.id === model.openBoxId && carton.marksPrintedBefore) ? (
+        {scans && opened?.marksPrintedBefore ? (
           <TaskLine tone="warning" icon={<Trash2 />}>
-            {t('box.oldLabel')}
+            {t(opened.oldLabelMayCome ? 'box.oldLabelMayCome' : 'box.oldLabel')}
           </TaskLine>
         ) : null}
         {scans && stage !== 'full' ? (
@@ -363,7 +366,7 @@ function StopCard({ icon, title, body, children }: { readonly icon: ReactNode; r
 
 function PaperCard({ model, t }: { readonly model: BoxViewModel; readonly t: Translate }) {
   const paper = model.page!.box.paper!
-  return <StopCard icon={<FileWarning />} title={paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
+  return <StopCard icon={<FileWarning />} title={paper.asked ? t('paper.titleAsked', { name: paper.asked }) : paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
 }
 
 function TakenCard({ model, page, t, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly onAction: (action: BoxAction) => void }) {
@@ -391,12 +394,14 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
   const left = model.rows.reduce((sum, row) => sum + Math.max(0, row.quantity - row.packed - row.saved), 0)
   const open = page.bench.cartons.find((carton) => carton.id === model.openBoxId)
   const arrow = model.rtl ? <ArrowLeft /> : <ArrowRight />
+  // One blue button: while the office does not know that this one is packed, that press comes first.
+  const last = stage === 'packed' && page.box.status === 'DRAFT' && page.box.waits === null && !model.done?.settling
   const next = model.next ? (
-    <FloorButton size="lg" variant="primary" block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
+    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
       {t('done.next', { customer: model.next.customer })}
     </FloorButton>
   ) : (
-    <FloorButton size="lg" variant="primary" block className="fw-px-go" icon={<List />} onClick={() => onAction({ type: 'home' })}>
+    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={<List />} onClick={() => onAction({ type: 'home' })}>
       {t('done.list')}
     </FloorButton>
   )

@@ -14,8 +14,8 @@ import { pickDepartment } from './session'
 // ---- end server A imports ----
 // ---- server B (owb-fl3/fl4) imports ----
 import { setFlags } from './flags'
-import { sayLate } from './late'
-import { flagsContract, lateContract } from './signals-contract'
+import { sayLate, takeLateBack } from './late'
+import { flagsContract, lateContract, lateTakeBackContract } from './signals-contract'
 import { basketsBoard, basketsOnBoard } from './board'
 import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, ofPageContract, sharePhotoContract, teamContract } from './board-contract'
 import { answerLate, fromTheFloor, keepPhotoInside, shareFloorPhoto } from './from-the-floor'
@@ -25,9 +25,12 @@ import { askContract, missingContract, teamAsksContract } from './team-day-contr
 // ---- end server B imports ----
 // ---- owr-s5-6 imports ----
 import { helpTake } from './help-take'
-import { helpTakeContract } from './help-take-contract'
+import { helpTakeContract, helpTeamContract, helpTeamStopContract } from './help-take-contract'
+import { helpTeam, stopHelpingTeam } from './help-team'
+import { measuresContract, openMeasures } from './measures-in-hand'
+import { seeHandover, takeHandoverBack } from './handovers'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
-import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
+import { handoverChangeContract, handoverSeenContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
 // ---- end owr-s5-6 imports ----
 // ---- owr-s5-20 imports ----
 import { basketDesignContract } from './contract'
@@ -37,7 +40,7 @@ import { passBasket } from './pass'
 import { passContract } from './pass-contract'
 // ---- end owr-s5-20 imports ----
 // The final check of one basket in one press, and its quick undo.
-import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
+import { requireFloorCheckPin, requireFloorStepUp } from '../../../platform/auth/floor/step-up'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { passAndRelease, passMany } from './check-once'
@@ -119,6 +122,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
 
   app.get('/production/baskets/from-the-floor', { schema: fromTheFloorContract }, async (request) => fromTheFloor(request, request.query))
 
+  app.post('/production/baskets/late/:id/take-back', { schema: lateTakeBackContract }, async (request) => takeLateBack(request, request.params.id, idempotencyKeyFrom(request)))
+
   app.post('/production/baskets/late/:id/answer', { schema: lateAnswerContract }, async (request) => answerLate(request, request.params.id, request.body, idempotencyKeyFrom(request)))
 
   // owr-s5-29 step 4: Keep inside, stored (the office; once; the same right as Share with the customer, checked in the handler).
@@ -146,10 +151,16 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- end server B ----
 
   // ---- owr-s5-6 (F2): another team's basket, ONE "Help: take it" (201 a new take, 200 a resend of its key) ----
+  app.post('/production/baskets/help-team/stop', { schema: helpTeamStopContract }, (request) => stopHelpingTeam(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/production/baskets/:bundleId/help-team', { schema: helpTeamContract }, (request) => helpTeam(request, request.params.bundleId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/baskets/:bundleId/help-take', { schema: helpTakeContract }, async (request, reply) => {
     const { replayed, ...answer } = await helpTake(request, request.params.bundleId, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)
   })
+
+  // The next leader read the note; its writer takes it back before that (./handovers.ts).
+  app.post('/production/baskets/team/handover/:noteId/seen', { schema: handoverSeenContract }, async (request) => seeHandover(request, request.params.noteId, request.body?.version, idempotencyKeyFrom(request)))
+  app.post('/production/baskets/team/handover/:noteId/take-back', { schema: handoverChangeContract }, async (request) => takeHandoverBack(request, request.params.noteId, idempotencyKeyFrom(request)))
 
   // ---- owr-s5-6 (F3): the handover note's voice — announced (presigned PUT), confirmed, and played back on the leader's phone ----
   app.post('/production/baskets/team/handover/:noteId/voice', { schema: handoverVoiceAnnounceContract }, async (request, reply) =>
@@ -162,6 +173,7 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- end owr-s5-6 ----
 
   // ---- owr-s5-20 step 7: the design sheet (Front · Back, Measurements (cm), Details) of one basket, for the floor ----
+  app.post('/production/baskets/:bundleId/measures', { schema: measuresContract }, (request) => openMeasures(request, request.params.bundleId))
   app.get('/production/baskets/:bundleId/design', { schema: basketDesignContract }, async (request) => readBasketDesign(request, request.params.bundleId))
   // ---- end owr-s5-20 ----
 
@@ -176,7 +188,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   const sign = (request: FastifyRequest) => () => (request.factoryContext?.audience === 'floor' ? requireFloorStepUp(officeAuthOf(app), request) : requireStepUp(officeAuthOf(app), request))
   app.post('/production/baskets/pass-and-release', { schema: passManyContract }, async (request) => passMany(request, request.body, { sign: sign(request) }))
   app.post('/production/baskets/:bundleId/pass-and-release', { schema: passAndReleaseContract }, async (request, reply) => {
-    const answer = await passAndRelease(request, request.params.bundleId, request.body, { sign: sign(request) })
+    const signCheck = request.factoryContext?.audience === 'floor' ? () => requireFloorCheckPin(officeAuthOf(app), request) : undefined
+    const answer = await passAndRelease(request, request.params.bundleId, request.body, { sign: sign(request), ...(signCheck ? { signCheck } : {}) })
     return reply.code(answer.replayed ? 200 : 201).send(answer)
   })
   app.post('/production/baskets/:bundleId/release/undo', { schema: undoReleaseContract }, async (request, reply) => {

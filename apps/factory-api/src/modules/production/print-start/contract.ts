@@ -67,12 +67,16 @@ export const printStartPreviewContract = defineContract({
       /** The files the floor gets with this print, and what stays in the office (`stays`: why). `name`: only for who may open the order's files. */
       floorFiles: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(id()), stays: z.enum(['PRICES', 'OTHER']).nullable() })),
       designWaits: z.boolean(),
+      /** The customer said yes to the picture before this one. */
+      designBefore: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
       /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */
       card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
       /** The team the order goes to at the press: it has none yet, and its site has only this one; null: nothing is given by itself. */
       onlyTeam: output({ id: id(), name: z.string() }).nullable(),
+      /** Prepared work orders that make another order too, by number: only this order's pieces leave them at the press (./divide.ts). */
+      dividedFrom: z.array(z.string()),
     }),
   },
 })
@@ -87,6 +91,8 @@ export const materialsAtPrintContract = defineContract({
       missing: z.array(
         output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
       ),
+      /** On its list and not counted for orders (planning/counted). */
+      notCounted: z.array(output({ id: id(), name: z.string() })),
     }),
   },
 })
@@ -108,6 +114,8 @@ export const printNeedsContract = defineContract({
           stopsPrint: z.boolean(),
           /** The reader may solve it; else they only learn that the print is stopped, and by what. */
           maySolve: z.boolean(),
+          /** The roles that solve it, where the reader may not. */
+          solvedBy: z.array(output({ key: z.string(), name: z.string() })),
         }),
       ),
     }),
@@ -131,6 +139,6 @@ export const printAndStartContract = defineContract({
 /** The start of the work taken back, until the first scan (./take-back.ts). */
 export const takePrintBackContract = defineContract({
   params: orderParams,
-  body: input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() }),
+  body: input({ version: z.number().int().min(1).optional(), /** Undo: the print of that press; left out: the last one that stands. */ printId: id().optional(), reason: z.string().trim().max(500).nullish() }),
   response: { 200: output({ orderId: id(), workOrders: z.number().int(), baskets: z.number().int() }) },
 })

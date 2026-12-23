@@ -43,6 +43,7 @@ import {
   type ReturnRecord,
   type WorkOrderCells,
   type WorkOrderPick,
+  getFinalState,
 } from './api'
 import {
   assigneeBody,
@@ -82,7 +83,10 @@ import {
   type TileCount,
   type TileId,
   type View,
+  namedBaskets,
+  withPicks,
 } from './model'
+import { lotPicksOf } from '../../../lib/lot-picks/model'
 import { InspectionsView } from './view/InspectionsView'
 // B-W2b-127: incoming and in-line in one list, Amended results, the report verbs, New inspection's In-line kind and plan.
 import { getWorkOrderPlans, listIncoming, listInline, openInline, type IncomingRow, type InlineRow, type WorkOrderPlans } from './depth/api'
@@ -353,7 +357,8 @@ function InspectionsContainer() {
     },
   )
 
-  // ---- New inspection: the work orders when it opens, the picked one's finished garments ----
+  // ---- New inspection: the work orders when it opens, the picked one's finished garments; a link may name the work order (Quality check) ----
+  const askedOrder = useRef(params?.get('new') === '1' ? params.get('workOrder') : null)
   useEffect(() => {
     if (dialog?.kind !== 'new' || !can.workOrdersView) return
     setWorkOrders(reading())
@@ -364,7 +369,7 @@ function InspectionsContainer() {
 
   const pickWorkOrder = useCallback(
     async (workOrderId: string) => {
-      setNewDraft((draft) => ({ ...draft, workOrderId, assignee: '' }))
+      setNewDraft((draft) => ({ ...draft, workOrderId, assignee: '', picks: null, picked: new Set<string>(), ...(draft.workOrderId === workOrderId ? {} : { lotSize: '' }) }))
       setCells(reading())
       const picked = (workOrders.value ?? []).find((wo) => wo.id === workOrderId)
       if (picked && can.inspectionsRecord) {
@@ -374,9 +379,11 @@ function InspectionsContainer() {
           .catch((error: unknown) => setNewPeople(failedRead(problemKey(error))))
       }
       try {
-        const answer = await getWorkOrderCells(api, workOrderId)
+        const [answer, state] = await Promise.all([getWorkOrderCells(api, workOrderId), getFinalState(api, workOrderId)])
         setCells(ready(answer))
-        const finished = finishedOf(answer)
+        const picks = lotPicksOf(state)
+        const finished = picks.length > 0 ? null : finishedOf(answer)
+        setNewDraft((draft) => (draft.workOrderId === workOrderId ? withPicks(draft, picks) : draft))
         setNewDraft((draft) => (draft.workOrderId === workOrderId && draft.lotSize === '' && finished ? { ...draft, lotSize: String(finished) } : draft))
       } catch (error) {
         setCells(failedRead(problemKey(error)))
@@ -384,6 +391,12 @@ function InspectionsContainer() {
     },
     [api, can.inspectionsRecord, workOrders.value],
   )
+  useEffect(() => {
+    const asked = askedOrder.current
+    if (dialog?.kind !== 'new' || !asked || !(workOrders.value ?? []).some((wo) => wo.id === asked)) return
+    askedOrder.current = null
+    void pickWorkOrder(asked)
+  }, [dialog?.kind, pickWorkOrder, workOrders.value])
 
   // ---- New inspection › Return: the returns waiting for their inspection, the picked one's lines, the grades ----
   useEffect(() => {
@@ -470,7 +483,7 @@ function InspectionsContainer() {
     try {
       const inspection = await openInspection(
         api,
-        { workOrderId: newDraft.workOrderId, ...sampling, note: newDraft.note.trim() || null, ...(newDraft.assignee ? assigneeBody(newDraft.assignee) : {}), ...(newDraft.dueAt ? { dueAt: newDraft.dueAt } : {}), ...(override ? { override } : {}) },
+        { workOrderId: newDraft.workOrderId, ...sampling, ...namedBaskets(newDraft), note: newDraft.note.trim() || null, ...(newDraft.assignee ? assigneeBody(newDraft.assignee) : {}), ...(newDraft.dueAt ? { dueAt: newDraft.dueAt } : {}), ...(override ? { override } : {}) },
         createKey.current,
       )
       createKey.current = null

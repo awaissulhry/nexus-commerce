@@ -1,4 +1,3 @@
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { ANONYMOUS_KINDS, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
 import { answersNextPress, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
@@ -23,8 +22,6 @@ import { callWords, isOld } from '../help/model'
  */
 
 export const KINDS: readonly IncidentKind[] = INCIDENT_KINDS
-/** Before the device ever said its site's own number. */
-export const EMERGENCY = COMMON_EMERGENCY_NUMBER
 export const QUEUED_KIND = 'safety.incident.report' as const
 
 /** The most photos a tablet adds to its report, and the minutes after the report it may (the office adds more later). */
@@ -57,7 +54,7 @@ export const whereId = (where: WherePick): string => (where.kind === 'machine' ?
 export interface PersonDraft {
   /** This page's own id of the row. */
   readonly id: string
-  readonly who: 'ME' | 'WORKER' | 'OUTSIDE'
+  readonly who: 'ME' | 'WORKER' | 'COLLEAGUE' | 'OUTSIDE'
   readonly workerId?: string
   /** The name as the screen shows it in this one report (me: the person signed in). */
   readonly name: string
@@ -134,10 +131,9 @@ export function offeredWhere(tiles: readonly WherePick[], machineId: string | nu
 // ---- people ------------------------------------------------------------------------------------------------------------------
 
 /** Why a person cannot be added now (a `floor-incident` key), or null. */
-export function personHeld(draft: Pick<IncidentDraft, 'people'>, who: PersonDraft['who'], facts: { readonly meId: string; readonly roster: number }): string | null {
+export function personHeld(draft: Pick<IncidentDraft, 'people'>, who: PersonDraft['who'], facts: { readonly meId: string }): string | null {
   if (draft.people.length >= PEOPLE_MAX) return 'held.peopleFull'
   if (who === 'ME' && draft.people.some((person) => person.who === 'ME' || person.workerId === facts.meId)) return 'held.meAdded'
-  if (who === 'WORKER' && facts.roster === 0) return 'held.noRoster'
   return null
 }
 
@@ -162,7 +158,7 @@ export function sendHeld(draft: IncidentDraft, busy = false): string | null {
 }
 
 export interface FloorPersonBody {
-  readonly who: 'ME' | 'WORKER' | 'OUTSIDE'
+  readonly who: 'ME' | 'WORKER' | 'COLLEAGUE' | 'OUTSIDE'
   readonly workerId?: string
   readonly outsideName?: string
   readonly involvement: Involvement
@@ -216,7 +212,7 @@ export function reportBody(draft: IncidentDraft, locale: Locale, options: { read
           people: people.map((person) => ({
             who: person.who,
             ...(person.who === 'WORKER' && person.workerId ? { workerId: person.workerId } : {}),
-            ...(person.who === 'OUTSIDE' ? { outsideName: person.name.trim().slice(0, NAME_MAX) } : {}),
+            ...(person.who === 'OUTSIDE' || (person.who === 'COLLEAGUE' && person.name.trim() !== '') ? { outsideName: person.name.trim().slice(0, NAME_MAX) } : {}),
             involvement: person.involvement,
           })),
         }
@@ -272,7 +268,7 @@ export function photoHeld(input: { readonly online: boolean; readonly count: num
 export function hurtCallOf(station: Pick<HelpStation, 'open'> | null, now: Date, sentId: string | null = null): HelpCall | null {
   // The one this screen sent, by its id: a call that names nobody holds the button only for a moment, its sender still says where they are.
   // An old one that nobody closed is never "help is called" of today: the red button is there, and its press is a new call.
-  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
+  return station?.open.find((call) => call.id === sentId) ?? station?.open.findLast((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
 }
 
 /** The site's own kind for a person hurt, for its name on the button; null: the site has none, or nothing is read yet. */

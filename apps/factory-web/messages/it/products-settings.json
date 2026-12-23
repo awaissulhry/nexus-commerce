@@ -71,7 +71,7 @@
   },
   "rule": {
     "FREE": "Modifica libera",
-    "NEW_REVISION": "Serve una nuova revisione",
+    "NEW_REVISION": "Serve una nuova versione",
     "CHANGE_ORDER": "Serve un ordine di modifica",
     "BLOCKED": "Bloccato"
   },
@@ -95,7 +95,7 @@
     "defaultOf": "{state}: la predefinita ({rule})",
     "followUnknown": "{state}: segui tutte le aziende",
     "companyHint": "Una fase su “Segui tutte le aziende” prende la regola di tutte le aziende, e quella predefinita dove questa non dice nulla.",
-    "allHint": "Una fase su “Predefinita” prende la regola del modulo prodotto: libera fino all’approvazione, nuova revisione da approvato a in uscita, bloccata quando fuori produzione.",
+    "allHint": "Una fase su “Predefinita” prende la regola del modulo prodotto: libera fino all’approvazione, nuova versione da approvato a in uscita, bloccata quando fuori produzione.",
     "loosens_one": "1 fase lascia passare più di oggi: prima di salvare ti verrà chiesto perché.",
     "loosens_other": "{count} fasi lasciano passare più di oggi: prima di salvare ti verrà chiesto perché.",
     "apply": "Salva le regole di modifica",
@@ -103,28 +103,28 @@
   },
   "lets": {
     "title": "Cosa lascia passare ogni regola",
-    "intro": "Lo stesso controllo che fa ogni modifica a un prodotto. Una revisione rilasciata non cambia mai: una modifica esce con una nuova.",
+    "intro": "Lo stesso controllo che fa ogni modifica a un prodotto. Una versione rilasciata non cambia mai: una modifica esce con una nuova.",
     "col": {
       "write": "Cosa cambia"
     },
     "yes": "Sì",
-    "withDraft": "Sì, mentre è aperta una nuova revisione",
+    "withDraft": "Sì, mentre è aperta una nuova versione",
     "changeOrder": "Solo da un ordine di modifica approvato",
     "no": "No"
   },
   "kind": {
     "DETAILS": "Le sue parole",
     "SPEC": "La sua specifica",
-    "NEW_REVISION": "Una nuova revisione",
-    "DRAFT": "La sua revisione in bozza",
+    "NEW_REVISION": "Una nuova versione",
+    "DRAFT": "La sua versione in bozza",
     "RELEASE": "Un rilascio"
   },
   "kindHint": {
     "DETAILS": "Nome, nomi in altre lingue, descrizione, stagione",
     "SPEC": "Ogni altro campo del prodotto, le sue varianti colore e il suo tipo",
-    "NEW_REVISION": "Avviare una revisione o copiarne una in una nuova bozza",
-    "DRAFT": "Distinta base, ciclo e pezzi di una bozza aperta",
-    "RELEASE": "Rilasciare una revisione in bozza"
+    "NEW_REVISION": "Avviare una versione o copiarne una in una nuova bozza",
+    "DRAFT": "Lista dei materiali, percorso e pezzi di una bozza aperta",
+    "RELEASE": "Rilasciare una versione in bozza"
   },
   "tolerance": {
     "title": "Materiale usato rispetto al piano",
@@ -342,7 +342,7 @@
     "scale": "Scala taglie",
     "label": "Prodotto di etichetta del capo",
     "labelNoRight": "Per scegliere un modello di etichetta serve il permesso di leggere certificati ed etichette.",
-    "labelOption": "{code} · {name} (rev. {revision})",
+    "labelOption": "{code} · {name} (versione {revision})",
     "template": "Prodotto di misure",
     "ppeCategory": "Categoria DPI",
     "standard": "Norma DPI",

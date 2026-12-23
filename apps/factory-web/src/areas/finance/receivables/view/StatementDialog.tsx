@@ -308,7 +308,7 @@ export function StatementBody({
                     ),
                     <span key="d">
                       {dayText(item.dueDate, locale)}
-                      {!item.dueDateKnown && <span className="fw-frv-cell-sub"> · {t('statement.dueAssumed')}</span>}
+                      {!item.dueDateKnown && <span className="fw-frv-cell-sub"> · {t(statement.company.abroad ? 'statement.dueCounted' : 'statement.dueAssumed')}</span>}
                     </span>,
                     <Tag key="a" tone={bucketTone(item.bucket)}>
                       {item.daysLate > 0 ? t('row.daysLate', { count: item.daysLate }) : t(`bucket.${item.bucket}`)}
