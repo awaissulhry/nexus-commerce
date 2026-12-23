@@ -162,10 +162,31 @@ const noticesMade = z.looseObject({ partyId: z.uuid(), sourceEventId: z.uuid() }
 export async function mailPartnerNotices(caller: CommandCaller, source: { readonly partyId: string; readonly eventId: string }, options: PartnerFanOutOptions): Promise<number> {
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId) return 0
+  const made = await noticesToMail(caller, tenantId, { eventId: source.eventId, partyId: source.partyId, deliveries: { none: {} } }, options)
+  await mailInstant(caller, made, options)
+  return made.length
+}
+
+/**
+ * The mail with the paper did not go after all (no mailbox, a refused or returned mail): who was to have it in place of our news gets the news by
+ * mail now, unless they read it in the bell already. How many.
+ */
+export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: string, options: PartnerFanOutOptions): Promise<number> {
+  const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
+  if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
+  const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST' }] } } }
+  const made = await noticesToMail(caller, tenantId, where, options)
+  await mailInstant(caller, made, options, true)
+  return made.length
+}
+
+/** Notices that still want a mail, each with its reader as they are now (one who may not come in any more gets none). */
+async function noticesToMail(caller: CommandCaller, tenantId: string, where: Prisma.NotificationWhereInput, options: PartnerFanOutOptions): Promise<Made[]> {
   const now = (options.clock ?? { now: () => new Date() }).now()
-  const made = await caller.withClient(async (client) => {
+  return caller.withClient(async (client) => {
     const rows = await client.notification.findMany({
-      where: { eventId: source.eventId, partyId: source.partyId, deliveries: { none: { channel: 'EMAIL' } } },
+      where,
       orderBy: { id: 'asc' },
       select: { id: true, userId: true, partyId: true, companyId: true, recordType: true, recordId: true, recordLabel: true, messageKey: true, params: true, anchor: true },
     })
@@ -182,8 +203,6 @@ export async function mailPartnerNotices(caller: CommandCaller, source: { readon
     }
     return found
   })
-  await mailInstant(caller, made, options)
-  return made.length
 }
 
 /** The worker's handler of those mails (background.ts). */
@@ -200,11 +219,27 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
+const OWN_PAPER = 'the paper itself goes to this address by mail'
 const PAPER_KEYS: readonly string[] = ['portal.invoice.issued', 'portal.credit_note.issued']
+
+/** The worker's handler of a paper's mail that did not go (background.ts), in the mails' own queue. */
+export function paperMailNotGoneHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey' | 'bellOnly'> & { readonly cookieSecret: () => string }): EventHandler {
+  const { cookieSecret, ...rest } = options
+  return defineHandler({
+    name: 'portalNotifications.paperMailNotGone',
+    queue: 'mail-sends',
+    events: ['money_press.moved', 'email.status_changed'],
+    async handle(event, tools) {
+      const { recordId, recordType, kind, status } = event.payload as { recordId?: string | null; recordType?: string | null; kind?: string; status?: string }
+      const over = event.type === 'money_press.moved' ? kind === 'INVOICE_SEND' && status === 'DONE' : recordType === 'Invoice' && (status === 'FAILED' || status === 'BOUNCED')
+      if (over && recordId) await mailPaperNewsAfterAll(tools.caller, recordId, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
+    },
+  })
+}
 const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
-async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions): Promise<void> {
+async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions, afterAll = false): Promise<void> {
   const instant = made.filter((row) => row.frequency === 'INSTANT')
   if (instant.length === 0) return
   const runtime = (options.runtime ?? processEmail)()
@@ -212,13 +247,13 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
   for (const row of instant) {
     // EmailOutbound rows carry their command's time (the server's, the record's own send included).
     const since = new Date(Date.now() - ALREADY_MAILED_MS)
-    const already = !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
+    const already = !afterAll && !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
       // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (see the status below).
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
       return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id)] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } /* one that failed, or was taken back, told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
     }))
     // "Invoice and send": the paper's own mail, with its PDF, is on its way to this very address.
-    const ownPaper = PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
+    const ownPaper = !afterAll && PAPER_KEYS.includes(row.messageKey) && (await caller.withClient((client) => ownMailGoesTo(client, row.record.id))) === row.email.toLowerCase()
     let outcome: { outcome: 'SENT' | 'SKIPPED' | 'FAILED'; outboundId: string | null; detail: string | null }
     // fix-pg-2 (th-backend-g step 2): the sender's own reason first — their receipt mail is also "the record's own mail" a moment
     // ago, and the delivery log says which skip it was.
@@ -226,7 +261,7 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       // th-backend-g step 2: the person who sent the request gets its receipt mail (modules/sales/inquiries/receipt.ts), not this notice.
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: 'the person who sent the request gets its receipt mail' }
     } else if (ownPaper) {
-      outcome = { outcome: 'SKIPPED', outboundId: null, detail: 'the paper itself goes to this address by mail' }
+      outcome = { outcome: 'SKIPPED', outboundId: null, detail: OWN_PAPER }
     } else if (already) {
       outcome = { outcome: 'SKIPPED', outboundId: null, detail: "the record's own mail reached this address a moment ago" }
     } else {
@@ -249,7 +284,7 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       }
     }
     await logPartnerDeliveries(caller, {
-      key: `portal-instant-${row.id}`,
+      key: `portal-instant-${row.id}${afterAll ? '-after-all' : ''}`,
       channel: 'EMAIL',
       rows: [{ notificationId: row.id, outcome: outcome.outcome, emailOutboundId: outcome.outboundId, detail: outcome.detail }],
       audit: { recordType: 'Notification', recordId: row.id, after: { outcome: outcome.outcome, ...(outcome.outboundId ? { emailOutboundId: outcome.outboundId } : {}) } },

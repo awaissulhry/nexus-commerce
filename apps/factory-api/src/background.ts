@@ -34,6 +34,7 @@ import { chatWaitHandler } from './platform/threads/chat/waiting'
 import { chatWaitSweepCron } from './platform/threads/chat/waiting-sweep'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
+import { alarmsAgainCron } from './platform/notifications/preferences/alarms'
 import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
 // B-W2b-385: the followed saved views, counted as their people every quarter of an hour (their last ids in Redis).
 import { redisIdMemory, viewFollowCron } from './platform/notifications/view-follow/evaluate'
@@ -148,7 +149,7 @@ import { sweepDeletedCron } from './platform/files/gone'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
-import { partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
+import { paperMailNotGoneHandler, partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
 // B-W2b-185: paying online (the PAY_INVOICE requests; after a payment ended: TD02, receipt, cancel at the provider).
 import { onlinePaymentHandlers } from './modules/payments/online/follow-up'
 // B-W2b-170: the tracking page's link mailed when the goods leave.
@@ -320,7 +321,7 @@ const W2B_125_HANDLERS: readonly EventHandler[] = incidentHandlers()
 const W2B_135_HANDLERS: readonly EventHandler[] = healthHandlers()
 const W2B_160_HANDLERS: readonly EventHandler[] = [stripPicturesHandler()]
 // B-W2b-167: an event that concerns a partner → its people's notifications (and the mails they get as it happens).
-const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
+const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* an invoice's own mail that did not go: its news by mail after all */ paperMailNotGoneHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
 // B-W2b-185: paying online.
 const W2B_185_HANDLERS: readonly EventHandler[] = onlinePaymentHandlers()
 // B-W2b-170: shipment.status_changed → SHIPPED mails the customer's orders contacts the branded tracking page.
@@ -485,7 +486,7 @@ if (mode === 'worker') {
   // What commands answered goes after its thirty days.
   crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.
-  crons.push(digestCron({ database, log }))
+  crons.push(digestCron({ database, log }), /* the bank account's news, until its mail went */ alarmsAgainCron({ database, log }))
   // B-W2a-33: the exception rules' evaluation and the date timers' firing.
   crons.push(alertsEvaluateCron({ database, log }), timersFireCron({ database, log }))
   // B-W2a-38: the daily production report, to the people subscribed (quiet default: none).

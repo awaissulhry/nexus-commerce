@@ -25,6 +25,9 @@ import { LooksView } from './view/LooksView'
 
 const MADE_UP: ShownWith = { document: null, language: 'it', name: null }
 const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+/** Why papers may ask a fresh code: they name another bank account than the company's own. */
+export const ACCOUNT_CODE = 'stepUp.sentence.paperAccount'
+
 export const designerHref = (prefix: string, lookId: string, query = ''): string => `${adminHref(prefix, `/documents/looks/${encodeURIComponent(lookId)}`)}${query}`
 
 /**
@@ -226,7 +229,8 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
         onDismissProblem: () => setProblem(null),
         onUse: (ready) =>
           void act(`use:${ready}`, async () => {
-            const look = await applyReady(api, companyId!, ready, newIdempotencyKey())
+            const key = newIdempotencyKey()
+            const look = await guard(ACCOUNT_CODE, () => applyReady(api, companyId!, ready, key))
             await load()
             used(look, t('done.used', { look: t(`look.${ready}`) }))
           }),
@@ -248,7 +252,8 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
         },
         onUseAgain: (look) =>
           void act('again', async () => {
-            const next = await applyAgain(api, look.id, newIdempotencyKey())
+            const key = newIdempotencyKey()
+            const next = await guard(ACCOUNT_CODE, () => applyAgain(api, look.id, key))
             // The message stands on the page: the window goes first.
             setDialog(null)
             await load()
@@ -258,7 +263,7 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
           void act('stop', async () => {
             const lookIds = await stopLooks(api, companyId!, party?.id ?? null, newIdempotencyKey())
             await load()
-            doneWithUndo({ message: party ? t('done.stoppedOne', { name: party.name }) : t('done.stoppedAll'), undo: (key) => resumeLooks(api, companyId!, lookIds, key), onAnswer: () => void load() })
+            doneWithUndo({ message: party ? t('done.stoppedOne', { name: party.name }) : t('done.stoppedAll'), undo: (key) => guard(ACCOUNT_CODE, () => resumeLooks(api, companyId!, lookIds, key)), onAnswer: () => void load() })
           }),
         onDelete: (draft) =>
           void act('delete', async () => {
