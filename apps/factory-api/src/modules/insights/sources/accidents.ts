@@ -31,7 +31,7 @@ export const accidentsReported: Source = async ({ caller, viewer }) => {
         orderBy: [{ reportedAt: 'asc' }, { id: 'asc' }],
         take: SOURCE_LIMIT + 1,
         // Never `what` or `place`: a person writes there what they like.
-        select: { id: true, number: true, companyId: true, siteId: true, occurredAt: true, reportedAt: true, seenAt: true, site: { select: { name: true } }, area: { select: { name: true } }, station: { select: { name: true } } },
+        select: { id: true, number: true, companyId: true, siteId: true, occurredAt: true, reportedAt: true, seenAt: true, site: { select: { name: true, timezone: true } }, area: { select: { name: true } }, station: { select: { name: true } } },
       }),
     ),
     SOURCE_LIMIT,
@@ -44,7 +44,7 @@ export const accidentsReported: Source = async ({ caller, viewer }) => {
       severity: 'HIGH',
       record: { type: 'Incident', id: row.id, label: row.number },
       scope: { companyId: row.companyId, siteId: row.siteId, partyId: null },
-      ...accidentWords({ seen: row.seenAt !== null, place: row.station?.name ?? row.area?.name ?? row.site.name, happenedAt: deadlineWords(row.occurredAt) }),
+      ...accidentWords({ seen: row.seenAt !== null, place: row.station?.name ?? row.area?.name ?? row.site.name, happenedAt: deadlineWords(row.occurredAt, row.site.timezone) }),
       due: null,
       since: row.reportedAt,
       condition: [state],
@@ -53,7 +53,7 @@ export const accidentsReported: Source = async ({ caller, viewer }) => {
   return { kind: 'ACCIDENT_REPORTED', candidates, complete }
 }
 
-const ACCIDENT = { id: true, number: true, companyId: true, siteId: true, occurredAt: true, reportedAt: true } as const
+const ACCIDENT = { id: true, number: true, companyId: true, siteId: true, occurredAt: true, reportedAt: true, site: { select: { timezone: true } } } as const
 type Accident = Prisma.IncidentGetPayload<{ select: typeof ACCIDENT }>
 
 export const inailDeadlines: Source = async ({ caller, viewer }) => {
@@ -84,7 +84,7 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
   const running = (accident: Accident, dueAt: Date, since: Date, unwritten: boolean) => {
     const { late, under24h, minutesLeft } = countdownOf(dueAt, viewer.now)
     const state = late ? 'LATE' : 'DUE'
-    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt), minutesLeft, fatal: unwritten }), due: businessDate(dueAt), dueAt, since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
+    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt, accident.site.timezone), minutesLeft, fatal: unwritten }), due: businessDate(dueAt), dueAt, since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
   }
   const missing = (accident: Accident, state: InailMissing, since: Date) =>
     // Waiting for a doctor's paper is nobody's delay, and the normal report after a fatal accident's is a question to a specialist: not red.

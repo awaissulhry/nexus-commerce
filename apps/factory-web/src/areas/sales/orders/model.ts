@@ -42,6 +42,7 @@ import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
 import { directShippedOf, lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
 import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * The sales order screens' pure rules (SCR-038 list and board, SCR-039 the order studio; B-W1-25 part 2): what a person
@@ -1227,7 +1228,7 @@ export function knownIds(order: Order): Set<string> {
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** Released garments not shipped yet: Create shipment opens Warehouse's New shipment with this order (the dialog says how many each cell can still take). */

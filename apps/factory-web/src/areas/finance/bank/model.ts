@@ -41,6 +41,8 @@ export interface BankCan {
   readonly filesRead: boolean
   /** Pays suppliers: an accepted line pays the invoice it names. */
   readonly paySuppliers: boolean
+  /** Sees the suppliers' invoices and what they ask: says which of them a line paid. */
+  readonly seesPayables: boolean
 }
 
 export function bankCanOf(permissions: readonly string[]): BankCan {
@@ -60,6 +62,7 @@ export function bankCanOf(permissions: readonly string[]): BankCan {
     figures: held.has('receivables.theirFigures.manage'),
     filesRead: held.has('files.read'),
     paySuppliers: held.has('payables.pay'),
+    seesPayables: held.has('payables.view') && held.has('money.cost'),
   }
 }
 
@@ -172,7 +175,7 @@ export function chooseHeld(line: Pick<BankLine, 'direction' | 'state' | 'currenc
   if (!can.match) return { key: 'held.match' }
   if (line.state === 'MATCHED') return { key: 'held.matched' }
   if (line.state === 'ASIDE') return { key: 'held.aside' }
-  if (line.direction === 'OUT') return { key: 'held.chooseOut' }
+  if (line.direction === 'OUT') return can.seesPayables && can.price ? null : { key: 'held.chooseOut' }
   if (!can.record) return { key: 'held.record' }
   if (!can.parties) return { key: 'held.parties' }
   if (!can.price) return { key: 'held.price' }
@@ -196,8 +199,10 @@ export function reverseHeld(line: Pick<BankLine, 'accepted'>, can: BankCan): Phr
 
 /** The sure matches that may be accepted together (one per line; at most 50 a time: the API's limit). */
 export const MAX_ACCEPT_TOGETHER = 50
-/** The bank paid more, or less, than the supplier's invoice asks (null: the same, or it names none). */
-export const besideOf = (match: Pick<BankMatch, 'supplierInvoice' | 'acceptedAt'> | null | undefined): 'MORE' | 'LESS' | null => (match?.supplierInvoice && match.supplierInvoice.beside !== 'FITS' ? match.supplierInvoice.beside : null)
+/** The bank paid more, or less, than the suppliers' invoices ask (null: the same, or it names none). */
+export const besideOf = (match: Pick<BankMatch, 'beside'> | null | undefined): 'MORE' | 'LESS' | null => (match?.beside && match.beside !== 'FITS' ? match.beside : null)
+/** The numbers of the invoices it names, said together. */
+export const numbersOf = (match: Pick<BankMatch, 'supplierInvoices'> | null | undefined): string => match?.supplierInvoices.map((invoice) => invoice.number).join(', ') || '—'
 
 export function sureOf(lines: readonly BankLine[], can: BankCan): Array<{ line: BankLine; match: BankMatch }> {
   const sure: Array<{ line: BankLine; match: BankMatch }> = []
@@ -241,19 +246,20 @@ export const softLocked = (error: unknown): boolean => isApiError(error) && erro
 /** Why the money of an acceptance stays (the codes of POST /payments/:id/take-back, which goes the same way). */
 export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER', 'BANK_PAID_MORE', 'BANK_PAID_LESS', 'ONE_BY_ONE'] as const
 
-type Did = Pick<Accepted, 'recorded' | 'supplierInvoice' | 'invoice'>
+type Did = Pick<Accepted, 'recorded' | 'suppliers'>
 /**
  * What the accepted lines did, each said with its number: customers' payments, suppliers' invoices paid with it, and those that are not, with why.
  * An invoice that was said paid before, on quite another day, is asked about by name; and so is a line that was left out.
  */
 export function acceptedPhrases(answers: readonly Did[], left: readonly LeftOut[], sayDay: (day: string) => string): Phrase[] {
-  const count = (test: (answer: Did) => boolean) => answers.filter(test).length
-  const customers = count((answer) => answer.recorded)
-  const plain = count((answer) => !answer.recorded && (answer.supplierInvoice === null || answer.supplierInvoice === 'PAID_BEFORE'))
+  const invoices = answers.flatMap((answer) => answer.suppliers)
+  const count = (did: Accepted['suppliers'][number]['did']) => invoices.filter((invoice) => invoice.did === did).length
+  const customers = answers.filter((answer) => answer.recorded).length
+  const plain = answers.filter((answer) => !answer.recorded && answer.suppliers.every((invoice) => invoice.did === 'PAID_BEFORE')).length
   return [
-    ...answers.flatMap((answer) => (answer.supplierInvoice === 'PAID_TWICE' && answer.invoice?.paidOn ? [{ key: 'acceptedNow.PAID_TWICE', params: { number: answer.invoice.number, day: sayDay(answer.invoice.paidOn) } }] : [])),
+    ...invoices.flatMap((invoice) => (invoice.did === 'PAID_TWICE' && invoice.paidOn ? [{ key: 'acceptedNow.PAID_TWICE', params: { number: invoice.number, day: sayDay(invoice.paidOn) } }] : [])),
     ...(customers > 0 ? [{ key: 'acceptedNow.customers', params: { count: customers } }] : []),
-    ...(['PAID', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT'] as const).flatMap((what) => (count((answer) => answer.supplierInvoice === what) > 0 ? [{ key: `acceptedNow.${what}`, params: { count: count((answer) => answer.supplierInvoice === what) } }] : [])),
+    ...(['PAID', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT'] as const).flatMap((did) => (count(did) > 0 ? [{ key: `acceptedNow.${did}`, params: { count: count(did) } }] : [])),
     ...(plain > 0 ? [{ key: 'acceptedNow.plain', params: { count: plain } }] : []),
     ...left.map((entry) => ({ key: `leftOut.${entry.why}`, params: { number: entry.number } })),
   ]

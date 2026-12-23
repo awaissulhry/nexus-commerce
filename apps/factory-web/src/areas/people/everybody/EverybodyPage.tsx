@@ -17,7 +17,6 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { changeUser, invite, listRoles, listUsers, setWorkerStatus, signInLink, editWorker } from '../../admin/shared/api'
 import { isStepUpCancelled, useStepUp } from '../../admin/shared/step-up'
 import { applyMoves } from '../_shared/api'
-import { TIME_ZONE } from '../_shared/model'
 import {
   addPeople,
   comeBack,
@@ -48,6 +47,7 @@ import {
 import { badgeless, EVENTS, newDraft, NS, problemOf, readNames, shownPeople, showOf, staysAdded } from './model'
 import { EverybodyView } from './view/EverybodyView'
 import type { Dialog, EverybodyAction, EverybodyModel, OfficeRole } from './view/model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The page of People › Everybody (`/w/<company>/people/employees`; `?show=`, `?who=<row>`, `?print=<staff ids>`): one read of everybody,
@@ -162,7 +162,7 @@ function Container() {
     setDialogProblem(null)
   }, [])
 
-  const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: TIME_ZONE })
+  const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: pageTimeZone() })
   const people = useMemo(() => (all ? shownPeople(all, show, query) : []), [all, show, query])
 
   // ---- saying it ----
@@ -516,7 +516,7 @@ function Container() {
 
   return (
     <EverybodyView
-      model={{ prefix: companyPrefix(session.company?.code ?? ''), all, problem, people, show, query, openKey, dialog, busy, dialogProblem, options, officeRoles, papers, stepUp, timeZone: TIME_ZONE, byCustomer: held.has('roles.assign'), register: held.has('people.view') }}
+      model={{ prefix: companyPrefix(session.company?.code ?? ''), all, problem, people, show, query, openKey, dialog, busy, dialogProblem, options, officeRoles, papers, stepUp, timeZone: pageTimeZone(), byCustomer: held.has('roles.assign'), register: held.has('people.view') }}
       onAction={onAction}
     />
   )

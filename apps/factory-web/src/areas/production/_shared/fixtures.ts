@@ -20,8 +20,8 @@ const COMPANY = DEMO_COMPANIES[0].id
 const SITE = { id: uid('2222', 1), code: 'STAB-N', name: 'Stabilimento Demo Nord' }
 const STYLE = { id: uid('7777', 1), code: 'DEMO-JKT-01', name: 'Giacca pelle demo', ppeCategory: 'II', sizes: ['46', '48', '50', '52', '54', '56'] }
 const ORDERS = [
-  { id: uid('5151', 1), number: 'SO-DEMO-0042', customerRef: 'PO-ESEMPIO-7', status: 'IN_PRODUCTION', partyId: uid('6666', 1), partyName: 'Moto Demo S.r.l.', depositRequired: true },
-  { id: uid('5151', 2), number: 'SO-DEMO-0043', customerRef: null, status: 'CONFIRMED', partyId: uid('6666', 2), partyName: 'Esempio Racing S.p.A.', depositRequired: false },
+  { id: uid('5151', 1), number: 'SO-DEMO-0042', customerRef: 'PO-ESEMPIO-7', status: 'IN_PRODUCTION', partyId: uid('6666', 1), partyName: 'Moto Demo S.r.l.' },
+  { id: uid('5151', 2), number: 'SO-DEMO-0043', customerRef: null, status: 'CONFIRMED', partyId: uid('6666', 2), partyName: 'Esempio Racing S.p.A.' },
 ]
 
 // ---- roles ---------------------------------------------------------------------------------------------------------------------

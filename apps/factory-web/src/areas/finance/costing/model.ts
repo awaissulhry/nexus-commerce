@@ -7,6 +7,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { BridgeReason, CostingMethod, LedgerEntry, MethodView, WorkOrderCost, WorkOrderCostRow, WorkOrderCostsQuery } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Costing › Standard vs actual (SCR-154) and the work order's Labour & cost tab: the pure rules — who may see
@@ -132,7 +133,7 @@ export function movesHref(prefix: string, siteId: string, itemId: string, lotId?
 
 /** Today in Rome (the sites' default zone), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /** The month a day is in (YYYY-MM). */

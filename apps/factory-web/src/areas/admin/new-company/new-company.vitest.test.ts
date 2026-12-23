@@ -7,7 +7,8 @@ import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/mess
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { ADMINISTRATOR, designScreen, DRAFT, FACTS, MADE, START, WHO } from './fixtures'
 import type { CompanyStart } from './api'
-import { askedOf, awayHeld, blankDraft, bodyOf, cityOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
+import { askedOf, awayHeld, blankDraft, bodyOf, draftProblems, NS, pressProblem, standingHref, startRows, workedOut } from './model'
+import { cityOf } from '../../../lib/i18n/zone-city'
 
 // A window is drawn into the page itself here (react-dom/server has no document to put it in).
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))

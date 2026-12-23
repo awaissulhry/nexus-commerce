@@ -8,11 +8,11 @@ import { Button, RadioCard } from '@nexus/ui/primitives'
 import { FileRow, JobProgress, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../_shared/model'
 import type { ExportRecord, Layout, PayrollMonth } from '../api'
 import { activeLayouts, fileHeld, fileHref, fileOf, makeHeld, monthWords, nextRevision, recordHref, sendRowHeld, type PayrollCan } from '../model'
 import type { PayrollActions, PayrollModel, WizardModel } from '../view-model'
 import { LayoutTag, LayoutWarning, NotPayroll, SectionLoading, ToConfirm, usePayrollWords, useSaid } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * 5 · Export and send (design sec:step-send): the format (a provider layout nobody confirmed says so, here and on every screen that
@@ -164,7 +164,7 @@ export function FileCard({ prefix, can, record, actions, withRecordLink = true }
   const summary = fileOf(record, 'summary')
   const held = fileHeld(record, can)
   const send = sendRowHeld(record, can)
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   return (
     <div className="fw-pp-stack">
       <LayoutWarning layout={record.layout} />

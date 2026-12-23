@@ -105,7 +105,7 @@ const h = vi.hoisted(() => {
   }
   doc.defaultView = win
   Object.assign(globalThis, { window: win, document: doc, localStorage: win.localStorage, sessionStorage: win.sessionStorage, history: win.history, IS_REACT_ACT_ENVIRONMENT: true })
-  return { codes, written, container: () => new Node(1, 'DIV', doc), views: [] as unknown[], refresh: null as null | (() => void), navigated: [] as string[], query: '', started: 0 }
+  return { codes, written, container: () => new Node(1, 'DIV', doc), views: [] as unknown[], refresh: null as null | (() => void), navigated: [] as string[], query: '', started: 0, cancelled: 0, cancelling: null as null | Promise<void> }
 })
 
 vi.mock('next/navigation', () => ({
@@ -120,6 +120,11 @@ vi.mock('./me-api', async (actual) => ({
   ...(await actual<object>()),
   // Each start makes another key, as the server does.
   startTotpSetup: async () => ((h.started += 1), { ok: true, value: { secret: `JBSWY3DPEHPK3PX${'PQRS'[h.started % 4]}`, otpauthUri: `otpauth://totp/Factory:alex?secret=JBSWY3DPEHPK3PX${'PQRS'[h.started % 4]}` } }),
+  cancelTotpSetup: async () => {
+    h.cancelled += 1
+    await h.cancelling
+    return { ok: true, value: { status: 'cancelled' } }
+  },
   confirmTotp: async () => ({ ok: true, value: { recoveryCodes: h.codes } }),
 }))
 
@@ -164,6 +169,8 @@ afterEach(() => {
   h.views.length = 0
   h.query = ''
   h.started = 0
+  h.cancelled = 0
+  h.cancelling = null
   sessionStorage.removeItem('nexus-authenticator-setup')
   vi.unstubAllGlobals()
 })
@@ -237,7 +244,27 @@ describe('the set-up of the authenticator on the phone it is set up for', () => 
     expect([shown().model.authenticator.state, h.started]).toEqual(['setup', 1])
     await press({ type: 'totp-cancel' })
     await reload()
-    expect([shown().model.authenticator.state, h.started]).toEqual(['off', 1])
+    // The server hears it too: the key that waited is gone there.
+    expect([shown().model.authenticator.state, h.started, h.cancelled]).toEqual(['off', 1, 1])
+  })
+
+  it('Cancel on a slow phone: the card rests only when the server has said that the key is gone, and the page is read again', async () => {
+    let answered = () => {}
+    let read = 0
+    h.refresh = () => void (read += 1)
+    await open()
+    await press({ type: 'totp-setup' })
+    h.cancelling = new Promise((resolve) => (answered = resolve))
+    await press({ type: 'totp-cancel' })
+    expect(shown().model.authenticator).toMatchObject({ state: 'setup', busy: true })
+    expect(read).toBe(0)
+    await act(async () => answered())
+    await settle()
+    expect([shown().model.authenticator.state, h.cancelled, read]).toEqual(['off', 1, 1])
+    // "Cancel" of "Turn off" is another one: nothing was begun, and nothing goes to the server.
+    await press({ type: 'totp-disable-open' })
+    await press({ type: 'totp-cancel' })
+    expect([shown().model.authenticator.state, h.cancelled]).toEqual(['off', 1])
   })
 
   it('"Open in my app" took the phone away and the page is read again: the same key waits for its code, no new one; accepted, it is forgotten', async () => {

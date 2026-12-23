@@ -1,8 +1,8 @@
 import type { OrderWaitKind, WaitDoorTo } from '@nexus/factory-domain/sales/orders/waits'
 import { INTL_LOCALE, type Locale } from '../i18n/locales'
-import { DEFAULT_TIME_ZONE } from '../i18n/format'
 import type { SectionTone } from '../record-sections/Kit'
 import type { OrderWait, OrderWaitCounts, OrderWaits } from './schema'
+import { pageTimeZone } from '../i18n/clock'
 
 /**
  * N14 — the pure part of "Things that wait" (pictures 01, 04, 07–09): each kind's icon, the doors a page gives, the numbers. No React, no
@@ -80,8 +80,8 @@ export const opensWaits = (search: { get(name: string): string | null } | null |
 /** "2 Dec" — the day it waits since (with its year when it is not this one). */
 export function sinceDay(at: string, locale: Locale, now: Date = new Date()): string {
   const day = new Date(at)
-  const year = (date: Date) => new Intl.DateTimeFormat('en', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric' }).format(date)
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, day: 'numeric', month: 'short', ...(year(day) === year(now) ? {} : { year: 'numeric' }) }).format(day)
+  const year = (date: Date) => new Intl.DateTimeFormat('en', { timeZone: pageTimeZone(), year: 'numeric' }).format(date)
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: pageTimeZone(), day: 'numeric', month: 'short', ...(year(day) === year(now) ? {} : { year: 'numeric' }) }).format(day)
 }
 
 /**

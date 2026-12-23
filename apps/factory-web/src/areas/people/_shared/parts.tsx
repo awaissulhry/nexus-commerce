@@ -12,13 +12,14 @@ import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { EmployeeKind, Lifecycle, Sight } from './api'
-import { KIND_TONE, LIFECYCLE_TONE, TIME_ZONE, type Words } from './model'
+import { KIND_TONE, LIFECYCLE_TONE, type Words } from './model'
 import './people.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 // owr-b-6c (plan § 3 D12): the ONE way a band draws its chips; owr-b-19: the pattern-M look of a People record before the read.
 import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * View parts every People page shares (B-W2b-55): the catalogue wrapper (`people`, the list frame's `lists`, the DS
@@ -148,7 +149,7 @@ export function LiveLine({ asOf, live }: { asOf: string | null; live: 'connectin
   const locale = useLocale()
   return (
     <span className="fw-pp-status" role="status">
-      {asOf ? t('list.updated', { time: formatTime(asOf, { locale, timeZone: TIME_ZONE }) }) : t('list.notYet')}
+      {asOf ? t('list.updated', { time: formatTime(asOf, { locale, timeZone: pageTimeZone() }) }) : t('list.notYet')}
       {' · '}
       {t(`live.${live}`)}
     </span>

@@ -34,8 +34,8 @@ import { CallPhones } from './phones/CallPhones' // which phones ring when someb
 import { CallsView, type CallDialog, type CallsModel } from './view/CallsView'
 // F-PR-02: the customer of the address.
 import { useProductionParty } from '../_shared/customer/use-customers'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
 
 /**
@@ -338,7 +338,7 @@ function Container() {
     prefix,
     can,
     address,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     rows,
     hasMore: cursor !== null,
     loadingMore,

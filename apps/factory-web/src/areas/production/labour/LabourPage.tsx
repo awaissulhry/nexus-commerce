@@ -80,14 +80,14 @@ import {
 } from './model'
 import { RefusedScanWindow } from './refused/RefusedScanWindow'
 import { LabourView, type LabourDialog, type LabourModel, type RejectTarget } from './view/LabourView'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const PAGE = 200
 const EDITS_PAGE = 100
 /** Own writes come back as live messages: for this long they are not "updates". */
 const OWN_WRITE_MS = 2500
 
-const dayIn = (at: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+const dayIn = (at: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 /**
  * `/w/<company>/production/labour?kind=&line=&q=&open=&f=&f2=&f3=` (N33: a filter bar per list; older `state`, `from`, `editKind` …
@@ -634,7 +634,7 @@ function Container() {
     can,
     address,
     scope,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     today,
     legal,
     counts,

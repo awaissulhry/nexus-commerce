@@ -1,4 +1,5 @@
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
+import { pageTimeZone } from '../../../lib/i18n/clock'
+import { momentAt } from '../../../lib/i18n/moment'
 
 /**
  * "Snooze until" (design home.today popup `snooze`, W2a; the same choices for a notification's H and a task's Snooze):
@@ -23,7 +24,7 @@ export const MORNING_TIME = '08:00'
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** The wall clock of an instant in a zone: its day (YYYY-MM-DD), its time (HH:MM) and its weekday (1 Monday … 7 Sunday). */
-export function wallClock(at: number, timeZone: string = DEFAULT_TIME_ZONE): { readonly day: string; readonly time: string; readonly weekday: number } {
+export function wallClock(at: number, timeZone: string = pageTimeZone()): { readonly day: string; readonly time: string; readonly weekday: number } {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date(at))
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ''
   const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(part('weekday')) + 1
@@ -38,20 +39,8 @@ export function plusDays(day: string, days: number): string {
 }
 
 /** The instant a wall-clock day and time mean in a zone (summer and winter time included). */
-export function zonedInstant(day: string, time: string, timeZone: string = DEFAULT_TIME_ZONE): number {
-  const [year, month, date] = day.split('-').map(Number)
-  const [hour, minute] = time.split(':').map(Number)
-  const wanted = Date.UTC(year!, (month ?? 1) - 1, date ?? 1, hour ?? 0, minute ?? 0)
-  // Guess the instant as if the zone were UTC, read the wall clock it has there, and move by the difference (twice:
-  // a guess on the other side of a clock change lands right on the second pass).
-  let guess = wanted
-  for (let pass = 0; pass < 2; pass += 1) {
-    const seen = wallClock(guess, timeZone)
-    const [sy, sm, sd] = seen.day.split('-').map(Number)
-    const [sh, smin] = seen.time.split(':').map(Number)
-    guess += wanted - Date.UTC(sy!, (sm ?? 1) - 1, sd ?? 1, sh ?? 0, smin ?? 0)
-  }
-  return guess
+export function zonedInstant(day: string, time: string, timeZone: string = pageTimeZone()): number {
+  return momentAt(day, time, timeZone)!.getTime()
 }
 
 /**
@@ -60,7 +49,7 @@ export function zonedInstant(day: string, time: string, timeZone: string = DEFAU
  * (an alert row, a notification; a task's snooze ends at a time).
  */
 export function snoozeOptions(now: number, options: { readonly untilChange: boolean; readonly timeZone?: string }): SnoozeOption[] {
-  const zone = options.timeZone ?? DEFAULT_TIME_ZONE
+  const zone = options.timeZone ?? pageTimeZone()
   const here = wallClock(now, zone)
   const at = (day: string, time: string) => new Date(zonedInstant(day, time, zone)).toISOString()
   const list: SnoozeOption[] = []

@@ -1,15 +1,14 @@
-import { businessDate, BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { pageTimeZone } from '../../i18n/clock'
 import { INTL_LOCALE, type Locale } from '../../i18n/locales'
 
 /**
- * Time in the record thread (B-TH-204, T4-F03): a message's day and time are the COMPANY's (Europe/Rome unless it says
- * otherwise), so "Yesterday" means the same day for everyone who reads the thread; the words are the reader's language.
+ * Time in the record thread (B-TH-204, T4-F03): a message's day and time are on the page's clock, the COMPANY's (lib/i18n/clock),
+ * so "Yesterday" means the same day for everyone who reads the thread; the words are the reader's language.
  */
 
-export const THREAD_TIME_ZONE = BUSINESS_TIME_ZONE
-
 /** The company day of an instant, `YYYY-MM-DD`. */
-export const dayOf = (at: string | Date, timeZone: string = THREAD_TIME_ZONE): string => businessDate(typeof at === 'string' ? new Date(at) : at, timeZone)
+export const dayOf = (at: string | Date, timeZone: string = pageTimeZone()): string => businessDate(typeof at === 'string' ? new Date(at) : at, timeZone)
 
 /** The day before a company day. */
 export function dayBefore(day: string): string {
@@ -41,12 +40,12 @@ export function dayWord(day: string, today: string, locale: Locale): DayWord {
 }
 
 /** A message's time of day, `09:12`, in the company's time zone. */
-export function timeOf(at: string, locale: Locale, timeZone: string = THREAD_TIME_ZONE): string {
+export function timeOf(at: string, locale: Locale, timeZone: string = pageTimeZone()): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
 }
 
 /** A short date, `12 Nov` (a past year adds it), in the company's time zone. */
-export function shortDateOf(at: string, locale: Locale, today: string, timeZone: string = THREAD_TIME_ZONE): string {
+export function shortDateOf(at: string, locale: Locale, today: string, timeZone: string = pageTimeZone()): string {
   const sameYear = dayOf(at, timeZone).slice(0, 4) === today.slice(0, 4)
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(new Date(at))
 }

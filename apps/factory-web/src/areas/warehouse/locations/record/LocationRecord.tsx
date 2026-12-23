@@ -8,7 +8,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { archiveLocation, moveLocation, stockOverview, updateLocation } from '../../../_shared/stock/api'
-import { readProblem, TIME_ZONE } from '../../../_shared/stock/model'
+import { readProblem } from '../../../_shared/stock/model'
 import { StockMessages } from '../../../_shared/stock/parts'
 import { LOCATIONS_NAMESPACES, locationsCan, locationWriteProblem, recordTabOf } from '../model'
 import { LocationRecordView, type LocationRecordModel } from './view/LocationRecordView'
@@ -18,6 +18,7 @@ import { blockProblemOf, labelCodeWriteProblem } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { wallOf } from '../../stock/daily/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/locations/<id>?tab=overview|stock&inside=1` (SCR-065, the Location record): reads the place's
@@ -131,7 +132,7 @@ function Container() {
     includeInside,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     busy,
     conflict,
     savedAt,
@@ -139,7 +140,7 @@ function Container() {
     defaults,
     label,
     print: print.model,
-    today: wallOf(Date.now(), TIME_ZONE).day,
+    today: wallOf(Date.now(), SERVER_DAY_ZONE).day,
     permissions: session.permissions,
   }
 

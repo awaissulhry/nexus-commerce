@@ -146,7 +146,7 @@ export const workOrderSchema = output({
   sampleRound: output({ id: id(), number: z.string(), kind: z.string(), roundNo: z.number().int(), stage: z.string() }).nullable(),
   /** B-PR-03: its one customer. */
   ...customerFacts,
-  orders: z.array(output({ id: id(), number: z.string(), customerRef: z.string().nullable(), status: z.string(), partyId: id(), partyName: z.string(), depositRequired: z.boolean() })),
+  orders: z.array(output({ id: id(), number: z.string(), customerRef: z.string().nullable(), status: z.string(), partyId: id(), partyName: z.string() })),
   // ── B-PR-42a ── (GET /production/work-orders/:workOrderId only; the other answers leave both out)
   /**
    * Its production supervisor, by name inside this one record (lists say Me / Someone else / Not set): its order's own (ORDER,

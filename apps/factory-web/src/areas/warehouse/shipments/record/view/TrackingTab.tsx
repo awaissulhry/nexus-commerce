@@ -10,6 +10,7 @@ import type { Shipment } from '../../api'
 import { boxEventWords, hasLeft, TRACKING_TONE } from '../../model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 import { PartState } from './ShipmentRecordView'
+import { ClockNote } from '../../../../../lib/clock-note/ClockNote'
 
 /**
  * Tracking & delivery (design sh-track, sh-pod): the carrier's events mapped to one list (label created, in transit, out
@@ -54,6 +55,7 @@ export function TrackingTab({ shipment, model, actions, trackingLink, depth }: {
           </h2>
           <span className="fw-sh-hint">{last ? t('tracking.last', { when: formatDateTime(last, { locale }) }) : t('tracking.noEvent')}</span>
         </div>
+        <ClockNote from={shipment.leavesFrom} to={typeof shipment.shipTo.country === 'string' ? shipment.shipTo.country : null} />
         <ul className="fw-sh-files">
           {tracking.parcels.map((parcel) => (
             <li key={parcel.parcelId} className="fw-sh-file">

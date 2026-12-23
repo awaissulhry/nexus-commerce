@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canOf, inShell, PREFIX, TIME_ZONE, type Role } from '../../../_shared/buying/fixtures'
+import { canOf, inShell, PREFIX, type Role } from '../../../_shared/buying/fixtures'
 import { part } from '../../../_shared/buying/model'
 import type { LotWithHides, Receipt } from '../api'
 import { DDT_PHOTOS, DISCREPANCY_COUNTS, dailyModel } from '../demo/daily/fixtures'
@@ -9,6 +9,7 @@ import type { ReceiptRecordModel } from '../model'
 import { ReceiptRecordView } from './view/ReceiptRecordView'
 // B-TH-264: the receipt's docked thread (made-up; the page mounts the office's OfficeRecordThread docked).
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-062 — the lots of a goods receipt and their quality state (with SCR-061's hides one by one, read back) with
@@ -32,7 +33,7 @@ export function receiptCase(role: Role, value: Receipt = receipt(), over: Partia
   const shown = can.cost ? counted : { ...counted, value: undefined, lines: counted.lines.map((line) => ({ ...line, value: undefined })) }
   return {
     role,
-    record: { prefix: PREFIX, can, tab: 'lines', receipt: { status: 'ready', value: shown }, lots: part(LOTS), live: 'live', personId: null, changed: null, notice: null, notes: null, busy: false, dialog: null, dialogProblem: null, timeZone: TIME_ZONE, ...over, daily },
+    record: { prefix: PREFIX, can, tab: 'lines', receipt: { status: 'ready', value: shown }, lots: part(LOTS), live: 'live', personId: null, changed: null, notice: null, notes: null, busy: false, dialog: null, dialogProblem: null, timeZone: DEFAULT_TIME_ZONE, ...over, daily },
   }
 }
 

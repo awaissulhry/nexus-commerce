@@ -14,6 +14,7 @@ import {
 } from '@nexus/factory-domain/inventory/transfers/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
+import { areasOf } from '../locations-depth/areas'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { wholeAnywhereContextOf } from '../ledger/access'
@@ -280,7 +281,10 @@ export async function receiveInCommand(tools: CommandTools, before: TransferRowD
         cost: unitCost ? { method: 'LOT_COST', unitCost } : null,
       }
     })
-    const into = ins.length === 0 ? [] : await postMoves(tools, ins, { key: `${keyBase}:in`, issuePath: (index) => `lines/${index}` })
+    // What left the good garments of the other plant is good here; a protective garment from any other place asks Quality before it lies there.
+    const left = await areasOf(tools.tx, arriving.map((entry) => entry.line.fromLocationId ?? current.fromLocationId))
+    const fromGood = (index: number): boolean => left.get(arriving[index]!.line.fromLocationId ?? current.fromLocationId ?? '')?.finished === true
+    const into = ins.length === 0 ? [] : await postMoves(tools, ins, { key: `${keyBase}:in`, issuePath: (index) => `lines/${index}`, byHand: true, fromGood })
     moveIds.push(...out.map((move) => move.id), ...into.map((move) => move.id))
   } catch (error) {
     if (error instanceof InsufficientStockError) refuse([problem('MORE_THAN_IN_TRANSIT', error.message)])

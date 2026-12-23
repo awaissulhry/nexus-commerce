@@ -13,7 +13,7 @@ import { listRoles } from '../../admin/shared/api'
 import { applyMoves, createEmployee, listLoans, setTeamLead, startLeaving } from '../_shared/api'
 // owr-s3-5 step 4 (R6 B8): a person's own facts through the generic fields read and write (record type EMPLOYEE).
 import { readValues, writeValues, type RecordValues } from '../../../record-panels/custom-fields/api'
-import { todayIn, TIME_ZONE } from '../_shared/model'
+import { todayIn } from '../_shared/model'
 import { problemKeyOf } from '../../production/teams/model'
 import {
   applyReadyMade,
@@ -101,6 +101,7 @@ import { UnitProfileView } from './view/UnitProfileView'
 import { useUnitWindow } from './use-unit-window'
 import { useNewRole } from './use-new-role'
 import { NewRoleWindow } from './view/NewRoleWindow'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/people/structure` (owb-ss8 8.1 + 8.2; design § 5zb, § 5zd; prototype org.js) — People › Factory structure's container.
@@ -132,7 +133,7 @@ function StructureContainer() {
   const path = pathname.replace(/\/$/, '')
   const prefix = path.replace(/\/people\/structure$/, '')
   const terms = useMemo(() => termsOf(params), [params?.toString()])
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
 
   const [structure, setStructure] = useState<Read<Structure>>(EMPTY)
   const [unit, setUnit] = useState<Read<UnitRecord>>(EMPTY)

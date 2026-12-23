@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
 import { isLinkPurpose, linkState, PURPOSE_RULES, type LinkPurpose } from '@nexus/factory-domain/links/purposes'
@@ -199,7 +199,7 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
     let payProblem: string | null = null
     for (const entry of available) payProblem ??= await payProblemOf(client, { recordType: 'StoredFile', recordId: entry.fileId })
     const party = await client.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
-    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     return { files, available, onFile, siblings, payProblem, party, company }
   })
   const refusal = fileRenewalRefusal({
@@ -269,7 +269,7 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
         after: { renewalOf: link.id, purpose: link.purpose, recordType: link.recordType, recordId: link.recordId, partyId: link.partyId, email: to, files: ids, password: link.passwordHash !== null, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses },
       })
       tools.emit({ type: 'link.renewed', subject: newLinkId, companyId: link.companyId, payload: { linkId: newLinkId, renewalOfId: link.id, purpose: link.purpose, recordType: link.recordType, recordId: link.recordId } })
-      const mail = linkFilesMail({ locale, companyName, secure, fileNames: names, expiresAt: terms.expiresAt, uses: terms.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, '')
+      const mail = linkFilesMail({ locale, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, companyName, secure, fileNames: names, expiresAt: terms.expiresAt, uses: terms.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, '')
       const outboundId = await queueLinkMail(tools, { companyId: link.companyId, linkId: newLinkId, to, locale, subject: mail.subject, template: LINK_MAIL_TEMPLATES.renewed, sender: null })
       return { outboundId, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses }
     })
@@ -279,7 +279,7 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
     return 'CHANGED'
   }
   const url = auth.link('/l', token.value)
-  const text = linkFilesMail({ locale, companyName, secure, fileNames: names, expiresAt: new Date(queued.expiresAt), uses: queued.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, url).body
+  const text = linkFilesMail({ locale, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, companyName, secure, fileNames: names, expiresAt: new Date(queued.expiresAt), uses: queued.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, url).body
   const outcome = await deliverLinkMail(email, system, queued.outboundId, { body: text, link: url }, null, auth.clock)
   return outcome === 'SENT' ? 'SENT' : 'MAIL_FAILED'
 }

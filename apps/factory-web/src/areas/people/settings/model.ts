@@ -18,7 +18,6 @@ import type { AbsenceCode, AbsenceCategory, CodeFields, CompanyPrivacy, LimitBod
  */
 
 export const SETTINGS_NAMESPACES = ['people-settings', 'people', 'lists', 'admin'] as const
-export const TIME_ZONE = 'Europe/Rome'
 export { ABSENCE_CATEGORIES, ROUNDING_CHOICES, RULE_KINDS, SENSITIVE_CATEGORIES }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------

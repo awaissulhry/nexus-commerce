@@ -115,7 +115,7 @@ export function directShippedOf(shipments: readonly { readonly id: string; reado
  * the designer (HELP) or the customer asked a change (CHANGE), for who may send it (maySendDesign). Else the band's own step.
  */
 export const designerSendsOf = (can: { readonly viewOwn?: boolean }, design: Pick<OrderFlowModel['design'], 'state' | 'may'> | null | undefined): boolean =>
-  !!can.viewOwn && !!design?.may && (design.state === 'HELP' || design.state === 'CHANGE' || design.state === 'BEFORE')
+  !!can.viewOwn && !!design?.may && (design.state === 'HELP' || design.state === 'CHANGE' || design.state === 'BEFORE' || design.state === 'BACK')
 
 /**
  * owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102 the note at our warehouse): what the next box and its note read of the legs — the
@@ -151,8 +151,8 @@ export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']
 export const BAND_TAGS = ['CUSTOMER_ON_HOLD', 'DESIGN', 'RESTRICTED', 'PROBLEMS', 'REMAKE'] as const
 export type BandTagKind = (typeof BAND_TAGS)[number]
 /** owr-s2-f1 (finish row 2; prototype office.js:74 DESIGN_WORD `help`): HELP = "The designer helps" — given to the customer's designer, no approval asked yet. */
-/** BEFORE: approved, and the order has another picture since: the yes was for the picture before. */
-export type DesignState = 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE' | 'BEFORE'
+/** BEFORE: approved, and the order has another picture since: the yes was for the picture before. BACK: the office took the customer's answer back. */
+export type DesignState = 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE' | 'BEFORE' | 'BACK'
 
 export interface TagFacts {
   readonly life: OrderLife
@@ -173,7 +173,7 @@ export interface BandTag {
   readonly params?: Readonly<Record<string, number>>
 }
 
-const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ HELP: 'neutral', WAITS: 'info', APPROVED: 'success', CHANGE: 'warning', BEFORE: 'warning' })
+const DESIGN_TONE: Readonly<Record<DesignState, BandTag['tone']>> = Object.freeze({ HELP: 'neutral', WAITS: 'info', APPROVED: 'success', CHANGE: 'warning', BEFORE: 'warning', BACK: 'warning' })
 
 /** The tags in the design's order; a fact not known (absent) draws nothing. */
 export function bandTagsOf(facts: TagFacts): BandTag[] {
@@ -298,22 +298,23 @@ export const designSendKey = (toOffice: boolean | undefined): 'design.sendOffice
 /**
  * owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 `des ? ['Their approval of the design', `${nm(des)} · ${fmtT(des.t)}`]`): the latest
  * ARTWORK / PROOF request of the order (designStateOf's own pick), when it is APPROVED with its answer — who said yes (the typed name) and
- * when; anything else (none, waiting, changes asked, refused): null, no row.
+ * when; anything else (none, waiting, changes asked, refused): null, no row; an answer that was taken back is none.
  * owr-buildc-ns3 (no-stops S3): `ours` — the office recorded their yes for them ("Decide for <customer>", via OFFICE): the typed name is
  * the office person's, never theirs.
  */
-export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null }[] | null | undefined): { readonly name: string; readonly at: string; readonly ours: boolean } | null {
+export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly reversed?: object | null | undefined; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null }[] | null | undefined): { readonly name: string; readonly at: string; readonly ours: boolean } | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
+  return latest && latest.status === 'APPROVED' && !latest.reversed && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
 /** Whether a question about the design is open: a new one takes its place, also when it was about the picture before. */
 export const designAskOpen = (requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[]): boolean =>
   [...requests].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.status === 'OPEN'
 
-export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined }[] | null | undefined): DesignState | null {
+export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined; readonly reversed?: object | null | undefined }[] | null | undefined): DesignState | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   if (!latest) return null
+  if (latest.reversed) return 'BACK'
   // Asked about a picture that the order has not any more: the customer can not say yes to it, and a yes was for the one before.
   if (latest.pictureBefore && (latest.status === 'OPEN' || latest.status === 'APPROVED')) return 'BEFORE'
   if (latest.status === 'OPEN') return 'WAITS'

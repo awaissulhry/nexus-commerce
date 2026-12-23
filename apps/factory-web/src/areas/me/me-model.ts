@@ -1,9 +1,9 @@
 import { totpCodeOf } from '@nexus/factory-domain/auth/totp/totp'
 import { issuePath, type ApiError } from '../../lib/api/errors'
 import type { OfficeMe } from '../../lib/api/office'
-import { DEFAULT_TIME_ZONE } from '../../lib/i18n/format'
 import { localeOf, DEFAULT_LOCALE, type Locale } from '../../lib/i18n/locales'
 import type { ThemeMode } from '../../lib/theme/theme'
+import { pageTimeZone } from '../../lib/i18n/clock'
 
 /**
  * SCR-007's rules without React (PLT-127, PLT-134, PLT-135, PLT-048, PLT-070): the profile's view model from
@@ -74,7 +74,8 @@ export function profileModel(me: OfficeMe, theme: ThemeMode): MyProfileViewModel
     tenant: me.tenant.name,
     locale: localeOf(me.user.locale) ?? DEFAULT_LOCALE,
     theme,
-    timeZone: DEFAULT_TIME_ZONE,
+    // Named, not left to the page: the server draws this page's times too, and its clock is nobody's (lib/i18n/clock).
+    timeZone: me.company?.timeZone ?? pageTimeZone(),
     password: { state: 'closed' },
     authenticator: authenticatorAtRest(me.mfa),
     session: { createdAt: me.session.createdAt, idleExpiresAt: me.session.idleExpiresAt, absoluteExpiresAt: me.session.absoluteExpiresAt },

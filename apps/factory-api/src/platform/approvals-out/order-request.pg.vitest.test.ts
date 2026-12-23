@@ -318,6 +318,26 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
   })
 
+  it('the office takes that yes back: the list, the order’s requests, the print and the desk say so, and none counts it as a yes', async () => {
+    const read = async () => ({
+      list: (await sheetRow())?.news.design,
+      request: (await orderList())[0],
+      print: ((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).map((problem) => problem.code),
+      done: ((await as(owner.browser, 'GET', '/design-desk')).done as Json[]).some((card) => card.orderId === orderId),
+    })
+    expect(await read()).toMatchObject({ list: 'APPROVED', request: { id: carried.id, reversed: null } })
+    const put = (set: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "ApprovalRequest" SET ${set} WHERE id = '${carried.id}'; COMMIT`)
+    await put(`"reversedAt" = now(), "reversedById" = '${newId()}', "reverseReason" = 'Made-up: they never saw it'`)
+    try {
+      const back = await read()
+      expect(back).toMatchObject({ list: 'BACK', request: { id: carried.id, status: 'APPROVED', reversed: { reason: 'Made-up: they never saw it' } }, done: false })
+      expect(back.print).toContain('DESIGN_NO')
+    } finally {
+      await put(`"reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL`)
+    }
+    expect((await read()).print).not.toContain('DESIGN_NO')
+  })
+
   it('a new drawing of one line after the yes: the list, the band and the print say that the yes was for the picture before; the same drawing under another name says nothing', async () => {
     const line = (await one<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq LIMIT 1`, [orderId])).id
     /** Planted: a line's drawing comes in by an upload of the browser, which no test here can make. */

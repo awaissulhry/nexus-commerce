@@ -14,6 +14,8 @@ import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
 import { partnerMailWords, partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
 import { localeOf, readPartner, RECORD, refOf } from './store'
+import { companyZone } from '../../core/zones'
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
 /**
  * What the office's side does with an answer (B-W2b-184), in the tenant's SYSTEM scope, as ONE command right after the
@@ -93,7 +95,7 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   // ---- end fix-pr-10
   const text = [
     `${KIND_RULES[kind].name[locale]} · ${(shared ? theirs?.[locale] : record?.label[locale]) ?? ''}`, // fix-pr-10
-    forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale),
+    forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, await companyZone(tx, row.companyId)),
     ...(row.answer ? ['', row.answer] : []),
     ...(file ? ['', locale === 'it' ? `Segni sulla foto: ${file.originalName}` : `Marked on the photo: ${file.originalName}`] : []),
   ].join('\n')
@@ -119,8 +121,8 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   // gh-s1-ask-links (glitch hunt E2): no sending address (mail off) → no receipt; the answer is settled all the same (before, the
   // receipt's 400 rolled the whole settle back: nothing reached the order's thread, the customer read "something is not right").
   if (to && row.answeredAt && row.typedName && (await mailReadyFor(tools, row.companyId, true))) {
-    const company = await tx.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
-    const mail = receiptMail(locale, { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: record && refs ? partnerMailWords(refs, { type: row.recordType, id: row.recordId }, record.label)[locale] : '', status, typedName: row.typedName, answeredAt: row.answeredAt, answer: row.answer })
+    const company = await tx.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
+    const mail = receiptMail(locale, { timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: record && refs ? partnerMailWords(refs, { type: row.recordType, id: row.recordId }, record.label)[locale] : '', status, typedName: row.typedName, answeredAt: row.answeredAt, answer: row.answer })
     outboundId = await queueMail(tools, { companyId: row.companyId, record: { type: RECORD, id: requestId }, template: APPROVAL_MAIL_TEMPLATES.receipt, to, locale, subject: mail.subject, sender: null })
     body = mail.body
   }

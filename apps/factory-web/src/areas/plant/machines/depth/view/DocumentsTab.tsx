@@ -9,11 +9,12 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { FileDropzone, FileRow, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
-import { TIME_ZONE, type Words } from '../../../_shared/model'
+import { type Words } from '../../../_shared/model'
 import type { Loaded } from '../../../_shared/parts'
 import { DOCUMENT_GROUPS, type DocumentGroup, type DocumentsAnswer, type MachineDocument } from '../api'
 import { documentsByGroup, isImage, isPdf, sizeWords } from '../model'
 import { useDepthWords, useSay } from '../parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 export interface DocumentsState {
   loaded: Loaded<DocumentsAnswer>
@@ -114,7 +115,7 @@ export function DocumentsTab({ state, canManage, actions }: { state: DocumentsSt
                             tone={document.status === 'QUARANTINED' ? 'danger' : 'neutral'}
                             status={
                               <span className="fw-md-row">
-                                <span>{t('docs.added', { date: formatDate(document.createdAt, { locale, timeZone: TIME_ZONE }), size: sizeWords(document.sizeBytes, locale) })}</span>
+                                <span>{t('docs.added', { date: formatDate(document.createdAt, { locale, timeZone: pageTimeZone() }), size: sizeWords(document.sizeBytes, locale) })}</span>
                                 {document.onTablets && (
                                   <Tag tone="info">
                                     <Tablet size={11} aria-hidden /> {t('docs.onTablets')}

@@ -4,6 +4,7 @@ import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { hoursText, problemOf, type Words } from '../_shared/model'
 import type { AttendanceReport, DayCells, DayRecord, DifferenceCell, EarningsReport, EarningsWorkers, GroupFigures, GroupRow, MatchState, ReportGroup } from './api'
+import { serverDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The pure rules of People › People reports (B-W2b-64, SCR-264): what this person may do, the address, months, the rows of the
@@ -82,7 +83,7 @@ export const sectionSpecs = (label: (id: string) => string): SectionSpec[] => RE
 
 // ---- months ------------------------------------------------------------------------------------------------------------------
 
-export const monthOf = (now: Date): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+export const monthOf = (now: Date): string => serverDayOf(now).slice(0, 7)
 
 /** This month and the `count - 1` before it, newest first. */
 export function monthChoices(today: string, count = 24): string[] {

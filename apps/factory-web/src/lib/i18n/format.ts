@@ -1,21 +1,24 @@
+import { pageTimeZone } from './clock'
 import { INTL_LOCALE, type Locale } from './locales'
 
 /**
  * Numbers, dates and times as the person reads them (PLT-134, PLT-135). The API stores and sends instants in UTC
- * (ISO 8601); a screen shows them in the SITE's time zone (the company's `timezone`, Europe/Rome by default), never
- * the browser's: two people looking at one work order see the same time. Italian: decimal comma, `28/10/2026`.
+ * (ISO 8601); a screen shows them on the page's clock (clock.ts: the company's, on the floor the site's), never the
+ * browser's: two people looking at one work order see the same time. A day without a time (`2026-10-28`) is no moment: every
+ * clock writes the same day. Italian: decimal comma, `28/10/2026`.
  * English: European order too (`28/10/2026`, 24-hour clock), with a decimal point.
  */
 
-export const DEFAULT_TIME_ZONE = 'Europe/Rome'
-
 export interface FormatPlace {
   locale: Locale
-  /** IANA name; the site's. */
+  /** IANA name; without it the page's clock. Named only for a better one: the site a plan is for, `UTC` for a day kept as a moment. */
   timeZone?: string
 }
 
 const toDate = (value: Date | string | number): Date => (value instanceof Date ? value : new Date(value))
+
+/** A calendar day is read at midnight UTC: written in UTC it stays that day, also where the clock is behind. */
+const clockOf = (value: Date | string | number, timeZone: string | undefined): string => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : (timeZone ?? pageTimeZone()))
 
 /**
  * A number in the person's language. Money (`style: 'currency'`) is written by `formatMoney`, the ONE money rule, so no screen writes
@@ -174,12 +177,12 @@ export function maskWrittenMoney(text: string, dots: string): string {
 }
 
 /** `28/10/2026` */
-export function formatDate(value: Date | string | number, { locale, timeZone = DEFAULT_TIME_ZONE }: FormatPlace): string {
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(toDate(value))
+export function formatDate(value: Date | string | number, { locale, timeZone }: FormatPlace): string {
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: clockOf(value, timeZone), day: '2-digit', month: '2-digit', year: 'numeric' }).format(toDate(value))
 }
 
 /** `14:05` */
-export function formatTime(value: Date | string | number, { locale, timeZone = DEFAULT_TIME_ZONE }: FormatPlace): string {
+export function formatTime(value: Date | string | number, { locale, timeZone = pageTimeZone() }: FormatPlace): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(toDate(value))
 }
 
@@ -190,6 +193,6 @@ export function formatDateTime(value: Date | string | number, place: FormatPlace
 
 /** `28/10 14:05` — a recent moment in a list, without the year (owb-of-wf2: the orders List's "Last change", as the design). */
 export function formatDayTime(value: Date | string | number, place: FormatPlace): string {
-  const day = new Intl.DateTimeFormat(INTL_LOCALE[place.locale], { timeZone: place.timeZone ?? DEFAULT_TIME_ZONE, day: '2-digit', month: '2-digit' }).format(toDate(value))
+  const day = new Intl.DateTimeFormat(INTL_LOCALE[place.locale], { timeZone: clockOf(value, place.timeZone), day: '2-digit', month: '2-digit' }).format(toDate(value))
   return `${day} ${formatTime(value, place)}`
 }

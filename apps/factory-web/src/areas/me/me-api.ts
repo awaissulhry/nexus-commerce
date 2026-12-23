@@ -38,6 +38,9 @@ export const changePassword = (api: ApiClient, input: { current: string; passwor
 /** Starts the set-up: a new secret and its `otpauth://` address for the QR code (nothing is on until confirmed). */
 export const startTotpSetup = (api: ApiClient) => call(() => api.post('/auth/office/totp/setup', { body: {}, schema: setupAnswer }), otherProblem)
 
+/** "Cancel" of a set-up, the first one or a new phone's: the key that waits is gone on the server too. */
+export const cancelTotpSetup = (api: ApiClient) => call(() => api.post('/auth/office/totp/cancel', { body: {}, schema: z.object({ status: z.literal('cancelled') }) }), otherProblem)
+
 /** The app's first code switches it on and answers the 10 recovery codes, shown once. */
 export const confirmTotp = (api: ApiClient, code: string) => call(() => api.post('/auth/office/totp/confirm', { body: { code }, schema: confirmAnswer }), totpConfirmProblem)
 

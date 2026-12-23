@@ -8,7 +8,7 @@ import { Button } from '@nexus/ui/primitives'
 import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
-import { formatTime } from '../../../../lib/i18n/format'
+import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { rightRef } from '../../../../lib/i18n/rights'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -106,8 +106,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const words = basketWordsOf(read ? { label: read.basket.words?.label ?? null, leather: leatherWordOf(read.basket.words?.leather, t('window.cardLeatherNone')) } : null)
   // owb-fl-lm8 (look row 29): the order's office number first (the work order's only where the basket has no order).
   const facts = [windowNumberOf(read), customerWords(card, 'office'), leatherWordOf(read?.basket.words?.leather, t('window.leatherNone'))].filter((part): part is string => Boolean(part))
-  const due = read?.basket.due ? new Date(read.basket.due) : null
-  const dueWords = due && !Number.isNaN(due.getTime()) ? due.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : null
+  const dueWords = read?.basket.due ? formatDate(read.basket.due, { locale }) : null
   const tiles = steps.filter((step) => step.state !== 'SKIPPED' && step.department).map((step) => ({ key: step.operationId, dept: departmentOf(step.department!, locale), ur: step.department!.nameI18n?.ur ?? null }))
 
   return (

@@ -19,8 +19,8 @@ import { addFullLists, changeBundleRules, changeFloorRules, getBundleRules, getF
 import { CuttingRules } from './cutting/CuttingRules'
 import { checksChange, couponsChange, fullMissing, w2bProblem } from './w2b-model'
 import { companyPrefix } from '../../../lib/session/session'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const LOADING = { value: null, problem: null }
 
 /** A failed read in this page's words (a key of `floor-rules`). */
@@ -204,7 +204,7 @@ function Container() {
     prefix,
     can,
     tab,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     sites,
     siteId,
     detail,
@@ -247,7 +247,7 @@ function Container() {
             version={versionOf()}
             onVersion={tookVersion}
             onConflict={() => setChangedElsewhere(true)}
-            timeZone={TIME_ZONE}
+            timeZone={pageTimeZone()}
             reloadKey={cuttingKey}
           />
         ) : null

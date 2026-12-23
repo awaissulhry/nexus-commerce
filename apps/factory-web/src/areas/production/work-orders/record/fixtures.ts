@@ -434,7 +434,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
       label: 'F-PR-05b · A work order made before the one-customer rule: one block per customer, each with its own orders only (PW-07); Open as held',
       model: (() => {
         const base = workOrder('IN_PROGRESS', { partyId: null, customer: null, mixedCustomers: true })
-        const second = { id: '0190f0e2-5151-7000-8000-000000000002', number: 'SO-DEMO-0043', customerRef: null, status: 'CONFIRMED', partyId: '0190f0e2-6666-7000-8000-000000000002', partyName: 'Esempio Racing S.p.A.', depositRequired: false }
+        const second = { id: '0190f0e2-5151-7000-8000-000000000002', number: 'SO-DEMO-0043', customerRef: null, status: 'CONFIRMED', partyId: '0190f0e2-6666-7000-8000-000000000002', partyName: 'Esempio Racing S.p.A.' }
         const mixed = { ...base, orders: [...base.orders, second] }
         const one = cardModel(mixed)
         const [first, other] = cardCustomersOf(mixed)

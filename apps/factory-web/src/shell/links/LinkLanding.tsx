@@ -5,6 +5,7 @@ import { browserApi } from '../../lib/api/browser'
 import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { openLink, type OpenedLink } from '../../lib/api/links'
+import { setPageTimeZone } from '../../lib/i18n/clock'
 import { brandingTokensOf, readLinkBranding } from '../../lib/api/branding'
 import { takeLinkTokenFromLocation } from '../../lib/links/token'
 import { Pay } from '../../links/pay/Pay'
@@ -86,6 +87,7 @@ export function LinkLanding() {
       openLink(api)
         .then((link) => {
           if (mine !== attempt) return
+          setPageTimeZone(link.timeZone) // the sender's clock, before the task draws a time
           const state = linkStateOfOpened(link, new Date())
           // A link no page takes yet stays the frame's (B-W2b-169: a set of files and the payroll file have theirs).
           const opens = state === 'valid' ? linkTaskOf(link) : null

@@ -3,8 +3,8 @@ import { DECLARATION_KINDS } from '@nexus/factory-domain/compliance/substances/r
 import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { termOfAddress, withOlder } from '../../../../list-frame/filters/model'
 import { isApiError } from '../../../../lib/api/errors'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { AskAnswer, AskBody, DeclarationDetail, DeclarationKind, DeclarationRequest, ShownStatus } from './api'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Supplier declarations (B-W2b-267; design compliance.tests sec:ts-decl, the Supplier declaration record, pop:ts-request,
@@ -97,7 +97,7 @@ export function materialsLine(request: Pick<DeclarationRequest, 'materials'>, mo
 }
 
 /** Today's business day in the site's zone (YYYY-MM-DD). */
-export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /** The end of the due day, as an instant (the Countdown's target; the API's own overdue job runs on the site's day). */
 export const dueInstant = (dueOn: string): string => `${dueOn}T22:59:59Z`

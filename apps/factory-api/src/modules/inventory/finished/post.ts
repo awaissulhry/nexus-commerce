@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { placesWithArea } from '../locations-depth/areas'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -50,19 +51,7 @@ export interface FinishedPlace {
  * place, is none of them: nothing is sent, promised or put away as good from there, wherever somebody puts the place.
  */
 export async function finishedPlaces(db: Reader, siteId: string): Promise<FinishedPlace[]> {
-  const rows = await db.location.findMany({ where: { siteId }, select: { id: true, code: true, name: true, kind: true, parentId: true, status: true }, orderBy: { code: 'asc' } })
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const inside = (row: (typeof rows)[number]): boolean => {
-    let place: (typeof rows)[number] | undefined = row
-    let finished = false
-    for (let depth = 0; place && depth < 32; depth++) {
-      if (place.kind === 'QUARANTINE') return false
-      if (place.kind === 'FINISHED_GOODS') finished = true
-      place = place.parentId ? byId.get(place.parentId) : undefined
-    }
-    return finished
-  }
-  return rows.filter((row) => row.status !== 'ARCHIVED' && inside(row)).map((row) => ({ ...row, root: row.kind === 'FINISHED_GOODS' }))
+  return (await placesWithArea(db, { siteId })).flatMap(({ id, code, name, kind, parentId, status, area }) => (status !== 'ARCHIVED' && area.finished ? [{ id, code, name, kind, parentId, status, root: kind === 'FINISHED_GOODS' }] : []))
 }
 
 /** Where a report goes when none is named: the site's one finished-goods location (null when it has none or several). */

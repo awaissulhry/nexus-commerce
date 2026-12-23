@@ -4,6 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTools } from '../../../core/command'
 import { closeTasksInCommand, openTaskInCommand, tasksOfRecord } from '../../../platform/portal/tasks/store'
 import { dayOf } from '../store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The workshop's requests on a job (B-W2b-176 with B-W2b-167's one task list; platform/portal/tasks/sources/subcontract-jobs.ts):
@@ -52,7 +53,7 @@ export async function openJobTasksInCommand(tools: CommandTools, order: Order, s
     kind: 'REPORT_PROGRESS',
     record: { type: RECORD, id: order.id, label: order.number },
     sourceKey: `${JOB_TASK_PREFIX}:${order.id}:progress`,
-    dueAt: order.expectedBackDate ? businessDayStart(dayOf(order.expectedBackDate)!) : null,
+    dueAt: order.expectedBackDate ? businessDayStart(dayOf(order.expectedBackDate)!, await companyZone(tools.tx, order.companyId)) : null,
     askedBy: null,
   })
 }

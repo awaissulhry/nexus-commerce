@@ -37,6 +37,8 @@ export const officeRequestSchema = z.object({
       markup: z.object({ fileId: z.string(), page: z.number().nullable(), shapes: z.array(z.unknown()), note: z.string().nullable() }).nullable(),
     })
     .nullable(),
+  /** The office took the answer back (absent: an older answer of the API). */
+  reversed: z.object({ at: z.string() }).nullable().optional(),
   withdrawn: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: z.string(),

@@ -102,7 +102,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** B-W2b-19: a SHIPMENT move is never reversed on its own. */
   reverser: office(A.tenant, [grant(['inventory.reverse', 'inventory.stock.view'])]),
   /** gh-s4 (glitch hunt WO-1): finds a garment on the shelf (an adjustment in, valued). */
-  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.stock.view', 'money.cost'])]),
+  // A protective garment found among the good ones is Quality's word (quality.lots.release).
+  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.stock.view', 'quality.lots.release', 'money.cost'])]),
   /** B-W2b-19: the carrier's freight cost needs the cost grain too. */
   freightCost: office(A.tenant, [grant(['shipping.view', 'shipping.freight.manage', 'money.cost'])]),
   /** Finance's standards (B-W2a-21): the shipped garment's frozen standard (B-W2a-F7). */

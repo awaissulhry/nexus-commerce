@@ -1,9 +1,9 @@
+import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
-import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -26,6 +26,7 @@ import { sdiRuleRefusals } from './settings'
 import { dualApprovalInCommand, type DualOutcome } from './approve'
 import { invoiceInCommand, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
 import { bankSaysOf } from './to-pay/bank-says'
+import { lockSupplierInvoices, paidWithLine, payWithLines } from './to-pay/paid-by-bank'
 import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
 
@@ -179,9 +180,11 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     const says = (await bankSaysOf(tools.tx, [invoice])).get(invoice.id)
     if (!says || says.matchId !== input.matchId) throw new RefusedError([{ code: 'BANK_LINE_CHANGED', message: `What the bank says of invoice ${invoice.number} changed meanwhile: look again.` }])
     if (says.fits === null) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
-    await acceptMoneyOut(tools, context, says.matchId)
-    const issued = invoice.issueDate.toISOString().slice(0, 10)
-    await paidInCommand(tools, invoice, { paidOn: says.day < issued ? issued : says.day, paymentRef: says.reference?.trim() || ownReference(invoiceId), whole: says.amount === payableOf(invoice), periodLockOverride: input.periodLockOverride }, says.lineId)
+    await lockSupplierInvoices(tools, says.together.map((other) => other.id))
+    const line = await acceptMoneyOut(tools, context, says.matchId)
+    await paidInCommand(tools, invoice, { ...paidWithLine(invoice, says), whole: says.whole, periodLockOverride: input.periodLockOverride }, says.lineId)
+    // One transfer for several: the others are paid with it, those that can be.
+    await payWithLines(tools, context, says.together.map((other) => other.id), line, input.periodLockOverride)
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
   return result

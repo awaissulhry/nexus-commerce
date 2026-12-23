@@ -8,13 +8,14 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ITEM_KIND_CHOICES, type CountItemKind } from '../../api'
-import { startsLater, TIME_ZONE, type CountsCan } from '../../model'
+import { startsLater, type CountsCan } from '../../model'
 import { say, useWords } from '../../parts'
 import type { NewCountActions, NewCountModel, SiteChoice } from '../../view-model'
 // B-W2b-320 (cn-new W2b): the ABC class in the scope and the freeze.
 import type { AbcClass } from '../../depth/api'
 import { ABC_CHOICES, classCount } from '../../depth/model'
 import { useCountsDepthWords } from '../../depth/view/DueCounts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * New count (design warehouse.counts/pop:cn-new, opened by the band's primary button or `c`): the kind (a cycle count, or
@@ -29,7 +30,7 @@ export function NewCountDialog({ model, sites, can, actions }: { model: NewCount
   const t = useWords()
   const { t: td } = useCountsDepthWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const draft = model.draft
   const byClass = classCount(draft)
   const scopeId = useId()

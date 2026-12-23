@@ -45,10 +45,10 @@ readsLists('admin-security')
 const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])
 const CHECKING: Read<never> = { state: 'checking' }
 /** What this page keeps of its reads: the points' facts and the cards' (the same reads, once). */
-type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>>; readonly phones: OverviewFacts['phones'] }
+type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>>; readonly phones: OverviewFacts['phones']; readonly printing: OverviewFacts['printing'] }
 type FactName = ReadName | 'more'
 const RIGHTS: Readonly<Record<FactName, string | null>> = { ...READ_RIGHTS, more: null }
-const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, phones: CHECKING, more: CHECKING }
+const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, printing: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, phones: CHECKING, more: CHECKING }
 /** What went wrong and stands on a card already is not said a second time. */
 const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { integrationFailing: 'connections', mailDomain: 'connections', tabletUnseen: 'floor' }
 

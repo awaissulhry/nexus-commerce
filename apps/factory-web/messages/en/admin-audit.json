@@ -177,6 +177,7 @@
       "auth_passwordReset": "set a new password for",
       "auth_passwordResetRequest": "asked to reset the password of",
       "auth_totpSetup": "started setting up the authenticator of",
+      "auth_totpCancel": "stopped setting up the authenticator of",
       "auth_totpConfirm": "set up the authenticator of",
       "auth_totpDisable": "turned off two-factor for",
       "auth_totpReplaceStart": "started replacing the authenticator of",

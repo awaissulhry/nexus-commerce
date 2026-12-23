@@ -1,4 +1,3 @@
-import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from '../../sales/customer-numbers'
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
@@ -194,9 +193,9 @@ const PRICES_TOLD_WORDS: Readonly<Record<PricesTold, { readonly en: string; read
 })
 
 /** ": please pay it by 5 Nov": an invoice with something left to pay (`toPay`), and its first open day (`toPayBy`). Never an amount. */
-function toPayWords(params: Record<string, unknown>, locale: PortalLocale): string {
+function toPayWords(params: Record<string, unknown>, locale: PortalLocale, timeZone: string): string {
   if (params.toPay !== true) return ''
-  const by = typeof params.toPayBy === 'string' && !Number.isNaN(Date.parse(params.toPayBy)) ? shortDate(new Date(params.toPayBy), locale) : null
+  const by = typeof params.toPayBy === 'string' && !Number.isNaN(Date.parse(params.toPayBy)) ? shortDate(new Date(params.toPayBy), locale, timeZone) : null
   return locale === 'it' ? `: da pagare${by ? ` entro il ${by}` : ''}` : `: please pay it${by ? ` by ${by}` : ''}`
 }
 
@@ -210,9 +209,9 @@ function creditsWords(params: Record<string, unknown>, locale: PortalLocale): st
 
 const paramsOf = (params: unknown): Record<string, unknown> => (params !== null && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : {})
 
-/** "5 Nov" / "5 nov", in the business zone. */
-export function shortDate(value: Date, locale: PortalLocale): string {
-  return new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: BUSINESS_TIME_ZONE, day: 'numeric', month: 'short' }).format(value)
+/** "5 Nov" / "5 nov", on the factory's clock; a day without an hour (midnight UTC) stays that day. */
+export function shortDate(value: Date, locale: PortalLocale, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: value.getTime() % 86_400_000 === 0 ? 'UTC' : timeZone, day: 'numeric', month: 'short' }).format(value)
 }
 
 /**
@@ -283,14 +282,14 @@ export function productionWordsOf(params: unknown, locale: PortalLocale): { read
 }
 // ---- end B-PR-31
 
-/** The sentence in the reader's language; `company` is the factory's name as the portal shows it. */
-export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, company: string): string {
+/** The sentence in the reader's language; `company` is the factory's name as the portal shows it, `timeZone` its clock. */
+export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, company: string, timeZone: string): string {
   if (!isPartnerMessageKey(notice.messageKey)) return notice.recordLabel
   const params = paramsOf(notice.params)
   const kind = params.kind
   const what = isPartnerTaskKind(kind) ? taskWords(kind, notice.recordLabel, locale, typeof params.about === 'string' ? params.about : null /* owr-s3-asks: a deposit, a floor question */) : notice.recordLabel
   const dueAt = typeof params.dueAt === 'string' && !Number.isNaN(Date.parse(params.dueAt)) ? new Date(params.dueAt) : null
-  const due = dueAt ? (locale === 'it' ? ` (entro il ${shortDate(dueAt, locale)})` : ` (by ${shortDate(dueAt, locale)})`) : ''
+  const due = dueAt ? (locale === 'it' ? ` (entro il ${shortDate(dueAt, locale, timeZone)})` : ` (by ${shortDate(dueAt, locale, timeZone)})`) : ''
   // B-W2b-F15: a reason the office wrote, as it wrote it. Free text (the reason; an address typed by the customer as the
   // label) goes in by a function, so a "$&" in it is never read as a replacement pattern.
   const reason = typeof params.reason === 'string' && params.reason.trim() !== '' ? `: ${params.reason.trim()}` : ''
@@ -313,7 +312,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{outcome}', () => returnOutcomeWords(params.outcomes, locale, params.sizes))
     // The order that makes a return good (another size, a replacement): the customer knows it by their return.
     .replace('{forReturn}', () => (typeof params.forReturn === 'number' ? { en: `: it is for your return ${params.forReturn}`, it: `: è per il vostro reso ${params.forReturn}` }[locale] : ''))
-    .replace('{toPay}', () => toPayWords(params, locale))
+    .replace('{toPay}', () => toPayWords(params, locale, timeZone))
     .replace('{credits}', () => creditsWords(params, locale))
     .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31

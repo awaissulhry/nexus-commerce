@@ -59,17 +59,17 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
   it('says each key in Italian and English, with the request of a task kind and its due date; never a key left in the words', () => {
     for (const messageKey of PARTNER_MESSAGE_KEYS) {
       for (const locale of ['it', 'en'] as const) {
-        const words = partnerSentence({ messageKey, recordLabel: 'SO-2026-0042', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, locale, 'Factory Spa')
+        const words = partnerSentence({ messageKey, recordLabel: 'SO-2026-0042', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, locale, 'Factory Spa', 'Europe/Rome')
         expect(words).not.toMatch(/[{}]/)
         expect(words.length).toBeGreaterThan(5)
       }
     }
-    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Confirm order PO-1')
-    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Confermate l'ordine PO-1 (entro il 5 nov)")
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO' } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Factory Spa asks you: Confirm order PO-1')
+    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa', 'Europe/Rome')).toBe("Promemoria: Confermate l'ordine PO-1 (entro il 5 nov)")
   })
 
   it('tells the accountant which month was handed over, and in which export it changed', () => {
-    const said = (messageKey: string, recordLabel: string, params: Record<string, unknown>, locale: 'it' | 'en') => partnerSentence({ messageKey, recordLabel, params }, locale, 'Factory Spa')
+    const said = (messageKey: string, recordLabel: string, params: Record<string, unknown>, locale: 'it' | 'en') => partnerSentence({ messageKey, recordLabel, params }, locale, 'Factory Spa', 'Europe/Rome')
     expect(said('portal.accounting.ready', 'October 2026', {}, 'en')).toBe('October 2026 is ready: the accounting files of Factory Spa')
     expect(said('portal.accounting.ready', 'ottobre 2026', {}, 'it')).toBe('È pronto ottobre 2026: i file contabili di Factory Spa')
     expect(said('portal.accounting.changed', 'October 2026', { number: 'EXP-2026-0014' }, 'en')).toBe('Something changed in October 2026: the new files of Factory Spa are in EXP-2026-0014')
@@ -81,42 +81,42 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
   // leaves it out as the portal Home does, in both languages, for every kind; a real label is still named.
   it('a reminder of a record with no number of its own ("—" or no label) names no dash', () => {
     const reminder = (recordLabel: string, kind = 'ACCEPT_QUOTE') => ({ messageKey: 'portal.task.reminded', recordLabel, params: { kind, dueAt: '2026-11-13T17:00:00.000Z' } })
-    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
-    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa')).toBe("Promemoria: Rispondete all'offerta (entro il 13 nov)")
-    expect(partnerSentence(reminder(''), 'en', 'Factory Spa')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
-    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
-    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Say yes or no to quote')
+    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa', 'Europe/Rome')).toBe("Promemoria: Rispondete all'offerta (entro il 13 nov)")
+    expect(partnerSentence(reminder(''), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote (by 13 Nov)')
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Factory Spa asks you: Say yes or no to quote')
     for (const kind of Object.keys(KIND_RULES)) {
       for (const locale of ['it', 'en'] as const) {
-        const words = partnerSentence(reminder('—', kind), locale, 'Factory Spa')
+        const words = partnerSentence(reminder('—', kind), locale, 'Factory Spa', 'Europe/Rome')
         expect(words, `${kind} ${locale}`).not.toContain('—')
         expect(words, `${kind} ${locale}`).not.toMatch(/\s{2}|[{}]/)
       }
     }
     // A real label is named as before.
-    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa')).toBe('Reminder: Say yes or no to quote #4 (by 13 Nov)')
+    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa', 'Europe/Rome')).toBe('Reminder: Say yes or no to quote #4 (by 13 Nov)')
   })
 
   // th2-backend step 7 (threads plan §0.5, counts do not leak): a customer's request, quote or order by its OWN number.
   it("names a customer's request, quote or order by its own number in the reader's language, never the office's series", () => {
     const order = { recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
-    expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'en', 'Factory Spa')).toBe('Your order 12 is confirmed')
-    expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'it', 'Factory Spa')).toBe('Il vostro ordine 12 è confermato')
+    expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Your order 12 is confirmed')
+    expect(partnerSentence({ messageKey: 'portal.order.confirmed', ...order }, 'it', 'Factory Spa', 'Europe/Rome')).toBe('Il vostro ordine 12 è confermato')
     // A price the customer had not read when it sent the order: it hears that it is there, never how much.
-    const told = (prices: string) => partnerSentence({ messageKey: 'portal.order.confirmed', ...order, params: { ...order.params, prices } }, 'en', 'Factory Spa')
+    const told = (prices: string) => partnerSentence({ messageKey: 'portal.order.confirmed', ...order, params: { ...order.params, prices } }, 'en', 'Factory Spa', 'Europe/Rome')
     expect([told('NOW'), told('LATER'), told('other')]).toEqual(['Your order 12 is confirmed. Its price is on the order now', 'Your order 12 is confirmed. Its price follows', 'Your order 12 is confirmed'])
-    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'en', 'Factory Spa')).toBe('We received your order 12: it is waiting for our approval')
-    expect(partnerSentence({ messageKey: 'portal.order.dates_changed', recordLabel: '#12', params: { ...order.params, dueAt: '2026-12-12T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe('Nuova data di consegna per il vostro ordine 12 (entro il 12 dic)')
+    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('We received your order 12: it is waiting for our approval')
+    expect(partnerSentence({ messageKey: 'portal.order.dates_changed', recordLabel: '#12', params: { ...order.params, dueAt: '2026-12-12T11:00:00.000Z' } }, 'it', 'Factory Spa', 'Europe/Rome')).toBe('Nuova data di consegna per il vostro ordine 12 (entro il 12 dic)')
     const request = { recordLabel: '#7', params: { yourKind: 'REQUEST', yourSeq: 7 } }
-    expect(partnerSentence({ messageKey: 'portal.request.received', ...request }, 'en', 'Factory Spa')).toBe('We received your request 7')
-    expect(partnerSentence({ messageKey: 'portal.request.need_info', ...request }, 'it', 'Factory Spa')).toBe('Ci serve qualcosa da voi per la vostra richiesta 7')
-    expect(partnerSentence({ messageKey: 'portal.request.declined', ...request }, 'en', 'Factory Spa')).toBe('Your request 7 was declined')
+    expect(partnerSentence({ messageKey: 'portal.request.received', ...request }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('We received your request 7')
+    expect(partnerSentence({ messageKey: 'portal.request.need_info', ...request }, 'it', 'Factory Spa', 'Europe/Rome')).toBe('Ci serve qualcosa da voi per la vostra richiesta 7')
+    expect(partnerSentence({ messageKey: 'portal.request.declined', ...request }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Your request 7 was declined')
     // A request notice made before (yourSeq only) still reads as a request; a supplier's record keeps its label.
-    expect(partnerSentence({ messageKey: 'portal.request.received', recordLabel: '#7', params: { yourSeq: 7 } }, 'en', 'Factory Spa')).toBe('We received your request 7')
-    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: '#3', params: { yourKind: 'QUOTE', yourSeq: 3 } }, 'it', 'Factory Spa')).toBe('Nuovo messaggio da Factory Spa per la vostra offerta 3')
-    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: 'PO-2026-0007', params: {} }, 'en', 'Factory Spa')).toBe('New message from Factory Spa on PO-2026-0007')
+    expect(partnerSentence({ messageKey: 'portal.request.received', recordLabel: '#7', params: { yourSeq: 7 } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('We received your request 7')
+    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: '#3', params: { yourKind: 'QUOTE', yourSeq: 3 } }, 'it', 'Factory Spa', 'Europe/Rome')).toBe('Nuovo messaggio da Factory Spa per la vostra offerta 3')
+    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: 'PO-2026-0007', params: {} }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('New message from Factory Spa on PO-2026-0007')
     for (const messageKey of ['portal.order.confirmed', 'portal.request.received', 'portal.order.change_accepted'] as const) {
-      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, ...order }, locale, 'Factory Spa')).not.toMatch(/SO-|INQ-|QT-/)
+      for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, ...order }, locale, 'Factory Spa', 'Europe/Rome')).not.toMatch(/SO-|INQ-|QT-/)
     }
   })
 
@@ -227,19 +227,19 @@ describe('our check of a delivery address the person added (B-W2b-F15)', () => {
   const label = 'Seed warehouse two, Via Esempio 12, 40100 Bologna'
 
   it('says the decision in Italian and English with the address in short, a refusal with the reason; orders mail it at once', () => {
-    expect(partnerSentence({ messageKey: 'portal.address.approved', recordLabel: label, params: {} }, 'en', 'Factory Spa')).toBe(`Your delivery address ${label} was checked: your orders can use it`)
-    expect(partnerSentence({ messageKey: 'portal.address.approved', recordLabel: label, params: {} }, 'it', 'Factory Spa')).toBe(`Il vostro indirizzo di consegna ${label} è stato verificato: i vostri ordini possono usarlo`)
+    expect(partnerSentence({ messageKey: 'portal.address.approved', recordLabel: label, params: {} }, 'en', 'Factory Spa', 'Europe/Rome')).toBe(`Your delivery address ${label} was checked: your orders can use it`)
+    expect(partnerSentence({ messageKey: 'portal.address.approved', recordLabel: label, params: {} }, 'it', 'Factory Spa', 'Europe/Rome')).toBe(`Il vostro indirizzo di consegna ${label} è stato verificato: i vostri ordini possono usarlo`)
     const refused = { messageKey: 'portal.address.refused', recordLabel: label, params: { reason: ' We do not deliver to private garages. ' } }
-    expect(partnerSentence(refused, 'en', 'Factory Spa')).toBe(`Your delivery address ${label} was not accepted: We do not deliver to private garages.`)
-    expect(partnerSentence(refused, 'it', 'Factory Spa')).toBe(`Il vostro indirizzo di consegna ${label} non è stato accettato: We do not deliver to private garages.`)
-    expect(partnerSentence({ ...refused, params: {} }, 'en', 'Factory Spa')).toBe(`Your delivery address ${label} was not accepted`)
+    expect(partnerSentence(refused, 'en', 'Factory Spa', 'Europe/Rome')).toBe(`Your delivery address ${label} was not accepted: We do not deliver to private garages.`)
+    expect(partnerSentence(refused, 'it', 'Factory Spa', 'Europe/Rome')).toBe(`Il vostro indirizzo di consegna ${label} non è stato accettato: We do not deliver to private garages.`)
+    expect(partnerSentence({ ...refused, params: {} }, 'en', 'Factory Spa', 'Europe/Rome')).toBe(`Your delivery address ${label} was not accepted`)
     const kindTopic = () => null
     expect(topicOfNotice({ messageKey: 'portal.address.approved', recordLabel: label, params: {} }, kindTopic)).toBe('ORDERS')
     expect(topicOfNotice(refused, kindTopic)).toBe('ORDERS')
   })
 
   it('puts free text in as written: a "$&" in the address or the reason is never a replacement pattern', () => {
-    expect(partnerSentence({ messageKey: 'portal.address.refused', recordLabel: 'Via $& 1', params: { reason: "Not $' here" } }, 'en', 'Factory Spa')).toBe("Your delivery address Via $& 1 was not accepted: Not $' here")
+    expect(partnerSentence({ messageKey: 'portal.address.refused', recordLabel: 'Via $& 1', params: { reason: "Not $' here" } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe("Your delivery address Via $& 1 was not accepted: Not $' here")
   })
 })
 
@@ -248,9 +248,9 @@ describe('an order that waits for our yes (B-TH-006)', () => {
   it('is received, waiting for our approval, never confirmed; it is mailed at once as order news', () => {
     // th2-backend step 7 (§0.5): the order by the customer's own number.
     const order = { recordLabel: '#42', params: { yourKind: 'ORDER', yourSeq: 42 } }
-    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'en', 'Factory Spa')).toBe('We received your order 42: it is waiting for our approval')
-    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'it', 'Factory Spa')).toBe('Abbiamo ricevuto il vostro ordine 42: è in attesa della nostra approvazione')
-    for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey: 'portal.order.received', recordLabel: 'SO-1', params: {} }, locale, 'Factory Spa')).not.toMatch(/confirm|conferm/i)
+    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('We received your order 42: it is waiting for our approval')
+    expect(partnerSentence({ messageKey: 'portal.order.received', ...order }, 'it', 'Factory Spa', 'Europe/Rome')).toBe('Abbiamo ricevuto il vostro ordine 42: è in attesa della nostra approvazione')
+    for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey: 'portal.order.received', recordLabel: 'SO-1', params: {} }, locale, 'Factory Spa', 'Europe/Rome')).not.toMatch(/confirm|conferm/i)
     expect(topicOfNotice({ messageKey: 'portal.order.received', recordLabel: 'SO-1', params: {} }, () => null)).toBe('ORDERS')
   })
 })
@@ -260,9 +260,9 @@ describe('an order that waits for our yes (B-TH-006)', () => {
 describe('a delivery that shipped (th3b follow-up 5)', () => {
   it("names the customer's own order, never the office's shipment or order series", () => {
     const shipped = { messageKey: 'portal.shipment.shipped' as const, recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
-    expect(partnerSentence(shipped, 'en', 'Factory Spa')).toBe('A delivery of your order 12 has shipped')
-    expect(partnerSentence(shipped, 'it', 'Factory Spa')).toBe('È stata spedita una consegna per il vostro ordine 12')
-    for (const locale of ['it', 'en'] as const) expect(partnerSentence(shipped, locale, 'Factory Spa')).not.toMatch(/SH-|SO-/)
+    expect(partnerSentence(shipped, 'en', 'Factory Spa', 'Europe/Rome')).toBe('A delivery of your order 12 has shipped')
+    expect(partnerSentence(shipped, 'it', 'Factory Spa', 'Europe/Rome')).toBe('È stata spedita una consegna per il vostro ordine 12')
+    for (const locale of ['it', 'en'] as const) expect(partnerSentence(shipped, locale, 'Factory Spa', 'Europe/Rome')).not.toMatch(/SH-|SO-/)
     expect(topicOfNotice(shipped, () => null)).toBe('SHIPPED')
   })
 })

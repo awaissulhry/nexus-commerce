@@ -9,6 +9,7 @@ import { Qty } from '../../../../_shared/stock/parts'
 import { actionHeld, quantityWords, type TransferView } from '../../model'
 import { useWords } from '../../parts'
 import type { TransferRecordActions, TransferRecordModel } from '../view-model'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * Transfer › In transit (design warehouse.transfers/rec:Transfer/transit, tr-transit "Transport"): the DDT between sites
@@ -27,7 +28,7 @@ export function TransitTab({ transfer, model, actions }: { transfer: TransferVie
   const urlOk = tracking.url.trim() === '' || /^https:\/\/\S+$/.test(tracking.url.trim())
   const changed = tracking.ref.trim() !== (transfer.trackingRef ?? '') || tracking.url.trim() !== (transfer.trackingUrl ?? '')
   const inTransit = transfer.lines.filter((line) => line.inTransit !== '0')
-  const time = (at: string | null) => (at ? new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(new Date(at)) : '—')
+  const time = (at: string | null) => (at ? new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: pageTimeZone() }).format(new Date(at)) : '—')
 
   return (
     <div className="fw-trf-two">

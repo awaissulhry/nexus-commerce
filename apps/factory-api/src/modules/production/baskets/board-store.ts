@@ -249,7 +249,7 @@ const groupBy = <Row, Key>(rows: readonly Row[], key: (row: Row) => Key): Map<Ke
 }
 
 /** The ACTIVE baskets of released work matching `where`, oldest first: the ones the board reads. */
-const liveBaskets = (where: Prisma.BundleWhereInput, finished = false): Prisma.BundleWhereInput => ({
+export const liveBaskets = (where: Prisma.BundleWhereInput, finished = false): Prisma.BundleWhereInput => ({
   AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: finished ? [...LIVE_WORK, ...FINISHED_WORK] : [...LIVE_WORK] } } }],
 })
 const OLDEST_FIRST: Prisma.BundleOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }]
@@ -330,7 +330,9 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const bundles = found.slice(0, BASKETS_MAX)
   const departments = await departmentsOf(db, bundles.map((bundle) => bundle.workOrder.companyId))
   if (bundles.length === 0) return { facts: [], departments, more }
-  const today = businessDate(now)
+  // "Late" is asked on the clock of the plant each basket is made at: after midnight there, yesterday's promise is late.
+  const sites = await db.site.findMany({ where: { id: { in: [...new Set(bundles.map((bundle) => bundle.siteId))] } }, select: { id: true, timezone: true } })
+  const zoneOf = new Map(sites.map((site) => [site.id, site.timezone]))
   const bundleIds = bundles.map((bundle) => bundle.id)
   const workOrderIds = [...new Set(bundles.map((bundle) => bundle.workOrderId))]
 
@@ -455,7 +457,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       finishedAt: last ? (standing.get(standingKey(bundle.id, last.id))?.serverTime ?? null) : null,
       first: flagged.has(bundle.id),
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,
-      lateBy: lateOf({ finished: operationId === null, promised, today, floorDays: late?.days ?? null }),
+      lateBy: lateOf({ finished: operationId === null, promised, today: businessDate(now, zoneOf.get(bundle.siteId)), floorDays: late?.days ?? null }),
       promised,
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
       team: team ? teamLookOf(team) : null,

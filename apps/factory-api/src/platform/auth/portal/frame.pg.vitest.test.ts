@@ -53,6 +53,10 @@ describe('the frame’s facts on GET /portal/me', { timeout: SLOW_TEST_TIMEOUT_M
     expect(me.status).toBe(200)
     expect(me.body.party).toEqual({ id: world.partyId, name: 'Brand Alpha', code: party.code, kinds: ['CUSTOMER'] })
     expect(me.body.company).toMatchObject({ id: world.companyId, legal: { it: { name: expect.any(String), lines: expect.any(Array) }, en: { name: expect.any(String), lines: expect.any(Array) } } })
+    // Its clock, as on its papers: a partner reads the times of the company they work with.
+    expect(me.body.company.timeZone).toBe('Europe/Rome')
+    await h.db.admin.query(`UPDATE "Company" SET timezone = 'Asia/Karachi' WHERE id = $1`, [world.companyId])
+    expect((await browser.get('/portal/me')).body.company.timeZone).toBe('Asia/Karachi')
     // Whatever the company keeps is printed as its documents print it; the two languages differ only in their words.
     expect(me.body.company.legal.it.lines).toHaveLength(me.body.company.legal.en.lines.length)
   })

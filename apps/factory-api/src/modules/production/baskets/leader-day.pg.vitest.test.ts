@@ -892,6 +892,25 @@ describe('a night shift is one day', () => {
     expect((await call('lead', 'POST', `/production/dispatch/assignments/${old.assignment.id}/withdraw`, { version: old.assignment.version })).statusCode).toBe(409)
   })
 
+  it('after midnight at the plant what was promised for yesterday is late, and for today is not, whatever day it is in Italy', async () => {
+    const one = await basket()
+    const [was] = await admin<{ day: string | null }>('SELECT "promiseDate"::text AS day FROM "SalesOrder" WHERE id = $1', [orderId])
+    const lateWhenPromised = async (daysAgo: number) => {
+      await replica(`UPDATE "SalesOrder" SET "promiseDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [orderId, zone, daysAgo])
+      const read = await ok('lead', 'GET', '/production/baskets/team')
+      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today] as const
+    }
+    try {
+      await only([one.id], async () => {
+        const [plantDay] = await admin<{ day: string }>('SELECT ((now() AT TIME ZONE $1)::date)::text AS day', [zone])
+        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day])
+        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day])
+      })
+    } finally {
+      await replica('UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1', [orderId, was!.day])
+    }
+  })
+
   it('a press that waited on the phone over midnight is of its shift; one of the evening before is not', async () => {
     const one = await basket()
     const send = async (hoursAgo: number): Promise<Json> => (await ok('lead', 'POST', '/floor/sync', { events: [{ clientEventId: eventId(), seq: 900 + hoursAgo, kind: 'production.dispatch.give', occurredAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), payload: { gives: [{ workerId: A.operator, bundleIds: [one.id] }] } }] })).events[0]

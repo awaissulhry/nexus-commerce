@@ -133,8 +133,11 @@ export type PrinterChoice =
   | { kind: 'pick'; printers: LabelPrinter[]; picked: LabelPrinter | null }
   /** None at this site takes the label's size: printing waits for the office. */
   | { kind: 'none'; others: number }
+  /** No printer can be added here: a PDF, printed from this tablet. */
+  | { kind: 'pdf' }
 
-export function printerChoice(printers: readonly LabelPrinter[], picked: string | null): PrinterChoice {
+export function printerChoice(printers: readonly LabelPrinter[], picked: string | null, asPdf = false): PrinterChoice {
+  if (asPdf) return { kind: 'pdf' }
   const holding = printers.filter((printer) => printer.holdsLabel)
   if (holding.length === 0) return { kind: 'none', others: printers.length }
   if (holding.length === 1) return { kind: 'one', printer: holding[0]! }

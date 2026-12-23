@@ -4,10 +4,11 @@ import { permissionCheck } from '../../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER } from '../../../../shell/design-data'
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
-import { at, COLOURS, ITEMS, LOCATIONS, LOTS, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, TIME_ZONE, uid } from '../../../_shared/stock/fixtures'
+import { at, COLOURS, ITEMS, LOCATIONS, LOTS, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, uid } from '../../../_shared/stock/fixtures'
 import type { CountLine, CountPlace, CountReason, CountRecord, CountRow, CountTiles, MaterialChoice } from '../api'
 import { countsCan, type CountsCan } from '../model'
 import type { CountRecordModel, CountsListModel, LinesPart, NewCountModel, PlaceChoice } from '../view-model'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Made-up data for Warehouse › Counts' design cases (SCR-132, SCR-132-record): the invented company and site of the stock
@@ -15,7 +16,7 @@ import type { CountRecordModel, CountsListModel, LinesPart, NewCountModel, Place
  * people "Anna Esempio" / "Marco Prova". Nothing here is a real company, person, count or number. Design-only.
  */
 
-export { NOW, PREFIX, SITE, SITE_SOUTH, TIME_ZONE }
+export { NOW, PREFIX, SITE, SITE_SOUTH, DEFAULT_TIME_ZONE }
 
 // ---- roles -----------------------------------------------------------------------------------------------------------------
 
@@ -318,7 +319,7 @@ export function listModel(role: CountRole, over: Partial<CountsListModel> = {}):
     asOf: NOW,
     live: 'live',
     updates: 0,
-    timeZone: TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     newCount: null,
     ...over,
   }
@@ -357,7 +358,7 @@ export function recordModel(role: CountRole, record: CountRecord | null, over: P
     prefix: PREFIX,
     can,
     tab: 'lines',
-    timeZone: TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     record: record ? { status: 'ready', value: strip(record) } : { status: 'loading' },
     lines: can.cost ? lines : { ...lines, items: lines.items ? noCost(lines.items) : null },
     diffs: { items: can.cost ? DIFFS : noCost(DIFFS), more: false, problem: null },

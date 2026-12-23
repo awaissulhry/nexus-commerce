@@ -40,7 +40,7 @@ import {
   type CountRecord as CountRecordValue,
   type LineEntry,
 } from '../api'
-import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, sameQuantity, softLockedOf, TIME_ZONE, typedField, typedValue, type Phrase } from '../model'
+import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, sameQuantity, softLockedOf, typedField, typedValue, type Phrase } from '../model'
 import { openPdf, openStored, saveXlsx } from '../papers'
 import { CountsMessages } from '../parts'
 import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loaded, Notice, PlaceChoice, RecordDialog } from '../view-model'
@@ -52,6 +52,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { takeActBack } from '../../stock-now/now/api'
 import { blockedPlaces, type BlockedPlace } from '../depth/api'
 import { placesOfCount } from '../depth/model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The count record container (`/w/<company>/warehouse/counts/<id>?tab=lines|differences|approval`, SCR-132 record; B-TH-264 an old
@@ -543,7 +544,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
     prefix,
     can,
     tab,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     record,
     lines,
     diffs,

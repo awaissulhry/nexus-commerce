@@ -15,7 +15,7 @@ import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, rowOf } from './board'
-import { notLeft } from './left'
+import { notLeft, stillHere } from './left'
 import { shownPictures } from './pictures'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 import { NO_TEAM_ON_THE_FLOOR } from '../order-teams/no-team'
@@ -158,14 +158,14 @@ export async function teamHome(caller: CommandCaller) {
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: found, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: found, departments, more: moreOwn } = await basketFacts(db, await stillHere(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }), now, { profiles: true })
     const reached = await notLeft(db, found, now) // what left the house is nobody's work any more
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
     const own = await onlyTeamBaskets(db, team.id, rows, reached)
     // The baskets of the site's orders no team has: nobody else hands them out.
-    const noTeam = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: NO_TEAM_ON_THE_FLOOR } } } } }, now, { profiles: true })
+    const noTeam = await basketFacts(db, await stillHere(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: NO_TEAM_ON_THE_FLOOR } } } } }), now, { profiles: true })
     const nobodys = { ...noTeam, facts: await notLeft(db, noTeam.facts, now) }
     const noTeamOrders = new Set(nobodys.facts.map((fact) => fact.salesOrderId))
     const facts = [...own, ...nobodys.facts]
@@ -178,7 +178,7 @@ export async function teamHome(caller: CommandCaller) {
     const givenTo = givenRowsOf(gives, placed)
     // The restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts). The team's own; and those of an order no team has,
     // which no leader's list shows (the office names its team): here too only the code is said, so that its checks can be named meanwhile.
-    const teamless = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }, now)
+    const teamless = await basketFacts(db, await stillHere(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }), now)
     const restricted = [...own, ...teamless.facts].filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
     // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
     const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])

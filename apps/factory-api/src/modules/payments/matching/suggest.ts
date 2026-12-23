@@ -1,3 +1,4 @@
+import { TO_MATCH } from '../bank/to-match'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
@@ -40,12 +41,12 @@ export async function refreshSuggestions(tools: CommandTools, companyId: string,
   await lockMatching(tx, tools.context, companyId)
   if (lineIds !== undefined && lineIds.length === 0) return []
   const lines: LineFacts[] = await tx.bankLine.findMany({
-    where: { companyId, ...(lineIds ? { id: { in: [...lineIds] } } : {}), asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } },
+    where: { companyId, ...(lineIds ? { id: { in: [...lineIds] } } : {}), ...TO_MATCH },
     select: LINE_FACTS,
     orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }],
   })
   if (lines.length === 0) return []
-  const kept = await tx.bankMatch.findMany({ where: { bankLineId: { in: lines.map((line) => line.id) }, acceptedAt: null }, select: { id: true, bankLineId: true, partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, confidence: true, reasons: true } })
+  const kept = await tx.bankMatch.findMany({ where: { bankLineId: { in: lines.map((line) => line.id) }, acceptedAt: null }, select: { id: true, bankLineId: true, partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true, confidence: true, reasons: true } })
   const known = facts ?? (await matchFacts(tx, companyId))
   const changed: string[] = []
   let added = 0
@@ -68,6 +69,7 @@ export async function refreshSuggestions(tools: CommandTools, companyId: string,
           depositRequestIds: [...suggestion.depositRequestIds],
           paymentId: suggestion.paymentId,
           supplierInvoiceId: suggestion.supplierInvoiceId,
+          moreSupplierInvoiceIds: [...suggestion.moreSupplierInvoiceIds],
           confidence: suggestion.confidence,
           reasons: [...suggestion.reasons],
           createdAt: tools.now,
@@ -132,11 +134,11 @@ export function suggestionHandlers(): EventHandler[] {
       async handle(event, tools) {
         const companyId = event.companyId
         if (!companyId) return
-        const open = await tools.caller.withClient((client) => client.bankLine.count({ where: { companyId, asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }))
+        const open = await tools.caller.withClient((client) => client.bankLine.count({ where: { companyId, ...TO_MATCH } }))
         if (open === 0) return
         const facts = await tools.caller.withClient((client) => matchFacts(client, companyId))
         const lines = await tools.caller.withClient((client) =>
-          client.bankLine.findMany({ where: { companyId, asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } }, select: { ...LINE_FACTS, matches: { where: { acceptedAt: null }, select: { partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, confidence: true, reasons: true } } } }),
+          client.bankLine.findMany({ where: { companyId, ...TO_MATCH }, select: { ...LINE_FACTS, matches: { where: { acceptedAt: null }, select: { partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true, confidence: true, reasons: true } } } }),
         )
         // Only a command when something would change (handlers run often; the command repeats the look under the lock).
         if (lines.every((line) => { const found = suggest(line, facts); return found.length === line.matches.length && found.every((suggestion) => line.matches.some((row) => sameSuggestion(suggestion, row))) })) return

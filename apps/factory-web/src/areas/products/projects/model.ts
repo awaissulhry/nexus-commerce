@@ -1,6 +1,7 @@
 import { PROJECT_LIMITS, PROJECT_OUTCOMES, PROJECT_REFUSALS, PROJECT_STATUSES, type ProjectOutcome, type ProjectRefusalCode, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { rightRef } from '../../../lib/i18n/rights'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Products › Development › Projects (threads plan TH-5; design PROJ.*), the part every project screen shares, pure: the catalogue
@@ -94,7 +95,7 @@ export function targetPhrase(target: { readonly state: string; readonly days: nu
 }
 
 /** The calendar day of an instant in the site's zone (YYYY-MM-DD). */
-export function todayOf(instant: string, timeZone = 'Europe/Rome'): string {
+export function todayOf(instant: string, timeZone = SERVER_DAY_ZONE): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
 }
 
