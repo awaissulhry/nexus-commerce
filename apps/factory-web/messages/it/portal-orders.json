@@ -899,7 +899,7 @@
         "WAITS_YOU": "Il primo capo è fatto. Dite alla fabbrica nella chat di sì, o che cosa cambiare: poi fa gli altri.",
         "CHANGED": "Avete detto di sì al primo capo. Dopo il prodotto è cambiato, e gli altri non sono ancora iniziati.",
         "YES": "Avete detto di sì al primo capo. La fabbrica fa gli altri.",
-        "CHANGE": "Volete un cambio sul primo capo. Gli altri non sono ancora iniziati."
+        "CHANGE": "Volete una modifica al primo capo. Gli altri non sono ancora iniziati."
       },
       "productionStatus": "La fabbrica realizza i vostri pezzi.",
       "ready": "La fabbrica lo spedisce.",

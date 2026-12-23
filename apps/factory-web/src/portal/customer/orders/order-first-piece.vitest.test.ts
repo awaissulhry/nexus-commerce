@@ -35,7 +35,7 @@ describe('one piece is made first', () => {
       MAKING: ['The factory makes one piece first. It asks for your yes before it makes the rest.', 'La fabbrica fa prima un capo solo. Vi chiede il sì prima di fare gli altri.'],
       WAITS: ['The first piece is made. The factory waits for your yes before it makes the rest.', 'Il primo capo è fatto. La fabbrica aspetta il vostro sì prima di fare gli altri.'],
       CHANGED: ['You said yes to the first piece. The product was changed since, and the rest is not started yet.', 'Avete detto di sì al primo capo. Dopo il prodotto è cambiato, e gli altri non sono ancora iniziati.'],
-      CHANGE: ['You want a change on the first piece. The rest is not started yet.', 'Volete un cambio sul primo capo. Gli altri non sono ancora iniziati.'],
+      CHANGE: ['You want a change on the first piece. The rest is not started yet.', 'Volete una modifica al primo capo. Gli altri non sono ancora iniziati.'],
       YES: ['You said yes to the first piece. The factory makes the rest.', 'Avete detto di sì al primo capo. La fabbrica fa gli altri.'],
     }
     const usual = nextStepOf('production', false, orderWords('en'))

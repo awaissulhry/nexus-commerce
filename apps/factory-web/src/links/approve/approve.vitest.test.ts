@@ -100,7 +100,7 @@ describe('SCR-198 Approve — the link page', () => {
   it('an answer we put back is not shown as approved: its title says so, and why stands under it', () => {
     const words = (id: string, locale: 'en' | 'it') => textOf(render(createElement(ApproveView, { model: designScreen.cases.find((item) => item.id === id)!.model }), locale))
     expect(words('put-back', 'en')).toContain('Your answer was put back')
-    expect(words('put-back', 'it')).toContain('La vostra risposta è stata revocata')
+    expect(words('put-back', 'it')).toContain('La vostra risposta è stata ritirata')
     expect(words('put-back', 'it')).toContain('Revocato da noi: le foto erano di un altro modello.')
     expect(words('decided', 'en')).toContain('Approved with changes')
     expect(words('decided', 'en')).not.toContain('put back')
