@@ -75,7 +75,7 @@ const finished = output({
   shipment: output({ id: id(), number: z.string(), status: statusSchema, version: z.number().int() }),
   boxes: z.array(output({ parcelId: id(), seq: z.number().int(), of: z.number().int(), code: z.string(), grossWeightKg: z.string().nullable(), pieces: z.number().int() })),
   /** `due`: a box label was to be printed by this press (one that is printed already is not). `there`: none was, for each box has its label: the printer said "printed" before, or the goods left and the door asked; and it says what it would say now. No paper brings it again. */
-  labels: printed.extend({ due: z.boolean(), there: z.boolean(), /** The boxes whose label this press sent to a printer. */ boxIds: z.array(id()) }),
+  labels: printed.extend({ due: z.boolean(), there: z.boolean(), /** The boxes whose label this press sent to a printer. */ boxIds: z.array(id()), /** Those whose label a paper must still bring. */ toPaper: z.array(id()), /** Goods that left: those whose label was sent just before, and the printer has not answered yet. */ coming: z.array(id()) }),
   note: printed.extend({
     /** MADE by this press · THERE before it · OFFICE: this person may not make it, the office does · NOT_NEEDED. */
     state: z.enum(FINISH_NOTES),
@@ -84,8 +84,8 @@ const finished = output({
     fileId: id().nullable(),
   }),
   left: z.boolean(),
-  /** It was to leave with this press and waits: the customer is over the credit limit. `asked`: the yes is asked. */
-  waits: output({ for: z.literal('CREDIT'), asked: z.boolean(), words: z.string() }).nullable(),
+  /** It was to leave with this press and waits. CREDIT: the customer is over the limit (`asked`: the yes is asked). LABEL: a box was opened again, its new label comes with this press. */
+  waits: output({ for: z.enum(['CREDIT', 'LABEL']), asked: z.boolean(), words: z.string() }).nullable(),
 })
 
 export const finishContract = defineContract({ params: shipmentParams, body: finishBody, response: { 200: finished } })
@@ -114,7 +114,7 @@ export const takeBackContract = defineContract({
 })
 
 /** `and`: the papers of these shipments follow in the same PDF (several made with one press). */
-export const papersContract = defineContract({ params: shipmentParams, body: input({ and: z.array(id()).max(20).optional(), /** false: the label printer took the box labels already, so they are not in the PDF a second time. */ labels: z.boolean().optional() }), response: {} })
+export const papersContract = defineContract({ params: shipmentParams, body: input({ and: z.array(id()).max(20).optional(), /** Only the labels of these boxes: every other one has its label. */ labelsOf: z.array(id()).max(1_000).optional(), /** false: the label printer took the box labels already, so they are not in the PDF a second time. */ labels: z.boolean().optional() }), response: {} })
 
 /** What the window "Pack…" shows, all of it known by the app before the person types anything but a weight. Office only. */
 const windowView = output({

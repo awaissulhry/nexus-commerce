@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../../lib/api/client'
 import { readBoxLabel } from '../shipments/box-label/api'
-import { printerSays } from './door'
+import { BOX_ANSWERS, printerSays } from './door'
 
 const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 1_500))
 
@@ -19,4 +19,14 @@ export async function newLabelsCame(api: ApiClient, shipmentId: string, boxIds: 
   }
   const said = await printerSays(boxIds, read, { sleep: wait, now, stopped: () => false })
   return said === 'PRINTED' ? 'CAME' : seen ? 'LATE' : 'UNKNOWN'
+}
+
+/**
+ * Goods that left with "It left": a label sent just before was too fresh for the door to ask about. Watched now, unless somebody said at the door
+ * what is on the box (`said`).
+ */
+export async function lastLabelCame(api: ApiClient, shipmentId: string, said: readonly string[], wait: () => Promise<void> = sleep, now: () => number = Date.now): ReturnType<typeof newLabelsCame> {
+  if (said.some((code) => BOX_ANSWERS.includes(code))) return 'UNKNOWN'
+  const waiting = await readBoxLabel(api, shipmentId).then(({ prints }) => (prints ?? []).filter((print) => print.state === 'WAITS').map((print) => print.parcelId), () => [])
+  return newLabelsCame(api, shipmentId, waiting, wait, now)
 }

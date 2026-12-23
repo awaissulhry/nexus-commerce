@@ -73,6 +73,8 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
 export const COMES_WITHIN_MS = LABEL_COMES_WITHIN_MS
 /** The questions about a box's label (factory-domain shipping/leaving/door). One print answers them all. */
 export const BOX_LINES: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
+/** What a person says of the label on a box, by its code. */
+export const BOX_ANSWERS: readonly string[] = [BOX_LABEL_NEW_ON, BOX_LABEL_BY_HAND, BOX_LABEL_NOT_OUT]
 /**
  * Whether a person may say that the label is on the box: of one that never came out, or a new one that was sent, by whichever page, at any time. Of
  * one that is not true any more only after this window sent a new one (`anew`), for every box of the line: the old one is on the box too.

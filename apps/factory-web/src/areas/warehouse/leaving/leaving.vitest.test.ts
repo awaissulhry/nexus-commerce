@@ -4,7 +4,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
-import { newLabelsCame } from './labels-came'
+import { lastLabelCame, newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -305,6 +305,12 @@ describe('what became of the labels a press sent', () => {
     expect(await came([null, [{ parcelId: 'b1', state: 'FAILED' }]])).toBe('LATE')
     expect(await came([waits])).toBe('LATE')
     expect([await came([null]), await came([waits], [])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+  })
+  it('after "It left" a label that was sent just before is watched, unless somebody said what is on the box', async () => {
+    const [waits, came] = [[{ parcelId: 'b1', state: 'WAITS' }, { parcelId: 'b2', state: 'PRINTED' }], [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }]]
+    const last = (answers: Parameters<typeof api>[0], said: string[] = []) => lastLabelCame(api(answers), 'sh-1', said, no, clock())
+    expect([await last([waits, came]), await last([waits]), await last([came]), await last([null])]).toEqual(['CAME', 'LATE', 'UNKNOWN', 'UNKNOWN'])
+    expect([await last([waits], ['BOX_LABEL_NEW_ON']), await last([waits], ['BOX_LABEL_NOT_OUT']), await last([waits], ['GARMENT_LABELS_OWED'])]).toEqual(['UNKNOWN', 'UNKNOWN', 'LATE'])
   })
   it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
     expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')

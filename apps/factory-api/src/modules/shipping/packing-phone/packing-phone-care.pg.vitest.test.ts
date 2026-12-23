@@ -271,6 +271,31 @@ describe('three boxes, three labels', () => {
     expect(await labels((await pack(false)).id, { ...leaves, override: { ...leaves.override, codes: [...leaves.override.codes, 'BOX_LABEL_NOT_OUT'] } })).toEqual({ left: true, due: false, there: true })
   })
 
+  it('a box that was opened again after its label was made is packed by the office and stays, until the new label is on it', { timeout: SLOW }, async () => {
+    const override = { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] }
+    const press = async (again: boolean) => {
+      const order = await w.order(1)
+      const box = await w.shipment(order, 1)
+      const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+      if (again) {
+        await close('pia', box.id, id, '1.5')
+        await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" = $1`, [id])
+        await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${id}/open-again`, {})
+      }
+      const look = await w.ok('warehouse', 'GET', `/shipping/packing/${box.id}/finish`)
+      const done = await w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/finish`, { version: look.shipment.version, takeOver: true, boxes: [{ parcelId: id, grossWeightKg: '1.6' }], transport: { kind: 'OUR_DRIVER' }, leaves: true, override })
+      return { id: box.id as string, boxId: id, done }
+    }
+    const { id, boxId, done } = await press(true)
+    // Its note is made and its new label goes to the printer: all but the leaving.
+    expect(done).toMatchObject({ left: false, shipment: { status: 'PACKED' }, note: { state: 'MADE' }, waits: { for: 'LABEL', asked: false }, labels: { due: true, printed: true, boxIds: [boxId] } })
+    expect((await labels(boxId)).length).toBe(2)
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" = $1`, [boxId])
+    expect((await w.ok('warehouse', 'POST', `/shipping/shipments/${id}/ship`, { version: done.shipment.version, override })).shipment.status).toBe('SHIPPED')
+    // A box that never had a label leaves with the one press, as ever.
+    expect((await press(false)).done).toMatchObject({ left: true, waits: null, shipment: { status: 'SHIPPED' } })
+  })
+
   it('one box says "1 of 1"', { timeout: SLOW }, async () => {
     const order = await w.order(1)
     const box = await w.shipment(order, 1)

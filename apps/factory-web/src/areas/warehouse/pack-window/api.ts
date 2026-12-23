@@ -46,10 +46,11 @@ export const finishedSchema = z.object({
   shipment: ref,
   boxes: z.array(z.object({ parcelId: z.string(), seq: z.number(), of: z.number() })),
   /** `there`: each box has its label already, by the printer's word or by what was said at the door; `boxIds`: the boxes whose label it sent (both absent on an older server). */
-  labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), boxIds: z.array(z.string()).optional() }),
+  labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), boxIds: z.array(z.string()).optional(), /** The boxes whose label a paper must still bring. */ toPaper: z.array(z.string()).optional(), /** Goods that left: their label was sent just before, with no word of the printer yet. */ coming: z.array(z.string()).optional() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
-  waits: z.object({ asked: z.boolean() }).nullable().optional(),
+  /** LABEL: a box was opened again, and leaves once its new label is on it. */
+  waits: z.object({ for: z.enum(['CREDIT', 'LABEL']).optional(), asked: z.boolean() }).nullable().optional(),
 })
 export type Finished = z.infer<typeof finishedSchema>
 
@@ -81,9 +82,11 @@ export type TakenBack = z.infer<typeof takenBackSchema>
 /** `withShipment`: the press made it, so it goes too. */
 export const takeBackPack = (api: ApiClient, shipmentId: string, body: { readonly reason?: string; readonly withShipment?: boolean }, key: string): Promise<TakenBack> => api.post(at(shipmentId, 'take-back'), { body, schema: takenBackSchema, idempotencyKey: key })
 
-/** The courier's own label, the box labels and the delivery note of one or more shipments, as one PDF. `labels: false`: without the box labels, the label printer took them. */
-export const papersOf = (api: ApiClient, shipmentIds: readonly string[], { labels = true }: { readonly labels?: boolean } = {}): Promise<Uint8Array> =>
-  api.bytes(at(shipmentIds[0]!, 'papers'), { method: 'POST', body: { ...(shipmentIds.length > 1 ? { and: shipmentIds.slice(1) } : {}), ...(labels ? {} : { labels: false }) }, idempotencyKey: newIdempotencyKey() })
+/** The courier's own label, the box labels and the delivery note of one or more shipments, as one PDF. `labels`: false, without the box labels; a list, those of these boxes alone: every other one has its label. */
+export const papersOf = (api: ApiClient, shipmentIds: readonly string[], { labels = true }: { readonly labels?: boolean | readonly string[] } = {}): Promise<Uint8Array> => {
+  const some = typeof labels === 'boolean' ? (labels ? {} : { labels: false }) : labels.length > 0 ? { labelsOf: labels } : { labels: false }
+  return api.bytes(at(shipmentIds[0]!, 'papers'), { method: 'POST', body: { ...(shipmentIds.length > 1 ? { and: shipmentIds.slice(1) } : {}), ...some }, idempotencyKey: newIdempotencyKey() })
+}
 
 /** The label file of a courier: announced, sent to the store, confirmed. The answer: the file. */
 export async function addLabelFile(api: ApiClient, shipmentId: string, file: File): Promise<string> {

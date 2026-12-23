@@ -151,7 +151,8 @@
     "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino.",
     "stays": "{number} resta: {why}",
     "notTried": "Non ancora provati: {numbers}.",
-    "labelNotOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
+    "labelNotOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”.",
+    "waitsLabel": "{number} resta qui: la scatola è stata riaperta e può avere ancora la vecchia etichetta. Metti la nuova etichetta sulla scatola, poi premi “È partita”."
   },
   "papers": {
     "title": "Documenti",
