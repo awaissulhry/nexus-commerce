@@ -18,7 +18,7 @@ import '../../basket.css'
  * and the name say each step; the parts are a picture of the same words. The arrow and the chevron carry `fw-bk-mirror` (they turn
  * right to left in Urdu, fl7); the digits never do.
  */
-export function StepBar({ bar, code, onChange }: { readonly bar: StepBarModel; readonly code: string; readonly onChange?: (() => void) | null }) {
+export function StepBar({ bar, code, readyWords, onChange }: { readonly bar: StepBarModel; readonly code: string; /** What the end of the line is called; absent: "Ready to ship". */ readonly readyWords?: string; readonly onChange?: (() => void) | null }) {
   const tb = useT(BASKET_NS)
   const tone = bar.now?.dept ? departmentToneClass(bar.now.dept.tone) : departmentToneClass(bar.ready ? 'emerald' : 'slate')
   const body = (
@@ -44,11 +44,11 @@ export function StepBar({ bar, code, onChange }: { readonly bar: StepBarModel; r
         <span className="is-end" data-state={bar.ready ? 'HERE' : 'TODO'} />
       </span>
       <span className="fw-bk-sb-now">
-        <StepDisc step={bar.now} ready={tb('stepBar.ready')} now />
+        <StepDisc step={bar.now} ready={readyWords ?? tb('stepBar.ready')} now />
         {bar.now ? (
           <span className="fw-bk-sb-next">
             <ArrowRight className="fw-bk-mirror fw-bk-sb-arrow" aria-hidden="true" />
-            <StepDisc step={bar.next} ready={tb('stepBar.ready')} />
+            <StepDisc step={bar.next} ready={readyWords ?? tb('stepBar.ready')} />
           </span>
         ) : null}
       </span>

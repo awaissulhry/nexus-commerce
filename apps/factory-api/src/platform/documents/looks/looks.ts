@@ -20,7 +20,7 @@ import { DOCUMENT_LANGUAGES, type CompanyLegal, type DocumentLanguage } from '@n
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permissions'
 import { events as templateEvents, type LookChange } from '@nexus/factory-domain/templates/events'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
 import { logoBytes, usableLogoFile } from '../../branding/logo'
 import { announcePicture, keepPicture, type PictureHome } from '../../branding/picture-upload'
@@ -62,6 +62,7 @@ import { lookRefused, mayChange, mayManage, mayRead } from './rights'
  */
 
 const [lookChanged] = templateEvents
+const accountNamed = templateEvents.find((event) => event.type === 'document_look.account_named')!
 const COLUMNS = { ...LOOK_VERSION, key: true, design: true, usedById: true, version: true, createdAt: true, createdById: true, updatedAt: true, party: { select: { legalName: true, tradeName: true } } } as const satisfies Prisma.DocumentLookSelect
 export type LookRow = Prisma.DocumentLookGetPayload<{ select: typeof COLUMNS }>
 
@@ -264,6 +265,41 @@ async function footTooFull(caller: CommandCaller, companyId: string, design: Pap
   return false
 }
 
+/** Every account a design names that is none of the company's own: what its papers would say, however long the words stand there. */
+const accountsNamed = async (db: Pick<FactoryClient | CommandTx, 'company' | 'bankAccount'>, companyId: string, design: PaperDesign): Promise<string[]> => {
+  const words = wordsOfDesign(design)
+  return strangeAccounts(words, [], []).length === 0 ? [] : strangeAccounts(words, await companyAccountsOf(db, companyId), [])
+}
+
+/** Papers that name another account come into use only with a fresh code, as the bank account itself changes only with one. */
+async function codeForAccounts(caller: CommandCaller, companyId: string, designs: readonly PaperDesign[], stepUp: StepUp): Promise<void> {
+  for (const design of designs)
+    if ((await caller.withClient((db) => accountsNamed(db, companyId, design))).length > 0) {
+      await stepUp()
+      return
+    }
+}
+export type StepUp = () => void | Promise<void>
+
+/** A look used for one invoice only: it names no account but the company's own and what the papers in use name already (told when they came into use). */
+export async function refuseForOnePaper(caller: CommandCaller, look: LookRow, partyId: string): Promise<void> {
+  const [strange] = await caller.withClient(async (db) => {
+    const named = await accountsNamed(db, look.companyId, shownDesign(look))
+    if (named.length === 0) return []
+    const used = await db.documentLook.findMany({ where: { companyId: look.companyId, scope: { not: 'PAPER' }, usedAt: { not: null }, stoppedAt: null, OR: [{ partyId: null }, { partyId }] }, select: { design: true } })
+    return strangeAccounts(wordsOfDesign(shownDesign(look)), await companyAccountsOf(db, look.companyId), used.flatMap((row) => wordsOfDesign(shownDesign(row))))
+  })
+  if (strange) refuseProblems([{ path: 'body/design/account', message: `These words name another bank account (${strange}). A paper of one invoice names only the company's own.` }], 'The look cannot be used like this.')
+}
+
+/** Inside the command that brings a look into use (again): every Owner hears which other account its papers name. */
+async function tellAccounts(tools: CommandTools, row: LookRow): Promise<void> {
+  const named = await accountsNamed(tools.tx, row.companyId, shownDesign(row))
+  if (named.length === 0 || row.scope === 'PAPER') return // one invoice's own paper names only what a look in use, told already, brought
+  const byId = 'actorId' in tools.context ? tools.context.actorId : null
+  tools.emit(eventFor(accountNamed, { subject: row.id, companyId: row.companyId, payload: { lookId: row.id, companyId: row.companyId, revision: row.revision, ends: [...new Set(named.map((iban) => iban.slice(-4)))], byId } }))
+}
+
 /** A version's design checked again before it is used: a draft written before a rule is used only as the rules hold. */
 export const refuseLook = (caller: CommandCaller, look: LookRow): Promise<void> => refuseDesign(caller, look, shownDesign(look), shownDesign(look))
 
@@ -460,6 +496,7 @@ export async function putIntoUse(tools: CommandTools, draft: LookRow, use: { rea
   })
   tools.audit({ action: 'documents.useLook', recordType: 'DocumentLook', recordId: draft.id, companyId: draft.companyId, before: { state: 'DRAFT', scope: draft.scope, partyId: draft.partyId, revision: draft.revision }, after: { state: 'IN_USE', scope: use.scope, partyId: use.partyId, revision, papers: row.papers } })
   emitted(tools, row, 'USED')
+  await tellAccounts(tools, row)
   return row
 }
 
@@ -469,7 +506,7 @@ async function viewAfter(caller: CommandCaller, lookId: string): Promise<{ look:
 }
 
 /** POST /documents/looks/:lookId/use */
-export async function useLook(caller: CommandCaller, lookId: string, body: { readonly version: number; readonly partyId?: string | undefined; readonly papers: readonly Paper[] }, idempotencyKey?: string): Promise<{ look: LookView }> {
+export async function useLook(caller: CommandCaller, lookId: string, body: { readonly version: number; readonly partyId?: string | undefined; readonly papers: readonly Paper[] }, stepUp: StepUp, idempotencyKey?: string): Promise<{ look: LookView }> {
   const draft = await changeableLook(caller, lookId)
   const partyId = body.partyId ?? null
   // Not theirs to use for more than the one invoice.
@@ -479,6 +516,7 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
   // Made for one customer, with what it says to them: never for another one. (For everybody: the window says what it says.)
   if (draft.partyId !== null && partyId !== null && partyId !== draft.partyId) throw new ValidationError('This look was made for another customer.', [{ path: 'body/partyId', message: 'This look was made for another customer: use it for them, or for everybody.' }])
   await refuseLook(caller, draft)
+  await codeForAccounts(caller, draft.companyId, [shownDesign(draft)], stepUp)
   await command(caller, { name: 'documents.useLook', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: COLUMNS })
     if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
@@ -489,8 +527,9 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
 }
 
 /** A design written as the next version of these people and used at once, in one command. */
-async function writeAndUse(caller: CommandCaller, name: `documents.${string}`, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
+async function writeAndUse(caller: CommandCaller, name: `documents.${string}`, look: NewLook, papers: readonly Paper[], input: unknown, stepUp: StepUp, idempotencyKey?: string): Promise<{ look: LookView }> {
   await refuseDesign(caller, look, look.design, look.design)
+  await codeForAccounts(caller, look.companyId, [look.design], stepUp)
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const draft = await insertLook(tools, look)
     return { id: (await putIntoUse(tools, draft, { scope: look.scope, partyId: look.partyId, papers })).id }
@@ -499,19 +538,19 @@ async function writeAndUse(caller: CommandCaller, name: `documents.${string}`, l
 }
 
 /** POST /documents/looks/use-ready: for everybody, on every paper. */
-export async function useReadyLook(caller: CommandCaller, body: { readonly companyId: string; readonly ready: ReadyLook }, idempotencyKey?: string): Promise<{ look: LookView }> {
+export async function useReadyLook(caller: CommandCaller, body: { readonly companyId: string; readonly ready: ReadyLook }, stepUp: StepUp, idempotencyKey?: string): Promise<{ look: LookView }> {
   const actor = actorOf(officeOf(caller))
   if (!mayRead(actor, body.companyId, null)) throw new NotFoundError('Company not found.')
   if (!mayManage(actor, body.companyId)) throw new ForbiddenError()
   const design = await begun(caller, { companyId: body.companyId, partyId: null }, { ready: body.ready })
-  return writeAndUse(caller, 'documents.useReadyLook', { companyId: body.companyId, scope: 'EVERYBODY', partyId: null, design }, PAPERS, body, idempotencyKey)
+  return writeAndUse(caller, 'documents.useReadyLook', { companyId: body.companyId, scope: 'EVERYBODY', partyId: null, design }, PAPERS, body, stepUp, idempotencyKey)
 }
 
 /** POST /documents/looks/:lookId/use-again: an old version, copied and used for the same people on the same papers. */
-export async function useLookAgain(caller: CommandCaller, lookId: string, idempotencyKey?: string): Promise<{ look: LookView }> {
+export async function useLookAgain(caller: CommandCaller, lookId: string, stepUp: StepUp, idempotencyKey?: string): Promise<{ look: LookView }> {
   const old = await manageableLook(caller, lookId)
   if (old.usedAt === null || old.scope === 'PAPER') throw lookRefused('NOT_IN_USE', 'Only a version that was in use before is used again.')
-  return writeAndUse(caller, 'documents.useLookAgain', { companyId: old.companyId, scope: old.scope, partyId: old.partyId, design: shownDesign(old) }, old.papers.filter(isPaper), { lookId }, idempotencyKey)
+  return writeAndUse(caller, 'documents.useLookAgain', { companyId: old.companyId, scope: old.scope, partyId: old.partyId, design: shownDesign(old) }, old.papers.filter(isPaper), { lookId }, stepUp, idempotencyKey)
 }
 
 /**
@@ -532,6 +571,9 @@ export async function takeLookBack(caller: CommandCaller, lookId: string, body: 
     if (state === 'DELETED') await tx.documentLook.delete({ where: { id: lookId } })
     tools.audit({ recordType: 'DocumentLook', recordId: lookId, companyId: before.companyId, before: { state: 'IN_USE', papers: before.papers }, after: { state } })
     emitted(tools, row, 'TAKEN_BACK')
+    // What was before it dresses the papers again.
+    const again = await tx.documentLook.findFirst({ where: { companyId: before.companyId, scope: before.scope, partyId: before.partyId, usedAt: { not: null }, stoppedAt: null }, select: COLUMNS, orderBy: { usedAt: 'desc' } })
+    if (again) await tellAccounts(tools, again)
     return { state }
   })
   return result
@@ -554,8 +596,11 @@ export async function stopLooks(caller: CommandCaller, body: { readonly companyI
 }
 
 /** POST /documents/looks/resume: the way back of a stop. */
-export async function resumeLooks(caller: CommandCaller, body: { readonly companyId: string; readonly lookIds: readonly string[] }, idempotencyKey?: string): Promise<{ lookIds: string[] }> {
-  for (const lookId of body.lookIds) if ((await manageableLook(caller, lookId)).companyId !== body.companyId) throw new NotFoundError('Look not found.')
+export async function resumeLooks(caller: CommandCaller, body: { readonly companyId: string; readonly lookIds: readonly string[] }, stepUp: StepUp, idempotencyKey?: string): Promise<{ lookIds: string[] }> {
+  const stopped: LookRow[] = []
+  for (const lookId of body.lookIds) stopped.push(await manageableLook(caller, lookId))
+  if (stopped.some((row) => row.companyId !== body.companyId)) throw new NotFoundError('Look not found.')
+  await codeForAccounts(caller, body.companyId, stopped.map(shownDesign), stepUp)
   const { result } = await command(caller, { name: 'documents.resumeLooks', idempotencyKey, input: body }, async (tools) => {
     const rows = await tools.tx.documentLook.findMany({ where: { companyId: body.companyId, id: { in: [...body.lookIds] }, stoppedAt: { not: null } }, select: COLUMNS })
     if (rows.length === 0) throw lookRefused('NOT_IN_USE', 'These looks are not stopped.')
@@ -570,6 +615,7 @@ async function moveAll(tools: CommandTools, rows: readonly LookRow[], data: Pris
     const moved = await tools.tx.documentLook.update({ where: { id: row.id }, data: { ...data, version: { increment: 1 } }, select: COLUMNS })
     tools.audit({ recordType: 'DocumentLook', recordId: row.id, companyId: row.companyId, before: { state: change === 'STOPPED' ? 'IN_USE' : 'STOPPED' }, after: { state: change === 'STOPPED' ? 'STOPPED' : 'IN_USE' } })
     emitted(tools, moved, change)
+    if (change === 'RESUMED') await tellAccounts(tools, moved)
   }
 }
 

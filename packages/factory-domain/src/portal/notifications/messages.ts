@@ -103,6 +103,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
   // A repaired garment goes back to its customer ({label}: the garment as they name it; {back}: what was done and how it goes, sales/repairs-depth/told).
   'portal.repair.sent_back': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: {back}', it: '{label}: {back}' },
+  // Said it left, and it did not: only to who was told.
+  'portal.repair.not_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: it has not left us yet. We tell you when it does.', it: '{label}: non è ancora partito. Vi avvisiamo quando parte.' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },

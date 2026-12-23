@@ -353,5 +353,9 @@
     "notFound": "Questo collo non è nella tua sede.",
     "retry": "Riprova",
     "noPermission": "Imballare non è nel tuo ruolo. Chiedi al capo squadra."
+  },
+  "named": {
+    "short": "Riservato",
+    "ask": "Riservato: chiedi al capo squadra"
   }
 }

@@ -483,8 +483,9 @@ export function PaymentTab({ invoice, model, actions, depth }: TabProps) {
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
   const installments = invoice.paymentTerms?.installments ?? []
   const credit = invoice.kind === 'CREDIT_NOTE'
-  // What its credit notes with a yes take off (paid: took off) stands between the invoice and what goes to the bank.
-  const off = invoice.credits.filter((row) => row.status === 'APPROVED' || row.status === 'PAID')
+  // What its credit notes with a yes take off (paid: what went off in that payment) stands between the invoice and what goes to the bank.
+  const off = invoice.credits.filter((row) => (invoice.status === 'PAID' ? row.wentWith : row.status === 'APPROVED'))
+  const keptBack = invoice.status === 'PAID' && typeof invoice.transfer === 'number' && typeof invoice.grossTotal === 'number' ? invoice.grossTotal - (invoice.withholdingAmount ?? 0) - off.reduce((sum, row) => sum + (row.amount ?? 0), 0) - invoice.transfer : 0
   const less = typeof invoice.transfer === 'number' && typeof invoice.grossTotal === 'number' && invoice.transfer !== invoice.grossTotal
   return (
     <div className="fw-fpy-pair">
@@ -508,7 +509,7 @@ export function PaymentTab({ invoice, model, actions, depth }: TabProps) {
                     ]),
                 { label: t('payment.ref'), value: invoice.payment.paymentRef ?? '—' },
                 ...(model.can.cost ? [{ label: t(credit ? 'credit.amount' : 'payment.amount'), value: money(invoice.grossTotal ?? null, invoice.currency, locale) }] : []),
-                ...(model.can.cost && !credit && less ? [...off.map((row) => ({ label: t('payment.less', { number: row.number }), value: money(-(row.amount ?? 0), invoice.currency, locale) })), { label: t(invoice.status === 'PAID' ? 'payment.went' : 'payment.goes'), value: <b>{money(invoice.transfer ?? null, invoice.currency, locale)}</b> }] : []),
+                ...(model.can.cost && !credit && less ? [...off.map((row) => ({ label: t('payment.less', { number: row.number }), value: money(-(row.amount ?? 0), invoice.currency, locale) })), ...(keptBack > 2 ? [{ label: t('payment.kept'), value: money(-keptBack, invoice.currency, locale) }] : []), { label: t(invoice.status === 'PAID' ? 'payment.went' : 'payment.goes'), value: <b>{money(invoice.transfer ?? null, invoice.currency, locale)}</b> }] : []),
               ]}
             />
             <span className="fw-fpy-inline">

@@ -312,6 +312,10 @@
         }
       },
       "notifications": {
+        "alarmsAgain": {
+          "name": "Avvisi sul conto bancario, di nuovo",
+          "what": "Invia di nuovo l’e-mail che dice che il conto bancario dell’azienda è cambiato, finché non parte (al massimo tre giorni)."
+        },
         "digest": {
           "name": "Riepiloghi giornalieri",
           "what": "Ogni 15 minuti: i riepiloghi giornalieri attivati dalle persone partono alla loro ora."

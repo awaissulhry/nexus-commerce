@@ -67,7 +67,7 @@ async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string
 }
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
-const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }
+const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }
 /** The factory's own help-call list, from before most of the calls existed: what it lacks comes with its ready words. */
 const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
 const USUAL = USUAL_CALLS.map((entry) => entry.code as string)
@@ -108,6 +108,9 @@ describe('GET /admin/setup', () => {
     expect(all.baskets.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', on: false, may: true }])
     expect(all.places.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', places: 0, missing: [expect.objectContaining({ kind: 'RECEIVING' }), expect.objectContaining({ kind: 'QUARANTINE' }), expect.objectContaining({ kind: 'WAREHOUSE' }), expect.objectContaining({ kind: 'FINISHED_GOODS' })], may: true }])
     expect(all.morningRun).toEqual({ usual: '05:00', sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', at: null, may: true }] })
+    expect(all.shiftEnds).toBeNull()
+    // The plant names no end of its shifts, and has no calendar: the planning default, one shift until 17:00.
+    expect((await setup('devices')).shiftEnds).toEqual({ sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', ends: [], usual: ['17:00'], may: true }] })
     expect(all.helpCalls.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', calls: 0, safety: 'NONE', missing: expect.any(Array), may: true }])
     expect(all.helpCalls.sites[0].missing.map((row: Json) => row.code)).toEqual(USUAL.filter((code) => code !== 'ASK_ACCESS'))
     // The factory's own words where it has them, else the ready ones.
@@ -134,7 +137,7 @@ describe('GET /admin/setup', () => {
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, shiftEnds: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
     expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.
@@ -224,6 +227,29 @@ describe('POST /admin/setup/fill', () => {
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Location' AND "siteId" = $1 AND action = 'setup.fill'`, [own])).toEqual([{ n: 2 }])
     // The other tests count one plant.
     await admin(`UPDATE "Site" SET status = 'ARCHIVED' WHERE id = $1`, [own])
+  })
+
+  it('the ends of the shifts: the ones the person saw, once, with their history; a site that names its own keeps them', async () => {
+    const ends = async () => (await admin<{ shiftEnds: string[] }>(`SELECT "shiftEnds" FROM "FloorSettings" WHERE id = $1`, [oldSite]))[0]?.shiftEnds ?? null
+    // The shifts of the company's calendar are what is proposed.
+    const pattern = newId()
+    await admin(`INSERT INTO "ShiftPattern" (id, "tenantId", code, name) VALUES ($1, $2, 'SEED-2T', 'Seed two shifts')`, [pattern, tenant])
+    for (const [start, end] of [[360, 840], [840, 1320]] as const) await admin(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, "startMinute", "endMinute") VALUES ($1, $2, $3, 1, 'SHIFT', $4, $5)`, [newId(), tenant, pattern, start, end])
+    await admin(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", name, "shiftPatternId") VALUES ($1, $2, 'COMPANY', $3, 'Seed calendar', $4)`, [newId(), tenant, company, pattern])
+    expect((await setup('devices')).shiftEnds.sites[0]).toMatchObject({ ends: [], usual: ['14:00', '22:00'] })
+
+    // Who does not keep the devices: left out, nothing set. No time: refused in words.
+    expect(await fill('manager', { workCentres: true, shiftEnds: [{ siteId: oldSite, ends: ['17:00'] }] })).toMatchObject({ made: { shiftEnds: 0 }, left: ['shiftEnds'] })
+    const refused = await call('devices', 'POST', '/admin/setup/fill', { shiftEnds: [{ siteId: oldSite, ends: ['25:00'] }] })
+    expect([refused.statusCode, refused.body.includes('HH:MM')]).toEqual([400, true])
+    expect(await ends()).toBeNull()
+
+    expect(await fill('devices', { shiftEnds: [{ siteId: oldSite, ends: ['22:00', '14:00'] }] })).toEqual({ made: { ...NOTHING, shiftEnds: 1 }, helpCalls: [], left: [] })
+    expect(await ends()).toEqual(['14:00', '22:00'])
+    expect(await admin(`SELECT "before", "after" FROM "AuditLog" WHERE "recordType" = 'FloorSettings' AND "recordId" = $1 AND action = 'setup.fill'`, [oldSite])).toEqual([{ before: null, after: { shiftEnds: ['14:00', '22:00'] } }])
+    expect((await setup('devices')).shiftEnds.sites[0]).toMatchObject({ ends: ['14:00', '22:00'] })
+    expect((await fill('devices', { shiftEnds: [{ siteId: oldSite, ends: ['17:00'] }] })).made).toEqual(NOTHING)
+    expect(await ends()).toEqual(['14:00', '22:00'])
   })
 
   it('makes the rest for the Owner, and nothing at all the second time', async () => {

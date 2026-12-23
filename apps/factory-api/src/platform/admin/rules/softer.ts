@@ -14,7 +14,8 @@ import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out
  * into the history (before and after) with the event below, in one command; this reads that line and asks the domain (org/softer) what got
  * softer. So no part has to tell it, and a new way to change such a rule is heard too. The line says what is let through now, never an amount.
  *
- * Told: who holds the ready-made Owner role and reaches the company; for a rule about money only who sees that money; never who did it.
+ * Told: who holds the ready-made Owner role and reaches the company, for a rule for every company one that follows it (an own rule of a company
+ * is not touched); for a rule about money only who sees that money; never who did it.
  */
 const EVENTS = [
   'sales_settings.changed',
@@ -49,15 +50,20 @@ async function rowOf(tx: CommandTx, table: RuleTable, id: string): Promise<unkno
   return rows[0]?.row ?? null
 }
 
-async function placeOf(context: RuleContext, change: { readonly companyId: string | null; readonly siteId: string | null }): Promise<{ readonly companyId: string; readonly label: string } | null> {
+/** Where the rule holds: its company, or for every company those that follow it, the oldest first (all of them, when each has a rule of its own). */
+async function placeOf(context: RuleContext, change: { readonly recordType: string; readonly companyId: string | null; readonly siteId: string | null }): Promise<{ readonly companyIds: readonly string[]; readonly label: string } | null> {
   if (change.companyId === null) {
     const tenant = await context.tx.tenant.findUnique({ where: { id: context.tenantId }, select: { name: true } })
-    const first = await context.tx.company.findFirst({ where: { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
-    return tenant && first ? { companyId: first.id, label: tenant.name } : null
+    const active = (await context.tx.company.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })).map((company) => company.id)
+    if (!tenant || active.length === 0 || !isTable(change.recordType)) return null
+    // A company with a rule of its own has a row with its id in the same table. The name is one of RULE_TABLES, never a word from outside.
+    const own = new Set((await context.tx.$queryRawUnsafe<{ id: string }[]>(`SELECT r.id::text AS id FROM "${change.recordType}" r WHERE r.id = ANY($1::uuid[])`, active)).map((row) => row.id))
+    const follow = active.filter((id) => !own.has(id))
+    return { companyIds: follow.length > 0 ? follow : active, label: tenant.name }
   }
   const company = await context.tx.company.findUnique({ where: { id: change.companyId }, select: { id: true, tradeName: true, legalName: true } })
   const site = change.siteId ? await context.tx.site.findUnique({ where: { id: change.siteId }, select: { name: true } }) : null
-  return company ? { companyId: company.id, label: site?.name ?? (company.tradeName?.trim() || company.legalName) } : null
+  return company ? { companyIds: [company.id], label: site?.name ?? (company.tradeName?.trim() || company.legalName) } : null
 }
 
 export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
@@ -87,19 +93,20 @@ export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
       const drafts: Draft[] = []
       for (const userId of new Set(owners.map((row) => row.userId))) {
         const reader = await context.reader(userId)
-        const scope = { companyId: place.companyId }
-        if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, COMPANIES_VIEW, scope)) continue
+        if (!reader || !holds(reader.actor, HOME_VIEW)) continue
+        const reached = place.companyIds.filter((companyId) => can(reader.actor, COMPANIES_VIEW, { companyId }))
+        if (reached.length === 0) continue
         const seen = softer.filter((news) => {
           const money = MONEY[ruleOfNews(news)]
-          return money === undefined || can(reader.actor, money, scope)
+          return money === undefined || reached.some((companyId) => can(reader.actor, money, { companyId }))
         })
         if (seen.length === 0) continue
         const actorId = lines[0]!.actorId
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'Company', id: place.companyId, label: place.label },
-          companyId: place.companyId,
+          record: { type: 'Company', id: reached[0]!, label: place.label },
+          companyId: reached[0]!,
           anchor: seen.length === 1 ? `rule:${ruleOfNews(seen[0]!)}` : 'rule:changed',
           messageKey: (seen.length === 1 ? `notifications.rules.softer.${seen[0]}` : 'notifications.rules.softerMany') as MessageKey,
           params: { actorId, ...(seen.length === 1 ? {} : { count: seen.length }) },

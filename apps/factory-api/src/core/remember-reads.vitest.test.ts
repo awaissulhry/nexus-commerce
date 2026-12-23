@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { FactoryClient } from '@nexus/factory-db'
 import { rememberReads } from './remember-reads'
@@ -16,7 +19,8 @@ const world = () => {
     return { fields: Object.fromEntries(columns.map((one) => [one, {}])), findMany: call('findMany'), findUniqueOrThrow: call('findUniqueOrThrow'), count: call('count'), update: call('update'), create: call('create') }
   }
   const tx = { style: model('style', ['id', 'code']), workOrder: model('workOrder', ['id', 'number']), $queryRaw: async (..._: unknown[]) => (asked.push('raw'), []) }
-  const client = { ...tx, $transaction: async (work: (one: typeof tx) => unknown) => work(tx) }
+  const nesting = { ...tx, $transaction: async (work: (one: typeof tx) => unknown) => work(tx) }
+  const client = { ...tx, $transaction: async (work: (one: typeof nesting) => unknown) => work(nesting) }
   return { asked, client: client as unknown as FactoryClient }
 }
 type Tx = Parameters<Parameters<FactoryClient['$transaction']>[0]>[0]
@@ -52,6 +56,28 @@ describe('rememberReads', () => {
       await tx.workOrder.findMany(ONE)
     })
     expect(asked.filter((one) => one === 'workOrder.findMany')).toHaveLength(4)
+  })
+
+  it('a transaction inside this one shares the memory: what is written in there is read anew out here, during it and after it', async () => {
+    const { asked, client } = world()
+    await inOne(rememberReads(client), async (tx) => {
+      const seen = async () => ((await tx.workOrder.findMany(ONE))[0] as unknown as { written: number }).written
+      expect(await seen()).toBe(0)
+      await (tx as unknown as FactoryClient).$transaction(async (inner) => {
+        await inner.workOrder.findMany(ONE)
+        await inner.workOrder.findMany(ONE)
+        await inner.workOrder.update({ where: { id: '1' }, data: { number: 'x' } })
+        expect(await seen()).toBe(1)
+      })
+      expect(await seen()).toBe(1)
+    })
+    expect(asked.filter((one) => one === 'workOrder.findMany'), 'before; inside; after the write; after the inner one').toHaveLength(4)
+  })
+
+  it('only answers that decide nothing use it', () => {
+    const source = fileURLToPath(new URL('..', import.meta.url))
+    const users = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file) && /core\/remember-reads'|\.\/remember-reads'/.test(readFileSync(join(source, file), 'utf8')))
+    expect(users.map((file) => file.replaceAll('\\', '/'))).toEqual(['modules/production/print-start/preview.ts'])
   })
 
   it('each reader gets a copy of its own; a failed read is asked again; a value it cannot write down is never remembered', async () => {

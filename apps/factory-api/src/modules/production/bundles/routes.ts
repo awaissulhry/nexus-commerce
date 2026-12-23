@@ -33,6 +33,7 @@ import { checkSet, workOrderSets } from './matching'
 import { bundleRules, changeBundleRules } from './site-rules'
 import { bundleRecord, bundleTiles, listBundles, stuckBundles } from './tracked'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { splitBundle } from './split'
 import { bundlesOfWorkOrder, bundleWorkOrders, scanBundle, workOrderBundles } from './views'
 
@@ -44,6 +45,8 @@ import { bundlesOfWorkOrder, bundleWorkOrders, scanBundle, workOrderBundles } fr
  * from its receipt.
  */
 export default defineRoutes('production.bundles', manifest, async (app) => {
+  // Need to know, for a ticket that is typed or scanned; the bundles of the work order somebody cuts are their work.
+  onlyForNamedPeople(app, '/production/bundles/scan')
   app.get('/production/bundles/work-orders', { schema: bundleWorkOrdersContract }, async (request) => bundleWorkOrders(request, request.query))
 
   app.get('/production/bundles/work-orders/:workOrderId', { schema: bundlesViewContract }, async (request) => bundlesOfWorkOrder(request, request.params.workOrderId, request.query))

@@ -233,7 +233,7 @@
     "buy": "Compralo: la riga in Cosa comprare e produrre",
     "make": "Pianificalo: la riga in Cosa comprare e produrre",
     "board": "Sposta {number} sul tabellone",
-    "workOrder": "Apri l’ordine di produzione {number}",
+    "workOrder": "Apri l’ordine di lavoro {number}",
     "chase": "Sollecita {number} (promemoria al fornitore)",
     "elsewhere": "Compra altrove: la riga in Cosa comprare e produrre",
     "cancelLine": "Annulla la riga su {number}",

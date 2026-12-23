@@ -11,7 +11,7 @@ import { ToneFlag } from '../../../../basket/parts'
 import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import type { Boxes, BoxRow } from '../api'
 import { dayWord } from '../model'
-import { BOX_NS, boxLine, PiecePic, shortDay } from './parts'
+import { BOX_NS, boxLine, OnlyNamedBox, PiecePic, shortDay } from './parts'
 import './box.css'
 
 /**
@@ -152,6 +152,7 @@ function FirstBox({ row, today, t, now, onOpen }: { readonly row: BoxRow; readon
         <span className="fw-px-head-text">
           <bdi className="fw-px-code">{row.customer}</bdi>
           <span className="fw-px-sub">{boxLine(t, row)}</span>
+          <OnlyNamedBox row={row} t={t} />
         </span>
         <DayFlag row={row} today={today} t={t} />
       </div>
@@ -185,6 +186,7 @@ function BoxLine({ row, today, t, now, rtl, onOpen }: { readonly row: BoxRow; re
       <span className="fw-bkc-text">
         <bdi className="fw-bkc-id">{row.customer}</bdi>
         <span className="fw-px-sub">{[boxLine(t, row), row.package ? t('home.pieces', { count: row.pieces }) : null].filter(Boolean).join(' · ')}</span>
+        <OnlyNamedBox row={row} t={t} />
         {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{piece.size}</bdi> : null}
         <span className="fw-bkc-chips fw-px-chips">
           <DayFlag row={row} today={today} t={t} />

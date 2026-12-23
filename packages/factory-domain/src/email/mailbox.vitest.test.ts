@@ -90,6 +90,8 @@ describe('what the mail service said', () => {
 describe('the mails of a day', () => {
   it('keeps the last mails of the day for invitations and sign-in links; notices stop first', () => {
     expect(mailTurnOf({ templateKey: 'auth.invitation', onThread: false, canWait: false })).toBe('FIRST')
+    // The factory's own bank account changed: before every paper and notice.
+    expect(mailTurnOf({ templateKey: 'alarm.bank_account', onThread: false, canWait: false })).toBe('FIRST')
     for (const templateKey of ['auth.portal_sign_in', 'auth.password_reset', 'links.files_renewed']) expect(mailTurnOf({ templateKey, onThread: false, canWait: false }), templateKey).toBe('PUBLIC')
     // Only an invitation or a sign-in may use the whole day; what the app sends by itself with a link never takes the codes' number.
     for (const templateKey of ['shipping.tracking_link', 'shipping.customer_notice', 'request.received', 'sales.claim_link', 'purchasing.questionnaire_link']) expect(mailTurnOf({ templateKey, onThread: false, canWait: false }), templateKey).toBe('LINKS')

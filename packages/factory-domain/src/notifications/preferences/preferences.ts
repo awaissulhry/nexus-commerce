@@ -215,6 +215,20 @@ export function choiceFor(cells: readonly MatrixCell[], kind: EventKind | null):
  */
 export const ALWAYS_TOLD_PREFIX = 'notifications.bank.'
 export const isAlwaysTold = (messageKey: string): boolean => messageKey.startsWith(ALWAYS_TOLD_PREFIX)
+/** What such news is about: the account customers pay to, one more account of the company's own, or papers that name another one. */
+export type AlwaysToldKind = 'ACCOUNT' | 'ADDED' | 'PAPERS'
+export const alwaysToldKind = (messageKey: string): AlwaysToldKind => (/\.(added)/.test(messageKey) ? 'ADDED' : /\.(onPapers)/.test(messageKey) ? 'PAPERS' : 'ACCOUNT')
+/** The page (below the company) where it is put right. */
+export const alwaysToldPage = (messageKey: string, companyId: string): string => ({ ACCOUNT: '/finance/settings?topic=bank', ADDED: '/finance/bank', PAPERS: `/admin/documents?company=${encodeURIComponent(companyId)}` })[alwaysToldKind(messageKey)]
+
+/** Its mail is tried again until it went: for three days, soon at first and then every hour. */
+export const ALWAYS_TOLD_TRIES_MS = 3 * 24 * 3_600_000
+export function triesAgainNow(news: { readonly madeAt: Date; readonly triedAt: Date | null }, now: Date): boolean {
+  const age = now.getTime() - news.madeAt.getTime()
+  if (age > ALWAYS_TOLD_TRIES_MS) return false
+  const rest = Math.min(3_600_000, Math.max(240_000, age / 4))
+  return news.triedAt === null || now.getTime() - news.triedAt.getTime() >= rest
+}
 
 /** What happens with this notification for this person: their matrix's choice for its kind, except the news nobody can switch off. */
 export const choiceOfNotice = (cells: readonly MatrixCell[], notification: { readonly category: string; readonly messageKey: string }): KindChoice =>

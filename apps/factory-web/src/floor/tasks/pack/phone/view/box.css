@@ -71,6 +71,11 @@
   width: 18px;
   height: 18px;
 }
+/* Its order is only for named people: said on the box, with the way on. */
+.fw-px-named {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
 .fw-px-count {
   flex: none;
   font-size: 18px;

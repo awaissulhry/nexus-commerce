@@ -68,7 +68,7 @@ import { otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyw
 import { kindReasonOf } from '../../tasks/shared/anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
 import { helpDoor } from '../../frame/help-door'
-import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
+import { phoneHead, usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import type { Translate } from '../../../lib/i18n/messages'
 
 /**
@@ -375,6 +375,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     from: fromDept,
     to: nextDept,
     toReady: nextDept === null,
+    ...(view.basket.repair ? { repair: true } : {}),
     pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
   })
 
@@ -912,6 +913,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void read(scanned)
       case 'helpTake':
         return void helpTake()
+      case 'pickDepartment':
+        return phoneHead.openPick()
       case 'helpTeam':
         return void helpTeam(action.on)
       // owr-s5-ov-c1 (C47): the Help: take it window's words, its send (with the reason) and its Back.

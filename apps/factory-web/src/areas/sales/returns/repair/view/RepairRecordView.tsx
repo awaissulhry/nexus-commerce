@@ -7,12 +7,13 @@ import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
-import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
+import { askInstead, draftOrderOf, CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
 import type { IntakeDraft, RepairActions, RepairModel, RepairTab } from '../../view-model'
 import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, SafetyTag, say, useDayWords, useWords } from '../../view/parts'
 import { workHeldWords } from '../../estimate/model'
@@ -62,13 +63,19 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     else if (action === 'cancel') actions?.onDialog?.({ kind: 'cancel', reason: '' })
     // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
+    else if (action === 'takeBack') actions?.onDialog?.({ kind: 'takeBack', reason: '' })
   }
-  const next = nextRepairAct(repair, (model.estimate?.value?.estimates.length ?? 0) > 0)
+  const priced = newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null
+  const next = nextRepairAct(repair, priced)
+  const ask = askInstead(repair, priced, can)
+  const draft = can.workOrdersManage ? draftOrderOf(repair, priced) : null
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
   }
   const moreItems: MenuItemDef[] = [
+    // Only what this stage knows: a garment that was sent back can only come back, never be cancelled.
+    ...(repair.stage === 'SHIPPED' ? [menuItem('takeBack', t('takeBack.act'))] : []),
     menuItem('cancel', t('repair.cancel')),
     menuItem('scrap', t('repair.scrap')),
     { id: 'sep', separator: true } as MenuItemDef,
@@ -103,7 +110,15 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
           meta: repair.safety.required ? <SafetyTag state={repair.safety.state} flag /> : undefined,
-          primary: next === 'safetyCheck' ? (
+          primary: ask ? (
+            <Button size="sm" variant="primary" onClick={() => actions?.onAsk?.(ask)}>
+              {t(`ask.${ask}`)}
+            </Button>
+          ) : draft ? (
+            <Link className="nds-btn sm primary" href={`${prefix}/production/work-orders/${encodeURIComponent(draft)}`}>
+              {t('repair.action.releaseOrder')}
+            </Link>
+          ) : next === 'safetyCheck' ? (
             <Link className="nds-btn sm primary" href={`${base}?tab=safety`}>
               {t('repair.action.safetyCheck')}
             </Link>

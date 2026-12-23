@@ -146,9 +146,9 @@ describe('B-TH-027 each person’s own read mark (office)', () => {
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: M.question })).reading.lastReadMessageId).toBe(M.brunoNote)
     // Unread from the answer: the answer is new again (his own note after it never counts).
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.answer })).reading).toEqual({ lastReadMessageId: M.question, newCount: 1, firstNewMessageId: M.answer })
-    // From the first message on: no mark at all, everything new again (but Bruno's own note).
+    // From the first message on: nothing is read, everything new again (but Bruno's own note); the mark says so.
     expect((await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.adaNote })).reading).toEqual({ lastReadMessageId: null, newCount: 3, firstNewMessageId: M.adaNote })
-    expect(await admin('SELECT "userId" FROM "ThreadRead" WHERE "tenantId" = $1', [T])).toEqual([])
+    expect(await admin(`SELECT "userId", "readAt" = 'epoch' AS nothing FROM "ThreadRead" WHERE "tenantId" = $1`, [T])).toEqual([{ userId: PEOPLE.bruno, nothing: true }])
   })
 
   it('two pages of one person say "read" in the same moment: both are answered, the mark stands once', async () => {
@@ -163,6 +163,30 @@ describe('B-TH-027 each person’s own read mark (office)', () => {
     const first = await Promise.all(Array.from({ length: 5 }, () => ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: M.answer })))
     expect(first.map((one) => one.reading.lastReadMessageId)).toEqual(Array(5).fill(M.answer))
     await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.adaNote })
+  })
+
+  it('a new colleague begins with 0: what was written before their first day is there to read, never new; what comes after is', async () => {
+    const nina = newId()
+    SESSIONS.nina = { ...SESSIONS.bruno, actorId: nina } as SessionContext
+    // Made weeks ago, they accepted the invitation a moment ago: that is the first day.
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "createdAt") VALUES ($1, $2, $3, 'Made-up Nina', 'ACTIVE', now() - interval '20 days')`, [nina, T, `th2-nina-${run}@example.test`])
+    expect((await unread('nina'))[0]!.newCount).toBeGreaterThan(3)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Invitation" (id, "tenantId", "userId", email, "tokenHash", "expiresAt", "acceptedAt") VALUES ('${newId()}', '${T}', '${nina}', 'th2-nina-${run}@example.test', 'made-up-${run}', now() + interval '5 days', now()); COMMIT`)
+    expect((await unread('nina'))[0]).toMatchObject({ newCount: 0, lastAt: null })
+    expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: 0, firstNewMessageId: null })
+
+    const late = await message('ada', 'INTERNAL_NOTE', 'Made-up: welcome, this one is new.')
+    expect((await unread('nina'))[0]!.newCount).toBe(1)
+    expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: 1, firstNewMessageId: late })
+
+    // "Unread" from the very first message on still works for them, and reading all clears it again.
+    const [first] = await admin(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 ORDER BY m.at, m.id LIMIT 1`, [inquiry])
+    const back = (await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: first!.id })).reading
+    expect(back).toMatchObject({ lastReadMessageId: null, firstNewMessageId: first!.id })
+    expect(back.newCount).toBeGreaterThan(3)
+    expect((await unread('nina'))[0]!.newCount).toBe(back.newCount)
+    expect((await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: first!.id })).reading.newCount).toBe(back.newCount - 1)
+    expect((await ok('nina', 'POST', `/threads/Inquiry/${inquiry}/read`, {})).reading).toEqual({ lastReadMessageId: late, newCount: 0, firstNewMessageId: null })
   })
 
   it('no route takes a person: a body naming one is refused; a page holds at most 200 records; another record counts 0', async () => {

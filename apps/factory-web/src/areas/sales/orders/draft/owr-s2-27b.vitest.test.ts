@@ -90,7 +90,7 @@ describe('step 3 — the header reads on Overview where the design shows it (no 
   it('Order facts: their PO and the delivery address, read (kept after the six facts)', () => {
     const out = overview()
     const text = textOf(out)
-    expect(out).toContain('<dt>Their PO</dt><dd>BA-PO-4521</dd>')
+    expect(out).toContain('<dt>Their order number</dt><dd>BA-PO-4521</dd>')
     expect(out).toMatch(/<dt>Ship to<\/dt><dd>Magazzino Esempio — Via Esempio 12[^<]*<\/dd>/)
     expect(out).not.toContain('<textarea')
     expect(out).not.toContain('<input')

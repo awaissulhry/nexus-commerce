@@ -3,7 +3,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DdtReason } from '@nexus/factory-domain/documents/model'
 import { SALES_REPAIRS_SHIP } from '@nexus/factory-domain/sales/repairs/permissions'
-import { noteNeeded, shipProblems, unrepairedWarning, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
+import { noteNeeded, shipProblems, takeBackBilledWords, unrepairedWarning, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import type { SourceDdtRequest } from '@nexus/factory-domain/shipping/ddt/sources'
 import { SHIPPING_DDT_ISSUE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
@@ -11,11 +11,12 @@ import { actorOf } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FileView } from '../../../platform/files/contract'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { cancelSourceDdtInCommand } from '../../shipping/ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../../shipping/ddt/sources'
 import { officeRepair } from './access'
 import { blank, recordOf, refuse } from './create'
-import { lockRepair, moveStageInCommand } from './stages'
-import { liveDdtOf, safetyFactsOf, workOrderOf, type RepairView } from './store'
+import { lockRepair, lockSentRepair, moveStageInCommand } from './stages'
+import { liveDdtOf, noteOfSending, safetyFactsOf, workOrderOf, type RepairView } from './store'
 
 /**
  * The way back (B-W2a-57; LOG-116 "Repair round trip"; design repair.return "Outbound DDT (repair reason) · Shipped date";
@@ -78,4 +79,36 @@ export async function shipRepair(files: FilesRuntime, caller: CommandCaller, rep
   })
   const printed = result.ddt.issuedNow ? await printSourceDdt(files, caller, result.ddt.id, onPdfError) : { file: null, pdfProblem: null }
   return { repair: await recordOf(caller, seen.id), ddt: { ...result.ddt, ...printed }, warnings: result.warnings }
+}
+
+export interface TakeBackBody {
+  readonly version?: number | undefined
+  readonly reason: string
+}
+
+/**
+ * POST /sales/repairs/:repairId/take-back (sales.repairs.ship): "Send back" was pressed and the garment did not leave. ONE command: the repair is in
+ * the stage it left from again, with a stage event that says why, and its sending time goes. The transport document that press issued is annulled
+ * with the reason and keeps its number, so the next sending gets a paper of its own (shipping.ddt.cancel); one that was there before the press, or
+ * that this person may not annul, stays live and goes with the next sending. An invoice that bills it stops the way back. The customer hears of the
+ * sending only after the Undo's seconds; taken back later, whoever was told hears that it has not left yet.
+ */
+export async function takeBackRepair(caller: CommandCaller, repairId: string, body: TakeBackBody, idempotencyKey?: string): Promise<{ repair: RepairView; note: { number: string; annulled: boolean } | null }> {
+  const { context, repair: seen } = await officeRepair(caller, repairId, SALES_REPAIRS_SHIP)
+  const reason = body.reason.trim()
+  const { result } = await command(caller, { name: 'repairs.takeBack', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
+    const { tx } = tools
+    const repair = await lockSentRepair(tools, seen.id, body.version)
+    const left = await tx.repairStageEvent.findFirst({ where: { repairId: repair.id, stage: 'SHIPPED' }, orderBy: { repairVersion: 'desc' }, select: { fromStage: true } })
+    if (!left?.fromStage) throw new InvalidStateError(`Repair ${repair.number} does not say where it left from: it cannot be taken back.`)
+    const note = await noteOfSending(tx, actorOf(context), repair)
+    if (note) {
+      const billed = await tx.invoiceLine.findMany({ where: { ddtId: note.id, invoice: { number: { not: null } } }, distinct: ['invoiceId'], select: { invoice: { select: { number: true } } } })
+      if (billed.length > 0) throw new InvalidStateError(takeBackBilledWords(repair.number, billed.map((row) => row.invoice.number!)))
+      if (note.annulled) await cancelSourceDdtInCommand(tools, note.id, reason)
+    }
+    await moveStageInCommand(tools, repair, left.fromStage as RepairStage, { data: { shippedAt: null }, note: reason, ddtId: note?.id ?? null, audit: { takenBack: true, sentAt: repair.shippedAt ? toUtcIso(repair.shippedAt) : null, ddt: note } })
+    return { note: note ? { number: note.number, annulled: note.annulled } : null }
+  })
+  return { repair: await recordOf(caller, seen.id), note: result.note }
 }

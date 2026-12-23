@@ -67,6 +67,8 @@ export type NowHold = z.infer<typeof holdSchema>
 const rowSchema = z.object({
   key: z.string(),
   kind: z.enum(['ORDER', 'WORK', 'CALL']),
+  /** Work of its own: a garment that came back and is mended. */
+  repair: z.boolean().optional().catch(undefined),
   orderId: z.string().nullable(),
   number: z.string().nullable(),
   title: z.string().nullable(),

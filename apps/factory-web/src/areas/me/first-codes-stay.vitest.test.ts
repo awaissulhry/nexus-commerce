@@ -215,9 +215,11 @@ describe('the first recovery codes stay until the person says "I have saved them
 })
 
 describe('the set-up of the authenticator on the phone it is set up for', () => {
+  // As the server says it: a set-up waits once one was started.
   const open = async () => {
+    const me = meOf(WAITING, 0)
     root = createRoot(h.container() as unknown as Element)
-    await act(async () => root!.render(office(WAITING, meOf(WAITING, 0))))
+    await act(async () => root!.render(office(WAITING, { ...me, mfa: { ...me.mfa, setupWaits: h.started > 0 } })))
     await settle()
   }
   const reload = async () => {
@@ -244,12 +246,30 @@ describe('the set-up of the authenticator on the phone it is set up for', () => 
     })
     h.query = 'setup=1'
     await open()
-    const first = shown().model.authenticator
+    const { secret } = (shown().model.authenticator as { key: { secret: string } }).key
     await reload()
-    expect(shown().model.authenticator).toMatchObject({ ...first, resumed: true })
+    // The code is asked, the key is not shown a second time, and it never stood in the browser's memory.
+    expect(shown().model.authenticator).toEqual({ state: 'setup', key: null })
     expect(h.started).toBe(1)
+    expect([sessionStorage.getItem('nexus-authenticator-setup')!, ...h.written].filter((text) => text.includes(secret) || text.includes('otpauth:'))).toEqual([])
+    // No key in the app yet: a new one.
+    await press({ type: 'totp-setup' })
+    expect([(shown().model.authenticator as { key: { secret: string } | null }).key === null, h.started]).toEqual([false, 2])
+    await reload()
     await press({ type: 'totp-confirm', code: '123456' })
     expect(shown().model.authenticator.state).toBe('codes')
     expect(sessionStorage.getItem('nexus-authenticator-setup')).toBeNull()
+  })
+
+  it('a door that says "set it up" makes no new key while one waits: begun on the computer, opened on the phone, the page asks', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('no network in this test')
+    })
+    h.started = 1
+    h.query = 'setup=1'
+    await open()
+    expect([shown().model.authenticator, h.started]).toEqual([{ state: 'setup', key: null }, 1])
+    await press({ type: 'totp-setup' })
+    expect([(shown().model.authenticator as { key: unknown }).key === null, h.started]).toEqual([false, 2])
   })
 })

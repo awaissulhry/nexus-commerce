@@ -3,13 +3,13 @@ import { defineRoutes } from '../../../core/manifest'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { processFiles } from '../../../platform/files/service'
-import { alterationSheetContract, cancelContract, countsContract, createContract, getContract, headerContract, listContract, previewContract, receiveContract, safetyContract, scrapContract, shipContract, stageContract } from './contract'
+import { alterationSheetContract, cancelContract, countsContract, createContract, getContract, headerContract, listContract, previewContract, receiveContract, safetyContract, scrapContract, shipContract, stageContract, takeBackContract } from './contract'
 import { createRepair, previewRepair } from './create'
 import { listRepairs, repairCounts } from './list'
 import { inlineDisposition } from '../quotes/preview'
 import { manifest } from './manifest'
 import { signSafetyCheck } from './safety'
-import { shipRepair } from './ship'
+import { shipRepair, takeBackRepair } from './ship'
 import { alterationSheetOf, cancelRepair, changeRepair, getRepair, moveRepair, receiveRepair } from './stages'
 // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
 import { scrapRepair } from './scrap'
@@ -40,6 +40,7 @@ export default defineRoutes('sales.repairs', manifest, async (app) => {
   app.post('/sales/repairs/:repairId/ship', { schema: shipContract }, async (request) =>
     shipRepair(processFiles(), request, request.params.repairId, request.body, idempotencyKeyFrom(request), (error) => request.log.error({ err: error }, 'the repair DDT is issued; its PDF was not stored')),
   )
+  app.post('/sales/repairs/:repairId/take-back', { schema: takeBackContract }, async (request) => takeBackRepair(request, request.params.repairId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/repairs/:repairId/cancel', { schema: cancelContract }, async (request) => cancelRepair(request, request.params.repairId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/repairs/:repairId/scrap', { schema: scrapContract }, async (request) => scrapRepair(request, request.params.repairId, request.body, idempotencyKeyFrom(request)))
 })

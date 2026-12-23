@@ -19,6 +19,7 @@ import { readOperationsOf, type OperationRow, type Reader } from '../scans/store
 import { finalChecksOf } from './final-inspection'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
 import { toMeasureOf, type ToMeasure } from './to-measure'
+import { NOT_A_REPAIR } from '../work-orders/repair-basket'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -133,6 +134,8 @@ export interface BasketFact {
   readonly material: string | null
   /** owr-s5-6 (F5): its order is restricted on the floor (need to know: the rows' "Restricted" chip). */
   readonly restricted: boolean
+  /** A garment that came back and is mended (its row says "Repair"). */
+  readonly repair: boolean
   /** owr-s5-6 (F5): its work order is on hold (the rows' ONE "On hold" chip in the place of the state). */
   readonly onHold: boolean
   /**
@@ -217,7 +220,7 @@ const BUNDLE = {
   workOrderId: true,
   workOrderSizeId: true,
   createdAt: true,
-  workOrder: { select: { number: true, companyId: true, partyId: true, status: true, dueDate: true } },
+  workOrder: { select: { number: true, kind: true, companyId: true, partyId: true, status: true, dueDate: true } },
   workOrderSize: { select: { size: true, salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true, promiseDate: true } } } } } },
 } as const satisfies Prisma.BundleSelect
 
@@ -465,6 +468,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       sentBack: !done && sentBackOf(basketMoves, operationId !== null && route.find((operation) => operation.id === operationId)?.workCentreKind === 'INSPECTION') !== null,
       material: materials.get(bundle.id) ?? null,
       restricted: bundle.workOrderSize.salesOrderLine?.order.floorRestricted ?? false,
+      repair: bundle.workOrder.kind === 'REPAIR',
       onHold: bundle.workOrder.status === 'ON_HOLD',
       hand,
       next: operationId === null || at < 0 ? null : (order.slice(at + 1).map((operation) => departmentOf.get(operation.id) ?? null).find((look): look is BoardDepartment => look !== null && look.id !== department?.id) ?? null),
@@ -483,7 +487,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
 export async function ordersStillPacking(db: Reader, salesOrderIds: readonly string[]): Promise<Set<string>> {
   if (salesOrderIds.length === 0) return new Set()
   const bundles = await db.bundle.findMany({
-    where: { ...liveBaskets({ workOrderSize: { salesOrderLine: { is: { orderId: { in: [...salesOrderIds] } } } } }) },
+    where: { ...liveBaskets({ AND: [NOT_A_REPAIR, { workOrderSize: { salesOrderLine: { is: { orderId: { in: [...salesOrderIds] } } } } }] }) },
     select: { id: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } },
   })
   const places = await basketPlacesOf(db, bundles.map((bundle) => bundle.id))

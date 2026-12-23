@@ -75,7 +75,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
   const { order, context } = await printOrder(caller, orderId)
   // owr-s3-27: the press's own steps 3 and 4, run and rolled back — every problem the press will answer, before the press.
   const dry = PRINT_START_ORDER_STATUSES.includes(order.status) ? await dryRunChecks(caller, context, order.id) : null
-  // One transaction for all its reads: each alone would begin and end one of its own, three trips to the database around every question.
+  // One transaction for all its reads: each alone would begin and end one of its own, three trips to the database around every question. Its limits are
+  // short: the dry run before it has its own (core/command), and the web waits 30 s for the two.
   return caller.withClient((client) => client.$transaction(async (db) => {
     const prints = await printsOf(db, order.id)
     const first = prints.find((row) => row.kind === 'FIRST') ?? null
@@ -197,7 +198,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
       dividedFrom: first ? [] : (dry?.divided ?? []),
     }
-  }, { maxWait: 10_000, timeout: 20_000 }))
+  }, { maxWait: 5_000, timeout: 10_000 }))
 }
 
 /** owr-s3-27: the rollback of the preview's dry run, carrying what the steps read. */

@@ -2,7 +2,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { owedAmong } from '@nexus/factory-domain/production/serials/owed'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { labelJobKind } from '@nexus/factory-domain/shipping/reprint/rules'
-import { boxLabelsCheck, doorRefusal, GARMENT_LABELS_OWED, inDoorOrder, labelsOwedCheck, noteNotOutCheck, saysByCustomer, withBoxAnswer, type DoorBox } from '@nexus/factory-domain/shipping/leaving/door'
+import { boxLabelsCheck, courierLabelCheck, doorRefusal, GARMENT_LABELS_OWED, inDoorOrder, labelsOwedCheck, noteNotOutCheck, saysByCustomer, withBoxAnswer, type DoorBox } from '@nexus/factory-domain/shipping/leaving/door'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { shipmentGate } from '../../compliance/gates/at-steps'
@@ -11,6 +11,7 @@ import { boxesWithOldLabel, boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench, labelPrints } from '../cartons/store'
 import { notePrintOf } from '../ddt/note-print'
 import { lawPapersChecks } from '../documents/law'
+import { boxesWithoutCourierLabel } from '../labels/store'
 import type { ShipmentHeader } from '../store'
 import { newLabelsOf } from '../warehouse-leg/new-labels'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
@@ -18,7 +19,7 @@ import { leavingWarningsOf } from '../warehouse-leg/payment'
 /**
  * THE question where goods leave (factory-domain shipping/leaving/door), one function for every door: "It left" and the note that lets them
  * leave (../ddt/ddt.ts), "Pack… and it leaves" (../finish, through them), "Send on" (../warehouse-leg/legs.ts) and "Send pieces"
- * (../warehouse-parts/acts.ts). The papers of the law, garments without a label, a box label that is not true any more, a delivery note that never came out of the printer, what the door itself
+ * (../warehouse-parts/acts.ts). The papers of the law, garments without a label, a box label that is not true any more, a delivery note that never came out of the printer, a box without the courier's label, what the door itself
  * asks (`more`), a payment and a price: all in one refusal, then the requirements of the market the goods go to. A new door calls it.
  */
 export interface Door {
@@ -150,6 +151,8 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   // The note that travels with them, where the goods leave the factory. A press that prints it itself asks nothing: the page watches that print. Out of
   // our own warehouse it came with the goods.
   const note = door.boxLabels === 'ASK' && door.to === undefined && door.pieces === undefined ? await notePrintOf(tx, shipment.id, tools.now) : null
+  // The label of the courier, where the goods leave the factory by one: after that none can be bought.
+  const courier = door.to === undefined && door.pieces === undefined ? courierLabelCheck(await boxesWithoutCourierLabel(tx, shipment)) : null
   // A reason about something else passes no old label: that has answers of its own.
   const override = withBoxAnswer(door.override)
   const stops = inDoorOrder([
@@ -157,6 +160,7 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
     ...(labels ? [labels] : []),
     ...boxLabelsCheck(boxes),
     ...(note?.late ? [noteNotOutCheck(note.number)] : []),
+    ...(courier ? [courier] : []),
     ...(door.more ?? []),
   ])
   const warnings = await leavingWarningsOf(tx, shipment, { toOurWarehouse: door.toOurWarehouse, ...(door.pieces ? { lineIds: door.pieces.map((piece) => piece.shipmentLineId) } : {}) })

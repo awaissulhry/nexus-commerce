@@ -28,7 +28,7 @@
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
     "REMAKE": "Remake",
-    "DESIGN_BEFORE": "Design: the picture before"
+    "DESIGN_BEFORE": "Design: ask again"
   },
   "people": {
     "button": "People",
@@ -626,7 +626,7 @@
       "customer": "Customer",
       "facts": "Order facts",
       "order": "Order",
-      "theirPo": "Their PO",
+      "theirPo": "Their order number",
       "overview": "Overview",
       "lines": "Lines",
       "tabs": "The order’s tabs"

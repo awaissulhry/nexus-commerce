@@ -129,10 +129,10 @@
   },
   "po": {
     "title": "Customer's order number",
-    "hint": "When it is required, an order with that company made without the customer’s PO number asks for a reason first, and its invoice asks for the number again.",
+    "hint": "When it is required, an order with that company made without the customer’s order number asks for a reason first, and its invoice asks for the number again.",
     "required": "Required with {company}",
-    "saved_one": "The PO number rule was saved for {count} company.",
-    "saved_other": "The PO number rule was saved for {count} companies."
+    "saved_one": "The rule for the customer’s order number was saved for {count} company.",
+    "saved_other": "The rule for the customer’s order number was saved for {count} companies."
   },
   "req": {
     "col": {

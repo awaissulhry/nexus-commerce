@@ -2,6 +2,8 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP } from '@nexus/factory-domain/sales/repairs/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
@@ -14,17 +16,19 @@ import { officeContextOf } from '../store'
 
 /**
  * Who may do what the reader may not: a person without the right to write to a supplier asks a buyer, a buyer who may not move a promised
- * day asks Sales. The answer is names only (tasks.manage: the reader then gives one of them a task), each a colleague of this place who
+ * day asks Sales; for a repair, who sees no prices asks for its estimate, and Sales asks for a garment to be sent back. The answer is names only (tasks.manage: the reader then gives one of them a task), each a colleague of this place who
  * holds the right now and can be given a task.
  */
-export const WHO_ACTS = ['BUY', 'SALES'] as const
+export const WHO_ACTS = ['BUY', 'SALES', 'REPAIR_PRICE', 'REPAIR_SEND'] as const
 export type WhoAct = (typeof WHO_ACTS)[number]
-const RIGHT: Readonly<Record<WhoAct, Permission>> = { BUY: PURCHASING_SEND, SALES: ORDERS_MANAGE }
+/** The rights the act takes, all of them: an estimate of a repair is a price; a garment is sent back by who may. */
+const RIGHTS: Readonly<Record<WhoAct, readonly Permission[]>> = { BUY: [PURCHASING_SEND], SALES: [ORDERS_MANAGE], REPAIR_PRICE: [SALES_REPAIRS_MANAGE, grainPermission('price')], REPAIR_SEND: [SALES_REPAIRS_SHIP] }
 const READ_AT_MOST = 200
 
 interface Asked {
   readonly tenantId: string
-  readonly permission: Permission
+  /** Whoever holds it, or every one of them. */
+  readonly permission: Permission | readonly Permission[]
   readonly place: { readonly companyId: string; readonly siteId?: string | undefined; readonly partyId?: string | undefined }
   /** Never named: the reader, or the person whose act it was. */
   readonly except: string | null
@@ -35,8 +39,12 @@ interface Asked {
 export async function peopleWhoMay(client: FactoryClient | CommandTx, asked: Asked): Promise<{ id: string; name: string }[]> {
   const users = await client.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: READ_AT_MOST, select: { id: true, displayName: true } })
   const held = await heldRolesOf(client, users.map((user) => user.id), asked.now)
+  const wanted = typeof asked.permission === 'string' ? [asked.permission] : asked.permission
   return users
-    .filter((user) => user.id !== asked.except && can({ audience: 'office', tenantId: asked.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, held.get(user.id) ?? [], true) }, asked.permission, asked.place))
+    .filter((user) => {
+      const actor = { audience: 'office' as const, tenantId: asked.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, held.get(user.id) ?? [], true) }
+      return user.id !== asked.except && wanted.every((right) => can(actor, right, asked.place))
+    })
     .map((user) => ({ id: user.id, name: user.displayName }))
 }
 
@@ -48,7 +56,7 @@ export async function whoMay(caller: CommandCaller, query: { readonly act: WhoAc
   if (!can(actorOf(context), TASKS_MANAGE, place)) throw new ForbiddenError()
   return caller.withClient(async (client) => {
     const people: { id: string; name: string }[] = []
-    for (const person of await peopleWhoMay(client, { tenantId: context.tenantId, permission: RIGHT[query.act], place, except: context.actorId, now })) {
+    for (const person of await peopleWhoMay(client, { tenantId: context.tenantId, permission: RIGHTS[query.act], place, except: context.actorId, now })) {
       if (await mayBeAssigned(client, context.tenantId, person.id, { companyId: query.companyId, siteId: null, partyId: null }, false, now)) people.push(person)
     }
     return { people }

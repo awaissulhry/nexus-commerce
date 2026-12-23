@@ -283,3 +283,9 @@ a.fw-rr-policy {
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
+/* Whose photo it is stands under it. */
+.fw-rr-photo-of {
+  display: grid;
+  gap: var(--nds-space-4);
+  justify-items: start;
+}
