@@ -288,7 +288,7 @@ const labelParamsOf = (style: { readonly id: string; readonly code: string }): R
 export async function printChecksInCommand(
   tools: CommandTools,
   context: Parameters<typeof createWorkOrderInCommand>[1],
-  current: Parameters<typeof draftGroupsOf>[1],
+  current: Parameters<typeof draftGroupsOf>[1] & { readonly id: string },
   lines: readonly PrintLine[],
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
