@@ -262,6 +262,44 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     expect(JSON.stringify(looked)).not.toContain('UNUSABLE')
     await force(`disposition = 'REPAIR'`)
     expect((await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return.progress.inspection).toEqual([expect.objectContaining({ received: 1, grade: expect.objectContaining({ code: 'UNUSABLE' }), outcome: expect.objectContaining({ code: 'REPAIR' }) })])
+    // Its repairs: one line may hold several garments, each with a repair of its own. "Sent back" is said of those that left, never of all.
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'INSPECTED', "receivedAt" = now(), "inspectedAt" = now() WHERE id = '${requested.id}'`)
+    const repairOf = async (number: string, made: string) => {
+      const id = newId()
+      await past(`INSERT INTO "RepairOrder" (id, "tenantId", "companyId", "siteId", "partyId", number, "returnLineId", problem, stage, "receivedAt", "createdAt", "updatedAt") SELECT '${id}', r."tenantId", r."companyId", r."siteId", r."partyId", '${number}', '${line.id}', 'Made up.', 'RECEIVED', now(), '${made}', now() FROM "ReturnAuthorisation" r WHERE r.id = '${requested.id}'`)
+      return id
+    }
+    const goes = (id: string, day: string | null) => past(`UPDATE "RepairOrder" SET stage = '${day ? 'SHIPPED' : 'RECEIVED'}', "shippedAt" = ${day ? `'${day}T10:00:00Z'` : 'NULL'} WHERE id = '${id}'`)
+    const readAll = async () => {
+      const page = (await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return
+      const listed = (await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === requested.id)
+      expect(listed.next).toEqual(page.next)
+      return { page, code: page.next.code, words: page.next.words, inspected: page.progress.inspection[0], row: listed.rows.find((entry: Json) => entry.id === line.id).state.en }
+    }
+    const first = await repairOf('MADE-UP-REP-7', '2026-11-18T08:00:00Z')
+    expect(await readAll()).toMatchObject({ code: 'WE_CARRY_OUT', inspected: { sentBack: null, repairs: [{ id: first, sentBack: null }] }, row: 'We repair it and send it back' })
+    await goes(first, '2026-11-20')
+    const alone = await readAll()
+    expect(alone).toMatchObject({ code: 'SENT_BACK', words: { en: expect.stringMatching(/^Sent back to you on 20 /), it: expect.stringMatching(/^Rispedito a voi il 20 /) }, inspected: { repairs: [{ id: first, sentBack: '2026-11-20' }] }, row: expect.stringMatching(/^Sent back to you on 20 /) })
+    expect(JSON.stringify(alone.page)).not.toContain('MADE-UP-REP')
+    // Two garments came back and one repair of them is made: the other garment is still with us.
+    await force(`"quantity" = 2, "receivedQuantity" = 2`)
+    expect(await readAll()).toMatchObject({ code: 'PARTLY_SENT_BACK', row: expect.stringMatching(/^1 of 2 sent back to you/) })
+    // Both repairs made: the first alone left, then the last made one alone, then both.
+    const second = await repairOf('MADE-UP-REP-8', '2026-11-19T08:00:00Z')
+    expect(await readAll()).toMatchObject({ code: 'PARTLY_SENT_BACK', row: expect.stringMatching(/^1 of 2 sent back to you/), inspected: { repairs: [{ id: first, sentBack: '2026-11-20' }, { id: second, sentBack: null }] } })
+    await goes(first, null)
+    await goes(second, '2026-11-21')
+    expect(await readAll()).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { en: expect.stringContaining('1 of 2 sent back to you, the last one on 21') }, row: expect.stringMatching(/^1 of 2 sent back to you/) })
+    await goes(first, '2026-11-20')
+    expect(await readAll()).toMatchObject({ code: 'SENT_BACK', row: expect.stringMatching(/^All 2 sent back to you, the last one on 21/) })
+    // One cancelled is none.
+    await past(`UPDATE "RepairOrder" SET stage = 'CANCELLED', "shippedAt" = NULL, "cancelledAt" = now(), "cancelReason" = 'Made up.' WHERE id IN ('${first}', '${second}')`)
+    expect(await readAll()).toMatchObject({ code: 'WE_CARRY_OUT', inspected: { sentBack: null, repairs: [] } })
+    await past(`DELETE FROM "RepairOrder" WHERE id IN ('${first}', '${second}')`)
+    await force(`"quantity" = 1, "receivedQuantity" = 1`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'AUTHORISED', "receivedAt" = NULL, "inspectedAt" = NULL WHERE id = '${requested.id}'`)
     await force(`grade = NULL, disposition = NULL, "receivedQuantity" = 0`)
     // REFUSED: authorised twice (409 in words).
     await expect(authoriseReturn(officeCaller(), requested.id, { version: answer.return.version })).rejects.toThrow(/authorised only while it is requested/)
@@ -431,6 +469,20 @@ describe('"Report a problem" by a claim link', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect(await one('SELECT count(*)::int AS n FROM "LinkDraft" WHERE "tenantId" = $1', [T])).toEqual({ n: 0 })
     expect(await one('SELECT status::text, "createdById", channel::text, "outcomeWanted"::text AS "outcomeWanted", "customerNote" FROM "ReturnAuthorisation" WHERE id = $1', [answer.sent.id])).toEqual({ status: 'REQUESTED', createdById: null, channel: 'LINK', outcomeWanted: 'CREDIT', customerNote: null })
     expect((await linkCall(token, 'GET', `/link/claim/cases/RETURN/${answer.sent.id}`)).json()).toMatchObject({ return: { request: { via: 'LINK', outcomeWanted: { code: 'CREDIT' }, note: null } } })
+    // Two garments of its line are repaired and one left: the link's visitor reads how many, and gets no way to a repair's own page.
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    const repairs = [newId(), newId()]
+    await past(`UPDATE "ReturnLine" SET quantity = 2, "receivedQuantity" = 2, grade = 'DAMAGED', disposition = 'REPAIR' WHERE "returnId" = '${answer.sent.id}'`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'INSPECTED', "authorisedAt" = now(), "receivedAt" = now(), "inspectedAt" = now() WHERE id = '${answer.sent.id}'`)
+    for (const [index, id] of repairs.entries())
+      await past(`INSERT INTO "RepairOrder" (id, "tenantId", "companyId", "siteId", "partyId", number, "returnLineId", problem, stage, "receivedAt", "shippedAt", "updatedAt") SELECT '${id}', r."tenantId", r."companyId", r."siteId", r."partyId", 'MADE-UP-LINK-${index}', l.id, 'Made up.', ${index === 0 ? `'SHIPPED', now(), '2026-11-20T10:00:00Z'` : `'RECEIVED', now(), NULL`}, now() FROM "ReturnAuthorisation" r JOIN "ReturnLine" l ON l."returnId" = r.id WHERE r.id = '${answer.sent.id}' LIMIT 1`)
+    const behind = (await linkCall(token, 'GET', `/link/claim/cases/RETURN/${answer.sent.id}`)).json() as Json
+    expect(behind.return.next).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { en: expect.stringContaining('1 of 2 sent back to you') } })
+    expect(behind.return.progress.inspection[0].repairs).toEqual([{ id: null, sentBack: '2026-11-20' }, { id: null, sentBack: null }])
+    for (const hidden of [...repairs, 'MADE-UP-LINK']) expect(JSON.stringify(behind)).not.toContain(hidden)
+    await past(`DELETE FROM "RepairOrder" WHERE id IN ('${repairs.join("', '")}')`)
+    await past(`UPDATE "ReturnLine" SET quantity = 1, "receivedQuantity" = 0, grade = NULL, disposition = NULL WHERE "returnId" = '${answer.sent.id}'`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'REQUESTED', "authorisedAt" = NULL, "receivedAt" = NULL, "inspectedAt" = NULL WHERE id = '${answer.sent.id}'`)
     const complaintSent = await linkCall(token, 'POST', '/link/claim', { type: 'COMPLAINT', description: 'The zip broke on the second day.', salesOrderLineId: item.salesOrderLineId, size: item.size })
     expect(complaintSent.statusCode, complaintSent.body).toBe(201)
     const afterComplaint = complaintSent.json() as Json
