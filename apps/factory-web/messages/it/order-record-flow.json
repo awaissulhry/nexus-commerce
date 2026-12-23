@@ -477,7 +477,6 @@
     "wordsHint": "Il cliente le legge con la risposta. Nessun importo.",
     "priceWords": "Le parole contengono un importo. Toglilo: non tutti dal cliente vedono i prezzi.",
     "noRequest": "Questo passo non ha una richiesta di pagamento qui. Registra il pagamento in Finanza.",
-    "window": "{says}. Controlla prima la banca.",
     "failed": "Non è stato possibile rispondere all’avviso. Riprova.",
     "changed": "Questo avviso è stato risposto o cambiato nel frattempo: è stato riletto.",
     "busy": "Salvataggio…"
@@ -896,7 +895,9 @@
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",
-      "noBuyer": "Dal cliente non può rispondere nessuno: nessuna persona del portale che vede i prezzi e può approvare, e nessun compratore con un’e-mail. Aggiungine uno sul cliente (il ruolo Ordini)."
+      "noBuyer": "Dal cliente non può rispondere nessuno: nessuna persona del portale che vede i prezzi e può approvare, e nessun compratore con un’e-mail. Aggiungine uno sul cliente (il ruolo Ordini).",
+      "second": "Prima risponde sul prezzo una seconda persona della fabbrica. Al cliente si chiede da solo, dopo il suo sì.",
+      "secondNo": "La seconda persona ha detto no a questo prezzo. Prima scrivi un altro prezzo, poi si chiede al cliente."
     },
     "charge": {
       "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",
@@ -1051,7 +1052,8 @@
       "PRINT": "Stampa e avvio",
       "CONFIRM": "Ordine confermato",
       "CANCEL": "Ordine annullato",
-      "CLOSE": "Ordine chiuso"
+      "CLOSE": "Ordine chiuso",
+      "PRINT_PART": "Stampa e avvio: solo {of}"
     },
     "title": {
       "PROMISE": "Annulla la data promessa",

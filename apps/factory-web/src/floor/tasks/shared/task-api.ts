@@ -64,6 +64,12 @@ export function refusalsOf(error: ApiError): TaskRefusal[] {
   return found
 }
 
+/**
+ * Nobody answered (no network, or the server behind the web is down): the write may have counted all the same, so only the very same one, body
+ * and key, may go again. An error the server itself said is an answer: nothing was written.
+ */
+export const unanswered = (problem: TaskProblem): boolean => problem.kind === 'offline'
+
 /** The task screen's problem for a failed call. Exported for the tests. */
 export function taskProblemOf(error: unknown): TaskProblem {
   if (!isApiError(error)) return { kind: 'unavailable' }

@@ -115,6 +115,8 @@ export function WarehouseHome() {
         return router.push(PHONE_PATHS.scan)
       case 'give':
         return router.push(givePath(action.workOrderId))
+      case 'pallet':
+        return router.push(`/floor/pallet?id=${encodeURIComponent(action.id)}`)
       case 'delivery':
         return router.push(`/floor/delivery?order=${encodeURIComponent(action.id)}`)
       case 'customer':

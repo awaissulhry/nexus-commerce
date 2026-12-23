@@ -80,8 +80,9 @@ export type TakenBack = z.infer<typeof takenBackSchema>
 /** `withShipment`: the press made it, so it goes too. */
 export const takeBackPack = (api: ApiClient, shipmentId: string, body: { readonly reason?: string; readonly withShipment?: boolean }, key: string): Promise<TakenBack> => api.post(at(shipmentId, 'take-back'), { body, schema: takenBackSchema, idempotencyKey: key })
 
-/** The courier's own label, the box labels and the delivery note of one or more shipments, as one PDF. */
-export const papersOf = (api: ApiClient, shipmentIds: readonly string[]): Promise<Uint8Array> => api.bytes(at(shipmentIds[0]!, 'papers'), { method: 'POST', body: shipmentIds.length > 1 ? { and: shipmentIds.slice(1) } : {}, idempotencyKey: newIdempotencyKey() })
+/** The courier's own label, the box labels and the delivery note of one or more shipments, as one PDF. `labels: false`: without the box labels, the label printer took them. */
+export const papersOf = (api: ApiClient, shipmentIds: readonly string[], { labels = true }: { readonly labels?: boolean } = {}): Promise<Uint8Array> =>
+  api.bytes(at(shipmentIds[0]!, 'papers'), { method: 'POST', body: { ...(shipmentIds.length > 1 ? { and: shipmentIds.slice(1) } : {}), ...(labels ? {} : { labels: false }) }, idempotencyKey: newIdempotencyKey() })
 
 /** The label file of a courier: announced, sent to the store, confirmed. The answer: the file. */
 export async function addLabelFile(api: ApiClient, shipmentId: string, file: File): Promise<string> {

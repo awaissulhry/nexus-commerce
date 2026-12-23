@@ -16,6 +16,7 @@ import { usePortalOptions } from '../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
 import { Browser, startHarness, type Answer, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
+import { readableText } from '../../testing/readable'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { defaultStepId } from './sheet'
 
@@ -270,7 +271,7 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect(await eventCount()).toBe(events)
     const rows = await admin<Json>(`SELECT audience::text AS audience, after FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('portalPricing.holdYes', 'portalPricing.undoYes')`, [T])
     expect(rows.every((row) => row.audience === 'PARTNER')).toBe(true)
-    expect(JSON.stringify(rows)).not.toContain('380')
+    expect(readableText(rows)).not.toContain('380')
   })
 
   it('the same yes pressed again after a lost answer is the same yes; the page opened again offers its Undo, to that person alone', async () => {

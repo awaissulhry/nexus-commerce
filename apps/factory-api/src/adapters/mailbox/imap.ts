@@ -1,5 +1,6 @@
 import type { Socket } from 'node:net'
 import { fieldOf, isOwnWriter, isReturnWriter, readReturnReport, returnedMailId } from '@nexus/factory-domain/email/returned'
+import type { MailboxService } from '@nexus/factory-domain/email/mailbox'
 import type { ReturnedAsk, ReturnedLetter, ReturnedLetters } from '../../platform/email-out/port'
 
 /**
@@ -38,16 +39,24 @@ export class ImapError extends Error {
     message: string,
     /** The network's word (`ECONNREFUSED`, `TIMEOUT`, a certificate's), when nobody answered; null: the mail service said no. */
     readonly network: string | null,
+    /** The mail service's own word that the KEY is wrong. Any other no may be gone in a moment. */
+    readonly wrongKey = false,
   ) {
     super(message)
   }
 }
 
+/** Where such a mailbox is read. It stands here and nowhere else (scripts/factory/check-mailbox-reading.mjs). */
+export const READING_SERVERS: Readonly<Partial<Record<MailboxService, { readonly host: string; readonly port: 993 }>>> = Object.freeze({ GMAIL: { host: 'imap.gmail.com', port: 993 } })
+
+/** "The key is wrong", as mail services say it (RFC 5530), and as Google says it when it wants an app password. */
+const WRONG_KEY = /\[(?:AUTHENTICATIONFAILED|AUTHORIZATIONFAILED|EXPIRED)\]|\binvalid credentials\b|\bapplication-specific password required\b/i
+
 export interface ImapVisit {
   readonly host: string
   readonly port: number
   readonly login: { readonly user: string; readonly password: string }
-  /** How this mail service's own letters are known (RETURN_SERVERS). */
+  /** How this mail service's own letters are known (RETURN_SERVICES). */
   readonly own: { readonly domain: string; readonly checks: string }
   readonly ask: ReturnedAsk
   readonly signal: AbortSignal
@@ -63,6 +72,8 @@ export const LETTERS_A_LOOK = 25
 type Piece = string | Buffer
 interface Said {
   readonly no: boolean
+  /** A no: is it about the key? (Its words themselves go nowhere.) */
+  readonly wrongKey: boolean
   readonly lines: readonly (readonly Piece[])[]
 }
 
@@ -145,7 +156,10 @@ class Talk {
     for (;;) {
       const line = await this.line()
       const head = typeof line[0] === 'string' ? line[0] : ''
-      if (head.startsWith(`${tag} `)) return { no: !/^\S+ OK\b/i.test(head), lines }
+      if (head.startsWith(`${tag} `)) {
+        const no = !/^\S+ OK\b/i.test(head)
+        return { no, wrongKey: no && WRONG_KEY.test(head), lines }
+      }
       lines.push(line)
     }
   }
@@ -185,7 +199,9 @@ const INNER = '3.HEADER.FIELDS (MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID)'
 const CHECKED = 'HEADER.FIELDS (FROM AUTHENTICATION-RESULTS)'
 const kindOf = (mime: string): string => fieldOf(mime, 'content-type').toLowerCase().split(';')[0]!.trim()
 
-/** "Too much, later" in the middle of a letter: this look ends before it, and the next one begins with it. */
+/** After so many looks in which the mail service refuses the same letter, the next letter is asked too. */
+const MAX_TIMES_REFUSED = 3
+/** A no in the middle of a letter: "too much, later", or this one never. */
 class NotNow extends Error {}
 
 /** One letter: its report when the ONE mail it is about is ours, else whose it is not. */
@@ -214,11 +230,11 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
   let talk: Talk | null = null
   const need = (said: Said): Said => {
     // What the mail service said is not repeated: it can hold words of a letter.
-    if (said.no) throw new ImapError(step, `the mail service said no (${step})`, null)
+    if (said.no) throw new ImapError(step, `the mail service said no (${step})`, null, step === 'sign_in' && said.wrongKey)
     return said
   }
   try {
-    if (!/^[\x20-\x7e]+$/.test(`${login.user}${login.password}`)) throw new ImapError('sign_in', 'the key has letters that cannot be said here', null)
+    if (!/^[\x20-\x7e]+$/.test(`${login.user}${login.password}`)) throw new ImapError('sign_in', 'the key has letters that cannot be said here', null, true)
     talk = new Talk(await visit.open(signal), signal)
     step = 'greeting'
     if (!/^\* (OK|PREAUTH)\b/i.test(String((await talk.line())[0]))) throw new ImapError('greeting', 'the mail service is not ready', null)
@@ -238,21 +254,38 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
       .filter((uid) => Number.isInteger(uid) && uid >= from)
       .sort((a, b) => a - b)
       .slice(0, LETTERS_A_LOOK)
-    const out = { reports: [] as ReturnedLetter[], strangers: 0, others: 0 }
+    const out = { reports: [] as ReturnedLetter[], strangers: 0, others: 0, skipped: 0 }
+    /** So many letters lie behind us. */
     let done = 0
-    for (const uid of uids) {
+    /** The letter that was refused now. */
+    let refused: ReturnedLetters['stuck'] = null
+    let mailboxRefuses = false
+    for (const [index, uid] of uids.entries()) {
       const one = await letter(talk, uid, ask, visit.own).catch((error: unknown) => {
         if (error instanceof NotNow) return null
         throw error
       })
-      if (one === null) break
-      done++
+      if (one === null) {
+        // Two of them: it is the mailbox, not the letter. The place stays before the first one.
+        if (refused) {
+          mailboxRefuses = true
+          break
+        }
+        const times = ask.stuck?.uid === uid && ask.after?.validity === validity ? ask.stuck.times + 1 : 1
+        refused = { uid, times }
+        if (times < MAX_TIMES_REFUSED) break
+        // For the third time: does the mailbox answer for the next letter? Only then it is this one, and it must not hide the others for ever.
+        continue
+      }
+      if (refused) out.skipped++
+      refused = null
       if (one === 'STRANGER') out.strangers++
       else if (one === 'NO_REPORT') out.others++
       else out.reports.push(one)
+      done = index + 1
     }
     await talk.say('LOGOUT').catch(() => null)
-    return { ...out, letters: done, at: { validity, uid: uids[done - 1] ?? from - 1 } }
+    return { ...out, letters: done, stuck: refused, mailboxRefuses, at: { validity, uid: uids[done - 1] ?? from - 1 } }
   } catch (error) {
     if (error instanceof ImapError) throw error
     throw new ImapError(step, `${step}: ${(error as NodeJS.ErrnoException).code ?? 'failed'}`, (error as NodeJS.ErrnoException).code ?? 'OTHER')

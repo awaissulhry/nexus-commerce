@@ -793,13 +793,15 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
     else notes.push('No base size: the consumption is not scaled (type one, or turn the rules on to have one suggested).')
   }
 
-  // Inside the certified range is a word of the law: only when the certificate was asked and every place its sizes name was compared. Not known
-  // (null) while a place was not compared, while its sizes say numbers nobody looked at, and while no certificate was asked: what stands
-  // above says which. Beyond an alteration limit is outside whatever the certificate says.
+  // Inside the certified range is a word of the law: only when a certificate covers it and every place its sizes name was compared. There is
+  // nothing to be inside of (null) when no certificate was asked or none is needed, when a place was not compared, and when the sizes say
+  // nothing or numbers nobody looked at: what stands above says which. Beyond an alteration limit is outside whatever the certificate says.
   const beyond = alterations.some((row) => row.outcome === 'BEYOND')
-  const rangeUnknown = input.certificate === null || notCompared !== null || (!input.certificate.allowed && input.certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at'))
-  const known = template.rulesOn && style !== null && baseFacts !== null && (beyond || !rangeUnknown)
-  const insideCertifiedRange = known ? !beyond && input.certificate!.allowed : null
+  const certificate = input.certificate
+  const refused = certificate !== null && !certificate.allowed && !certificate.reasons.some((reason) => reason.code === 'body_measures_not_looked_at')
+  const inside = certificate?.outcome === 'covered' && Boolean(certificate.compared) && notCompared === null
+  const known = template.rulesOn && style !== null && baseFacts !== null
+  const insideCertifiedRange = !known ? null : beyond || refused ? false : inside ? true : null
   const verdict: Verdict = blocks.length > 0 ? 'BLOCK' : warnings.length > 0 ? 'WARN' : 'OK'
   return { rulesOn: template.rulesOn, rules, baseSize: { ...suggestion, used, typed }, alterations, consumption, insideCertifiedRange, blocks, warnings, verdict, notes }
 }

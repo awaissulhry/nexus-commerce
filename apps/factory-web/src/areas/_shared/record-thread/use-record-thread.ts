@@ -708,9 +708,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
-    // A designer's own files go by the office's look, or with their own words; everybody else sends what they put in themselves; any
-    // other file of the record needs the right to share files.
-    ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles ? ('OWN' as const) : false }),
+    // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
+    // other file of the record, and everybody else's, needs the right to share files.
+    ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles && held.has('orders.manage') ? ('OWN' as const) : false }),
     // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
     ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
@@ -770,6 +770,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       context,
       draft: work.draft,
       notes: work.notes,
+      // Whose name stands on the mail: an answer to a mail of ours goes on from there; else this page's company, when the customer belongs to all.
+      mail: { shared: host.record.companyId === null, from: work.draft.link ? (emails.get(work.draft.link.messageId)?.from?.address ?? null) : null },
       sending,
       files: work.files,
       recordFiles,

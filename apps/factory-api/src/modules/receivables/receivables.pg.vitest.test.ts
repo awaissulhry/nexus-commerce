@@ -21,7 +21,7 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type T
 import { systemContext } from '../../platform/outbox/system'
 import { fireDueTimers } from '../../platform/timers/fire'
 import { onRecheck, onTimerFired, runLadder } from './ladder'
-import { useReceivablesClock } from './store'
+import { reminderMailsOf, useReceivablesClock } from './store'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -353,6 +353,21 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     expect((await outbox('payment_reminder.sent')).map((event) => event.payload)).toEqual([expect.objectContaining({ reminderId: level2.id, action: 'EMAIL', fileId: null })])
     expect(await refusal(call('finance', 'POST', `/receivables/reminders/${level2.id}/skip`, { version: sent.version, reason: 'x' }), 409)).toEqual(['reminder/FINAL'])
     expect((await ok(call('finance', 'GET', '/receivables/ageing'))).customers.find((entry: Json) => entry.customer.id === ids.P1).remindersSent).toBe(1)
+    // Its mail still waits, came back, then left two days later: what the ladder knows of it.
+    const known = async () => (await callerFor(h.database, systemContext(ids.tenant, newId())).withClient(async (db) => reminderMailsOf(db, await db.paymentReminder.findMany({ where: { id: level2.id }, select: { id: true, status: true, action: true, sentAt: true } })))).get(level2.id)
+    expect(await known()).toEqual({ mail: 'WAITS' })
+    await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+    try {
+      await admin(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE "recordId" = $1`, [level2.id])
+      expect(await known()).toEqual({ mail: 'NOT_HEARD' })
+      await admin(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = '2026-12-12T09:00:00Z' WHERE "recordId" = $1`, [level2.id])
+      expect(await known()).toEqual({ leftOn: '2026-12-12' })
+      await admin(`UPDATE "EmailOutbound" SET "sentAt" = '2026-12-10T09:05:00Z' WHERE "recordId" = $1`, [level2.id])
+      expect(await known()).toBeUndefined()
+      await admin(`UPDATE "EmailOutbound" SET status = 'QUEUED', "sentAt" = NULL WHERE "recordId" = $1`, [level2.id])
+    } finally {
+      await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
+    }
   })
 
   it('a reminder by hand climbs to level 3 (a letter): approved and sent, its PDF stored on the reminder', async () => {

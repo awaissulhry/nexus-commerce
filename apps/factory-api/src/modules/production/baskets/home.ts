@@ -10,6 +10,7 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIO
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
+import { standingWithBasket } from '../bundles/flow'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -116,6 +117,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const scans = bundleIds.length === 0 ? [] : ((await db.operationScan.findMany({ where: { bundleId: { in: bundleIds }, kind: { in: [...SCAN_KINDS] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[])
     const scansOf = new Map<string, ScanFact[]>()
     for (const scan of scans) scansOf.set(scan.bundleId, [...(scansOf.get(scan.bundleId) ?? []), scan])
+    const standing = await standingWithBasket(db, bundles, operations, standingScans(scans))
     const moves = await readMoves(db, bundleIds)
     const edits = await readEdits(db, bundleIds)
     const first = await readFirstFlags(db, bundleIds)
@@ -137,13 +139,13 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
-    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
+    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, standing, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
   })
 
   // Each open basket's place and next step on its own route.
   const placed = read.bundles.flatMap((bundle) => {
     const operations = read.operations.get(bundle.workOrderId) ?? []
-    const { route, place } = routeAndPlace(operations, standingScans(read.scansOf.get(bundle.id) ?? []), bundle.id, read.moves.get(bundle.id) ?? [], read.edits.get(bundle.id) ?? [])
+    const { route, place } = routeAndPlace(operations, read.standing, bundle.id, read.moves.get(bundle.id) ?? [], read.edits.get(bundle.id) ?? [])
     if (place.operationId === null) return []
     const nextId = nextOfPlace(route, place)
     // Is a step in the department this device stands in? (At a quality station every quality step is: baskets/steps hereDepartmentOf.)

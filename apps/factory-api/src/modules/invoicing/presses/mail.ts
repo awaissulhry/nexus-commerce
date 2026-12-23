@@ -6,6 +6,8 @@ import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { partsStillAsked } from '@nexus/factory-domain/invoicing/document'
 import { invoiceMail, MAIL_NOT_SENT, type MailNotSent } from '@nexus/factory-domain/invoicing/presses/rules'
+import type { DepositStays } from '@nexus/factory-domain/documents/model'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { linkTerms } from '@nexus/factory-domain/links/purposes'
@@ -67,21 +69,22 @@ const ordersOf = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
 const customerOrders = async (db: Reader, invoice: InvoiceRow): Promise<string[]> => {
   const orderIds = await ordersOf(db, invoice)
   if (orderIds.length === 0) return []
-  // The customer's own name of its order when it has one: that is what they look for.
-  return (await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { number: true, customerRef: true }, orderBy: { number: 'asc' } })).map((row) => row.customerRef?.trim() || row.number)
+  // As the customer calls them: its PO, else its own count ("#12"); never the office's number.
+  return (await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { customerSeq: true, customerRef: true }, orderBy: { number: 'asc' } })).flatMap((row) => customerOrderRefOf(row) ?? [])
 }
 
-/** What they paid before on deposits: `before` goes onto this invoice and is on none yet, `kept` stays for the next invoice of these goods. */
-export async function depositMoneyOf(db: Reader, invoice: InvoiceRow): Promise<{ readonly before: number; readonly kept: number }> {
-  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24') return { before: 0, kept: 0 }
+/** What they paid before on deposits: `before` goes onto this invoice and is on none yet, `kept` stays for the next invoice of these goods, or is more than the orders ask when none comes (`stays`). */
+export async function depositMoneyOf(db: Reader, invoice: InvoiceRow): Promise<{ readonly before: number; readonly kept: number; readonly stays: DepositStays }> {
+  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24') return { before: 0, kept: 0, stays: 'NEXT' }
   const orderIds = await ordersOf(db, invoice)
-  const paid = await paidBeforeOn(db, invoice, orderIds)
+  const { paid, stays } = await paidBeforeOn(db, invoice, orderIds)
   const sumOf = (takenOff: boolean) => paid.reduce((sum, row) => sum + (row.takenOff === takenOff ? row.amount : 0), 0)
-  return { before: sumOf(true), kept: sumOf(false) + (await depositInvoicesLeft(db, orderIds, invoice.status === 'DRAFT' ? 'all' : 'issued')) }
+  const kept = sumOf(false) + (await depositInvoicesLeft(db, orderIds, invoice.status === 'DRAFT' ? 'all' : 'issued'))
+  return { before: sumOf(true), kept, stays: kept > 0 ? await stays() : 'NEXT' }
 }
 
 /** The money the mail says: what is on the invoice, what they paid before that goes onto it, what is left of both, and what credit notes took off, and what stays for the next one. */
-export async function moneyOfMail(db: Reader, invoice: InvoiceRow): Promise<{ readonly open: number; readonly paid: number; readonly before: number; readonly kept: number; readonly credited: number }> {
+export async function moneyOfMail(db: Reader, invoice: InvoiceRow): Promise<{ readonly open: number; readonly paid: number; readonly before: number; readonly kept: number; readonly stays: DepositStays; readonly credited: number }> {
   const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
   return { open: balanceOf(invoice, paid, credited, 0, await underpaymentWrittenOff(db, invoice.id)).open, paid, credited, ...(await depositMoneyOf(db, invoice)) }
@@ -116,7 +119,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
   // As the paper says it: a part that is paid is not asked.
   const parts = (invoice.paymentTerms as { installments?: readonly { amount: number; dueDate?: string }[] } | null)?.installments ?? []
   const payBy = partsStillAsked(parts, invoice.grossTotal - Math.max(0, facts.open - facts.before))
-  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, payBy, open: facts.open, paid: facts.paid, before: facts.before, credited: facts.credited, kept: facts.kept, paidBefore: facts.paidBefore, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
+  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, payBy, open: facts.open, paid: facts.paid, before: facts.before, credited: facts.credited, kept: facts.kept, stays: facts.stays, paidBefore: facts.paidBefore, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
   try {
     const { result } = await command(caller, { name: 'invoices.mail', idempotencyKey, input: { invoiceId, contactId: to.id, message: input.message ?? null } }, async (tools) => {
       if ((await suppressedAmong(tools.tx, [to.email])).size > 0) throw new MailNotSentError('BOUNCED')

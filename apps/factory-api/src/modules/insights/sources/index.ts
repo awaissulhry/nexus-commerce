@@ -23,7 +23,7 @@ import { deliveryAddress } from './delivery-addresses'
 import { changeOrderApproval } from './change-orders'
 import { smvChange } from './smv-changes'
 import { planVersion } from './plan-versions'
-import { approvalTask } from './approval-tasks'
+import { approvalTask, yesAgain } from './approval-tasks'
 // B-W2b-385 (NT1:02): inquiries waiting for us over a working day.
 import { inquiryWaiting } from './inquiries'
 // B-W2b-386: shipments at risk of missing their promise.
@@ -98,6 +98,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  YES_AGAIN: yesAgain,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.

@@ -169,6 +169,7 @@
     "waitingHint": "The 48 hours start when the medical certificate is received."
   },
   "filingDialog": {
+    "zero": "No day was lost: INAIL needs no report by days for this person. After a fatal accident: no normal report either. Your answer is kept.",
     "calls": "This absence calls for the {type}.",
     "certificateAt": "Certificate received at",
     "certificateHint": "Starts the 48-hour clock.",
@@ -177,6 +178,7 @@
     "daysHint": "Days of absence beyond the day of the event.",
     "dueBy": "Due by {at} (48 hours after it).",
     "fatal": "Fatal or presumed fatal accident",
+    "fatalOutside": "Was it the person from outside? Their own company reports it. Then take the tick away and write the days of each of ours: 0 is an answer.",
     "fatalHint": "Due by {at}: 24 hours after the accident, by any means that proves it was sent (DPR 1124/1965 art. 53). No absence and no certificate are waited for.",
     "fatalTitle": "Report within 24 hours of the accident",
     "fatalTypeHint": "Due 24 hours after the accident; it takes no absence and no certificate.",
@@ -227,6 +229,7 @@
     "cancelled": "A cancelled incident no longer changes.",
     "company": "Choose a company in the top bar first.",
     "filing": {
+      "who": "Say who it was first: INAIL’s report needs a staff record. Only 0 days needs none.",
       "absence": "Give the days of absence as a whole number.",
       "filedAt": "Say when it was filed.",
       "person": "Choose the injured person.",
@@ -367,6 +370,8 @@
     "what": "The people involved and the filings open; they stay on this page until you hide them or leave."
   },
   "notice": {
+    "daysOpen": "The days are asked again.",
+    "noDays": "Your answer is kept: no report by days for this person.",
     "actionAdded": "Action added.",
     "actionCancelled": "Action cancelled.",
     "actionDone": "Action done.",
@@ -396,6 +401,8 @@
     "seen_other": "{count} incidents marked seen by safety."
   },
   "people": {
+    "daysAgain": "Ask the days again",
+    "noDays": "no report by days needed",
     "confirm": "Show people ({count})",
     "confirmBody": "The names and injuries of the {count} incidents on this page are shown in the list until you hide them or leave. They never go in an export or a print.",
     "confirmNote": "Who was hurt and how: protected data. Opening it is recorded.",
@@ -502,6 +509,10 @@
     "NO_FILING_NEEDED": "An absence of less than one day beyond the day of the event needs no INAIL filing.",
     "NO_MACHINE": "A maintenance job is for a machine: choose the machine.",
     "OCCURRED_IN_FUTURE": "It happened at the latest now.",
+    "OWES_NOBODY": "Nobody is written as hurt: write who, or say another severity.",
+    "OWES_WHOSE": "Nobody wrote whose report to INAIL it is: write it, or say another severity.",
+    "OWES_DAYS": "A hurt person has no answer yet: write how many days they stay away (0 is an answer), or say another severity.",
+    "OWES_NORMAL": "Nobody said if INAIL gets the normal report too: write it, or say that it is not needed.",
     "PERSON_HAS_FILING": "This person has an INAIL filing: they stay in the incident.",
     "PERSON_OTHER_COMPANY": "The person works for another company: name them as someone from outside.",
     "PERSON_TWICE": "This person is named twice.",
@@ -514,7 +525,9 @@
     "WHERE_OTHER_SITE": "The station or machine is one of this site’s.",
     "CALL_HAS_REPORT": "This call has its report already.",
     "HAS_OTHER_CALL": "This report came from another call.",
-    "CALL_OPEN": "The call is still open: first somebody goes there."
+    "CALL_OPEN": "The call is still open: first somebody goes there.",
+    "REFUSED_REPORT_DONE": "Somebody was here before you: this report was made already, or put away.",
+    "PERSON_NOT_NAMED": "It stays open while somebody who was hurt is not named: say who it was first."
   },
   "reopen": {
     "body": "It becomes open again: actions and filings can change.",
@@ -681,7 +694,8 @@
     "ownPhone": "From an own phone"
   },
   "hurtCall": {
-    "title": "{count, plural, one {A call for a hurt person has no report yet} other {# calls for a hurt person have no report yet}}",
+    "title_one": "A call for a hurt person has no report yet",
+    "title_other": "{count} calls for a hurt person have no report yet",
     "calledAt": "Called on {at} · {place}",
     "called": "Called on {at}",
     "late": "Late",
@@ -736,5 +750,24 @@
     "byHand": "Not in the staff list",
     "save": "Save the name",
     "said": "Written: {name}."
+  },
+  "refused": {
+    "title_one": "A report from the floor did not arrive",
+    "title_other": "{count} reports from the floor did not arrive",
+    "sentAt": "Sent on {at}",
+    "fromTablet": "From a tablet",
+    "hurt": "Says who was hurt or was there",
+    "thrownAway": "Thrown off the device, nobody of the safety people read it",
+    "open": "Read it",
+    "make": "Make the report",
+    "noneOf": "No report of the one sent on {at}",
+    "reason": {
+      "HERE_ALREADY": "It is here already",
+      "MISTAKE": "It was sent by mistake"
+    },
+    "saidAway": "Put away: no report is made of it.",
+    "windowTitle": "A report that did not arrive",
+    "sender": "Sent by",
+    "why": "Why it was not taken"
   }
 }

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
+// The whole app first: product/styles and sales read each other while they load, and only its order works.
+import { packingWorld, sha256, type Json, type World } from './testing/world'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
 import { processFiles, useFiles } from '../../../platform/files/service'
@@ -8,7 +10,6 @@ import { makeStrippedCopy } from '../../../platform/files/thumbs/strip-copy'
 import { systemContext } from '../../../platform/outbox/system'
 import { dispatchJob } from '../../../platform/print/jobs'
 import { purgeBoxPhotosOf } from './photo-term'
-import { packingWorld, sha256, type Json, type World } from './testing/world'
 
 /**
  * Packing on the phone where a real day is not straight: a basket that leaves in two shipments, a box emptied again, the barcode of a hang
@@ -386,6 +387,16 @@ describe('the label says what the printer said, and a full box that waits for it
       expect((await boxOf('omar', box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: false })
     })
 
+    it('sent, failed and sent again by hand: it waits once more, so it can be taken back whole', { timeout: SLOW }, async () => {
+      const { box, boxId } = await full()
+      await close('pia', box.id, boxId)
+      await w.force(`UPDATE "PrintJob" SET status = 'FAILED', "sentAt" = now(), "relayJobId" = 'relay-3', "failedAt" = now(), "lastError" = 'No paper.' WHERE "recordId" = $1`, [boxId])
+      const [job] = await jobsOf(boxId)
+      const retried = await w.call('warehouse', 'POST', `/print/jobs/${job!.id}/retry`, { version: job!.version })
+      expect(retried.status, retried.text).toBe(200)
+      expect((await again(box.id, boxId)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: false, oldLabelMayCome: false })
+    })
+
     it("the courier's label is another label: it says nothing of ours, and stays at the printer", { timeout: SLOW }, async () => {
       const { box, boxId } = await full()
       await close('pia', box.id, boxId)
@@ -438,7 +449,14 @@ describe('the label says what the printer said, and a full box that waits for it
       expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ marksPrintedBefore: true, oldLabelMayCome: true })
       // Closed with another weight: two come out, and the page says so.
       await close('pia', had.box.id, had.boxId, '2.4')
-      expect((await boxOf('pia', had.box.id)).bench.cartons[0]).toMatchObject({ closed: true, oldLabelMayCome: true })
+      const says = async () => (({ closed, oldLabelMayCome, oldLabelFirst }) => [closed, oldLabelMayCome, oldLabelFirst])((await boxOf('pia', had.box.id)).bench.cartons[0])
+      expect(await says()).toEqual([true, true, true])
+      // The new one is at another printer, or it did not print: "the last one is right" would be wrong.
+      const [good] = await jobsOf(had.boxId)
+      await w.force(`UPDATE "PrintJob" SET "printerId" = $2 WHERE id = $1`, [good!.id, newId()])
+      expect(await says()).toEqual([true, true, false])
+      await w.force(`UPDATE "PrintJob" SET "printerId" = (SELECT "printerId" FROM "PrintJob" WHERE id = $2), status = 'FAILED' WHERE id = $1`, [good!.id, second!.id])
+      expect(await says()).toEqual([true, true, false])
     })
 
     it('two labels are said only when they differ, and a press that is sent again later takes nothing newer', { timeout: SLOW }, async () => {

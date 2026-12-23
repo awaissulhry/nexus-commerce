@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
@@ -117,7 +117,8 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   const filters: Prisma.StyleWhereInput[] = [
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
-    styleWall(actor),
+    // The order is read as the person reads it: its customer's own styles, and those of the customer's team, are its to take.
+    (forOrder ? anyOf([styleWall(actor) as WhereClause, { AND: [scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: STYLE_SCOPE.company }), { brandPartyId: { in: [...forOrder.own] } }] }]) : styleWall(actor)) as Prisma.StyleWhereInput,
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {
@@ -498,7 +499,9 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
     },
     async (tools) => {
       const { record } = tools
-      tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
+      // Archived, it is for every customer no more: brought back, somebody ticks it again and sees whom it reaches.
+      const ticked = direction === 'archive' && (await tools.tx.style.updateMany({ where: { id: styleId, forEveryCustomer: true }, data: { forEveryCustomer: false } })).count > 0
+      tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from, ...(ticked ? { forEveryCustomer: true } : {}) }, after: { status: to, ...(ticked ? { forEveryCustomer: false } : {}) }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
       return styleViewInTx(tools, styleId)
     },

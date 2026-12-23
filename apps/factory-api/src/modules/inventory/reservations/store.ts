@@ -151,6 +151,13 @@ export interface KeyFacts {
   readonly lots: ReadonlyMap<string, { readonly code: string; readonly qualityStatus: string }>
 }
 
+/** Whose these lots are, by lot: only the ones a customer gave. */
+export async function ownersOf(db: Reader, lotIds: readonly (string | null)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(lotIds.filter((id): id is string => id !== null))]
+  const rows = ids.length === 0 ? [] : await db.lot.findMany({ where: { id: { in: ids }, ownerPartyId: { not: null } }, select: { id: true, ownerPartyId: true } })
+  return new Map(rows.map((row) => [row.id, row.ownerPartyId!]))
+}
+
 /** The site's stock of one item and colour summed over its locations, per lot and hide, with what is held. */
 export async function readStockParts(db: Reader, key: ReserveKey): Promise<{ stock: StockPart[]; lots: Map<string, { code: string; qualityStatus: string }> }> {
   const balances = await readSiteStock(db, key.siteId, { itemIds: [key.itemId], itemColourId: key.itemColourId })
@@ -166,10 +173,11 @@ export async function readStockParts(db: Reader, key: ReserveKey): Promise<{ sto
   }
   const lotRows = await readLots(db, [...new Set([...sums.values()].flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))])
   const lots = new Map([...lotRows.values()].map((lot) => [lot.id, { code: lot.code, qualityStatus: lot.qualityStatus }]))
+  const owners = await ownersOf(db, [...lots.keys()])
   const stock = [...sums.values()].map((entry): StockPart => {
     // owr-s5-gh-walk2-hides (walk 2 E26): the quality hold first — a released lot's hide on hold is not "its lot is not released".
     const heldBy = quality.holds(entry) ? 'QUALITY_HOLD' : entry.lotId && isHeld(lots.get(entry.lotId)?.qualityStatus as LotQualityStatus | undefined) ? 'LOT' : null
-    return { lotId: entry.lotId, hideId: entry.hideId, onHand: entry.onHand.toFixed(4), held: heldBy !== null, heldBy }
+    return { lotId: entry.lotId, hideId: entry.hideId, onHand: entry.onHand.toFixed(4), held: heldBy !== null, heldBy, ownerPartyId: entry.lotId ? (owners.get(entry.lotId) ?? null) : null }
   })
   return { stock, lots }
 }

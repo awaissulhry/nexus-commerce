@@ -160,6 +160,8 @@ export interface LibraryRow {
   readonly order: { readonly id: string; readonly words: string } | null
   /** The record it is of when that is not an order (a shipment, an invoice, a style). */
   readonly forLabel: string | null
+  /** The label says by itself what it is ("Delivery note 12/2026"). */
+  readonly forSays: boolean
   readonly forType: string | null
   /** B-TH-276: the record's id (an invoice's: its conversation page). */
   readonly forId: string | null
@@ -171,6 +173,8 @@ export interface LibraryRow {
   readonly isNew: boolean
   readonly current: boolean
   readonly replacedBy: { readonly id: string | null; readonly version: number } | null
+  /** It was wrong and was taken back on that day. */
+  readonly notValidSince: string | null
   readonly expiresOn: string | null
   readonly files: readonly DocumentFile[]
   /** A PDF (or a picture) previews in place; anything else is downloaded. */
@@ -190,7 +194,8 @@ export function libraryRowOf(document: CustomerDocument, locale: Locale, opened:
     title: document.title[locale],
     order: order ? { id: order.id, words: orderWords(order) } : null,
     // An order's own document names the order only; a shipment's, an invoice's names it beside the order.
-    forLabel: forType === 'SalesOrder' ? null : (document.for?.label ?? null),
+    forLabel: forType === 'SalesOrder' ? null : (document.for?.words?.[locale] ?? document.for?.label ?? null),
+    forSays: document.for?.words !== undefined,
     forType,
     forId: document.for?.id ?? null, // B-TH-276
     style: document.style ?? null,
@@ -201,6 +206,7 @@ export function libraryRowOf(document: CustomerDocument, locale: Locale, opened:
     isNew: document.new && !opened.has(document.id),
     current: document.current,
     replacedBy: document.replacedBy ? { id: document.replacedBy.id, version: document.replacedBy.version } : null,
+    notValidSince: document.notValidSince ?? null,
     expiresOn: document.expiresOn ?? null,
     files: document.files,
     previewable: file ? isPreviewable(file.contentType) : false,

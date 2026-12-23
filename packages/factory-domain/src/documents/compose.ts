@@ -581,13 +581,13 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
     const exempt = filled(entry.nature) && parseDecimal(entry.rate)?.isZero() === true
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
-  if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
-  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
+  if (totalsOf.vatLater === true) rows.push({ label: inItaly(input.company) ? words.totals.vatLater.label : abroadWords(input.language).tax, value: words.totals.vatLater.value, strong: false })
+  rows.push({ label: totalsOf.vatLater === true ? (inItaly(input.company) ? words.totals.vatLater.total : abroadWords(input.language).noTax) : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
   const paidBefore = totalsOf.paidBefore ?? []
   for (const paid of paidBefore) {
     const said = abroadWords(input.language)
-    rows.push({ label: `${paid.takenOff ? said.paid : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
+    rows.push({ label: `${paid.takenOff ? said.paid : paid.stays === 'OVER' ? said.over : paid.stays === 'NOT_HERE' ? said.notHere : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
   }
   if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: paidBefore.length > 0 ? abroadWords(input.language).toPay : words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows
@@ -596,7 +596,7 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
 /** B-W2b-391: a proforma is never a tax document; then what its purpose says (values for customs, no commercial value, a payment request). */
 function proformaNotices(input: DocumentInput, words: DocumentWords): string[] {
   const proforma = input.proforma!
-  const purpose = proforma.purpose === 'PREPAYMENT' ? words.proforma.prepayment : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
+  const purpose = proforma.purpose === 'PREPAYMENT' ? (inItaly(input.company) && proforma.noDepositInvoice !== true ? words.proforma.prepayment : words.proforma.prepaymentAbroad) : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
   return [words.proforma.notice, purpose]
 }
 
@@ -619,7 +619,7 @@ function payBlock(input: DocumentInput, words: DocumentWords): ComposedBlock | n
     lines.push([bank.bankName?.trim(), filled(bank.iban) ? ibanText(bank.iban) : `${abroadWords(input.language).account} ${bank.accountNumber!.trim()}`].filter(filled).join(' · '))
     const holder = [filled(bank.accountHolder) ? words.pay.holder(bank.accountHolder.trim()) : null, filled(bank.bic) ? `${own ? own.swift : 'BIC'}: ${bank.bic.trim()}` : null].filter((part): part is string => part !== null)
     if (holder.length > 0) lines.push(holder.join(' · '))
-    lines.push(words.pay.reference(input.number.trim()))
+    lines.push(words.pay.reference(payment.reference?.trim() || input.number.trim()))
   } else if (!transfer && isPaymentMethod(payment.method)) {
     lines.push(words.pay.method(PAYMENT_METHODS[payment.method][input.language]))
   }

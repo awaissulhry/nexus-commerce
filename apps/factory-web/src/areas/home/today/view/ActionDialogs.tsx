@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import { CheckCircle2, Eye, UserRound, UserX, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Kbd, Skeleton, Tag } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { Combobox, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -36,8 +37,7 @@ export function AssignDialog({
   const t = useT('home')
   const labelId = useId()
   const current = item.actions.assigned?.to.id ?? null
-  const [picked, setPicked] = useState<string | null>(null)
-  useEffect(() => setPicked(null), [item.key])
+  const [picked, setPicked] = useStateOf<string | null>([item.key], null)
   const options =
     people.status === 'ready'
       ? people.data.map((person) => ({

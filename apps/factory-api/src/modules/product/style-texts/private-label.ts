@@ -62,15 +62,37 @@ async function otherCustomers(db: Reader, context: RequestContext, styleId: stri
   return { openQuotes: current.length, openOrders: orders.length, parties: parties.map(partyRef) }
 }
 
-/** The customers with a portal today, of those the person may read: who a tick reaches at once. */
+/** The customers whose names this person may read. */
+const readable = (context: RequestContext): Prisma.PartyWhereInput => scopeWhere(actorOf(context), 'parties.view', PARTY_SCOPE) as Prisma.PartyWhereInput
+
+/** The customers with a portal today: how many a tick reaches at once (all of them), and the names this person may read. */
 async function portalsOf(db: Reader, context: RequestContext, companyId: string | null): Promise<PrivateLabelView['everyCustomer']['portals']> {
   const on = await db.portalSettings.findMany({ where: { portalOn: true }, select: { partyId: true } })
   if (on.length === 0) return { count: 0, names: [] }
   const where: Prisma.PartyWhereInput = {
-    AND: [{ id: { in: on.map((row) => row.partyId) } }, { status: { in: ['PROSPECT', 'ACTIVE'] } }, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, companyId === null ? {} : { OR: [{ companyId: null }, { companyId }] }, scopeWhere(actorOf(context), 'parties.view', PARTY_SCOPE) as Prisma.PartyWhereInput],
+    AND: [{ id: { in: on.map((row) => row.partyId) } }, { status: { in: ['PROSPECT', 'ACTIVE'] } }, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, companyId === null ? {} : { OR: [{ companyId: null }, { companyId }] }],
   }
-  const rows = await db.party.findMany({ where, select: { legalName: true, tradeName: true }, orderBy: { code: 'asc' }, take: 5 })
+  const rows = await db.party.findMany({ where: { AND: [where, readable(context)] }, select: { legalName: true, tradeName: true }, orderBy: { code: 'asc' }, take: 5 })
   return { count: await db.party.count({ where }), names: rows.map((row) => row.tradeName?.trim() || row.legalName) }
+}
+
+/**
+ * The one customer who has the product until now: on an order, a request or a quote of theirs, or with a price agreed with them. Null: nobody, or
+ * several. It may be theirs, only nobody gave it their brand: said beside the tick (`name` null: a customer this person may not read).
+ */
+async function onlyCustomerOf(db: Reader, context: RequestContext, styleId: string): Promise<PrivateLabelView['everyCustomer']['only']> {
+  const one = { select: { partyId: true }, distinct: ['partyId'], take: 2 } as const
+  const has = new Set(
+    [
+      await db.salesOrderLine.findMany({ where: { styleId, order: { status: { not: 'CANCELLED' } } }, ...one, distinct: ['partyId'] }),
+      await db.portalOrderRequestLine.findMany({ where: { styleId, removedAt: null }, ...one, distinct: ['partyId'] }),
+      await db.quoteLine.findMany({ where: { styleId }, ...one, distinct: ['partyId'] }),
+      await db.agreedPrice.findMany({ where: { styleId }, ...one, distinct: ['partyId'] }),
+    ].flatMap((rows) => rows.map((row) => row.partyId)),
+  )
+  if (has.size !== 1) return null
+  const party = await db.party.findFirst({ where: { AND: [{ id: { in: [...has] } }, readable(context)] }, select: { id: true, code: true, legalName: true, tradeName: true } })
+  return { name: party ? partyRef(party).name : null }
 }
 
 /** The private-label view of a style (a read, or a command's answer with its transaction). */
@@ -92,7 +114,7 @@ export async function privateLabelViewOf(db: Reader, context: RequestContext, st
     brand: brand ? partyRef(brand) : null,
     soldUnderOurName: style.soldUnderOurName,
     shownTo: shownTo(style),
-    everyCustomer: { on: style.forEveryCustomer, stop: everyCustomerStop(style), portals: await portalsOf(db, context, style.companyId) },
+    everyCustomer: { on: style.forEveryCustomer, stop: everyCustomerStop(style), portals: await portalsOf(db, context, style.companyId), only: style.brandPartyId === null ? await onlyCustomerOf(db, context, styleId) : null },
     declarationSender: declarationSender(style),
     otherCustomers: others,
     warnings,

@@ -62,6 +62,10 @@ export interface ParsedStatement {
   readonly iban: string | null
   /** The account's currency the file names, when it does. */
   readonly currency: string | null
+  /** Whose account the file says it is, and at which bank (camt.053 Acct/Ownr/Nm, Acct/Svcr); absent when it says neither. */
+  readonly holder?: string | null
+  readonly bankName?: string | null
+  readonly bic?: string | null
   /** The days the file says it covers, when it does. */
   readonly periodStart: BusinessDate | null
   readonly periodEnd: BusinessDate | null

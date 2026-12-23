@@ -7,6 +7,7 @@ import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { SettleBody } from '@nexus/factory-domain/receivables/riba/contracts'
 import { RECEIVABLES_RIBA_MANAGE } from '@nexus/factory-domain/receivables/riba/permissions'
 import { RIBA_REFUSALS, ribaPaymentReference, settleProblem } from '@nexus/factory-domain/receivables/riba/riba'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { allocateInCommand, insertPayment, recordingCommand } from '../../payments/payments'
@@ -96,14 +97,14 @@ export async function listUnpaid(caller: CommandCaller, query: { readonly compan
     const open = await openNowOf(db, rows.map((row) => row.invoiceId), today())
     const waiting = rows.filter((row) => !presented.has(`${row.invoiceId}|${row.instalment}`) && (open.get(row.invoiceId) ?? 0) > 0)
     const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true, currency: true } })).map((row) => [row.id, row]))
-    const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
+    const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row]))
     const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.invoiceId))] } }, select: { id: true, number: true, currency: true } })).map((row) => [row.id, row]))
     const onDay = today()
     const items = waiting.map((row) => ({
       itemId: row.id,
       batchId: row.batchId,
       company: { id: row.companyId, code: companies.get(row.companyId)?.code ?? '', name: companies.get(row.companyId)?.legalName ?? '' },
-      customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.get(row.partyId)?.legalName ?? '' },
+      customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.has(row.partyId) ? partyNameOf(parties.get(row.partyId)!) : '' },
       invoice: { id: row.invoiceId, number: invoices.get(row.invoiceId)?.number ?? null },
       instalment: row.instalment,
       dueDate: day(row.dueDate),

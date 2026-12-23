@@ -203,7 +203,8 @@
     "PLANNED": "Its work is planned already. It stays on version {version}.",
     "TOGETHER": "Its work is prepared together with an order that stays. It stays on version {version}.",
     "LEFT": "It stays on version {version}.",
-    "OVER": "The order is finished: nothing of it changes."
+    "OVER": "The order is finished: nothing of it changes.",
+    "HELD": "Its prepared work is on hold. It stays on version {version}."
   },
   "empty": {
     "MATERIALS": "materials",

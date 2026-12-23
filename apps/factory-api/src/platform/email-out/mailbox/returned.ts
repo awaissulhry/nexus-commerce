@@ -46,7 +46,7 @@ const bounceNoted = mailDepthEvents[3]
 const DAY_MS = 24 * 60 * 60_000
 
 export type ReturnedSettings = NonNullable<MailboxSettings['returned']>
-export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, problem: null, problemAt: null })
+export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, noes: 0, stuck: now?.stuck ?? null, problem: null, problemAt: null })
 
 /** May this mailbox be asked at all? (The practice one always: it makes its letters itself.) */
 export const canLook = (mailbox: Pick<Mailbox, 'mode' | 'settings'>): boolean => mailbox.mode === 'FAKE' || canLookForReturned(mailbox.settings.service)
@@ -139,6 +139,7 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
   const ask: ReturnedAsk = {
     since: new Date(now.getTime() - RETURNED_DAYS * DAY_MS),
     after: kept.validity === null ? null : { validity: kept.validity, uid: kept.uid },
+    stuck: kept.stuck,
     ours: (mailId) => inTenant(async (client) => (await client.emailOutbound.count({ where: { emailMessageId: mailId, ...mailsOf(mailbox.id, now) } })) > 0),
     sentLately: () => inTenant(async (client) => (await client.emailOutbound.findMany({ where: { ...mailsOf(mailbox.id, now), status: 'SENT', bounceKind: null }, orderBy: { sentAt: 'desc' }, take: 200, select: { emailMessageId: true, to: true, cc: true, bcc: true } })).map((row) => ({ mailId: row.emailMessageId, addresses: [...row.to, ...row.cc, ...row.bcc].map(normalizeAddress) }))),
   }
@@ -150,36 +151,49 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
     if (!(error instanceof GatewayRefusal || error instanceof GatewayCallFailed)) throw error
     const problem = saidOf(error)
     options.log.info({ tenantId, problem }, 'nobody could look for mails that came back')
-    if (problem === 'WRONG_PASSWORD' || problem === 'KEY_LOST') await noEntry(caller, settings, mailbox, problem)
+    // The key is wrong: at once. Any other no may be gone in a moment: at the third one, one after the other. Silence is no answer.
+    const wrongKey = problem === 'WRONG_PASSWORD' || problem === 'KEY_LOST'
+    if (wrongKey || (error instanceof GatewayCallFailed && problem === 'NOT_NOW')) await saidNo(caller, settings, mailbox, problem, wrongKey)
+    return true
+  }
+  // It let us in and then refused one letter after the other: a no like any other.
+  if (letters.mailboxRefuses) {
+    options.log.info({ tenantId, problem: 'NOT_NOW' }, 'nobody could look for mails that came back')
+    await saidNo(caller, settings, mailbox, 'NOT_NOW', false, { ...letters.at, stuck: letters.stuck })
     return true
   }
   // Nothing came: nothing is written but the ledger's row of the look.
   let counts: Awaited<ReturnType<typeof apply>> | null = null
-  if (letters.letters > 0) {
+  if (letters.letters > 0 || letters.stuck || kept.stuck || kept.noes > 0) {
     ;({ result: counts } = await runCommand(caller, { name: 'email.returned', input: { accountId: mailbox.id, letters: letters.letters } }, async (tools) => {
       const done = await apply(tools, mailbox, letters)
       const current = await mailboxOf(tools.tx)
       // Switched off, or another mailbox meanwhile: what came back is true all the same, and the place in the old one is not kept.
-      if (current?.settings.returned?.on && current.settings.address === mailbox.settings.address) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned, ...letters.at } })
-      tools.audit({ action: 'email.returned', recordType: 'IntegrationAccount', recordId: mailbox.id, after: { letters: letters.letters, strangers: letters.strangers, others: letters.others, ...done } })
+      if (current?.settings.returned?.on && current.settings.address === mailbox.settings.address) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned, ...letters.at, stuck: letters.stuck, noes: 0 } })
+      tools.audit({ action: 'email.returned', recordType: 'IntegrationAccount', recordId: mailbox.id, after: { letters: letters.letters, strangers: letters.strangers, others: letters.others, skipped: letters.skipped, ...done } })
       return done
     }, settings))
   }
-  options.log.info({ tenantId, letters: letters.letters, ours: letters.reports.length, strangers: letters.strangers, others: letters.others, ...counts }, 'looked for mails that came back')
+  options.log.info({ tenantId, letters: letters.letters, ours: letters.reports.length, strangers: letters.strangers, others: letters.others, skipped: letters.skipped, ...counts }, 'looked for mails that came back')
   return true
 }
 
-/** The key does not open the reading door: nobody tries it again until a person does, and who keeps the connections hears it. */
-async function noEntry(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem): Promise<void> {
+/** So many times no, one after the other, and nobody asks any more. */
+const NOES = 3
+/** The reading door does not open. Is it the key, or the third no: nobody tries it again until a person does, and who keeps the connections hears it. */
+async function saidNo(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem, wrongKey: boolean, place: Partial<ReturnedSettings> = {}): Promise<void> {
   await runCommand(caller, { name: 'email.returnedStopped', input: { accountId: mailbox.id, problem } }, async (tools) => {
     const current = await mailboxOf(tools.tx)
     // Another key meanwhile: this answer was not about it.
     const same = current?.settings.returned?.on && current.credentialsSecretId === mailbox.credentialsSecretId
-    if (same) {
-      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, problem, problemAt: toUtcIso(tools.now) } })
+    const noes = same ? current.settings.returned!.noes + 1 : 0
+    const stops = same && (wrongKey || noes >= NOES)
+    if (same && !stops) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, ...place, noes } })
+    if (stops) {
+      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, ...place, noes: 0, problem, problemAt: toUtcIso(tools.now) } })
       tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'RETURNS_STOPPED', problem } }))
     }
-    tools.audit({ recordType: 'IntegrationAccount', recordId: mailbox.id, after: { looksForReturned: same ? 'stopped' : 'unchanged', problem } })
+    tools.audit({ recordType: 'IntegrationAccount', recordId: mailbox.id, after: { looksForReturned: stops ? 'stopped' : same ? 'tries again' : 'unchanged', problem, ...(same ? { noes } : {}) } })
     return null
   }, settings)
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { DEPOSIT_STAYS } from '@nexus/factory-domain/documents/model'
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
 import { MAIL_NOT_SENT, MAIL_STATES, MAX_PRESSES, PRESS_KINDS, PRESS_STATUSES, TAX_OFFICE_STATES } from '@nexus/factory-domain/invoicing/presses/rules'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -93,6 +94,8 @@ export const checkInvoiceContract = defineContract({
       paidBefore: money.price(z.number().int()),
       /** What they paid before that this invoice does not take: it stays for the next one. */
       depositKept: money.price(z.number().int()),
+      /** What becomes of it: it waits for the next invoice; it is more than the orders ask; or it is not on an invoice that is still open. */
+      depositStays: z.enum(DEPOSIT_STAYS),
       depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),
@@ -101,6 +104,10 @@ export const checkInvoiceContract = defineContract({
       mail: output({ contacts: z.array(contactView), problem: mailProblem.nullable() }),
       /** `none`: no connection; `practice`: linked, nothing leaves; `linked`. Null: a company outside Italy, no file is made. */
       taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+      /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
+      depositsUnsent: z.array(z.string()),
+      /** Those the tax office refused: a person repairs them first, and this invoice waits. */
+      depositsRefused: z.array(z.string()),
       /** From a company outside the EU: the EU country whose import VAT the customer pays at the customs. */
       importVatIn: z.string().nullable(),
       /** The paper as the customer will see it (factory-domain documents: the screen draws it by the same rules as the PDF). */

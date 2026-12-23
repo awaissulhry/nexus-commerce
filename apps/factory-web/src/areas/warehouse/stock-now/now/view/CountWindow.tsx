@@ -131,7 +131,7 @@ function CountLine({ line, byPlace, inside, value, say, onValue }: { readonly li
   const { t } = say
   const name = [thingName({ item: line.item, colour: line.colour }), line.hide?.code].filter(Boolean).join(' · ')
   const difference = differenceOf(line.says, value)
-  const hints = [byPlace ? (inside ? line.place : null) : null, line.lot?.code, line.onHold ? t('onHold') : null].filter(Boolean)
+  const hints = [byPlace ? (inside ? line.place : null) : null, line.lot?.code, line.owner ? t('now.ofCustomer', { name: line.owner }) : null, line.onHold ? t('onHold') : null].filter(Boolean)
   return (
     <tr>
       <td>

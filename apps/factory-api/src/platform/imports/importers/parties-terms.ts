@@ -17,7 +17,7 @@ import { ApiError } from '../../../core/errors'
 import { serverClock } from '../../../core/time'
 import { givePriceListInCommand } from '../../../modules/sales/pricelists/assignments'
 import { listCodesOf, listProblemFor } from '../../../modules/sales/pricelists/lists'
-import { dayText, priceListWall } from '../../../modules/sales/pricelists/store'
+import { dayText, priceListWall, whyNotGive } from '../../../modules/sales/pricelists/store'
 // Types only: the registry lists the parties adapter, which uses this file.
 import type { CheckRow, ImportScope } from '../registry'
 
@@ -130,6 +130,11 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
   const listByCode = new Map(lists.map((row) => [row.code, row]))
   const seen = new Set((await client.priceList.findMany({ where: { AND: [{ code: { in: listCodes } }, priceListWall(actor)] }, select: { id: true } })).map((row) => row.id))
   const listById = new Map(lists.map((row) => [row.id, row]))
+  const notToGive = new Map<string, string>()
+  for (const list of lists) {
+    const why = seen.has(list.id) ? await whyNotGive(client, actor, list) : null
+    if (why) notToGive.set(list.id, why)
+  }
 
   // The dated list history (B-W2b-16) of the customers whose list a row changes: at most one change per customer per day.
   const changing = rows.flatMap((row) => {
@@ -159,7 +164,7 @@ export async function checkTerms(client: CommandTx, rows: readonly CheckRow[], s
       if (!list || !seen.has(list.id)) issues.push({ column: 'list', message: `No price list ${listCode} you may see.` })
       else if (!can(actor, PRICE_LISTS_MANAGE, scoped(list.companyId))) issues.push({ column: 'list', message: `You may not give customers ${list.code}: that needs the right to keep price lists.` })
       else {
-        const problem = listProblemFor(list, subject)
+        const problem = notToGive.get(list.id) ?? listProblemFor(list, subject)
         if (problem) issues.push({ column: 'list', message: problem })
         else if (party && list.id !== party.priceListId) {
           const rowsOfParty = history.filter((entry) => entry.partyId === party.id).map((entry) => ({ id: entry.id, priceListId: entry.priceListId, validFrom: dayText(entry.validFrom)!, validTo: dayText(entry.validTo) }))

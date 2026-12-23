@@ -8,6 +8,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
@@ -296,6 +297,10 @@ describe('what the Shipping page reads of a packed shipment', () => {
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
     for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
+    // The label printer took the labels: only the notes come, and no box is said to have a label from here.
+    const marked = () => w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[]) AND "marksPrintedAt" IS NOT NULL`, [[one.id, two.id]])
+    const notes = await post('warehouse', path(one.id, 'papers'), { and: [two.id], labels: false })
+    expect([notes.status, notes.text.slice(0, 5), (await marked()).length], notes.text.slice(0, 300)).toEqual([200, '%PDF-', 0])
     const paper = await post('warehouse', path(one.id, 'papers'), { and: [two.id] })
     expect([paper.status, paper.text.slice(0, 5)]).toEqual([200, '%PDF-'])
     const printed = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[])`, [[one.id, two.id]])
@@ -320,7 +325,7 @@ describe('a paper that can not be printed now', () => {
 
     useFiles(files)
     const caller = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf('warehouse')!.permissions], companies: 'all', sites: 'all', parties: 'all' }] })
-    const { pdf } = await papersPdf(files, { caller, system: () => w.system } as never, [shipment.id])
+    const { pdf } = await papersPdf(files, { caller, system: (tenantId) => callerFor(w.h.database, systemContext(tenantId, 'papers-test')) }, [shipment.id])
     const [note] = await w.admin<Json>(`SELECT count(*)::int AS n FROM "GeneratedDocument" g JOIN "Ddt" d ON d.id = g."recordId" WHERE d."shipmentId" = $1`, [shipment.id])
     // The label and the note.
     expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length, JSON.stringify(note)).toBeGreaterThanOrEqual(2)

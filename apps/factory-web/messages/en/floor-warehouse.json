@@ -27,7 +27,8 @@
     "putAway": "put away",
     "send": "boxes to pack",
     "count": "count",
-    "comesBack": "boxes that come back"
+    "comesBack": "boxes that come back",
+    "transfers": "pallets between our plants"
   },
   "ask": {
     "title": "At the warehouse today?",
@@ -141,7 +142,9 @@
     "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
     "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
     "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
-    "customer": "A customer's material came for order {order}: {things}. It is leather that we keep hide by hide, so it is not taken in. It lies at the door."
+    "customer": "A customer's material came for order {order}: {things}. We keep it hide by hide or piece by piece, so it is not taken in. It lies at the door.",
+    "pallet": "Transfer {number} from {plant}: this did not come: {things}. It stays on its way until you say why.",
+    "palletBack": "Transfer {number} from {plant}: I took my “It came” back. What I wrote about it does not count any more."
   },
   "undo": {
     "label": "Undo",
@@ -227,7 +230,7 @@
       "TOO_LATE": "Too late to take it back here. The office can do it",
       "USED": "A part was moved or used already: {things}. Bring it back first",
       "offline": "No network. Try again when it is back",
-      "unavailable": "The office does not answer. Try again",
+      "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
       "other": "This could not be taken in"
     },
     "putThem": "Put it here",
@@ -271,7 +274,7 @@
     "note": "It belongs to the customer and is only for this order. The numbers are what was agreed. Change only what is different.",
     "office": {
       "title": "Did this come?",
-      "what": "The office has to say what to do: it is leather that we keep hide by hide. Leave it at the door.",
+      "what": "The office has to say what to do: we keep it hide by hide or piece by piece. Leave it at the door.",
       "press": "Yes, tell the office"
     },
     "asAgreed": "As agreed",
@@ -285,5 +288,66 @@
     "photoSent": "The photo is with the hide",
     "photoFailed": "The photo was not sent. Try again",
     "failed": "It was not written. Try again"
-  }
+  },
+  "pallet": {
+    "title": "A pallet of ours",
+    "row": "A pallet comes from {plant}",
+    "rowLate": "A pallet from {plant} is late",
+    "rowGoes": "A pallet goes to {plant}",
+    "more_one": "{count} more pallet waits after these.",
+    "more_other": "{count} more pallets wait after these.",
+    "from": "From {plant}",
+    "to": "To {plant}",
+    "packages_one": "{count} package",
+    "packages_other": "{count} packages",
+    "lines": "What is on it",
+    "hides_one": "{count} hide",
+    "hides_other": "{count} hides",
+    "hidesMissing_one": "{count} hide is missing",
+    "hidesMissing_other": "{count} hides are missing",
+    "less": "Less came",
+    "lessOf": "Less came of {thing}",
+    "change": "Change",
+    "whichHide": "Which hide is missing?",
+    "here": "is here",
+    "notHere": "is missing",
+    "howMuch": "How much came",
+    "none": "Nothing of it",
+    "allOf": "All of it: {quantity}",
+    "most": "Its paper says {quantity}, not more",
+    "came": "It came",
+    "left": "It left",
+    "noteCame": "The numbers are what the other plant sent. Change only what is missing.",
+    "notePaper": "Give the driver the paper {paper}. The driver writes the hour on it.",
+    "needsNetwork": "This needs the network. What you said stays here",
+    "nothing": "Nothing came? Then press nothing: it stays on its way",
+    "offline": "No network. The pallet opens when it is back.",
+    "notFound": "This pallet is not for your plant, or its paper is not made yet.",
+    "isHere": "It is here already.",
+    "isGone": "It left already.",
+    "noRight": "Pallets between the plants are not in your role. Ask your team leader.",
+    "onItsWay": "It is on its way to {plant}",
+    "mark": "No label prints for these. Write the new number on it",
+    "old": "It says now:",
+    "relabel": "It has a new number here. Put the new label over the old one.",
+    "refused": {
+      "CHANGED": "Somebody said it already, or the office changed it. Look again",
+      "conflict": "Somebody said it already, or the office changed it. Look again",
+      "NOT_DRAFT": "Somebody said it already, or the office changed it. Look again",
+      "NOT_IN_TRANSIT": "It is here already, or the office changed it. Look again",
+      "NO_PAPER": "Its paper is not made. The office makes it first",
+      "NOT_YOURS": "Only who said it takes it back. Ask them, or tell the office",
+      "TOO_LATE": "Too late to take it back. Tell the office what is true",
+      "USED": "A part of it was moved or used already. Bring it back first",
+      "MORE": "More than its paper says cannot come in. Tell the office",
+      "NOT_THERE": "Nothing came: it stays on its way",
+      "NOT_ENOUGH_STOCK": "A part of it is not on its shelf any more. Tell the office: the paper has to be made again",
+      "LOT_NOT_SENT": "A part of it is on hold: Quality has to say yes first. Tell the office",
+      "NO_LOT_SERIES": "The office has to set up the numbers of this plant first. Tell it",
+      "offline": "No network. Try again when it is back",
+      "unavailable": "An error at the office: nothing was written. Try again, or tell the office",
+      "other": "This did not work. Tell the office"
+    }
+  },
+  "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then."
 }

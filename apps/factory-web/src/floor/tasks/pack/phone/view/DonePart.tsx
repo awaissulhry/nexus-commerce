@@ -8,7 +8,7 @@ import { floorNumber } from '../../../../format'
 import { TaskLine } from '../../../shared/view/TaskParts'
 import type { BenchCarton } from '../../carton/api'
 import type { Box } from '../api'
-import { samePerson, type LabelState } from '../model'
+import { oldLabelSays, samePerson, type LabelState } from '../model'
 import './box.css'
 
 /**
@@ -59,15 +59,18 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
             </span>
             <span>
               <strong>{several ? t('done.closedNo', { box: newest.carton.seq }) : t('done.title')}</strong>
-              <span className="fw-px-sub">{t('done.put')}</span>
+              <span className="fw-px-sub">
+                {newest.carton.grossWeightKg ? <bdi>{`${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg. `}</bdi> : null}
+                {/* No label came out: there is none to put on it, and the red row says what to do. */}
+                {newest.label === 'failed' || newest.label === 'old' ? null : t('done.put')}
+              </span>
             </span>
           </div>
-          {/* What the printed label says, so the right one goes on the right box: its number first. */}
+          {/* What the printed label says, so the right one goes on the right box: its number first. The weight is not on it unless somebody chose it. */}
           <div className="fw-px-label" dir="ltr">
             <strong>{t('done.boxOf', { box: newest.carton.cartonNumber ?? newest.carton.seq, boxes: newest.carton.cartonCount ?? boxes.length })}</strong>
             <span>
               <bdi>{t('home.pieces', { count: newest.carton.garments })}</bdi>
-              {newest.carton.grossWeightKg ? <bdi>{` · ${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg`}</bdi> : null}
             </span>
             <bdi>{`${box.number}-${newest.carton.seq}`}</bdi>
           </div>
@@ -99,7 +102,7 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
             icon={label === 'failed' || label === 'old' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
             tone={label === 'failed' || label === 'old' ? 'bad' : label === 'slow' || label === 'madePdf' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
-            note={`${label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}${carton.oldLabelMayCome ? ` ${carton.grossWeightKg ? t('done.two', { kg: floorNumber(Number.parseFloat(carton.grossWeightKg), model.locale) }) : t('done.twoPlain')}` : ''}`}
+            note={`${label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}${carton.oldLabelMayCome ? ` ${t(oldLabelSays(label, carton.oldLabelFirst))}` : ''}`}
             end={
               <>
                 {/* A label on its way or waiting at the printer comes out by itself: one more press would make two of it. */}

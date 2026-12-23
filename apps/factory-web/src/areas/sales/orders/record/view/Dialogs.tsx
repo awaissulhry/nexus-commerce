@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CalendarDays, Check, CheckCircle2 } from 'lucide-react'
 import { useFlowWords } from '../flow-words' // owr-s2-4 step 4 (M-46)
 import './promise-window.css' // owr-s2-4 step 4 (M-46)
@@ -14,7 +14,7 @@ import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money } from '../../../quotes/model'
 import type { Order } from '../../api'
-import { amountText, closeHeld, closeNeedsReason, dayInstant, linePromisesAllowed, mayIssueDepositInvoice, parseAmount, paymentProblems, promiseProblems, settlementWords, stillToPay } from '../../model'
+import { closeHeld, closeNeedsReason, dayInstant, linePromisesAllowed, promiseProblems, settlementWords, stillToPay } from '../../model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 import { CancelDialog, CloseLinesDialog, CompareDialog, CopyQuoteDialog, ReopenLinesDialog } from './DailyDialogs'
 import { SplitOrderDialog } from './SplitOrderDialog' // F-OP-111
@@ -28,8 +28,6 @@ import { customerNameOf } from '../../../../../lib/order-cells/customer-name' //
 import { isPromiseReasonCode, promiseReasonChoices, promiseReasonPreview } from '../../model'
 import { PROMISE_DAY_PAST, promiseOddOf } from '../../model' // owr-s4-f7 (row 33): warn, don't stop
 import { languageName } from '../../../../_shared/reasons/model'
-import type { PaymentNotice } from '../band/api' // owr-s4-f9 (row 32)
-import { noticeLineOf } from '../money/view/FlowMoney' // owr-s4-f9 (row 32): the notice in P's words
 
 // ---- F-CP-108 (customer page plan C2b; lane agreement (a), the order lead's yes): TYPE ONLY — Mark ready, Close order (and the Cancel
 // in DailyDialogs) are exported with the narrow part of the record's model and actions they read, so the Orders sheet's row mounts
@@ -41,8 +39,8 @@ export type CommandDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onRead
 // Send to SDI… here; Money's own in money/view/MoneyDialogs.tsx) read only these parts of the record's model and actions, so the money
 // door (record/money/door) mounts THESE windows on the customer's Money tab, never a copy. The record passes its whole model and actions,
 // as before: nothing here changes what they do.
-export type MoneyDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialog' | 'dialogProblem' | 'today' | 'schedule' | 'scheduleSteps' | 'settlement' | 'moneyPlan' | 'sentLink' | 'recorded' | 'margin' | 'priceCheck'>
-export type MoneyDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onSendLink' | 'onRecordPayment' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
+export type MoneyDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialog' | 'dialogProblem' | 'today' | 'schedule' | 'scheduleSteps' | 'settlement' | 'moneyPlan' | 'sentLink' | 'margin' | 'priceCheck'>
+export type MoneyDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onSendLink' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
 // ---- end F-CM-k2
 
 /** owr-s2-16 (prototype rec.js:483 `maxlength="200"`): the promise window's "Why (if you want)" — the office's own note. */
@@ -92,11 +90,6 @@ export function OrderDialogs({ order, model, actions }: { order: Order; model: O
     // Money (use-money-acts).
     case 'depositLink':
       return <LinkDialog order={order} requestId={dialog.requestId} model={model} actions={actions} />
-    case 'depositPayment': {
-      // owr-s4-f9 (OFFICE-ORDERS row 32): opened by a notice's "Record it…" — filled from it; once saved, the notice is answered RECORDED.
-      const notice = dialog.noticeId ? (model.flow?.notices?.rows?.find((row) => row.id === dialog.noticeId && row.state === 'OPEN') ?? null) : null
-      return <PaymentDialog order={order} requestId={dialog.requestId} model={model} actions={actions} notice={notice} onNoticeRecorded={notice ? () => actions?.flow?.onNotice?.(notice.id, 'RECORDED') : undefined} />
-    }
     case 'sdiSend':
       return <SdiDialog order={order} invoiceId={dialog.invoiceId} model={model} actions={actions} />
     // Overview (use-overview-acts; F-OO-210: Order facts' office note — the Orders sheet's own write).
@@ -473,114 +466,6 @@ export /* F-CM-k2 */ function LinkDialog({ order, requestId, model, actions }: {
       <Field label={t('link.message')} hint={t('link.messageHint')}>
         <Textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={2000} />
       </Field>
-    </Frame>
-  )
-}
-
-export /* F-CM-k2 */ function PaymentDialog({ order, requestId, model, actions, notice = null, onNoticeRecorded }: { order: Order; requestId: string; model: MoneyDialogModel; actions?: MoneyDialogActions; /** owr-s4-f9 (row 32): the customer's "I paid" notice it records (P rec.js:701). */ notice?: PaymentNotice | null; onNoticeRecorded?: () => void } /* F-CM-k2: type only */) {
-  const t = useT('orders')
-  const f = useFlowWords() // owr-s4-f9
-  const locale = useLocale()
-  const request = order.chain.depositRequests.find((entry) => entry.id === requestId)
-  const left = request ? stillToPay(request) : null
-  // owr-s4-f9 (row 32): from a notice — its amount (the price grain only: the read sends it only then), its day (never after today), the
-  // customer's note as the reference, how it was paid as the note; all may be changed.
-  const noticeDay = notice ? (notice.paidOn.slice(0, 10) > model.today ? model.today : notice.paidOn.slice(0, 10)) : null
-  const [amount, setAmount] = useState(model.draft?.amount ?? (notice?.amount !== undefined ? amountText(notice.amount, locale) : left !== null ? amountText(left, locale) : ''))
-  const [receivedOn, setReceivedOn] = useState(model.draft?.receivedOn ?? noticeDay ?? model.today)
-  const [reference, setReference] = useState(model.draft?.reference ?? notice?.note ?? '')
-  const [note, setNote] = useState(notice?.method ?? '')
-  // owr-s4-f9 (row 32): the save pressed HERE answered the notice RECORDED once it is done (never an earlier window's answer).
-  const pressed = useRef(false)
-  const recordedNow = model.recorded
-  useEffect(() => {
-    if (!recordedNow || !pressed.current || !onNoticeRecorded) return
-    pressed.current = false
-    onNoticeRecorded()
-  }, [recordedNow, onNoticeRecorded])
-  // F-OM-202 (P1-B1): the month is SOFT-locked (the API said so): why the payment goes into it anyway (3–500).
-  const [lockReason, setLockReason] = useState('')
-  const lockAsked = model.moneyPlan?.lockAsked ?? false
-  const lockHeld = lockAsked && (lockReason.trim().length < 3 || lockReason.trim().length > 500)
-  const asksInvoice = request?.fiscalDocument === 'TD02'
-  const mayIssue = request ? mayIssueDepositInvoice(request, model.can) : false
-  const [issue, setIssue] = useState(model.draft?.issue ?? mayIssue)
-  const recorded = model.recorded
-  if (!request) return null
-  const problems = paymentProblems({ amount, receivedOn, reference, today: model.today, left })
-  const firstProblem = problems.amount ?? problems.receivedOn ?? problems.reference ?? null
-  const held = model.busy ? t('held.busy') : firstProblem ? t(firstProblem) : lockHeld ? t('moneyTab.lock.problem') : null
-  const parsed = parseAmount(amount)
-  const go = () => {
-    if (parsed === null) return
-    pressed.current = true // owr-s4-f9
-    actions?.onRecordPayment?.(requestId, { amount: parsed, receivedOn, reference: reference.trim(), note: note.trim(), issue: asksInvoice && mayIssue && issue, ...(lockAsked ? { lockReason } : {}) })
-  }
-  const done = recorded ? (
-    <div className="fw-so-done" role="status">
-      <CheckCircle2 size={20} className="fw-so-ico is-ok" aria-hidden />
-      <span className="fw-so-stack">
-        <span>{t(recorded.depositRequest.status === 'PAID' ? 'payment.doneFull' : 'payment.donePart', { amount: money(recorded.payment.amount, request.currency, locale), reference: recorded.payment.externalRef })}</span>
-        {recorded.depositInvoice.invoice ? (
-          <span>{t(recorded.depositInvoice.filesPending ? 'payment.td02FilesPending' : 'payment.td02Issued', { number: recorded.depositInvoice.invoice.number ?? '—' })}</span>
-        ) : recorded.depositInvoice.required ? (
-          <span>{t('payment.td02Later')}</span>
-        ) : (
-          <span>{t('payment.td02NotNeeded')}</span>
-        )}
-      </span>
-    </div>
-  ) : undefined
-  return (
-    <Frame
-      title={t('payment.title', { number: order.number })}
-      width={520} // owr-s2-24: P/rec.js:699 moneyModal 'opay' "Record a payment" `.modal.paymodal`
-      held={held}
-      go={go}
-      goLabel={model.busy ? t('common.working') : parsed !== null ? t('payment.go', { amount: money(parsed, request.currency, locale) }) : t('payment.goEmpty')}
-      onClose={() => actions?.onDialog?.(null)}
-      problem={<DialogProblem model={model} />}
-      done={done}
-    >
-      <p className="fw-so-hint">{t('payment.body')}</p>
-      {/* owr-gh-s2-sdi-words (glitch hunt I3): the TD02 issued with the payment was refused (numbering, the company's or the customer's tax
-          data), so the payment was not recorded either: the way out — untick it, and the payment goes in while the TD02 follows. */}
-      {model.dialogProblem?.key.startsWith('problem.write.issue.') && asksInvoice && mayIssue && issue ? <Banner tone="info" title={t('payment.untick')} /> : null}
-      {/* owr-s4-f9 (row 32; P rec.js:701): "<customer> says it paid €X · how · day · ref …. Check the bank first." */}
-      {notice ? <Banner tone="info" title={f('notices.window', { says: noticeLineOf(notice, { customer: order.party ? customerNameOf(order.party) : '', price: model.can.price, locale, f }) })} /> : null}
-      <div className="fw-so-two">
-        <Field label={t('payment.amount')} hint={left !== null ? t('payment.amountHint', { left: money(left, request.currency, locale) }) : undefined} error={amount && problems.amount ? t(problems.amount) : undefined}>
-          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} autoComplete="off" />
-        </Field>
-        <Field label={t('payment.receivedOn')} error={problems.receivedOn ? t(problems.receivedOn) : undefined}>
-          <DateField value={receivedOn} onChange={setReceivedOn} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('payment.receivedOn')} />
-        </Field>
-      </div>
-      {problems.over && <Banner tone="info" title={t('payment.over', { left: money(left, request.currency, locale) })} />}
-      <Field label={t('payment.reference')} hint={t('payment.referenceHint')} error={reference !== '' && problems.reference ? t(problems.reference) : undefined}>
-        <Input value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" />
-      </Field>
-      <Field label={t('payment.note')}>
-        <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} autoComplete="off" />
-      </Field>
-      {/* F-OM-202 (P1-B1): asked once the API says the month is SOFT-locked; the payment then goes in with the reason. */}
-      {lockAsked ? (
-        <Field label={t('moneyTab.lock.label')} hint={t('moneyTab.lock.hint')} required>
-          <Textarea value={lockReason} onChange={(event) => setLockReason(event.target.value)} rows={2} maxLength={500} />
-        </Field>
-      ) : null}
-      {asksInvoice ? (
-        mayIssue ? (
-          <div className="fw-so-stack-tight">
-            <Checkbox checked={issue} onChange={(event) => setIssue(event.target.checked)} label={t('payment.issue')} />
-            <p className="fw-so-hint">{t(issue ? 'payment.issueHint' : 'payment.issueOff')}</p>
-          </div>
-        ) : (
-          <p className="fw-so-hint">{t('payment.issueByFinance')}</p>
-        )
-      ) : (
-        <p className="fw-so-hint">{t('payment.noInvoice')}</p>
-      )}
     </Frame>
   )
 }

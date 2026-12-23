@@ -120,7 +120,7 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
             <MailX size={18} aria-hidden />
             <span className="fw-cnx-cell">
               <b>{t(`card.returned.${looks}`)}</b>
-              <span className="fw-cnx-sub">{looks !== 'on' ? t(`card.returned.${looks}Line`) : returned.lookedAt ? t('card.returned.looked', { at: time(returned.lookedAt), count: returned.found }) : t('card.returned.notYet')}</span>
+              <span className="fw-cnx-sub">{looks === 'stopped' && returned.problem !== 'WRONG_PASSWORD' && returned.problem !== 'KEY_LOST' ? t('card.returned.noLine') : looks !== 'on' ? t(`card.returned.${looks}Line`) : returned.lookedAt ? t('card.returned.looked', { at: time(returned.lookedAt), count: returned.found }) : t('card.returned.notYet')}</span>
               {looks === 'on' && <span className="fw-cnx-sub">{t(mailbox.mode === 'FAKE' ? 'card.returned.practice' : 'card.returned.only')}</span>}
             </span>
             {canManage && (

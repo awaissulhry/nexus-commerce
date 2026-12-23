@@ -15,6 +15,8 @@
     "colourHint": "Il colore di un pannello: si offre solo la scelta del colore.",
     "material": "Un materiale e il suo colore",
     "materialHint": "La pelle per articolo e colore: si offre solo la scelta del materiale.",
+    "oneCustomer": "Ogni cliente con prodotti che offrono questo gruppo ne legge tutti i nomi. Una pelle per un solo cliente va in un gruppo a parte, offerto solo sui suoi prodotti.",
+    "newGroup": "Nuovo gruppo",
     "picking": "Scelti su preventivi e ordini: {colours} con un colore della libreria, {materials} con un materiale.",
     "save": "Salva",
     "discard": "Annulla",

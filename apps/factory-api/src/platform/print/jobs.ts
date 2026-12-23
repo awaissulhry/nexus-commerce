@@ -8,7 +8,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { composeLabel, type LabelInput, type LabelKind } from '@nexus/factory-domain/labels/model'
 import { labelZpl, MAX_LABEL_COPIES, withoutBodyData } from '@nexus/factory-domain/labels/zpl'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
-import { RelayError, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
+import { RelayError, type PracticePrinter, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
 import { getFile } from '../files/files'
@@ -28,7 +28,7 @@ import type { PrintRelays } from './service'
  *              company. One command `print.queue`: the job QUEUED, its audit row, the event print.job_queued. A floor
  *              device queues only at its own site (row-level security, and can() pins it to its site).
  *   dispatch   the worker's print.dispatch handler (handler.ts) hands the job to its printer's relay
- *              (adapters/print-relay; FAKE records and sends nothing): SENT with the relay's id (`print.markSent`); a
+ *              (adapters/print-relay; FAKE records and sends nothing, in a practice copy it says "printed" a moment later): SENT with the relay's id (`print.markSent`); a
  *              refusal counts a try (`print.recordAttempt`) and the handler tries again with backoff; after
  *              MAX_PRINT_ATTEMPTS tries, or a final refusal, FAILED (`print.fail`)
  *   report     the relay says the printer finished (PRINTED) or could not (FAILED): applyRelayReport (`print.relayReport`)
@@ -298,7 +298,7 @@ export async function retryJob(caller: CommandCaller, jobId: string, input: { ve
     writer,
     { name: 'print.retry', idempotencyKey, input: { jobId, ...input }, record: { type: 'PrintJob', id: jobId, expectedVersion: input.version, transition: { machine: printJobMachine, to: 'QUEUED' } } },
     async ({ tx, audit, emit }) => {
-      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null }, select: COMMON })
+      const row = await tx.printJob.update({ where: { id: jobId }, data: { attempts: 0, lastError: null, failedAt: null, sentAt: null, relayJobId: null }, select: COMMON })
       audit({ recordType: 'PrintJob', recordId: jobId, companyId: row.companyId, siteId: row.siteId, before: { status: before.status, attempts: before.attempts, lastError: before.lastError }, after: { status: row.status, attempts: 0, ...(floorDevice ? { deviceId: floorDevice } : {}) } })
       emit({ type: 'print.job_queued', subject: jobId, companyId: row.companyId, siteId: row.siteId, payload: { jobId, printerId: row.printerId, payloadKind: row.payloadKind } })
       return jobView(row)
@@ -378,24 +378,41 @@ export async function dispatchJob(tools: DispatchTools, caller: CommandCaller, j
   )) as (JobRow & { printer: { id: string; code: string; kind: 'LABEL_ZPL' | 'A4_PDF'; relay: PrintRelayKind; relayTarget: string; status: string; mode: 'DIRECT' | 'RELAY' | 'PDF' } }) | null
   if (!job || job.status !== 'QUEUED') return 'skipped'
   // B-W2b-391 (LOG-026): a DIRECT printer's job waits for its station (platform/print/direct); a PDF printer takes no job.
-  if (job.printer.mode === 'DIRECT') return 'skipped'
-
+  // The practice printer of a local copy takes it all the same: no tablet stands at it.
   const relay = tools.relays.relayFor(job.printer.relay)
+  if (job.printer.mode === 'DIRECT' && !relay?.practice) return 'skipped'
   const fail = async (error: string): Promise<DispatchOutcome> => {
     return (await recordDispatch(caller, job, { status: 'FAILED', error }, tools.causationId)) ? 'failed' : 'skipped'
   }
   if (job.printer.mode === 'PDF') return fail('This printer prints from the browser as a PDF: print the PDF there.')
   if (!relay) return fail('No print relay serves this printer here.')
+  let relayJobId: string | null = null
   try {
     if (job.printer.status !== 'ACTIVE') throw new PrintRetryError(`The printer is ${job.printer.status.toLowerCase()}.`)
-    const submission = await relay.submit(await relayJobOf(tools, caller, job))
-    return (await recordDispatch(caller, job, { status: 'SENT', relayJobId: submission.relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
+    const handed = await relayJobOf(tools, caller, job)
+    relayJobId = (await relay.submit(handed)).relayJobId
+    if (!(await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId))) return 'skipped'
+    if (relay.practice) hearPractice(relay.practice, caller, handed)
+    return 'sent'
   } catch (error) {
+    // The relay has it, only our note of it failed (it was taken back in that very moment): noted once more, never "not sent".
+    if (relayJobId !== null) return (await recordDispatch(caller, job, { status: 'SENT', relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
     const message = error instanceof PrintRetryError ? error.message : relayMessage(error)
     if (isFinalRelayError(error) || job.attempts + 1 >= MAX_PRINT_ATTEMPTS) return fail(message)
     if (!(await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId))) return 'skipped'
     throw new PrintRetryError(message)
   }
+}
+
+/**
+ * The practice printer's word, written down as a real relay's would be. Nobody waits for it: the next job goes on meanwhile. A job that moved on
+ * (taken back, or the copy was stopped) keeps its state, so what goes wrong here changes nothing.
+ */
+function hearPractice(printer: PracticePrinter, caller: CommandCaller, job: RelayJob): void {
+  void printer
+    .says(job)
+    .then((outcome) => (outcome === null ? null : applyRelayReport(caller, { jobId: job.jobId, outcome })))
+    .catch(() => null)
 }
 
 async function relayJobOf(tools: DispatchTools, caller: CommandCaller, job: JobRow & { printer: { id: string; code: string; kind: 'LABEL_ZPL' | 'A4_PDF'; relayTarget: string } }): Promise<RelayJob> {

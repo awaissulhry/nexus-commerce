@@ -13,6 +13,7 @@ async function refOf(status: string, rows: ReturnType<typeof hand>[]) {
   const asked: unknown[] = []
   const client = {
     portalOrderRequest: { findMany: async () => [] },
+    brandOrderProduction: { findMany: async () => [] },
     salesOrder: { findMany: async () => [order('o1', status)] },
     salesOrderStepSet: {
       findMany: async (args: { where: unknown }) => {

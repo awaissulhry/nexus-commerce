@@ -125,6 +125,8 @@ export interface DocumentWords {
     readonly customs: string
     readonly noCommercialValue: string
     readonly prepayment: string
+    /** A deposit without an invoice of its own: from a company outside Italy, or for a business of the EU. */
+    readonly prepaymentAbroad: string
   }
   /** B-W2b-409 (LOG-086, LOG-095): the commercial invoice's facts and its fixed notices. */
   readonly customs: {
@@ -267,7 +269,7 @@ const IT: DocumentWords = {
       "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di " +
       "Interscambio (SdI), consultabile nell'area riservata del sito dell'Agenzia delle Entrate.",
     courtesyCopyAbroad: "Copia di cortesia, priva di valore fiscale. L'originale è la fattura elettronica trasmessa tramite il Sistema di Interscambio (SdI).",
-    proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla consegna o al pagamento.',
+    proformaAbroad: 'Fattura proforma: questo documento non è una fattura. La fattura sarà emessa alla partenza della merce.',
     customsValuesAbroad: 'Valori dichiarati ai fini doganali.',
     purchaseOrder: "Indicare il numero di questo ordine sul documento di trasporto e sulla fattura.",
     sample: 'ESEMPIO - documento non valido',
@@ -284,6 +286,7 @@ const IT: DocumentWords = {
     customs: 'Valori indicati ai fini doganali.',
     noCommercialValue: 'Campioni senza valore commerciale: valore indicato ai soli fini doganali.',
     prepayment: "Richiesta di pagamento: la fattura d'acconto sarà emessa al ricevimento del pagamento.",
+    prepaymentAbroad: 'Richiesta di pagamento: quanto pagato sarà tolto dalla fattura della merce.',
   },
   // B-W2b-409 (LOG-086, LOG-095)
   customs: {
@@ -426,7 +429,7 @@ const EN: DocumentWords = {
       'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange ' +
       'system (SdI), available in your reserved area of the Agenzia delle Entrate website.',
     courtesyCopyAbroad: 'Courtesy copy with no fiscal value. The original is the electronic invoice sent through the Italian exchange system (SdI).',
-    proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.',
+    proformaAbroad: 'Proforma invoice: this document is not an invoice. The invoice is issued when the goods leave.',
     customsValuesAbroad: 'Values declared for customs purposes.',
     purchaseOrder: 'Please quote this order number on your delivery note and invoice.',
     sample: 'SAMPLE - not a valid document',
@@ -441,6 +444,7 @@ const EN: DocumentWords = {
     customs: 'Values stated for customs purposes.',
     noCommercialValue: 'Samples of no commercial value: value stated for customs purposes only.',
     prepayment: 'Payment request: the advance invoice is issued when the payment is received.',
+    prepaymentAbroad: 'Payment request: what is paid is taken off the invoice of the goods.',
   },
   // B-W2b-409 (LOG-086, LOG-095)
   customs: {

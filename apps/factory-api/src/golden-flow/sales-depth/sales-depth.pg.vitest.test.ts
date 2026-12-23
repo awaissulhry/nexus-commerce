@@ -620,7 +620,7 @@ describe('the W2b-5 golden flow: an inquiry to a confirmed order with options an
 
   // ---- P: planning ---------------------------------------------------------------------------------------------------------------
 
-  it('P01 the planner runs the plan for A1: the confirmed orders become planned work orders, their materials from the multi-level explosion (the liner’s own materials, the name’s thread)', async () => {
+  it('P01 the planner runs the plan for A1: the confirmed orders become planned work orders, their materials from the multi-level explosion (the liner’s own materials); no order counts sewing thread', async () => {
     const { run } = await ok(P.planner, 'POST', '/planning/runs', { siteId: siteA1(), note: 'Golden W2b-5' }, 201)
     expect(run.status).toBe('DONE')
     keep(run.id)
@@ -630,7 +630,7 @@ describe('the W2b-5 golden flow: an inquiry to a confirmed order with options an
     expect(G.planned.jkt05).toMatchObject({ kind: 'MAKE', status: 'PLANNED', held: null })
     expect((G.planned.jkt05.sizes as Json[]).map((size) => [size.size, size.quantity])).toEqual([['50', 10], ['52', 20], ['54', 10]])
     expect(G.planned.jkt02).toMatchObject({ kind: 'MAKE', status: 'PLANNED' })
-    // The multi-level explosion: the liner (a sub-assembly, chosen by the option) is made, its wadding bought; the name's thread too.
+    // The multi-level explosion: the liner (a sub-assembly, chosen by the option) is made, its wadding bought.
     const lines = (await ok(P.planner, 'GET', `/planning/runs/latest?siteId=${siteA1()}&shortOnly=true`)).lines as Json[]
     const lineOf = (code: string) => lines.find((line) => line.item?.code === code)
     const sourcesOf = (code: string) => ((lineOf(code)?.sources ?? []) as Json[]).map((source) => source.orderNumber)
@@ -638,7 +638,8 @@ describe('the W2b-5 golden flow: an inquiry to a confirmed order with options an
     expect(sourcesOf('SEED-CMP-500')).toContain(G.order.number)
     expect(lineOf('SEED-TXT-520')).toMatchObject({ action: 'BUY' })
     expect(sourcesOf('SEED-TXT-520')).toContain(G.order.number)
-    expect(sourcesOf('SEED-THR-530')).toContain(G.order.number)
+    // The thread of the name is on the list of the jacket; no order counts it, so the plan asks nobody to buy it.
+    expect(lineOf('SEED-THR-530')).toBeUndefined()
     // The red jackets have no liner: their order is no source of the wadding.
     expect(sourcesOf('SEED-TXT-520')).not.toContain(G.order2.number)
     G.protectorLine = lineOf('SEED-PRO-300')

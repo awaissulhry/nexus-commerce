@@ -19,6 +19,9 @@ const giveRow = z.object({
   things: z.number(), missing: z.array(thing.extend({ waitsForQuality: z.boolean().optional() })), nothingHere: z.boolean(),
 })
 export type GiveRow = z.infer<typeof giveRow>
+/** Pallets between our plants. */
+const palletRows = z.object({ rows: z.array(z.object({ id: z.string(), number: z.string(), plant: z.string(), things: z.number(), first: z.string(), packages: z.number().nullable(), due: z.string().nullable(), late: z.boolean(), startedBefore: z.boolean() })), more: z.number() })
+export type PalletRow = z.infer<typeof palletRows>['rows'][number]
 const callRow = z.object({
   id: z.string(), place: z.string(), department: departmentLookSchema.nullable(), reason: z.string().nullable(), words: z.string().nullable(), quantity: z.string().nullable(), sentAt: z.string(), minutes: z.number(),
   coming: z.boolean(), basket: z.string().nullable(), workOrderId: z.string().nullable(), givenAt: z.string().nullable(),
@@ -37,6 +40,7 @@ export const homeSchema = z.object({
   putAway: z.object({ tasks: z.array(taskSchema), more: z.boolean() }).nullable(),
   send: z.object({ boxes: z.number(), more: z.boolean() }).nullable(),
   count: z.object({ places: z.array(countPlace), more: z.number() }).nullable(),
+  transfers: z.object({ comes: palletRows, goes: palletRows }).nullable().optional(),
   unread: z.array(z.string()),
 })
 export type WarehouseHome = z.infer<typeof homeSchema>
@@ -54,6 +58,9 @@ export async function readHome(api: ApiClient, person: string): Promise<TaskOutc
 const placeSchema = z.object({ atWarehouse: z.boolean(), lastTime: z.boolean().optional() })
 export const readAtWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorRead(api, '/floor/session/warehouse', { schema: placeSchema })
 export const goToWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorWrite(api, 'POST', '/floor/session/warehouse', { body: {}, schema: placeSchema })
+
+/** The server counts the seconds of an Undo; this phone's clock, right or wrong, only measures them from now. */
+export const undoFromNow = <T extends { readonly undoSeconds: number }>({ undoSeconds, ...answer }: T): Omit<T, 'undoSeconds'> & { readonly undoUntil: string } => ({ ...answer, undoUntil: new Date(Date.now() + undoSeconds * 1_000).toISOString() })
 
 /** The way back of what this person did a moment ago (give, move, count): the whole act, by any of its moves. */
 export const takeBack = (api: ApiClient, moveId: string, key: string = newIdempotencyKey()) => floorWrite(api, 'POST', `/inventory/now/acts/${seg(moveId)}/back`, { body: {}, schema: z.object({ actId: z.string() }), idempotencyKey: key })

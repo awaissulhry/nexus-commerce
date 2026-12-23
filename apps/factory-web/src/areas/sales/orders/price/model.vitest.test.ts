@@ -58,6 +58,9 @@ describe('"Set the price" of one order', () => {
     expect(heldOf(priced, {}, false, false)?.key).toBe('held.same')
     expect(heldOf(priced, { 'l-1': '620,00' }, false, false)?.key).toBe('held.same')
     expect(heldOf(priced, { 'l-1': '600' }, false, false)).toBeNull()
+    // Our second person said no to it: the same price is not asked, another one is, and without the tick nothing is held back.
+    const refused = view({ lines: [line({ price: '620.0000' })], state: { state: 'SET', missing: 0, who: [], mine: true, at: null, second: 'NO' } })
+    expect([heldOf(refused, {}, true, false)?.key, heldOf(refused, { 'l-1': '600' }, true, false), heldOf(refused, { 'l-1': '600' }, false, false)]).toEqual(['held.saidNo', null, null])
   })
 
   it('asks the customer by itself, except when nobody there reads prices or the prices are theirs already', () => {

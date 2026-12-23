@@ -1,10 +1,12 @@
+import type { Prisma } from '@nexus/factory-db'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
-import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, type Actor, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { isRowWarning, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-domain/sales/order-import/importer'
 import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { styleBrandWhere } from '../../product/styles/store'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { seasonByCode } from '../seasons/store'
@@ -71,7 +73,8 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     if (refusedAt(answers, at)) continue
     const code = text(order.header.customer) ?? ''
     const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true, teamPartyId: true /* s2-lines-tabs */ } })
-    if (!party) {
+    // A customer whose orders this person does not see is one nobody has.
+    if (!party || !can(actor, ORDERS_VIEW, { companyId, partyId: party.id })) {
       all({ column: 'customer', message: `No customer ${code} in this company.` })
       continue
     }
@@ -96,18 +99,20 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       if (twin) all({ column: 'customerPo', code: ORDER_PO_USED, overridable: true, message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the PO number is another order's.` })
     }
     if (refusedAt(answers, at)) continue
-    // Each line: the style by code, the colourway by code or name (as the office picks them).
+    // Each line: the style by code, the colourway by code or name (as the office picks them). The customer's own and its team's are the order's to
+    // take (the rule PRIVATE_LABEL), also for who reaches the customer and not its team; any other customer's is one nobody has.
+    const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
+    const reached = anyOf([styleBrandWhere(actor, ORDERS_VIEW) as WhereClause, { brandPartyId: { in: own } }]) as Prisma.StyleWhereInput
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
-      const style = await client.style.findFirst({ where: { code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true } })
+      const style = await client.style.findFirst({ where: { AND: [{ code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, reached] }, select: { id: true, code: true } })
       if (!style) {
         rowsOf.forEach((index) => answers[index]!.push({ column: 'style', message: `No style ${line.style} in this company.` }))
         continue
       }
       // s2-lines-tabs (the brand wall, D7): everyone's colours and this customer's own (or its team's: the rule PRIVATE_LABEL); a colour made
       // for another customer reads as no colour of the style.
-      const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
       const colourways = await client.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] }, select: { id: true, code: true, name: true } })
       const colourway = colourways.find((row) => row.code.toLowerCase() === line.colour.toLowerCase()) ?? colourways.find((row) => row.name.toLowerCase() === line.colour.toLowerCase())
       if (!colourway) {

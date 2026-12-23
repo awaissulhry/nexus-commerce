@@ -22,7 +22,7 @@ import { INVENTORY_HIDES_DEFINITIONS, INVENTORY_HIDES_PERMISSIONS } from '../../
 // B-W2b-100: one shade lot per order (inventory.shade.override: a hide of another shade lot let through with the reason).
 import { INVENTORY_SHADE_DEFINITIONS, INVENTORY_SHADE_PERMISSIONS } from '../../inventory/reservations/permissions'
 // B-W2b-326: transfers between sites (inventory.transfers.manage).
-import { INVENTORY_TRANSFERS_DEFINITIONS, INVENTORY_TRANSFERS_PERMISSIONS } from '../../inventory/transfers/permissions'
+import { INVENTORY_TRANSFERS_DEFINITIONS, INVENTORY_TRANSFERS_FLOOR_PERMISSIONS, INVENTORY_TRANSFERS_PERMISSIONS } from '../../inventory/transfers/permissions'
 import { INVOICES_DEFINITIONS, INVOICES_PERMISSIONS } from '../../invoicing/permissions'
 import { LINK_SESSION_PERMISSIONS as LINK_SESSION_NAMES, LINKS_OFFICE_PERMISSIONS } from '../../links/permissions'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '../../numbering/permissions'
@@ -1261,6 +1261,7 @@ export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PR
   ...PRODUCTION_CUTISSUE_FLOOR_PERMISSIONS,
   // B-W2b-299: a running count counted by scanning every unit at the device's site (never a cost).
   ...INVENTORY_COUNTS_DEPTH_FLOOR_PERMISSIONS,
+  ...INVENTORY_TRANSFERS_FLOOR_PERMISSIONS,
   // owb- (D3, R56): a basket moved forward by hand on a phone; back and the steps by the team leader (never a scan or pay).
   // owr- (D11 line 3): + taking back the give the device just made (production.baskets.takeBackOwn, in the same list).
   ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS,

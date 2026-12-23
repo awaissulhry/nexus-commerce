@@ -19,7 +19,7 @@ export const declarationView = output({
   version: z.number().int(),
   companyId: id(),
   partyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   protocolNumber: z.string(),
   protocolDate: businessDate(),
   year: z.number().int(),

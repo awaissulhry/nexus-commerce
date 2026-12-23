@@ -214,7 +214,13 @@ export interface PaidBefore {
   readonly amountMinor: MinorUnits
   /** False: this invoice cannot take it whole; it is said, and not taken off. */
   readonly takenOff: boolean
+  /** Not taken off: what becomes of it (absent: it stays for the next invoice). */
+  readonly stays?: DepositStays | undefined
 }
+
+/** Money of a deposit that is on no invoice: it waits for the next one; no goods are left and all is paid, it is more than the orders ask; or it is not on an invoice that is still open. */
+export const DEPOSIT_STAYS = ['NEXT', 'OVER', 'NOT_HERE'] as const
+export type DepositStays = (typeof DEPOSIT_STAYS)[number]
 
 /** The totals, computed by the issuing module (one rounding point, A1 §2.1); the layout only prints them. */
 export interface DocumentTotals {
@@ -315,6 +321,8 @@ export interface ProformaFacts {
   readonly noCommercialValue?: boolean | null
   /** PREPAYMENT: the day the payment is asked by. */
   readonly dueDate?: BusinessDate | null
+  /** PREPAYMENT: the deposit gets no invoice of its own; what is paid comes off the invoice of the goods. */
+  readonly noDepositInvoice?: boolean | null
   /** CUSTOMS: the number of parcels (at least 1), their gross weight and the goods' net weight in kilograms (Decimal(18,4)). */
   readonly packages?: number | null
   readonly grossWeightKg?: DecimalString | null
@@ -365,6 +373,8 @@ export interface PaperBank {
 export interface DocumentPayment {
   readonly method?: string | null
   readonly bank?: PaperBank | null
+  /** What to write in the transfer; absent: the paper's own number. */
+  readonly reference?: string | null
   readonly instalments?: readonly { readonly dueDate?: BusinessDate | null; readonly amountMinor: MinorUnits }[]
 }
 

@@ -1,5 +1,5 @@
 import { CHARGE_KINDS, TYPED_CHARGE_KINDS, type ChargeKind, type Invoice, type InvoiceLine, type LineInput, type QueueDdt } from '../../_shared/api'
-import { ddtHeld, lineInputsOf, parsePrice, parseQuantity, PAYABLE, type FinanceAbilities, type Phrase } from '../../_shared/model'
+import { ddtHeld, knownName, lineInputsOf, parsePrice, parseQuantity, PAYABLE, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Deferred, DeferredGroup, ReturnCredit, ReturnCreditSkip } from './api'
 
 /**
@@ -76,7 +76,7 @@ export function bulkWords(picked: ReadonlyArray<{ ddtId: string; partyId: string
   const first = picked[0]
   const one = !!first && picked.every((row) => row.partyId === first.partyId)
   const ids = deferredDdtIds(deferred)
-  if (one && picked.every((row) => ids.has(row.ddtId))) return phrase('deferred.bulk', { count: picked.length, customer: first.customer.legalName })
+  if (one && picked.every((row) => ids.has(row.ddtId))) return phrase('deferred.bulk', { count: picked.length, customer: knownName(first.customer) })
   return phrase('deferred.bulkPlain', { count: picked.length })
 }
 

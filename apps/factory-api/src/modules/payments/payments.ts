@@ -15,6 +15,7 @@ import { serverClock } from '../../core/time'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { markDepositPaid } from '../sales/deposits/deposits'
 import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
@@ -362,7 +363,7 @@ export async function listPayments(caller: CommandCaller, query: ListPaymentsQue
       where,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
-      select: { id: true, companyId: true, partyId: true, method: true, amount: true, currency: true, receivedOn: true, externalRef: true, status: true, createdAt: true, party: { select: { legalName: true } }, allocations: { select: { amount: true, invoiceId: true, depositRequestId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+      select: { id: true, companyId: true, partyId: true, method: true, amount: true, currency: true, receivedOn: true, externalRef: true, status: true, createdAt: true, party: { select: { legalName: true, tradeName: true } }, allocations: { select: { amount: true, invoiceId: true, depositRequestId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
     }),
   )
   const page = rows.slice(0, query.limit)
@@ -379,7 +380,7 @@ export async function listPayments(caller: CommandCaller, query: ListPaymentsQue
         id: row.id,
         companyId: row.companyId,
         partyId: row.partyId,
-        partyName: row.party.legalName,
+        partyName: partyNameOf(row.party),
         method: row.method,
         amount: asMoney('price', row.amount),
         allocated: asMoney('price', allocated),
@@ -416,9 +417,12 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
   const note = blankToNull(body.note)
   if (!note) throw new ValidationError('Say why the allocation is taken back.', [{ path: 'body/note', message: 'Required.' }])
   const { result } = await command(caller, { name: 'payments.reverseAllocation', idempotencyKey, input: { paymentId, allocationId, note }, record: { type: 'Payment', id: payment.id } }, async (tools) => {
-    const original = isUuid(allocationId) ? await tools.tx.paymentAllocation.findFirst({ where: { id: allocationId, paymentId: payment.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true } }) : null
+    const original = isUuid(allocationId) ? await tools.tx.paymentAllocation.findFirst({ where: { id: allocationId, paymentId: payment.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFrom: { select: { depositRequestId: true } } } }) : null
     if (!original) throw new NotFoundError('Allocation not found.')
     await lockMoney(tools.tx, tools.context, 'payment', payment.id)
+    // Money of a deposit that moved onto this invoice: one step back puts it on the deposit again.
+    const from = original.invoiceId ? (original.carriedFrom?.depositRequestId ?? null) : null
+    if (from) await lockMoney(tools.tx, tools.context, 'deposit', from)
     if (original.invoiceId) await lockMoney(tools.tx, tools.context, 'invoice', original.invoiceId)
     else await lockMoney(tools.tx, tools.context, 'deposit', original.depositRequestId!)
     if (original.reversalOfId) throw new InvalidStateError('This row is a reversal itself; it is not taken back.')
@@ -437,6 +441,16 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
       data: { id, companyId: payment.companyId, partyId: payment.partyId, paymentId: payment.id, invoiceId: original.invoiceId, depositRequestId: original.depositRequestId, amount: -original.amount, reversalOfId: original.id, note, createdAt: tools.now, createdById: actorIdOf(tools) },
       select: { id: true },
     })
+    const deposit = from ? await tools.tx.depositRequest.findUnique({ where: { id: from }, select: { id: true, status: true } }) : null
+    if (deposit && (deposit.status === 'OPEN' || deposit.status === 'PAID')) {
+      // The customer paid it on the deposit: it lies there again, for the right invoice. Naming this reversal keeps it off this one (deposit-waiting notOntoOf).
+      const backId = newId()
+      await tools.tx.paymentAllocation.create({
+        data: { id: backId, companyId: payment.companyId, partyId: payment.partyId, paymentId: payment.id, depositRequestId: deposit.id, amount: original.amount, carriedFromId: id, note, createdAt: tools.now, createdById: actorIdOf(tools) },
+        select: { id: true },
+      })
+      tools.audit({ action: 'payments.backOnDeposit', recordType: 'PaymentAllocation', recordId: backId, companyId: payment.companyId, after: { paymentId: payment.id, depositRequestId: deposit.id, reversalId: id, notOntoInvoiceId: original.invoiceId, amount: markMoney('price', original.amount) }, reason: note })
+    }
     // B-W1-51: taking money back unsettles a settled order (order.unsettled), announced at the end.
     await settleOrders(tools, original.invoiceId ? await ordersOfInvoices(tools.tx, [original.invoiceId]) : await ordersOfRequests(tools.tx, [original.depositRequestId!]))
     const target: AllocationTarget = original.invoiceId ? 'INVOICE' : 'DEPOSIT_REQUEST'

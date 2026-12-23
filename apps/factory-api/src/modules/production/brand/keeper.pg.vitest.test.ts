@@ -384,7 +384,7 @@ describe('B-MS-004: the stage set by hand (design A; R2, R6, R7)', () => {
   /** A stage set by hand, as B-MS-005's command writes it: `stage` equals it, with a reason, a made-up note, when and by whom. */
   const setByHand = (orderId: string, stage: string) =>
     admin(
-      `UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = now(), "stageSet" = $2::"BrandStage", "stageSetReason" = 'OUTAGE', "stageSetNote" = 'Made-up: the tablets were down all morning.', "stageSetAt" = now(), "stageSetById" = $3, version = version + 1 WHERE key = $1`,
+      `UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = now(), "stageSet" = $2::"BrandStage", "farthestStage" = NULL, "farthestAt" = NULL, "stageSetReason" = 'OUTAGE', "stageSetNote" = 'Made-up: the tablets were down all morning.', "stageSetAt" = now(), "stageSetById" = $3, version = version + 1 WHERE key = $1`,
       [`brand-production:${orderId}`, stage, owner],
     )
   /** The order's own History rows of a hand stage the keeper ended. */

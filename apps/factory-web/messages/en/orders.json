@@ -888,37 +888,7 @@
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"
   },
-  "payment": {
-    "title": "Record the deposit payment · {number}",
-    "body": "Type the bank transfer as it reached the account. It is placed on this deposit, never more than it still asks.",
-    "amount": "Amount received",
-    "amountHint": "Still to pay: {left}",
-    "receivedOn": "Received on",
-    "reference": "Bank reference (CRO / TRN)",
-    "referenceHint": "As the bank statement shows it; one reference is recorded once.",
-    "note": "Note for the office (optional)",
-    "issue": "Issue the deposit invoice (TD02) now",
-    "issueHint": "The TD02 gets its number now; your authenticator code is asked.",
-    "untick": "To record the payment now, untick “Issue the deposit invoice (TD02) now”: the payment goes in, and the TD02 is issued once the reason above is fixed.",
-    "issueOff": "The payment is recorded now; the TD02 follows by itself a moment later (if its checks refuse it, finance issues it from the deposit).",
-    "issueByFinance": "The TD02 follows by itself a moment after the payment; if its checks refuse it, a person with the right to issue invoices issues it.",
-    "noInvoice": "No deposit invoice follows this deposit (its VAT rule).",
-    "over": "More than is left: {left} goes on the deposit, the rest stays on the payment.",
-    "go": "Record {amount}",
-    "goEmpty": "Record the payment",
-    "doneFull": "{amount} recorded ({reference}): the deposit is paid.",
-    "donePart": "{amount} recorded ({reference}): part of the deposit is still to pay.",
-    "td02Issued": "Deposit invoice {number} issued.",
-    "td02FilesPending": "Deposit invoice {number} issued; its files are still being made.",
-    "td02Later": "The deposit invoice (TD02) follows by itself in a moment; if its checks refuse it, finance issues it from the deposit.",
-    "td02NotNeeded": "No deposit invoice follows.",
-    "problem": {
-      "amount": "Type an amount above zero, e.g. 1872,00",
-      "date": "Choose the day it arrived",
-      "future": "A payment is recorded once it arrived",
-      "reference": "Type the bank's reference"
-    }
-  },
+
   "sdiSend": {
     "title": "Send {number} to SDI",
     "body": "The deposit invoice of {date} goes to the Exchange System, which delivers it to the customer. It cannot be changed after.",
@@ -1022,7 +992,6 @@
     "title": "Confirm it's you",
     "confirm": "Confirm",
     "sentence": {
-      "td02": "Issuing the deposit invoice gives it its number for good. Type the code from your authenticator app.",
       "sdi": "Sending an invoice to SDI cannot be undone. Type the code from your authenticator app.",
       "waive": "Waiving a payment the customer owes in advance is the owner’s decision. Type the code from your authenticator app."
     },
@@ -1045,6 +1014,8 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
+      "sdiDepositNotSent": "The invoice of the deposit did not reach the tax office, so this one stays here too. Try again in a few minutes.",
+      "sdiDepositRefused": "The tax office refused the invoice of the deposit. Repair that one first, then send this one.",
       "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "issue": {
@@ -3041,7 +3012,8 @@
       "until": "Until they answer, the row waits under Waiting on {customer}.",
       "go": "Ask {customer}",
       "doneEmail": "Asked {customer}: an e-mail went to {email}, and the task is in its portal.",
-      "donePortal": "Asked in {customer}'s portal: no e-mail address on file."
+      "donePortal": "Asked in {customer}'s portal: no e-mail address on file.",
+      "doneAfterYes": "A second person of the factory answers about the price first. {customer} is asked by itself, after their yes."
     },
     "menu": {
       "label": "More for this row",
@@ -3157,12 +3129,16 @@
       "chargeWaitsYes": "Charge added · the total went up: the order now waits for {customer}'s yes. Ask {customer} on Changes › Customer's agreement.",
       "plainEmail": "Saved · asked {customer} by e-mail.",
       "plainPortal": "Saved · asked in {customer}'s portal: no e-mail address on file.",
+      "plainAfterYes": "Saved. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "changedEmail": "Saved · {changed} changed · asked {customer} by e-mail.",
       "changedPortal": "Saved · {changed} changed · asked in {customer}'s portal: no e-mail address on file.",
+      "changedAfterYes": "Saved · {changed} changed. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "waitsEmail": "Saved · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "waitsPortal": "Saved · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "waitsAfterYes": "Saved · waiting for production: {waits} — decide on this page. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "bothEmail": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "bothPortal": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "bothAfterYes": "Saved · {changed} changed · waiting for production: {waits} — decide on this page. A second person of the factory answers first. Before that nothing goes to {customer}: no question and no deposit.",
       "askedAlready": "{customer} is asked already: the ask waits under Waiting on {customer}."
     },
     "request": {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { findCustomers, openItems } from '../_shared/api'
-import { allocationsOf } from '../_shared/model'
+import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, refreshSuggestions, reverseMatch, type BankLine, type BankStatement, type LineCounts } from './api'
 import { BANK_BAR, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
@@ -204,7 +204,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     const line = current.value
     if (!line) return
     const best = bestOf(line)
-    const customer = best ? { id: best.partyId, name: best.party.legalName } : null
+    const customer = best ? { id: best.partyId, name: knownName(best.party) } : null
     setChoose({ line, customer, q: line.counterpartyName ?? '', customers: null, customersProblem: null, items: null, itemsProblem: null, typed: {}, writeOff: { on: false, reason: 'ROUNDING', note: '' }, busy: false, problems: null, lockAsked: false, lockReason: '' })
     if (customer) void loadItems(customer.id)
     else void searchCustomers(line.counterpartyName ?? '')

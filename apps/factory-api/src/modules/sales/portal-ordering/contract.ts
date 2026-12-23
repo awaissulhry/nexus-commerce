@@ -15,7 +15,7 @@ import { CUSTOM_LINE_KINDS, CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sal
 // B-CP-077: the accept's line map.
 import { ACCEPT_MAP_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-CQ-030
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-CQ-030
 // od-s s.3 (order start): the draft's subject; Make style draft takes the Inquiry's body.
 import { styleDraftBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 // od-s s.4 (order start; addendum R1–R3): a row's sizing and open choices; Still open (information only).

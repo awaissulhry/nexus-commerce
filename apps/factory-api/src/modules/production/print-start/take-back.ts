@@ -37,6 +37,8 @@ interface PrintStands {
   readonly print: { readonly id: string; readonly day: string; readonly createdAt: Date; readonly createdById: string | null } | null
   /** Every print that goes back with it, that one too. */
   readonly printIds: readonly string[]
+  /** The lines it started; null: the whole order. */
+  readonly lineIds: readonly string[] | null
   readonly stands: readonly StandsOn[]
   readonly workOrders: readonly { readonly id: string; readonly number: string; readonly status: string }[]
 }
@@ -48,14 +50,13 @@ export type WhichPrint = 'LAST' | 'ALL' | { readonly id: string }
 export async function printStandsOf(db: Reader, orderId: string, which: WhichPrint = 'LAST'): Promise<PrintStands> {
   const standing = await db.orderPrint.findMany({ where: { salesOrderId: orderId, ...STANDING_PRINT }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, createdAt: true, createdById: true, pages: true } })
   const row = typeof which === 'object' ? standing.find((one) => one.id === which.id) : standing[0]
-  if (!row) return { print: null, printIds: [], stands: [], workOrders: [] }
+  if (!row) return { print: null, printIds: [], lineIds: null, stands: [], workOrders: [] }
   const print = { id: row.id, createdAt: row.createdAt, createdById: row.createdById, day: row.createdAt.toISOString().slice(0, 10) }
-  // Of several, each has a page row for every line it started (./start.ts); one alone, or all of them: the whole order.
-  const part = which !== 'ALL' && standing.length > 1 ? linesOfPages(row.pages) : null
+  const part = which === 'ALL' ? null : await linesStartedBy(db, row, standing.length)
   const printIds = which === 'ALL' ? standing.map((one) => one.id) : [row.id]
   const workOrders = await workOrdersOfPrint(db, orderId, part)
   const ids = workOrders.map((entry) => entry.id)
-  if (ids.length === 0) return { print, printIds, stands: [], workOrders }
+  if (ids.length === 0) return { print, printIds, lineIds: part, stands: [], workOrders }
   const baskets = await db.bundle.findMany({ where: { workOrderId: { in: ids } }, select: { id: true, code: true, cutLogIds: true, madeAtPrint: true } })
   const basketIds = baskets.map((entry) => entry.id)
   const scanned = basketIds.length === 0 ? [] : await db.operationScan.findMany({ where: { bundleId: { in: basketIds } }, select: { bundleId: true }, distinct: ['bundleId'] })
@@ -77,7 +78,17 @@ export async function printStandsOf(db: Reader, orderId: string, which: WhichPri
     stuck: workOrders.filter((entry) => !(workOrderMachine.transitions[entry.status as WorkOrderStatus] ?? []).includes('CANCELLED')).map((entry) => ({ id: entry.id, number: entry.number, onHold: entry.status === 'ON_HOLD' })),
     shared: workOrders.filter((entry) => others.has(entry.id)).map((entry) => ({ id: entry.id, number: entry.number, orders: [...others.get(entry.id)!].sort() })),
   })
-  return { print, printIds, stands, workOrders }
+  return { print, printIds, lineIds: part, stands, workOrders }
+}
+
+/**
+ * The lines a print started: it kept the structure of each (../structures/keep). One from before that kept none, or of an order whose parts each have a
+ * page row for every line: those; else null, the whole order.
+ */
+async function linesStartedBy(db: Reader, print: { readonly id: string; readonly pages: unknown }, standing: number): Promise<string[] | null> {
+  const kept = await db.orderLineStructureKept.findMany({ where: { printId: print.id }, select: { salesOrderLineId: true } })
+  if (kept.length > 0) return kept.map((line) => line.salesOrderLineId)
+  return standing > 1 ? linesOfPages(print.pages) : null
 }
 
 /** The order's work orders that are on the floor, of these lines (null: all): a repair of a sold garment is not the order's production, a first piece is no part of a print. */

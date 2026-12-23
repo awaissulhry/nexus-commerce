@@ -26,6 +26,8 @@ export const sdiView = output({
   /** Where it stands in words, and the next step. */
   state: output({ code: z.enum(SDI_STATE_CODES), title: z.string(), explanation: z.string(), next: output({ action: z.enum(SDI_NEXT_ACTIONS), words: z.string() }) }),
   canSend: z.boolean(),
+  /** The deposits' invoices that go before it in the same press; one that was `refused` is repaired first. */
+  depositsFirst: z.array(output({ id: id(), number: z.string(), refused: z.boolean() })),
   /** REJECTED: the last day to send the corrected file again (five working days after the NS). */
   deadline: output({ deadline: z.string(), workingDaysLeft: z.number().int(), overdue: z.boolean() }).nullable(),
   /** REJECTED: the checks the resend runs, each with where to fix it. */

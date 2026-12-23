@@ -56,7 +56,7 @@ export const nowContract = defineContract({
           hides: z.number().int().nullable(),
           lots: z.number().int(),
           lot: output({ id: id(), code: z.string() }).nullable(),
-          /** Null: it is on hold, a customer's own, or finished pieces. */
+          /** Null: it is on hold, a customer's own, finished pieces, or a thing that is not counted for orders (planning/counted). */
           forOrders: decimal.nullable(),
           missing: decimal.nullable(),
           free: decimal.nullable(),
@@ -202,6 +202,8 @@ export const countWindowContract = defineContract({
           colour: colour.nullable(),
           lot: output({ id: id(), code: z.string() }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
+          /** Whose it is, when a customer gave it. */
+          owner: z.string().nullable(),
           onHold: z.boolean(),
           says: decimal,
         }),

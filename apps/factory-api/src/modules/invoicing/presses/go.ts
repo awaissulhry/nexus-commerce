@@ -129,6 +129,7 @@ async function followInvoice(runtime: PressRuntime, person: CommandCaller, start
   if (asked.taxOffice && !outcomeOf(row).taxOffice) {
     let taxOffice: PressOutcome['taxOffice']
     try {
+      // (The deposits' invoices it takes off go before it: sdi/send.ts.)
       const { sdi } = await sendToSdi(runtime.files, runtime.sdi, person, row.recordId, {}, `press-sdi.${row.id}`, () => undefined)
       const failed = sdi.sends.at(-1)?.status === 'FAILED'
       taxOffice = { state: failed ? 'NOT_SENT' : 'SENT', problem: failed ? 'NO_ANSWER' : null }

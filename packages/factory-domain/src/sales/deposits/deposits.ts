@@ -92,14 +92,30 @@ export interface BankDetails {
 /** The account as a sentence names it: its IBAN, or its number. */
 export const accountWords = (bank: Pick<BankDetails, 'iban' | 'accountNumber'>, language: DocumentLanguage): string => (bank.iban ? `IBAN ${bank.iban}` : `${language === 'it' ? 'numero di conto' : 'account number'} ${bank.accountNumber ?? ''}`)
 
-/** B-OM-009 (order money tab M3-B7): what the reference names — the quote and version, or the order (a request made on an order). */
-export type DepositDocumentKind = 'QUOTE' | 'ORDER'
+/** A bank takes letters, digits and these signs in a transfer's words; anything else becomes a space. */
+export const bankWords = (text: string): string => text.replace(/[^A-Za-z0-9/\-?:().,'+ ]+/g, ' ').replace(/ {2,}/g, ' ').trim()
 
-/** The reference (causale) the customer writes on the transfer: the quote and version it pays for, or (B-OM-009) the order. */
-export function depositReference(documentNumber: string, language: DocumentLanguage, kind: DepositDocumentKind = 'QUOTE'): string {
-  // B-OM-009: a request made on an order names the order ("Acconto ordine SO-…"), never a quotation it is not.
-  if (kind === 'ORDER') return language === 'it' ? `Acconto ordine ${documentNumber}` : `Deposit order ${documentNumber}`
-  return language === 'it' ? `Acconto offerta ${documentNumber}` : `Deposit quotation ${documentNumber}`
+/**
+ * The short code of one deposit ("D48213907"), made from its id: always the same, and in the bank's words it names this deposit alone. A customer
+ * copies it into the transfer; the bank matching finds it (payments/matching). It is no number of a series: it says nothing about how many there are.
+ */
+export const depositCode = (requestId: string): string => `D${(BigInt(`0x${requestId.replace(/-/g, '').slice(-12)}`) % 100_000_000n).toString().padStart(8, '0')}`
+
+/** What a deposit is for, as its customer calls it: the order by its PO or its own number, the quote by its own number. */
+export interface DepositNamed {
+  readonly order: { readonly customerRef: string | null; readonly customerSeq: number | null } | null
+  readonly quote: { readonly customerSeq: number | null } | null
+}
+
+/**
+ * The reference (causale) the customer writes on the transfer: what it is for in the customer's own numbers, then the deposit's code. Never a
+ * number of the office's series.
+ */
+export function depositReference(requestId: string, named: DepositNamed, language: DocumentLanguage): string {
+  const order = bankWords(named.order?.customerRef ?? '').slice(0, 35).trim() || (named.order?.customerSeq ?? '').toString()
+  const quote = (named.quote?.customerSeq ?? '').toString()
+  const words = language === 'it' ? { deposit: 'Acconto', order: 'ordine', quote: 'offerta' } : { deposit: 'Deposit', order: 'order', quote: 'quote' }
+  return [words.deposit, ...(order ? [words.order, order] : quote ? [words.quote, quote] : []), depositCode(requestId)].join(' ')
 }
 
 export interface PaymentInstructions {
@@ -120,13 +136,11 @@ export function paymentInstructions(input: {
   readonly currency: CurrencyCode
   readonly dueDate: BusinessDate
   readonly kind: DepositKind
-  readonly documentNumber: string
+  readonly reference: string
   readonly bank: BankDetails | null
   readonly language: DocumentLanguage
-  /** B-OM-009: what the document number is (absent: a quote). */
-  readonly documentKind?: DepositDocumentKind | undefined
 }): PaymentInstructions {
-  const reference = depositReference(input.documentNumber, input.language, input.documentKind ?? 'QUOTE')
+  const { reference } = input
   const amount = formatMoney(input.amount, input.currency, input.language)
   const due = formatDate(input.dueDate, input.language)
   const bank = input.bank

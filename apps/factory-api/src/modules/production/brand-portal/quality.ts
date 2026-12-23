@@ -36,6 +36,7 @@ import { reasonWords } from '../../../platform/reasons/service'
 import { partnerOrder, portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { namesOf, readLines, type PortalLine } from '../../sales/portal-orders/store'
 import { GOODS_LINE_KINDS, hasProductionPart } from '../brand/facts'
+import { releasedOfCells } from '../brand/released'
 import { PRODUCTION_HOLD_WORDS, QUALITY_HOLD_WORDS, readProductionRows, readProductionSettings, type ProductionSettings } from './access'
 import { NOT_IN_PRODUCTION } from './read'
 
@@ -130,18 +131,12 @@ async function readOwnWork(db: FactoryClient, level: ProductionShareLevel, party
 }
 
 /**
- * Released and reversed pieces of each of its cells. A release its own inspector took back at once (the quick undo: a slip of the finger)
- * never happened for the customer: neither released nor taken back.
+ * The pieces quality let go of each of its cells: the most at one time. One that was taken back to be looked at again stays let go for its
+ * customer (what goes back is seen in the office only); a release its own inspector undid at once was none.
  */
 async function readCellCounts(db: FactoryClient, cells: readonly OwnCell[]): Promise<CellCount[]> {
-  const cellIds = cells.map((cell) => cell.id)
-  if (cellIds.length === 0) return []
-  const released = await db.qualityRelease.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } })
-  const reversed = await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } })
-  const slips = new Map((await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds }, quiet: true }, _sum: { quantity: true } })).map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  const releasedOf = new Map(released.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  const reversedOf = new Map(reversed.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: (releasedOf.get(cell.id) ?? 0) - (slips.get(cell.id) ?? 0), reversed: (reversedOf.get(cell.id) ?? 0) - (slips.get(cell.id) ?? 0) }))
+  const released = await releasedOfCells(db, cells.map((cell) => cell.id))
+  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: released.get(cell.id)?.most ?? 0 }))
 }
 
 /** The final inspections of its single-customer work orders (a cancelled one never), with their defects and issued reports. */
@@ -346,7 +341,6 @@ export async function productionQuality(app: FastifyInstance, request: FastifyRe
         colourway: colourway ? { code: colourway.code, name: colourway.name } : null,
         ordered: sizes.reduce((sum, size) => sum + size.ordered, 0),
         released: sizes.reduce((sum, size) => sum + size.released, 0),
-        reversed: sizes.reduce((sum, size) => sum + size.reversed, 0),
         sizes: sizes.map((size) => ({ ...size })),
         sharedWork,
         sharedWorkWords: sharedWork ? SHARED_WORK_WORDS : null,

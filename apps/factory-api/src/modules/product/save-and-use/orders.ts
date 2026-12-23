@@ -102,17 +102,20 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const line of onOlder) ways.set(line.id, await pickedRoute(tx, line.id, to.id))
   const left = new Set(orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id))
   const lines = onOlder.filter((line) => !inParts.has(line.orderId) || waits.has(thingOfPiece({ salesOrderId: line.orderId, line })) || (!left.has(line.orderId) && ways.get(line.id) === null))
-  // A prepared work order goes along only whole: every line of it that stands on an older version goes, and of named orders (`only`) it makes
+  // One that is on hold never changes (the database holds it too): its orders keep their version, and are named. A prepared work order goes along only whole: every line of it that stands on an older version goes, and of named orders (`only`) it makes
   // nothing for another one. Else it keeps its version, and so does each order that is prepared in it.
   const goes = new Set(lines.map((line) => line.id))
   const lineById = new Map(all.map((line) => [line.id, line]))
   const mayGo = (workOrder: Prepared): boolean => {
+    if (workOrder.held) return false
     const mine = workOrder.lineIds.map((id) => lineById.get(id))
     if (ticks.only && !(mine.length > 0 && mine.every((line) => line !== undefined && ticks.only!.includes(line.orderId)))) return false
     return mine.every((line) => line === undefined || goes.has(line.id) || line.styleRevisionId === null || !older.includes(line.styleRevisionId))
   }
   const prepared = everyPrepared.filter(mayGo)
-  const heldTogether = new Set(everyPrepared.filter((workOrder) => !mayGo(workOrder)).flatMap((workOrder) => workOrder.lineIds.filter((id) => goes.has(id)).map((id) => lineById.get(id)!.orderId)))
+  const ordersIn = (workOrder: Prepared) => workOrder.lineIds.filter((id) => goes.has(id)).map((id) => lineById.get(id)!.orderId)
+  const onHold = new Set(everyPrepared.filter((workOrder) => workOrder.held).flatMap(ordersIn))
+  const heldTogether = new Set(everyPrepared.filter((workOrder) => !mayGo(workOrder)).flatMap(ordersIn))
   const yesses = await saidYesTo(tx, lines.map((line) => ({ ...line, styleRevisionId: line.styleRevisionId! })), versions, to)
 
   const lineOf = (orderId: string) => lines.filter((line) => line.orderId === orderId)
@@ -131,7 +134,7 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
     })
     if (why) stays.set(order.id, why)
   }
-  for (const id of heldTogether) if (!stays.has(id)) stays.set(id, 'TOGETHER')
+  for (const id of heldTogether) if (!stays.has(id)) stays.set(id, onHold.has(id) ? 'HELD' : 'TOGETHER')
   const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
   const together = prepared.map((workOrder) => [...new Set(workOrder.lineIds.flatMap((id) => orderOfLine.get(id) ?? []))])
   for (const [index, workOrder] of prepared.entries()) if (await draftHeld(tx, workOrder)) for (const id of together[index]!) if (!stays.has(id)) stays.set(id, 'PLANNED')
@@ -183,16 +186,18 @@ interface Prepared {
   readonly siteId: string
   readonly companyId: string
   readonly styleRevisionId: string | null
+  /** On hold since before its release. */
+  readonly held: boolean
   readonly lineIds: readonly string[]
 }
 /** Work orders that are prepared and not started, on one of these versions. */
 async function preparedOf(tx: CommandTx, styleId: string, on: readonly string[]): Promise<Prepared[]> {
   const rows = await tx.workOrder.findMany({
     where: { styleId, styleRevisionId: { in: [...on] }, kind: { notIn: ['REPAIR', 'SAMPLE'] }, OR: BEFORE_START },
-    select: { id: true, number: true, siteId: true, companyId: true, styleRevisionId: true, sizes: { select: { salesOrderLineId: true } } },
+    select: { id: true, number: true, siteId: true, companyId: true, styleRevisionId: true, status: true, sizes: { select: { salesOrderLineId: true } } },
     orderBy: { id: 'asc' },
   })
-  return rows.map(({ sizes, ...row }) => ({ ...row, lineIds: [...new Set(sizes.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))] }))
+  return rows.map(({ sizes, status, ...row }) => ({ ...row, held: status === 'ON_HOLD', lineIds: [...new Set(sizes.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))] }))
 }
 
 type Picked = { readonly rowId: string; readonly routeId: string }

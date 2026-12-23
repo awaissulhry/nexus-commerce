@@ -42,8 +42,8 @@ export interface TransferDdtFacts {
   readonly reasonText: string | null
   readonly transportBy: TransferTransport
   readonly carrier: { readonly name: string; readonly vatNumber?: string | null } | null
-  /** When the goods left (ISO 8601 UTC). */
-  readonly startAt: string
+  /** When the goods left (ISO 8601 UTC); null: the paper is made before, and the driver writes it on it. */
+  readonly startAt: string | null
   readonly appearance: string
   readonly packages: number
   readonly grossWeightKg: string

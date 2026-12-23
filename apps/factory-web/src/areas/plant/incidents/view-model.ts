@@ -112,7 +112,7 @@ export type RecordDialog =
   | { readonly kind: 'action'; readonly actionId: string | 'new'; readonly mode: 'view' | 'make' | 'done' | 'cancel' | 'edit'; readonly draft: ActionDraft; readonly machines: Read<readonly PickedMachine[]> | null; readonly busy: boolean; readonly problem: Problem | null }
   | { readonly kind: 'filing'; readonly draft: FilingDraft; readonly busy: boolean; readonly problem: Problem | null; readonly done: readonly string[] }
   | { readonly kind: 'photo'; readonly busy: boolean; readonly problem: Problem | null }
-  | { readonly kind: 'peopleNote'; readonly then: 'people' | 'filings' }
+  | { readonly kind: 'peopleNote'; readonly then: 'people' | 'filings' | 'who' }
 
 export interface FilingsOpen {
   readonly filings: readonly InailFiling[]
@@ -164,6 +164,8 @@ export interface IncidentRecordActions {
   onFilingDraft?: (draft: FilingDraft) => void
   onFilingSave?: () => void
   onFilingNeeded?: (filing: InailFiling, needed: boolean) => void
+  /** "0 days" of a hurt person taken back. */
+  onDaysAgain?: (person: IncidentPerson) => void
   onOpenReceipt?: (filing: InailFiling) => void
   onPhoto?: (photo: CapturedPhoto) => void
   onPhotoOpen?: (fileId: string) => void

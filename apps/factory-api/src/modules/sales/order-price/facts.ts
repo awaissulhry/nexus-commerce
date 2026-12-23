@@ -4,7 +4,7 @@ import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
-import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
+import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, knownPriceOf, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import type { OrderPriceKind } from '@nexus/factory-domain/sales/order-price/contracts'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -72,6 +72,8 @@ export interface PriceFacts {
   readonly second: 'WAITS' | 'NO' | null
   /** Why the invoice of a line waits, by the line; a line that may be invoiced is not in it. */
   readonly holds: ReadonlyMap<string, PriceHold>
+  /** The price of each line the customer knows (./counted); null: it never read one. */
+  readonly known: ReadonlyMap<string, string | null>
 }
 export interface AgreedElsewhere {
   readonly id: string
@@ -185,13 +187,18 @@ function bySizeOf(row: { readonly priceToFollow: boolean; readonly quantity: num
   return row.sizes.map((size) => ({ size: size.size, pieces: size.quantity, price: text(size.unitPrice) ?? line }))
 }
 
-async function orderPriceLines(db: Reader, record: PriceRecord): Promise<PriceLine[]> {
+const orderPriceLines = async (db: Reader, record: PriceRecord): Promise<PriceLine[]> => pricedOrderLines(db, [record.id])
+
+/** The goods lines of these orders with their prices as they stand, order by order. */
+export async function pricedOrderLines(db: Reader, orderIds: readonly string[]): Promise<(PriceLine & { readonly orderId: string })[]> {
+  if (orderIds.length === 0) return []
   // A line that is closed whole before it ever had a price (the same pieces in another colour) asks for none.
-  const rows = (await db.salesOrderLine.findMany({ where: { orderId: record.id, takenOut: false }, select: { id: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: { seq: 'asc' } })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
+  const rows = (await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, takenOut: false }, select: { id: true, orderId: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
   const leathers = await orderLineLeathers(db, rows.map((row) => row.id))
   const lines = rows.map((row) => ({ ...row, materialValueId: leathers.get(row.id) ?? null }))
   const names = await namesOf(db, lines)
-  return lines.map((row): PriceLine => ({
+  return lines.map((row) => ({
+    orderId: row.orderId,
     lineId: row.id,
     version: row.version,
     styleId: row.styleId,
@@ -220,6 +227,8 @@ export interface GivenLine {
   readonly bySize?: readonly SizePrice[] | null
   /** What each size cost before, when one of them had a price of its own: one price for the line took them away. */
   readonly sizesBefore?: readonly SizePrice[]
+  /** It is the price the customer typed for this line: that is their yes to it, whatever they answer about the others. */
+  readonly own?: true
 }
 export interface GivenRow {
   readonly givenId: string
@@ -246,10 +255,10 @@ export function givenOf(after: unknown): GivenRow | null {
     givenId: row.givenId,
     approvalRequestId: typeof row.approvalRequestId === 'string' ? row.approvalRequestId : null,
     ...(row.askAfterYes === true ? { askAfterYes: true } : {}),
-    lines: row.lines.flatMap((entry: { lineId?: unknown; before?: unknown; byHand?: unknown; price?: unknown; bySize?: unknown; sizesBefore?: unknown }) => {
+    lines: row.lines.flatMap((entry: { lineId?: unknown; before?: unknown; byHand?: unknown; price?: unknown; bySize?: unknown; sizesBefore?: unknown; own?: unknown }) => {
       const price = plain(entry.price)
       const sizesBefore = sizesOf(entry.sizesBefore)
-      return typeof entry.lineId === 'string' && price !== null ? [{ lineId: entry.lineId, before: plain(entry.before), byHand: plain(entry.byHand), price, bySize: sizesOf(entry.bySize), ...(sizesBefore ? { sizesBefore } : {}) }] : []
+      return typeof entry.lineId === 'string' && price !== null ? [{ lineId: entry.lineId, before: plain(entry.before), byHand: plain(entry.byHand), price, bySize: sizesOf(entry.bySize), ...(sizesBefore ? { sizesBefore } : {}), ...(entry.own === true ? { own: true as const } : {}) }] : []
     }),
   }
 }
@@ -452,15 +461,19 @@ export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, o
   const newest = asks[0] ?? null
   const ask: PriceAskRow | null = newest && { id: newest.id, status: newest.status as ApprovalStatus, lines: given.find((row) => row.approvalRequestId === newest.id)?.lines ?? [], answer: newest.answer, askedAt: newest.createdAt, answeredAt: newest.answeredAt }
   const byHand = await agreedElsewhereOf(db, record, newest?.answeredAt ?? null, sources)
-  const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? 'NOT_ASKED' : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
-  const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
   const second = record.kind === 'ORDER' ? await priceYesOpen(db, record.id) : null
+  // Asked for, but it waited for our second person and never went out: no answer is there, so nothing is invoiced as if it were.
+  const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? (row.askAfterYes && second === null ? 'NO_ANSWER' : 'NOT_ASKED') : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
+  const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
   const holds = new Map<string, PriceHold>()
+  const known = new Map<string, string | null>()
   for (const line of options.holds === false ? [] : lines) {
-    const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: saidOf(row) })))
+    const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: one.own ? 'YES' : saidOf(row) })))
     const all = [...story, ...told.filter((one) => one.lineId === line.lineId)].sort((one, other) => other.at.getTime() - one.at.getTime())
-    const hold = priceHoldOf(line, all, byHand?.lines.find((one) => one.lineId === line.lineId) ?? null) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
+    const spoken = byHand?.lines.find((one) => one.lineId === line.lineId) ?? null
+    known.set(line.lineId, knownPriceOf(line, all, spoken))
+    const hold = priceHoldOf(line, all, spoken) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
     if (hold) holds.set(line.lineId, hold)
   }
-  return { record, lines, ask, byHand, second, holds, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
+  return { record, lines, ask, byHand, second, holds, known, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
 }

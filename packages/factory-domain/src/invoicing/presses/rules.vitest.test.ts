@@ -66,9 +66,17 @@ describe('the mail of an invoice', () => {
     expect(small).not.toMatch(/Please pay/)
     expect(invoiceMail({ ...facts, language: 'it', open: 0, kept: 7_800 }).body).toMatch(/Del vostro acconto restano .*78,00.* per la prossima fattura\./)
     expect(invoiceMail({ ...facts, creditNote: true, kept: 7_800 }).body).not.toContain('78')
+    // Nothing more will be invoiced: it is theirs.
+    const over = invoiceMail({ ...facts, before: facts.total, kept: 7_800, stays: 'OVER' }).body
+    expect(over).toContain('You paid €78.00 more than the order asks: tell us if we send it back or keep it for your next order.')
+    expect(over).not.toContain('next invoice')
+    // An invoice is still open and it lies on none: only that is said.
+    const notHere = invoiceMail({ ...facts, before: 0, kept: 7_800, stays: 'NOT_HERE' }).body
+    expect(notHere).toContain('€78.00 of your deposit is not on this invoice.')
+    expect(notHere).not.toMatch(/next invoice|more than the order/)
     // Given back since: the paper still takes it off, the mail says what is true now.
     const back = invoiceMail({ ...deposit, before: 0 }).body
-    expect(back).toMatch(/We gave €10\.00 of the deposit on the invoice back to you\.\nStill to pay: €122\.00\./)
+    expect(back).toMatch(/€10\.00 of the deposit on the invoice is no longer counted here\.\nStill to pay: €122\.00\./)
     expect(back).not.toContain('Deposit paid')
     // A credit note in between is named.
     expect(invoiceMail({ ...deposit, credited: 2_000, open: 10_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nCredit note: €20\.00\.\nStill to pay: €92\.00\./)

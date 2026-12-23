@@ -6,6 +6,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, problemsError, refuse } from './access'
 import { startFatalReport } from './filings'
+import { isOurs, keepFatalBell } from './owed'
 
 /**
  * The people involved, corrected in the office (B-W2b-125; QHS-270; design plant.incidents record "People involved": "Injured
@@ -79,6 +80,15 @@ function peopleChanged(tools: CommandTools, incident: Incident): void {
   tools.emit({ type: 'incident.changed', subject: incident.id, companyId: incident.companyId, siteId: incident.siteId, payload: { incidentId: incident.id, number: incident.number, change: 'PEOPLE_CHANGED', status: 'OPEN' } })
 }
 
+/** Of a fatal accident: the report of the one hurt person, and the bells while nobody wrote whose it is. */
+async function afterPeople(tools: CommandTools, incident: Incident): Promise<void> {
+  if (incident.severity === 'FATAL') {
+    await startFatalReport(tools, incident, false)
+    await keepFatalBell(tools, incident)
+  }
+  peopleChanged(tools, incident)
+}
+
 async function guard(caller: CommandCaller, incidentId: string) {
   const context = officeOf(caller)
   const place = await placeOf(caller, incidentId)
@@ -97,8 +107,7 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
     await checkPerson(tools.tx, incident, body, null)
     await tools.tx.incidentPerson.create({ data: { id, siteId: incident.siteId, incidentId, ...rowData(body), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : body.colleague ? 'COLLEAGUE' : 'OUTSIDE' } })
-    if (incident.severity === 'FATAL') await startFatalReport(tools, incident)
-    peopleChanged(tools, incident)
+    await afterPeople(tools, incident)
     return { person: { id, version: 1 } }
   })
   return { ...result, replayed }
@@ -120,10 +129,12 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
     // A filing names an injured person of the company: they stay that while it does (the filing's own guard reads them at insert only).
     if (before._count.inailFilings > 0 && (data.involvement !== 'INJURED' || data.employeeId !== before.employeeId)) refuse(refusalOf('PERSON_HAS_FILING', 'involvement'))
     const changedFields = (Object.keys(data) as (keyof typeof data)[]).filter((field) => JSON.stringify(data[field]) !== JSON.stringify((before as Record<string, unknown>)[field]))
-    await tools.tx.incidentPerson.update({ where: { id: personId }, data: { ...data, version: before.version + 1, updatedAt: tools.now }, select: { id: true } })
+    // The answer "no report by days" is of this person, hurt. A colleague who gets their name is the same person; another staff record, somebody
+    // from outside or somebody who was not hurt is not.
+    const other = data.involvement !== 'INJURED' || !isOurs(data) || (data.employeeId !== null && before.employeeId !== null && data.employeeId !== before.employeeId) ? { noDaysReportAt: null, noDaysReportById: null } : {}
+    await tools.tx.incidentPerson.update({ where: { id: personId }, data: { ...data, ...other, version: before.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.editIncidentPerson', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, after: { changed: changedFields } })
-    if (incident.severity === 'FATAL') await startFatalReport(tools, incident)
-    peopleChanged(tools, incident)
+    await afterPeople(tools, incident)
     return { person: { id: personId, version: before.version + 1 } }
   })
   return { ...result, replayed }
@@ -141,7 +152,7 @@ export async function removePerson(caller: CommandCaller, incidentId: string, pe
     if (before._count.inailFilings > 0) refuse(refusalOf('PERSON_HAS_FILING'))
     await tools.tx.incidentPerson.delete({ where: { id: personId }, select: { id: true } })
     tools.audit({ action: 'safety.removeIncidentPerson', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, before: { incidentId, involvement: before.involvement } })
-    peopleChanged(tools, incident)
+    await afterPeople(tools, incident)
     return { person: { id: personId, removed: true } }
   })
   return { ...result, replayed }

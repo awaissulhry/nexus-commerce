@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Tag, Toggle } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
@@ -400,22 +401,26 @@ function EveryCustomer({ model, view, actions }: { model: StyleDepthModel; view:
   // Who it reaches stands beside the tick before it is pressed.
   const { count, names } = view.everyCustomer.portals
   const who = count > 0 ? t('label.every.who', { count, names: `${names.join(', ')}${count > names.length ? ' …' : ''}` }) : null
+  const { only } = view.everyCustomer
   return (
-    <KeyValue
-      className="fw-sdp-every"
-      items={[
-        {
-          label: t('label.every.title'),
-          value: (
-            <span className="fw-st-inline">
-              <Toggle checked={view.everyCustomer.on} disabled={!!held} onChange={(next) => void actions?.onEveryCustomer?.(next)} aria-label={t('label.every.title')} title={held ? t(held) : undefined} />
-              {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
-            </span>
-          ),
-          hint: held && held !== 'hold.busy' ? t(held) : [t('label.every.what'), ...(who ? [who] : [])].join(' '),
-        },
-      ]}
-    />
+    <>
+      <KeyValue
+        className="fw-sdp-every"
+        items={[
+          {
+            label: t('label.every.title'),
+            value: (
+              <span className="fw-st-inline">
+                <Toggle checked={view.everyCustomer.on} disabled={!!held} onChange={(next) => void actions?.onEveryCustomer?.(next)} aria-label={t('label.every.title')} title={held ? t(held) : undefined} />
+                {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
+              </span>
+            ),
+            hint: held && held !== 'hold.busy' ? t(held) : [t('label.every.what'), ...(who ? [who] : [])].join(' '),
+          },
+        ]}
+      />
+      {only && model.can.manage ? <Banner tone="warning" title={only.name === null ? t('label.every.onlyOne') : t('label.every.only', { name: only.name })} /> : null}
+    </>
   )
 }
 
@@ -465,9 +470,8 @@ function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: Pri
 
 function SoldDialog({ model, view, value, actions }: { model: StyleDepthModel; view: PrivateLabelView; value: boolean; actions?: StyleDepthActions }) {
   const t = useDepthT()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useStateOf([value], '')
   const held = soldHeld(model, view) ?? (value === view.soldUnderOurName ? 'label.held.same' : reason.length > 500 ? 'hold.long' : null)
-  useEffect(() => setReason(''), [value])
   const brand = view.brand?.name ?? ''
   return (
     <Modal

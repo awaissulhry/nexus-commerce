@@ -102,7 +102,7 @@ export interface SearchState<T> {
 }
 
 export interface StyleRecordViewModel {
-  /** The shipments that left with a paper that was taken back here, in words. */
+  /** What left already with a paper that was taken back or replaced here: the whole sentence. */
   readonly wentOut?: string | null
   /** `/w/<company>`. */
   prefix: string

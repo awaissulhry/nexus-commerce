@@ -20,3 +20,16 @@ export async function sentElsewhere(db: Reader, invoiceIds: readonly string[]): 
   const last = new Map(rows.map((row) => [row.recordId, (row.after as { sent?: unknown } | null)?.sent === true]))
   return new Set([...last].flatMap(([id, sent]) => (id && sent ? [id] : [])))
 }
+
+/**
+ * The deposit invoices an invoice takes off that the tax office does not have, by their number: never sent, a send that failed, or refused
+ * there (`refused`: a person repairs it first). They go before the invoice, for it takes off what the tax office must know. One a person said
+ * went another way is there.
+ */
+export async function depositsUnsentOf(db: Reader, invoiceId: string): Promise<{ readonly id: string; readonly number: string; readonly refused: boolean }[]> {
+  const lines = await db.invoiceLine.findMany({ where: { invoiceId, depositInvoiceId: { not: null } }, select: { depositInvoiceId: true } })
+  const ids = [...new Set(lines.map((line) => line.depositInvoiceId!))]
+  const rows = ids.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: ids }, docType: 'TD02', status: { in: ['ISSUED', 'ERROR', 'REJECTED'] } }, select: { id: true, number: true, status: true }, orderBy: { number: 'asc' } })
+  const elsewhere = await sentElsewhere(db, rows.map((row) => row.id))
+  return rows.flatMap((row) => (row.number && !elsewhere.has(row.id) ? [{ id: row.id, number: row.number, refused: row.status === 'REJECTED' }] : []))
+}

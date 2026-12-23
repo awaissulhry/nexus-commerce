@@ -11,6 +11,8 @@ export const boxLabelSchema = z.object({
   editable: z.boolean(),
   values: z.array(z.object({ rowId: z.string(), name: z.string(), value: z.string().nullable() })),
   due: z.array(z.object({ parcelId: z.string(), number: z.number() })),
+  /** What the printer said of each box's last label. */
+  prints: z.array(z.object({ parcelId: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) })).optional(),
 })
 export type BoxLabel = z.infer<typeof boxLabelSchema>
 

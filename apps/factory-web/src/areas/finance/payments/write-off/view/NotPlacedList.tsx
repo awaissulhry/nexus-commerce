@@ -11,7 +11,7 @@ import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { dayInstant, money } from '../../../_shared/model'
+import { dayInstant, knownName, money } from '../../../_shared/model'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES } from '../../riba/depth'
 import type { UnappliedPayment } from '../api'
 // N33: the filter bar.
@@ -76,7 +76,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
           <span className="fw-fin-cell-sub fw-fin-code">{data.externalRef}</span>
         </span>
       ) : null
-    const CustomerCell = ({ data }: ICellRendererParams<UnappliedPayment>) => (data ? <span className="fw-fin-ellipsis">{data.party.legalName}</span> : null)
+    const CustomerCell = ({ data }: ICellRendererParams<UnappliedPayment>) => (data ? <span className="fw-fin-ellipsis">{knownName(data.party)}</span> : null)
     const amount = (field: 'amount' | 'unplacedAmount') => ({ data }: ICellRendererParams<UnappliedPayment>) => (data ? <span className="fw-fin-num">{money(data[field], data.currency, locale)}</span> : null)
     const WaitCell = ({ data }: ICellRendererParams<UnappliedPayment>) =>
       data ? (

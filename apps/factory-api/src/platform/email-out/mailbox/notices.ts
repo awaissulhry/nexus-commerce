@@ -17,8 +17,8 @@ import { mailboxOf } from './account'
 
 const changed = emailEvents.find((event) => event.type === 'email.mailbox_changed')!
 const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full', CODES: 'notifications.mailbox.codes', LINKS: 'notifications.mailbox.links', REFUSES: 'notifications.mailbox.refuses', RETURNS_STOPPED: 'notifications.mailbox.returnsStopped' } as const
-const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected', LIMIT_SET: 'notifications.mailbox.limitSet', RETURNS_ON: 'notifications.mailbox.returnsOn', RETURNS_OFF: 'notifications.mailbox.returnsOff' } as const
-type Payload = { readonly accountId: string; readonly change: string; readonly byId?: string | undefined; readonly dailyLimit?: number | undefined }
+const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', CONNECTED_LOOKS: 'notifications.mailbox.connectedLooks', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected', LIMIT_SET: 'notifications.mailbox.limitSet', RETURNS_ON: 'notifications.mailbox.returnsOn', RETURNS_OFF: 'notifications.mailbox.returnsOff' } as const
+type Payload = { readonly accountId: string; readonly change: string; readonly byId?: string | undefined; readonly looks?: boolean | undefined; readonly dailyLimit?: number | undefined }
 const keyOf = (change: string, byId: string | undefined) => (change in KEYS ? KEYS[change as keyof typeof KEYS] : byId && change in DONE_BY ? DONE_BY[change as keyof typeof DONE_BY] : null)
 
 export const MAILBOX_RULES: readonly FanOutRule[] = Object.freeze([
@@ -26,8 +26,8 @@ export const MAILBOX_RULES: readonly FanOutRule[] = Object.freeze([
     name: 'email.mailboxStopped',
     events: [changed.type],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const { accountId, change, byId, dailyLimit } = changed.payload.parse(raw) as Payload
-      const messageKey = keyOf(change, byId)
+      const { accountId, change, byId, looks, dailyLimit } = changed.payload.parse(raw) as Payload
+      const messageKey = keyOf(change === 'CONNECTED' && looks ? 'CONNECTED_LOOKS' : change, byId)
       const mailbox = messageKey ? await mailboxOf(context.tx) : null
       if (!messageKey || !mailbox || mailbox.id !== accountId) return []
       // A stop that is over before the bell rings is not told; what a person did always is.

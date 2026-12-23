@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
-import type { CompanyLegal, DocumentInput, DocumentLanguage, PaidBefore, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { DEPOSIT_STAYS, type CompanyLegal, type DocumentInput, type DocumentLanguage, type PaidBefore, type PostalAddress } from '@nexus/factory-domain/documents/model'
 import { companyAsIssued, printedAddressOf, type BillTo } from '@nexus/factory-domain/invoicing/document'
 import { asMoney, money } from '@nexus/factory-domain/money/marked'
 import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
@@ -25,7 +25,7 @@ import { storedSourceOf } from './terms'
  *
  * Written once, inside the issue, and frozen with the rest of the invoice. An invoice from before this was kept (null) takes today's,
  * but never another seat or tax number than its own seller's (companyAsIssued); what that seller does not say is the company's of today.
- * No amount is in it but what a customer of a company outside Italy had paid before (`paidBefore`).
+ * No amount is in it but what the customer had paid before on deposits without an invoice of their own (`paidBefore`).
  */
 
 const text = z.string().nullable()
@@ -58,7 +58,7 @@ const kept = z.object({
   /** The terms by name, with where they came from: a correction may give the invoice other ones. */
   terms: z.object({ source: z.string(), it: text, en: text }),
   /** Deposits paid before the invoice (deposit-paid.ts); absent: none. */
-  paidBefore: z.array(z.object({ day: z.string(), amountMinor: money.price(z.number().int()), takenOff: z.boolean() })).optional(),
+  paidBefore: z.array(z.object({ day: z.string(), amountMinor: money.price(z.number().int()), takenOff: z.boolean(), stays: z.enum(DEPOSIT_STAYS).optional() })).optional(),
   deliverTo: place.nullable(),
   sent: z.object({ day: text, courier: text, tracking: text }).nullable(),
   /** By what each line bills (factory-domain ownWordKeys): a correction may write the lines again. */
@@ -73,7 +73,7 @@ export function keptPaperOf(value: unknown): KeptPaper | null {
 }
 
 /** The deposits the paper took off or named on its day. */
-export const paidBeforeKept = (was: KeptPaper): PaidBefore[] => (was.paidBefore ?? []).flatMap(({ day, amountMinor, takenOff }) => (amountMinor === undefined ? [] : [{ day, amountMinor, takenOff }]))
+export const paidBeforeKept = (was: KeptPaper): PaidBefore[] => (was.paidBefore ?? []).flatMap(({ day, amountMinor, takenOff, stays }) => (amountMinor === undefined ? [] : [{ day, amountMinor, takenOff, ...(stays ? { stays } : {}) }]))
 
 /** The printed name of an invoice's payment terms: its library entry's in the paper's language, else the way it is paid; null: none. */
 export async function termsWordsOf(db: Reader, paymentTerms: unknown, language: DocumentLanguage): Promise<string | null> {

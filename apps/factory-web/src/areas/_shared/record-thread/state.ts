@@ -263,6 +263,8 @@ export function replyRefusal(error: unknown): string | null {
   const where = paths(error)
   // Glitch hunt C10: no mail can go from here yet (no ready sending address) — the text back in the box, never a Retry that fails the same way.
   if (where.includes('refusal/NO_SENDER')) return 'notice.noSender'
+  if (where.includes('refusal/NOT_THIS_COMPANY')) return 'notice.notThisCompany'
+  if (where.includes('refusal/OTHER_COMPANY_PAPER')) return 'notice.otherCompanyPaper'
   if (error.kind === 'conflict' && where.includes('refusal/OTHER_PARTY')) return 'notice.outside'
   if (error.kind === 'conflict' && where.includes('refusal/HIDDEN_OUTSIDE')) return 'notice.hidden'
   if (error.kind === 'invalid' && where.some((path) => /^body\/(to|cc|bcc)(\/|$)/.test(path))) return 'notice.badRecipient'
@@ -311,7 +313,7 @@ export function refusalCode(error: unknown): string | null {
  */
 export function portalRefusal(error: unknown): string | null {
   const code = refusalCode(error)
-  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || code === 'NO_SHARE_RIGHT' || code === 'PICTURE_STAYS' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
+  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || code === 'NO_SHARE_RIGHT' || code === 'SAME_FILE_HERE' || code === 'PICTURE_STAYS' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
   if (isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict')) return 'notice.portal.other'
   return null
 }

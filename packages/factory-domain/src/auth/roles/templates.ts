@@ -73,7 +73,7 @@ import { SUBCONTRACT_DEPTH_ADDS } from '../../purchasing/subcontract-depth/permi
 import { BANK_ADDS, PORTAL_BANK_ADDS } from '../../purchasing/bank/permissions'
 import { QUALIFICATION_ADDS } from '../../purchasing/qualification/permissions'
 // B-W2b-326: transfers between sites (the warehouse).
-import { TRANSFERS_ADDS } from '../../inventory/transfers/permissions'
+import { TRANSFERS_ADDS, TRANSFERS_FLOOR_ADDS } from '../../inventory/transfers/permissions'
 // B-W2b-299: counts by scanning every unit (the warehouse's phone; the floor's operator and team leader).
 import { INVENTORY_COUNTS_DEPTH_ADDS, INVENTORY_COUNTS_DEPTH_FLOOR_ADDS } from '../../inventory/counts-depth/permissions'
 // B-W2b-229: the option library (production manager) and option prices (sales).
@@ -1142,7 +1142,7 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   // B-W2b-348
   ...(audience === 'office' ? (SALES_REPORTS_ADDS[key] ?? []) : []),
   // B-W2b-326
-  ...(audience === 'office' ? (TRANSFERS_ADDS[key] ?? []) : []),
+  ...((audience === 'office' ? TRANSFERS_ADDS : TRANSFERS_FLOOR_ADDS)[key] ?? []),
   // B-W2b-299
   ...((audience === 'office' ? INVENTORY_COUNTS_DEPTH_ADDS : INVENTORY_COUNTS_DEPTH_FLOOR_ADDS)[key] ?? []),
   // B-W2b-304

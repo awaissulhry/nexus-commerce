@@ -9,6 +9,10 @@
   "reading": "Lettura delle etichette dei colli",
   "live": "Anteprima dell’etichetta",
   "liveNote": "Anteprima dal vivo · dati di esempio",
+  "stranger": {
+    "not": "Il nome del prodotto non c’è. Un estraneo lungo la strada non legge quale prodotto contiene il collo.",
+    "reads": "C’è il nome del prodotto. Ogni estraneo lungo la strada legge quale prodotto contiene il collo."
+  },
   "partOf": "{text}. Modifica questa parte.",
   "tooMuch": "È più di quanto l’etichetta può contenere: le ultime righe potrebbero mancare. Togli qualcosa o rimpicciolisci una riga.",
   "newForAll": "Non è ancora impostata nessuna etichetta. Questa è quella che si stampa oggi; Salva conserva le tue modifiche.",

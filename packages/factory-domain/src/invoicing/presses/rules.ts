@@ -3,6 +3,7 @@ import type { DocumentLanguage } from '../../documents/model'
 import { formatDate, formatMoney } from '../../documents/format'
 import type { MinorUnits } from '../../core/money'
 import { UNDO_NOTICE_WAIT_MS } from '../../portal/notifications/undo-wait'
+import type { DepositStays } from '../../documents/model'
 
 /**
  * A press about money that waits on the server before it is final (factory-db money-presses.prisma), pure: how long it waits, what it may
@@ -149,6 +150,8 @@ export interface InvoiceMailFacts {
   readonly credited?: MinorUnits
   /** What they paid before that this invoice does not take: it stays for the next one. */
   readonly kept?: MinorUnits
+  /** What becomes of it (absent: it stays for the next invoice). */
+  readonly stays?: DepositStays
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -185,7 +188,7 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const rest = it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`
   const said = (): string[] => {
     const lines: string[] = []
-    if (onPaperSum > already) lines.push(it ? `Dell'acconto scritto sulla fattura vi abbiamo restituito ${money(onPaperSum - already)}.` : `We gave ${money(onPaperSum - already)} of the deposit on the invoice back to you.`)
+    if (onPaperSum > already) lines.push(it ? `Dell'acconto scritto sulla fattura ${money(onPaperSum - already)} non è più contato qui.` : `${money(onPaperSum - already)} of the deposit on the invoice is no longer counted here.`)
     else lines.push(...deposits)
     if (credited > 0) lines.push(it ? `Nota di credito: ${money(credited)}.` : `Credit note: ${money(credited)}.`)
     if (left <= 0) lines.push(already > 0 ? (it ? 'È già pagata: grazie.' : 'It is paid already: thank you.') : it ? 'Non c’è più niente da pagare.' : 'Nothing is left to pay.')
@@ -195,13 +198,20 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
     return lines
   }
   const paid = facts.creditNote || (already === 0 && credited === 0 && onPaperSum === 0) ? [] : said()
-  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? [] : [it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`]
+  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? [] 
+    : facts.stays === 'NOT_HERE'
+      ? [it ? `${money(facts.kept!)} del vostro acconto non sono su questa fattura.` : `${money(facts.kept!)} of your deposit is not on this invoice.`]
+    : facts.stays === 'OVER'
+      ? [it ? `Avete pagato ${money(facts.kept!)} in più di quanto chiede l'ordine: diteci se restituirli o tenerli per il prossimo ordine.` : `You paid ${money(facts.kept!)} more than the order asks: tell us if we send it back or keep it for your next order.`]
+      : [it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`]
   const parts = facts.creditNote || left <= 0 ? [] : facts.payBy
   const by = parts.length === 1 ? (it ? `Da pagare entro il ${day(parts[0]!.dueDate)}.` : `Please pay it by ${day(parts[0]!.dueDate)}.`) : `${it ? 'Da pagare' : 'Please pay'}: ${parts.map((part) => (it ? `${money(part.amountMinor)} entro il ${day(part.dueDate)}` : `${money(part.amountMinor)} by ${day(part.dueDate)}`)).join(', ')}.`
   const pay = parts.length === 0 ? null : `${by} ${it ? 'Il conto è sulla fattura.' : 'The account stands on the invoice.'}`
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
-  const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
+  // The person, then the company; one line when both have the same name.
+  const person = facts.senderName?.trim() || null
+  const sign = person !== null && person.toLowerCase() !== facts.companyName.trim().toLowerCase() ? `${person}\n${facts.companyName}` : facts.companyName
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
     body: [hello, '', what, ...(paid.length + stays.length > 0 ? ['', ...paid, ...stays] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),

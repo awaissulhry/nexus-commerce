@@ -37,6 +37,19 @@ export async function bundleFlowsOf<S extends ScanFact>(db: Reader, bundles: rea
   return out
 }
 
+/**
+ * The standing reports that say WHERE these baskets stand: their own, and of a part that was split off also the ones its basket had before (its flow,
+ * as its own page reads it). Every reader of a place asks with this; a part read by its own reports alone stands at the first step.
+ */
+export async function standingWithBasket<S extends ScanFact>(db: Reader, bundles: readonly { readonly id: string }[], operationsOf: ReadonlyMap<string, readonly ScanOperation[]>, standing: ReadonlyMap<string, S>): Promise<Map<string, S>> {
+  const parts = bundles.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: bundles.map((bundle) => bundle.id) }, parentBundleId: { not: null } }, select: { id: true, code: true, quantity: true, workOrderId: true, parentBundleId: true } })
+  return withParts(standing, parts, parts.length === 0 ? new Map() : await bundleFlowsOf(db, parts, operationsOf, standing))
+}
+/** The same, of baskets whose flows were read already. */
+export function withParts<S extends ScanFact>(standing: ReadonlyMap<string, S>, bundles: readonly { readonly id: string; readonly parentBundleId: string | null }[], flows: ReadonlyMap<string, Pick<Flow<S>, 'standing'>>): Map<string, S> {
+  return new Map([...standing, ...bundles.flatMap((bundle) => (bundle.parentBundleId === null ? [] : [...(flows.get(bundle.id)?.standing ?? [])]))])
+}
+
 async function reworksOf(db: Reader, bundleId: string): Promise<FlowRework[]> {
   return db.reworkOrder.findMany({
     where: { bundleId, status: { not: 'CANCELLED' } },

@@ -22,6 +22,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { systemContext } from '../../../platform/outbox/system'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { serverClock } from '../../../core/time'
+import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { goPress, pressHandlers } from './go'
@@ -347,6 +348,13 @@ describe('goods that left: look, press, undo, the number', () => {
     expect(made).toMatchObject({ number: `FT-${YEAR}-${String(before.next).padStart(5, '0')}`, issuedById: me, pdfFileId: expect.any(String) })
     expect(await press(row!.press.id)).toMatchObject({ status: 'DONE', outcome: { number: made!.number, mail: { state: 'QUEUED', to: ['accounts.p1@example.com'] }, taxOffice: { state: 'SENT' } } })
     expect(await mails(row!.press.recordId)).toEqual([{ to: ['accounts.p1@example.com'], subject: expect.stringContaining(made!.number), createdById: me, papers: 1 }])
+    // The paper the app made keeps its name in the mail: the customer sees which invoice it is.
+    const [outbound] = await admin(`SELECT id FROM "EmailOutbound" WHERE "recordId" = $1`, [row!.press.recordId])
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    expect(await deliverOutbound(h.email, system, outbound!.id, { retry: true, clock: { now: () => new Date(Date.now() + 60_000) }, build: threadMailBuilder(h.email, system) })).toBe('sent')
+    const raw = h.ses.mails.at(-1)!.raw
+    expect(raw).toMatch(new RegExp(`filename="[^"]*${made!.number}[^"]*\\.pdf"`))
+    expect(raw).not.toContain('File 1')
     // Again, as a job that comes twice: nothing.
     expect(await go(row!.press.id)).toBe('nothing')
     expect((await counts()).next).toBe(before.next + 1)
@@ -525,6 +533,72 @@ describe('an invoice that is not at the tax office', () => {
     expect(await waits(other.id)).toBeUndefined()
   })
 
+  it('the invoice of a deposit that nobody sent goes with the invoice that takes it off, and before it', async () => {
+    const orderId = moneyA.shipping.quality.production.salesOrderId
+    const requestId = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 10, 'EUR', 12200, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT' FROM "SalesOrder" WHERE id = $2`, [requestId, orderId])
+    await code()
+    const paid = await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 12_200, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const deposit = paid.depositInvoice.invoice as Json
+    expect(deposit).toMatchObject({ docType: 'TD02', status: 'ISSUED' })
+    expect(await waits(deposit.id)).toMatchObject({ why: 'NOT_ASKED' })
+    // An invoice of goods that takes it off (its line written by hand), and its press after the number: only the sending is left.
+    const goodsInvoice = await issued({})
+    const pattern = await draft()
+    const [first] = await ask([{ invoiceId: pattern.id, version: pattern.version }], { mail: false, taxOffice: true })
+    await as('POST', `/invoicing/presses/${first!.press.id}/undo`)
+    const pressId = newId()
+    const row = (table: string, from: string, over: Json) => admin(`INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE id = $1`, [from, JSON.stringify(over)])
+    const [line] = await admin(`SELECT id FROM "InvoiceLine" WHERE "invoiceId" = $1`, [goodsInvoice.id])
+    await admin(`SET session_replication_role = 'replica'`)
+    try {
+      await row('InvoiceLine', line!.id, { id: newId(), seq: 99, kind: 'DEPOSIT_DEDUCTION', depositInvoiceId: deposit.id, netAmount: 0, grossAmount: 0 })
+      await row('MoneyPress', first!.press.id, { id: pressId, recordId: goodsInvoice.id, status: 'ACTED', takenBackAt: null, takenBackById: null, actedAt: new Date().toISOString(), outcome: { number: goodsInvoice.number } })
+    } finally {
+      await admin(`SET session_replication_role = 'origin'`)
+    }
+    expect(await go(pressId)).toBe('done')
+    expect(await press(pressId)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'SENT' } } })
+    const sent = await admin(`SELECT "invoiceId" FROM "SdiSubmission" WHERE "invoiceId" = ANY($1::uuid[]) ORDER BY "createdAt", id`, [[deposit.id, goodsInvoice.id]])
+    expect(sent.map((entry) => entry.invoiceId)).toEqual([deposit.id, goodsInvoice.id])
+    expect(await waits(deposit.id)).toBeUndefined()
+  })
+
+  it('sent from its own page the deposit’s invoice goes first as well, also after a send that failed; one the tax office refused keeps it here', async () => {
+    const replica = async (sql: string, values: unknown[]) => {
+      await admin(`SET session_replication_role = 'replica'`)
+      try {
+        await admin(sql, values)
+      } finally {
+        await admin(`SET session_replication_role = 'origin'`)
+      }
+    }
+    /** An issued invoice of goods that takes off a deposit's issued invoice, which stands at the tax office as `status` says. */
+    const pair = async (status: 'ERROR' | 'REJECTED') => {
+      const requestId = newId()
+      await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 10, 'EUR', 6100, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT' FROM "SalesOrder" WHERE id = $2`, [requestId, moneyA.shipping.quality.production.salesOrderId])
+      await code()
+      const deposit = (await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 6_100, receivedOn: businessDate(new Date()), externalRef: `TRN-SDI-${status}`, notTheSame: true }, 201)).depositInvoice.invoice as Json
+      const goods = await issued({})
+      await replica(`INSERT INTO "InvoiceLine" SELECT (jsonb_populate_record(NULL::"InvoiceLine", to_jsonb(t) || $2::jsonb)).* FROM "InvoiceLine" t WHERE "invoiceId" = $1 LIMIT 1`, [goods.id, JSON.stringify({ id: newId(), seq: 99, kind: 'DEPOSIT_DEDUCTION', depositInvoiceId: deposit.id, netAmount: 0, grossAmount: 0 })])
+      await replica(`UPDATE "Invoice" SET status = $2::"InvoiceStatus" WHERE id = $1`, [deposit.id, status])
+      return { deposit, goods }
+    }
+    const sends = async (ids: string[]) => (await admin(`SELECT "invoiceId" FROM "SdiSubmission" WHERE "invoiceId" = ANY($1::uuid[]) ORDER BY "createdAt", id`, [ids])).map((entry) => entry.invoiceId)
+    const failed = await pair('ERROR')
+    expect((await as('GET', `/invoicing/invoices/${failed.goods.id}/sdi`)).sdi.depositsFirst).toEqual([{ id: failed.deposit.id, number: failed.deposit.number, refused: false }])
+    await code()
+    const answer = await as('POST', `/invoicing/invoices/${failed.goods.id}/sdi/send`, {})
+    expect(answer.sdi.depositsFirst).toEqual([])
+    expect(await sends([failed.deposit.id, failed.goods.id])).toEqual([failed.deposit.id, failed.goods.id])
+    const refused = await pair('REJECTED')
+    expect((await as('GET', `/invoicing/invoices/${refused.goods.id}/sdi`)).sdi.depositsFirst).toMatchObject([{ number: refused.deposit.number, refused: true }])
+    await code()
+    const no = await as('POST', `/invoicing/invoices/${refused.goods.id}/sdi/send`, {}, 409)
+    expect(JSON.stringify(no)).toContain('sdi/DEPOSIT_REFUSED')
+    expect(await sends([refused.deposit.id, refused.goods.id])).toEqual([])
+  })
+
   it('"It went another way" takes one or several away, and gives them back; not by who does not make invoices, not for a draft', async () => {
     const [one, two] = [await issued({}), await issued({})]
     const say = (body: Json, status = 200) => as('POST', '/invoicing/invoices/sent-elsewhere', body, status)
@@ -687,7 +761,7 @@ describe('a reminder waits the same way', () => {
     beforeAll(async () => {
       vi.setSystemTime(new Date(Date.now() + 20 * 86_400_000))
       invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
-      orderId = moneyA.shipping.quality.serialSalesOrderId
+      orderId = moneyA.shipping.quality.production.salesOrderId
     })
 
     it('money of the customer that is on no invoice holds it; so does a dispute, and no reason passes that one', async () => {

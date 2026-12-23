@@ -143,7 +143,7 @@ export const invoiceSchema = z.object({
   version: z.number(),
   companyId: z.string(),
   buyerPartyId: z.string(),
-  party: z.object({ code: z.string(), legalName: z.string() }),
+  party: z.object({ code: z.string(), name: z.string().optional(), legalName: z.string() }),
   docType,
   status,
   number: z.string().nullable(),
@@ -312,6 +312,7 @@ export const sdiSchema = z.object({
   version: z.number(),
   state: z.object({ code: z.enum(SDI_STATE_CODES), next: z.object({ action: z.enum(SDI_NEXT_ACTIONS) }) }),
   canSend: z.boolean(),
+  depositsFirst: z.array(z.object({ id: z.string(), number: z.string(), refused: z.boolean() })).optional(),
   deadline: z.object({ deadline: z.string(), workingDaysLeft: z.number(), overdue: z.boolean() }).nullable(),
   resend: z.object({ ready: z.boolean(), problems: z.array(problemSchema) }).nullable(),
   sends: z.array(
@@ -432,6 +433,7 @@ export const queueSchema = z.object({
       partyId: z.string(),
       companyId: z.string(),
       code: z.string(),
+      name: z.string().optional(),
       legalName: z.string(),
       /** B-W2a-54: how the customer is invoiced and the type its goods get by default. */
       invoiceTiming: z.enum(['PER_SHIPMENT', 'MONTHLY']).optional(),
@@ -532,7 +534,7 @@ export const paymentSchema = z.object({
   version: z.number(),
   companyId: z.string(),
   partyId: z.string(),
-  party: z.object({ code: z.string(), legalName: z.string() }),
+  party: z.object({ code: z.string(), name: z.string().optional(), legalName: z.string() }),
   method: z.enum(PAYMENT_METHODS),
   amount: z.number().optional(),
   currency: z.string(),
@@ -592,21 +594,6 @@ export async function recordPayment(
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
 }
 
-const depositReceivedSchema = z.object({
-  payment: paymentSchema,
-  depositRequest: z.object({ id: z.string(), status: z.string() }),
-  depositInvoice: z.object({ required: z.boolean(), invoice: invoiceSchema.nullable(), filesPending: z.boolean() }),
-})
-export type DepositReceived = z.infer<typeof depositReceivedSchema>
-
-/**
- * A payment that pays one deposit request: recorded, placed (never above what the request still asks), the request PAID
- * when covered, and the TD02 issued when the rule asks one and `issueDepositInvoice` is on (invoices.issue + step-up).
- */
-export function depositReceived(api: ApiClient, body: { depositRequestId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; issueDepositInvoice: boolean }, idempotencyKey: string): Promise<DepositReceived> {
-  return api.post('/payments/deposit-received', { body, schema: depositReceivedSchema, idempotencyKey })
-}
-
 /** Places more of a payment (the version read guards it). */
 export async function allocatePayment(api: ApiClient, id: string, version: number, allocations: AllocationAsk[]): Promise<Payment> {
   return (await api.post(`${paymentPath(id)}/allocations`, { body: { version, allocations }, schema: paymentOne, idempotencyKey: key() })).payment
@@ -634,6 +621,8 @@ export const openItemSchema = z.object({
   number: z.string().nullable(),
   docType: z.string().nullable(),
   fiscalDocument: z.enum(['TD02', 'NONE']).nullable().default(null),
+  /** A deposit's own code, which its customer writes in the transfer. */
+  code: z.string().nullable().optional(),
   /** B-W2a-61: a deposit request's schedule step (B-W2a-F2: BEFORE_SHIPPING = the balance before shipping). */
   stepKind: z.enum(['DEPOSIT', 'BEFORE_SHIPPING']).nullable().optional(),
   orderId: z.string().nullable(),

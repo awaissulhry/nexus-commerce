@@ -70,6 +70,7 @@ describe('what a scanned bundle opens', () => {
   })
 
   it('another hint (nothing to do here, the operation before missing) is a refusal with its words', () => {
+    expect(openingOf(card({ next: null, hint: { code: 'WAITS_INSPECTION', message: 'm', fix: 'f' } }))).toMatchObject({ kind: 'refused', code: 'WAITS_INSPECTION' })
     expect(openingOf(card({ next: null, hint: { code: 'PREVIOUS_NOT_REPORTED', message: 'm', fix: 'f' } }))).toEqual({ kind: 'refused', code: 'PREVIOUS_NOT_REPORTED', message: 'm', fix: 'f' })
   })
 })

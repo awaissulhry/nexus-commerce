@@ -23,7 +23,7 @@ import { localFileStore } from '../../../adapters/local-files/local'
 import { FakeSes, headerOf, textOf, type FakeMail } from '../../../adapters/ses/fake'
 import { sesMailAdapter } from '../../../adapters/ses/ses'
 import { buildApp } from '../../../core/app'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
@@ -39,6 +39,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { shipDocumentsHandler } from './handler'
+import { putRightPaperOn } from './right-paper'
 import { shipmentDocumentBlockers, useShipmentDocumentsClock } from './read'
 
 /**
@@ -702,6 +703,75 @@ describe('a wrong paper is taken back after it was copied onto a shipment', () =
       await setStatus(before!.status)
     }
   })
+
+  it('a new version takes the place of the one before on a shipment that is here, also one put on by hand; taken back, the one before comes back', async () => {
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
+    const paper = await paperOf()
+    const base = `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper.documentId}/files`
+    const statusOf = async (sha256: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'Shipment' AND "recordId" = $2 ORDER BY id`, [sha256, sh2()])).map((row) => row.status)
+    // The paper is in force and on the shipment once, as somebody who uploaded the PDF there by hand leaves it: it has no source.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = '${paper.id}';
+      UPDATE "StoredFile" SET status = 'AVAILABLE', "sourceFileId" = NULL WHERE sha256 = '${sha(BODY.jkt3DocIt)}' AND "recordType" = 'Shipment' AND "recordId" = '${sh2()}'; END $$`)
+    await setStatus('PACKED')
+    try {
+      const body = pdf('a new version of the declaration')
+      const [document] = await admin<{ kind: string; language: string; revision: number }>(`SELECT kind::text AS kind, language, revision FROM "ComplianceDocument" WHERE id = $1`, [paper.documentId])
+      const [{ id: revisionId }] = (await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = $2`, [seedA.quality.serialStyleId, document!.revision])) as [{ id: string }]
+      const announced = await ok('quality', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents`, { revisionId, kind: document!.kind, language: document!.language, originalName: 'new-version.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha(body) }, 201)
+      expect(announced.document.id).toBe(paper.documentId)
+      expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })).statusCode).toBe(200)
+      const done = await ok('quality', 'POST', `${base}/${announced.file.id}/complete`)
+      expect(done.wentOut).toEqual({ shipments: [], others: 0 })
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['REMOVED'])
+      expect((await ok('quality', 'POST', `${base}/${announced.file.id}/take-back`)).inForce).toBe(false)
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['AVAILABLE'])
+      // Put back again: the one before goes off again, so that nobody reads two.
+      expect((await ok('quality', 'POST', `${base}/${announced.file.id}/put-back`)).inForce).toBe(true)
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['REMOVED'])
+    } finally {
+      await setStatus(before!.status)
+    }
+  })
+
+  it('an attach that meets a take-back waits for it, and puts nothing on that is no paper any more', async () => {
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
+    // The paper in force now, and no copy of it on the shipment: the attach would put it on.
+    const [paper] = await admin<{ id: string; sha256: string }>(`SELECT id, sha256 FROM "StoredFile" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = $1 AND status = 'AVAILABLE' ORDER BY "createdAt" DESC, id DESC LIMIT 1`, [(await paperOf()).documentId])
+    const onIt = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'Shipment' AND "recordId" = $2 AND status = 'AVAILABLE'`, [paper!.sha256, sh2()]))[0]!.n
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "StoredFile" WHERE sha256 = '${paper!.sha256}' AND "recordType" = 'Shipment'; END $$`)
+    await setStatus('PACKED')
+    let release: () => void = () => undefined
+    const released = new Promise<void>((resolve) => (release = resolve))
+    try {
+      // A take-back that has the paper and is not finished yet.
+      let has: () => void = () => undefined
+      const taken = new Promise<void>((resolve) => (has = resolve))
+      const back = command(system(), { name: 'test.takeBack', input: {} }, async (tools) => {
+        await tools.tx.storedFile.update({ where: { id: paper!.id }, data: { status: 'REMOVED' }, select: { id: true } })
+        tools.audit({ recordType: 'StoredFile', recordId: paper!.id, after: { status: 'REMOVED' } })
+        has()
+        await released
+        return {}
+      })
+      await taken
+      let done = false
+      const attach = call('warehouse', 'POST', `${documentsUrl(sh2())}/attach`, {}).then((answer) => ((done = true), answer))
+      await new Promise((resolve) => setTimeout(resolve, 2_500))
+      expect(done, 'it waits for the take-back').toBe(false)
+      release()
+      await back
+      const answer = await attach
+      expect(answer.statusCode, answer.body).toBeLessThan(500)
+      expect(await onIt()).toBe(0)
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = '${paper!.id}'; END $$`)
+      await call('warehouse', 'POST', `${documentsUrl(sh2())}/attach`, {})
+      expect(await onIt()).toBe(1)
+    } finally {
+      release()
+      await setStatus(before!.status)
+    }
+  })
 })
 
 describe('goods that leave our own warehouse', () => {
@@ -716,6 +786,8 @@ describe('goods that leave our own warehouse', () => {
     const [paper] = await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(BODY.jkt3DocIt)])
     const press = (act: string) => ok('quality', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper!.documentId}/files/${paper!.id}/${act}`)
     const place = `'${A.tenant}', '${shipment!.companyId}', '${shipment!.siteId}', '${shipment!.partyId}', '${sh2()}', '${shipment!.siteId}'`
+    // It begins with this one paper in force and no copy of another version, whatever was filed before.
+    await past(`DELETE FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = '${sh2()}' AND sha256 IN (SELECT sha256 FROM "StoredFile" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = '${paper!.documentId}'); UPDATE "StoredFile" SET status = CASE WHEN id = '${paper!.id}' THEN 'AVAILABLE' ELSE 'REMOVED' END::"FileStatus" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = '${paper!.documentId}'`)
     try {
       await past(`INSERT INTO "ShipmentWarehouseLeg" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", "arrivedAt") VALUES (gen_random_uuid(), ${place}, now()); UPDATE "Shipment" SET status = 'SHIPPED' WHERE id = '${sh2()}'`)
       // The wrong one is on the goods, as it was put on when they left the factory.
@@ -765,6 +837,20 @@ describe('goods that leave our own warehouse', () => {
       for (let again = 0; again < 2; again++) await filed('style.compliance_document_replaced')
       expect(await papers()).toEqual([['NEW', true], ['OLD', false]])
       expect(ses.mails.length).toBe(posted)
+
+      // One shipment whose files can not be read stops none of the others; the job says that one is left.
+      const others = (await admin<{ id: string }>(`SELECT id FROM "Shipment" WHERE "tenantId" = $1 AND status IN ('SHIPPED', 'DELIVERED') AND id <> $2 ORDER BY id LIMIT 2`, [A.tenant, sh2()])).map((row) => row.id)
+      expect(others.length).toBeGreaterThan(0)
+      for (const other of others) await past(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'recordId', '${other}', 'storageKey', f."storageKey" || '${other}') FROM "StoredFile" f WHERE "recordType" = 'Shipment' AND "recordId" = '${sh2()}' AND sha256 = '${sha(RIGHT)}' LIMIT 1))`)
+      const [first, ...rest] = [...others, sh2()].sort()
+      const reached: string[] = []
+      const job = putRightPaperOn(files, system(), { styleId: seedA.quality.serialStyleId, kind: 'DECLARATION_OF_CONFORMITY', language: 'it', revision: 1 }, newId(), async (_files, _caller, shipment) => {
+        if (shipment.id === first) throw new Error('unreadable')
+        reached.push(shipment.id)
+        return { attached: 1, retained: 0, copies: [] }
+      })
+      await expect(job).rejects.toThrow(/not on 1 shipment/)
+      expect(reached).toEqual(rest)
     } finally {
       await past(`DELETE FROM "ShipmentWarehousePart" WHERE "shipmentId" = '${sh2()}'; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; UPDATE "Shipment" SET status = '${shipment!.status}' WHERE id = '${sh2()}'`)
     }

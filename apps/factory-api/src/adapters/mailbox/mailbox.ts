@@ -3,9 +3,9 @@ import { isPassingProblem, MAILBOX_PORTS, MAILBOX_SERVICES, mailboxProblemOf, ty
 import type { FakeSes } from '../ses/fake'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
 import { SecretError } from '../../platform/secrets/envelope'
-import { RETURN_SERVERS } from '@nexus/factory-domain/email/returned'
+import { RETURN_SERVICES } from '@nexus/factory-domain/email/returned'
 import type { MailboxAdapter, MailboxKey, OutgoingMail, ReturnedAsk, ReturnedLetters, SentMail } from '../../platform/email-out/port'
-import { ImapError, lookForReturned } from './imap'
+import { ImapError, lookForReturned, READING_SERVERS } from './imap'
 import { internetRoad, SmtpError, visitMailServer, type SmtpRoad } from './smtp'
 
 /**
@@ -45,7 +45,7 @@ const refusal = (code: MailboxProblem, message: string, answered: boolean, respo
 const returnedSchema = z.object({ service: z.enum(MAILBOX_SERVICES), address: z.string().min(3) })
 /** One look: a sign-in, a question, and a few letters. */
 export const RETURNED_VISIT_MS = 40_000
-const countsOf = ({ letters, reports, strangers, others }: ReturnedLetters) => ({ letters, ours: reports.length, strangers, others })
+const countsOf = ({ letters, reports, strangers, others, skipped }: ReturnedLetters) => ({ letters, ours: reports.length, strangers, others, skipped })
 
 export interface MailboxAdapterOptions {
   /** Default: the internet (smtp.ts internetRoad). Tests give a made-up server on this machine. */
@@ -104,15 +104,16 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
   async function returned(call: GatewayCall, ask: ReturnedAsk): Promise<ReturnedLetters> {
     if (call.account.mode === 'FAKE') throw refusal('OTHER', 'a FAKE account uses the fake mailbox', true)
     const settings = returnedSchema.safeParse(call.account.settings)
-    const server = settings.success ? RETURN_SERVERS[settings.data.service] : undefined
-    if (!settings.success || !server) throw refusal('OTHER', 'this mailbox cannot be asked what came back', true)
+    const server = settings.success ? READING_SERVERS[settings.data.service] : undefined
+    const own = settings.success ? RETURN_SERVICES[settings.data.service] : undefined
+    if (!settings.success || !server || !own) throw refusal('OTHER', 'this mailbox cannot be asked what came back', true)
     const password = await keptPassword(call)
     if (!password) throw refusal('WRONG_PASSWORD', 'no key is kept for this mailbox', true)
     try {
       const letters = await lookForReturned({
         host: server.host,
         port: server.port,
-        own: server.own,
+        own,
         login: { user: settings.data.address, password },
         ask,
         signal: AbortSignal.any([call.signal, AbortSignal.timeout(options.visitMs ?? RETURNED_VISIT_MS)]),
@@ -123,7 +124,7 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
       return letters
     } catch (error) {
       if (!(error instanceof ImapError)) throw error
-      const code: MailboxProblem = error.network === null ? (error.step === 'sign_in' ? 'WRONG_PASSWORD' : 'NOT_NOW') : NOT_SAFE.test(error.network) ? 'NOT_SAFE' : 'NOT_REACHED'
+      const code: MailboxProblem = error.network === null ? (error.wrongKey ? 'WRONG_PASSWORD' : 'NOT_NOW') : NOT_SAFE.test(error.network) ? 'NOT_SAFE' : 'NOT_REACHED'
       // Reading is another door than sending: when it does not open, mails still go, so the account's circuit does not count it.
       throw refusal(code, error.message, true, { step: error.step, network: error.network })
     }
@@ -162,7 +163,7 @@ export function fakeMailbox(ses: FakeSes): MailboxAdapter {
         const failed = addresses.flatMap((address) => (address.startsWith('wrong') ? [{ address, code: '5.1.1' }] : address.startsWith('full') ? [{ address, code: '5.2.2' }] : []))
         return failed.length > 0 ? [{ mailId, own: true, report: { failed, later: 0 } }] : []
       })
-      const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, at: { validity: 1, uid: 0 } }
+      const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, skipped: 0, stuck: null, mailboxRefuses: false, at: { validity: 1, uid: 0 } }
       call.answer({ response: countsOf(letters) })
       return letters
     },

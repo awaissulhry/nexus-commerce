@@ -5,13 +5,13 @@ import { UNNAMED_COLLEAGUE } from '@nexus/factory-domain/safety/incidents/rules'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { IncidentPerson } from '../api'
-import { filingPeople, firstWithoutRecord, newPersonDraft, personBody, personHeld, saidWho, whoBody } from '../model'
+import { filingPeople, firstWithoutRecord, newPersonDraft, personBody, personHeld, saidWho, whoBody, whoFirst } from '../model'
 import { PeopleList } from '../record/view/ReportTab'
 import { WhoView, type WhoModel } from './WhoView'
 
 /** "Say who it was": a person of an accident who has no staff record. Every name is made up. */
 
-const person = (extra: Partial<IncidentPerson> = {}): IncidentPerson => ({ id: 'p1', involvement: 'INJURED', employee: null, outsideName: UNNAMED_COLLEAGUE, colleague: true, bodyParts: ['HAND'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, filings: 0, version: 3, ...extra })
+const person = (extra: Partial<IncidentPerson> = {}): IncidentPerson => ({ id: 'p1', involvement: 'INJURED', employee: null, outsideName: UNNAMED_COLLEAGUE, colleague: true, bodyParts: ['HAND'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, noDaysReport: false, filings: 0, version: 3, ...extra })
 const staff = { id: 'e1', name: 'Made-up Tina' }
 const draw = <Props extends object>(locale: 'en' | 'it', node: ComponentType<Props>, props: Props) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['plant-incidents', 'plant', 'shell']) }, createElement(node, props)))
 
@@ -29,7 +29,9 @@ describe('who it was', () => {
     const [unnamed, named, looked] = [person(), person({ id: 'p2', employee: staff, outsideName: null, colleague: false }), person({ id: 'p3', involvement: 'INVOLVED' })]
     expect(firstWithoutRecord([looked, named, unnamed])).toBe(unnamed)
     expect(firstWithoutRecord([looked, named])).toBeNull()
-    expect(filingPeople([looked, unnamed, named])).toEqual([named])
+    // Each of ours is asked for the days; whoever has no name yet gets it first, unless somebody else still waits for an answer.
+    expect(filingPeople([looked, unnamed, named])).toEqual([unnamed, named])
+    expect([whoFirst([looked, unnamed]), whoFirst([unnamed, { ...named, filings: 1 }]), whoFirst([unnamed, named])]).toEqual([unnamed, unnamed, null])
   })
 
   it('the record offers it beside everybody without a staff record, and only there', () => {

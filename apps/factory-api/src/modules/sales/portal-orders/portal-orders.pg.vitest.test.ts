@@ -377,10 +377,11 @@ describe('production progress per customer switch (SAL-076, C1)', { timeout: SLO
     const figures = (line: Json) => Object.fromEntries(line.sizes.map((size: Json) => [size.size, [size.inspected, size.packed, size.cut]]))
     const blk = progress.lines.find((line: Json) => line.colourway?.code === 'BLK')
     const red = progress.lines.find((line: Json) => line.colourway?.code === 'RED')
-    // Released BLK 50 ×1, BLK 52 ×2 less 1 taken back, RED 52 ×1; SH-0001 packed BLK 50 and RED 52; a later stage implies the cut.
-    expect(figures(blk)).toEqual({ '50': [1, 1, 1], '52': [1, 0, 1], '54': [0, 0, 0] })
+    // Released BLK 50 ×1, BLK 52 ×2, RED 52 ×1; one BLK 52 was taken back to be looked at again: that is seen in the office only. SH-0001 packed
+    // BLK 50 and RED 52; a later stage implies the cut.
+    expect(figures(blk)).toEqual({ '50': [1, 1, 1], '52': [2, 0, 2], '54': [0, 0, 0] })
     expect(figures(red)).toEqual({ '50': [0, 0, 0], '52': [1, 1, 1], '54': [0, 0, 0] })
-    expect(progress.whole).toMatchObject({ ordered: 7, inspected: 3, packed: 2 })
+    expect(progress.whole).toMatchObject({ ordered: 7, inspected: 4, packed: 2 })
     expect(JSON.stringify(progress)).not.toMatch(/worker|operator|station|employee|displayName/i)
     // Kept for a minute: the same answer; read again after it.
     const again = await ok(browsers.buyer, `/portal/sales-orders/${so2}/progress`)
@@ -417,7 +418,9 @@ describe('B-SA-030 one reader of the order’s own cells', { timeout: SLOW_TEST_
     await setShared(true)
     const portal = await ok(browsers.buyer, `/portal/sales-orders/${so2}/progress`)
     expect(portal.asOf).toBe(toUtcIso(officeAnswer.computedAt))
-    expect(portal.whole).toEqual(officeAnswer.view.whole)
+    // The same counts, read two ways: the office sees that a piece was taken back, the customer's picture never walks back.
+    expect(portal.whole).toEqual(officeAnswer.shown.whole)
+    expect([officeAnswer.view.whole.inspected, officeAnswer.shown.whole.inspected]).toEqual([3, 4])
     await setShared(false)
     forgetProgress()
   })

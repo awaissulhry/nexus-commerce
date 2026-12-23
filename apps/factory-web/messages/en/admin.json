@@ -1428,7 +1428,7 @@
       "ARCHIVED": "Archived"
     },
     "relay": {
-      "FAKE": "Practice (prints nothing)"
+      "FAKE": "Practice printer (no paper comes out)"
     },
     "empty": {
       "title": "No printers",
@@ -1443,7 +1443,7 @@
         "LABEL_ZPL": "Label printer {n}",
         "A4_PDF": "Office printer {n}"
       },
-      "practice": "For now this is practice: the labels are written down, and nothing comes out of the printer.",
+      "practice": "This is a practice printer: no paper comes out. After a moment the app says “printed”, as with a real one. To see a printer that does not answer, let its address begin with “off” (under For the technician).",
       "technician": "For the technician",
       "target": "Address of the printer",
       "targetHint": "Its network address or its name on the network. Empty: its code.",
@@ -1735,6 +1735,7 @@
     "inventory_adjust": "Correct stock with a reason",
     "inventory_transfer": "Move stock between locations",
     "inventory_transfers_manage": "Transfers between sites: draft, ship with the DDT, receive at the other site, settle a difference",
+    "inventory_transfers_hand": "Pallets between our plants, on the warehouse's phone: say that one came, and that one left whose paper the office made; take back one's own press",
     "inventory_scrap": "Scrap stock with a reason",
     "inventory_reverse": "Reverse a wrong stock move",
     "inventory_issue": "Pick and issue stock to a work order",
