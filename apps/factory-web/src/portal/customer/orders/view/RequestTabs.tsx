@@ -240,11 +240,11 @@ function ClosedLine({ frame, newOrderHref, onWrite }: { frame: RequestFrame; new
   )
 }
 
-/** Money (L31; P/rec.js:652 `moneyTab` before the factory sets its price): the answer line and the four sections, price holders only. */
 /** What Money says of the price while an offer answers the order and no order came of it yet; null: nothing is asked of the offer (none, or it is still made). */
 const offerMoneyOf = (state: NonNullable<RequestFrame['offer']>['state'] | null | undefined): 'waits' | 'yes' | 'over' | null =>
   state === 'SENT' ? 'waits' : state === 'ACCEPTED' ? 'yes' : state === 'DECLINED' || state === 'EXPIRED' || state === 'TAKEN_BACK' ? 'over' : null
 
+/** Money (L31; P/rec.js:652 `moneyTab` before the factory sets its price): the answer line and the four sections, price holders only. */
 export function RequestMoney({ pricesHref, offer: state = null }: { pricesHref: string | null; /** How the factory's offer stands: its price is there. */ offer?: NonNullable<RequestFrame['offer']>['state'] | null }): ReactNode {
   const offer = offerMoneyOf(state)
   const page = usePageWords()
