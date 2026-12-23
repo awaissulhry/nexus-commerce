@@ -1,3 +1,4 @@
+import { ANSWER_TYPES } from './answers'
 import { FISCAL_TYPES } from './fiscal'
 import { HURT_CALL_TYPES } from './hurt-calls'
 import { INQUIRY_TYPES } from './inquiries'
@@ -16,6 +17,8 @@ export const RETENTION_TYPES: readonly RetentionType[] = [
   ...INQUIRY_TYPES,
   // The health in the closed calls for a hurt person.
   ...HURT_CALL_TYPES,
+  // The hashed address and the browser of an answer that stands, and of what was done with a link.
+  ...ANSWER_TYPES,
 ]
 
 const BY_TYPE = new Map(RETENTION_TYPES.map((type) => [type.recordType, type]))

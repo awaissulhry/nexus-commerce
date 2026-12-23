@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PEOPLE_DATA_PURPOSES, PURPOSE_RULES, gateFor, isPeopleDataPurpose } from '@nexus/factory-domain/people/privacy/purposes'
 // The ownership files and their rules are no package export: a test reads them where they live (as the PG tests read the seeds).
-import { FLOOR_PURPOSES, PERSONAL_PURPOSES, readOwnershipFolder } from '../../../../../../packages/factory-db/src/ownership'
+import { FLOOR_PURPOSES, OUTSIDE_PERSON_MODELS, PERSONAL_PURPOSES, readOwnershipFolder } from '../../../../../../packages/factory-db/src/ownership'
 
 /**
  * The purpose tags the API checks (factory-domain people/privacy/purposes, B-W2b-27; PLT-209, PLT-207) are the purposes
@@ -17,11 +17,11 @@ const OWNERSHIP = fileURLToPath(new URL('../../../../../../packages/factory-db/o
 
 type Personal = { readonly subject: string; readonly columns: Readonly<Record<string, readonly string[]>> }
 
-/** The worker data: every personal entry but the brand's own customer book (D10). */
+/** The worker data: every personal entry but the brand's own customer book (D10) and the proof of an answer of a person outside the factory. */
 function personalEntries(): { file: string; model: string; personal: Personal }[] {
   return readOwnershipFolder(OWNERSHIP).flatMap(({ file, data }) =>
     Object.entries((data as { models?: Record<string, { controller?: string; personal?: Personal }> }).models ?? {}).flatMap(([model, entry]) =>
-      entry.personal && entry.controller !== 'party' ? [{ file, model, personal: entry.personal }] : [],
+      entry.personal && entry.controller !== 'party' && !OUTSIDE_PERSON_MODELS.includes(model) ? [{ file, model, personal: entry.personal }] : [],
     ),
   )
 }

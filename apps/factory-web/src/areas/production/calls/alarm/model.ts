@@ -16,6 +16,9 @@ export interface HurtAlarm {
   readonly key: string
 }
 
+/** The page of a call closed under this key stays closed; it comes back when somebody comes, or when everybody is called anew. */
+export const callKeyOf = (call: Pick<Call, 'id' | 'ring'>): string => `${call.id}:${call.ring?.comingAt ?? 'first'}:${call.ring?.count ?? 0}`
+
 /** The one to show now, and when to look again by the clock (null: only when a call changes). */
 export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>, now: Date): { readonly alarm: HurtAlarm | null; readonly lookAt: number | null } {
   let lookAt: number | null = null
@@ -37,10 +40,22 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
       continue
     }
     // Everybody was called anew: it stands there again, though it was closed here.
-    const key = `${call.id}:${comingAt ?? 'first'}:${call.ring?.count ?? 0}`
+    const key = callKeyOf(call)
     if (alarm === null && !closed.has(key)) alarm = { call, nobodyThere, key }
   }
   return { alarm, lookAt }
+}
+
+/** Whose turn it is on the page. `another`: this call took the page at once from a different one, and its button stands where the other one's was. */
+export interface Turn {
+  readonly id: string
+  readonly another: boolean
+}
+
+/** The turn after `before`, when the page shows this call now (null: it shows none). */
+export function nextTurn(before: Turn | null, id: string | null): Turn | null {
+  if (id === null) return null
+  return before?.id === id ? before : { id, another: before !== null }
 }
 
 /** "1:05" since it was sent. */
