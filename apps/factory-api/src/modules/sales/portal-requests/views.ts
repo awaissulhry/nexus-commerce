@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -229,7 +230,7 @@ export async function requestViewOf(reader: PortalReader, request: FastifyReques
   const { sees } = await orderPrivacy(request, reader, {})
   const named = await reader.inTenant(async (client) => ({
     shipTo: row.shipToAddressId && sees.address ? await client.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId }, select: { id: true, name: true, line1: true, postalCode: true, city: true, country: true, approvalStatus: true } }) : null,
-    styles: await client.style.findMany({ where: { id: { in: ids(lines.map((line) => line.styleId)) } }, select: { id: true, code: true, name: true } }),
+    styles: await namedFor(client, await client.style.findMany({ where: { id: { in: ids(lines.map((line) => line.styleId)) } }, select: { id: true, code: true, name: true } }), reader.locale),
     colourways: await client.colourway.findMany({ where: { id: { in: ids(lines.map((line) => line.colourwayId)) } }, select: { id: true, code: true, name: true } }),
   }))
   return {

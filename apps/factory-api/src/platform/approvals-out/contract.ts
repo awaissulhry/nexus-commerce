@@ -111,7 +111,7 @@ export const askContract = defineContract({
 
 export const recordRequestsContract = defineContract({
   querystring: input({ recordType: z.string().min(1).max(64), recordId: id() }),
-  response: { 200: output({ record: output({ type: z.string(), id: id(), words }), kinds: z.array(kind), held: z.string().nullable(), requests: z.array(officeRequestView), /** The designer's wall, a factory designer's read only: what they send goes to the office, which sends it to the customer (false: the office lets them write to it). */ toOffice: z.boolean().optional() }) },
+  response: { 200: output({ record: output({ type: z.string(), id: id(), words }), kinds: z.array(kind), held: z.string().nullable(), requests: z.array(officeRequestView), /** The designer's wall, a factory designer's read only: what they send goes to the office, which sends it to the customer (false: the office lets them write to it). */ toOffice: z.boolean().optional(), /** A designer's drawing waits for the office's look: these files are what goes to the customer next, not the order's picture. Absent: none waits. */ handedOver: output({ fileIds: z.array(id()), language: z.enum(['it', 'en']) }).optional() }) },
 })
 
 const requestParams = input({ requestId: id() })

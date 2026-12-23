@@ -1,3 +1,4 @@
+import type { StillShows } from './api'
 import { MONEY_REACHES_FURTHER } from '@nexus/factory-domain/auth/roles/money-reach'
 import type { ApiError } from '../../../lib/api/errors'
 import { isApiError } from '../../../lib/api/errors'
@@ -27,6 +28,8 @@ export interface Notice {
   params?: Readonly<Record<string, string | number>>
   /** A bulk run's refused rows: each one's name and its problem (a message key). */
   refused?: ReadonlyArray<{ name: string; problem: string }>
+  /** What was taken away leaves two roles that do not go together: somebody still sees money further than they should. */
+  still?: StillShows | null
 }
 
 /** The step-up dialog (a fresh authenticator code before a change that raises rights, A1 §3.10). */

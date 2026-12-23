@@ -295,9 +295,29 @@ describe('the fitting result and the alteration loop (SAL-297)', { timeout: SLOW
     expect(opened.repair).toMatchObject({ stage: 'AWAITING_GOODS' })
     expect(opened.promise).toEqual({ moved: true, from: promised, to: addDays(promised, 5), why: null })
     expect(opened.result).toMatchObject({ alteration: { id: opened.repair.id }, version: 2, may: { alteration: false } })
-    const repair = await one(`SELECT kind::text, "partyId", "workWanted", "styleId" FROM "RepairOrder" WHERE id = $1`, [opened.repair.id])
+    const repair = await one(`SELECT kind::text, "partyId", "workWanted", "styleId", problem, "internalNote" FROM "RepairOrder" WHERE id = $1`, [opened.repair.id])
     expect(repair).toMatchObject({ kind: 'ALTERATION', partyId: S.r1, styleId: S.jkt01 })
-    expect(repair.workWanted).toBe('Chest +2.0 cm; Sleeve -1.0 cm (Shorter by a finger)')
+    // The customer reads that it is an alteration; what changes on the body and what the fitter wrote is for the workshop.
+    expect(repair).toMatchObject({ workWanted: null, problem: expect.stringMatching(/^(Modifica dopo la prova|Alteration after the fitting)\.$/) })
+    expect(repair.internalNote).not.toMatch(/Chest|finger/)
+    // The repair's page reads it from the fitting, for people who may read measures only.
+    const words = 'Chest +2.0 cm; Sleeve -1.0 cm (Shorter by a finger)'
+    expect((await ok('sales', 'GET', `/sales/repairs/${opened.repair.id}`)).repair).toMatchObject({ fitting: { profileId: rev1, words, points: [{ name: 'Chest', change: '+2.0 cm', noted: false }, { name: 'Sleeve', change: '-1.0 cm', noted: true }], notes: 'Sleeve: Shorter by a finger' }, customerReads: { problem: repair.problem, workWanted: null } })
+    const other = (await ok('reader', 'GET', `/sales/repairs/${opened.repair.id}`)).repair
+    expect(other.fitting).toMatchObject({ words: null, points: [], notes: null })
+    // The sheet for whoever sews: printed by who may read measures, kept in the history without its words, never for the others.
+    const sheet = (person: Person, body: Json) => call(person, 'POST', `/sales/repairs/${opened.repair.id}/alteration-sheet`, body)
+    const printed = await sheet('sales', { language: 'en', words: 'Only the lining.' })
+    expect(printed.statusCode).toBe(200)
+    expect(printed.headers['content-type']).toBe('application/pdf')
+    expect(printed.rawPayload.subarray(0, 4).toString()).toBe('%PDF')
+    expect((await sheet('reader', {})).statusCode).toBe(403)
+    const kept = await one(`SELECT after FROM "AuditLog" WHERE action = 'repairs.printAlterationSheet' AND "recordId" = $1`, [opened.repair.id])
+    expect(kept.after).toEqual({ sheetPrinted: true, language: 'en', points: 2, withWords: true })
+    // The record of the measures knows it too, without a word of the sheet.
+    const onMeasures = await one(`SELECT after FROM "AuditLog" WHERE action = 'repairs.printAlterationSheet' AND "recordType" = 'MeasurementProfile' AND "recordId" = $1`, [rev1])
+    expect(onMeasures.after).toEqual({ sheetPrinted: true, repairId: opened.repair.id, points: 2 })
+    expect(JSON.stringify(other)).not.toMatch(/Chest|finger/)
     expect((await one(`SELECT "promiseDate"::text AS d FROM "SalesOrderLine" WHERE id = $1`, [unitLine])).d).toBe(addDays(promised, 5))
     expect((await admin(`SELECT kind::text FROM "PromiseRecord" WHERE "salesOrderLineId" = $1 ORDER BY "promisedAt", id`, [unitLine])).map((row) => row.kind)).toContain('RE_PROMISE')
     expect((await outbox('fitting_result.linked')).at(-1)).toEqual({ resultId: alterResult, partyId: S.r1, alterationRepairId: opened.repair.id, newProfileId: null })

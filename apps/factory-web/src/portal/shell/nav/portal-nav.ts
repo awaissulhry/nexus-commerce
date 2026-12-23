@@ -59,6 +59,8 @@ export interface PortalPageDef {
    * "What waits for you"). The page stays built for its links, and its address still lights its area.
    */
   menu?: false
+  /** A person who holds one of these reaches the page from there (a tab): then it has no row of its own. */
+  unless?: readonly string[]
   /** owb-po4.1: a money page (the price grain): only a person who sees prices keeps the row. */
   money?: true
   /** owr-s1-7 (P1): the key of the row's menu count (`menuCounts`, shell/model.ts `menuCountOf`: `orders`; `prices` when S4 names it). */
@@ -206,6 +208,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
     pages: [
       // B-W2b-179: the supplier's purchase orders.
       { id: 'work.orders', label: 'nav.purchaseOrders', href: '/orders', permission: 'portal.purchaseOrders.view', kinds: ['SUPPLIER'], built: true },
+      // Our claims about goods they sent: a tab beside the orders or the jobs; the area's one page for who keeps the papers or the quality.
+      { id: 'work.claims', label: 'nav.claims', href: '/orders/claims', permission: 'portal.supplierDocuments.view', anyOf: ['portal.purchaseOrders.view', 'portal.supplierDocuments.view'], unless: ['portal.purchaseOrders.view', 'portal.jobs.view'], kinds: SUPPLIERS, built: true },
       // B-W2b-181: a workshop's Jobs (SCR-192, SCR-193).
       { id: 'work.jobs', label: 'nav.jobs', href: '/jobs', permission: 'portal.jobs.view', kinds: ['SUBCONTRACTOR'], built: true },
     ],
@@ -244,8 +248,11 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   { kinds: ['CUSTOMER'], type: 'Quote', href: (id) => `/quotes/${id}`, built: false },
   // B-W2b-179: the supplier's purchase order (its Lines tab first).
   { kinds: ['SUPPLIER'], type: 'PurchaseOrder', href: (id) => `/orders/${id}`, built: true },
+  { kinds: SUPPLIERS, type: 'SupplierClaim', href: (id) => `/orders/claims/${encodeURIComponent(id)}`, built: true },
   // B-W2b-181: a workshop's job opens its own page.
   { kinds: ['SUBCONTRACTOR'], type: 'SubcontractOrder', href: (id) => `/jobs/${id}`, built: true },
+  // A month was handed over (or something in it changed): the accountant's page opens on the month of that export.
+  { kinds: ['GUEST'], type: 'AccountingExport', href: (id) => `/accounting?export=${encodeURIComponent(id)}`, built: true },
   // News of the agreed prices: the page itself, not one price.
   { kinds: ['CUSTOMER'], type: 'AgreedPrice', href: () => '/agreed-prices', built: true },
   // A package of the customer: a notice, a mail and Home open it here.
@@ -325,7 +332,7 @@ export function portalNavFor(access: PortalAccess, defs: readonly PortalAreaDef[
   // F-CP-152: a page that opens with any of several permissions asks the one the person holds (else its own: fails closed).
   const held = (page: PortalPageDef): PortalPageDef => (page.anyOf ? { ...page, permission: page.anyOf.find((name) => access.can(name)) ?? page.permission } : page)
   // owb-po4.1: a page a card opens has no row; a money page only for a person who sees prices (even in the design review).
-  const inMenu = (page: PortalPageDef): boolean => page.menu !== false && (!page.money || access.prices === true)
+  const inMenu = (page: PortalPageDef): boolean => page.menu !== false && !(page.unless ?? []).some((name) => access.can(name)) && (!page.money || access.prices === true)
   const built = defs.flatMap((def): PortalAreaDef[] => {
     if (def.needs === 'packages' && access.packages !== true) return []
     const pages = def.pages?.filter((page) => inMenu(page) && (access.everyPage || page.built)).map(held)
@@ -365,7 +372,7 @@ export function portalPlace(nav: AreaNav, path: string, defs: readonly PortalAre
   const place = findAreaNavPlace(nav, path)
   if (place) return place
   const clean = path.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/'
-  const owners = new Set(defs.filter((def) => (def.pages ?? []).some((page) => page.menu === false && page.built && (clean === page.href || clean.startsWith(`${page.href}/`)))).map((def) => def.id))
+  const owners = new Set(defs.filter((def) => (def.pages ?? []).some((page) => (page.menu === false || page.unless) && page.built && (clean === page.href || clean.startsWith(`${page.href}/`)))).map((def) => def.id))
   const area = nav.areas.find((entry) => owners.has(entry.id))
   return area ? { area, card: true } : null
 }

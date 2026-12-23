@@ -64,7 +64,7 @@ function caseOf(input: CaseInput = {}): AccountantCaseBuilder {
               value: shown,
               options: choicesOf(overview.choices, kind, locale, shown),
               kinds: (['MONTH', 'QUARTER', 'YEAR'] as const).filter((entry) => (entry === 'MONTH' ? overview.choices.months : entry === 'QUARTER' ? overview.choices.quarters : overview.choices.years).length > 0),
-              months: read ? read.period.months.map((entry) => ({ month: entry.month, label: periodWords(entry.month, locale), shared: entry.shared, lock: entry.lock })) : null,
+              months: read ? read.period.months.map((entry) => ({ month: entry.month, label: periodWords(entry.month, locale), shared: entry.shared, lock: entry.lock, open: entry.open })) : null,
             }
           : null,
       read: { state: readState, refusal: input.refusal ?? null },

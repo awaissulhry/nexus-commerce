@@ -309,5 +309,6 @@
     "send": "Send the package",
     "tab": "Next tab"
   },
+  "onPapers": "on the papers: {name}",
   "madeFor": "made to measure for {person}"
 }

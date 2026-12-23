@@ -222,7 +222,7 @@
       "nothing": "Invoices, credit notes, payments, supplier invoices, stock moves and work-order costs dated {month} are refused for everyone: the database itself refuses them.",
       "correct": "A correction then goes in an open month: a credit note or an adjustment dated after {month}.",
       "lift": "Only a person who may lift a final close (the owner) lifts it, with a reason and a fresh code.",
-      "accountant": "Nothing is sent to the accountant: you hand the files over."
+      "accountant": "Closing sends nothing: the accountant has the month from its export."
     },
     "go": "Close {month}",
     "problems": "{month} cannot be closed for good yet:",

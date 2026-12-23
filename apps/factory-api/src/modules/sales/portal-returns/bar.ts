@@ -1,3 +1,4 @@
+import { type ReaderLocale } from '../../../platform/portal/product-name'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
@@ -76,15 +77,15 @@ export interface ReturnChoiceFacts {
 }
 
 /** The values the bar offers: of this party's own returns (their live rows) and complaints only. */
-export async function returnChoiceFacts(db: Reader, place: Place): Promise<ReturnChoiceFacts> {
+export async function returnChoiceFacts(db: Reader, place: Place, locale: ReaderLocale): Promise<ReturnChoiceFacts> {
   const rmas = await readReturns(db, place)
   const lines = await readLines(db, rmas.map((row) => row.id))
-  const sold = await soldFactsOf(db, lines)
+  const sold = await soldFactsOf(db, lines, locale)
   const orderIds = [...new Set([...sold.values()].flatMap((facts) => (facts.orderLine ? [facts.orderLine.orderId] : [])))]
   const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, orderBy: { id: 'desc' }, select: { id: true, customerSeq: true, customerRef: true } }) : []
   const complaints = await readComplaints(db, place)
   const styles = new Map([...sold.values()].flatMap((facts) => (facts.style ? [[facts.style.id, `${facts.style.code} · ${facts.style.name}`] as const] : [])))
-  for (const [id, style] of await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)) styles.set(id, `${style.code} · ${style.name}`)
+  for (const [id, style] of await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, locale)) styles.set(id, `${style.code} · ${style.name}`)
   return {
     reasons: [...new Set(lines.map((line) => line.reasonCode))],
     orders: orders.map((order) => ({ value: order.id, label: [customerRefOf('ORDER', order.customerSeq), order.customerRef?.trim() || null].filter((part) => part !== null).join(' · ') || '—' })),

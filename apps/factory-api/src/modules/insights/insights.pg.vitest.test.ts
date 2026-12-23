@@ -338,10 +338,11 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + ACCIDENT_REPORTED, INAIL_DEADLINE (a person was hurt).
     // + PAPER_MISSING (a paper that checked pieces wait for).
     // + FINAL_INSPECTION (pieces that wait for their final inspection).
+    // + SUPPLIER_INVOICES (supplier invoices to look at, one row for each company).
     // + YES_AGAIN (a yes the reader asked for, and the thing changed since).
     // + SUPPLIER_INVOICE_YES (a supplier's invoice waits for a yes).
     // + CUSTOMER_LATE (a customer late with a payment, and nobody reminds them).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(40)
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(41)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -647,6 +648,17 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
     expect(await stateOf('safety', id)).toEqual([['NORMAL', 'INAIL_DEADLINE.NORMAL', 'MEDIUM']])
     await says(one!)
     expect(await stateOf('safety', id)).toEqual([])
+    await wipe(id)
+  })
+
+  it('of the alerts it says how many are urgent, whatever category is asked; a person who was hurt is a row by itself', async () => {
+    const id = await accident('SEED-INC-T9')
+    const all = (await ok('owner', '/home/today?limit=200')) as Json
+    const urgent = (all.items as Json[]).filter((row) => row.category === 'ALERT' && row.severity === 'HIGH' && !(all.first as Json[]).some((first) => first.key === row.key)).length
+    expect(rowsOf(all, id, 'first')).toHaveLength(1)
+    expect(all.counts.urgentAlerts).toBe(urgent)
+    expect(urgent).toBeGreaterThan(0)
+    expect((await ok('owner', '/home/today?limit=1&category=APPROVAL')).counts.urgentAlerts).toBe(urgent)
     await wipe(id)
   })
 

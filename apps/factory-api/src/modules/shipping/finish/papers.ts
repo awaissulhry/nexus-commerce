@@ -5,6 +5,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { PACK_MAX_BYTES, PACK_MAX_PAGES } from '@nexus/factory-domain/shipping/shipment-pack/rules'
 import type { CommandCaller } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -13,6 +14,7 @@ import { marksPdfOf } from '../cartons/marks'
 import { readBench } from '../cartons/store'
 import type { PackCallers } from '../cells'
 import { storedDdtPdf } from '../ddt/ddt'
+import { noteOpened } from '../ddt/note-print'
 import { liveDdtOf } from '../ddt/store'
 import { mergePdfs, PdfMergeError } from '../shipment-pack/pdf-merge'
 import { readShipment } from '../store'
@@ -21,7 +23,8 @@ import { finishRefused } from './boxes'
 /**
  * POST /shipping/packing/:shipmentId/papers: what goes on the box and with the driver, as ONE PDF for any printer: the courier's own label
  * (the file the customer sent with a package or for our warehouse, or the one the office added to the shipment), the box labels, the
- * delivery note. The box labels are painted as ever (../cartons/marks) and marked as printed; nothing else is written. Office only.
+ * delivery note. The box labels are painted as ever (../cartons/marks) and marked as printed; a note whose print is at a silent printer
+ * is kept as opened (../ddt/note-print); nothing else is written. Office only.
  */
 
 export const PAPER_FILE = { id: true, contentType: true, storeAccountId: true, storageKey: true } as const
@@ -104,7 +107,10 @@ async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: st
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id) && (typeof withLabels === 'boolean' ? withLabels : withLabels.includes(parcel.id)))
   if (filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
   const live = await caller.withClient((client) => liveDdtOf(client, shipment!.id))
-  if (live) ours.push(...(await notePages(files, caller, live)))
+  if (live) {
+    ours.push(...(await notePages(files, caller, live)))
+    await noteOpened(caller, shipment!, serverClock.now(), idempotencyKey ? `${idempotencyKey}.note` : undefined)
+  }
   return { number: shipment!.number, theirs, ours }
 }
 

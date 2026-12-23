@@ -24,6 +24,9 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+.fw-onow-red {
+  color: var(--nds-danger-text);
+}
 /* owb-of-lm11: a person who reads no order sees "Needs you" alone, across the page; "Show more" under the rows. */
 .fw-onow-one {
   display: grid;

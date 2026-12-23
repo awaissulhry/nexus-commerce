@@ -16,6 +16,7 @@ import { FreeBasketsLines } from './FreeBasketsLines'
 import { DAY_NS } from '../day/model'
 import type { CountWaiting } from '../day/counts-wait'
 import { CountsWaitLines } from '../day/view/CountsWaitLines'
+import { ToNameLines } from '../day/view/ToNameLines'
 import { DayPart, type DayAction, type DayModel } from '../day/view/DayPart'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { floorTime } from '../../format'
@@ -143,6 +144,8 @@ export type LeaderHomeAction =
   // owr-s5-14 (W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): On my way · Solved, I take it · Answered on a For you line.
   | { readonly type: 'answer'; readonly item: ForYouItem; readonly step: 'ON_THE_WAY' | 'SOLVED' }
   | DayAction
+  /** Who of Quality checks a restricted basket: the give window with those who are here (day/to-name.ts). */
+  | { readonly type: 'nameCheck'; readonly bundleId: string }
   | { readonly type: 'myDay' }
   | DepartmentPickAction
 
@@ -200,12 +203,13 @@ function DayHome({ model, day, onAction }: { readonly model: LeaderHomeViewModel
     <>
       {calls ? list : null}
       <CountsWaitLines rows={model.countsWait ?? []} onOpen={(code) => onAction({ type: 'openBasket', code })} />
+      <ToNameLines rows={day.day.toName} onName={(row) => onAction({ type: 'nameCheck', bundleId: row.bundleId })} />
       {model.handoverSaid ? (
         <p role="status" className="fw-floor-notice" data-tone={model.handoverSaid.tone}>
           {model.handoverSaid.words}
         </p>
       ) : null}
-      <DayPart model={day} onAction={onAction} handover={calls ? null : list} above={calls || (model.countsWait ?? []).some((row) => !row.own)} />
+      <DayPart model={day} onAction={onAction} handover={calls ? null : list} above={calls || (model.countsWait ?? []).some((row) => !row.own) || day.day.toName.length > 0} />
       <FreeBasketsLines people={model.freeBaskets ?? []} />
     </>
   )

@@ -353,6 +353,7 @@ export const shipmentSchema = z.object({
   ddtRequired: z.boolean(),
   /** Each time its leaving was taken back: when, the moment it had left, and why. */
   cameBack: z.array(z.object({ at: instant, leftAt: instant.nullable(), reason: z.string().nullable() })).optional(),
+  openedAgain: z.array(z.object({ packedAt: instant.nullable(), at: instant })).optional(),
   invoiceTravels: z.boolean().optional(),
   noteDay: z.string().nullable().optional(),
   packedAt: instant.nullable(),

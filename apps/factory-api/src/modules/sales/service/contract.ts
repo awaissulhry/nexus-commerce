@@ -23,6 +23,7 @@ import {
   OFFICE_CASE_CHANNELS,
   RETURN_PURPOSES,
 } from '@nexus/factory-domain/sales/service/rules'
+import { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 
 /**
  * Warranty and service cases (B-W2b-345; SAL-368, SAL-436; design sales.service). No amount anywhere (a case holds none; the
@@ -336,6 +337,8 @@ export const repairContract = defineContract({
     /** The repair's words (default: the case's problem; a repair's hold 2000 characters). */
     problem: z.string().max(4000).optional(),
     workWanted: z.string().max(4000).nullish(),
+    /** The texts of this body that were written for the customer to read; the others are the office's (the repair's own contract). */
+    customerReads: z.array(z.enum(CUSTOMER_TEXTS)).max(CUSTOMER_TEXTS.length).optional(),
     ownerId: id().nullish(),
     /** The garment came with the customer: received now (or at), with the customer's DDT. */
     received: input({ at: instant().optional(), inboundDdtNumber: z.string().max(80).nullish(), inboundDdtDate: businessDate().nullish() }).nullish(),

@@ -40,6 +40,7 @@ import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
 import { uncountedItems } from '../../planning/counted'
+import { withQualityHolds } from '../../planning/inputs'
 import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
 import { readLines, readMaterials, type LineRecord, type MaterialFacts } from '../../product/bom/store'
 import { readSteps, type StepRecord } from '../../product/routing/read'
@@ -190,19 +191,22 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
 
   const issued = await readIssued(db, workOrder.siteId, [workOrder.id])
   // This customer's own goods may be used for it, another's never; what its kit has at a workshop is there for it and for no other work.
-  const stock = await readStock(db, workOrder.siteId, itemIds, workOrder.partyId)
+  // What is on hold, or lies on the hold shelf, is here and not to be used, as the plan counts it (planning/inputs).
+  const read = await readStock(db, workOrder.siteId, itemIds, workOrder.partyId)
+  const { stock, lots: known } = await withQualityHolds(db, workOrder.siteId, read, (await readLots(db, read.flatMap((row) => (row.lotId ? [row.lotId] : [])))).map(lotFactsOf))
   const atWorkshops = new Map<string, Decimal>()
   for (const row of await atWorkshopsFor(db, workOrder.siteId)) {
     const key = `${row.workOrderId}|${keyOf(row.itemId, row.itemColourId)}`
     atWorkshops.set(key, (atWorkshops.get(key) ?? ZERO).plus(row.quantity))
   }
-  const lots = new Map((await readLots(db, stock.flatMap((row) => (row.lotId ? [row.lotId] : [])))).map((lot) => [lot.id, lot]))
+  const lots = new Map(known.map((lot) => [lot.id, lot]))
   const usable = new Map<string, Decimal>()
   const held = new Map<string, Map<UnusableReason, Decimal>>()
   for (const row of stock) {
     const key = keyOf(row.itemId, row.itemColourId)
-    const lot = row.lotId ? lots.get(row.lotId) : undefined
-    const usability = usabilityOf(lot ? lotFactsOf(lot) : null)
+    const lot = row.lotId ? lots.get(row.lotId) : null
+    // A lot without facts stands for goods on hold.
+    const usability = lot === undefined ? ({ usable: false, reason: 'QUALITY_HOLD' } as const) : usabilityOf(lot)
     if (usability.usable) usable.set(key, (usable.get(key) ?? ZERO).plus(row.quantity))
     else {
       const reasons = held.get(key) ?? new Map<UnusableReason, Decimal>()

@@ -10,7 +10,7 @@ import { serverClock } from '../../../core/time'
 import { hiddenFor, OWNER_WORK_ORDER, workOrderOwners, type Sight } from '../service/store'
 import { mayOn, officeOf, returnSight } from './access'
 import { policyOf } from './policy'
-import { dayOrNull, type Reader } from './store'
+import { dayOrNull, soldName, type Reader } from './store'
 
 /**
  * What may come back (B-W2a-43; SAL-335 "Return lines from the invoiced order"; design returns.new "Lines and quantities
@@ -240,7 +240,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
         invoiceLineId: null,
         salesOrderLineId: orderLineId,
         size,
-        description: [facts.orderLine.description ?? [facts.style?.name, facts.colourway?.name].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', '),
+        description: soldName({ description: facts.orderLine.description, style: facts.style?.name, colourway: facts.colourway?.name }, size),
         order: facts.order,
         invoice: null,
         style: facts.style,

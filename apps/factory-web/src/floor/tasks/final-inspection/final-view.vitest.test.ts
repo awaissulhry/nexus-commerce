@@ -60,3 +60,18 @@ describe('"Release to ship"', () => {
     expect(html).not.toContain('garment label(s) printed')
   })
 })
+
+describe('a restricted order', () => {
+  it('is no row: a number and who to ask, never "nothing to inspect"; opened by its code it says who names people', () => {
+    const list = sample('empty') as FinalViewModel & { step: { kind: 'pick' } }
+    expect(draw(list)).toContain('Nothing')
+    const closed = draw({ ...list, step: { ...list.step, onlyNamed: 1 } } as FinalViewModel)
+    expect(closed).toContain('1 order here is only for named people. Ask the team leader.')
+    expect(closed).not.toContain('Nothing')
+    for (const locale of ['en', 'it'] as const) {
+      const html = draw({ ...list, step: { kind: 'problem', code: 'WO-DEMO-0042', problem: { kind: 'refused', code: 'NAMED_ONLY', message: 'x-raw', fix: null } } } as unknown as FinalViewModel, locale)
+      expect(html).toContain(locale === 'en' ? 'They name you with one press' : 'ti sceglie con un tocco')
+      expect(html).not.toContain('x-raw')
+    }
+  })
+})

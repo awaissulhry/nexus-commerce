@@ -205,7 +205,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
           ...(maySendDesign(host.permissions)
             ? {
                 onLook: (pass: Pass) => {
-                  if (pass.design?.fileId) design.look({ record: { type: order.type, id: order.id }, number: pass.design.number, fileId: pass.design.fileId, language: pass.design.language, customer, partyId: read?.party?.id ?? null, order: host.recordLabel })
+                  if (pass.design?.fileId) design.look({ record: { type: order.type, id: order.id }, number: pass.design.number, fileId: pass.design.fileId, others: pass.attachments.map((file) => file.id).filter((id) => id !== pass.design?.fileId), language: pass.design.language, customer, partyId: read?.party?.id ?? null, order: host.recordLabel })
                 },
               }
             : {}),

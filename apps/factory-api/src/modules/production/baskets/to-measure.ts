@@ -48,15 +48,25 @@ export interface MeasuredPerson {
 }
 
 /**
- * By the basket's cell, of those made to one person's measures (`toMeasureOf`). Beside the numbers of a body no page of the floor says whose they are: a
+ * The record of measures a garment was fitted with, when that fitting asked for the repair this work order does; else null. Its alteration sheet
+ * brings numbers of a body to every step of the work (sales/fittings/of-repair.ts), so no step says whose they are.
+ */
+export async function fittedProfileOf(db: Reader, workOrderId: string): Promise<string | null> {
+  const repairs = await db.repairOrder.findMany({ where: { workOrderId }, select: { id: true } })
+  if (repairs.length === 0) return null
+  return (await db.fittingResult.findFirst({ where: { alterationRepairId: { in: repairs.map((repair) => repair.id) } }, select: { measurementProfileId: true } }))?.measurementProfileId ?? null
+}
+
+/**
+ * By the basket's cell, of those made to one person's measures (`toMeasureOf`); `fitted`: the record of a repair's garment (`fittedProfileOf`). Beside the numbers of a body no page of the floor says whose they are: a
  * column of the customer that names the person is left out, and so is the code of a customer who is a private person (it can be their surname).
  */
-export async function measuredPersonsOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, MeasuredPerson>> {
+export async function measuredPersonsOf(db: Reader, cellIds: readonly string[], fitted: string | null = null): Promise<Map<string, MeasuredPerson>> {
   if (cellIds.length === 0) return new Map()
   const cells = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(cellIds)] } }, select: { id: true, partyId: true, measurementProfileId: true, workOrder: { select: { partyId: true } } } })
-  const records = await db.measurementProfile.findMany({ where: { id: { in: cells.flatMap((cell) => cell.measurementProfileId ?? []) } }, select: { id: true, riderName: true } })
+  const records = await db.measurementProfile.findMany({ where: { id: { in: [...cells.flatMap((cell) => cell.measurementProfileId ?? []), ...(fitted ? [fitted] : [])] } }, select: { id: true, riderName: true } })
   const parties = await db.party.findMany({ where: { id: { in: cells.flatMap((cell) => cell.workOrder.partyId ?? cell.partyId ?? []) } }, select: { id: true, kind: true } })
   const nameOf = new Map(records.map((row) => [row.id, row.riderName]))
   const kindOf = new Map(parties.map((row) => [row.id, row.kind]))
-  return new Map(cells.map((cell) => [cell.id, { name: nameOf.get(cell.measurementProfileId ?? '') ?? null, privateCustomer: kindOf.get(cell.workOrder.partyId ?? cell.partyId ?? '') === 'PERSON' }]))
+  return new Map(cells.map((cell) => [cell.id, { name: nameOf.get(cell.measurementProfileId ?? fitted ?? '') ?? null, privateCustomer: kindOf.get(cell.workOrder.partyId ?? cell.partyId ?? '') === 'PERSON' }]))
 }

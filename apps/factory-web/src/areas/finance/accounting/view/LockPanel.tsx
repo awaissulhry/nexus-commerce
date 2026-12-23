@@ -11,6 +11,7 @@ import { hardOpenHeld } from '../hard-lock/model'
 import { HardLockDialog } from '../hard-lock/view/HardLockDialog'
 import { liftHeld, lockHeld, lockStateOf, monthWords, warningKey, type AccountingCan } from '../model'
 import type { LockActions, LockDialogModel, LockPanelModel } from '../view-model'
+import { WaitingBefore } from './WaitingBefore'
 
 /**
  * The period lock of one month (design finance.accounting sec:step-export "Lock period: soft (finance may override with
@@ -65,6 +66,7 @@ export function LockPanel({ model, can, actions, withLift = false }: { model: Lo
         </Banner>
       ) : (
         <>
+          {current?.status === 'LOCKED' && current.level === 'HARD' ? null : <WaitingBefore waiting={model.waiting} month={label} />}
           <div className="fw-fac-cards" role="radiogroup" aria-label={t('lock.level')}>
             <RadioCard
               name={`fw-fac-lock-${month ?? 'none'}`}
@@ -157,7 +159,7 @@ export function LockDialog({ model, can, actions, onClose }: { model: LockDialog
             <option value="">{t('lock.chooseMonth')}</option>
             {model.months.map((entry) => (
               <option key={entry.month} value={entry.month}>
-                {`${monthWords(entry.month, locale)} · ${t(`lockState.${entry.state}`)}`}
+                {entry.state ? `${monthWords(entry.month, locale)} · ${t(`lockState.${entry.state}`)}` : monthWords(entry.month, locale)}
               </option>
             ))}
           </Select>

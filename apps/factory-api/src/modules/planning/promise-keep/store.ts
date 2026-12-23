@@ -1,5 +1,5 @@
+import { PRODUCT_NAME, productNameOf } from '../../../platform/portal/product-name'
 import type { CustomerLine } from '@nexus/factory-domain/planning/promise-keep/repromise'
-import { nameIn } from '@nexus/factory-domain/product/options/rules'
 import { z } from 'zod'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -46,7 +46,7 @@ export const KEEP_LINE_SELECT = {
   requestedDate: true,
   closedShortAt: true,
   sizes: { select: { size: true, quantity: true } },
-  style: { select: { id: true, code: true, name: true, nameI18n: true, sizes: true, baseSize: true } },
+  style: { select: { id: true, code: true, ...PRODUCT_NAME, sizes: true, baseSize: true } },
   colourway: { select: { id: true, code: true, name: true } },
   order: {
     select: {
@@ -80,7 +80,7 @@ export type KeepLine = NonNullable<Awaited<ReturnType<typeof readKeepLine>>>
 export const customerLineOf = (line: KeepLine, language: 'it' | 'en'): CustomerLine => ({
   customerSeq: line.order.customerSeq,
   customerRef: line.order.customerRef,
-  product: nameIn({ name: line.style.name, nameI18n: line.style.nameI18n as Readonly<Record<string, string>> | null }, language),
+  product: productNameOf(line.style, language),
   colour: line.colourway?.name ?? null,
 })
 

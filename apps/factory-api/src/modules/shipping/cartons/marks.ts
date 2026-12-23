@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
 import { markLogoArt, marksPdf, marksStockProblems, marksZpl, type MarkLogoArt } from '../../../platform/print/layouts/shipping-marks'
 import { readPrinter } from '../../../platform/print/printers'
+import { printsByItself } from '../../../platform/print/rules'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
@@ -232,6 +233,7 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const printer = await readPrinter(caller, printerId)
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
   if (printer.siteId !== way.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a label printer of the place where the boxes are." }])
+  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.')
   if (printer.kind !== 'LABEL_ZPL' || printer.dpi === null || printer.labelWidthMm === null || printer.labelHeightMm === null) {
     throw new ValidationError('This printer prints PDFs.', [{ path: 'body/printerId', message: 'Choose a label printer (ZPL); the marks also print as a PDF.' }])
   }

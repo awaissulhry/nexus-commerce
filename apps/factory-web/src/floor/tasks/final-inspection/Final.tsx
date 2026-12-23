@@ -203,6 +203,7 @@ export function FloorFinal() {
 
   const [stage, setStage] = useState<Stage>({ kind: 'pick' })
   const [rows, setRows] = useState<BenchRow[] | null>(null)
+  const [onlyNamed, setOnlyNamed] = useState(0)
   const [scanned, setScanned] = useState<{ code: string; why: 'notFound' | 'notReady'; status?: string } | null>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -242,6 +243,7 @@ export function FloorFinal() {
     if (answer.ok) {
       listMemory.keep('rows', answer.value.workOrders)
       setRows(answer.value.workOrders)
+      setOnlyNamed(answer.value.onlyNamed)
       setAsOf(null)
       return
     }
@@ -331,6 +333,10 @@ export function FloorFinal() {
         return setProblem({ problem: answer.problem, code: read.code })
       }
       const row = answer.value.workOrders.find((entry) => codeKey(entry.number) === codeKey(read.code)) ?? answer.value.workOrders[0]
+      if (!row && answer.value.onlyNamed > 0) {
+        feedback('warning')
+        return setProblem({ problem: { kind: 'refused', code: 'NAMED_ONLY', message: '', fix: null }, code: read.code })
+      }
       // B-W2b-109: not a work order of the bench: an inspection's number, a carton, a lot typed by hand … the queue's scan says.
       if (!row) return void startRef.current(read.code, fromHome)
       if (!['RELEASED', 'IN_PROGRESS', 'COMPLETED'].includes(row.status)) {
@@ -1226,7 +1232,7 @@ export function FloorFinal() {
         : stage.kind === 'pick' || !order
           ? rows === null
             ? { kind: 'loading' }
-            : { kind: 'pick', rows: rows.map(benchRowModel), scanned }
+            : { kind: 'pick', onlyNamed, rows: rows.map(benchRowModel), scanned }
           : stepOf(stage, order, loaded!, {
               defects,
               kept: keptView ? { ticks: keptView.ticks, refusal: keptView.refusal?.code ?? null } : null,

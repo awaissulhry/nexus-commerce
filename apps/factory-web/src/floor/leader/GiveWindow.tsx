@@ -49,7 +49,7 @@ type Give = { readonly personKey: string } & ({ readonly kind: 'basket'; readonl
 /** The give the window holds, the warnings it asks now and what was passed before them. */
 type GiveAnyway = { readonly give: Give; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null }
 
-export function GiveWindow({ open, onClose, from, team: given, onChanged }: { readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
+export function GiveWindow({ open, onClose, from, team: given, onChanged, namesOnly = false }: { /** People of another team: what they have now is not known, and nothing is said of it. */ readonly namesOnly?: boolean; readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
   const { api, me, sessionEnded, floorLocale: locale, online } = useFloor()
   const tb = useT(BASKET_NS)
   const tl = useT('floor-board')
@@ -94,7 +94,7 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
   if (!me || !from) return null
   const words = (n: number) => tb('give.person', { n })
   const rowOf = (bundleId: string) => team?.orders.flatMap((order) => order.baskets).find((row) => row.bundleId === bundleId) ?? null
-  const people = team && (from.kind === 'basket' || from.kind === 'order') ? givePeopleOf(team, from.kind === 'basket' ? from.code : null, me.worker.id) : null
+  const people = team && (from.kind === 'basket' || from.kind === 'order') ? givePeopleOf(team, from.kind === 'basket' ? from.code : null, me.worker.id).map((row) => (namesOnly ? { ...row, free: false, elsewhere: false } : row)) : null
 
   /** One give, or the held give again with its reason: online only; the window that asked closes before the give ends. */
   const send = async (give: Give, override?: OverrideInput) => {

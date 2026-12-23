@@ -5,10 +5,10 @@ import { Button, Checkbox, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, ReviewChangesModal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { Grain, PermissionCatalogue, Role } from '../../../shared/api'
+import type { Grain, PermissionCatalogue, Role, StillShows } from '../../../shared/api'
 import { GRAINS } from '../../../shared/model'
 import { byArea, permissionKey, type MatrixPermission } from '../../../shared/view/PermissionMatrix'
-import { useRoleWords } from '../../../shared/view/parts'
+import { StillShowsLine, useRoleWords } from '../../../shared/view/parts'
 import { asksTwoFactor, draftDiff, editablePermissions, grainToggled, refusalWords, reviewRows, toggled, type MoneyRefusal, type RoleDraft, type RoleReview } from '../model'
 import '../roles-depth.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
@@ -20,7 +20,7 @@ export type SaveReview =
   | { phase: 'failed'; problem: string }
   | { phase: 'ready'; review: RoleReview; problem: string | null; paths: readonly string[]; money?: MoneyRefusal | undefined }
   | { phase: 'saving'; review: RoleReview }
-  | { phase: 'done'; review: RoleReview }
+  | { phase: 'done'; review: RoleReview; still?: StillShows | null }
 
 export interface RoleEditorModel {
   role: Role
@@ -192,6 +192,7 @@ function Review({ model, review, roleName, actions }: { model: RoleEditorModel; 
           <span>
             {t('saveRole.holders', { count: answer.holders })}
             {answer.asksFreshCode ? ` ${t('saveRole.asksCode')}` : ` ${t('saveRole.noCode')}`}
+            {review.phase === 'done' && review.still && <StillShowsLine still={review.still} />}
           </span>
         ) : undefined
       }
@@ -223,7 +224,14 @@ function HeldBanner({ reason }: { reason: string }) {
 }
 
 /** A receipt or refusal of Change role, Archive or Restore (a message key of `admin-security-depth`). */
-export function DepthNotice({ notice, onDismiss }: { notice: { key: string; tone: 'success' | 'warning' }; onDismiss?: () => void }) {
+export interface DepthNoticeModel {
+  readonly key: string
+  readonly tone: 'success' | 'warning'
+  /** Taking it away leaves somebody two roles that do not go together. */
+  readonly still?: StillShows | null
+}
+
+export function DepthNotice({ notice, onDismiss }: { notice: DepthNoticeModel; onDismiss?: () => void }) {
   return (
     <WithMessages namespaces={['admin-security-depth']}>
       <NoticeLine notice={notice} onDismiss={onDismiss} />
@@ -231,9 +239,13 @@ export function DepthNotice({ notice, onDismiss }: { notice: { key: string; tone
   )
 }
 
-function NoticeLine({ notice, onDismiss }: { notice: { key: string; tone: 'success' | 'warning' }; onDismiss?: () => void }) {
+function NoticeLine({ notice, onDismiss }: { notice: DepthNoticeModel; onDismiss?: () => void }) {
   const t = useT('admin-security-depth')
-  return <Banner tone={notice.tone} title={t(notice.key)} onDismiss={onDismiss} />
+  return (
+    <Banner tone={notice.tone} title={t(notice.key)} onDismiss={onDismiss}>
+      {notice.still ? <StillShowsLine still={notice.still} /> : null}
+    </Banner>
+  )
 }
 
 /** "Archive…" / "Restore" for a custom role (roles.manage), in the record's band. */

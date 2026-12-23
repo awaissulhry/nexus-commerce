@@ -681,7 +681,8 @@
       "change": "Un numero con il segno, al massimo 4 cifre e 2 decimali («+2,0»).",
       "zero": "Non zero (lascialo vuoto).",
       "point": "{point}: la modifica non si può prendere (la versione non ha una misura lì, o è troppo grande).",
-      "repairRight": "Mandare in modifica richiede il permesso di gestire le riparazioni."
+      "repairRight": "Mandare in modifica richiede il permesso di gestire le riparazioni.",
+      "tooMuch": "Troppo per una misura di {measure}. Scrivi cosa cambiare («+2,0»), non la nuova misura."
     },
     "recorded": "Esito registrato: {verdict}.",
     "recordedClosed": "Esito registrato: {verdict}; la prova è chiusa come fatta.",

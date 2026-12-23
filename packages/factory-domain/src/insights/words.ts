@@ -146,6 +146,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
 
   'PRIVACY_DUTY.OPEN_one': '{company}: {count} privacy duty open ({privacyDuties}).',
   'PRIVACY_DUTY.OPEN_other': '{company}: {count} privacy duties open ({privacyDuties}).',
+  'PRIVACY_DUTY.REQUESTS_LATE_one': '{company}: {count} person asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
+  'PRIVACY_DUTY.REQUESTS_LATE_other': '{company}: {count} people asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
+  'PRIVACY_DUTY.REQUESTS_SOON_one': '{company}: {count} person asked for their data or to be forgotten. The answer must go out by {dueDate}.',
+  'PRIVACY_DUTY.REQUESTS_SOON_other': '{company}: {count} people asked for their data or to be forgotten. The first answer must go out by {dueDate}.',
+  'PRIVACY_DUTY.blocksRequests': 'The law gives one month; after it they may turn to the authority.',
   'PRIVACY_DUTY.blocksFloor': 'Floor work that records workers stays off until the worker notice and the DPIA are in place.',
   'PRIVACY_DUTY.blocksPeople': 'People are not told what the system keeps about them.',
 
@@ -246,6 +251,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
+  'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
+  'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
+  'SUPPLIER_INVOICES.blocks_other': '{count} of them are past their day of payment.',
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
@@ -330,6 +340,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.REGISTER_DUTY.compliance_register_manage': "You keep this company's PPE register.",
   'why.REGISTER_DUTY.follow': 'You follow this entry up.',
   'why.PRIVACY_DUTY.privacy_manage': "You keep this company's privacy paperwork.",
+  'why.PRIVACY_DUTY.privacy_requests_manage': 'You answer what people ask about their data.',
   'why.STYLE_COMPLIANCE.compliance_declarations_manage': "You file the styles' Declarations of Conformity and leaflets.",
   'why.STYLE_COMPLIANCE.compliance_certificates_manage': 'You keep the type-examination certificates.',
   'why.STYLE_COMPLIANCE.compliance_labels_manage': 'You keep the garment label templates.',
@@ -367,6 +378,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
   'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
   'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
+  'why.SUPPLIER_INVOICES.payables_approve': 'You look after supplier invoices. Nobody can say yes to these yet.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -520,6 +532,12 @@ export function privacyDutyWords(facts: { readonly company: string; readonly dut
     sentence: phrase('PRIVACY_DUTY.OPEN', { company: facts.company, count: facts.duties.length, privacyDuties: facts.duties }),
     blocks: phrase(floor ? 'PRIVACY_DUTY.blocksFloor' : 'PRIVACY_DUTY.blocksPeople'),
   }
+}
+
+/** What people asked about their own data and the time the law gives for the answer: how many, never who. */
+export function privacyRequestsWords(facts: { readonly company: string; readonly late: number; readonly soon: number; readonly dueDate: BusinessDate }): RowWords {
+  const sentence = facts.late > 0 ? phrase('PRIVACY_DUTY.REQUESTS_LATE', { company: facts.company, count: facts.late }) : phrase('PRIVACY_DUTY.REQUESTS_SOON', { company: facts.company, count: facts.soon, dueDate: facts.dueDate })
+  return { sentence, blocks: phrase('PRIVACY_DUTY.blocksRequests') }
 }
 
 export function styleComplianceWords(facts: { readonly style: string; readonly checks: readonly string[]; readonly steps: readonly string[]; readonly orders: number; readonly workOrders: number }): RowWords {
@@ -705,6 +723,11 @@ export function hurtReportWords(facts: { readonly place: string; readonly called
 /** Somebody who left and can still sign in to the office. */
 export function leftSignInWords(facts: { readonly name: string; readonly day: string }): RowWords {
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
+}
+
+/** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
+export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
+  return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */

@@ -188,7 +188,7 @@
         "title": "{customer} dà sempre un numero d’ordine",
         "words": "Scrivilo, o vai avanti senza.",
         "without": "Vai avanti senza. La fattura lo chiederà di nuovo.",
-        "field": "Il loro numero"
+        "field": "Numero d'ordine del cliente"
       },
       "SIZES_TO_FOLLOW": {
         "title_one": "Riga {lines}: le taglie non ci sono ancora",
@@ -1132,7 +1132,7 @@
     "planHint": "date, materiale, fogli, il percorso di ogni riga",
     "facts": {
       "title": "Dati e collegamenti",
-      "theirNumber": "Il loro numero",
+      "theirNumber": "Numero d'ordine del cliente",
       "goesTo": "Va a",
       "madeFrom": "Nato da",
       "quote": "Offerta {number}",
