@@ -9,7 +9,7 @@ import type { BuyRequest } from '../requests/api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
 import { opensLongList } from './long-list'
-import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countedAt, countIsOld, groupsOf, hurryOf, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
+import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countedAt, countIsOld, groupsOf, hurryOf, joined, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
@@ -121,6 +121,10 @@ describe('the order window', () => {
   it('a thing without a price goes "as agreed", with that said as the reason; saved for later nothing is asked yet', () => {
     const open: WindowLine[] = [{ ...LINES[0]!, price: '' }]
     expect(withoutPrice(open, true)).toHaveLength(1)
+    // A yes given in the first question stands in the second; a tick stays a tick beside words.
+    expect(joined({ reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED'] }, { reason: '', codes: ['JUST_ORDERED'] })).toEqual({ reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED', 'JUST_ORDERED'], ticked: ['JUST_ORDERED'] })
+    expect(joined(undefined, { reason: '', codes: ['JUST_ORDERED'] })).toEqual({ reason: '', codes: ['JUST_ORDERED'] })
+    expect(joined({ reason: '', codes: ['JUST_ORDERED'] }, { reason: 'It is late.', codes: ['NEED_DATE_PAST'] })).toEqual({ reason: 'It is late.', codes: ['JUST_ORDERED', 'NEED_DATE_PAST'], ticked: ['JUST_ORDERED'] })
     expect(bodyOf(draftOf({ lines: open }), 'PHONE', true, 'Price as agreed.')).toMatchObject({ lines: [{ unitPrice: null }], override: { reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED'] } })
     expect(bodyOf(draftOf({ lines: open }), 'LATER', true, 'Price as agreed.')).not.toHaveProperty('override')
     expect(withoutPrice([{ ...LINES[0]!, price: '', priceFrom: 'AGREED' }], false)).toHaveLength(0)

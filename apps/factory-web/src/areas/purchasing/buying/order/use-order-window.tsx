@@ -16,7 +16,7 @@ import { findSuppliers, listSites, type SiteOption, type SupplierOption } from '
 import { readProblem, todayIn, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import { getOrder } from '../../orders/api'
 import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef, type Uom } from '../api'
-import { asTyped, bodyOf, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
+import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
@@ -78,7 +78,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const { doneWithUndo } = useUndo()
   const mayAddSupplier = useOfficeSession().permissions.includes('parties.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
-  const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null } | null>(null)
+  const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
   const [going, setGoing] = useState<readonly string[]>([])
   const key = useRef(newIdempotencyKey())
@@ -260,7 +260,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
       if (current.kind === 'NEW' && orderHeld(current.draft, today, seesCost)) return
       const supplier = current.facts.value.supplier.name
       const own = bodyOf(current.draft, how, seesCost, t('window.noPriceReason'))
-      const override = passed ? { ...passed, codes: [...new Set([...passed.codes, ...(own.override?.codes ?? [])])] } : own.override
+      const override = joined(own.override, passed)
       // A tab opened by the press itself is never blocked; it gets its address when the order has its number.
       const tab = how === 'WHATSAPP' ? window.open('', '_blank') : null
       change((state) => ({ ...state, busy: how, problem: null }))
@@ -282,7 +282,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
         key.current = newIdempotencyKey()
         const warnings = overrideWarningsOf(error)
         change((state) => ({ ...state, busy: null, problem: warnings ? null : orderRefusal(error) }))
-        setStops((shown) => (warnings ? { how, warnings: warnings.filter((warning) => warning.code !== NO_PRICE_STOP || !own.override), problem: null } : shown ? { ...shown, problem: null } : null))
+        setStops((shown) => (warnings ? { how, warnings: warnings.filter((warning) => warning.code !== NO_PRICE_STOP || !own.override), problem: null, passed } : shown ? { ...shown, problem: null } : null))
         if (!warnings) setStops(null)
       }
     },
@@ -333,7 +333,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
           onSupplier: (supplierId) => void pickSupplier(supplierId),
         }}
       />
-      <DoItAnywayWindow open={stops !== null} onClose={() => setStops(null)} warnings={stops?.warnings ?? []} problem={stops?.problem ?? null} act={{ words: t(stops?.how === 'LATER' ? 'window.later' : `window.press.${stops?.how ?? 'MAIL'}`), run: (passed) => void press(stops?.how ?? 'MAIL', passed), busy: state.busy !== null }} />
+      <DoItAnywayWindow open={stops !== null} onClose={() => setStops(null)} warnings={stops?.warnings ?? []} problem={stops?.problem ?? null} act={{ words: t(stops?.how === 'LATER' ? 'window.later' : `window.press.${stops?.how ?? 'MAIL'}`), run: (passed) => void press(stops?.how ?? 'MAIL', joined(stops?.passed, passed)), busy: state.busy !== null }} />
     </>
   ) : null
 

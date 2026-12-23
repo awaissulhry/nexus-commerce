@@ -8,6 +8,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { printsByItself } from '../../../platform/print/rules'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
@@ -58,6 +59,8 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   const needs = serialPlan(serialNeeds(open.map(packLineOf), new Map(open.map((line) => [line.workOrderSizeId, pieceLabel(line)])), await freeSerialsOf(db, open.map((line) => line.workOrderSizeId))), []).open
   const extra = await db.shipment.findUnique({ where: { id: shipment.id }, select: { manualTrackingNumber: true } })
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { defaultCarrierCode: true, labelPrinterId: true, documentPrinterId: true } })
+  const chosen = [settings?.labelPrinterId, settings?.documentPrinterId].flatMap((id) => (id ? [id] : []))
+  const byItself = new Set((chosen.length === 0 ? [] : await db.printer.findMany({ where: { id: { in: chosen } }, select: { id: true, mode: true } })).filter(printsByItself).map((printer) => printer.id))
   const leg = await db.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { warehouse: { select: { name: true } } } })
   const warehouses = isNew ? await db.site.findMany({ where: { companyId: shipment.companyId, kind: 'WAREHOUSE', status: 'ACTIVE', id: { not: shipment.siteId } }, select: { id: true, name: true }, orderBy: { name: 'asc' } }) : []
   const live = await liveDdtOf(db, shipment.id)
@@ -131,7 +134,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
     notPaid: [...new Set(unpaid.map((row) => orders.find((order) => order.id === row.orderId)?.number ?? ''))].filter((number) => number !== ''),
     papers: await readPapers(db, context, shipment),
     hold: hold?.reason ?? null,
-    printers: { labels: Boolean(settings?.labelPrinterId), papers: Boolean(settings?.documentPrinterId) },
+    printers: { labels: byItself.has(settings?.labelPrinterId ?? ''), papers: byItself.has(settings?.documentPrinterId ?? '') },
     may: { transport: mayOn(context, SHIPPING_MANAGE, shipment), leave: mayOn(context, SHIPPING_MANAGE, shipment), note: mayNote },
   }
 }

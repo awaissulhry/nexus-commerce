@@ -12,9 +12,9 @@ export const boxLabelSchema = z.object({
   values: z.array(z.object({ rowId: z.string(), name: z.string(), value: z.string().nullable() })),
   due: z.array(z.object({ parcelId: z.string(), number: z.number() })),
   /** What the printer said of each box's last label. */
-  prints: z.array(z.object({ parcelId: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) })).optional(),
+  prints: z.array(z.object({ parcelId: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']), /** The door asks about it (absent on an older server). */ late: z.boolean().optional() })).optional(),
   /** The same of the delivery note at the paper printer; null: there is none, or nobody sent it there (absent on an older server). */
-  note: z.object({ number: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) }).nullable().optional(),
+  note: z.object({ number: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']), late: z.boolean().optional() }).nullable().optional(),
 })
 export type BoxLabel = z.infer<typeof boxLabelSchema>
 

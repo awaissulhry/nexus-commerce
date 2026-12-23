@@ -295,5 +295,29 @@ describe('work-order changes in Home › Approvals (B-SA-044)', () => {
     await ok('owner', 'POST', `/production/work-order-changes/${change.id}/decline`, { version: change.version, words: 'Made-up: not after all.' })
     expect(changeRows(await approvals('owner')).filter((item) => item.record.id === WORK_ORDER)).toEqual([])
   })
+
+  it('what people asked about their own data stands on Today from a week before the time the law gives is over, until it is answered; how many, never who', async () => {
+    const asked = async (person: Person) => ((await ok(person, 'GET', '/home/today?limit=200&kind=PRIVACY_DUTY')).items as Json[]).filter((row) => row.key.endsWith(':requests'))
+    const open = await admin<{ id: string; dueAt: Date; extendedDueAt: Date | null; status: string; companyId: string }>(`SELECT id, "dueAt", "extendedDueAt", status::text AS status, "companyId" FROM "DataRequest" WHERE "tenantId" = $1 AND "companyId" = $2 AND status IN ('RECEIVED', 'IN_PROGRESS')`, [A.tenant, A.companyA])
+    expect(open.length).toBeGreaterThan(1)
+    const due = async (when: string) => {
+      for (const row of open) await force(`UPDATE "DataRequest" SET "dueAt" = ${when}, "extendedDueAt" = NULL WHERE id = $1`, [row.id])
+    }
+    const mine = async (person: Person) => (await asked(person)).filter((row) => row.record.id === A.companyA)
+    await due(`now() + interval '20 days'`)
+    expect(await mine('owner')).toEqual([])
+    await due(`now() + interval '3 days'`)
+    expect(await mine('owner')).toMatchObject([{ state: 'REQUESTS', severity: 'MEDIUM', words: { sentence: { key: 'PRIVACY_DUTY.REQUESTS_SOON', params: { count: open.length } } }, why: 'You answer what people ask about their data.' }])
+    await due(`now() - interval '1 day'`)
+    const [late] = await mine('owner')
+    expect(late).toMatchObject({ severity: 'HIGH', words: { sentence: { key: 'PRIVACY_DUTY.REQUESTS_LATE', params: { count: open.length } } } })
+    // Nobody is named, and who answers no such request reads nothing of it.
+    const people = await admin<{ personRecordId: string | null }>(`SELECT "personRecordId" FROM "DataRequest" WHERE "tenantId" = $1`, [A.tenant])
+    for (const { personRecordId } of people) if (personRecordId) expect(JSON.stringify(late)).not.toContain(personRecordId)
+    expect(await mine('sales')).toEqual([])
+    // Longer time was given in writing: the later day counts.
+    for (const row of open) await force(`UPDATE "DataRequest" SET "extendedDueAt" = now() + interval '40 days', "extensionReason" = 'made-up' WHERE id = $1`, [row.id])
+    expect(await mine('owner')).toEqual([])
+    for (const row of open) await force(`UPDATE "DataRequest" SET "dueAt" = $2, "extendedDueAt" = $3, "extensionReason" = NULL WHERE id = $1`, [row.id, row.dueAt, row.extendedDueAt])
+  })
 })
-// ── end B-SA-044 ──

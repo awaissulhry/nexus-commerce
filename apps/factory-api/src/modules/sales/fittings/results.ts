@@ -101,7 +101,7 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
     if (issues.length > 0) throw invalid(issues)
     await assertStarted(db, profile!.garmentType)
     const fittedAt = body.fittedAt ? new Date(body.fittedAt) : now
-    const changes = pointChangesOf(body.pointChanges, measurementsOf(profile!.measurements))
+    const changes = pointChangesOf(body.pointChanges, measurementsOf(profile!.measurements), body.verdict as FittingVerdict)
     const notes = blank(body.notes)
     issues.push(...changes.problems, ...verdictProblems({ verdict: body.verdict as FittingVerdict, points: Object.keys(changes.changes).length, notes, alterationDays: body.alterationDays ?? null }))
     if (fittedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) issues.push({ path: 'body/fittedAt', message: 'The fitting took place: now or earlier.' })
@@ -198,7 +198,9 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
   const facts = await caller.withClient(async (db) => {
     const line = row.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: row.salesOrderLineId }, select: { id: true, styleId: true, colourwayId: true, baseSize: true, promiseDate: true, order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true } } } }) : null
     const language = (await db.party.findUnique({ where: { id: row.partyId }, select: { language: true } }))?.language
-    return { line, language }
+    // The garment of the line has one number when one was made: then two jackets of one style never get each other's sheet.
+    const made = line ? await db.garmentSerial.findMany({ where: { workOrderSize: { salesOrderLineId: line.id }, status: { not: 'VOID' } }, select: { serial: true }, take: 2 }) : []
+    return { line, language, serial: made.length === 1 ? made[0]!.serial : null }
   })
   // The unit's date moved by the alteration's days (W1's typed promise change, B-W2b-317's history), or why not.
   const line = facts.line
@@ -221,6 +223,7 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
       partyId: row.partyId,
       kind: 'ALTERATION',
       ...(line ? { styleId: line.styleId, colourwayId: line.colourwayId, size: line.baseSize } : {}),
+      ...(facts.serial ? { serial: facts.serial } : {}),
       // The customer reads these two: that it is an alteration, and what a person typed for them. What the fitting found is personal data: it stays
       // on the fitting, and the repair's page shows it from there to the people who may read measures (./of-repair.ts).
       customerReads: ['problem', 'workWanted'],

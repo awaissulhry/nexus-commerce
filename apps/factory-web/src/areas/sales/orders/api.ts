@@ -575,6 +575,8 @@ export const orderLineSchema = z.object({
   // line's rider, only with sales.measurements.view (null otherwise): name, garment type, revision — never a measurement.
   artwork: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), sizeBytes: z.number() })).optional(),
   rider: z.object({ profileId: z.string(), name: z.string(), garmentType: z.string(), revision: z.number() }).nullable().optional(),
+  /** For whom the line is, as the customer typed the people on its row; the same right. */
+  madeFor: z.object({ names: z.array(z.string()), count: z.number() }).nullable().optional(),
   // owr-s2-f3c (F3b's web read): the line has a mockup (an available ARTWORK file of the line or its quote line) — a yes / no for office
   // readers only (the order read's lines[].hasMockup); absent: an older read (no row says "no mockup" then).
   hasMockup: z.boolean().optional(),

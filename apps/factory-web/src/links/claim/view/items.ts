@@ -1,3 +1,4 @@
+import { sizeOnPaper, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -16,7 +17,7 @@ export function itemTitle(item: ClaimItem | null, t: Translate): string {
 export function itemFacts(item: ClaimItem, t: Translate, place: { locale: Locale; timeZone?: string }): string {
   return [
     item.style ? item.colourway?.name : null,
-    item.style && item.size ? t('item.size', { size: item.size }) : null,
+    item.style && item.size ? (item.size === TO_MEASURE_SIZE ? sizeOnPaper(item.size, place.locale) : t('item.size', { size: item.size })) : null,
     // follow-up (th9-web-b; plan §0.5): their own order number, else their PO — never the office series.
     item.order?.yourNumber ? t('item.order', { seq: item.order.yourNumber.seq }) : item.order?.yourRef ? t('item.orderRef', { ref: item.order.yourRef }) : null,
     item.deliveredOn ? t('item.delivered', { day: formatDate(item.deliveredOn, place) }) : null,

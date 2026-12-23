@@ -52,6 +52,21 @@ import { shipToOfDelivery } from '../deliver-to'
 
 // ---- reading ------------------------------------------------------------------------------------------------------
 
+/** The packings before the one that stands: each time it was packed, and opened again after. */
+async function openedAgainOf(db: CommandTx, shipmentId: string): Promise<{ packedAt: string | null; at: string }[]> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, action: { in: ['shipping.packShipment', 'shipping.unpackShipment'] } }, select: { action: true, at: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  let packedAt: string | null = null
+  return rows.flatMap((row) => {
+    if (row.action === 'shipping.packShipment') {
+      packedAt = toUtcIso(row.at)
+      return []
+    }
+    const before = packedAt
+    packedAt = null
+    return [{ packedAt: before, at: toUtcIso(row.at) }]
+  })
+}
+
 /** Each time a leaving was taken back, with the day it had left and why: the page's history says it, the shipment itself shows nothing of it any more. */
 async function cameBackOf(db: CommandTx, shipmentId: string): Promise<{ at: string; leftAt: string | null; reason: string | null }[]> {
   const rows = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, action: 'shipping.shipUndone' }, select: { at: true, before: true, reason: true }, orderBy: { at: 'desc' }, take: 20 })
@@ -96,6 +111,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     noteDay: shipment.status === 'PACKED' ? await noteDayOf(db, shipment) : null,
     cameBack: await cameBackOf(db, shipment.id),
+    openedAgain: await openedAgainOf(db, shipment.id),
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },

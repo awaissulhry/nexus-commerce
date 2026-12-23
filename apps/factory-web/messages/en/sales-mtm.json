@@ -681,7 +681,8 @@
       "change": "A signed number with at most 4 digits and 2 decimals (“+2.0”).",
       "zero": "Not zero (leave it empty).",
       "point": "{point}: the change cannot be taken (the version has no measure there, or it is too large).",
-      "repairRight": "Sending to alteration needs the right to manage repairs."
+      "repairRight": "Sending to alteration needs the right to manage repairs.",
+      "tooMuch": "Too much for a measure of {measure}. Write what to change (“+2.0”), not the new measure."
     },
     "recorded": "Outcome recorded: {verdict}.",
     "recordedClosed": "Outcome recorded: {verdict}; the fitting is closed done.",

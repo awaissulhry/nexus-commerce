@@ -4,6 +4,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@ne
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { ANSWER_FILES, outcomeOf, PORTAL_CLAIM_STATUSES, portalAnswerProblems, portalClaimHeld, portalClaimStateOf, readsPortalClaims, saidOf, SHOW_STATUSES, type PortalClaimAnswer, type PortalClaimShow } from '@nexus/factory-domain/purchasing/claims/portal'
 import { CLAIM_REASON_LIST, claimReasonOf, expectedCredit, type ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
@@ -233,11 +234,13 @@ export async function answerPortalClaim(app: FastifyInstance, request: FastifyRe
     const files = fileIds.length === 0 ? 0 : await tools.tx.storedFile.count({ where: { id: { in: fileIds }, recordType: CLAIM_RECORD, recordId: claim.id, partyId: session.partyId, createdById: null, kind: { not: 'PHOTO' }, status: { in: ['AVAILABLE', 'QUARANTINED'] } } })
     if (files !== fileIds.length || files > ANSWER_FILES) throw new ValidationError('A file is not one you sent for this claim.', [{ path: 'body/fileIds', message: language === 'it' ? 'Un file non è arrivato: caricatelo di nuovo.' : 'A file did not arrive: send it again.' }])
     const { outcome, remedy } = outcomeOf(body.answer)
+    // Something else than we asked for: the credit we expect follows it (none for new goods); the office may agree on another (claims PATCH).
+    const before = (await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claim.id }, select: { expectedCreditAmount: true } })).expectedCreditAmount
+    const expected = remedy === null || remedy === claim.remedy ? before : expectedCredit(remedy, await readLines(tools.tx, claim.id))
     const words = body.words?.trim() || null
     await tools.tx.supplierClaim.update({
       where: { id: claim.id },
-      // Something else than we asked for: the credit we expect follows it (none for new goods); the office may agree on another (claims PATCH).
-      data: { status: outcome, supplierAnswer: words, answeredAt: tools.now, ...(remedy === null || remedy === claim.remedy ? {} : { remedy, expectedCreditAmount: expectedCredit(remedy, await readLines(tools.tx, claim.id)) }) },
+      data: { status: outcome, supplierAnswer: words, answeredAt: tools.now, ...(remedy === null ? {} : { remedy }), expectedCreditAmount: expected },
       select: { id: true },
     })
     const agreed = outcome === 'ACCEPTED' ? await followDiscrepancies(tools, claim, 'AGREED') : 0
@@ -249,8 +252,9 @@ export async function answerPortalClaim(app: FastifyInstance, request: FastifyRe
       recordId: claim.id,
       companyId: claim.companyId,
       siteId: claim.siteId,
-      before: { status: claim.status, remedy: claim.remedy },
-      after: { status: outcome, remedy: remedy ?? claim.remedy, supplierAnswer: words, by: body.answer === 'REPLACEMENT' ? (body.by ?? null) : null, via: 'PORTAL', byName: session.person.displayName, fileIds, discrepanciesAgreed: agreed },
+      // The office's history only; the amount for who sees costs.
+      before: { status: claim.status, remedy: claim.remedy, expectedCreditAmount: markMoney('cost', before) },
+      after: { expectedCreditAmount: markMoney('cost', expected), status: outcome, remedy: remedy ?? claim.remedy, supplierAnswer: words, by: body.answer === 'REPLACEMENT' ? (body.by ?? null) : null, via: 'PORTAL', byName: session.person.displayName, fileIds, discrepanciesAgreed: agreed },
     })
     tools.emit({ type: 'supplier_claim.answered', subject: claim.id, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claim.id, number: claim.number, status: outcome, remedy: (remedy ?? claim.remedy) as 'CREDIT' | 'REPLACEMENT' | null, by: 'PORTAL' } })
     return { id: claim.id }

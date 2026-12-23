@@ -257,7 +257,7 @@ function OutcomeDialog({ model, record, dialog, actions }: { model: ProfileRecor
   const measured = points.filter((point) => latest?.measurements[point.code])
   const appointments = (model.fittings.items?.appointments ?? []).filter((appointment) => appointment.kind === 'FITTING' && appointment.status !== 'CANCELLED' && appointment.status !== 'MISSED')
   const orderUnits = record.units.filter((unit) => unit.kind === 'ORDER')
-  const held = say(resultHeld(dialog.draft)) ?? (dialog.busy ? t('common.working') : model.live === 'offline' ? t('held.offline') : null)
+  const held = say(resultHeld(dialog.draft, latest?.measurements)) ?? (dialog.busy ? t('common.working') : model.live === 'offline' ? t('held.offline') : null)
   const onKey = useSubmitKey(true, !!held, () => actions?.onRecordOutcome?.())
   return (
     <Modal
@@ -311,7 +311,7 @@ function OutcomeDialog({ model, record, dialog, actions }: { model: ProfileRecor
             <div className="fw-mtm-points">
               {measured.map((point) => {
                 const entry = dialog.draft.changes[point.code] ?? { change: '', note: '' }
-                const problem = say(changeProblem(entry.change))
+                const problem = say(changeProblem(entry.change, latest?.measurements[point.code]?.value, dialog.draft.verdict))
                 return (
                   <Field key={point.code} label={t('result.pointLabel', { point: point.name, value: latest?.measurements[point.code]?.value ?? '—', unit: point.unit })} error={problem ?? undefined}>
                     <span className="fw-mtm-tight">

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
-import { gradeDraftOf, gradesOf } from '../view-model'
+import { gradeDraftOf, gradesOf, gradesStillOpen, withoutGrade } from '../view-model'
 import { designScreen } from './fixtures'
 
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -34,7 +35,10 @@ describe('the look at each garment', () => {
   it('the inspection shows their words on each card, and “Change the grade…” until the line is decided', () => {
     const open = textOf(draw('rma-inspection', { grade: 'LIKE_NEW', disposition: null, reasonNote: 'Too small.', wanted: null }))
     expect(open).toContain('“Too small.”')
-    expect(open).toContain('wants: you decide')
+    // Typed in the office, nobody asked them what they want: nothing is said of it. Asked in the portal, no wish means that we decide.
+    expect(open).not.toContain('wants:')
+    const asked = modelOf('rma-inspection')
+    expect(textOf(renderView(view, { ...asked, model: { ...asked.model, rma: { ...asked.model.rma, channel: 'PORTAL', lines: asked.model.rma.lines.map((line) => ({ ...line, wanted: null })) } } }, 'en'))).toContain('wants: you decide')
     expect(open).toContain('Change the grade…')
     expect(textOf(draw('rma-inspection', { grade: null, disposition: null }))).not.toContain('Change the grade…')
     expect(textOf(draw('rma-decided'))).not.toContain('Change the grade…')
@@ -42,13 +46,55 @@ describe('the look at each garment', () => {
   })
 })
 
+describe('the decision', () => {
+  it('says before the press that it stays; a repair that is made stands there with its number, not the button again', () => {
+    expect(textOf(draw('rma-deciding'))).toContain('A decision stays as it is')
+    expect(textOf(draw('rma-inspection', { grade: 'LIKE_NEW', disposition: null }))).not.toContain('A decision stays as it is')
+    const model = modelOf('rma-decided') as unknown as { model: { rma: { lines: { id: string; followUp: string | null }[] }; repairs: { items: unknown[] | null } } }
+    const line = model.model.rma.lines.find((entry) => entry.followUp === 'REPAIR_ORDER')
+    const repairs = (items: unknown[]) => textOf(renderView(view, { ...model, model: { ...model.model, rma: { ...model.model.rma, lines: [{ ...(line ?? model.model.rma.lines[0]!), disposition: 'REPAIR', goodsOutcome: 'REPAIR', followUp: 'REPAIR_ORDER', receivedQuantity: 1 }] }, repairs: { items, problem: null } } }, 'en'))
+    const lineId = (line ?? model.model.rma.lines[0]!).id
+    expect(repairs([])).toContain('Make repair order')
+    const after = repairs([{ id: 'rep-1', number: 'REP-2026-0009', stage: 'RECEIVED', returnLineId: lineId }])
+    expect(after).toContain('REP-2026-0009')
+    expect(after).not.toContain('Make repair order')
+    expect(repairs([{ id: 'rep-1', number: 'REP-2026-0009', stage: 'CANCELLED', returnLineId: lineId }])).toContain('Make repair order')
+  })
+})
+
 describe('what is sent', () => {
-  it('a line without a grade waits; a note of blanks is none; a grade to put right starts as it stands', () => {
-    const line = { id: 'a', grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Seam open.' } as const
-    expect(gradeDraftOf(line)).toEqual({ id: 'a', grade: 'DAMAGED', cause: 'OUR_DEFECT', note: 'Seam open.' })
-    expect(gradesOf([gradeDraftOf(line), { id: 'b', grade: '', cause: 'NO_FAULT', note: 'x' }, { id: 'c', grade: 'NEW', cause: '', note: '  ' }])).toEqual([
-      { lineId: 'a', grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Seam open.' },
+  const line = { id: 'a', grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Seam open.' } as const
+  const blank = (id: string) => gradeDraftOf({ id, grade: null, cause: null, conditionNote: null })
+  it('a line without a grade waits, one that says nothing new is not sent; a note of blanks is none', () => {
+    expect(gradeDraftOf(line)).toMatchObject({ id: 'a', grade: 'DAMAGED', cause: 'OUR_DEFECT', note: 'Seam open.' })
+    expect(gradesOf([gradeDraftOf(line)])).toEqual([])
+    expect(gradesOf([{ ...gradeDraftOf(line), cause: '' }, blank('b'), { ...blank('c'), grade: 'NEW', note: '  ' }])).toEqual([
+      { lineId: 'a', grade: 'DAMAGED', cause: null, conditionNote: 'Seam open.' },
       { lineId: 'c', grade: 'NEW', cause: null, conditionNote: null },
     ])
+  })
+
+  it('a cause or a note without a grade holds the button: it would be lost', () => {
+    expect(withoutGrade([blank('b'), { ...blank('c'), grade: 'NEW' }])).toBeNull()
+    expect(withoutGrade([blank('b'), { ...blank('c'), note: 'Torn.' }])?.id).toBe('c')
+    expect(withoutGrade([{ ...blank('b'), cause: 'WEAR' }])?.id).toBe('b')
+  })
+
+  it('after a refused press: what somebody graded or decided in the meantime goes out of the window, never written over', () => {
+    const typed = [{ ...blank('b'), grade: 'NEW' }, { ...blank('c'), grade: 'DAMAGED' }, { ...blank('d'), grade: 'GOOD' }]
+    const still = gradesStillOpen(typed, [
+      { id: 'b', grade: null, cause: null, conditionNote: null, disposition: null },
+      { id: 'c', grade: 'UNUSABLE', cause: 'TRANSIT', conditionNote: 'Wet.', disposition: null },
+      { id: 'd', grade: null, cause: null, conditionNote: null, disposition: 'SCRAP' },
+    ])
+    expect(still.lines.map((entry) => entry.id)).toEqual(['b'])
+    expect(still.gone).toEqual(['c', 'd'])
+  })
+
+  it('asked before each press too: the page may have read itself again behind the window, and then the server would take it', () => {
+    const source = readFileSync(new URL('./RmaRecord.tsx', import.meta.url), 'utf8')
+    const submit = source.slice(source.indexOf('const submitDialog = async'))
+    expect(submit.indexOf('if (leaveOut(current)) return')).toBeGreaterThan(0)
+    expect(submit.indexOf('if (leaveOut(current)) return')).toBeLessThan(submit.indexOf('await gradeReturn('))
   })
 })

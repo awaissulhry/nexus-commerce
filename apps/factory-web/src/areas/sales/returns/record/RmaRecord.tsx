@@ -54,7 +54,7 @@ import {
   type DecisionDraft,
   type Words,
 } from '../model'
-import { gradesOf, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { gradesOf, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -305,9 +305,21 @@ function Container({ returnId }: { returnId: string }) {
   }
 
   // ---- the dialogs' writes -------------------------------------------------------------------------------------------------
+  /** A garment that somebody graded or decided since the grade window opened goes out of it, and is named. True: there was one. */
+  const leaveOut = (now: Rma): boolean => {
+    if (dialog?.kind !== 'grade') return false
+    const still = gradesStillOpen(dialog.lines, now.lines)
+    if (still.gone.length === 0) return false
+    setDialog(still.lines.length > 0 ? { ...dialog, lines: still.lines } : null)
+    setDialogProblem({ key: 'grade.gone', params: { count: still.gone.length, lines: still.gone.map((id) => now.lines.find((line) => line.id === id)?.seq ?? '?').join(', ') } })
+    return true
+  }
+
   const submitDialog = async () => {
     const current = latest.current
     if (!current || !dialog || dialogBusy) return
+    // The page may have read itself again behind the window (a connection that was lost): then the server would take the press.
+    if (leaveOut(current)) return
     setDialogBusy(true)
     setDialogProblem(null)
     try {
@@ -355,7 +367,8 @@ function Container({ returnId }: { returnId: string }) {
       }
     } catch (error) {
       setDialogProblem(refusalOf(error))
-      void load()
+      const now = await load()
+      if (now) leaveOut(now)
     } finally {
       setDialogBusy(false)
     }

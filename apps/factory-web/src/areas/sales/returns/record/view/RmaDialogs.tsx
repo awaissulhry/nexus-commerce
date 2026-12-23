@@ -9,10 +9,10 @@ import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PARCEL_CONDITIONS, RETURN_CAUSES, RETURN_GRADES, type ParcelCondition } from '../../api'
 import { ddtProblems, garmentOf, receiptProblems } from '../../model'
-import { gradesOf, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
+import { gradesOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
 import { say, useWords } from '../../view/parts'
-import { CustomerSaid } from './CustomerSaid'
+import { askedByCustomer, CustomerSaid } from './CustomerSaid'
 
 /**
  * The RMA record's dialogs (SCR-112): Receive goods (the office's counter receipt: parcels, their state, the customer's
@@ -120,7 +120,9 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
   const t = useWords()
   const set = (id: string, patch: Partial<GradeDraft>) => actions?.onDialog?.({ ...dialog, lines: dialog.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)) })
   const graded = gradesOf(dialog.lines).length
-  const held = model.dialogBusy ? t('quality:common.working') : graded === 0 ? t('grade.pick') : null
+  const lost = withoutGrade(dialog.lines)
+  const seqOf = (id: string) => model.rma.lines.find((line) => line.id === id)?.seq ?? 0
+  const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
   return (
     <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.window')} size="lg" footer={<Footer held={held} busy={model.dialogBusy} label={t('grade.submit', { count: graded })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
       <div className="fw-q-stack">
@@ -132,7 +134,8 @@ function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extr
           return (
             <section key={draft.id} className="fw-rr-look" aria-label={name}>
               <h3 className="fw-rr-look-name">{name}</h3>
-              <CustomerSaid line={line} />
+              <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
+              {line.receivedQuantity > 1 && <p className="fw-q-hint">{t('grade.oneForAll', { count: line.receivedQuantity })}</p>}
               <div className="fw-q-form-two">
                 <Field label={t('inspect.grade1')}>
                   <Select value={draft.grade} onChange={(event) => set(draft.id, { grade: event.target.value })} aria-label={t('grade.gradeOf', { seq: line.seq })}>

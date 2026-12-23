@@ -3,7 +3,7 @@
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Pencil, Send, ShieldCheck } from 'lucide-react'
+import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -271,7 +271,12 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
             {repair.fitting && (
               <div>
                 <h3 className="fw-q-hint">{t('intake.fitting', { day: dayWords(repair.fitting.fittedAt.slice(0, 10)) })}</h3>
-                <p>{repair.fitting.words ?? t('intake.fittingHeld')}</p>
+                <p className="fw-rr-said-lines">{repair.fitting.words ?? t('intake.fittingHeld')}</p>
+                {repair.fitting.words !== null && repair.stage !== 'SHIPPED' && repair.stage !== 'CANCELLED' && (
+                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'sheet', words: '', language: repair.fitting!.sheetLanguage })}>
+                    <Printer size={14} aria-hidden /> {t('sheet.print')}
+                  </Button>
+                )}
               </div>
             )}
             {repair.safety.required && !repair.garment.style && <Banner tone="warning" title={t('intake.unknownStyleSafety')} />}

@@ -52,7 +52,7 @@ import { newCountWaits } from './new-count-waits'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
 import { withoutName } from '@nexus/factory-domain/production/baskets/person-left-out'
-import { measuredPersonsOf, toMeasureOf } from './to-measure'
+import { fittedProfileOf, measuredPersonsOf, toMeasureOf } from './to-measure'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
@@ -312,7 +312,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
     // At every other step it is read as it was typed: it can belong on the garment.
     const atMeasures = facts.place.operationId !== null && facts.stepDepartment.get(facts.place.operationId)?.workCentreKind === 'CUTTING'
-    const of = floor && madeTo && atMeasures ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null) : null
+    // An alteration that a fitting asked for: its sheet goes with the garment to every step.
+    const fitted = floor ? await fittedProfileOf(db, workOrderId) : null
+    const of = floor && ((madeTo && atMeasures) || fitted) ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId], fitted)).get(facts.own.workOrderSizeId) ?? null) : null
     const own = await lineOwnFactsOf(db, orderFacts)
     return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
   })

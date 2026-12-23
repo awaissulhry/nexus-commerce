@@ -28,8 +28,16 @@ describe('what is in it, and what happened', () => {
     expect(boxesOf({ ...packed, lines: packed.lines.map((line) => ({ ...line, parcelId: null })) })[0]).toMatchObject({ id: null, seq: null })
   })
   it('the newest first, with the delivery note', () => {
-    const events = eventsOf({ createdAt: '2026-12-20T08:00:00.000Z', packedAt: '2026-12-21T09:00:00.000Z', shippedAt: null, deliveredAt: null, cancelledAt: null }, { number: '158/2026', at: '2026-12-21T09:00:00.000Z' })
+    const events = eventsOf({ createdAt: '2026-12-20T08:00:00.000Z', packedAt: '2026-12-21T09:00:00.000Z', shippedAt: null, deliveredAt: null, cancelledAt: null }, [{ number: '158/2026', at: '2026-12-21T09:00:00.000Z', annulledAt: null }])
     expect(events.map((event) => event.key)).toEqual(['note', 'packed', 'made'])
+  })
+  it('opened again: the first packing stays, and the annulled paper with its number', () => {
+    const at = (time: string) => `2026-12-21T${time}:00.000Z`
+    const events = eventsOf(
+      { createdAt: at('08:00'), packedAt: at('11:00'), shippedAt: null, deliveredAt: null, cancelledAt: null, openedAgain: [{ packedAt: at('09:00'), at: at('10:00') }] },
+      [{ number: '151/2026', at: at('11:00'), annulledAt: null }, { number: '150/2026', at: at('09:00'), annulledAt: at('10:00') }],
+    )
+    expect(events.map((event) => [event.key, event.number ?? null, event.at.slice(11, 16)])).toEqual([['note', '151/2026', '11:00'], ['packed', null, '11:00'], ['annulled', '150/2026', '10:00'], ['opened', null, '10:00'], ['note', '150/2026', '09:00'], ['packed', null, '09:00'], ['made', null, '08:00']])
   })
 })
 
@@ -38,7 +46,7 @@ const drawn = (locale: 'en' | 'it', over: Partial<OnePageModel> = {}) =>
     createElement(
       I18nProvider,
       { locale, messages: messagesFor(locale, [PAGE_NS, 'ds-words', 'record-sections', 'record-picture']) },
-      createElement(OnePageView, { model: { shipment: packed, prefix: '/w/a', stops: 1, note: null, tracking: { number: 'SEED-1', url: null }, expectedAt: null, papers: 'the papers', mayPrint: true, mayChange: true, busy: false, ...over } }),
+      createElement(OnePageView, { model: { shipment: packed, prefix: '/w/a', stops: 1, notes: [], tracking: { number: 'SEED-1', url: null }, expectedAt: null, papers: 'the papers', mayPrint: true, mayChange: true, busy: false, ...over } }),
     ),
   )
 
@@ -64,9 +72,9 @@ describe('sent on from our warehouse', () => {
 describe('a shipment that came back', () => {
   it('says when it left and when it was taken back, with why; without it nothing more', () => {
     const base = { createdAt: '2026-12-18T09:00:00.000Z', packedAt: '2026-12-20T09:00:00.000Z', shippedAt: null, deliveredAt: null, cancelledAt: null }
-    const back = eventsOf({ ...base, cameBack: [{ at: '2026-12-22T09:00:00.000Z', leftAt: '2026-12-20T10:00:00.000Z', reason: 'The wrong box was marked' }] }, null)
+    const back = eventsOf({ ...base, cameBack: [{ at: '2026-12-22T09:00:00.000Z', leftAt: '2026-12-20T10:00:00.000Z', reason: 'The wrong box was marked' }] }, [])
     expect(back.map((event) => event.key)).toEqual(['back', 'left', 'packed', 'made'])
     expect(back[0]!.why).toBe('The wrong box was marked')
-    expect(eventsOf(base, null).map((event) => event.key)).toEqual(['packed', 'made'])
+    expect(eventsOf(base, []).map((event) => event.key)).toEqual(['packed', 'made'])
   })
 })
