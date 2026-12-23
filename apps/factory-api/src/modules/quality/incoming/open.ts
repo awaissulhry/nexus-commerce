@@ -21,6 +21,7 @@ import { lotFor, type LotRow, type Reader } from './store'
 import { openReceipt } from './receipt'
 // The lot's lock: THE SAME KEY as the inspection triggers' handler (B-W2b-101), so a person and a rule never open two of one lot.
 import { lockIncomingSubject } from '../triggers/open'
+import { unitShort, withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Scanning a lot and opening its incoming inspection (B-W2b-98; QHS-025 "Leather lot sampling"; design floor.incoming
@@ -123,11 +124,11 @@ export const lotSampled = (lot: LotRow): SampledOf => ({ label: `Lot ${lot.code}
 export async function samplingOf(db: Reader, of: SampledOf, chosen: Chosen, size: Pick<Size, 'lotSize' | 'uom' | 'countable'>, profileId: string | null | undefined): Promise<Sampling | { readonly refusal: string }> {
   const whole = size.lotSize.isInteger() ? Number(size.lotSize.toFixed(0)) : null
   if (chosen.version.samplingMethod === 'FIXED') {
-    if (!whole || whole < 1) return { refusal: `${of.label} is ${size.lotSize.toFixed()} ${size.uom}: a fixed sample needs the lot counted in whole units.` }
+    if (!whole || whole < 1) return { refusal: `${of.label} is ${withUnit(size.lotSize.toFixed(), size.uom, 'en')}: a fixed sample needs the lot counted in whole units.` }
     if (profileId) return { refusal: `Plan ${chosen.plan.code} v${chosen.version.number} samples a fixed number of units: no AQL profile applies.` }
     return { aqlProfileId: null, codeLetter: null, sampleSize: Math.min(chosen.version.fixedSampleSize ?? 1, whole), inspectionLevel: null, aqlMajor: null, aqlMinor: null, acceptMajor: null, acceptMinor: null, note: null, named: false, profileCode: null, words: null }
   }
-  if (!size.countable || !whole || whole < 1) return { refusal: `${of.label} is counted in ${size.uom}: an AQL sample needs units (hides, pieces); inspect it on a plan with a fixed sample.` }
+  if (!size.countable || !whole || whole < 1) return { refusal: `${of.label} is counted in ${unitShort(size.uom, 'en')}: an AQL sample needs units (hides, pieces); inspect it on a plan with a fixed sample.` }
   const answer = await aqlPlanFor(db, { companyId: of.companyId, planVersionId: chosen.version.id, styleId: of.styleId, customerIds: [...of.customerIds], lotSize: whole, profileId: profileId ?? null, at: 'body/profileId' })
   if (!answer.plan || !answer.profile) {
     if (profileId) return { refusal: 'The plan version samples a fixed number of units: no AQL profile applies.' }

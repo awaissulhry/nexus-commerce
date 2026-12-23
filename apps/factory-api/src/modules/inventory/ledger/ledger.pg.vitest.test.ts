@@ -95,7 +95,7 @@ describe('units (the product units module)', () => {
     expect(same.baseQuantity).toBe('0.9290')
     const wrong = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.fabric, locationId: ids.store, direction: 'IN', quantity: '10', uom: 'FT2', baseQuantity: '1', note: 'x' }, key())
     expect(wrong.statusCode).toBe(400)
-    expect(wrong.json().error.issues).toEqual([{ path: 'body/baseQuantity', message: '10.0000 FT2 is 0.9290 M2; the base quantity sent (1) does not match it.' }])
+    expect(wrong.json().error.issues).toEqual([{ path: 'body/baseQuantity', message: '10.0000 ft² is 0.9290 m²; the base quantity sent (1) does not match it.' }])
   })
 
   it('a hide counted as one HIDE needs its measured area; a unit the item cannot convert is refused', async () => {
@@ -103,7 +103,7 @@ describe('units (the product units module)', () => {
     expect(hide.statusCode).toBe(400)
     expect(hide.json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/baseQuantity'])
     const kilos = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.leather, hideId: ids.hide3, locationId: ids.store, direction: 'IN', quantity: '1', uom: 'KG', note: 'x' }, key())
-    expect(kilos.json().error.issues).toEqual([{ path: 'body/uom', message: 'This item does not convert KG to its base unit FT2; use M2, DM2, FT2.' }])
+    expect(kilos.json().error.issues).toEqual([{ path: 'body/uom', message: 'This item does not convert kg to its base unit ft²; use m², dm², ft².' }])
   })
 })
 
@@ -158,7 +158,7 @@ describe('never below zero (SCM-194)', () => {
     await holder
     const responses = await results
     expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409])
-    expect(responses.find((response) => response.statusCode === 409)!.json().error.message).toBe('Location A1-STORE holds 0.0000 FT2 of TEST-LEATHER, lot TEST-LOT-LEA-1, hide TEST-HIDE-1; the move takes 53.2000. Stock never goes below zero.')
+    expect(responses.find((response) => response.statusCode === 409)!.json().error.message).toBe('Location A1-STORE holds 0.0000 ft² of TEST-LEATHER, lot TEST-LOT-LEA-1, hide TEST-HIDE-1; the move takes 53.2000. Stock never goes below zero.')
     expect(await onHand(ids.store, ids.leather, { lotId: ids.leatherLot, hideId: ids.hide1 })).toBe('0.0000')
   })
 })

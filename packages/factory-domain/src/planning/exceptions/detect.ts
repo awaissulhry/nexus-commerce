@@ -4,6 +4,7 @@ import type { BusinessDate } from '../../core/time'
 import { decimalOf, QUANTITY_SCALE, type Uom } from '../../product/units/units'
 import { addDays } from '../buy'
 import type { MaterialPegging } from '../mrp/net'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The exception list of a planning run (B-W2a-22; PLN-193 "exception list per MRP run"; design planning.exceptions
@@ -174,7 +175,7 @@ export function detectExceptions(input: DetectInput): ExceptionCondition[] {
     const { pegging } = material
     const ref = refOf(material.itemId, material.itemColourId) + (material.keySuffix ?? '')
     const base = { itemId: material.itemId, itemColourId: material.itemColourId, requirementSeq: material.seq }
-    const w = (value: Decimal | string) => `${n(value)} ${material.uom}`
+    const w = (value: Decimal | string) => withUnit(n(value), material.uom, 'en')
     const walked = pegging.coverage.filter((coverage) => decimalOf(coverage.part.quantity).minus(decimalOf(coverage.part.issued)).gt(0))
 
     // SHORT: still short after everything, nothing ordered.
@@ -310,7 +311,7 @@ export function detectExceptions(input: DetectInput): ExceptionCondition[] {
       facts: { quantity: q(missing), uom: material.uom },
       ordersAffected: 0,
       daysLate: null,
-      sentence: `${material.label}: ${n(missing)} ${material.uom} more is reserved than the usable stock holds (a receipt not posted, or stock moved since).`,
+      sentence: `${material.label}: ${withUnit(n(missing), material.uom, 'en')} more is reserved than the usable stock holds (a receipt not posted, or stock moved since).`,
     })
   }
 
@@ -434,6 +435,6 @@ function safetyCondition(base: { itemId: string; itemColourId: string | null; re
     facts: { safetyStock: q(decimalOf(safetyStock)), projected: q(dip.projected), uom, date: dip.date },
     ordersAffected: 0,
     daysLate: null,
-    sentence: `${label}: the stock falls to ${n(dip.projected)} ${uom} on ${dip.date}, below its safety stock of ${n(safetyStock)} ${uom}.`,
+    sentence: `${label}: the stock falls to ${withUnit(n(dip.projected), uom, 'en')} on ${dip.date}, below its safety stock of ${withUnit(n(safetyStock), uom, 'en')}.`,
   }
 }

@@ -16,6 +16,7 @@ import { lotCostOf } from '../../purchasing/claims/store'
 import { postDispositionInCommand, type DispositionStockLine } from '../defects/stock'
 import { answerOf, assertOpen, contextOf, lockNcrRow, may, refuse, visibleNcr } from './ncr'
 import { CODE_COLUMNS, DECISION_COLUMNS, readDecisions, type CodeRow, type DecisionRow, type NcrRow } from './store'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The decisions of an NCR by quantity (B-W2a-47; QHS-083, QHS-005, QHS-091; design ncr-disp: "Rows per decision: Use
@@ -226,7 +227,7 @@ async function namedFollowUp(tools: CommandTools, ncr: NcrRow, decision: Decisio
     if (!rework || rework.siteId !== ncr.siteId) refuse([{ path: at, message: "Not a rework order of the NCR's site." }], 'The rework order is not found.')
     if (rework!.status === 'CANCELLED') refuse([{ path: at, message: 'This rework order is cancelled.' }], 'The rework order is cancelled.')
     if (rework!.recordType !== 'Nonconformance' || rework!.recordId !== ncr.id) refuse([{ path: at, message: `This rework order was not opened for ${ncr.number}: open it from the NCR (Create rework order).` }], 'Another rework order.')
-    if (new Dec(rework!.quantity).gt(decision.quantity.toString())) refuse([{ path: at, message: `The rework sends back ${rework!.quantity}; the decision is ${decision.quantity.toString()} ${ncr.uom}.` }], 'The rework is larger than the decision.')
+    if (new Dec(rework!.quantity).gt(decision.quantity.toString())) refuse([{ path: at, message: `The rework sends back ${rework!.quantity}; the decision is ${withUnit(decision.quantity.toString(), ncr.uom, 'en')}.` }], 'The rework is larger than the decision.')
   } else if (followUp.type === 'RepairOrder') {
     const repair = isUuid(followUp.id) ? await tx.repairOrder.findUnique({ where: { id: followUp.id }, select: { companyId: true, stage: true } }) : null
     if (!repair || repair.companyId !== ncr.companyId) refuse([{ path: at, message: "Not a repair of the NCR's company." }], 'The repair is not found.')
@@ -308,7 +309,7 @@ export async function carryOut(caller: CommandCaller, ncrId: string, decisionId:
         if (posted.moves.every((entry) => units.get(entry.itemId) === ncr.uom)) {
           const total = posted.moves.reduce((sum, entry) => sum.plus(entry.baseQuantity), ZERO)
           if (!total.eq(decision.quantity.toString())) {
-            throw new ValidationError(`The moves take ${total.toFixed(4)} ${ncr.uom}; the decision is ${decision.quantity.toFixed(4)} ${ncr.uom}: move exactly that, or change the decision first.`, [{ path: 'body/stock/lines', message: `${total.toFixed(4)} of ${decision.quantity.toFixed(4)} ${ncr.uom}.` }])
+            throw new ValidationError(`The moves take ${withUnit(total.toFixed(4), ncr.uom, 'en')}; the decision is ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}: move exactly that, or change the decision first.`, [{ path: 'body/stock/lines', message: `${total.toFixed(4)} of ${withUnit(decision.quantity.toFixed(4), ncr.uom, 'en')}.` }])
           }
         }
       } else if (followUp && followUp.moveIds.length > 0 && move === 'ADJUSTMENT') {

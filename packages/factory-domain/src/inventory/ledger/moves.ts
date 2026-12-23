@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { Dec, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
+import { unitShort } from '../../product/units/words'
 
 /**
  * The stock ledger's rules (plan A1 §2.1 "Quantities", "Append-only"; SCM-184, SCM-189, SCM-192, SCM-194), pure.
@@ -118,7 +119,7 @@ export function moveProblems(move: MoveFacts): Issue[] {
   const base = positiveQuantityProblem(move.baseQuantity, 'baseQuantity')
   if (base) problems.push(base)
   if (!quantity && !base && move.uom === move.item.baseUom && !new Dec(move.quantity).equals(new Dec(move.baseQuantity))) {
-    problems.push({ path: 'baseQuantity', message: `Entered in the item's base unit ${move.item.baseUom}: the base quantity is the quantity.` })
+    problems.push({ path: 'baseQuantity', message: `Entered in the item's base unit ${unitShort(move.item.baseUom, 'en')}: the base quantity is the quantity.` })
   }
 
   const direction = directionOf(move)

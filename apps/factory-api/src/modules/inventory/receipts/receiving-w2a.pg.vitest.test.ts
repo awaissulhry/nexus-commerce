@@ -252,7 +252,7 @@ describe("received in the supplier's unit (SCM-123)", () => {
       ],
     }, 400)
     expect(error.issues).toEqual([
-      { path: 'body/lines/0/receivedFactor', message: expect.stringContaining('does not convert KG to its base unit M') },
+      { path: 'body/lines/0/receivedFactor', message: expect.stringContaining('does not convert kg to its base unit m') },
       { path: 'body/lines/1/receivedUom', message: 'Leather is received hide by hide, each in the unit it was measured in: leave the received unit out.' },
     ])
     // The floor reads no source: it names the unit.
@@ -376,7 +376,7 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
   it('refuses in words: an inactive or unknown reason, a reason of its own without a kind, a unit the line does not take, a quantity without unit; a reader may not write', async () => {
     expect((await refused('warehouse', 'POST', url(), { reasonCode: 'HOLES', kind: 'DAMAGED' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/reasonCode', message: expect.stringContaining('HOLES is not an active reason of the discrepancy list') })])
     expect((await refused('warehouse', 'POST', url(), { reasonCode: 'STAINS' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/kind' })])
-    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: receipt.lines[0].id, quantity: '2', uom: 'KG' }, 400)).issues).toEqual([{ path: 'body/uom', message: 'SEED-LEA-100 is not counted in KG: use its base unit FT2 or a unit it converts.' }])
+    expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: receipt.lines[0].id, quantity: '2', uom: 'KG' }, 400)).issues).toEqual([{ path: 'body/uom', message: 'SEED-LEA-100 is not counted in kg: use its base unit ft² or a unit it converts.' }])
     expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', quantity: '2' }, 400)).issues).toEqual([{ path: 'body/uom', message: 'Give the quantity and its unit together, or neither.' }])
     expect((await refused('warehouse', 'POST', url(), { kind: 'SHORT', receiptLineId: newId() }, 400)).issues).toEqual([{ path: 'body/receiptLineId', message: 'Not a line of this receipt.' }])
     await refused('viewer', 'POST', url(), { kind: 'SHORT' }, 403)

@@ -36,6 +36,7 @@ import {
   writeFields,
   type MaterialRowData,
 } from './store'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The material library (plan A1 §2.4 B; A2 SCR-047, SCR-048; features PRD-024, PRD-025, PRD-028, PRD-030, PRD-032,
@@ -244,7 +245,7 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
       if (unitsMoved) {
         const used = await bomUnits(tx, materialId)
         if (changed.includes('baseUom') && used.length > 0) {
-          throw new ConflictError(`This material is on BOM lines, so its base unit stays ${current.baseUom}.`)
+          throw new ConflictError(`This material is on BOM lines, so its base unit stays ${unitShort(current.baseUom, 'en')}.`)
         }
         const lost = unconvertibleUnits(used, next)
         if (lost.length > 0) throw new ConflictError(`BOM lines use this material in ${lost.join(', ')}, which it would no longer convert.`)
@@ -256,8 +257,8 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
           // owr-s5-gh-walls (S5-03, the cost grain): a person who may not see costs is never told one exists, nor its unit.
           throw new ConflictError(
             seesCost(context)
-              ? `The standard cost is per ${current.baseUom}; it cannot follow the base unit to ${next.baseUom}. Remove or change the standard cost first.`
-              : `The base unit cannot change to ${next.baseUom} now: ask a person who may see costs to change this material's base unit.`,
+              ? `The standard cost is per ${unitShort(current.baseUom, 'en', '1')}; it cannot follow the base unit to ${unitShort(next.baseUom, 'en')}. Remove or change the standard cost first.`
+              : `The base unit cannot change to ${unitShort(next.baseUom, 'en')} now: ask a person who may see costs to change this material's base unit.`,
           )
         }
         costChange = { before: cost, after: carried }

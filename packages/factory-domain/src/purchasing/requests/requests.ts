@@ -5,6 +5,7 @@ import { addDays } from '../../planning/buy'
 import { decimalOf, QUANTITY_SCALE, roundTo, type DecimalInput, type Uom } from '../../product/units/units'
 import type { PartyRole, PartyStatus } from '../../parties/rules'
 import { isPurchaseParty, MAX_LINES } from '../orders'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Requests to buy (SCM-034, SCM-036; design purchasing.requests "Requests to buy"; B-W2a-10), pure: the buyer's one queue
@@ -186,11 +187,11 @@ const n = (value: DecimalInput): string => {
 
 /** The reorder row's "why", in words (the screens show their own words from the numbers). */
 export function reorderWhy(need: ReorderNeed, stock: StockPosition, uom: Uom): string {
-  const position = `Stock ${n(need.position)} ${uom} (usable ${n(stock.usable)}${decimalOf(stock.waiting ?? '0').gt(0) ? ` + waiting for a check ${n(stock.waiting!)}` : ''} + on order ${n(stock.onOrder)} − reserved ${n(stock.reserved)})`
+  const position = `Stock ${withUnit(n(need.position), uom, 'en')} (usable ${n(stock.usable)}${decimalOf(stock.waiting ?? '0').gt(0) ? ` + waiting for a check ${n(stock.waiting!)}` : ''} + on order ${n(stock.onOrder)} − reserved ${n(stock.reserved)})`
   if (need.method === 'REORDER_POINT') {
-    return need.triggered ? `${position} is at or below the reorder point ${n(need.level)}: order ${n(need.quantity)} ${uom}.` : `${position} is above the reorder point ${n(need.level)}.`
+    return need.triggered ? `${position} is at or below the reorder point ${n(need.level)}: order ${withUnit(n(need.quantity), uom, 'en')}.` : `${position} is above the reorder point ${n(need.level)}.`
   }
-  return need.triggered ? `${position} is below the minimum ${n(need.level)}: order ${n(need.quantity)} ${uom}, up to the maximum.` : `${position} is not below the minimum ${n(need.level)}.`
+  return need.triggered ? `${position} is below the minimum ${n(need.level)}: order ${withUnit(n(need.quantity), uom, 'en')}, up to the maximum.` : `${position} is not below the minimum ${n(need.level)}.`
 }
 
 // ---- what stops a request ---------------------------------------------------------------------------------------------

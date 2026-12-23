@@ -2,6 +2,7 @@ import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import { alternateUse, type AlternateHeld, type AlternateUse } from '../../product/bom-lines/rules'
 import { baseFactor, type ItemUnits, type Uom } from '../../product/units/units'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Substitutes with a yes (B-W2b-298; MES-139; follow-up PK1:01 of B-W2b-228; design warehouse.picking pop:pk-sub "Use a
@@ -209,7 +210,7 @@ export function tooMuchRefusal(facts: { readonly asked: DecimalInput; readonly o
     code: 'TOO_MUCH',
     message: new Dec(facts.open).lte(ZERO)
       ? `Nothing of ${facts.ownCode} is left to replace on this line${facts.onlyShort ? ' (only the short part may be)' : ''}.`
-      : `This stands for more ${facts.ownCode} than is left to replace on the line: at most ${open} ${facts.baseUom}${facts.onlyShort ? ' (the short part)' : ''}.`,
+      : `This stands for more ${facts.ownCode} than is left to replace on the line: at most ${withUnit(open, facts.baseUom, 'en')}${facts.onlyShort ? ' (the short part)' : ''}.`,
   }
 }
 

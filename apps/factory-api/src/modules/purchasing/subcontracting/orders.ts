@@ -77,6 +77,7 @@ import { reachesWorkOrder, viaWorkOrder } from '../../production/work-orders/sco
 // N33: the filter bar above the list.
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Subcontract orders (B-W2a-25; SCM-138; design purchasing.subcontracting "New subcontract order", record tab
@@ -1147,7 +1148,7 @@ export async function closeOrder(caller: CommandCaller, orderId: string, input: 
       // What the workshop used and nobody booked: asked before the job is gone from every list; a person may go on with a reason.
       const open = await unbookedOf(tools.tx, order)
       if (open.length > 0) {
-        const words = `Nobody booked what the workshop used of ${open.slice(0, 3).map((line) => `${line.quantity} ${line.uom} of ${line.name}`).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}: book it under Material balance, or close anyway with a reason.`
+        const words = `Nobody booked what the workshop used of ${open.slice(0, 3).map((line) => `${withUnit(line.quantity, line.uom, 'en')} of ${line.name}`).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}: book it under Material balance, or close anyway with a reason.`
         await passChecks(tools, [{ code: 'USE_NOT_BOOKED', words, overridable: true }], input.override)
       }
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'CLOSED', closedAt: tools.now }, select: { id: true } })

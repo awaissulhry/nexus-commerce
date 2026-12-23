@@ -24,6 +24,7 @@ import { recordReceiptInCommand } from './record'
 import { readItems, readOrderLines, type ItemRow, type OrderLineRow, type Reader } from './store'
 // B-W2b-GF5 (G140): the list asks a reason beyond the tolerance the receipt decides with (the line's own, else the delivery tolerance).
 import { lineTolerancesOf, toleranceShown } from '../../purchasing/receiving'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The tannery's hide list import's adapter (factory-domain inventory/receipts/hide-list; platform/imports; B-W2a-31,
@@ -174,7 +175,7 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   // The totals per order line: beyond its tolerance over, its rows name the reason.
   for (const total of hideListTotals(judged.map((row) => ({ line: row.line, baseArea: row.base, lotKey: lotKeyOf(row.values), differenceReason: text(row.values.differenceReason) })))) {
     if (!total.needsReason) continue
-    const words = `Order line ${total.line.seq} (${total.line.itemCode}): ${total.difference.after} ${total.line.baseUom} with the earlier receipts against ${total.difference.expected} expected (tolerance ${total.difference.tolerancePct}%: at most ${total.difference.upTo}). Give the reason in Difference reason, or leave the extra hides out.`
+    const words = `Order line ${total.line.seq} (${total.line.itemCode}): ${withUnit(total.difference.after, total.line.baseUom, 'en')} with the earlier receipts against ${total.difference.expected} expected (tolerance ${total.difference.tolerancePct}%: at most ${total.difference.upTo}). Give the reason in Difference reason, or leave the extra hides out.`
     for (const row of judged.filter((entry) => entry.line.id === total.line.id)) answers[row.index]!.push({ column: 'differenceReason', message: words })
   }
   PASSED.set(client, { purchaseOrderId: facts.order.id, locationId, rows: judged.filter((row) => answers[row.index]!.length === 0).map((row) => ({ line: row.line, values: row.values })) })

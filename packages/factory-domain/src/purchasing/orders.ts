@@ -13,6 +13,7 @@ import { baseFactor, convertibleUnits, COST_SCALE, decimalOf, QUANTITY_SCALE, ro
 // W2b (B-W2b-311): where the supplier stands (SCM-008) and who receives purchase orders (SCM-004).
 import { sendProblem, type SupplierStatus } from './suppliers-depth/rules'
 import { takesOrders } from './suppliers-depth/routing'
+import { unitList, withUnit } from '../product/units/words'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053, SCM-054, SCM-055, SCM-075; A1 §2.5 "Purchase order"; PLAN §4.7 stage
@@ -155,7 +156,7 @@ const LEATHER_FIELDS = ['grade', 'thicknessMinMm', 'thicknessMaxMm', 'oneDyeBatc
 export function lineProblems(line: Required<Pick<LineFields, 'quantity' | 'uom' | 'needDate'>> & LineFields, item: LineItemFacts): Issue[] {
   const problems: Issue[] = []
   if (!fitsDecimal(line.quantity, QUANTITY.precision, QUANTITY.scale) || !decimalOf(line.quantity).gt(0)) problems.push({ path: 'body/quantity', message: 'A quantity above 0, at most four decimals.' })
-  if (baseFactor(line.uom, item.units) === null) problems.push({ path: 'body/uom', message: `This material is bought in ${convertibleUnits(item.units).join(', ')}.` })
+  if (baseFactor(line.uom, item.units) === null) problems.push({ path: 'body/uom', message: `This material is bought in ${unitList(convertibleUnits(item.units), 'en')}.` })
   if (line.unitPrice !== null && line.unitPrice !== undefined && (!fitsDecimal(line.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || decimalOf(line.unitPrice, 'unitPrice').lt(0))) {
     problems.push({ path: 'body/unitPrice', message: 'A price of 0 or more, at most six decimals.' })
   }
@@ -302,12 +303,12 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
     if (line.purchaseQuantity !== null) {
       const quantity = decimalOf(line.purchaseQuantity)
       if (line.minOrderQuantity !== null && quantity.lt(decimalOf(line.minOrderQuantity))) {
-        warn('BELOW_MINIMUM', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${plain(text4(quantity))} ${line.purchaseUom}; the supplier sells at least ${plain(line.minOrderQuantity)} ${line.purchaseUom}.`)
+        warn('BELOW_MINIMUM', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells at least ${withUnit(plain(line.minOrderQuantity), line.purchaseUom, 'en')}.`)
       }
       if (line.orderMultiple !== null) {
         const multiple = decimalOf(line.orderMultiple)
         if (multiple.gt(0) && !quantity.mod(multiple).isZero()) {
-          warn('NOT_A_MULTIPLE', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${plain(text4(quantity))} ${line.purchaseUom}; the supplier sells in steps of ${plain(line.orderMultiple)} ${line.purchaseUom}.`)
+          warn('NOT_A_MULTIPLE', `${path}/quantity`, `Line ${line.seq} (${line.itemCode}) asks ${withUnit(plain(text4(quantity)), line.purchaseUom, 'en')}; the supplier sells in steps of ${withUnit(plain(line.orderMultiple), line.purchaseUom, 'en')}.`)
         }
       }
     }

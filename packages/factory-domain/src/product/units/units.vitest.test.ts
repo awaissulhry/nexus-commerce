@@ -97,7 +97,7 @@ describe('the units (PRD-030)', () => {
   })
 
   it('refuses a unit the item cannot convert, and a value that is not a plain decimal', () => {
-    expect(() => toBase('1', 'KG', leather, Q)).toThrow(/does not convert KG/)
+    expect(() => toBase('1', 'KG', leather, Q)).toThrow(/does not convert kg/)
     expect(() => toBase('1,5', 'HIDE', leather, Q)).toThrow(/not valid/)
     expect(() => toBase('1e3', 'HIDE', leather, Q)).toThrow(/not valid/)
     expect(convertibleUnits(leather)).toEqual(['M2', 'DM2', 'FT2', 'HIDE'])

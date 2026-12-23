@@ -1,5 +1,6 @@
 import { Decimal } from 'decimal.js'
 import { ValidationError, type Issue } from '../../core/errors'
+import { unitList, unitShort } from './words'
 
 /**
  * Units of measure and their conversions (plan A1 §2.1 "Quantities", PLAN Q13; feature PRD-030), pure.
@@ -171,8 +172,8 @@ export function unconvertibleUnits(units: Iterable<Uom>, item: ItemUnits): Uom[]
 function factorOrThrow(unit: Uom, item: ItemUnits, path: string): Decimal {
   const factor = baseFactor(unit, item)
   if (factor === null) {
-    throw new ValidationError(`This material does not convert ${unit} to its base unit ${item.baseUom}.`, [
-      { path, message: `Use ${convertibleUnits(item).join(', ')}.` },
+    throw new ValidationError(`This material does not convert ${unitShort(unit, 'en')} to its base unit ${unitShort(item.baseUom, 'en')}.`, [
+      { path, message: `Use ${unitList(convertibleUnits(item), 'en')}.` },
     ])
   }
   return factor

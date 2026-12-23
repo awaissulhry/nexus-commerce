@@ -9,6 +9,7 @@ import { approvedByEngine, refusedByEngine, withdrawnByEngine } from '../../../m
 import { SUBSTITUTION_FIELDS, substitutionFacts } from '../../../modules/inventory/substitutions/facts'
 import { kindOfRow, readItemsOf, readSubstitution } from '../../../modules/inventory/substitutions/store'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * MATERIAL_SUBSTITUTION (B-W2b-298; MES-139 "Substitute material with approval"; design warehouse.picking pop:pk-sub "Ask for
@@ -41,7 +42,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
   const alternate = row.alternateId ? await client.bomLineAlternate.findUnique({ where: { id: row.alternateId }, select: { priority: true, allowedWhen: true } }) : null
   const kind = kindOfRow(row)
   const what = `${substitute.code}${colour ? ` ${colour.code}` : ''}${lot ? ` lot ${lot.code}` : ''}`
-  const quantity = `${quantityText(row.quantity.toString())} ${row.uom}`
+  const quantity = quantityText(row.quantity.toString())
   const snapshot = {
     substitution: {
       id: row.id,
@@ -62,14 +63,15 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
   }
   const changes: PreviewChange[] = [
     { field: 'material', from: `${own.code} (line ${line.seq})`, to: what, grain: null },
-    { field: 'quantity', from: null, to: quantity, grain: null },
+    // With its code: the approval says it in the language of who reads (factory-domain approvals/value-words).
+    { field: 'quantity', from: null, to: `${quantity} ${row.uom}`, grain: null },
     { field: 'status', from: 'WAITING', to: 'APPROVED', grain: null },
   ]
   return {
     companyId: order.companyId,
     siteId: row.siteId,
     label: `${order.number} line ${line.seq} · ${substitute.code}`,
-    summary: `${order.number}: ${what} instead of ${own.code} (line ${line.seq}), ${quantity}: ${row.reason}`.slice(0, 500),
+    summary: `${order.number}: ${what} instead of ${own.code} (line ${line.seq}), ${withUnit(quantity, row.uom, 'en')}: ${row.reason}`.slice(0, 500),
     facts: substitutionFacts({
       kind,
       allowedWhen: (alternate?.allowedWhen as AlternateUse | undefined) ?? null,
