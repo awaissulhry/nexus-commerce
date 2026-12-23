@@ -41,6 +41,7 @@ const RECEIVE_SHORT: RecordDialog = {
   scan: '',
   scanNote: { key: 'receive.scanned', params: { tag: 'HD-DEMO-0101', seq: 20 } },
   busy: false,
+  leftUndo: false,
   notice: null,
   lines: [],
 }
