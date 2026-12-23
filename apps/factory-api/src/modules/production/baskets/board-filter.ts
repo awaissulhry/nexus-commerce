@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { BASKET_BOARD_FILTERS, type BasketMark } from '@nexus/factory-domain/views/filters/lists/production'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -24,7 +24,7 @@ export function boardAsks(context: OfficeContext | FloorContext, f: string | und
   return asksOf(actorOf(context), BASKET_BOARD_FILTERS, f)
 }
 
-export const boardWhere = (asks: Asks, today: BusinessDate): Prisma.BundleWhereInput =>
+const boardWhere = (asks: Asks, today: BusinessDate): Prisma.BundleWhereInput =>
   filterWhere<typeof BASKET_BOARD_FILTERS, Prisma.BundleWhereInput>(BASKET_BOARD_FILTERS, asks, {
     customer: ({ values }) => ofCustomers(values),
     order: ({ values }) => ({ workOrderSize: { salesOrderLine: { is: { orderId: { in: [...values] } } } } }),
@@ -36,6 +36,15 @@ export const boardWhere = (asks: Asks, today: BusinessDate): Prisma.BundleWhereI
     state: null,
     mark: null,
   })
+
+/** The same over plants in several zones: "late" and "today" are asked of each plant's baskets on its own clock. */
+export function boardWhereAt(asks: Asks, now: Date, sites: readonly { readonly id: string; readonly timezone: string }[]): Prisma.BundleWhereInput {
+  const byDay = new Map<BusinessDate, string[]>()
+  for (const site of sites) { const day = businessDate(now, site.timezone); byDay.set(day, [...(byDay.get(day) ?? []), site.id]) }
+  const [first, ...others] = [...byDay.keys()]
+  if (first === undefined || others.length === 0 || !asks.has('due')) return boardWhere(asks, first ?? businessDate(now, undefined))
+  return { OR: [...byDay].map(([day, siteIds]) => ({ AND: [{ siteId: { in: siteIds } }, boardWhere(asks, day)] })) }
+}
 
 export type FilteredFact = Pick<BasketFact, 'department' | 'teams' | 'ready' | 'state' | 'first' | 'problem' | 'lateBy'>
 

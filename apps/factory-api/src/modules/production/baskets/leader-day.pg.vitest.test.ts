@@ -894,25 +894,30 @@ describe('a night shift is one day', () => {
 
   it('after midnight at the plant what was promised for yesterday is late, and for today is not, whatever day it is in Italy', async () => {
     const one = await basket()
-    const [was] = await admin<{ day: string | null }>('SELECT "promiseDate"::text AS day FROM "SalesOrder" WHERE id = $1', [orderId])
+    const [was] = await admin<{ day: string | null; due: string | null }>('SELECT o."promiseDate"::text AS day, w."dueDate"::text AS due FROM "SalesOrder" o, "WorkOrder" w WHERE o.id = $1 AND w.id = $2', [orderId, A.wo1])
     // The office's page of the teams of the same plant says the same, on the order and in the team's number.
     const teamsPage = async () => {
       const board = await ok('salesOffice', 'GET', `/production/teams/board?siteId=${A.siteA1}`)
       return (board.columns as Json[]).flatMap((column) => column.orders as Json[]).find((order) => order.orderId === orderId)!.late
     }
+    // Production now over all plants, and the board's own "late": another plant's day is another one.
+    const nowPage = async () => ((await ok('salesOffice', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === orderId)!.late !== null
+    const boardLate = async () => ((await ok('salesOffice', 'GET', '/production/baskets/board?f=due%3Alate')).baskets as Json[]).some((row) => row.bundleId === one.id)
     const lateWhenPromised = async (daysAgo: number) => {
       await replica(`UPDATE "SalesOrder" SET "promiseDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [orderId, zone, daysAgo])
+      await replica(`UPDATE "WorkOrder" SET "dueDate" = (now() AT TIME ZONE $2)::date - $3::int WHERE id = $1`, [A.wo1, zone, daysAgo])
       const read = await ok('lead', 'GET', '/production/baskets/team')
-      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today, await teamsPage()] as const
+      return [(read.orders as Json[]).flatMap((order) => order.baskets as Json[]).find((row) => row.bundleId === one.id)!.flags.late, read.numbers.late, read.day.today, await teamsPage(), await nowPage(), await boardLate()] as const
     }
     try {
       await only([one.id], async () => {
         const [plantDay] = await admin<{ day: string }>('SELECT ((now() AT TIME ZONE $1)::date)::text AS day', [zone])
-        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day, false])
-        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true])
+        expect(await lateWhenPromised(0)).toEqual([false, 0, plantDay!.day, false, false, false])
+        expect(await lateWhenPromised(1)).toEqual([true, 1, plantDay!.day, true, true, true])
       })
     } finally {
       await replica('UPDATE "SalesOrder" SET "promiseDate" = $2::date WHERE id = $1', [orderId, was!.day])
+      await replica('UPDATE "WorkOrder" SET "dueDate" = $2::date WHERE id = $1', [A.wo1, was!.due])
     }
   })
 
