@@ -7,8 +7,9 @@ import { depositLabelOf } from './store'
  * A quote's deposit: the customer's own quote number ("Il vostro preventivo 3"), never the office's QT-… series.
  */
 describe('depositLabelOf (owr-s3-11)', () => {
-  it("an order's deposit: the customer's own number in both languages, never the office series", () => {
-    const label = depositLabelOf({ customerSeq: 12, customerRef: 'PO-MADE-UP-7' }, null)
+  it("an order's deposit: the customer's PO, else the customer's own number, in both languages, never the office series", () => {
+    expect(depositLabelOf({ customerSeq: 12, customerRef: 'PO-MADE-UP-7' }, null)).toEqual({ it: 'Acconto per il vostro ordine PO-MADE-UP-7', en: 'Deposit for your order PO-MADE-UP-7' })
+    const label = depositLabelOf({ customerSeq: 12, customerRef: ' ' }, null)
     expect(label).toEqual({ it: 'Acconto per il vostro ordine 12', en: 'Deposit for your order 12' })
     expect(JSON.stringify(label)).not.toMatch(/\bSO-\d/)
   })
