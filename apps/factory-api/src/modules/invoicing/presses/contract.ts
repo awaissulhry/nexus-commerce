@@ -101,6 +101,8 @@ export const checkInvoiceContract = defineContract({
       mail: output({ contacts: z.array(contactView), problem: mailProblem.nullable() }),
       /** `none`: no connection; `practice`: linked, nothing leaves; `linked`. Null: a company outside Italy, no file is made. */
       taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+      /** The numbers of the deposit invoices it takes off that nobody gave to the tax office yet: they go with it. */
+      depositsUnsent: z.array(z.string()),
       /** From a company outside the EU: the EU country whose import VAT the customer pays at the customs. */
       importVatIn: z.string().nullable(),
       /** The paper as the customer will see it (factory-domain documents: the screen draws it by the same rules as the PDF). */

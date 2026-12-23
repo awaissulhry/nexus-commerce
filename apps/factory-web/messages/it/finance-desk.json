@@ -331,6 +331,8 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
+    "depositsWait": "Nessuno ha ancora inviato la fattura d’acconto {numbers} all’Agenzia delle Entrate.",
     "file": "il file della fattura elettronica",
     "name": "Fisco",
     "none": "Nessun collegamento con il fisco. Il file della fattura elettronica lo invia il commercialista: lo trovi sulla fattura.",
