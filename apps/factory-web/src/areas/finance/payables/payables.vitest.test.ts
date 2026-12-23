@@ -72,6 +72,9 @@ describe('the lists mirror factory-domain', () => {
       'me',
     )
     for (const problem of every) expect(APPROVAL_CODES as readonly string[]).toContain(problem.code)
+    // Who mapped its lines reads why, in our words (it said "The change was refused as it stands").
+    const mapped = { number: 'X', status: 'RECEIVED', source: 'SDI', kind: 'INVOICE', matchStatus: 'NO_PO', createdById: null, mappedByIds: ['me'], xmlFileId: 'x', unaccepted: 0, linesNet: null, netTotal: 1, lines: 1 } as const
+    expect(approvalProblems(mapped, 'me').map((problem) => refusalPhrase(problem.code))).toEqual([{ key: 'refusal.OWN_MAPPING' }])
     expect(new Set(REFUSAL_CODES).size).toBe(REFUSAL_CODES.length)
   })
 })

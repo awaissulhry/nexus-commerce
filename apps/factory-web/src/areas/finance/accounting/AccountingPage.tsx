@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
@@ -13,6 +14,7 @@ import {
   getIntrastat,
   getPeriod,
   getPeriods,
+  getLocksWaiting,
   liftLock,
   listExports,
   listLocks,
@@ -23,6 +25,7 @@ import {
   type ExportRow,
   type LockLevel,
   type PeriodAnswer,
+  type LocksWaiting,
   type PeriodLock,
   type Periods,
 } from './api'
@@ -40,6 +43,8 @@ import {
   fixedSince,
   liftHeld,
   lockHeld,
+  lockMonthsOf,
+  waitingRows,
   monthWords,
   nextMonth,
   periodChanged,
@@ -86,6 +91,9 @@ const lockPanel = (month: string | null, current: PeriodLock | null | undefined)
   hardOpen: false,
   closeProblems: [],
 })
+
+/** The month's lock panel with what still waits, once it is read for that very month. */
+const withWaiting = <Panel extends LockPanelModel>(panel: Panel, waiting: LocksWaiting | null, prefix: string, locale: Locale): Panel => (waiting && waiting.month === panel.month ? { ...panel, waiting: { prefix, rows: waitingRows(waiting, locale) } } : panel)
 
 const EXPORT_IDLE: ExportingState = { busy: false, startedAt: null, problem: null, done: null }
 
@@ -297,18 +305,27 @@ export function AccountingPage() {
   const [lockDialog, setLockDialog] = useState<LockDialogModel | null>(null)
   const [locks, setLocks] = useState<PeriodLock[] | null>(null)
 
-  const lockMonths = useCallback(
-    (): LockDialogModel['months'] => {
-      const all = [yearsRef.current[thisYear]?.value ?? null, yearsRef.current[thisYear - 1]?.value ?? null]
-      return recentMonths(today, all, 12).map((entry) => ({ month: entry.month, state: entry.state }))
-    },
-    [thisYear, today],
-  )
+  // The months to choose from, each with its lock as read last: the window opens before the locks are here, and says none until then.
+  const lockMonths = useMemo(() => lockMonthsOf(today, [years[thisYear]?.value ?? null, years[thisYear - 1]?.value ?? null], locks), [thisYear, today, years, locks])
+
+  // What still waits before the month in the window, or in the last step, is locked. Not read: nothing is said, and nothing is held.
+  const waitingMonth = lockDialog ? lockDialog.month : address.wizard && address.step === 'export' ? month : null
+  const [waiting, setWaiting] = useState<LocksWaiting | null>(null)
+  useEffect(() => {
+    if (!companyId || !waitingMonth || !can.view) return
+    let here = true
+    getLocksWaiting(api, companyId, waitingMonth)
+      .then((value) => here && setWaiting(value))
+      .catch(() => here && setWaiting(null))
+    return () => {
+      here = false
+    }
+  }, [api, companyId, waitingMonth, can.view, locks])
 
   const openLock = useCallback(
     (target: string | null) => {
       const lockOf = (rows: PeriodLock[] | null, wanted: string | null) => (wanted && rows ? (rows.find((row) => row.period.month === wanted) ?? null) : undefined)
-      setLockDialog({ ...lockPanel(target, lockOf(locks, target)), months: lockMonths(), readProblem: null })
+      setLockDialog({ ...lockPanel(target, lockOf(locks, target)), months: [], readProblem: null })
       if (!companyId) return
       listLocks(api, companyId)
         .then((rows) => {
@@ -317,7 +334,7 @@ export function AccountingPage() {
         })
         .catch((error: unknown) => setLockDialog((current) => (current ? { ...current, readProblem: readProblem(error) } : current)))
     },
-    [api, companyId, locks, lockMonths],
+    [api, companyId, locks],
   )
 
   useEffect(() => {
@@ -516,12 +533,12 @@ export function AccountingPage() {
           language,
           note,
           exporting,
-          lock: stepLock,
+          lock: withWaiting(stepLock, waiting, prefix, locale),
           heldNote,
           integrity: integrity.model,
         }
       : null,
-    lockDialog: lockDialog ? { ...lockDialog, months: lockDialog.months.length > 0 ? lockDialog.months : lockMonths() } : null,
+    lockDialog: lockDialog ? withWaiting({ ...lockDialog, months: lockMonths }, waiting, prefix, locale) : null,
     cancelDialog,
     stepUp: stepUpApi.stepUp,
     notice,

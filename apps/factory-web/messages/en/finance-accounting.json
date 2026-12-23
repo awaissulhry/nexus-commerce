@@ -551,6 +551,20 @@
       "phrase": "Type the phrase exactly first."
     }
   },
+  "waiting": {
+    "title": "Before you lock {month}",
+    "openBefore": {
+      "one": "{month} still stands open: it was jumped over.",
+      "more": "{count} earlier months still stand open, the first is {month}."
+    },
+    "notHandedOver": "Its files were never made for the accountant.",
+    "supplierInvoices_one": "{count} supplier invoice waits for a yes.",
+    "supplierInvoices_other": "{count} supplier invoices wait for a yes.",
+    "taxOfficePapers_one": "{count} paper from the tax office is not recorded.",
+    "taxOfficePapers_other": "{count} papers from the tax office are not recorded.",
+    "bankLines_one": "{count} line of the bank has no place yet.",
+    "bankLines_other": "{count} lines of the bank have no place yet."
+  },
   "lift": {
     "title": "Lift the lock",
     "softBody": "Writes dated in the month are open again.",

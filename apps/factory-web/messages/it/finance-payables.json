@@ -358,7 +358,7 @@
     "disputed": "Contestata al fornitore il {date}",
     "voided": "Annullata il {date}",
     "rulesTitle": "Separazione dei compiti",
-    "rules": "Chi ha digitato una fattura non la approva; una fattura consegnata dallo SDI può approvarla chiunque approvi. Approvare non la paga: il pagamento si registra quando il bonifico è partito dalla banca."
+    "rules": "Dietro ogni fattura ci sono due persone: chi l’ha digitata, ha detto per quale ordine è o ha accettato una differenza non la approva. Approvare non la paga: il pagamento si registra quando il bonifico è partito dalla banca."
   },
   "payment": {
     "title": "Pagamento",
@@ -497,6 +497,7 @@
   "refusal": {
     "NOT_RECEIVED": "Si approva solo una fattura ricevuta.",
     "OWN_INVOICE": "Hai inserito tu questa fattura, quindi la approva un'altra persona.",
+    "OWN_MAPPING": "Hai detto tu per quale ordine è, o che non ne ha: la approva un’altra persona.",
     "NO_LINES": "La fattura non ha righe: aggiungile prima dal suo PDF.",
     "NOT_MATCHED": "Prima abbina ogni riga di merce o di lavorazione al suo ordine (o segnala come fattura senza ordine).",
     "WAITING_GOODS": "La merce fatturata non è ancora tutta arrivata: approvala quando è ricevuta, oppure accetta per iscritto ogni differenza.",

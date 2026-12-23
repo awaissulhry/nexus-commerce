@@ -298,6 +298,14 @@ export function fileLink(api: ApiClient, exportId: string, fileId: string): Prom
   return api.get(`/accounting/exports/${seg(exportId)}/files/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
 }
 
+const locksWaitingSchema = z.object({ month: z.string(), openBefore: z.array(z.string()), handedOver: z.boolean(), supplierInvoices: z.number().nullable(), taxOfficePapers: z.number().nullable(), bankLines: z.number().nullable() })
+export type LocksWaiting = z.infer<typeof locksWaitingSchema>
+
+/** GET /accounting/locks/waiting: what still waits before the month is locked (it stops nothing). */
+export function getLocksWaiting(api: ApiClient, companyId: string, month: string): Promise<LocksWaiting> {
+  return api.get('/accounting/locks/waiting', { query: { companyId, month }, schema: locksWaitingSchema })
+}
+
 // ---- writes (each with its own Idempotency-Key: a repeat answers the same) ------------------------------------------------
 
 export interface CreateExportBody {

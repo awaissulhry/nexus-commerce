@@ -24,7 +24,7 @@ import {
   type Role,
 } from './demo/fixtures'
 import { INTEGRITY_SHOWN } from './checks/demo/fixtures'
-import { defaultPackages, recentMonths, type WizardStep } from './model'
+import { defaultPackages, recentMonths, waitingRows, type WizardStep } from './model'
 import { AccountingView } from './view/AccountingView'
 import type { AccountingModel, LockDialogModel, LockPanelModel, WizardModel } from './view-model'
 
@@ -187,6 +187,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'export-read-only', label: '5 · Export · Read only: Export held with the permission', model: inWizard('reader', 'export', { explanations: EXPLAINED }) },
     // ---- the lock dialog ----
     { id: 'lock-dialog', label: '⋯ Lock a period · September soft-locked: make it hard, or lift it', model: base('finance', { lockDialog: dialog('2026-09', { current: LOCK_SEPTEMBER, level: 'HARD' }) }) },
+    { id: 'lock-dialog-waiting', label: '⋯ Lock a period · what still waits before October is locked', model: base('finance', { lockDialog: dialog('2026-10', { current: null, waiting: { prefix: '/w/DEMO', rows: waitingRows({ month: '2026-10', openBefore: ['2026-07', '2026-09'], handedOver: false, supplierInvoices: 13, taxOfficePapers: 1, bankLines: 6 }, 'en') } }) }) },
     { id: 'lock-dialog-choose', label: '⋯ Lock a period · choose the month', model: base('finance', { lockDialog: dialog(null) }) },
     { id: 'lock-dialog-hard', label: '⋯ August closed for good · Finance cannot lift it (accounting.unlock)', model: base('finance', { lockDialog: dialog('2026-08', { current: LOCK_AUGUST, level: 'HARD', liftReason: 'Correzione richiesta dallo studio' }) }) },
     { id: 'lock-dialog-owner', label: '⋯ August closed for good · the Owner lifts it with a reason', model: base('owner', { lockDialog: dialog('2026-08', { current: LOCK_AUGUST, level: 'HARD', liftReason: 'Correzione richiesta dallo studio' }) }) },

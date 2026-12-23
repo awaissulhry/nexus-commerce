@@ -57,7 +57,9 @@ import {
   phraseOk,
   phraseState,
   nextMonth,
+  lockMonthsOf,
   recentMonths,
+  waitingRows,
   reExportHeld,
   REFUSAL_CODES,
   rowSelectable,
@@ -152,6 +154,27 @@ describe('the address', () => {
     expect(nextMonth('2026-11-03', [null, null])).toBeNull()
     // Nothing exported yet: the month before this one.
     expect(nextMonth('2026-11-03', [{ ...PERIODS_2026, months: [] }])).toBe('2026-10')
+  })
+})
+
+describe('the lock window reads the real locks, and says what still waits', () => {
+  it('each month with its lock: the locks once they are read, the year before that; never "open" before anybody looked', () => {
+    expect(lockMonthsOf('2026-10-30', [null, null], null, 3).map((entry) => entry.state)).toEqual([null, null, null])
+    expect(lockMonthsOf('2026-10-30', [PERIODS_2026, null], null, 3).map((entry) => entry.state)).toEqual(['open', 'soft', 'hard'])
+    // The year was read before somebody lifted September: the locks are the newer word.
+    expect(lockMonthsOf('2026-10-30', [PERIODS_2026, null], [LOCK_AUGUST, { ...LOCK_SEPTEMBER, status: 'UNLOCKED' }], 3).map((entry) => entry.state)).toEqual(['open', 'lifted', 'hard'])
+    expect(lockMonthsOf('2026-10-30', [null, null], [LOCK_AUGUST], 3).map((entry) => entry.state)).toEqual(['open', 'open', 'hard'])
+  })
+
+  it('what waits: a month jumped over, files never made, invoices, papers and bank lines; what is not there, or not to be seen, is not said', () => {
+    const nothing = { month: '2026-12', openBefore: [], handedOver: true, supplierInvoices: 0, taxOfficePapers: 0, bankLines: 0 }
+    expect(waitingRows(nothing, 'en')).toEqual([])
+    expect(waitingRows({ ...nothing, supplierInvoices: null, taxOfficePapers: null, bankLines: null }, 'en')).toEqual([])
+    const rows = waitingRows({ ...nothing, openBefore: ['2026-11'], handedOver: false, supplierInvoices: 83, taxOfficePapers: 1, bankLines: 6 }, 'en')
+    expect(rows.map((row) => row.key)).toEqual(['waiting.openBefore.one', 'waiting.notHandedOver', 'waiting.supplierInvoices', 'waiting.taxOfficePapers', 'waiting.bankLines'])
+    expect(rows[0]!.params).toEqual({ month: 'November 2026' })
+    expect(rows[2]).toMatchObject({ params: { count: 83 }, href: '/finance/payables' })
+    expect(waitingRows({ ...nothing, openBefore: ['2026-10', '2026-11'] }, 'it')[0]).toMatchObject({ key: 'waiting.openBefore.more', params: { count: 2 } })
   })
 })
 

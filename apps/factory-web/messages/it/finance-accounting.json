@@ -551,6 +551,20 @@
       "phrase": "Scrivi prima la frase esatta."
     }
   },
+  "waiting": {
+    "title": "Prima di bloccare {month}",
+    "openBefore": {
+      "one": "{month} è ancora aperto: è stato saltato.",
+      "more": "{count} mesi precedenti sono ancora aperti, il primo è {month}."
+    },
+    "notHandedOver": "I suoi file per il commercialista non sono mai stati fatti.",
+    "supplierInvoices_one": "{count} fattura di un fornitore aspetta un sì.",
+    "supplierInvoices_other": "{count} fatture dei fornitori aspettano un sì.",
+    "taxOfficePapers_one": "{count} documento dell’Agenzia delle Entrate non è registrato.",
+    "taxOfficePapers_other": "{count} documenti dell’Agenzia delle Entrate non sono registrati.",
+    "bankLines_one": "{count} riga della banca non ha ancora un posto.",
+    "bankLines_other": "{count} righe della banca non hanno ancora un posto."
+  },
   "lift": {
     "title": "Togli il blocco",
     "softBody": "Le scritture con data nel mese tornano aperte.",

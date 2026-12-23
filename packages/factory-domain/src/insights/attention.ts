@@ -159,6 +159,9 @@ export const ATTENTION_KINDS = [
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
   'CUSTOMER_LATE',
+  // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
+  // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
+  'SUPPLIER_INVOICES',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -601,6 +604,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
     live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
+  }),
+  // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
+  SUPPLIER_INVOICES: rule({
+    kind: 'SUPPLIER_INVOICES',
+    category: 'ALERT',
+    label: 'Supplier invoices to look at',
+    view: PAYABLES_VIEW,
+    act: [PAYABLES_APPROVE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

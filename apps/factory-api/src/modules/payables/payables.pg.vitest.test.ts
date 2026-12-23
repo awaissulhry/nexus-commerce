@@ -65,6 +65,10 @@ const SESSIONS: Record<string, SessionContext> = {
   accepter: office(A.tenant, [grant(['payables.view', 'payables.differences.accept', 'payables.approve', 'money.cost'])], ACCEPTER),
   /** The buyer: maps lines, accepts differences, never approves. */
   buyer: office(A.tenant, [grant(['payables.view', 'payables.manage', 'payables.differences.accept', 'money.cost', 'purchasing.view', 'purchasing.claims.manage'])]),
+  /** Looks after the books and Today: approves, sees no cost. */
+  desk: office(A.tenant, [grant(['payables.view', 'payables.approve', 'accounting.view', 'home.view'])]),
+  /** Keeps the books, without the right to the supplier invoices. */
+  books: office(A.tenant, [grant(['accounting.view', 'home.view'])]),
   /** Reads without the cost grain: no amount, no price, no XML. */
   viewer: office(A.tenant, [grant(['payables.view'])]),
   /** Reaches the supplier P1 only. */
@@ -192,6 +196,16 @@ describe('the list and its tiles (design finance.payables "To handle")', () => {
     expect(await choices('clerk')).toContain(supplier)
     expect(await choices('otherSupplier')).toEqual([])
     expect(await numbers(`supplier:${supplier}`, 'otherSupplier')).toEqual([])
+  })
+  it('Today: one row with how many wait, for who approves them, without an amount; the month says it too, only to who may see them', async () => {
+    const { items } = await ok('desk', 'GET', '/home/today?kind=SUPPLIER_INVOICES')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ kind: 'SUPPLIER_INVOICES', record: { type: 'Company', id: A.company }, sentence: expect.stringMatching(/^1 supplier invoice of /) })
+    expect(JSON.stringify(items)).not.toContain('Total')
+    expect((await ok('books', 'GET', '/home/today?kind=SUPPLIER_INVOICES')).items).toEqual([])
+    const waiting = `/accounting/locks/waiting?companyId=${A.company}&month=${TODAY.slice(0, 7)}`
+    expect(await ok('desk', 'GET', waiting)).toMatchObject({ supplierInvoices: 1, bankLines: null })
+    expect(await ok('books', 'GET', waiting)).toMatchObject({ supplierInvoices: null, taxOfficePapers: null, bankLines: null })
   })
   it('walls: no floor, no other tenant', async () => {
     expect((await call('floor', 'GET', '/payables/invoices')).statusCode).toBe(403)
