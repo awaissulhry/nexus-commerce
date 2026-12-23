@@ -19,6 +19,7 @@ import { orderGoesHandler } from './modules/purchasing/order-now/going'
 import { deliveryTellsHandler } from './modules/inventory/deliveries/tell'
 import { afterAcceptanceHandler } from './modules/sales/quotes/after-acceptance'
 import { orderHandlers } from './modules/sales/orders/handlers'
+import { pagesFollowHandler } from './modules/production/print-start/pages'
 import { repairFollowsHandler } from './modules/sales/repairs/follow-work'
 import { structureHandlers } from './modules/production/structures/handlers'
 import { nightlyPlanCron } from './modules/planning/nightly'
@@ -284,7 +285,7 @@ const MODES = ['worker', 'scheduler'] as const
 type Mode = (typeof MODES)[number]
 
 /** The handlers of published events, one list for the worker. Modules add theirs here (dispatch.ts defineHandler). */
-const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), repairFollowsHandler(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), repairFollowsHandler(), pagesFollowHandler(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
 // B-W2a-20: the notification centre's fan-out (mentions, followed records, assignments, approvals).
 const W2A_20_HANDLERS: readonly EventHandler[] = [notificationsHandler()]
 // B-W2a-32: the search index follows the record events its indexers name (platform/search/indexing.ts).

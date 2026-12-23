@@ -19,6 +19,13 @@ const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrd
 
 /** `name`: only for who may open the order's files. */
 const drawing = output({ files: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string() })), printedAt: instant().nullable() })
+/** Which page of the approved drawing belongs to which product (./pages.ts). */
+const drawingPagesView = output({
+  files: z.array(output({ fileId: id(), name: z.string(), contentType: z.string() })),
+  lines: z.array(output({ salesOrderLineId: id(), seq: z.number().int(), label: z.string(), name: z.string(), /** It has a design that was put on it by hand. */ own: z.boolean(), page: output({ fileId: id(), page: z.number().int() }).nullable() })),
+})
+export const drawingPagesContract = defineContract({ params: orderParams, response: { 200: drawingPagesView } })
+export const setDrawingPagesContract = defineContract({ params: orderParams, body: z.strictObject({ pages: z.array(z.strictObject({ salesOrderLineId: id(), fileId: id(), page: z.number().int().min(1).max(1000) })).min(1).max(200) }), response: { 200: drawingPagesView } })
 export const printDrawingContract = defineContract({ params: orderParams, body: z.strictObject({ fileIds: z.array(id()).min(1).max(100).optional() }), response: { 200: drawing } })
 
 export const printStartPreviewContract = defineContract({

@@ -6,6 +6,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records'
 import type { Reader } from '../scans/store'
+import { cutPagesOf } from './cut-pages'
 import { designAnswerOf, designFilesOf, goodsLinesOf, printOrder, type PrintLine } from './store'
 
 /**
@@ -29,7 +30,7 @@ export interface OrderDrawing {
 }
 
 /** The files the customer said a plain yes to, for the whole order, as they saw them; none: no such yes. */
-async function approvedFilesOf(db: Reader, orderId: string) {
+export async function approvedFilesOf(db: Reader, orderId: string) {
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(fromRequest ? [fromRequest] : [])] },
@@ -44,17 +45,25 @@ async function approvedFilesOf(db: Reader, orderId: string) {
   })
 }
 
+/** A PDF or a picture: what a printer and the floor can show. */
+export const isDrawing = (file: { readonly contentType: string }): boolean => file.contentType === 'application/pdf' || file.contentType.startsWith('image/')
+
 /** The approved drawing of the whole order, when one of these lines has no design of its own; null: each has, or nothing is approved. */
 export async function drawingOf(db: Reader, orderId: string, lines: readonly PrintLine[]): Promise<OrderDrawing | null> {
   if (lines.length === 0) return null
-  const own = await designFilesOf(db, lines)
-  if (lines.every((line) => own.has(line.id))) return null
-  const approved = (await approvedFilesOf(db, orderId)).filter((file) => file.contentType === 'application/pdf' || file.contentType.startsWith('image/'))
+  // Every line of the order counts for what is on paper already, whichever of them starts now: each door reads the same files.
+  const designs = await designFilesOf(db, await goodsLinesOf(db, orderId))
+  const cut = await cutPagesOf(db, [...designs.values()].map((page) => page.fileId))
+  const approved = (await approvedFilesOf(db, orderId)).filter(isDrawing)
   if (approved.length === 0) return null
-  // Every line of the order counts here, whichever of them starts now: each door reads the same files.
-  const pages = [...(await designFilesOf(db, await goodsLinesOf(db, orderId))).values()].map((page) => page.fileId)
+  // A page that was taken out of a drawing the customer said yes to before this one is no page of it any more.
+  const hasPage = (lineId: string): boolean => { const from = cut.get(designs.get(lineId)?.fileId ?? '')?.from; return designs.has(lineId) && (from === undefined || approved.some((file) => file.id === from)) }
+  if (lines.every((line) => hasPage(line.id))) return null
+  const pages = [...designs.values()].map((page) => page.fileId)
   const known = pages.length > 0 ? await db.storedFile.findMany({ where: { id: { in: pages } }, select: { id: true, sha256: true, sourceFileId: true } }) : []
-  const isPage = (file: (typeof approved)[number]): boolean => known.some((page) => page.sha256 === file.sha256 || page.id === file.sourceFileId || page.sourceFileId === file.id)
+  // A drawing is on paper when a line shows it as it is, or when each of its pages is some line's page.
+  const pagesOf = (fileId: string) => [...cut.values()].filter((page) => page.from === fileId)
+  const isPage = (file: (typeof approved)[number]): boolean => known.some((page) => page.sha256 === file.sha256 || page.id === file.sourceFileId) || (pagesOf(file.id).length > 0 && new Set(pagesOf(file.id).map((page) => page.page)).size >= pagesOf(file.id)[0]!.of)
   const files = approved.filter((file) => !isPage(file)).map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType }))
   if (files.length === 0) return null
   const prints = await db.auditLog.findMany({ where: { action: ACTION, recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, after: true } })

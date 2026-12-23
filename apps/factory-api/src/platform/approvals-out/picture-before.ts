@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
+import { cutPagesOf } from '../../modules/production/print-start/cut-pages'
 import { designOf, orderLinesArtwork } from '../../modules/sales/configurator/line-designs'
 
 /**
@@ -54,12 +55,14 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
   const roots = [...new Set(first.filter((file) => named.includes(file.id)).map(rootOf))]
   const versions = await client.storedFile.findMany({ where: { OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: FILE, orderBy: { createdAt: 'asc' } })
   const copied = [...new Set(versions.flatMap((version) => (version.sourceFileId ? [version.sourceFileId] : [])))]
+  // A page that was taken out of the drawing they said yes to is that drawing: nothing new (production/print-start/pages.ts).
+  const cutFrom = await cutPagesOf(client, named)
   const sources = copied.length > 0 ? await client.storedFile.findMany({ where: { id: { in: copied } }, select: { id: true, recordType: true, recordId: true, createdAt: true } }) : []
 
   for (const ask of designs) {
     const asked = copies.filter((copy) => copy.recordId === ask.id)
     const { shown: files, own } = shown.get(ask.id) ?? NOTHING
-    const isCopyOf = (copy: (typeof asked)[number], file: { readonly id: string; readonly sha256: string | null }): boolean => copy.sha256 === file.sha256 || copy.id === file.id || copy.sourceFileId === file.id
+    const isCopyOf = (copy: (typeof asked)[number], file: { readonly id: string; readonly sha256: string | null }): boolean => copy.sha256 === file.sha256 || copy.id === file.id || copy.sourceFileId === file.id || copy.id === cutFrom.get(file.id)?.from
     const seriesOf = (file: (typeof first)[number]) => versions.filter((version) => rootOf(version) === rootOf(file))
     const nowOf = (file: (typeof first)[number]) => (file.supersededAt === null ? file : (seriesOf(file).find((version) => version.supersededAt === null && version.status === 'AVAILABLE') ?? file))
     const isNew = ({ fileId, since }: Shown): boolean => {
