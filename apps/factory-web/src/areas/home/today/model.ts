@@ -232,7 +232,7 @@ export interface QueueData {
   readonly asOf: string
   readonly total: number
   readonly needYou: number
-  /** Of them, the alerts: for everybody who sees the thing, not only for the reader (as Today counts them). */
+  /** Of them, the alerts that Today counts beside "Needs you": for everybody who sees the thing, not only for the reader. */
   readonly forAll?: number
   readonly now: number
   /** The three tiles, always (0 is an answer). */

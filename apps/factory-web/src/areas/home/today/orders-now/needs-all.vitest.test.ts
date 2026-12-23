@@ -5,8 +5,9 @@ import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
 import { mayReady } from './FactoryReady'
+import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
-import { alertsOf, MINE, queueOf } from './my-queue'
+import { alertsOf, forAllOf, MINE, queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
 const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null, first: TodayItem[] = []): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'> => ({
@@ -34,6 +35,9 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const accident = item('ACCIDENT_REPORTED:i-1', 'ALERT')
     expect([alertsOf(answer([], 20)), alertsOf(answer([], 20, null, [accident])), alertsOf(answer([], 0))]).toEqual([20, 19, 0])
     expect(queueOf([answer([], 20, null, [accident])]).alerts).toBe(19)
+    // Who does none of the orders' acts reads the alerts in "Needs you" itself: their list says one number too.
+    const of = (key: string) => forAllOf(answer([], 20), ROLE_TEMPLATES.find((role) => role.key === key)!.permissions)
+    expect(Object.fromEntries(['owner', 'sales', 'quality_inspector', 'maintenance', 'hr'].map((key) => [key, of(key)]))).toEqual({ owner: 20, sales: 20, quality_inspector: 0, maintenance: 0, hr: 0 })
     for (const locale of LOCALES) {
       const t = createTranslator(locale, catalogueFor(locale, 'home', 'office'))
       expect([t('today.band.forYou', { count: 12 }), t('today.band.forAll', { count: 20 })], locale).toEqual(locale === 'en' ? ['12 for you', '20 for everybody'] : ['12 per te', '20 per tutti'])

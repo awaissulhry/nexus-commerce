@@ -73,7 +73,7 @@ import { useLiveBus } from '../../../shell/live/use-live'
 import { fetchIncomingCounts } from './incoming/api'
 import { incomingLinesOf, incomingWants, mayReadIncoming, type IncomingToday } from './incoming/model'
 import { OrdersNow } from './orders-now/OrdersNow' // owb-of4 step 2, owb-of-lm11: Today is the prototype's
-import { alertsOf } from './orders-now/my-queue'
+import { forAllOf } from './orders-now/my-queue'
 import { showsTodayList } from './orders-now/model'
 
 interface QueueState {
@@ -540,7 +540,7 @@ function TodayLists() {
               asOf: queue.data.answer.asOf,
               total: queue.data.answer.total,
               needYou: queue.data.answer.counts.total,
-              forAll: alertsOf(queue.data.answer),
+              forAll: forAllOf(queue.data.answer, session.permissions),
               now: queue.data.answer.counts.now,
               // The tiles the screen draws (the API may count a category it has no tile for: TASK).
               tiles: queue.data.answer.counts.tiles.filter((entry): entry is { tile: Tile; count: number; complete: boolean } => (W2A_TILES as readonly string[]).includes(entry.tile)),

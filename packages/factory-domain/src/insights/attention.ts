@@ -588,7 +588,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   DATA_ASKED: rule({
     kind: 'DATA_ASKED',
     category: 'APPROVAL',
-    label: 'People who asked for their data and wait for your answer',
+    label: 'People who asked about their own data and wait for your answer',
     view: PRIVACY_REQUESTS_VIEW,
     act: [PRIVACY_REQUESTS_MANAGE],
     decide: 'OPEN',

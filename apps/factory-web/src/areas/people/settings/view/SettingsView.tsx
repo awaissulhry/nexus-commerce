@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
@@ -200,6 +201,11 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
       )}
       <PageOnly>{can.attendance && <AbsenceCard model={model} {...(actions?.codes ? { actions: actions.codes } : {})} onRetry={() => actions?.onRetry?.('absence')} />}</PageOnly>
       <RuleCard id={switchesOnly ? 'switches' : 'privacy'}>{can.privacy && <PrivacyCard model={model} switchesOnly={switchesOnly} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}</RuleCard>
+      {switchesOnly && (
+        <p className="fw-ps-hint">
+          <Link href={`${model.prefix}/people/settings`}>{t('band.whole')}</Link>
+        </p>
+      )}
       <CodeDialog model={model} {...(actions?.codes ? { actions: actions.codes } : {})} />
       <GateDialogs model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} />
       <ConsultantDialog model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />
