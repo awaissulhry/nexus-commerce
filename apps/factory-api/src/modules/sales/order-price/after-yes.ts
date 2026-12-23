@@ -8,7 +8,7 @@ import { askOrderApproval, planOrderApproval, priceTaskOf, priceWholeOf, wholeSh
 import { askRevisedInCommand, prepareRevisedAsk } from '../orders/ask-revised'
 import { ASKED_ANEW, depositAfterYesInCommand } from '../orders/first-price'
 import { askedAnew, askPriceInCommand, heardInPortal, withdrawPriceAsks } from './ask'
-import { givenForLines, priceFactsOf, priceRecordOf, type PriceRecord } from './facts'
+import { givenForLines, priceFactsOf, priceRecordOf, type GivenLine, type PriceRecord } from './facts'
 import { auditGiven } from './write'
 
 const GOES_ON = (status: string): boolean => !['PENDING_APPROVAL', 'CANCELLED', 'CLOSED'].includes(status)
@@ -44,15 +44,20 @@ async function pricesGoOutInCommand(tools: CommandTools, context: OfficeContext,
     if (!given || shown) return
   }
   if (!given?.askAfterYes || given.lines.length === 0) return
+  // They read the prices as they stand today: one corrected since is asked as it is now. A line without a price yet: the question goes with its price.
   const facts = await priceFactsOf(tx, record, now, { holds: false })
-  if (!facts.lines.every((line) => given.lines.some((one) => one.lineId === line.lineId && samePrice(one.price, line.price)))) return
+  if (facts.lines.length === 0 || facts.lines.some((line) => line.price === null)) return
+  const today = facts.lines.map((line): GivenLine => {
+    const was = given.lines.find((one) => one.lineId === line.lineId)
+    return was && samePrice(was.price, line.price) ? was : { lineId: line.lineId, before: was ? was.before : line.price, byHand: line.byHand, price: line.price!, bySize: line.bySize ?? null }
+  })
   // Asked in the name of who set the price: the answer comes to them.
   const setter: OfficeContext = { ...context, actorId: given.byId ?? context.actorId }
   const ask = await prepareRevisedAsk(insideOf(tools), setter, record, 'quiet')
   if (ask.to === null && !(await heardInPortal(tx, setter.tenantId, record, now))) return
   await withdrawPriceAsks(tools, setter, record, askedAnew(ask.locale))
   await askPriceInCommand(tools, setter, record, ask)
-  auditGiven(tools, record, newId(), given.lines, ask.requestId, null)
+  auditGiven(tools, record, newId(), today, ask.requestId, null)
 }
 
 /** The newest change of an order that waits for the customer, when they were not asked about it; one they read, or answered, is not asked twice. */
@@ -87,9 +92,11 @@ export async function yesOnNewSumInCommand(tools: CommandTools, orderId: string,
   if (task?.status === 'PENDING') {
     const open = await tx.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: root, status: 'PENDING' }, select: { kind: true, recordType: true, recordId: true, preview: true, fingerprint: true } })
     if (open && (await recheck(tx, open)).state === 'CURRENT') return
-  } else if (task !== null && task.status !== 'APPROVED' && !change.priceMoved) return
+  }
   const shape = await wholeShapeOf(tx, root)
   const rule = await planOrderApproval(tools, { companyId: order.companyId, shape })
+  // A no, or a question taken back, stands as long as the rule holds and no price moved. Nobody is asked about the sum of today: what waited goes out.
+  if (task !== null && task.status !== 'PENDING' && task.status !== 'APPROVED' && !change.priceMoved && rule.waits) return
   if (task === null || task.status === 'APPROVED') {
     if (!rule.waits) return
     const before = await wholeShapeOf(tx, root, change.was)

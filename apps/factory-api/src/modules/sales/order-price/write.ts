@@ -1,3 +1,4 @@
+import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { priceYesOpen } from '../orders-depth/approval'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -210,7 +211,10 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
     // A first price is no change of the order, so it is not in the version that waits: it keeps its own question.
     const withTheChange = later.length > 0 ? await askWithTheChange(tools) : null
     // A second person of the factory is asked about this price first: the customer reads the question after their yes (./after-yes). The work goes on.
-    const afterYes = withTheChange === null && ask !== null && record.kind === 'ORDER' && (await priceYesOpen(tools.tx, record.id)) === 'WAITS'
+    const second = withTheChange === null && ask !== null && record.kind === 'ORDER' ? await priceYesOpen(tools.tx, record.id) : null
+    // They said no to this very price: the customer is never asked about it. Another price is asked there first.
+    if (second === 'NO' && body.ask === true) throw new ConflictError(SECOND_FIRST_WORDS.NO.en)
+    const afterYes = second !== null
     if (ask && withTheChange === null && !afterYes) await askPriceInCommand(tools, context, record, ask)
     auditGiven(tools, record, givenId, given, afterYes ? null : (withTheChange ?? ask?.requestId ?? null), body.freeReason ?? null, afterYes)
   }
