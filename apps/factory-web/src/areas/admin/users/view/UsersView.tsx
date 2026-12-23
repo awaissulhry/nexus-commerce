@@ -408,7 +408,15 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
         onClose={closeBulk}
       />
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={own} selection />
-      <OneTimeReveal model={model.reveal ?? null} onClose={() => actions?.onRevealClose?.()} extra={model.reveal?.kind === 'badge' ? <p className="fw-adm-hint">{t('reveal.badge.printHint')}</p> : undefined} />
+      {/* The PIN is the last of the two: the window of the new worker closes with it, never back to the filled-in form. */}
+      <OneTimeReveal
+        model={model.reveal ?? null}
+        onClose={() => {
+          if (model.reveal?.kind === 'pin') open(null)
+          actions?.onRevealClose?.()
+        }}
+        extra={model.reveal?.kind === 'badge' ? <p className="fw-adm-hint">{t('reveal.badge.printHint')}</p> : undefined}
+      />
       <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />
     </div>
   )

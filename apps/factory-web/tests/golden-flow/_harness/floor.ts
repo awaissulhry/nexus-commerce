@@ -144,17 +144,14 @@ export async function worker(flow: Flow, key: keyof typeof WORKERS): Promise<Flo
     await flow.stepUp(page, admin.person, 3_000)
   })
   await dialog(page).getByRole('checkbox', { name: 'I printed the badge' }).check()
-  await press(dialog(page).getByRole('button', { name: 'Done' }))
-  // Who signs (an inspector) gets a new PIN with every badge: the page tells it right after the badge. Everybody else's PIN is asked for.
+  const done = () => press(dialog(page).getByRole('button', { name: 'Done' }))
+  // The first PIN follows the badge by itself: told with it to who signs (an inspector), made on "Done" for everybody else.
   const reset = badge.signs
-    ? badge
-    : await (async () => {
-        await press(page.getByRole('button', { name: 'Reset PIN' }).first())
-        return answerOf(page, 'POST', /\/pin-reset$/, async () => {
-          await press(dialog(page).getByRole('button', { name: 'Reset PIN' }))
-          await flow.stepUp(page, admin.person, 3_000)
-        })
-      })()
+    ? (await done(), badge)
+    : await answerOf(page, 'POST', /\/pin-reset$/, async () => {
+        await done()
+        await flow.stepUp(page, admin.person, 3_000)
+      })
   await dialog(page).getByRole('checkbox', { name: 'I gave the PIN to the worker' }).check()
   await press(dialog(page).getByRole('button', { name: 'Done' }))
   const made_: FloorWorker = { key, ...spec, id, badge: badge.code as string, tempPin: reset.pin as string }

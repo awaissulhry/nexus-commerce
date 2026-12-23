@@ -247,7 +247,6 @@ export function UsersPage() {
       return setReveal({ kind: 'pin', value: signer.pin, owner: workerMade.displayName })
     }
     setNotice({ key: 'users.worker.canSignIn', tone: 'success', params: { name: workerMade.displayName } })
-    closeDialog()
     void load()
   }
 
