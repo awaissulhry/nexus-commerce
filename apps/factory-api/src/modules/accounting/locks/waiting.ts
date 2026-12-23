@@ -1,0 +1,47 @@
+import type { LocksWaiting, LocksWaitingQuery } from '@nexus/factory-domain/accounting/contracts'
+import { openMonthsBefore, periodOfMonth } from '@nexus/factory-domain/accounting/periods'
+import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
+import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
+import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
+import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
+import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { payableWall } from '../../payables/store'
+import { TO_MATCH } from '../../payments/bank/to-match'
+import { companyFor, dateOf, dayOf, latestExported, officeOf, periodExports } from '../store'
+
+/**
+ * GET /accounting/locks/waiting (accounting.view on the company): what a person should know before a month is locked, softly or for good.
+ * Months before it that are not locked, files the accountant never got, supplier invoices and credit notes nobody decided, papers of the tax office the
+ * app could not record, and lines of the bank without a place, each up to the month's last day. None of it stops a lock: what does is named
+ * by the lock itself (../locks.ts). Each count is read with the right of the page behind it. It writes nothing.
+ */
+export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQuery): Promise<LocksWaiting> {
+  const actor = actorOf(officeOf(caller))
+  const company = await companyFor(caller, query.companyId, ACCOUNTING_VIEW)
+  const period = periodOfMonth(query.month)
+  const end = dateOf(period.end)
+  const invoices = can(actor, PAYABLES_VIEW, { companyId: company.id })
+  // A paper nobody recorded, and a line of the bank, name nobody of ours yet: like their own lists, only for who sees every party.
+  const papers = reachesEveryParty(actor, PAYABLES_VIEW, { companyId: company.id })
+  return caller.withClient(async (db) => {
+    // Somebody said yes (approved) or no (disputed): decided. Only RECEIVED waits.
+    const undecided = (kind: 'INVOICE' | 'CREDIT_NOTE') => db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), { companyId: company.id, kind, status: 'RECEIVED', receivedOn: { lte: end } }] } })
+    const locks = await db.periodLock.findMany({ where: { companyId: company.id, periodStart: { lt: dateOf(period.start) } }, select: { periodStart: true, periodEnd: true, status: true } })
+    const handed = await db.accountingExport.findMany({ where: { companyId: company.id, status: 'EXPORTED', periodStart: { lt: dateOf(period.start) } }, select: { periodStart: true } })
+    return {
+      month: period.month,
+      openBefore: openMonthsBefore(
+        period.month,
+        locks.map((row) => ({ start: dayOf(row.periodStart), end: dayOf(row.periodEnd), locked: row.status === 'LOCKED' })),
+        handed.map((row) => dayOf(row.periodStart)),
+      ).map((month) => ({ month, handedOver: handed.some((row) => dayOf(row.periodStart) === periodOfMonth(month).start) })),
+      handedOver: latestExported(await periodExports(db, company.id, period)) !== null,
+      supplierInvoices: invoices ? await undecided('INVOICE') : null,
+      creditNotes: invoices ? await undecided('CREDIT_NOTE') : null,
+      taxOfficePapers: papers ? await db.sdiInboxItem.count({ where: { companyId: company.id, status: 'OPEN', receivedAt: { lt: businessDayRange(period.end).end } } }) : null,
+      bankLines: reachesEveryParty(actor, PAYMENTS_BANK_VIEW, { companyId: company.id }) ? await db.bankLine.count({ where: { ...TO_MATCH, companyId: company.id, bookedOn: { lte: end } } }) : null,
+    }
+  })
+}

@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional(), /** For whom the line is, by name; absent: nobody can say, or this reader may not know. */ who: z.string().optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -109,6 +109,7 @@ export const materialsSchema = z.object({
     }),
   ),
   notCounted: z.array(z.object({ id: z.string(), name: z.string() })),
+  leathers: z.array(z.object({ styleId: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).nullable(), cut: z.array(z.string()), lines: z.array(z.number()) })).default([]),
 })
 export type MaterialsRead = z.infer<typeof materialsSchema>
 export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })

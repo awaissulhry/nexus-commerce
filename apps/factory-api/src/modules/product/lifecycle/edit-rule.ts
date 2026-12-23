@@ -1,3 +1,4 @@
+import { withSaid } from '@nexus/factory-domain/product/release/said'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import {
@@ -118,7 +119,7 @@ export async function editRuleCheck(tx: CommandTx, styleId: string, kind: EditKi
   const refusal = editRefusal(rule, kind, forChangeOrder ? { ...facts, changeOrder: forChangeOrder } : facts)
   if (!refusal) return null
   if (!EDIT_RULE_OVERRIDABLE.has(refusal.code)) refuse(refusal)
-  return { code: refusal.code, words: refusal.message, overridable: true }
+  return withSaid({ code: refusal.code, words: refusal.message, overridable: true })
 }
 
 /** owr-s4-eb: passing the edit rule with a reason is product.styles.editRule.override's (403 otherwise), before the command. */

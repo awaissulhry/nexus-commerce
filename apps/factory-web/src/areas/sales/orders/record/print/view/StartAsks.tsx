@@ -14,9 +14,9 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
 import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
-import type { PrintPreview, PrintProblem } from '../api'
+import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf, saidOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -28,7 +28,7 @@ export interface StartAsksModel {
   readonly preview: PrintPreview
   readonly answers: StartAnswers
   /** The missing materials by name; null: being read, or not to be read. */
-  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[] } | null
+  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[]; /** Ordered in a leather its list does not follow. */ readonly leathers?: MaterialsRead['leathers'] } | null
   /** The company's path, for the places where a point is solved; null: no link. */
   readonly prefix: string | null
 }
@@ -57,7 +57,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
     // Words the server has in both languages win.
-    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
+    const words = saidOf(problem, locale)
+    if (words !== null) return words
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }
@@ -129,6 +130,17 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>
       ) : null}
+      {(materials?.leathers ?? []).map((leather) => {
+        const name = leather.nameI18n?.[locale] ?? leather.name
+        return (
+          <Banner key={`${leather.styleId}:${leather.name}`} tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={leather.cut.length > 0 ? t('start.leather.title', { leather: name, cut: leather.cut.join(', ') }) : t('start.leather.none', { leather: name })}>
+            <p>
+              {t('start.leather.line', { lines: t('start.material.lines', { count: leather.lines.length, lines: leather.lines.join(', ') }) })}{' '}
+              {prefix ? <Link href={`${prefix}/products/styles/${encodeURIComponent(leather.styleId)}?tab=made`}>{t('start.leather.open')}</Link> : null}
+            </p>
+          </Banner>
+        )
+      })}
       {good.length > 0 || noList || onlyNamed ? (
         <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
           {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}

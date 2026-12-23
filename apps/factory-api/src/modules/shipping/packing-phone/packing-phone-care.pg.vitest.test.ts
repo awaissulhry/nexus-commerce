@@ -321,6 +321,48 @@ describe('three boxes, three labels', () => {
     expect((await press(false)).done).toMatchObject({ left: true, waits: null, shipment: { status: 'SHIPPED' } })
   })
 
+  it('the phone began the box, the office packed it, took it back and packs it again: its label is still true, so nothing waits', { timeout: SLOW }, async () => {
+    const [order, other] = [await w.order(1), await w.order(1)]
+    const box = (await w.ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: order.orderId, salesOrderIds: [order.orderId, other.orderId], lines: [order, other].map((one) => ({ workOrderSizeId: one.cellId, quantity: 1 })) }, 201)).shipment
+    await w.ok('warehouse', 'PUT', `/shipping/shipments/${box.id}/ddt-required`, { required: false, reason: 'An invoice travels with it.' })
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    const press = async (more: Json) => {
+      const look = await w.ok('warehouse', 'GET', `/shipping/packing/${box.id}/finish`)
+      return w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/finish`, { version: look.shipment.version, takeOver: true, boxes: [{ parcelId: id, grossWeightKg: '1.6' }], transport: { kind: 'OUR_DRIVER' }, ...more })
+    }
+    expect(await press({})).toMatchObject({ left: false, labels: { due: true, printed: true } })
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" = $1`, [id])
+    await w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/take-back`, { reason: 'A piece looked wrong' })
+    expect(await press({ leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID'] } })).toMatchObject({ left: true, waits: null, labels: { due: false } })
+    expect((await labels(id)).length).toBe(1)
+  })
+
+  it('the phone scanned one of two pieces of a size: the office reads how far it is and the way out, and nothing is moved', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 2)
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    const look = await w.ok('warehouse', 'GET', `/shipping/packing/${box.id}/finish`)
+    const refused = await w.refusedFor('warehouse', 'POST', `/shipping/packing/${box.id}/finish`, { version: look.shipment.version, takeOver: true, boxes: [{ parcelId: id, grossWeightKg: '1.6' }], transport: { kind: 'OUR_DRIVER' } }, 'PHONE_BEGAN')
+    expect(JSON.stringify(refused)).toContain('box 1: 1 of 2 scanned. Finish it on the phone, or empty the box there.')
+    expect(await w.admin<Json>(`SELECT s.status, (SELECT count(*)::int FROM "ShipmentLine" l WHERE l."shipmentId" = s.id AND l."parcelId" IS NULL) AS loose FROM "Shipment" s WHERE id = $1`, [box.id])).toEqual([{ status: 'DRAFT', loose: 1 }])
+    // Finished on the phone, it is packed as ever.
+    await scan('pia', box.id, order.baskets[1]!.code)
+    expect((await close('pia', box.id, id, '1.6')).packed).toBe(true)
+  })
+
+  it('who fetches the goods is kept with the press also when they wait for the new label: nobody types it twice', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    await close('pia', box.id, id, '1.5')
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" = $1`, [id])
+    await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${id}/open-again`, {})
+    const look = await w.ok('warehouse', 'GET', `/shipping/packing/${box.id}/finish`)
+    const done = await w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/finish`, { version: look.shipment.version, takeOver: true, boxes: [{ parcelId: id, grossWeightKg: '1.9' }], transport: { kind: 'THEY_COLLECT' }, collectedBy: { name: 'Seed Fetcher', plate: 'AB 123 CD' }, leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID', 'COLLECTION_INCOMPLETE'] } })
+    expect(done).toMatchObject({ left: false, waits: { for: 'LABEL' } })
+    expect(await w.admin<Json>(`SELECT status, "collectedByName" FROM "Shipment" WHERE id = $1`, [box.id])).toEqual([{ status: 'PACKED', collectedByName: 'Seed Fetcher' }])
+  })
+
   it('one box says "1 of 1"', { timeout: SLOW }, async () => {
     const order = await w.order(1)
     const box = await w.shipment(order, 1)

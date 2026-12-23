@@ -162,7 +162,7 @@ export interface TaskRow {
 }
 
 export interface TaskGroup {
-  /** The kind (`CONFIRM_PO`): its name is `tasks.kind.<KIND>`. */
+  /** The kind (`CONFIRM_PO`; a claim's `ANSWER_CLAIM`): its name is `tasks.kind.<KIND>`. */
   kind: string
   rows: TaskRow[]
 }
@@ -171,7 +171,9 @@ export interface TaskGroup {
 export function taskGroupsOf(tasks: readonly PortalTask[], locale: Locale, prefix: string, timeZone?: string): TaskGroup[] {
   const groups = new Map<string, TaskRow[]>()
   for (const task of tasks) {
-    const rows = groups.get(task.kind) ?? []
+    // A claim about their goods is no message to answer: it has a heading of its own.
+    const kind = task.record.type === 'SupplierClaim' ? 'ANSWER_CLAIM' : task.kind
+    const rows = groups.get(kind) ?? []
     rows.push({
       id: task.id,
       kind: task.kind,
@@ -187,7 +189,7 @@ export function taskGroupsOf(tasks: readonly PortalTask[], locale: Locale, prefi
       ...(task.approval !== undefined ? { approval: task.approval } : {}), // owr-s2-43: passed through, absent stays absent
       ...(task.depositRequestId !== undefined ? { depositRequestId: task.depositRequestId } : {}),
     })
-    groups.set(task.kind, rows)
+    groups.set(kind, rows)
   }
   return [...groups.entries()].map(([kind, rows]) => ({ kind, rows }))
 }

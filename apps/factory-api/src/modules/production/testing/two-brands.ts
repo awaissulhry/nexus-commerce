@@ -124,7 +124,7 @@ export async function productionTwoBrands(t: { readonly db: MigratedDatabase; re
   await t.db.admin.query(
     `BEGIN;
      SET LOCAL session_replication_role = replica;
-     INSERT INTO "Style" SELECT (jsonb_populate_record(NULL::"Style", to_jsonb(s) || jsonb_build_object('id', ${sql(styleId)}, 'code', '${OWN_STYLE_CODE}', 'name', 'Our own production jacket', 'brandPartyId', NULL, 'soldUnderOurName', false))).* FROM "Style" s WHERE s.id = ${sql(seeded.style)};
+     INSERT INTO "Style" SELECT (jsonb_populate_record(NULL::"Style", to_jsonb(s) || jsonb_build_object('id', ${sql(styleId)}, 'code', '${OWN_STYLE_CODE}', 'name', 'Our own production jacket', 'nameI18n', NULL, 'brandPartyId', NULL, 'soldUnderOurName', false))).* FROM "Style" s WHERE s.id = ${sql(seeded.style)};
      INSERT INTO "Colourway" SELECT (jsonb_populate_record(NULL::"Colourway", to_jsonb(c) || jsonb_build_object('id', ${sql(blk)}, 'styleId', ${sql(styleId)}))).* FROM "Colourway" c WHERE c.id = ${sql(seeded.blk)};
      INSERT INTO "StyleRevision" SELECT (jsonb_populate_record(NULL::"StyleRevision", to_jsonb(r) || jsonb_build_object('id', ${sql(revisionId)}, 'styleId', ${sql(styleId)}, 'labelTemplateId', NULL))).* FROM "StyleRevision" r WHERE r.id = ${sql(seeded.revision)};
      COMMIT;`,

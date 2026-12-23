@@ -1,3 +1,4 @@
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -23,6 +24,8 @@ export interface PortalReader {
   readonly actor: Actor
   readonly place: Place
   readonly seesPrices: boolean
+  /** The language this person reads the portal in. */
+  readonly locale: 'it' | 'en'
   /** The person may ask for a return or report a complaint (portal.returns.request; never a preview). */
   readonly mayRequest: boolean
   /** The person may add photos (the upload capability, B-W2b-162). */
@@ -44,6 +47,7 @@ export function portalReader(app: FastifyInstance, request: FastifyRequest): Por
     actor,
     place,
     seesPrices: heldGrains(actor).has('price'),
+    locale: partnerLocaleOf(session.person.locale),
     mayRequest: !session.preview && holds(PORTAL_RETURNS_REQUEST),
     mayUpload: !session.preview && holds(PORTAL_RETURNS_REQUEST) && holds(PORTAL_UPLOAD),
     readsComplaints: holds(PORTAL_COMPLAINTS_VIEW),

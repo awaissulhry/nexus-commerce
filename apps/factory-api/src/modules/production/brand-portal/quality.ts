@@ -315,7 +315,7 @@ export async function productionQuality(app: FastifyInstance, request: FastifyRe
       finals: await readFinals(db, work, goods, locale),
       checks: await readChecks(db, work),
       holds: await readHolds(db, work),
-      names: await namesOf(db, [...new Set(goods.map((line) => line.styleId))], [...new Set(goods.map((line) => line.colourwayId))]),
+      names: await namesOf(db, [...new Set(goods.map((line) => line.styleId))], [...new Set(goods.map((line) => line.colourwayId))], reader.locale),
     }
   })
   const photos = await readPhotos(request, reader, partyId, order.id)

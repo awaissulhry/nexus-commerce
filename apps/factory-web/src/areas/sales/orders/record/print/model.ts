@@ -107,8 +107,13 @@ export const PROBLEM_WORD_CODES = [
   // Said by the server in both languages (`said`); these stand in when it does not.
   'SEVERAL_TO_MEASURE',
   'SEVERAL_SHEETS',
+  'CERTIFICATE_LATER',
   'CUSTOMER_ASKS',
   'OLD_VERSION',
+  'DESIGN_WAITS',
+  'DESIGN_BEFORE',
+  'LEATHER_NOT_FOLLOWED',
+  'MADE_FOR',
   'REST_WITHOUT_YES',
   'FIRST_YES_WAITS',
   'NO_START_SIZE',
@@ -142,6 +147,9 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
 
 /** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */
 export const isMeasured = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): boolean => problem.code === 'SIZE_RANGE' && saysMeasured(String(problem.params?.size ?? ''))
+
+/** The words the server has in both languages, with the person the line is for before them; null: it has none. */
+export const saidOf = (problem: Pick<PrintProblem, 'said' | 'who'>, locale: string): string | null => (problem.said ? `${problem.who ? `${problem.who} · ` : ''}${problem.said[locale === 'it' ? 'it' : 'en']}` : null)
 
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
 export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {

@@ -40,9 +40,11 @@ import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { returnsToInspect } from './returns-to-inspect'
 import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
+import { supplierInvoices } from './supplier-invoices'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -102,6 +104,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
@@ -113,4 +116,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   LEFT_SIGN_IN_OPEN: leftSignIns,
   // A paper that checked pieces wait for.
   PAPER_MISSING: missingPapers,
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  SUPPLIER_INVOICES: supplierInvoices,
 })

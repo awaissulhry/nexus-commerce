@@ -412,8 +412,8 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
       WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
       WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND r."status"::text = 'SENT' AND r."salesOrderId" IS NULL) AND ${orderWall}${gate('PortalOrderRequest')}
-      WHEN 'Party' THEN (SELECT CASE WHEN p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND'] THEN ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}
-          WHEN 'CONSULTANT' = ANY (p."roles"::text[]) THEN ${canSql(actor, ACCOUNTING_VIEW, thread, values)} AND ${noDesigner}
+      WHEN 'Party' THEN (SELECT CASE WHEN 'CONSULTANT' = ANY (p."roles"::text[]) THEN ${canSql(actor, ACCOUNTING_VIEW, thread, values)} AND ${noDesigner}
+          WHEN p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND'] THEN ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}
           WHEN p."roles"::text[] && ARRAY['SUPPLIER', 'SUBCONTRACTOR'] THEN ${canSql(actor, PURCHASING_VIEW, thread, values)} AND ${noDesigner}
           ELSE FALSE END FROM "Party" p WHERE p."id" = t."recordId")${gate('Party')}
       WHEN 'ChatGroup' THEN EXISTS (SELECT 1 FROM "ChatGroup" g WHERE g."id" = t."recordId" AND g."deletedAt" IS NULL)
@@ -575,7 +575,7 @@ async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Ma
         open,
         scopeWhere(actor, PARTIES_VIEW, PARTY_COLUMNS) as Prisma.PartyWhereInput,
         scopeWhere(actor, THREADS_READ, PARTY_COLUMNS) as Prisma.PartyWhereInput,
-        { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE' },
+        { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE', NOT: { roles: { has: 'CONSULTANT' } } },
         { id: { notIn: [...(withMessage.get('Party') ?? [])] } },
       ],
     },

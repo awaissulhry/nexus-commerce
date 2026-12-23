@@ -210,6 +210,8 @@
     "sent": "Sent",
     "site": "Site",
     "supplier": "Supplier",
+    "supplierBy": "New goods come by",
+    "supplierFiles": "What the supplier sent",
     "supplierAnswer": "The supplier’s words",
     "supplierDdt": "supplier DDT {number} of {date}"
   },
@@ -599,6 +601,7 @@
       "message": "The text is empty.",
       "noContact": "Tick who gets the e-mail.",
       "noContacts": "No contact of the supplier has an e-mail: send without e-mail.",
+      "photos": "At most {count} photos go to the supplier: untick some.",
       "remedy": "Choose what the claim asks for: a credit note or a replacement."
     },
     "mailTitle": "The e-mail",
@@ -607,8 +610,18 @@
     "noContacts": "{supplier} has no active contact with an e-mail: add one on the supplier, or send without e-mail.",
     "noMail": "Marked as sent without an e-mail (you told the supplier another way).",
     "noPrice": "No price travels with the claim (the credit asked stays in the office).",
+    "photo": "Photo {n}",
+    "photosHint": "The supplier sees the ticked photos in the mail and on its page. Untick one that shows a name or a price.",
+    "photosTitle": "Photos for the supplier",
     "recipients": "Recipients",
     "refused": {
+      "photo": {
+        "NOT_HERE": "Photo {n} is not on the claim any more, or it is still being checked: untick it, or wait a moment.",
+        "OTHER_CUSTOMER": "Photo {n} came from a customer's own record: it does not go to a supplier. Untick it.",
+        "SHOWS_PRICES": "Photo {n} shows prices: it does not go to a supplier. Untick it.",
+        "NOT_OPEN": "Photo {n} does not open: untick it, or take it again.",
+        "TOO_BIG": "With photo {n} the photos are too big together: untick one."
+      },
       "mail": "A recipient was not accepted (no e-mail, or not the supplier’s): check the recipients."
     },
     "remedyHint": "A sent claim asks for a credit note or a replacement.",
@@ -717,7 +730,7 @@
     "discrepancyPhotos": "Photos of the receipt discrepancies ({count})",
     "discrepancyPhotosLabel": "Photos of the receipt discrepancies",
     "fromDiscrepancy": "Discrepancy {seq}",
-    "photosHint": "Photos stay in the office: the letter says how many there are; the supplier gets them on request.",
+    "photosHint": "When you send the claim you tick which photos the supplier sees (five at most); the others stay in the office. The letter says how many there are.",
     "noPhotos": "No photo yet.",
     "photoAlt": "{label}, photo {n}",
     "openPhoto": "Open photo {n} in full",

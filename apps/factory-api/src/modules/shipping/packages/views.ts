@@ -1,3 +1,4 @@
+import { boxesNamedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
@@ -115,7 +116,7 @@ export interface PortalShipment {
 const PARCEL = { shipmentId: true, trackingNumber: true, carrierParcelId: true, trackingUrl: true, manualTrackingNumber: true, manualTrackingUrl: true } as const
 
 /** The shipments of a customer as its pages show them: the courier, the numbers it may read, the boxes. Read after the partner's own read found them. */
-export async function portalShipments(db: Reader, shipmentIds: readonly string[], partyId: string, reader: BoxReader): Promise<Map<string, PortalShipment>> {
+export async function portalShipments(db: Reader, shipmentIds: readonly string[], partyId: string, reader: BoxReader, locale: ReaderLocale): Promise<Map<string, PortalShipment>> {
   if (shipmentIds.length === 0) return new Map()
   const rows = await db.shipment.findMany({
     where: { id: { in: [...shipmentIds] }, partyId },
@@ -124,7 +125,7 @@ export async function portalShipments(db: Reader, shipmentIds: readonly string[]
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: rows.map((row) => row.id) } }, select: PARCEL, orderBy: [{ shipmentId: 'asc' }, { seq: 'asc' }] })
   // A box is the customer's to see from the moment it is packed.
   const shown = rows.filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
-  const boxes = await boxesOf(db, shown, reader)
+  const boxes = await boxesNamedFor(db, await boxesOf(db, shown, reader), locale)
   return new Map(
     rows.map((row) => {
       const own = parcels.filter((parcel) => parcel.shipmentId === row.id).flatMap((parcel) => {
@@ -147,7 +148,7 @@ export function portalPieceView(facts: PieceFacts, piece: PieceRef) {
   const picture = facts.pictures.get(piece.salesOrderLineId)
   // Made to measure: the size it is graded from is the factory's own, the customer never ordered it.
   const made = facts.madeFor.get(piece.salesOrderLineId)
-  return { order: orderOf(name), name: name?.styleName ?? '', colour: name?.colourName ?? '', size: made ? null : shownSize(name, piece.size), person: made?.person ?? null, picture: picture ? { url: picture.url, expiresAt: picture.expiresAt } : null }
+  return { order: orderOf(name), name: name?.styleName ?? '', paperName: name?.paperName ?? null, colour: name?.colourName ?? '', size: made ? null : shownSize(name, piece.size), person: made?.person ?? null, picture: picture ? { url: picture.url, expiresAt: picture.expiresAt } : null }
 }
 const portalShareView = (facts: PieceFacts, share: PieceShare) => ({ piece: portalPieceView(facts, share), quantity: share.quantity })
 

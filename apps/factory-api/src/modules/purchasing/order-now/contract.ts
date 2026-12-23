@@ -63,6 +63,8 @@ export const orderWindowContract = defineContract({
           orders: z.array(z.string()),
           always: z.string().nullable(),
           askedBy: z.string().nullable(),
+          /** Somebody was asked to send new ones for bad goods and did not settle it: ordered too, it comes twice. `supplier` null: the reader does not reach every customer. */
+          replacement: output({ supplier: z.string().nullable() }).nullable(),
         }),
       ),
       /** What cannot be ordered here now, and why (it left the list, its supplier is held). */

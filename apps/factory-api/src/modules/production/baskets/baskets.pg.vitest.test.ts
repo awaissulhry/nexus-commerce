@@ -1434,6 +1434,39 @@ describe('the measures of a garment made to one person\'s measures: only for who
     })
   })
 
+  it('an alteration that a fitting asked for: its sheet goes with the garment to every step, so no step says whose it is, though its cell names no measures', async () => {
+    const [repair, fitting] = [newId(), newId()]
+    const texts = async () => ((await page()).ownColumns as Json[]).map((fact) => fact.value).join()
+    await while_(`UPDATE "WorkOrderSize" SET "measurementProfileId" = NULL WHERE id = '${cell}'`, `UPDATE "WorkOrderSize" SET "measurementProfileId" = '${record}' WHERE id = '${cell}'`, async () => {
+      // A garment of a size: its page reads what the customer typed.
+      expect(await texts()).toContain('For TESTONI')
+      await replica(
+        `INSERT INTO "RepairOrder" (id, "tenantId", "companyId", "siteId", number, "partyId", kind, problem, "workOrderId", "updatedAt")
+         SELECT $1, $2, w."companyId", w."siteId", $3, $4, 'ALTERATION', 'Made-up', w.id, now() FROM "WorkOrder" w WHERE w.id = $5`,
+        [repair, A.tenant, `MSR-REP-${run}`, partyId, A.wo1],
+      )
+      await replica(
+        `INSERT INTO "FittingResult" (id, "tenantId", "companyId", "partyId", "measurementProfileId", "fittedAt", verdict, "alterationRepairId", "updatedAt")
+         SELECT $1, $2, w."companyId", $3, $4, now(), 'ALTER', $5, now() FROM "WorkOrder" w WHERE w.id = $6`,
+        [fitting, A.tenant, partyId, record, repair, A.wo1],
+      )
+      try {
+        expect(await texts()).not.toMatch(/TESTONI/)
+        expect((await page()).ownColumns).toContainEqual(expect.objectContaining({ value: 'For …, race of May', nameLeftOut: true }))
+        // The worker's own list, one tap before the basket: no code of a private person either. The team leader, who gives the work, reads it.
+        const [party] = await admin<{ kind: string }>('SELECT kind::text AS kind FROM "Party" WHERE id = $1', [partyId])
+        await while_(`UPDATE "Party" SET kind = 'PERSON' WHERE id = '${partyId}'`, `UPDATE "Party" SET kind = '${party!.kind}' WHERE id = '${partyId}'`, async () => {
+          const rows = async (session: string) => { const home = await ok(session, 'GET', '/production/baskets/home'); return [...home.here, ...home.given, ...home.comingNext].filter((entry: Json) => entry.bundleId === basket.id).map((entry: Json) => entry.customerCode as string) }
+          expect(new Set(await rows('worker'))).toEqual(new Set(['']))
+          expect(await rows('lead')).not.toContain('')
+        })
+      } finally {
+        await replica('DELETE FROM "FittingResult" WHERE id = $1', [fitting])
+        await replica('DELETE FROM "RepairOrder" WHERE id = $1', [repair])
+      }
+    })
+  })
+
   it('not for anybody else, while this person has it: the team leader, another department, another site, another customer, the office', async () => {
     const before = (await opened()).length
     expect((await asked('lead'))[0]).toBe(409)

@@ -49,6 +49,8 @@ export const requestBandSchema = z.object({
   people: z.array(z.object({ id: z.string(), name: z.string(), customer: z.boolean() })).optional(),
   // owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it (the sheet's "With the designer"); absent: an older read.
   withDesigner: z.boolean().optional(),
+  /** A person of the office started it: a draft waits for us, not for the customer. */
+  ours: z.boolean().optional(),
   // owr-s2-f1 (finish row 1; prototype rec.js:81): the band's "Customer on hold"; absent: an older read, no tag.
   customerOnHold: z.boolean().optional(),
   // owr-s1-r5-3 (no-stops row 5): what "Send the design for approval" sends — the request's own chosen picture and its customer's language;

@@ -1,4 +1,5 @@
 import { ACCOUNTING_EXPORT } from '../accounting/permissions'
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -21,6 +22,7 @@ import type { BusinessDate } from '../core/time'
 import type { EventType } from '../events/catalogue'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '../invoicing/permissions'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '../privacy/permissions'
+import { PRIVACY_REQUESTS_MANAGE } from '../privacy/retention/permissions'
 import { PRODUCT_BOM_RELEASE } from '../product/bom/permissions'
 import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
@@ -158,10 +160,15 @@ export const ATTENTION_KINDS = [
   'PAPER_MISSING',
   // Somebody outside who is no customer wrote and waits for our answer (the accountant, a supplier, a workshop): for who answers there.
   'OUTSIDE_ASKS',
+  // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
+  'RETURN_TO_INSPECT',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
   'CUSTOMER_LATE',
+  // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
+  // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
+  'SUPPLIER_INVOICES',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -326,9 +333,9 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Companies with privacy duties open',
     view: PRIVACY_VIEW,
-    act: [PRIVACY_MANAGE],
+    act: [PRIVACY_MANAGE, PRIVACY_REQUESTS_MANAGE],
     decide: 'OPEN',
-    live: ['privacy.notice_published', 'privacy.dpia_stored'],
+    live: ['privacy.notice_published', 'privacy.dpia_stored', 'privacy.request_changed'],
   }),
   STYLE_COMPLIANCE: rule({
     kind: 'STYLE_COMPLIANCE',
@@ -545,6 +552,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
+  // Returned pieces that arrived and have no grade (modules/insights/sources/returns-to-inspect.ts): opened on the return where they are graded.
+  RETURN_TO_INSPECT: rule({
+    kind: 'RETURN_TO_INSPECT',
+    category: 'ALERT',
+    label: 'Returned goods that wait to be looked at',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_INSPECT],
+    decide: 'OPEN',
+    live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
+  }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({
     kind: 'SUPPLIER_INVOICE_YES',
@@ -604,6 +621,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
     live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
+  }),
+  // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
+  SUPPLIER_INVOICES: rule({
+    kind: 'SUPPLIER_INVOICES',
+    category: 'ALERT',
+    label: 'Supplier invoices to look at',
+    view: PAYABLES_VIEW,
+    act: [PAYABLES_APPROVE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

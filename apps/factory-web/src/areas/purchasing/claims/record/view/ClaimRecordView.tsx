@@ -27,10 +27,10 @@ export type { ClaimRecordActions, ClaimRecordModel } from '../../model'
 const ACT_ICON = { send: Send, answer: CheckCircle2, returnGoods: Undo2, close: CheckCircle2, cancel: XCircle, removeLines: XCircle } as const
 
 /** The dialog an act opens, fresh. */
-export function dialogFor(act: ClaimAct, claim: Claim): ClaimDialog {
+export function dialogFor(act: ClaimAct, claim: Claim, can: ClaimRecordModel['can']): ClaimDialog {
   switch (act) {
     case 'send':
-      return { kind: 'send', draft: sendDraftOf(claim) }
+      return { kind: 'send', draft: sendDraftOf(claim, can) }
     case 'answer':
       return { kind: 'answer', draft: answerDraftOf(claim) }
     case 'returnGoods':
@@ -130,7 +130,7 @@ function Ready({ claim, model, actions, thread }: { claim: Claim; model: ClaimRe
     count: tab === 'claim' ? claim.lines.length : claim.ddts.filter((ddt) => !ddt.cancelled).length,
   }))
   const more: MenuItemDef[] = [
-    ...others.map((act) => ({ id: act, label: t(`act.${act}`), tone: act === 'cancel' ? ('danger' as const) : undefined, onSelect: () => actions?.onDialog?.(dialogFor(act, claim)) })),
+    ...others.map((act) => ({ id: act, label: t(`act.${act}`), tone: act === 'cancel' ? ('danger' as const) : undefined, onSelect: () => actions?.onDialog?.(dialogFor(act, claim, model.can)) })),
     ...(claim.goodsReceipt ? [{ id: 'receipt', label: t('record.openReceipt', { number: claim.goodsReceipt.number }), href: `${model.prefix}/warehouse/receipts/${claim.goodsReceipt.id}` }] : []),
     ...(claim.purchaseOrder ? [{ id: 'order', label: t('record.openOrder', { number: claim.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${claim.purchaseOrder.id}` }] : []),
     { id: 'copy', label: t('record.copyNumber'), onSelect: () => actions?.onCopyNumber?.() },
@@ -161,7 +161,7 @@ function Ready({ claim, model, actions, thread }: { claim: Claim; model: ClaimRe
           // state: the Claim tab says them (Kind, Found at, Site, Created).
           primary:
             primary && Icon ? (
-              <Button size="sm" variant="primary" heldReason={primaryHeld ? say(t, primaryHeld) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.(dialogFor(primary, claim))}>
+              <Button size="sm" variant="primary" heldReason={primaryHeld ? say(t, primaryHeld) : model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.(dialogFor(primary, claim, model.can))}>
                 <Icon size={14} aria-hidden /> {t(primary === 'send' && claim.status === 'REJECTED' ? 'act.sendAgain' : `act.${primary}`)}
               </Button>
             ) : undefined,

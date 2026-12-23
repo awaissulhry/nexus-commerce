@@ -34,7 +34,8 @@ export type PartnerSearchGroup = (typeof PARTNER_SEARCH_GROUPS)[number]
 export const GROUPS_OF_KIND: Readonly<Record<PartnerKind, readonly PartnerSearchGroup[]>> = Object.freeze({
   CUSTOMER: ['orders', 'documents', 'returns', /* B-TH-073 */ 'samples', /* B-TH-069 */ 'projects'],
   SUPPLIER: ['pos', 'documents', 'returns', /* B-TH-069 */ 'projects'],
-  SUBCONTRACTOR: ['jobs', 'documents', /* B-TH-069 */ 'projects'],
+  // A workshop too gets a claim of ours for the goods it sent (returns): it finds it as a supplier does.
+  SUBCONTRACTOR: ['jobs', 'documents', 'returns', /* B-TH-069 */ 'projects'],
   GUEST: ['documents'],
 })
 

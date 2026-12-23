@@ -406,6 +406,11 @@
         "requestOrdered": "La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}",
         "requestRefused": "{actor} ha rifiutato la tua richiesta di acquisto {record}"
       },
+      "claims": {
+        "credit": "{supplier} accetta il reclamo {record}: arriva una nota di credito",
+        "replacement": "{supplier} accetta il reclamo {record}: arriva merce nuova",
+        "no": "{supplier} non accetta il reclamo {record}: leggi perché, poi decidi"
+      },
       "outsideAsks": "{title} ci ha scritto e aspetta una risposta ({record})",
       "inquiries": {
         "assigned": "{actor} ti ha affidato la richiesta {record}",
@@ -533,6 +538,8 @@
         "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"
       },
       "returns": {
+        "here": "{customer}: la merce del reso {record} è arrivata ({pieces})",
+        "notHere": "{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})",
         "customerAsks": "{customer} vuole restituire qualcosa: {record}"
       }
     },

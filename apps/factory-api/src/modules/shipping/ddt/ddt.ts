@@ -57,6 +57,7 @@ import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '
 import { piecesAskedOf } from '../packages/store'
 import { partRefused, partsStand } from '../warehouse-parts/store'
 import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
+import { noteOpened } from './note-print'
 import { dayInSeries, startForPaper, zoneOf, ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
 import { withGateRecords } from '../../compliance/gates/gate'
@@ -422,10 +423,15 @@ async function officeDdt(caller: CommandCaller, ddtId: string, permission: Permi
 /** The DDT's PDF, stored now when the issue could not; the caller has asked already who may read it. */
 export const storedDdtPdf = ensurePdf
 
-/** shipping.ddt.issue: stores the DDT's PDF when it has none (the issue's file store was down); else the stored one. */
+/**
+ * shipping.ddt.issue: stores the DDT's PDF when it has none (the issue's file store was down); else the stored one. Whoever presses this takes the paper
+ * from the PDF: a print of it that is lost is not asked about any more (./note-print).
+ */
 export async function printDdt(files: FilesRuntime, caller: CommandCaller, ddtId: string): Promise<{ file: FileView; created: boolean }> {
-  await officeDdt(caller, ddtId, SHIPPING_DDT_ISSUE)
-  return ensurePdf(files, caller, ddtId)
+  const row = await officeDdt(caller, ddtId, SHIPPING_DDT_ISSUE)
+  const stored = await ensurePdf(files, caller, ddtId)
+  if (row.shipmentId) await noteOpened(caller, { id: row.shipmentId, companyId: row.companyId, siteId: row.siteId }, serverClock.now())
+  return stored
 }
 
 /** shipping.view: a presigned download of the DDT's PDF (the files module also checks files.read on the file). */

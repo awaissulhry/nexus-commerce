@@ -15,7 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import { noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, severalToMeasureWords, sheetsOnOrderWords, type ExtraProblem, type ProblemParams } from '@nexus/factory-domain/production/print-start/checks'
+import { certificateLaterWords, noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, severalToMeasureWords, sheetsOnOrderWords, type ExtraProblem, type ProblemParams } from '@nexus/factory-domain/production/print-start/checks'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
@@ -23,6 +23,8 @@ import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sal
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { countryOf } from '../../compliance/gates/facts'
+import { certificatesMissing } from '../../sales/confirm/ahead'
 
 export { STANDING_PRINT } from './standing'
 
@@ -73,9 +75,10 @@ export interface PrintLine {
   readonly label: string
 }
 
-export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLine[]> {
+/** `toMake`: without the closed ones, of which the customer wants nothing more; else every line, for the papers of what was printed. */
+export async function goodsLinesOf(db: Reader, orderId: string, toMake = false): Promise<PrintLine[]> {
   const rows = await db.salesOrderLine.findMany({
-    where: { takenOut: false, orderId, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId, kind: { not: 'FEE' }, ...(toMake ? { closedShortAt: null } : {}) },
     select: { id: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, quoteLineId: true, style: { select: { code: true } }, colourway: { select: { code: true } } },
     orderBy: { seq: 'asc' },
   })
@@ -241,6 +244,9 @@ export interface DraftGroup {
   /** null: the lines name no site and the company has several plants (the print refuses: choose it in Make work orders…). */
   readonly siteId: string | null
   readonly styleRevisionId: string | null
+  /** As its work order will be: small parts share a basket, a piece made to measure never does. */
+  readonly smallParts: boolean
+  readonly kind: string
   readonly lines: readonly { readonly salesOrderLineId: string; readonly sizes: readonly { readonly size: string; readonly quantity: number }[] }[]
   readonly pieces: number
 }
@@ -257,7 +263,8 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
   const onlyPlant = plants.length === 1 ? plants[0]!.id : null
   // One garment for one person: its own work order, so its own basket. Also in a size of the product, when a sheet of measures lies on its line.
   const sheets = await measurementFilesOf(db, lines)
-  const groups = new Map<string, { styleId: string; styleCode: string; siteId: string | null; styleRevisionId: string | null; lines: { salesOrderLineId: string; sizes: { size: string; quantity: number }[] }[]; pieces: number }>()
+  const groups = new Map<string, { styleId: string; styleCode: string; siteId: string | null; styleRevisionId: string | null; smallParts: boolean; kind: string; lines: { salesOrderLineId: string; sizes: { size: string; quantity: number }[] }[]; pieces: number }>()
+  const small = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, productType: true, productTypeProfile: { select: { smallParts: true } } } })).map((style) => [style.id, isSmallPartsType(style.productType, style.productTypeProfile?.smallParts)]))
   for (const line of lines) {
     const fact = facts.get(line.id)
     if (!fact) continue
@@ -265,7 +272,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     if (open.length === 0) continue
     const siteId = fact.siteId ?? onlyPlant
     const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' || sheets.has(line.id) || open.some((size) => size.size === TO_MEASURE_SIZE) ? fact.id : ''].join('|')
-    const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, lines: [], pieces: 0 }
+    const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, smallParts: small.get(fact.styleId) ?? false, kind: fact.kind, lines: [], pieces: 0 }
     group.lines.push({ salesOrderLineId: line.id, sizes: open })
     group.pieces += open.reduce((sum, size) => sum + size.quantity, 0)
     groups.set(key, group)
@@ -286,6 +293,16 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
     const rest = fact ? piecesToFollow(fact) : 0
     return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
+}
+
+/** The products of the lines that this print leaves out whole (no size is known yet) that lack the certificate the law asks for: no reason to stop, and nobody else would say it. */
+export async function certificatesLater(db: Parameters<typeof certificatesMissing>[0], order: Pick<PrintOrder, 'id' | 'companyId'>, lines: readonly PrintLine[], now: Date): Promise<ExtraProblem[]> {
+  const facts = await readOrderLines(db, lines.map((line) => line.id))
+  const left = lines.filter((line) => { const fact = facts.get(line.id); return fact !== undefined && piecesToFollow(fact) > 0 && fact.sizes.length === 0 })
+  if (left.length === 0) return []
+  const { shipTo } = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { shipTo: true } })
+  const missing = await certificatesMissing(db, { id: order.id, companyId: order.companyId, destination: countryOf(shipTo as Parameters<typeof countryOf>[0]) }, left.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: [] })), now)
+  return missing.map(({ style }) => { const said = certificateLaterWords(style.name); return { code: 'CERTIFICATE_LATER' as const, workOrderNumber: null, product: { id: style.id, code: style.code }, words: said.en, said } })
 }
 
 /**
@@ -379,7 +396,7 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
  * preview says it, and the print's audit row names it when the print went on past it. `before`: it said yes, and the order got another picture since:
  * the yes was for the picture before (approvals-out/picture-before).
  */
-export async function designAnswerOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
+export async function designAnswerOf(db: Reader, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({

@@ -21,6 +21,7 @@ import {
   effectOf,
   garmentOf,
   minorText,
+  nextReturnAct,
   outcomeHeldKey,
   outcomeOf,
   outcomesFor,
@@ -35,7 +36,7 @@ import {
   trackingWords,
   type Words,
 } from '../../model'
-import type { RmaActions, RmaModel, RmaTab } from '../../view-model'
+import { gradeDraftOf, type RmaActions, type RmaModel, type RmaTab } from '../../view-model'
 import { CloseReturnModal } from '../../view/CloseReturnModal'
 import { NewRepairModal } from '../../view/NewRepairModal'
 import { InstantText, isPageKey, MilestoneTracker, Money, RepairStagePill, ReturnsMessages, ReturnStatusPill, say, useDayWords, useWords } from '../../view/parts'
@@ -44,6 +45,7 @@ import { DepthDialogs } from '../../depth/view/DepthDialogs'
 import { policyHeld, printHeld } from '../../depth/model'
 import { CreditWithoutReturnSection, DepthNotices, depthFacts, FeeSection, LineDepth } from '../../depth/view/DepthParts'
 import { AddLinesModal } from './AddLinesModal'
+import { askedByCustomer, CustomerSaid, NoteAndWish } from './CustomerSaid'
 // F-CP-160: the money wall's words (a credit-only line is a price holder's decision).
 import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
 import { RmaDialogs } from './RmaDialogs'
@@ -108,6 +110,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   const asked = askedForByCustomer(rma)
   const askedWords = asked ? requestedStep(can, model.offline) : null
   const askedHeld = askedWords ? say(t, askedWords) : null
+  const next = nextReturnAct(rma)
   const moreItems: MenuItemDef[] = [
     ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),
@@ -144,7 +147,8 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 3; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the RMA number ·
           // its customer in plain words · ONE pill · Receive goods · ⋯ (today's lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
           title: <span className="fw-q-code">{rma.number}</span>,
-          ref: rma.party?.legalName ?? '—',
+          // As its parcel says it: "Seed Customer · #4".
+          ref: [rma.party?.legalName ?? '—', rma.customerNumber].filter(Boolean).join(' · '),
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).
@@ -153,11 +157,23 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
             <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
               <Check size={14} aria-hidden /> {t('action.authorise')}
             </Button>
-          ) : (
+          ) : next === 'receive' ? (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
             </Button>
-          ),
+          ) : next === 'inspect' ? (
+            <Link className="nds-btn sm primary" href={`${base}?tab=inspection`}>
+              {t('tab.inspection')}
+            </Link>
+          ) : next === 'makeReplacement' ? (
+            <Button size="sm" variant="primary" heldReason={held('makeReplacement')} onClick={() => actions?.onDialog?.({ kind: 'replacement', note: '' })}>
+              {t('credit.makeReplacement')}
+            </Button>
+          ) : next === 'close' ? (
+            <Button size="sm" variant="primary" heldReason={held('close')} onClick={() => actions?.onCloseOpen?.()}>
+              {t('action.close')}
+            </Button>
+          ) : undefined,
           more: moreItems,
           moreLabel: t('record.more'),
           // PR-14: the record's own key in the band menu's ONE Keyboard line.
@@ -311,13 +327,16 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
         return (
           <span className="fw-q-cell">
             <span className="fw-rr-ellipsis">{words}</span>
-            {data.reasonNote && <span className="fw-q-hint fw-rr-ellipsis">{data.reasonNote}</span>}
+            <NoteAndWish line={data} />
           </span>
         )
       const items: MenuItemDef[] = current.model.reasons.map((reason) => ({ id: reason.code, label: locale === 'it' ? reason.labelIt : reason.labelEn, checked: reason.code === data.reasonCode, onSelect: () => current.actions?.onReason?.(data.id, reason.code) }) as MenuItemDef)
       return (
         <span className="fw-rr-cell-edit">
-          <Menu label={words} items={items} triggerProps={{ 'aria-label': t('line.changeReason', { seq: data.seq }) }} />
+          <span className="fw-q-cell">
+            <Menu label={words} items={items} triggerProps={{ 'aria-label': t('line.changeReason', { seq: data.seq }) }} />
+            <NoteAndWish line={data} />
+          </span>
           <Mark id={data.id} field="reasonCode" />
         </span>
       )
@@ -410,7 +429,7 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
       <div className="fw-q-head">
         <p className="fw-q-hint">{t('inspect.intro')}</p>
         <span className="fw-q-actions">
-          <Button size="sm" heldReason={inspectHeld ? say(t, inspectHeld) : ungraded.length === 0 ? t('inspect.allGraded') : null} onClick={() => actions?.onDialog?.({ kind: 'grade', lineIds: ungraded.map((line) => line.id), grade: '', cause: '', note: '' })}>
+          <Button size="sm" heldReason={inspectHeld ? say(t, inspectHeld) : ungraded.length === 0 ? t('inspect.allGraded') : null} onClick={() => actions?.onDialog?.({ kind: 'grade', lines: ungraded.map(gradeDraftOf) })}>
             {t('inspect.grade', { count: ungraded.length })}
           </Button>
           <Button size="sm" variant="primary" heldReason={allHeld} onClick={() => actions?.onDecide?.(drafted.map((line) => line.id))}>
@@ -418,15 +437,16 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
           </Button>
         </span>
       </div>
+      {drafted.length > 0 && <Banner tone="info" title={t('decide.stays')} />}
       {model.dialogProblem && model.dialog === null && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
       {received.map((line) => (
-        <InspectionLine key={line.id} line={line} model={model} actions={actions} decideHeld={decideHeld} />
+        <InspectionLine key={line.id} line={line} model={model} actions={actions} decideHeld={decideHeld} inspectHeld={inspectHeld} />
       ))}
     </div>
   )
 }
 
-function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine; model: RmaModel; actions?: RmaActions; decideHeld: Words | null }) {
+function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { line: ReturnLine; model: RmaModel; actions?: RmaActions; decideHeld: Words | null; inspectHeld: Words | null }) {
   const t = useWords()
   const { can } = model
   const draft = model.decisions[line.id] ?? { disposition: '', outcome: '', credit: '' }
@@ -440,7 +460,9 @@ function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine
     : draft.disposition
       ? effectOf({ disposition: draft.disposition, goodsOutcome: preview?.goodsOutcome ?? outcome, creditAmount: preview?.creditAmount ?? null, place: preview?.place?.code ?? null })
       : []
-  const repairNeeded = decided && line.followUp === 'REPAIR_ORDER'
+  // One repair for each piece: made ones stand here with their number, and the button stays only while a piece has none.
+  const made = (model.repairs.items ?? []).filter((repair) => repair.returnLineId === line.id && repair.stage !== 'CANCELLED')
+  const repairNeeded = decided && line.followUp === 'REPAIR_ORDER' && made.length < line.receivedQuantity
   const sizes = model.depth?.outcomes.value?.lines.find((entry) => entry.id === line.id)?.exchange.sizes ?? []
   const repairHeld = !can.repairsManage ? t('held.right.repairsManage') : model.offline ? t('held.offline') : null
   return (
@@ -456,10 +478,15 @@ function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine
           <Button size="sm" heldReason={repairHeld} onClick={() => actions?.onMakeRepair?.(line.id)}>
             <Wrench size={14} aria-hidden /> {t('inspect.makeRepair')}
           </Button>
+        ) : line.grade !== null && !decided && !inspectHeld ? (
+          <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'grade', lines: [gradeDraftOf(line)] })}>
+            {t('inspect.change')}
+          </Button>
         ) : undefined
       }
     >
       <div className="fw-q-stack">
+        <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
         {line.safety && <Banner tone="warning" title={t('inspect.safety')} />}
         <KeyValue
           columns={3}
@@ -484,7 +511,20 @@ function InspectionLine({ line, model, actions, decideHeld }: { line: ReturnLine
                 </>
               ) : null}
             </p>
-            <p className="fw-q-hint">{effect.map((words) => say(t, words)).join('; ')}</p>
+            {made.length > 0 ? (
+              <ul className="fw-q-lines">
+                {made.map((repair) => (
+                  <li key={repair.id}>
+                    <Link className="fw-q-link fw-q-code" href={repairHref(model.prefix, repair.id)}>
+                      {repair.number}
+                    </Link>{' '}
+                    <RepairStagePill stage={repair.stage} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="fw-q-hint">{effect.map((words) => say(t, words)).join('; ')}</p>
+            )}
             {line.stock.length > 0 && <p className="fw-q-hint">{t('inspect.stockMoved', { place: line.stock.map((move) => move.locationCode ?? '—').join(', '), quantity: line.stock[0]!.quantity })}</p>}
           </div>
         ) : decideHeld && decideHeld.key.startsWith('held.right') ? (

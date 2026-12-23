@@ -421,6 +421,13 @@ export const events = [
     live: { ...returnLive, floor: 'sales.returns.receive' },
   }),
   defineEvent({
+    type: 'return.received_back',
+    context: 'sales',
+    description: "The arrival of a customer return's goods was said by mistake and taken back a moment later by who said it: that receipt counts nowhere any more.",
+    payload: z.strictObject({ returnId: z.uuid(), number: z.string(), receiptId: z.uuid(), pieces: z.number().int(), partyId: livePartyId() }),
+    live: { ...returnLive, floor: 'sales.returns.receive' },
+  }),
+  defineEvent({
     type: 'return.graded',
     context: 'sales',
     description: "Received lines of a customer return were graded: the garments' grade, the cause found and their condition.",

@@ -472,10 +472,30 @@ model ReturnReceipt {
 
   rma   ReturnAuthorisation @relation(fields: [tenantId, siteId, returnId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   lines ReturnLine[]
+  /// Said by mistake and taken back by who said it; none: it stands.
+  back  ReturnReceiptBack?
 
   // The target of the lines' reference: a receipt of the same RMA.
   @@unique([tenantId, siteId, returnId, id])
   @@index([tenantId, returnId, receivedAt])
+}
+
+/// An arrival that was said by mistake: whoever said it took it back a moment later. The receipt itself never changes; with this row it counts
+/// nowhere any more.
+/// @append-only
+model ReturnReceiptBack {
+  id        String   @id @db.Uuid
+  tenantId  String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId    String   @db.Uuid
+  returnId  String   @db.Uuid
+  receiptId String   @db.Uuid
+  requestId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  receipt ReturnReceipt @relation(fields: [tenantId, siteId, returnId, receiptId], references: [tenantId, siteId, returnId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // Once for each receipt.
+  @@unique([tenantId, siteId, returnId, receiptId])
 }
 
 /// A parcel's condition at the dock (floor.returnsin "box fine / box damaged / opened").

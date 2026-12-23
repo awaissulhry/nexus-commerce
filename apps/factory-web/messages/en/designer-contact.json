@@ -189,6 +189,7 @@
     "failed": "The design could not be read. Close this and try again.",
     "link": "No e-mail went. Pass this link on to {customer}.",
     "again": "They said yes to a design of this order on {day}. This question asks about all of them again.",
+    "saidNo": "{customer} said no to this design on {day}. Is there no new one?",
     "leftOut_one": "{count} more design does not go: one question holds {max}.",
     "leftOut_other": "{count} more designs do not go: one question holds {max}."
   },

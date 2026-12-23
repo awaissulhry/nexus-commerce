@@ -26,9 +26,10 @@ import {
   type ProblemParams,
   type WorkOrderChecks,
 } from '@nexus/factory-domain/production/print-start/checks'
-import { notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
+import { NO_SIZE_YET_WORDS, notConfirmedWords, printedAlreadyWords, PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
+import { untoldOf } from './untold'
 import { divideShared, type Divided } from './divide'
 import { stopNames } from './names'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -131,7 +132,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // What this press starts: the lines that wait for the yes to their own first piece stay ("Make the rest" starts them later, also after
         // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
         await holdFirstPieces(tx, [current.id])
-        const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id), earlier !== undefined, options.withoutYes === true)
+        const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id, true), earlier !== undefined, options.withoutYes === true)
+        if (earlier && at.over && at.noSize) throw new DomainError('conflict', NO_SIZE_YET_WORDS.en, [{ path: 'refusal/NO_SIZE', message: NO_SIZE_YET_WORDS.en, words: NO_SIZE_YET_WORDS }])
         if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
         const yes = startProblems(at)
 
@@ -151,7 +153,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // preview reads too (owr-s3-27: printChecksInCommand).
         const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const { drafts, checks } = found
-        const refusals = [...found.refusals, ...yes]
+        // A press with no window asks what the window would have said.
+        const refusals = [...found.refusals, ...yes, ...(options.kit ? await untoldOf(tx, context, current, lines) : [])]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
@@ -218,8 +221,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // gh-s1-desk (glitch hunt 12-07, E12): the window says "The history keeps that you went on." — the print's row now names the
         // design that still waited for the customer (the preview's own check), so the words are true.
         const design = await designAnswerOf(tx, current.id, lineIds)
-        if (design.waits) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
-        if (design.before) warnings.push({ code: DESIGN_BEFORE, workOrderNumber: null, words: DESIGN_BEFORE_WORDS })
+        if (design.waits && !options.kit) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
+        if (design.before && !options.kit) warnings.push({ code: DESIGN_BEFORE, workOrderNumber: null, words: DESIGN_BEFORE_WORDS })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',
@@ -300,7 +303,7 @@ export async function printChecksInCommand(
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
   await keepToMeasureInCommand(tools, lines)
   // A prepared work order that makes another order too is divided: only this order starts. (One piece made first takes nothing from a prepared one.)
-  const divided = onePiece ? [] : await divideShared(tools, context, current.id, lines)
+  const divided = onePiece ? [] : await divideShared(tools, context, lines)
   const open = await draftGroupsOf(tx, current, lines)
   const groups = onePiece ? open.map((group) => ({ ...group, pieces: 1, lines: group.lines.map((line) => ({ ...line, sizes: line.sizes.filter((size) => size.size === onePiece.size).map((size) => ({ ...size, quantity: 1 })) })) })) : open
   const refusals: ExtraProblem[] = []

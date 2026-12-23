@@ -4,7 +4,7 @@ import type { RowCells } from '../../../../../lib/lines-grid/model'
 import { orderGridLinesOf, sizeKey, type OrderGridLine } from '../../../../../lib/lines-grid/order/model'
 import { outStep, rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import type { Order, OrderLine } from '../../api'
-import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, leatherOfNew, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, toMakeOf, withoutCell, type OfficeRules } from './office-model'
+import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, leatherOfNew, lostOf, missingOfNew, moneyNowOf, namesText, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, toMakeOf, withoutCell, type OfficeRules } from './office-model'
 
 /**
  * Session 2 PR 4 (O1, O2, D5, D6) — the office's Lines tab, pure: the walls (no price without the price right), what a cell refuses and
@@ -175,6 +175,10 @@ describe('what a cell takes, and why not', () => {
     expect(officeRefusalOf({ size: words('99') }, row(confirmed), rules(confirmed))).toMatchObject({ cell: 'size', key: 'order.sizeNotMade' })
     expect(officeRefusalOf({ 'price:factory': { kind: 'number', value: null } }, row(confirmed), rules(confirmed))).toEqual({ cell: 'price:factory', key: 'order.priceStays' })
     expect(officeRefusalOf({ product: newBrown.product! }, row(confirmed), rules(confirmed))?.cell).toBe('product')
+  })
+
+  it('for whom a line is stands in its Person cell; of a whole team the first ones', () => {
+    expect([namesText({ names: ['Made-up Sette'], count: 1 }), namesText({ names: ['Anna', 'Bo', 'Cleo'], count: 11 }), namesText(null), namesText(undefined)]).toEqual(['Made-up Sette', 'Anna, Bo, Cleo +8', null, null])
   })
 
   it('one garment made to measure is one person’s: no second piece on its row', () => {

@@ -3,7 +3,7 @@ import { compareNow, nobodyHas, nowDepartments, nowRowOf, type NowBasket, type N
 import { PACE_LEAST, pacesOf, workLeftOf } from './pace'
 
 const basket = (bundleId: string, over: Partial<NowBasket> = {}): NowBasket => ({ bundleId, departmentId: 'sew', ready: false, state: 'WAITING', given: false, held: false, since: null, ...over })
-const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, baskets: [basket('b1')], ...over })
+const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ calls: [], floorDays: null, late: null, started: true, noTeam: false, givesToPeople: true, officeGives: true, leftToStart: 0, baskets: [basket('b1')], ...over })
 
 describe('Production now: why an order waits, and the one next act', () => {
   it('somebody on the floor asks: the work has stopped, that goes before everything', () => {
@@ -14,6 +14,23 @@ describe('Production now: why an order waits, and the one next act', () => {
     const read = nowRowOf(facts({ baskets: [basket('b1'), basket('b2', { state: 'WORKING' }), basket('b3', { given: true }), basket('b4', { held: true }), basket('b5', { ready: true, departmentId: null })] }))
     expect(read).toMatchObject({ reason: 'NOBODY', act: 'GIVE', group: 'DO', about: ['b1'] })
     expect(read.filters).toEqual(['NOBODY', 'HOLD'])
+  })
+
+  it('a part that has no work though the rest was started is never hidden behind a rest that is ready; everything on hold goes first', () => {
+    const ready = [basket('b1', { ready: true, departmentId: null })]
+    expect(nowRowOf(facts({ leftToStart: 1, baskets: ready }))).toMatchObject({ reason: 'PART_LEFT', act: 'START_REST', group: 'DO', filters: ['START', 'READY'] })
+    expect(nowRowOf(facts({ leftToStart: 1, baskets: [basket('b1', { state: 'WORKING' })] }))).toMatchObject({ reason: 'PART_LEFT', group: 'DO' })
+    expect(nowRowOf(facts({ leftToStart: 1, baskets: [basket('b1', { held: true })] }))).toMatchObject({ reason: 'HOLD', act: 'LET_GO' })
+    expect(nowRowOf(facts({ leftToStart: 1, calls: ['2026-12-22T07:35:00.000Z'] }))).toMatchObject({ reason: 'CALL' })
+  })
+
+  it('only the team leader gives baskets out there: the office has done its part, so nobody is asked to give; late still goes first', () => {
+    const read = nowRowOf(facts({ officeGives: false }))
+    expect(read).toMatchObject({ reason: 'NOBODY', act: 'LOOK', group: 'WELL', about: ['b1'], filters: ['NOBODY'] })
+    expect(nowRowOf(facts({ officeGives: false, late: { why: 'DAY_OVER', days: 2 } }))).toMatchObject({ reason: 'DAY_OVER', act: 'LATE', group: 'DO' })
+    // Who may give there is asked before the day that is over, as before; and no team yet is the office's own act anywhere.
+    expect(nowRowOf(facts({ late: { why: 'DAY_OVER', days: 2 } }))).toMatchObject({ reason: 'NOBODY', act: 'GIVE', group: 'DO' })
+    expect(nowRowOf(facts({ officeGives: false, noTeam: true }))).toMatchObject({ reason: 'NO_TEAM', act: 'TEAM', group: 'DO' })
   })
 
   it('a site that gives no basket to a person never says that nobody has it', () => {

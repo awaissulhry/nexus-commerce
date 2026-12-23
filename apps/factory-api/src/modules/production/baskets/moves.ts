@@ -5,7 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { countWaitsCheck, goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
+import { countWaitsCheck, goesBehindItsRelease, isQualitySendBack, isReworkReturn, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
@@ -333,7 +333,7 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
   const context = floorOrOffice(caller)
   const actor = actorOf(context)
   if (!doneFor && !holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.')
-  const group = await caller.withClient((db: Reader) => db.basketMove.findMany({ where: { groupId, kind: { not: 'UNDO' } }, select: { id: true, bundleId: true } }))
+  const group = await caller.withClient((db: Reader) => db.basketMove.findMany({ where: { groupId, kind: { not: 'UNDO' } }, select: { id: true, bundleId: true, clientEventId: true } }))
   const noMove = 'No move of this site to undo.'
   if (group.length === 0) throw new NotFoundError(noMove)
   // Another customer's act: the same words as an unknown one (the brand wall).
@@ -363,6 +363,10 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       }
       if (!decision.ok) {
         stays.push(`${row.code}: this move was undone already, or is not one to undo.`)
+        continue
+      }
+      if (isReworkReturn(target.clientEventId)) {
+        stays.push(stayWords('NOT_CHECKED', row.code))
         continue
       }
       // The right to undo another person's move is the right to undo one's own too.

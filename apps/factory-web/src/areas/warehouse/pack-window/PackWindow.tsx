@@ -229,7 +229,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (asked.length > 0 && door.askAll(asked.map(({ work, error, before }) => ({ error, item: work.item, before })), (next, said) => void press(next, said))) return
     if (finished.current.size === 0) {
       door.close()
-      const said = packProblem(failed)
+      const said = packProblem(failed, locale)
       setProblem(said)
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
@@ -258,7 +258,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const whyNot = (error: unknown): string => {
       const asks = doorStopsOf(error)
       if (asks) return asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ')
-      const said = packProblem(error)
+      const said = packProblem(error, locale)
       return said.detail ?? t(said.key)
     }
     const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')

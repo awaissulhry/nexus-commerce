@@ -7,15 +7,16 @@ import { PURCHASING_SEND, PURCHASING_VIEW } from '../../purchasing/permissions'
  * An organisation's own conversation (the thread of its Party record: the General chat of a customer, "Ask finance" of an accountant, the
  * questions of a supplier or a workshop on its account page): who of the office it is for. Pure.
  *
- *   CUSTOMER   a customer or a brand (whatever else it is too)      who sees the customer
- *   ADVISER    the accountant, a labour consultant                  who sees the accounting, and nobody else: a wall
+ *   ADVISER    the accountant, a labour consultant (whatever else   who sees the accounting, and nobody else: a wall that a second role
+ *              it is too: it sends invoices, it buys a jacket)      of the same organisation never opens
+ *   CUSTOMER   a customer or a brand                                who sees the customer
  *   MAKER      a supplier, a workshop                               who sees the purchases
  */
 export type AccountKind = 'CUSTOMER' | 'ADVISER' | 'MAKER'
 
 export function accountKindOf(roles: readonly string[]): AccountKind | null {
-  if (roles.includes('CUSTOMER') || roles.includes('BRAND')) return 'CUSTOMER'
   if (roles.includes('CONSULTANT')) return 'ADVISER'
+  if (roles.includes('CUSTOMER') || roles.includes('BRAND')) return 'CUSTOMER'
   return roles.includes('SUPPLIER') || roles.includes('SUBCONTRACTOR') ? 'MAKER' : null
 }
 

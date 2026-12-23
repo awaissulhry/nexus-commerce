@@ -39,6 +39,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
     const at = !sorts ? '/plant/requests' : item.record.type === 'HelpCall' ? '/production/calls' : `/plant/requests?open=${encodeURIComponent(item.record.id)}`
     return { ...item, href: `${prefix}${at}`, reviewHref: null }
   }
+  // What people asked about their own data is answered in its own list.
+  if (item.kind === 'PRIVACY_DUTY' && item.state === 'REQUESTS') return { ...item, href: `${prefix}/admin/privacy?company=${encodeURIComponent(item.record.id)}&view=requests`, reviewHref: null }
   // Who asked for a yes on an order's credit asks it again in the window that checks the credit: it is open on arrival.
   if (item.kind === 'YES_AGAIN' && item.state === 'CREDIT_OVERRIDE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?credit=again`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.
@@ -49,6 +51,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
   // A paper that checked pieces wait for: the window that adds it is open.
   if (item.kind === 'PAPER_MISSING') return { ...item, href: item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE' ? `${prefix}/compliance/certificates?new=1` : `${prefix}/compliance/declarations?add=${encodeURIComponent(item.record.id)}`, reviewHref: null }
+  // Supplier invoices to look at: the list of all of them.
+  if (item.kind === 'SUPPLIER_INVOICES') return { ...item, href: `${prefix}/finance/payables`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   // Somebody outside wrote: their own conversation is a chat (it stands beside Today); an order of ours to them opens at its conversation.
   if (item.kind === 'OUTSIDE_ASKS' && item.record.type === 'Party') return { ...item, href: `${prefix}${chatAddress(item.record)}`, reviewHref: null }

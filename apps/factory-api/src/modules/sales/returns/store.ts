@@ -1,3 +1,4 @@
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -8,7 +9,7 @@ import {
   effectWords,
   expectsGoods,
   followUpOf,
-  freightPayerOf,
+  freightPayerNow,
   isSafetyReturn,
   restockHeldWords,
   returnActions,
@@ -25,6 +26,7 @@ import {
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
@@ -98,6 +100,8 @@ export const FLOOR_RMA_COLUMNS = {
   siteId: true,
   partyId: true,
   number: true,
+  // The customer's own number ("#4"): what stands on the parcel.
+  customerSeq: true,
   customerRef: true,
   salesOrderId: true,
   status: true,
@@ -212,7 +216,7 @@ export interface SoldFacts {
 }
 
 /** The order lines and invoice lines the lines name, with their order, invoice, style and colourway (flat reads). */
-export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[]): Promise<Map<string, SoldFacts>> {
+export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[], /** a customer reads it: the products in their language */ locale?: ReaderLocale): Promise<Map<string, SoldFacts>> {
   const orderLineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
   const invoiceLineIds = [...new Set(lines.flatMap((line) => (line.invoiceLineId ? [line.invoiceLineId] : [])))]
   const invoiceLines = invoiceLineIds.length
@@ -225,7 +229,8 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   const orders = orderLines.length ? await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.orderId))] } }, select: { id: true, number: true, currency: true } }) : []
   const invoices = invoiceLines.length ? await db.invoice.findMany({ where: { id: { in: [...new Set(invoiceLines.map((line) => line.invoiceId))] } }, select: { id: true, number: true, issueDate: true, currency: true } }) : []
   const styleIds = [...new Set(orderLines.map((line) => line.styleId))]
-  const styles = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const kept = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const styles = await namedFor(db, kept, locale)
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const orderOf = new Map(orders.map((row) => [row.id, row]))
   const invoiceOf = new Map(invoices.map((row) => [row.id, row]))
@@ -250,6 +255,14 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   }
   return facts
 }
+
+/** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
+export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+
+/** The name of what a line took back, never the words a person typed on the row (a FREE row keeps the customer's when it is linked). Null: nothing sold is named. */
+export const soldAs = (sold: SoldFacts | undefined, size: string | null): string | null =>
+  sold?.invoiceLine?.description ?? (sold?.orderLine ? soldName({ description: sold.orderLine.description, style: sold.style?.name, colourway: sold.colourway?.name }, size) : null)
 
 export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }): string => `${line.salesOrderLineId ?? '-'}|${line.invoiceLineId ?? '-'}`
 
@@ -348,7 +361,7 @@ export interface RecordFacts {
 /** Everything the record shows (flat reads, in order). */
 export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFacts> {
   const lines = await readLines(db, rma.id)
-  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id, back: null /* not one said by mistake */ }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const sold = await soldFactsOf(db, lines)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { id: true, code: true, legalName: true } })
   const companyRow = await db.company.findUnique({ where: { id: rma.companyId }, select: { id: true, code: true, legalName: true } })
@@ -421,6 +434,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     reasonCode: line.reasonCode,
     reason: reason ? { code: line.reasonCode, labelIt: reason.labelIt, labelEn: reason.labelEn, active: reason.active } : null,
     reasonNote: line.reasonNote,
+    wanted: line.outcomeWanted,
     currency,
     unitPrice: price(line.unitPrice === null ? null : line.unitPrice.toString()),
     discountPct: price(line.discountPct === null ? null : line.discountPct.toString()),
@@ -464,6 +478,7 @@ export function returnView(facts: RecordFacts, now: Date) {
   return {
     id: rma.id,
     number: rma.number,
+    customerNumber: customerRefOf('RETURN', rma.customerSeq),
     companyId: rma.companyId,
     company: facts.company,
     siteId: rma.siteId,
@@ -529,7 +544,7 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).
     closeWarnings: closeWarningsFor(facts.lines, facts.repairs, facts.ddts.live.length > 0),
-    policy: { ...facts.policy, freightPaidByNow: freightPayerOf(facts.policy, (received.find((line) => line.cause)?.cause as ReturnCause | undefined) ?? null) },
+    policy: { ...facts.policy, freightPaidByNow: freightPayerNow(facts.policy, received.map((line) => line.cause as ReturnCause | null)) },
     stockOutcomes: [...STOCK_OUTCOMES],
     version: rma.version,
     createdAt: toUtcIso(rma.createdAt),

@@ -129,6 +129,7 @@ export function requestView(built: Built, withCost: boolean, whole: boolean) {
           uom: asked.request.uom,
           orderedSince: asked.orderedSince.length > 0 ? { orders: whole ? [...asked.orderedSince] : [] } : null,
           forOrders: whole ? asked.forOrders : null,
+          here: whole ? asked.here : null,
           workOrder: asked.request.workOrder ? { id: asked.request.workOrder.id, number: asked.request.workOrder.number } : null,
           shortage: asked.shortage,
           approvalTaskId: asked.request.approvalTaskId,
@@ -149,7 +150,7 @@ export function safeAmount(quantity: string, unitPrice: string, currency: string
   }
 }
 
-const wholeOf = (actor: Actor, entry: { readonly companyId: string; readonly siteId: string }): boolean => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })
+export const wholeOf = (actor: Actor, entry: { readonly companyId: string; readonly siteId: string }): boolean => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })
 /** gh-c WS-PU-1: the plan mixes customers (its lines name every customer's orders): its lines only where the caller reaches every party, as planning (B-PR-07). */
 const runsOf = async (db: Reader, actor: Actor, siteId?: string) => (await latestRuns(db, siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }) && wholeOf(actor, run))
 

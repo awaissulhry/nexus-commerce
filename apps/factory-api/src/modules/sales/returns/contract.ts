@@ -78,6 +78,8 @@ export const lineView = output({
   reasonCode: z.string(),
   reason: reason.nullable(),
   reasonNote: z.string().nullable(),
+  /** What the customer would like; null: let us decide. */
+  wanted: z.enum(ROW_WISHES).nullable(),
   currency: z.string().nullable(),
   /** As invoiced (what a credit starts from). */
   unitPrice: money.price(z.string().nullable()),
@@ -113,6 +115,8 @@ export const lineView = output({
 export const returnView = output({
   id: id(),
   number: z.string(),
+  /** The customer's own number ("#4"): what stands on the parcel. */
+  customerNumber: z.string().nullable(),
   companyId: id(),
   company: ref.nullable(),
   siteId: id(),
@@ -167,7 +171,7 @@ export const returnView = output({
   actions: z.array(output({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean(), held: z.string().nullable() })),
   /** B-W2b-16: what a close would leave behind (never a refusal): the close dialog says it before the click. */
   closeWarnings: z.array(output({ code: z.enum(CLOSE_WARNING_CODES), path: z.string(), lineIds: z.array(id()), seqs: z.array(z.number().int()), message: z.string() })),
-  policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY']).nullable() }),
+  policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   stockOutcomes: z.array(outcome),
   version: z.number().int(),
   createdAt: instant(),
@@ -402,6 +406,7 @@ const place = output({ id: id(), code: z.string(), name: z.string() })
 export const dockView = output({
   id: id(),
   number: z.string(),
+  customerNumber: z.string().nullable(),
   siteId: id(),
   site: ref.nullable(),
   customerRef: z.string().nullable(),

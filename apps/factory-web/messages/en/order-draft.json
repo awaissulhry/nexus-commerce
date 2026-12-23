@@ -334,6 +334,7 @@
     "draftRowFactory": "{open} still open · saved {when} by the factory",
     "customer": "Customer",
     "customerHeld": "Pick the customer first.",
+    "newCustomer": "New customer “{name}”…",
     "prospect": "A prospect, not a customer yet?",
     "request": "New request in Incoming",
     "typed": "Type a catalogue order now"

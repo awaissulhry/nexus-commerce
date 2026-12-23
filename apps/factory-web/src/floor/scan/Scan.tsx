@@ -53,7 +53,7 @@ export function FloorScan() {
   const openedAtWarehouse = useCallback(
     async (code: string): Promise<boolean> => {
       if (!warehouse || !me) return false
-      const open = await warehouseOpen(api, readScan(code, me.scanTag), { give: me.permissions.includes('inventory.issue'), move: me.permissions.includes('inventory.transfer') }, navigator.onLine)
+      const open = await warehouseOpen(api, readScan(code, me.scanTag), { give: me.permissions.includes('inventory.issue'), move: me.permissions.includes('inventory.transfer'), returns: me.permissions.includes('sales.returns.receive') }, navigator.onLine)
       if (!open) return false
       if (open.code === null) router.push(open.page)
       else store.openWith(open.page, open.code)

@@ -221,6 +221,7 @@ const askedPart = (over: Partial<NonNullable<BuyRequest['asked']>> = {}): NonNul
   shortage: null,
   orderedSince: null,
   forOrders: null,
+  here: null,
   approvalTaskId: null,
   rejected: null,
   convertedAt: null,

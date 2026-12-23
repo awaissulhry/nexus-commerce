@@ -15,7 +15,7 @@ const orderParams = input({ orderId: id() })
 
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code;
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional(), /** Of a line made to one person's measures: for whom, by name; only for a reader of measurements. */ who: z.string().optional() })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,
@@ -93,6 +93,8 @@ export const materialsAtPrintContract = defineContract({
       ),
       /** On its list and not counted for orders (planning/counted). */
       notCounted: z.array(output({ id: id(), name: z.string() })),
+      /** Ordered in a leather its list of materials does not follow: `cut` is what is cut instead (none: the list has no leather). */
+      leathers: z.array(output({ styleId: id(), name: z.string(), nameI18n: z.record(z.string(), z.string()).nullable(), cut: z.array(z.string()), lines: z.array(z.number().int()) })),
     }),
   },
 })

@@ -21,7 +21,7 @@ import {
   type MoveTarget,
 } from '@nexus/factory-domain/sales/service/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, WarrantyCheck } from './api'
+import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, RepairBody, WarrantyCheck } from './api'
 
 /**
  * Warranty & service (SCR-217 the list, SCR-413 the case; B-W2b-353 on B-W2b-345's API), pure: who may do what, the page's
@@ -619,9 +619,20 @@ export interface RepairDraft {
   readonly workWanted: string
   readonly received: boolean
 }
-export const repairDraftOf = (record: Pick<CaseRecord, 'problem'>): RepairDraft => ({ kind: 'REPAIR', problem: record.problem.slice(0, 2000), workWanted: '', received: false })
+/** The window opens with the customer's fields empty: the case's own words are the office's until somebody takes them. */
+export const BLANK_CASE_REPAIR: RepairDraft = Object.freeze({ kind: 'REPAIR', problem: '', workWanted: '', received: false })
+/** What the window sends: an empty problem leaves the case's words to the office; what was typed is named as written for the customer. */
+export function repairBodyOf(draft: RepairDraft): Omit<RepairBody, 'version'> {
+  const [problem, workWanted] = [draft.problem.trim(), draft.workWanted.trim()]
+  return {
+    kind: draft.kind,
+    ...(problem ? { problem } : {}),
+    workWanted: workWanted || null,
+    customerReads: [...(problem ? (['problem'] as const) : []), ...(workWanted ? (['workWanted'] as const) : [])],
+    ...(draft.received ? { received: {} } : {}),
+  }
+}
 export function repairDraftHeld(draft: RepairDraft): Phrase | null {
-  if (draft.problem.trim() === '') return { key: 'repair.held.problem' }
   if (draft.problem.trim().length > 2000) return { key: 'common.atMost', params: { count: 2000 } }
   if (draft.workWanted.trim().length > 2000) return { key: 'common.atMost', params: { count: 2000 } }
   return null

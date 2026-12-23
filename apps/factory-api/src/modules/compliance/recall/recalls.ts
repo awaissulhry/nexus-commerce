@@ -108,6 +108,10 @@ export const scopeOfRecall = (row: Pick<RecallRecord, 'wholeStyle' | 'batchNumbe
   shipmentIds: [...row.shipmentIds],
 })
 
+/** Stands in the row while nobody wrote yet what is wrong (the database wants words there); read back as empty, so the notice is not published. */
+const NOT_WRITTEN = '(…)'
+const rowNotice = (notice: PublicNotice): PublicNotice => Object.fromEntries(Object.entries(notice).map(([language, words]) => [language, { ...words, problem: words.problem === '' ? NOT_WRITTEN : words.problem }]))
+
 /** A recall's public notice as stored (null: none written). */
 export function noticeOf(value: unknown): PublicNotice | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -115,7 +119,7 @@ export function noticeOf(value: unknown): PublicNotice | null {
   for (const [language, words] of Object.entries(value as Record<string, unknown>)) {
     const w = words as Partial<Record<keyof PublicNoticeWords, unknown>> | null
     if (w && typeof w.title === 'string' && typeof w.problem === 'string' && typeof w.action === 'string' && typeof w.contact === 'string') {
-      out[language] = { title: w.title, problem: w.problem, action: w.action, contact: w.contact }
+      out[language] = { title: w.title, problem: w.problem === NOT_WRITTEN ? '' : w.problem, action: w.action, contact: w.contact }
     }
   }
   return Object.keys(out).length > 0 ? out : null
@@ -419,7 +423,7 @@ export async function draftRecall(caller: CommandCaller, entryId: string, body: 
     const notice = body.publicNotice ?? draftPublicNotice(await draftFactsOf(db, entry, { wholeStyle: scope.wholeStyle, batchNumbers: scope.batchNumbers, serialCount: scope.serials.length }), body.kind, body.noticeLanguages ?? [])
     return { scope, notice }
   })
-  const problems = publicNoticeProblems(notice, 'body/publicNotice')
+  const problems = body.publicNotice ? publicNoticeProblems(notice, 'body/publicNotice') : []
   if (problems.length > 0) throw new ValidationError('The public notice is not valid.', problems)
   const { result } = await guarded(() =>
     runCommand(
@@ -442,7 +446,7 @@ export async function draftRecall(caller: CommandCaller, entryId: string, body: 
             serials: [...scope.serials],
             workOrderIds: [...scope.workOrderIds],
             shipmentIds: [...scope.shipmentIds],
-            publicNotice: notice as unknown as Prisma.InputJsonObject,
+            publicNotice: rowNotice(notice) as unknown as Prisma.InputJsonObject,
             note: textOrNull(body.note),
             createdAt: now,
             updatedAt: now,

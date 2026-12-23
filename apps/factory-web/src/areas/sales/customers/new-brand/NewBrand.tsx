@@ -33,6 +33,16 @@ export interface NewBrandProps {
   readonly onClose: () => void
   /** Something was made or undone: the page reads again. */
   readonly onChanged?: () => void
+  /** What the person typed already where they looked for the customer. */
+  readonly name?: string
+  /** The company the order is of: the customer is made for it (absent: as the window asks). */
+  readonly companyId?: string | null
+  /** It is made, and its window closes next: its link may still have to be given. */
+  readonly onStarted?: () => void
+  /** It was taken back with Undo: the page lets go of it. */
+  readonly onTakenBack?: (customerId: string) => void
+  /** The new customer, once its window (and the link of its first person) is closed: the page goes on with it. */
+  readonly onMade?: (customer: { readonly id: string; readonly name: string }) => void
 }
 
 export function NewBrand(props: NewBrandProps) {
@@ -45,7 +55,7 @@ export function NewBrand(props: NewBrandProps) {
 
 const LOOK_AFTER_MS = 350
 
-function Window({ open, onClose, onChanged }: NewBrandProps) {
+function Window({ open, onClose, onChanged, name: typed = '', companyId = null, onStarted, onTakenBack, onMade }: NewBrandProps) {
   const t = useT(NS)
   const access = useT('portal-access')
   const api = useOfficeApi()
@@ -76,7 +86,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   // ---- opened: blank, and what a login still misses. `companyId` of a several-company factory: that company's rules.
   useEffect(() => {
     if (!open) return
-    setDraft(blankDraft(null, own))
+    setDraft({ ...blankDraft(companyId, own), name: typed.trim() })
     setLook(null)
     setTried(false)
     setRefused(null)
@@ -161,6 +171,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
         if (!here.current) return void (await undo())
         try {
           await guard('stepUp.sentence.invite', undo)
+          onTakenBack?.(answer.party.id)
         } catch (error) {
           if (isStepUpCancelled(error)) return 'kept'
           throw error
@@ -171,6 +182,8 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
       ...(onChanged ? { onAnswer: onChanged } : {}),
     })
   }
+
+  const goOn = () => made.current && onMade?.({ id: made.current.party.id, name: made.current.party.name })
 
   const submit = async () => {
     setTried(true)
@@ -196,11 +209,15 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
       made.current = answer
       // An EU business: VIES is asked at once, so its answer is kept as the proof (it never holds the window).
       if (!plainTax && draft.withTax && draft.identity.taxMode === 'EU_B2B' && session.permissions.includes('parties.vies')) void checkVies(api, answer.party.id, draft.companyId === null && session.company ? { companyId: session.company.id } : {}).catch(() => undefined)
+      onStarted?.()
       onClose()
       onChanged?.()
       const link = linkOf(answer, draft)
       if (link) setGive(link)
-      else said(answer, false)
+      else {
+        said(answer, false)
+        goOn()
+      }
     } catch (error) {
       if (isApiError(error) && error.kind === 'step_up') {
         setReady((now) => (now ? { ...now, codeUntil: null } : now))
@@ -243,10 +260,12 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
           setGive(null)
           onChanged?.()
           if (made.current) said(made.current, false)
+          goOn()
         }}
         onDone={() => {
           setGive(null)
           if (made.current) said(made.current, true)
+          goOn()
         }}
       />
       <PortalStepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />

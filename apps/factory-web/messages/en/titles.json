@@ -191,6 +191,7 @@
     "product": "Product",
     "customer": "Customer",
     "shipNotice": "Ship notice",
+    "claim": "Claim",
     "announceDelivery": "Announce a delivery",
     "job": "Job",
     "jobSheet": "Job sheet",

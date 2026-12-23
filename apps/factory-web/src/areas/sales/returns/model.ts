@@ -21,6 +21,7 @@ import type {
   Repair,
   RepairAction,
   RepairKind,
+  RepairPatch,
   RepairStage,
   ReturnAction,
   ReturnableLine,
@@ -332,6 +333,38 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
   return repairHeld(action, repair)
 }
 
+/** The return's next step, the one main button of its page: goods still expected, then the look and the decision, the replacement, and the end of it. */
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines'>): 'receive' | 'inspect' | 'makeReplacement' | 'close' | null {
+  const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
+  if (may('receive')) return 'receive'
+  if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
+  return may('makeReplacement') ? 'makeReplacement' : may('close') ? 'close' : null
+}
+
+/**
+ * The repair's next step, the one main button of its page. "We repair it" was said on a return: nobody waits for an estimate unless one is begun. A
+ * protective garment is checked before it is sent, and repaired again when it failed. Null: nothing is left to do.
+ */
+export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source'>, estimated = false): RepairAction | null {
+  const ordered = repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED'
+  switch (repair.stage) {
+    case 'AWAITING_GOODS':
+      return 'receive'
+    case 'RECEIVED':
+      return ordered ? 'startRepair' : repair.source.returnLine && !estimated ? 'makeWorkOrder' : 'estimate'
+    case 'ESTIMATED':
+      return 'approve'
+    case 'APPROVED':
+      return ordered ? 'startRepair' : 'makeWorkOrder'
+    case 'IN_REPAIR':
+      return 'finishRepair'
+    case 'REPAIRED':
+      return !repair.safety.required || repair.safety.state === 'PASSED' ? 'ship' : repair.safety.state === 'FAILED' ? 'reopenRepair' : 'safetyCheck'
+    default:
+      return null
+  }
+}
+
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {
   estimate: 'ESTIMATED',
@@ -520,15 +553,18 @@ export interface NewRepairDraft {
 
 export const BLANK_REPAIR: NewRepairDraft = Object.freeze({ returnLineId: '', serial: '', partyId: '', kind: 'REPAIR', problem: '', received: false, inboundDdtNumber: '', inboundDdtDate: '', internalNote: '' })
 
+/** What was typed where the window says that the customer reads it. */
+const forCustomer = (problem: string): Pick<NewRepairBody, 'problem' | 'customerReads'> => (problem.trim() ? { problem: problem.trim(), customerReads: ['problem'] } : {})
+
 export function newRepairBody(draft: NewRepairDraft, companyId: string): NewRepairBody {
   const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  if (draft.returnLineId) return { returnLineId: draft.returnLineId, kind: draft.kind, ...(draft.problem.trim() ? { problem: draft.problem.trim() } : {}), internalNote: text(draft.internalNote) }
+  if (draft.returnLineId) return { returnLineId: draft.returnLineId, kind: draft.kind, ...forCustomer(draft.problem), internalNote: text(draft.internalNote) }
   return {
     companyId,
     ...(draft.partyId ? { partyId: draft.partyId } : {}),
     kind: draft.kind,
     serial: text(draft.serial),
-    ...(draft.problem.trim() ? { problem: draft.problem.trim() } : {}),
+    ...forCustomer(draft.problem),
     internalNote: text(draft.internalNote),
     ...(draft.received ? { received: { inboundDdtNumber: text(draft.inboundDdtNumber), inboundDdtDate: draft.inboundDdtDate || null } } : {}),
   }
@@ -754,4 +790,41 @@ export const liveConcerns = (change: { type: string; fields: Readonly<Record<str
 /** Today in the factory's zone (Europe/Rome), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** The repair's words stand on the office's page only: the customer reads other ones, or none. (What they asked for themselves they read as they sent it.) */
+export const onlyOffice = (repair: Pick<Repair, 'problem' | 'customerReads'>): boolean => !!repair.customerReads && !repair.customerReads.asSent && repair.customerReads.problem !== repair.problem
+
+export interface IntakeDraft {
+  readonly kind: RepairKind
+  readonly problem: string
+  readonly inboundDdtNumber: string
+  readonly inboundDdtDate: string
+  readonly internalNote: string
+}
+
+/** The repair as its window opens: words that only the office reads never stand in the field that the customer reads. */
+export const intakeOf = (repair: Repair): IntakeDraft => ({
+  kind: repair.kind,
+  problem: onlyOffice(repair) ? '' : repair.problem,
+  inboundDdtNumber: repair.inboundDdt?.number ?? '',
+  inboundDdtDate: repair.inboundDdt?.date ?? '',
+  internalNote: repair.internalNote ?? '',
+})
+
+/** What the window changed. */
+export function repairPatchOf(draft: IntakeDraft, repair: Repair): RepairPatch {
+  const patch: RepairPatch = {}
+  const text = (value: string) => (value.trim() === '' ? null : value.trim())
+  if (draft.kind !== repair.kind) patch.kind = draft.kind
+  const words = draft.problem.trim()
+  // Empty where only the office reads: nothing changes.
+  if (onlyOffice(repair) ? words !== '' : words !== repair.problem) {
+    patch.problem = words
+    if (!repair.customerReads?.asSent) patch.customerReads = ['problem']
+  }
+  if (text(draft.inboundDdtNumber) !== (repair.inboundDdt?.number ?? null)) patch.inboundDdtNumber = text(draft.inboundDdtNumber)
+  if ((draft.inboundDdtDate || null) !== (repair.inboundDdt?.date ?? null)) patch.inboundDdtDate = draft.inboundDdtDate || null
+  if (text(draft.internalNote) !== repair.internalNote) patch.internalNote = text(draft.internalNote)
+  return patch
 }

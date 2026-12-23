@@ -462,7 +462,7 @@ describe('F-OP-132 — a shipment of two orders of one customer: the answers par
   })
 
   it('the order’s words: its number and its PO in the catalogue’s PO words', () => {
-    expect(orderWords({ number: 'SO-2026-0090', customerRef: 'PO-MD-7740' }, (ref) => `Customer PO ${ref}`)).toBe('SO-2026-0090 · Customer PO PO-MD-7740')
+    expect(orderWords({ number: 'SO-2026-0090', customerRef: 'PO-MD-7740' }, (ref) => `Customer's order number ${ref}`)).toBe('SO-2026-0090 · Customer\'s order number PO-MD-7740')
     expect(orderWords({ number: 'SO-2026-0090', customerRef: null }, (ref) => ref)).toBe('SO-2026-0090')
   })
 })
@@ -484,20 +484,20 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
     expect(textOf(ref).replace(/\s+/g, ' ').trim()).toBe([shared.party.legalName, '2 orders', placeOf(shared.shipTo)].filter(Boolean).join(' · '))
     expect(ref).not.toContain('<a ')
     expect(ref).not.toContain('href=')
-    expect(textOf(ref)).not.toMatch(/Customer PO|SO-2026-/)
+    expect(textOf(ref)).not.toMatch(/order number|SO-2026-/)
     expect(html.slice(html.indexOf('class="fw-rcf-dchips"'), html.indexOf('class="fw-rcf-dacts"'))).not.toContain('Order SO-')
     expect(CATALOGUE.en.shipments!['record.orders_other']).toBe('{count} orders')
     expect(CATALOGUE.it.shipments!['record.orders_other']).toBe('{count} ordini')
     expect(CATALOGUE.en.shipments!['record.orders_one']).toBe('{count} order')
     expect(CATALOGUE.it.shipments!['record.orders_one']).toBe('{count} ordine')
     expect(readFileSync(new URL('./record/view/ShipmentRecordView.tsx', import.meta.url), 'utf8')).toContain("...(model.can.viewOrders ? orders.map((order, index) => ({ id: index === 0 ? 'order' : `order-${order.id}`, label: t('action.openOrder', { number: order.number }), href: orderHref(order.id) })) : []),")
-    expect(text).toContain('SO-2026-0088 · Customer PO PO-MD-7731')
-    expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740 3 garments in 1 lines')
+    expect(text).toContain('SO-2026-0088 · Customer\'s order number PO-MD-7731')
+    expect(text).toContain('SO-2026-0090 · Customer\'s order number PO-MD-7740 3 garments in 1 lines')
     expect(text.match(/Take its garments off/g)?.length).toBe(1)
     expect(text).toContain("Add an order's garments…")
     // Each order's progress, titled by the order.
-    expect(text).toContain('SO-2026-0088 · Customer PO PO-MD-7731 on this shipment')
-    expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740 on this shipment')
+    expect(text).toContain('SO-2026-0088 · Customer\'s order number PO-MD-7731 on this shipment')
+    expect(text).toContain('SO-2026-0090 · Customer\'s order number PO-MD-7740 on this shipment')
   })
 
   it('one order: the band, the lines and the progress as before (no order headings, nothing to take off)', () => {
@@ -519,7 +519,7 @@ describe('F-OP-130 — the shipment record names every order, groups its lines b
     const text = drawCase('shared-packed')
     // owr-b-28 (28.7, pin moved): the band says "2 orders"; each order with its PO is named in the body (the Lines groups, its progress).
     expect(text).toContain('2 orders')
-    expect(text).toContain('SO-2026-0090 · Customer PO PO-MD-7740')
+    expect(text).toContain('SO-2026-0090 · Customer\'s order number PO-MD-7740')
     expect(text).not.toContain("Add an order's garments…")
     expect(text).not.toContain('Take its garments off')
   })
@@ -575,10 +575,10 @@ describe("F-OP-131 — the driver's sheet names each order the shipment carries,
 
   it('two orders: "Orders", each with its PO; one order: "Order" as before', () => {
     const shared = drawPack('shared')
-    expect(shared).toContain('Orders SO-2026-0088 · Customer PO PO-MD-7731 SO-2026-0090 · Customer PO PO-MD-7740')
-    expect(drawPack('shared', 'it')).toContain('Ordini SO-2026-0088 · Ordine cliente PO-MD-7731 SO-2026-0090 · Ordine cliente PO-MD-7740')
+    expect(shared).toContain('Orders SO-2026-0088 · Customer\'s order number PO-MD-7731 SO-2026-0090 · Customer\'s order number PO-MD-7740')
+    expect(drawPack('shared', 'it')).toContain("Ordini SO-2026-0088 · Numero d'ordine del cliente PO-MD-7731 SO-2026-0090 · Numero d'ordine del cliente PO-MD-7740")
     const one = drawPack('ready')
-    expect(one).toContain('Order SO-2026-0088 · Customer PO PO-MD-7731')
+    expect(one).toContain('Order SO-2026-0088 · Customer\'s order number PO-MD-7731')
     expect(one).not.toContain('SO-2026-0090')
   })
 

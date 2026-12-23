@@ -17,6 +17,7 @@ import { basketFacts, type BasketFact, type BoardDepartment } from './board-stor
  *                   Of who did not come nothing more is said: no reason, and not that one is known
  *   shares          who could take the baskets that wait and nobody has: a proposal, never a give. Left out: a basket on hold, and one
  *                   with an open problem (it cannot be worked on), and a restricted order of no team or another one (need to know)
+ *                   A restricted basket at its quality step is left out too: somebody of Quality is named for it (./named-checks.ts)
  *   offers          the baskets of ONE person, proposed to the others: somebody who is missing today, or goes home. All of the people who
  *                   are not here are proposed together, so two of them never fill the same hands
  *   mayBeLate       the team's baskets that are late or may be, each with why and the departments that still follow
@@ -49,6 +50,8 @@ export interface LeaderDayInput {
   readonly deviceId: string
   /** The team's own baskets; `nobodys`: the ones of orders no team has (they are shared out from here too). */
   readonly own: readonly BasketFact[]
+  /** The team's restricted baskets that stand at their quality step: a team mate is no proposal for them (./named-checks.ts). */
+  readonly namedOnly: ReadonlySet<string>
   readonly nobodys: readonly BasketFact[]
   readonly departments: readonly BoardDepartment[]
   /** The orders of the team (its open rows), as a Bundle scope. */
@@ -96,7 +99,7 @@ async function proposals(db: Reader, input: LeaderDayInput, facts: readonly Bask
   // Need to know: a restricted order is offered only inside its own team; one no team has yet is not offered at all.
   const known = (fact: BasketFact) => !fact.restricted || fact.teams.some((one) => one.id === input.team.id)
   const workable = facts.filter((fact) => known(fact) && !fact.ready && !fact.onHold && !held.has(fact.bundleId) && !held.has(fact.workOrderId))
-  const free = workable.filter((fact) => fact.state === 'WAITING' && fact.problem === null && !input.givenTo.has(fact.bundleId))
+  const free = workable.filter((fact) => fact.state === 'WAITING' && fact.problem === null && !input.givenTo.has(fact.bundleId) && !input.namedOnly.has(fact.bundleId))
   const theirs = workable.filter((fact) => mates.has(holderOf(fact, input) ?? ''))
   // Where the site names nobody there is no proposal; that baskets wait is said all the same.
   if (!input.cameToday || (free.length === 0 && theirs.length === 0)) return { shares: [], waits: free.length, offers: [] }

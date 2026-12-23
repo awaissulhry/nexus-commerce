@@ -93,9 +93,14 @@
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "SEVERAL_TO_MEASURE": "A line made to measure is for one person: divide it on Lines first.",
       "SEVERAL_SHEETS": "A line has more than one sheet of measures: leave the one of its person.",
+      "CERTIFICATE_LATER": "A product that waits for its sizes has no valid certificate yet.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to version {revision}, which is obsolete: a person who manages the products decides which version they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",
+      "DESIGN_WAITS": "The customer has not approved the design yet.",
+      "DESIGN_BEFORE": "The customer said yes to the picture before this one.",
+      "LEATHER_NOT_FOLLOWED": "The leather that was ordered is not the one that is cut.",
+      "MADE_FOR": "A piece is cut to the measures of one person: look if they are the right ones.",
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
       "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
       "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
@@ -182,6 +187,12 @@
       "notOrdered": "Not all of it is ordered.",
       "more_one": "Show {count} more",
       "more_other": "Show {count} more"
+    },
+    "leather": {
+      "title": "Ordered in {leather}, cut in {cut}",
+      "none": "Ordered in {leather}, and its list of materials does not have it",
+      "line": "On {lines}: the product’s list of materials does not follow the choice.",
+      "open": "Repair it on the product"
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",

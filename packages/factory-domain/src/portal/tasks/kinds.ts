@@ -5,6 +5,7 @@ import type { Permission } from '../../core/permissions'
 import type { PartnerEmailTopic } from '../notifications/topics'
 import { PORTAL_HOME_VIEW } from './permissions'
 // B-W2b-174: a PO to confirm is for the people who see the supplier's purchase orders.
+import { PORTAL_CLAIM_READS } from '../../purchasing/claims/portal'
 import { PORTAL_PURCHASE_ORDERS_VIEW } from '../../purchasing/portal-orders/permissions'
 // B-W2b-185: paying is the customer's Finance and Admin (portal.payments.pay).
 import { PORTAL_PAYMENTS_PAY } from '../../payments/online/permissions'
@@ -129,6 +130,8 @@ export const TASK_ABOUT: Readonly<Record<string, TaskAbout>> = Object.freeze({
   DepositRequest: Object.freeze<TaskAbout>({ what: { it: "Paga l'acconto per {label}", voi: "Pagate l'acconto per {label}", en: 'Pay the deposit for {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW], needsAny: [PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_NOTIFY], area: 'orders' }),
   RestRequest: Object.freeze<TaskAbout>({ what: { it: 'Paga il resto prima della spedizione per {label}', voi: 'Pagate il resto prima della spedizione per {label}', en: 'Pay the rest before shipping for {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW], needsAny: [PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_NOTIFY], area: 'orders' }),
   FloorAsk: Object.freeze<TaskAbout>({ what: { it: 'Rispondi alla nostra domanda su {label}', voi: 'Rispondete alla nostra domanda su {label}', en: 'Answer our question about {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW, PORTAL_COMMENT], needsAny: [], area: 'orders' }),
+  // A claim we sent a supplier (sourceKey `SupplierClaim:<claim>:<its mail, or the moment it was sent>`): whoever may answer for the supplier.
+  SupplierClaim: Object.freeze<TaskAbout>({ what: { it: 'Rispondi al reclamo {label}', voi: 'Rispondete al nostro reclamo {label}', en: 'Answer our claim {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_APPROVE], needsAny: PORTAL_CLAIM_READS, area: 'home' }),
 })
 
 /** What a request's source says of it (TASK_ABOUT), by its sourceKey or by that word alone; null: only its kind. */

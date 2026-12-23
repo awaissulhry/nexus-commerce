@@ -33,8 +33,15 @@ export function accountingHref(prefix: string, period: string | null, f = ''): s
   return `${prefix}/accounting${text ? `?${text}` : ''}`
 }
 
-/** The period shown: the address's, else the newest handed-over month, else none. */
-export const chosenPeriod = (address: Pick<AccountantAddress, 'period'>, overview: Pick<GuestOverviewAnswer, 'latest'> | null): string | null => address.period ?? overview?.latest ?? null
+/** `?export=`: the export a notice names (`/open/AccountingExport/<id>`). The page opens on its month; choosing another period leaves it behind. */
+export const exportOf = (params: { get(name: string): string | null } | null): string | null => {
+  const value = params?.get('export') ?? ''
+  return /^[0-9a-f-]{36}$/i.test(value) ? value : null
+}
+
+/** The period shown: the address's, else the month of the export a notice opened, else the newest handed-over month, else none. */
+export const chosenPeriod = (address: Pick<AccountantAddress, 'period'>, overview: Pick<GuestOverviewAnswer, 'latest' | 'months'> | null, exportId: string | null = null): string | null =>
+  address.period ?? (exportId === null ? undefined : overview?.months.find((entry) => entry.exportIds.includes(exportId))?.month) ?? overview?.latest ?? null
 
 export const kindOf = (period: string | null): GuestPeriodKind => parseGuestPeriod(period)?.kind ?? 'MONTH'
 

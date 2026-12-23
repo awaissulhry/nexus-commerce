@@ -319,7 +319,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         select: { id: true, seq: true, description: true, serial: true, batchNumber: true, receivedQuantity: true, disposition: true, goodsOutcome: true },
         orderBy: [{ seq: 'asc' }, { id: 'asc' }],
       })
-      const receipts = await db.returnReceipt.findMany({ where: { returnId: header.id }, select: { customerDdtNumber: true, customerDdtDate: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+      const receipts = await db.returnReceipt.findMany({ where: { returnId: header.id, back: null /* not one said by mistake */ }, select: { customerDdtNumber: true, customerDdtDate: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
       // FR-1i (review F-H1, the brand wall): the DDT goes to the customer: no lot of ours they do not reach (a batch of a work order
       // of no customer, or of another customer's), as the return's papers (returns-depth/scan.ts). The serial stays as typed.
       const hidden = await hiddenLinksOf(db, { partyId: header.partyId }, lines)

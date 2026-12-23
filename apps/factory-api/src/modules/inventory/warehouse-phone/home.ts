@@ -4,7 +4,6 @@ import { INVENTORY_COUNTS_SCAN } from '@nexus/factory-domain/inventory/counts-de
 import { INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_TRANSFERS_HAND } from '@nexus/factory-domain/inventory/transfers/permissions'
 import { SALES_RETURNS_RECEIVE } from '@nexus/factory-domain/sales/returns/permissions'
-import { RECEIVING_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -12,6 +11,7 @@ import { serverClock } from '../../../core/time'
 import { floorOf } from '../../production/scans/access'
 import { phoneHome } from '../../shipping/packing-phone/read'
 import { toCount } from '../counts-depth/scans'
+import { returnsComing } from '../../sales/returns/arrival'
 import { listExpected } from '../receiving/read'
 import { inbox } from '../tasks/floor'
 import { materialCalls } from './calls'
@@ -33,6 +33,13 @@ const COUNT_MOST = 20
 
 interface Logger {
   readonly log?: { warn(details: object, message: string): void }
+}
+
+/** Today where the device stands. */
+export async function siteToday(caller: CommandCaller) {
+  const context = floorOf(caller)
+  const site = await caller.withClient((db) => db.site.findUniqueOrThrow({ where: { id: context.siteId }, select: { timezone: true } }))
+  return businessDate(serverClock.now(), site.timezone)
 }
 
 export async function warehouseHome(caller: CommandCaller & Logger) {
@@ -65,7 +72,11 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
       ...(await customerGoodsRows(caller, context)),
     }
   })
-  const comesBack = await part('comesBack', may(SALES_RETURNS_RECEIVE), () => caller.withClient((db) => db.returnAuthorisation.count({ where: { siteId: context.siteId, status: { in: [...RECEIVING_STATUSES] } } })))
+  const comesBack = await part('comesBack', may(SALES_RETURNS_RECEIVE), async () => {
+    // Only what still comes: a return whose pieces are all here waits for Quality, not for the warehouse.
+    const { returns, more } = await returnsComing(caller, today)
+    return returns.length + more
+  })
   const putAway = await part('putAway', may(INVENTORY_TRANSFER), async () => {
     const { tasks, more } = await inbox(caller, now)
     const mine = tasks.filter((task) => (PUT_AWAY as readonly string[]).includes(task.kind))

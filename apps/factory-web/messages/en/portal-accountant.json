@@ -34,6 +34,8 @@
     },
     "someMissing_one": "{count} month of this period is not handed over yet: ask finance.",
     "someMissing_other": "{count} months of this period are not handed over yet: ask finance.",
+    "open": "Still open in {month}",
+    "openWords": "Written for you by {company}. A point goes from here when a later export finds it closed.",
     "noneYet": "Finance has not handed over any period yet",
     "noneYetBody": "A month appears here once finance has made its accounting export. Ask finance below.",
     "refusedTitle": "Not handed over yet"

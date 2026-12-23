@@ -10,7 +10,7 @@ import { RecordProblem, RecordSkeleton } from '../../../../quality/_shared/parts
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import type { CaseRecord } from '../../api'
-import { actionHeld, coverDraftOf, emptyReturnDraft, MOVE_ACTIONS, mailStatusKey, personPhrase, primaryOf, RECORD_TABS, recordHref, repairDraftOf, type MoveAction } from '../../model'
+import { actionHeld, coverDraftOf, emptyReturnDraft, MOVE_ACTIONS, mailStatusKey, personPhrase, primaryOf, RECORD_TABS, recordHref, BLANK_CASE_REPAIR, type MoveAction } from '../../model'
 import { NoticeLine, PriorityTag, ServiceMessages, StatusPill, useWords } from '../../parts'
 import type { ServiceRecordActions, ServiceRecordModel } from '../view-model'
 import { ActionsTab } from './ActionsTab'
@@ -115,7 +115,7 @@ function Body({ model, actions, thread }: { model: ServiceRecordModel; actions?:
   const menu: MenuItemDef[] = [
     ...(record.status === 'CLOSED' ? [] : others.map((action) => heldItem(`move-${action}`, t(`band.move.${action}`), moveHeldOf(action), () => actions?.onMove?.(action), action === 'close' ? 'danger' : undefined))),
     ...(primary?.kind === 'decide' ? [] : [heldItem('decide', record.warranty.decided ? t('warranty.decideAgain') : t('warranty.decide'), say(actionHeld(record, 'decideCover', offline, model.can)), () => actions?.onDialog?.({ kind: 'decide', draft: coverDraftOf(record), busy: false, notice: null }))]),
-    heldItem('repair', t('row.makeRepair'), say(actionHeld(record, 'makeRepair', offline, model.can)), () => actions?.onDialog?.({ kind: 'repair', draft: repairDraftOf(record), busy: false, notice: null })),
+    heldItem('repair', t('row.makeRepair'), say(actionHeld(record, 'makeRepair', offline, model.can)), () => actions?.onDialog?.({ kind: 'repair', draft: BLANK_CASE_REPAIR, busy: false, notice: null })),
     heldItem('return', t('row.makeReturn'), say(actionHeld(record, 'makeReturn', offline, model.can)), () => actions?.onDialog?.({ kind: 'return', draft: emptyReturnDraft('RETURN'), reasons: { items: null, problem: null }, busy: false, notice: null })),
     heldItem('link', t('linked.link'), say(actionHeld(record, 'link', offline, model.can)), () => actions?.onDialog?.({ kind: 'link', recordType: 'SalesOrder', q: '', found: { items: null, reading: false, problem: null }, picked: null, note: '', busy: false, notice: null })),
     { id: 'copy', label: model.copied ? t('common.copied', { number: record.number }) : t('common.copyNumber'), onSelect: () => actions?.onCopy?.() },

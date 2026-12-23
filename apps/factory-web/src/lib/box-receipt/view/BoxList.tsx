@@ -68,7 +68,7 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
   const t = useMemo(() => boxWords(words, door), [words, door])
   const locale = useLocale()
   const [open, setOpen] = useState(false)
-  const lines = contentLines(box, t)
+  const lines = contentLines(box, t, locale)
   const folds = lines.length > LINES_SHOWN
   const shown = folds && !open ? lines.slice(0, LINES_SHOWN) : lines
   return (

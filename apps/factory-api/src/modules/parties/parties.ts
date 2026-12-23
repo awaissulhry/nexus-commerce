@@ -21,6 +21,7 @@ import { endPartySessions } from '../../platform/auth/sessions/session-store'
 import { assertRequiredDocuments } from '../../platform/files/required/check'
 import { approveOnActivation, assertSupplierRoleKept } from '../purchasing/suppliers-depth/parties-hooks'
 import { actorOf } from '../../core/context'
+import { assertAdviserRoleMayGo } from './adviser-role'
 import { serverClock } from '../../core/time'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { afterCodeCursor, decodeCodeCursor, encodeCodeCursor } from './cursor'
@@ -395,6 +396,7 @@ export async function updateParty(caller: CommandCaller, partyId: string, body: 
       if (change.changed.includes('code') && (await codeTaken(tx, next.code, partyId))) throw codeConflict(next.code)
       // B-W2b-311: a party with supplier kinds or a supplier status keeps a supplier role (B-W2b-287's gap), in words.
       if (change.changed.includes('roles')) await assertSupplierRoleKept(tx, partyId, next.tradeName ?? next.legalName, current.roles, next.roles)
+      if (change.changed.includes('roles')) await assertAdviserRoleMayGo(tx, actorOf(context), { id: partyId, companyId: row.companyId }, current.roles, next.roles)
       const changes = Object.fromEntries(change.changed.map((field) => [field, next[field]])) as Partial<PartyFields>
       await tx.party.update({ where: { id: partyId }, data: { ...changes, roles: changes.roles ? [...changes.roles] : undefined }, select: { id: true } })
       const before = Object.fromEntries(change.changed.map((field: PartyField) => [field, current[field]]))

@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -76,6 +76,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   BASKETS: 'STRUCTURE',
   PRODUCT_RELEASE: 'STRUCTURE', // owr-ov-b3 (B9): WARN when the extra names the product's own code it may pass (`override`)
   SIZES_TO_FOLLOW: 'WARN', // owr-s2-ov2b (BLOCKS A11, A13): its known sizes print, the rest follow
+  CERTIFICATE_LATER: 'WARN', // a line that waits for its sizes: its product has no certificate either, and that takes days
   // What of a line's own way the floor cannot do (baskets/own-way): the baskets are made, and go it as far as they can.
   WAY_NO_PLACE: 'WARN',
   WAY_TWICE: 'WARN',
@@ -112,6 +113,11 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   NO_MEASURE_COMPARED: 'WARN',
   LABEL_RETIRED: 'WARN', // owr-ov-bmig (BLOCKS B10)
   NO_WORK_CENTRE: 'WARN', // owr-ov-bmig (BLOCKS B12)
+  // What the print's window says beside its questions, asked by a press that has no window ("Make the rest", "Start the rest").
+  DESIGN_WAITS: 'WARN',
+  DESIGN_BEFORE: 'WARN',
+  LEATHER_NOT_FOLLOWED: 'WARN',
+  MADE_FOR: 'WARN',
 })
 
 /**
@@ -256,6 +262,12 @@ export const severalSheetsWords = (seq: number, sheets: number): Words => ({
 export const sheetsOnOrderWords = (count: number): Words => ({
   en: count === 1 ? 'A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.' : `${count} sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.`,
   it: count === 1 ? 'Un foglio di misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quello. Mettetelo sulla riga della sua persona.' : `${count} fogli di misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelli. Mettete ognuno sulla riga della sua persona.`,
+})
+
+/** A line that does not start yet hides nothing: what its product lacks by law takes days, so it is said now. */
+export const certificateLaterWords = (product: string): Words => ({
+  en: `${product} has no valid certificate yet. Its pieces cannot start without it, also when their sizes are there: a certificate takes days.`,
+  it: `${product} non ha ancora un certificato valido. Senza, i suoi capi non possono partire, nemmeno quando ci sono le taglie: un certificato richiede giorni.`,
 })
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */

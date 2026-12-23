@@ -3,7 +3,7 @@
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Pencil, Send, ShieldCheck } from 'lucide-react'
+import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -11,8 +11,8 @@ import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
-import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type Repair, type RepairAction, type RepairKind } from '../../api'
-import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
+import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
+import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
 import type { IntakeDraft, RepairActions, RepairModel, RepairTab } from '../../view-model'
 import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, SafetyTag, say, useDayWords, useWords } from '../../view/parts'
 import { workHeldWords } from '../../estimate/model'
@@ -42,15 +42,6 @@ export function RepairRecordView({ model, actions, thread }: { model: RepairMode
   )
 }
 
-const NEXT_BY_STAGE: Partial<Record<Repair['stage'], RepairAction>> = {
-  AWAITING_GOODS: 'receive',
-  RECEIVED: 'estimate',
-  ESTIMATED: 'approve',
-  APPROVED: 'startRepair',
-  IN_REPAIR: 'finishRepair',
-  REPAIRED: 'ship',
-}
-
 function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?: RepairActions; thread?: ReactNode }) {
   const t = useWords()
   const { repair, prefix, can } = model
@@ -72,7 +63,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
   }
-  const next = NEXT_BY_STAGE[repair.stage] ?? null
+  const next = nextRepairAct(repair, (model.estimate?.value?.estimates.length ?? 0) > 0)
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
@@ -112,7 +103,11 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).
           meta: repair.safety.required ? <SafetyTag state={repair.safety.state} flag /> : undefined,
-          primary: next ? (
+          primary: next === 'safetyCheck' ? (
+            <Link className="nds-btn sm primary" href={`${base}?tab=safety`}>
+              {t('repair.action.safetyCheck')}
+            </Link>
+          ) : next ? (
             <Button size="sm" variant="primary" heldReason={held(next)} onClick={() => run(next)}>
               {t(`repair.action.${next}`)}
             </Button>
@@ -187,6 +182,8 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
   const found = repair.garment.found
   const owner = ownerName(repair.people, repair.ownerId, model.me)
   const set = (patch: Partial<IntakeDraft>) => actions?.onEditDraft?.(patch)
+  const reads = repair.customerReads
+  const officeOnly = onlyOffice(repair)
   return (
     <div className="fw-q-two">
       <Section
@@ -219,7 +216,16 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 ))}
               </Select>
             </Field>
-            <Field label={t('newRepair.problemLabel')} required htmlFor={ids.problem}>
+            {officeOnly && (
+              <div>
+                <p className="fw-q-hint">{t('intake.officeWords')}</p>
+                <p>{repair.problem}</p>
+                <Button size="sm" onClick={() => set({ problem: repair.problem })}>
+                  {t('intake.takeWords')}
+                </Button>
+              </div>
+            )}
+            <Field label={t('newRepair.problemLabel')} hint={t(repair.customerReads?.asSent ? 'intake.problemSent' : officeOnly ? 'intake.problemNew' : 'intake.problemHint')} required={!officeOnly} htmlFor={ids.problem}>
               <Textarea id={ids.problem} rows={3} value={edit.draft.problem} onChange={(event) => set({ problem: event.target.value })} />
             </Field>
             <div className="fw-q-form-two">
@@ -255,7 +261,19 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
             <div>
               <h3 className="fw-q-hint">{t('intake.words')}</h3>
               <p>{repair.problem}</p>
+              {reads && <p className="fw-q-hint">{reads.problem === repair.problem ? t('intake.readsThis') : reads.problem ? t('intake.readsOther', { words: reads.problem }) : t('intake.readsNone')}</p>}
             </div>
+            {repair.fitting && (
+              <div>
+                <h3 className="fw-q-hint">{t('intake.fitting', { day: dayWords(repair.fitting.fittedAt.slice(0, 10)) })}</h3>
+                <p className="fw-rr-said-lines">{repair.fitting.words ?? t('intake.fittingHeld')}</p>
+                {repair.fitting.words !== null && repair.stage !== 'SHIPPED' && repair.stage !== 'CANCELLED' && (
+                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'sheet', words: '', language: repair.fitting!.sheetLanguage })}>
+                    <Printer size={14} aria-hidden /> {t('sheet.print')}
+                  </Button>
+                )}
+              </div>
+            )}
             {repair.safety.required && !repair.garment.style && <Banner tone="warning" title={t('intake.unknownStyleSafety')} />}
           </div>
         )}
