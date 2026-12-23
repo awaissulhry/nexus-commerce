@@ -16,6 +16,7 @@ import {
   choicesOf,
   chosenPeriod,
   downloadHeld,
+  exportOf,
   exportRowsOf,
   invoiceFileIds,
   invoiceRowsOf,
@@ -65,6 +66,20 @@ describe('the address and the period picker', () => {
     expect(chosenPeriod({ period: null }, overview)).toBe('2026-10')
     expect(chosenPeriod({ period: '2026-Q3' }, overview)).toBe('2026-Q3')
     expect(chosenPeriod({ period: null }, overviewOf({ months: [] }))).toBeNull()
+  })
+
+  it('a notice opens the month of its export; a period in the address wins, an export nobody knows opens the newest month', () => {
+    const september = overviewOf().months.find((entry) => entry.month === '2026-09')!.exportIds[0]!
+    const at = (query: string) => {
+      const params = new URLSearchParams(query)
+      return chosenPeriod(addressOf(params), overviewOf(), exportOf(params))
+    }
+    expect(at(`export=${september}`)).toBe('2026-09')
+    expect(at(`export=${september}&period=2026-Q4`)).toBe('2026-Q4')
+    expect(at('export=0190f0e2-2680-7000-8000-000000009999')).toBe('2026-10')
+    expect(exportOf(new URLSearchParams('export=../elsewhere'))).toBeNull()
+    // Another period leaves the export of the notice behind.
+    expect(accountingHref('/p/STUDIO', '2026-08')).not.toContain('export')
   })
 
   it('offers each kind’s choices in the page’s language, the typed one among them', () => {
@@ -187,6 +202,15 @@ describe('SCR-268 design cases', () => {
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
     expect(html).toContain('Fatture elettroniche')
     expect(html).not.toContain('E-invoices')
+  })
+
+  it('what is still open stands under its month, in the office’s own words; a month with nothing open says nothing', () => {
+    const html = (id: string, locale: 'it' | 'en') =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'portal']) }, createElement(designScreen.view, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    expect(html('normal', 'en')).toMatch(/Still open in October 2026.*1 delivery without its invoice.*DDT 412.*2 payments not matched to what they pay.*Written for you by Officina Demo/s)
+    expect(html('normal', 'it')).toMatch(/Ancora aperto in ottobre 2026.*1 consegna senza la sua fattura/s)
+    expect(html('quarter', 'en').match(/Still open in/g)).toHaveLength(1)
+    expect(html('month-empty', 'en')).not.toContain('Still open in')
   })
 })
 

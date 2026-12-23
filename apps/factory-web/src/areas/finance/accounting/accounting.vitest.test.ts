@@ -377,6 +377,20 @@ function render(screen: DesignScreen<unknown>, model: unknown, locale: (typeof L
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model })))
 }
 
+describe('who has the month after its export', () => {
+  const made = (seenBy: string[], locale: 'en' | 'it') => {
+    const screen = accountingScreen as unknown as DesignScreen<unknown>
+    const model = screen.cases.find((item) => item.id === 'export-done')!.model
+    return render(screen, JSON.parse(JSON.stringify(model), (key, value) => (key === 'seenBy' ? seenBy : value)), locale)
+  }
+
+  it('the office reads by name who has it on their page; with nobody, that it hands the files over itself', () => {
+    expect(made(['Marta Esempio', 'Ugo Esempio'], 'en')).toContain('On the accountant&#x27;s page now, and told: Marta Esempio and Ugo Esempio.')
+    expect(made(['Marta Esempio'], 'it')).toContain('Già sulla pagina del commercialista, e avvisati: Marta Esempio.')
+    expect(made([], 'en')).toContain('Download the files and hand them to the accountant')
+  })
+})
+
 describe('every design case draws in both languages with no key or placeholder left on screen', () => {
   for (const screen of [accountingScreen, filesScreen] as unknown as DesignScreen<unknown>[]) {
     it(`${screen.screen}: ${screen.cases.length} cases × it, en`, () => {

@@ -12,7 +12,7 @@
     "readAt": "Letto alle {time}"
   },
   "layout": {
-    "long": "File nel formato predefinito di Nexus: il software del commercialista e il suo tracciato di importazione sono da confermare con il commercialista. Nulla viene inviato al commercialista né ad alcuna autorità: una persona consegna i file.",
+    "long": "File nel formato predefinito di Nexus: il software del commercialista e il suo tracciato di importazione sono da confermare con il commercialista. Nulla viene inviato a nessuna autorità. Il commercialista con accesso ha i file sulla sua pagina; senza, li consegna una persona.",
     "short": "Formato Nexus (da confermare)"
   },
   "notice": {
@@ -455,7 +455,7 @@
     "languageIt": "Italiano",
     "languageEn": "Inglese",
     "note": "Nota dell'esportazione",
-    "handOver": "Esportare crea i file e dà il numero all'esportazione. Nulla viene inviato: consegni tu i file al commercialista.",
+    "handOver": "Esportare crea i file e dà il numero all'esportazione. Il commercialista con accesso li ha sulla sua pagina da quel momento e viene avvisato. Nessuno ha accesso? Allora i file li consegni tu.",
     "making": "Preparazione dell'esportazione di {month}…",
     "makingDetail": "Il mese viene riletto, i file vengono creati, poi viene dato il numero.",
     "go": "Esporta {month} come {number}",
@@ -463,6 +463,7 @@
     "done_one": "{number} è pronta: {month}, {count} file.",
     "done_other": "{number} è pronta: {month}, {count} file.",
     "doneBody": "Scarica i file e consegnali al commercialista; poi blocca il mese.",
+    "doneSeen": "Già sulla pagina del commercialista, e avvisati: {names}. Puoi bloccare il mese.",
     "filesLabel": "I file di {number}",
     "openFiles": "Apri i file in una nuova scheda",
     "nothing": "Nulla è cambiato a {month} da {number}",
