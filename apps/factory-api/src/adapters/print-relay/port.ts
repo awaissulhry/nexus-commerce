@@ -69,4 +69,14 @@ export interface PrintRelayAdapter {
   readonly kind: PrintRelayKind
   /** Hands one job over; idempotent by job id. */
   submit(job: RelayJob): Promise<RelaySubmission>
+  /**
+   * Only the practice printer of a local copy (./fake.ts). It says itself what became of a job, and it takes the jobs of a DIRECT printer too: in a
+   * practice copy no tablet stands at the printer. A real relay's word comes by its own path (platform/print/jobs.ts applyRelayReport).
+   */
+  readonly practice?: PracticePrinter
+}
+
+export interface PracticePrinter {
+  /** The printer's word about a job it took, after a moment. null: it does not answer. */
+  says(job: RelayJob): Promise<'PRINTED' | null>
 }

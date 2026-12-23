@@ -175,9 +175,9 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
     seen: { at: days(-1.55), by: 'Anna Esempio' },
     closed: null,
     cancelled: null,
-    people: { count: 1, injured: 1, unnamed: 0, canOpen: true },
+    people: { count: 1, injured: 1, unnamed: 0, canOpen: true, doubt: false },
     actions: ACTIONS,
-    inail: { deadlines: [{ id: uid('7610', 1), state: 'DUE', status: 'DUE', countdown: countdown(9), version: 3 }], canOpen: true, law: 'D.Lgs. 81/2008 art. 18 c.1 r', rule: RULE },
+    inail: { question: null, deadlines: [{ id: uid('7610', 1), state: 'DUE', status: 'DUE', countdown: countdown(9), version: 3 }], canOpen: true, law: 'D.Lgs. 81/2008 art. 18 c.1 r', rule: RULE },
     photos: [
       { id: uid('7611', 1), name: 'photo-1.jpg', contentType: 'image/jpeg', sizeBytes: 182_000, availableAt: days(-1.57) },
       { id: uid('7611', 2), name: 'photo-2.jpg', contentType: 'image/jpeg', sizeBytes: 164_000, availableAt: days(-1.57) },
@@ -192,7 +192,7 @@ export function record(over: Partial<IncidentRecord> = {}): IncidentRecord {
 }
 
 export const PEOPLE: IncidentPerson[] = [
-  { id: uid('7612', 1), involvement: 'INJURED', employee: { id: uid('7613', 1), name: 'Luca Demo' }, outsideName: null, colleague: false, bodyParts: ['HAND', 'FINGER'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, filings: 1, version: 2 },
+  { id: uid('7612', 1), involvement: 'INJURED', employee: { id: uid('7613', 1), name: 'Luca Demo' }, outsideName: null, colleague: false, bodyParts: ['HAND', 'FINGER'], bodySide: 'LEFT', nature: 'CUT', firstAidGiven: true, sentToHospital: false, noDaysReport: false, filings: 1, version: 2 },
 ]
 
 export const FILINGS: InailFiling[] = [

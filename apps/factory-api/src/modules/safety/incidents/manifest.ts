@@ -43,6 +43,8 @@ export const manifest = defineManifest({
   'POST /safety/incidents/:incidentId/people': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'PATCH /safety/incidents/:incidentId/people/:personId': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'POST /safety/incidents/:incidentId/people/:personId/remove': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
+  'POST /safety/incidents/:incidentId/people/:personId/no-days-report': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
+  'POST /safety/incidents/:incidentId/people/:personId/days-report-open': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'POST /safety/incidents/:incidentId/filings/open': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'POST /safety/incidents/:incidentId/filings': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'PATCH /safety/incidents/:incidentId/filings/:filingId': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },

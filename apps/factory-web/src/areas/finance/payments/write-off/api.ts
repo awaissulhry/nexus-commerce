@@ -24,7 +24,7 @@ const unappliedSchema = z.object({
   payments: z.array(
     z.object({
       id: z.string(),
-      party: z.object({ id: z.string(), code: z.string(), legalName: z.string() }),
+      party: z.object({ id: z.string(), code: z.string(), name: z.string().optional(), legalName: z.string() }),
       receivedOn: z.string(),
       externalRef: z.string(),
       currency: z.string(),

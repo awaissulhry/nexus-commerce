@@ -1,12 +1,13 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
 import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
+import { keepFatalBell, questionOf } from './owed'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
 import { UNNAMED_HURT } from './store'
 
@@ -121,8 +122,9 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
     if (occurredAt && occurredAt.getTime() !== row.occurredAt.getTime()) await moveFatalDeadlines(tools, row, occurredAt)
     // The 24 hours of a fatal accident start with the word, not with the first thought of the report.
     const accident = { ...row, occurredAt: occurredAt ?? row.occurredAt }
-    if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident)
+    if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident, true)
     if (severity !== 'FATAL' && row.severity === 'FATAL') await endFatalReport(tools, accident)
+    if (severity === 'FATAL' || row.severity === 'FATAL') await keepFatalBell(tools, accident)
     tools.audit({ action: 'safety.editIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { ...data, ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}) } })
     changed(tools, row, 'EDITED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1 } }
@@ -156,17 +158,18 @@ export async function markSeen(caller: CommandCaller, incidentId: string, idempo
 const unnamedOf = (tx: CommandTx, incidentId: string) => tx.incidentPerson.count({ where: { incidentId, ...UNNAMED_HURT } })
 
 async function holds(tx: CommandTx, incidentId: string) {
-  const [actionsOpen, filingsWaiting] = await Promise.all([
+  const [actionsOpen, filingsWaiting, filed] = await Promise.all([
     tx.incidentAction.count({ where: { incidentId, status: 'OPEN' } }),
     tx.inailFiling.count({ where: { incidentId, status: { in: ['WAITING_CERTIFICATE', 'DUE'] } } }),
+    tx.inailFiling.count({ where: { incidentId, status: 'FILED' } }),
   ])
-  return { actionsOpen, filingsWaiting }
+  return { actionsOpen, filingsWaiting, filed }
 }
 
-/** POST /safety/incidents/:id/close. */
+/** POST /safety/incidents/:id/close: it asks what Today's row asks (./owed.ts), else one press would end what the law still wants. */
 export function closeIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.closeIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)), unnamed: await unnamedOf(tools.tx, row.id) }))
+    refuse(closeRefusal({ status: row.status as IncidentStatus, kind: row.kind as IncidentKind, severity: row.severity as IncidentSeverity | null, ...(await holds(tools.tx, row.id)), unnamed: await unnamedOf(tools.tx, row.id), question: (await questionOf(tools.tx, row.id)).question }))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CLOSED', closedAt: tools.now, closedById: actorIdOf(tools.context), version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.closeIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CLOSED' } })
     changed(tools, row, 'CLOSED', 'CLOSED')
@@ -180,21 +183,23 @@ export function reopenIncident(caller: CommandCaller, incidentId: string, body: 
     if (row.status !== 'CLOSED') refuse(refusalOf('NOT_CLOSED'))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'OPEN', closedAt: null, closedById: null, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.reopenIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'CLOSED' }, after: { status: 'OPEN' } })
+    await keepFatalBell(tools, row)
     changed(tools, row, 'REOPENED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1, status: 'OPEN' as const } }
   })
 }
 
-/** POST /safety/incidents/:id/cancel: a duplicate or a mistake; held like close (an open action or a waiting filing); final. */
+/** POST /safety/incidents/:id/cancel: a duplicate or a mistake; final, so it is no way round the close (cancelRefusal). */
 export function cancelIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.cancelIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)) }))
+    refuse(cancelRefusal({ status: row.status as IncidentStatus, severity: row.severity as IncidentSeverity | null, ...(await holds(tools.tx, row.id)) }))
     const reason = body.reason.trim().slice(0, INCIDENT_LIMITS.reason)
     // Made of a call for help and taken back as a mistake: the call has no report any more and waits again.
     const { helpCallId } = await tools.tx.incident.findUniqueOrThrow({ where: { id: row.id }, select: { helpCallId: true } })
     if (helpCallId) await callWaitsAgainInCommand(tools, helpCallId, row)
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
+    await keepFatalBell(tools, row)
     changed(tools, row, 'CANCELLED', 'CANCELLED')
     return { incident: { id: row.id, version: row.version + 1, status: 'CANCELLED' as const } }
   })

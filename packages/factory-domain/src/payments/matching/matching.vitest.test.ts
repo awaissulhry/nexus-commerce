@@ -151,8 +151,19 @@ describe('importing: the account and each line’s verdict', () => {
     expect(accountFor({ iban: null, currency: null }, accounts, null)).toEqual({ refusal: 'ACCOUNT_NEEDED' })
     expect(accountFor({ iban: 'IT60X0000000000000000123456', currency: 'EUR' }, accounts, 'A0')).toEqual({ refusal: 'ACCOUNT_DIFFERS' })
     expect(accountFor({ iban: null, currency: null }, accounts, 'A0')).toEqual({ refusal: 'ACCOUNT_OFF' })
-    expect(accountFor({ iban: 'IT27X0000000000000000370003', currency: 'EUR' }, accounts, null)).toEqual({ refusal: 'ACCOUNT_UNKNOWN' })
+    // Not here yet: a person is asked; one that was switched off is not asked again; a number that is no IBAN is refused.
+    expect(accountFor({ iban: 'IT60X0542811101000000123456', currency: null }, accounts, null)).toEqual({ asks: { iban: 'IT60X0542811101000000123456', currency: 'EUR' } })
+    expect(accountFor({ iban: 'IT81X0000000000000000370001', currency: 'EUR' }, accounts, null)).toEqual({ refusal: 'ACCOUNT_OFF' })
+    expect(accountFor({ iban: 'IT27X0000000000000000370004', currency: 'EUR' }, accounts, null)).toEqual({ refusal: 'ACCOUNT_UNKNOWN' })
     expect(accountFor({ iban: 'IT60X0000000000000000123456', currency: 'USD' }, accounts, null)).toEqual({ refusal: 'CURRENCY_DIFFERS' })
+  })
+
+  it('the first file of a company: the account in the file, else the one of its settings, is asked about; no account anywhere: said', () => {
+    const own = { iban: 'IT60X0542811101000000123456', currency: 'EUR' }
+    expect(accountFor({ iban: null, currency: null }, [], null, own)).toEqual({ asks: own })
+    expect(accountFor({ iban: null, currency: 'USD' }, [], null, own)).toEqual({ refusal: 'CURRENCY_DIFFERS' })
+    expect(accountFor({ iban: null, currency: null }, [], null)).toEqual({ refusal: 'NO_ACCOUNT' })
+    expect(accountFor({ iban: 'GB82WEST12345698765432', currency: 'GBP' }, [], null, own)).toEqual({ asks: { iban: 'GB82WEST12345698765432', currency: 'GBP' } })
   })
 
   it('NEW, DUPLICATE (the account has it) or ERROR; nothing new or unread lines refuse the import', () => {

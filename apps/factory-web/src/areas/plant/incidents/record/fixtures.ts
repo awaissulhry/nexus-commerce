@@ -28,7 +28,7 @@ function base(role: IncidentRoleDemo, tab: RecordTab, over: Partial<IncidentReco
       prefix: PREFIX,
       can,
       tab,
-      loaded: ready({ canManage: can.manage, canPeople: can.people, canClose: can.manage, people: { count: 1, injured: 1, unnamed: 0, canOpen: can.people }, ...incident }),
+      loaded: ready({ canManage: can.manage, canPeople: can.people, canClose: can.manage, people: { count: 1, injured: 1, unnamed: 0, canOpen: can.people, doubt: false }, ...incident }),
       people: { state: 'closed' },
       filings: { state: 'closed' },
       edit: null,
@@ -46,7 +46,7 @@ function RecordDesign({ model }: { model: RecordCase }) {
   return inIncidentShell(`/plant/incidents/${INCIDENT_IDS.cut}`, createElement(IncidentRecordView, { model: model.model }), model.role)
 }
 
-const closable = { actions: ACTIONS.map((action) => ({ ...action, status: 'DONE' as const, overdue: false })), inail: { deadlines: [{ id: FILED.id, state: 'FILED' as const, status: 'FILED' as const, countdown: null, version: 4 }], canOpen: true, law: RULE.law, rule: RULE } }
+const closable = { actions: ACTIONS.map((action) => ({ ...action, status: 'DONE' as const, overdue: false })), inail: { question: null, deadlines: [{ id: FILED.id, state: 'FILED' as const, status: 'FILED' as const, countdown: null, version: 4 }], canOpen: true, law: RULE.law, rule: RULE } }
 
 export const designScreen = defineDesignScreen<RecordCase>({
   screen: 'SCR-210-record',
@@ -65,7 +65,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     {
       id: 'anonymous',
       label: 'A hazard sent without a name',
-      model: base('safety', 'report', {}, { id: INCIDENT_IDS.oil, number: 'INC-2026-0010', kind: 'HAZARD', what: 'Olio sul pavimento vicino alla postazione di cucito 2.', severity: null, area: null, reporter: { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }, seen: null, people: { count: 0, injured: 0, unnamed: 0, canOpen: false }, actions: [], inail: { deadlines: [], canOpen: false, law: RULE.law, rule: RULE }, photos: [] }),
+      model: base('safety', 'report', {}, { id: INCIDENT_IDS.oil, number: 'INC-2026-0010', kind: 'HAZARD', what: 'Olio sul pavimento vicino alla postazione di cucito 2.', severity: null, area: null, reporter: { kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null }, seen: null, people: { count: 0, injured: 0, unnamed: 0, canOpen: false, doubt: false }, actions: [], inail: { question: null, deadlines: [], canOpen: false, law: RULE.law, rule: RULE }, photos: [] }),
       note: '"Sent without a name": no worker, no tablet. Not seen yet (the page marks it seen for a safety role).',
     },
     { id: 'actions', label: 'Actions tab', model: base('safety', 'actions'), note: 'Made into: a maintenance job (its link), a measure of the improvement plan; one overdue. Mark done N; Enter opens one.' },
@@ -109,14 +109,14 @@ export const designScreen = defineDesignScreen<RecordCase>({
     {
       id: 'filing-new',
       label: 'Record INAIL filing: a new one from the absence',
-      model: base('hr', 'authority', { filings: filingsOpen([]), people: open(PEOPLE), dialog: { kind: 'filing', draft: { ...filingDraftOf(null, PEOPLE), expectedAbsenceDays: '2' }, busy: false, problem: null, done: [] } }, { inail: { deadlines: [], canOpen: false, law: RULE.law, rule: RULE } }),
+      model: base('hr', 'authority', { filings: filingsOpen([]), people: open(PEOPLE), dialog: { kind: 'filing', draft: { ...filingDraftOf(null, PEOPLE), expectedAbsenceDays: '2' }, busy: false, problem: null, done: [] } }, { inail: { question: null, deadlines: [], canOpen: false, law: RULE.law, rule: RULE } }),
       note: '2 days: "calls for the statistical communication"; 0 days needs no filing (said, held).',
     },
     {
       // B-W2b-GF2 (Owner G505 A): a fatal or presumed fatal accident.
       id: 'filing-fatal',
       label: 'Record INAIL filing: a fatal or presumed fatal accident (24 hours)',
-      model: base('hr', 'authority', { filings: filingsOpen([]), people: open(PEOPLE), dialog: { kind: 'filing', draft: { ...filingDraftOf(null, PEOPLE), fatal: true }, busy: false, problem: null, done: [] } }, { inail: { deadlines: [], canOpen: false, law: RULE.law, rule: RULE } }),
+      model: base('hr', 'authority', { filings: filingsOpen([]), people: open(PEOPLE), dialog: { kind: 'filing', draft: { ...filingDraftOf(null, PEOPLE), fatal: true }, busy: false, problem: null, done: [] } }, { inail: { question: null, deadlines: [], canOpen: false, law: RULE.law, rule: RULE } }),
       note: 'Fatal ticked: no absence, no certificate; due 24 hours after the accident (DPR 1124/1965 art. 53), by any means.',
     },
     {
@@ -129,7 +129,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'closed', label: 'A closed incident: Reopen', model: base('safety', 'report', { notice: { tone: 'success', key: 'notice.closed', params: { number: 'INC-2026-0012' } } }, { ...closable, status: 'CLOSED', closed: { at: NOW, by: 'Anna Esempio' } }) },
     { id: 'cancel', label: 'Cancel the report (with the reason)', model: base('safety', 'report', { dialog: { kind: 'cancel', reason: 'Doppione di INC-2026-0011.', busy: false, problem: null } }, closable) },
     { id: 'photo', label: 'Add a photo (no faces)', model: base('safety', 'report', { dialog: { kind: 'photo', busy: false, problem: null } }) },
-    { id: 'late', label: 'A deadline late', model: base('safety', 'authority', {}, { inail: { deadlines: [{ id: FILINGS[0]!.id, state: 'OVERDUE', status: 'DUE', countdown: countdown(-2), version: 3 }], canOpen: true, law: RULE.law, rule: RULE } }) },
+    { id: 'late', label: 'A deadline late', model: base('safety', 'authority', {}, { inail: { question: null, deadlines: [{ id: FILINGS[0]!.id, state: 'OVERDUE', status: 'DUE', countdown: countdown(-2), version: 3 }], canOpen: true, law: RULE.law, rule: RULE } }) },
     { id: 'loading', label: 'Loading', model: base('safety', 'report', { loaded: { status: 'loading' } }) },
     { id: 'error', label: "Couldn't load", model: base('safety', 'report', { loaded: { status: 'error', problem: 'problem.unavailable' } }) },
     { id: 'not-found', label: 'Not found (or not yours to see)', model: base('safety', 'report', { loaded: { status: 'notFound' } }), note: 'An incident of a site the person does not reach answers "not found", as the API does.' },

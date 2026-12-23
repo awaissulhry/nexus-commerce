@@ -135,11 +135,23 @@ describe('the approval engine’s requests in the inbox (B-W2b-282’s gap: no T
     const finance = rowOf(await approvals('finance'), 'APPROVAL_TASK', task.id)
     expect(finance).toMatchObject({ category: 'APPROVAL', decide: 'REVIEW', state: 'PURCHASE_ORDER', record: { type: 'ApprovalTask', id: task.id }, companyId: A.companyA })
     expect(finance!.words.sentence).toMatchObject({ key: 'APPROVAL_TASK.PENDING', params: { taskKind: ['PURCHASE_ORDER'] } })
-    expect(finance!.sentence).toMatch(/^Waiting for your yes \(purchase order\): .+ to .+: 1 line, to be sent\.$/)
+    expect(finance!.sentence).toMatch(/^Say yes or no to a purchase order: .+ to .+: 1 line, to be sent\.$/)
     expect(finance!.why).toBe('Its approval rule names you or your role here, and someone else asked for it.')
     // Who asked holds approvals.decide too, and never sees their own request to decide; the Owner is not in the rule's role.
     expect(rowOf(await approvals('buyer'), 'APPROVAL_TASK', task.id)).toBeUndefined()
     expect(rowOf(await approvals('owner'), 'APPROVAL_TASK', task.id)).toBeUndefined()
+
+    // It changed after it was asked: nobody can say yes to it. Who decides is not pressed and reads who must ask again; who asked has the row.
+    const asked = await one<{ fingerprint: string }>(`SELECT fingerprint FROM "ApprovalTask" WHERE id = $1`, [task.id])
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, 'f'.repeat(asked.fingerprint.length)])
+    const held = rowOf(await approvals('finance'), 'APPROVAL_TASK', task.id)!
+    expect(held).toMatchObject({ severity: 'LOW', due: null, words: { sentence: { key: 'APPROVAL_TASK.CHANGED' } } })
+    expect(held.sentence).toMatch(/ must ask again\.$/)
+    const again = ((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items as Json[]).filter((row) => row.key.endsWith(task.id))
+    expect(again).toMatchObject([{ category: 'ALERT', severity: 'HIGH', why: 'You asked for it.', words: { sentence: { key: 'YES_AGAIN.CHANGED' } } }])
+    expect((await ok('finance', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, asked.fingerprint])
+    expect((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
 
     expect(await fanOutSince(['approval.requested'])).toBeGreaterThan(0)
     expect(await noticesOf(PEOPLE.finance, 'notifications.approval.taskAsked')).toMatchObject([{ category: 'APPROVAL', recordType: 'ApprovalTask', recordId: task.id, params: { taskId: task.id, kind: 'PURCHASE_ORDER' } }])

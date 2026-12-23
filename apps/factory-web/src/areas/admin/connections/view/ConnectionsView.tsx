@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { Pause, Play, Search } from 'lucide-react'
 import { Banner, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -459,10 +460,8 @@ function Residency({ model }: { model: ConnectionsViewModel }) {
 function BulkSwitchConfirm({ model, rows, actions }: { model: ConnectionsViewModel; rows: readonly ServiceRow[]; actions?: ConnectionsActions }) {
   const t = useT('admin-connections')
   const tAdmin = useT('admin')
-  const [reason, setReason] = useState('')
   const bulk = model.bulk ?? null
-  const key = bulk ? `${bulk.pause}|${bulk.ids.join('|')}` : ''
-  useEffect(() => setReason(''), [key])
+  const [reason, setReason] = useStateOf([bulk ? `${bulk.pause}|${bulk.ids.join('|')}` : ''], '')
   if (!bulk) return null
   const verb = bulk.pause ? 'pause' : 'resume'
   const chosen = bulk.ids.flatMap((id) => rows.filter((row) => row.id === id))
@@ -551,8 +550,7 @@ export function SwitchConfirm({
 }) {
   const t = useT('admin-connections')
   const tAdmin = useT('admin')
-  const [reason, setReason] = useState('')
-  useEffect(() => setReason(''), [confirm?.accountId, confirm?.pause])
+  const [reason, setReason] = useStateOf([confirm?.accountId, confirm?.pause], '')
   if (!confirm || !account) return null
   const verb = confirm.pause ? 'pause' : 'resume'
   const name = t(serviceNameKey(account))

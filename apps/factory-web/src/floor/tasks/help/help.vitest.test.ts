@@ -180,7 +180,7 @@ describe('a call for help never waits for a question', () => {
 
   it('with no network and nothing kept it says to call out loud; what was kept brings the buttons back, with no call and no person', () => {
     // The call for a person hurt goes all the same, so its button stands first and nothing says that nobody can be called.
-    expect(drawn('no-network')).toMatch(/Someone is hurt[^]*No network now[^]*goes out by itself when the network is back\. Call out loud too\./)
+    expect(drawn('no-network')).toMatch(/data-hurt-button="true"[^]*Someone is hurt[^]*No network now[^]*goes out by itself when the network is back\. Call out loud too\./)
     expect(drawn('no-network')).not.toMatch(/nobody can be called/)
     expect(drawn('no-answer')).toContain('The office does not answer now')
     const store = new Map<string, string>()
@@ -230,10 +230,11 @@ describe('the ambulance stands on every page of Help', () => {
     expect(drawn('tiles', '1122', 'ur')).toContain('کوئی بری طرح زخمی ہے؟ پہلے 1122 پر فون کریں۔')
   })
 
-  it('stands first where somebody is hurt or nobody can be called, else after what the page is for', () => {
-    // With no network the red button is first: the call goes by itself later. The number stands right under it.
+  it('stands first where somebody is hurt or nobody can be called (after the red button only), else after what the page is for', () => {
     const first = (id: string, words: string) => drawn(id).indexOf(LINE) < drawn(id).indexOf(words)
-    expect([first('call-safety', 'By mistake'), first('no-network', 'No network now'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
+    expect([first('call-safety', 'By mistake'), first('no-network', 'No network now'), first('no-answer', 'The office does not answer now'), first('saved-offline', 'line lamp')]).toEqual([true, true, true, true])
+    // Nobody can be called: the red button keeps the call and sends it by itself, so it stands above the number, and nothing between them.
+    for (const id of ['no-network', 'no-answer']) expect(drawn(id).split('data-hurt-button="true"')[1]!.split(LINE)[0], id).not.toMatch(/<(button|h1|p)\b/)
     expect(first('tiles', 'Someone is hurt')).toBe(false)
   })
 

@@ -31,7 +31,7 @@ export async function toInvoice(caller: CommandCaller, query: { readonly company
       orderId,
       number: first.orderNumber ?? '—',
       companyId: first.customer.companyId,
-      party: { id: first.customer.partyId, name: first.customer.legalName },
+      party: { id: first.customer.partyId, name: first.customer.name },
       amount: asMoney('price', lines.reduce((sum, line) => sum + ((line.netAmount as number | null) ?? 0), 0)),
       currency: prices.get(first.salesOrderLineId)?.currency ?? 'EUR',
       leftOn: first.day,

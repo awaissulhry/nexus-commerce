@@ -74,9 +74,12 @@ export interface SampleValue {
   readonly currency?: string | undefined
 }
 
+/** The words of a record nobody has, and of one beyond the reader's customers: the same. */
+export const PROFORMA_GONE: Readonly<Record<ProformaRecordType, string>> = Object.freeze({ Shipment: 'Shipment not found.', SampleShipment: 'Sample shipment not found.', DepositRequest: 'Deposit request not found.' })
+
 /** The proforma facts of a record, or 404 when the caller's scope does not reach it. */
 export async function proformaFactsOf(db: CommandTx, recordType: ProformaRecordType, recordId: string, asked: SampleValue = {}): Promise<ProformaFacts> {
-  if (!isUuid(recordId)) throw new NotFoundError(`${recordType} not found.`)
+  if (!isUuid(recordId)) throw new NotFoundError(PROFORMA_GONE[recordType])
   if (recordType === 'Shipment') return shipmentFacts(db, recordId)
   if (recordType === 'SampleShipment') return sampleFacts(db, recordId, asked)
   return depositFacts(db, recordId)
@@ -85,7 +88,7 @@ export async function proformaFactsOf(db: CommandTx, recordType: ProformaRecordT
 /** A shipment (customs): its goods priced as the order sells them, its parcels, weights and origin. */
 async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<ProformaFacts> {
   const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { id: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, number: true, status: true, shipTo: true } })
-  if (!shipment) throw new NotFoundError('Shipment not found.')
+  if (!shipment) throw new NotFoundError(PROFORMA_GONE.Shipment)
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
     select: { billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
@@ -199,9 +202,9 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
 /** A sample shipment (samples): its round's cells, valued by the person (or by the round's charge), for customs. */
 async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: SampleValue): Promise<ProformaFacts> {
   const shipment = await db.sampleShipment.findUnique({ where: { id: sampleShipmentId }, select: { id: true, roundId: true, partyId: true, direction: true, shipToAddressId: true, sentAt: true, carrierName: true } })
-  if (!shipment) throw new NotFoundError('Sample shipment not found.')
+  if (!shipment) throw new NotFoundError(PROFORMA_GONE.SampleShipment)
   const round = await db.sampleRound.findUnique({ where: { id: shipment.roundId }, select: { companyId: true, number: true, styleId: true, cells: true, chargeAmountMinor: true, chargeCurrency: true } })
-  if (!round) throw new NotFoundError('Sample shipment not found.')
+  if (!round) throw new NotFoundError(PROFORMA_GONE.SampleShipment)
   const style = await db.style.findUnique({ where: { id: round.styleId }, select: { code: true, name: true, hsCode: true, originCountry: true, netMassKg: true } })
   const company = await db.company.findUnique({ where: { id: round.companyId }, select: { currency: true } })
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true, language: true } })
@@ -264,7 +267,7 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
 /** A deposit request (prepayment): the amount asked, VAT included, at its order's (or quote's) rate, due on its day. */
 async function depositFacts(db: CommandTx, depositRequestId: string): Promise<ProformaFacts> {
   const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true, fiscalDocument: true } })
-  if (!request) throw new NotFoundError('Deposit request not found.')
+  if (!request) throw new NotFoundError(PROFORMA_GONE.DepositRequest)
   const order = request.orderId ? await db.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, customerRef: true, customerSeq: true, orderDate: true, billTo: true, language: true, paymentTerms: true } }) : null
   const version = request.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, billTo: true, language: true, quote: { select: { number: true, customerSeq: true } } } }) : null
   const vatLine = request.orderId

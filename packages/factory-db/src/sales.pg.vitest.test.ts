@@ -535,9 +535,18 @@ describe('a deposit request', () => {
       await expect(asOffice(`UPDATE "DepositRequest" SET status = $2::"DepositRequestStatus", "paidAt" = NULL, "statusNote" = 'Made up.' WHERE id = $1::uuid`, id, status), status).rejects.toThrow(/is PAID; it never changes/)
     }
     // Said paid by mistake (202612231505): it is asked for again, and only what the payment wrote goes with it.
-    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN' WHERE id = $1::uuid`, id)).rejects.toThrow(/is OPEN with the wrong payment time/)
-    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL, "dueDate" = "dueDate" + 7 WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
-    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL, amount = 1 WHERE id = $1::uuid`, id)).rejects.toThrow(/never change/)
+    // Only the command that says so by name opens it.
+    const takeBack = (set: string) =>
+      as(office(a), (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe('SELECT "factory_override_allow"(ARRAY[$1]::text[], $2) AS ok', 'TAKE_BACK_PAID', 'Made-up: said paid by mistake.')
+          return tx.$executeRawUnsafe(`UPDATE "DepositRequest" SET ${set} WHERE id = $1::uuid`, id)
+        }),
+      )
+    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
+    await expect(takeBack(`status = 'OPEN'`)).rejects.toThrow(/is OPEN with the wrong payment time/)
+    await expect(takeBack(`status = 'OPEN', "paidAt" = NULL, "dueDate" = "dueDate" + 7`)).rejects.toThrow(/is PAID; it never changes/)
+    await expect(takeBack(`status = 'OPEN', "paidAt" = NULL, amount = 1`)).rejects.toThrow(/never change/)
     // Not while a draft of its own invoice stands (202612231511: what is issued is weighed at the end of the transaction).
     const invoice = randomUUID()
     await as(office(a), (client) =>
@@ -560,7 +569,7 @@ describe('a deposit request', () => {
         select,
       }),
     )
-    const reopen = () => asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = $1::uuid`, id)
+    const reopen = () => takeBack(`status = 'OPEN', "paidAt" = NULL`)
     await expect(reopen()).rejects.toThrow(/has a draft of its deposit invoice; issue or delete it first/)
     await admin('DELETE FROM "Invoice" WHERE id = $1', [invoice])
     expect(await reopen()).toBe(1)

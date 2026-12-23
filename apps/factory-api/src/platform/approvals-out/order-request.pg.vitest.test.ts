@@ -187,6 +187,9 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     const walled = await as(salesB.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 404)
     expect(walled.error.message).toBe('Record not found.')
     await as(salesB.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`, undefined, 404)
+    // A question to customer A, by its own id: a question nobody has.
+    const asked = async (id: string) => [(await as(salesB.browser, 'GET', `/approvals-out/${id}`, undefined, 404)).error.message, (await as(salesB.browser, 'POST', `/approvals-out/${id}/withdraw`, { version: 1 }, 404)).error.message]
+    expect(await asked(sentAsk.id)).toEqual(await asked(newId()))
     // The designer is on no order of A's yet.
     await as(designer.browser, 'POST', '/approvals-out', ask(raceKit, [photo]), 404)
     await as(designer.browser, 'GET', `/approvals-out?recordType=PortalOrderRequest&recordId=${sent}`, undefined, 404)

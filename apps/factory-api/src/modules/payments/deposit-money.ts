@@ -1,6 +1,6 @@
 import type { CarryAllocation } from '@nexus/factory-domain/payments/deposit-carry'
 import { companiesAbroad } from '../invoicing/abroad'
-import { depositPlacesOf } from './deposit-waiting'
+import { depositPlacesOf, notOntoOf } from './deposit-waiting'
 import type { Reader } from './store'
 
 /**
@@ -33,10 +33,10 @@ export async function movable(db: Reader, request: { readonly id: string; readon
 
 /**
  * For the open items, the mails and the ladder: per order, the money its deposits hold that belongs on an invoice of the goods and is not there
- * yet, per request: a PAID deposit without an invoice of its own (NONE), and money that came after the goods left or were invoiced.
+ * yet, per request (`notOnto`: the invoices a person took it off again): a PAID deposit without an invoice of its own (NONE), and money that came after the goods left or were invoiced.
  */
-export async function depositsToCarry(db: Reader, orderIds: readonly string[]): Promise<Map<string, { depositRequestId: string; amount: number; ownInvoice: boolean }[]>> {
-  const out = new Map<string, { depositRequestId: string; amount: number; ownInvoice: boolean }[]>()
+export async function depositsToCarry(db: Reader, orderIds: readonly string[]): Promise<Map<string, { depositRequestId: string; amount: number; ownInvoice: boolean; notOnto: ReadonlySet<string> }[]>> {
+  const out = new Map<string, { depositRequestId: string; amount: number; ownInvoice: boolean; notOnto: ReadonlySet<string> }[]>()
   if (orderIds.length === 0) return out
   const requests = await db.depositRequest.findMany({
     where: { orderId: { in: [...new Set(orderIds)] }, status: { in: ['OPEN', 'PAID'] } },
@@ -56,7 +56,7 @@ export async function depositsToCarry(db: Reader, orderIds: readonly string[]): 
     // Most deposits have their own invoice for all their money: nothing more is read for them.
     if (held <= invoiced.filter((entry) => entry.depositRequestId === request.id).reduce((sum, entry) => sum + entry.grossTotal - entry.credits.reduce((notes, note) => notes + note.grossTotal, 0), 0)) continue
     const amount = asked ? (await movable(db, request)).reduce((sum, row) => sum + row.amount, 0) : held
-    if (amount > 0) out.set(request.orderId!, [...(out.get(request.orderId!) ?? []), { depositRequestId: request.id, amount, ownInvoice }])
+    if (amount > 0) out.set(request.orderId!, [...(out.get(request.orderId!) ?? []), { depositRequestId: request.id, amount, ownInvoice, notOnto: await notOntoOf(db, request.id) }])
   }
   return out
 }

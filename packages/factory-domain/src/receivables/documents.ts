@@ -208,7 +208,7 @@ export interface LetterDocumentInput {
   readonly action: ReminderAction
   readonly subject: string
   readonly body: string
-  readonly lines: readonly { readonly number: string; readonly issueDate: BusinessDate; readonly dueDate: BusinessDate; readonly daysLate: number; readonly claimed: MinorUnits }[]
+  readonly lines: readonly { readonly number: string; readonly issueDate: BusinessDate; readonly dueDate: BusinessDate; readonly dueDateKnown?: boolean; readonly daysLate: number; readonly claimed: MinorUnits }[]
   readonly amountDue: MinorUnits
   readonly interestAmount: MinorUnits | null
   readonly printedOn: BusinessDate
@@ -242,7 +242,7 @@ export function letterDocument(input: LetterDocumentInput): ComposedDocument {
     facts: [{ label: words.subject, value: input.subject }],
     table: {
       columns,
-      rows: input.lines.map((line) => [line.number, formatDate(line.issueDate, language), formatDate(line.dueDate, language), line.daysLate > 0 ? String(line.daysLate) : '', money(line.claimed)]),
+      rows: input.lines.map((line) => [line.number, formatDate(line.issueDate, language), line.dueDateKnown === false ? '' : formatDate(line.dueDate, language), line.dueDateKnown !== false && line.daysLate > 0 ? String(line.daysLate) : '', money(line.claimed)]),
     },
     totals: [
       { label: words.total, value: money(input.amountDue), strong: true },

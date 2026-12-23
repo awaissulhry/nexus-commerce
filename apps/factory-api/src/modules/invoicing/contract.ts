@@ -76,7 +76,7 @@ export const invoiceView = output({
   version: z.number().int(),
   companyId: id(),
   buyerPartyId: id(),
-  party: output({ code: z.string(), legalName: z.string() }),
+  party: output({ code: z.string(), name: z.string(), legalName: z.string() }),
   docType,
   status,
   numberSeriesId: id().nullable(),

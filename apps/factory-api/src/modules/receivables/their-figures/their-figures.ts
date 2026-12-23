@@ -8,6 +8,7 @@ import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { CorrectFiguresBody, RecordFiguresBody } from '@nexus/factory-domain/receivables-figures/contracts'
 import { compareFigures, FIGURES_REFUSAL_WORDS, figuresFromJson, figuresOf, figuresProblems, type Comparison, type FiguresRefusal, type OurBooks, type TheirFigures } from '@nexus/factory-domain/receivables-figures/figures'
 import { RECEIVABLES_THEIR_FIGURES_MANAGE } from '@nexus/factory-domain/receivables-figures/permissions'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, mayOn, officeContextOf, peopleOf, receivablesCommand, today, type Reader } from '../store'
@@ -76,7 +77,7 @@ const comparisonView = (comparison: Comparison) => ({
 async function viewsOf(db: Reader, context: OfficeContext, rows: readonly FiguresRow[]) {
   if (rows.length === 0) return []
   const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
-  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
+  const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row]))
   const fileIds = rows.flatMap((row) => (row.fileId ? [row.fileId] : []))
   const files = new Map(fileIds.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, originalName: true } })).map((row) => [row.id, row.originalName]))
   const people = await peopleOf(db, rows.map((row) => row.createdById))
@@ -93,7 +94,7 @@ async function viewsOf(db: Reader, context: OfficeContext, rows: readonly Figure
       figures: {
         id: row.id,
         company: { id: row.companyId, code: companies.get(row.companyId)?.code ?? '', name: companies.get(row.companyId)?.legalName ?? '' },
-        customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.get(row.partyId)?.legalName ?? '' },
+        customer: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: parties.has(row.partyId) ? partyNameOf(parties.get(row.partyId)!) : '' },
         asOf,
         currency: row.currency,
         theirs: { orders: theirs.orders.length, payments: theirs.payments.length, balance: asMoney('price', theirs.balance) },

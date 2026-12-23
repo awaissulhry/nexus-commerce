@@ -34,7 +34,7 @@ const FINDS_ITS_CUSTOMER = [
   'GarmentDowngrade', 'GarmentLabelPrint', 'GarmentLabelSpoil', 'GarmentProtectorLot', 'GarmentSerial', 'GoodsReceipt', 'GoodsReceiptLine',
   'HelpCall', 'Hide', 'InProcessCheck', 'IncomingInspection', 'Inquiry', 'Inspection', 'InspectionCheckResult', 'Invitation', 'Invoice', 'Item',
   'ItemColour', 'ItemGradeRule', 'ItemPlanning', 'ItemVariant', 'LabResult', 'LabelArtworkVersion', 'LabelTemplate', 'LandedCostAllocation', 'Lay',
-  'LeatherCostBasis', 'Location', 'Lot', 'LotDocument', 'MaterialCostUplift', 'MaterialRequirement', 'MaterialSubstitution',
+  'LeatherCostBasis', 'LinkEvidence', 'Location', 'Lot', 'LotDocument', 'MaterialCostUplift', 'MaterialRequirement', 'MaterialSubstitution',
   'MeasurementPagePlacement', 'MeasurementProfile', 'MeasurementSpec', 'Message', 'MoneyPress', 'MoqRule', 'MrpActionMessage', 'NcrConcession',
   'NcrContainmentAction', 'NcrDispositionLine', 'Nonconformance', 'Notification', 'OffStandardEntry', 'OneOffLink', 'OperationChecklistResult',
   'OperationScan', 'OrderBrandPrice', 'OrderChangeRequest', 'OrderCostLine', 'OrderDeliverTo', 'OrderFreezeRule', 'OrderGate', 'OrderLineAsk',

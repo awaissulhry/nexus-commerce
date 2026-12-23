@@ -4,6 +4,7 @@ import { addAction, cancelAction, doneAction, editAction, makeAction } from './a
 import {
   addActionContract,
   addFilingContract,
+  answerDaysContract,
   addPersonContract,
   announcePhotoContract,
   announceReceiptContract,
@@ -49,7 +50,7 @@ import {
   versionContract,
 } from './contract'
 import { announceFloorPhoto, announcePhoto, announceReceipt, completeFloorPhoto, completePhoto, completeReceipt, downloadPhoto } from './files'
-import { addFiling, editFiling, fileFiling, setNeeded } from './filings'
+import { addFiling, answerDays, editFiling, fileFiling, setNeeded } from './filings'
 import { hurtCallsWaiting, noReportOfCall, closeForgotten, takeBackNoReport } from './hurt-calls'
 import { bringRefusedBack, openRefusedReport, putRefusedAway, refusedReportsWaiting, reportFromRefused } from './refused-reports'
 import { cancelIncident, closeIncident, editIncident, markSeen, reopenIncident, setIncidentCall } from './lifecycle'
@@ -117,6 +118,8 @@ export default defineRoutes('safety.incidents', manifest, async (app) => {
   app.patch('/safety/incidents/:incidentId/people/:personId', { schema: editPersonContract }, async (request) => editPerson(request, request.params.incidentId, request.params.personId, request.body, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/:incidentId/people/:personId/remove', { schema: removePersonContract }, async (request) => removePerson(request, request.params.incidentId, request.params.personId, request.body, idempotencyKeyFrom(request)))
 
+  app.post('/safety/incidents/:incidentId/people/:personId/no-days-report', { schema: answerDaysContract }, async (request) => answerDays(request, request.params.incidentId, request.params.personId, true, request.body, idempotencyKeyFrom(request)))
+  app.post('/safety/incidents/:incidentId/people/:personId/days-report-open', { schema: answerDaysContract }, async (request) => answerDays(request, request.params.incidentId, request.params.personId, false, request.body, idempotencyKeyFrom(request)))
   app.post('/safety/incidents/:incidentId/filings/open', { schema: openFilingsContract }, async (request) => openFilings(request, request.params.incidentId))
   app.post('/safety/incidents/:incidentId/filings', { schema: addFilingContract }, async (request, reply) => {
     const answer = await addFiling(request, request.params.incidentId, request.body, idempotencyKeyFrom(request))

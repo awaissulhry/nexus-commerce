@@ -380,7 +380,8 @@ describe('customer-owned stock (SAL-306): never valued, never bought, never used
     expect(await receipt({ id: open })).toBe(1)
     await expect(update(office(), 'GoodsReceipt', open, `kind = 'STANDARD'`)).rejects.toThrow(/kind never changes/)
     const line = (changes: Record<string, unknown>) => copyRow(office(), 'GoodsReceiptLine', s.owned.receiptLineId, { id: randomUUID(), receiptId: open, ...changes })
-    await expect(line({ itemId: s.jacket.labelItemId, uom: 'PCS', quantity: 7, baseQuantity: 7 })).rejects.toThrow(/tracked by LOT or HIDE \(the lot names its owner; this one is NONE\)/)
+    // A thing we keep without lots comes in too: a customer's own always has a lot, which names its owner.
+    expect(await line({ seq: 90, itemId: s.jacket.labelItemId, uom: 'PCS', quantity: 7, baseQuantity: 7 })).toBe(1)
     const lineId = randomUUID()
     expect(await line({ id: lineId })).toBe(1)
     // Its lot is owned by the sender; a lot of a bought receipt by nobody; the owner a customer, set once.

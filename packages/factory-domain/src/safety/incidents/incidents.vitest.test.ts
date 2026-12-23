@@ -6,6 +6,7 @@ import { SAFETY_INCIDENTS_PERMISSIONS } from './permissions'
 import {
   anonymousRefusal,
   certificateRefusal,
+  cancelRefusal,
   closeRefusal,
   countdownOf,
   dueAtOf,
@@ -155,10 +156,22 @@ describe('a report', () => {
 
 describe('closing, the certificate, the filing and the photos', () => {
   it('holds the close while an action is open or a filing waits', () => {
-    expect(closeRefusal({ status: 'OPEN', actionsOpen: 0, filingsWaiting: 0 })).toBeNull()
-    expect(closeRefusal({ status: 'OPEN', actionsOpen: 1, filingsWaiting: 0 })?.code).toBe('ACTIONS_OPEN')
-    expect(closeRefusal({ status: 'OPEN', actionsOpen: 0, filingsWaiting: 1 })?.code).toBe('FILING_WAITING')
-    expect(closeRefusal({ status: 'CLOSED', actionsOpen: 0, filingsWaiting: 0 })?.code).toBe('NOT_OPEN')
+    const free = { kind: 'INJURY' as const, severity: 'FIRST_AID' as const, status: 'OPEN' as const, actionsOpen: 0, filingsWaiting: 0 }
+    expect(closeRefusal(free)).toBeNull()
+    expect(closeRefusal({ ...free, actionsOpen: 1 })?.code).toBe('ACTIONS_OPEN')
+    expect(closeRefusal({ ...free, filingsWaiting: 1 })?.code).toBe('FILING_WAITING')
+    expect(closeRefusal({ ...free, status: 'CLOSED' })?.code).toBe('NOT_OPEN')
+  })
+
+  it('an injury does not close while nobody said how serious it is; cancelling is no way round', () => {
+    const open = { status: 'OPEN' as const, actionsOpen: 0, filingsWaiting: 0 }
+    expect(closeRefusal({ ...open, kind: 'INJURY', severity: null, unnamed: 1, question: 'DAYS' })?.code).toBe('NO_SEVERITY')
+    for (const kind of ['NEAR_MISS', 'HAZARD'] as const) expect(closeRefusal({ ...open, kind, severity: null })).toBeNull()
+    for (const severity of ['LOST_DAYS', 'FATAL'] as const) expect(cancelRefusal({ ...open, severity, filed: 0 })?.code).toBe('CANCEL_SERIOUS')
+    expect(cancelRefusal({ ...open, severity: 'FATAL', filed: 1 })?.code).toBe('CANCEL_INAIL_HAS_IT')
+    expect(cancelRefusal({ ...open, severity: 'NONE', filed: 1 })?.code).toBe('CANCEL_INAIL_HAS_IT')
+    for (const severity of ['NONE', 'FIRST_AID', null] as const) expect(cancelRefusal({ ...open, severity, filed: 0 })).toBeNull()
+    expect(cancelRefusal({ ...open, severity: null, filed: 0, actionsOpen: 1 })?.code).toBe('ACTIONS_OPEN')
   })
 
   it('takes a certificate after the event and at the latest now; a filing after the certificate, with the certificate first', () => {

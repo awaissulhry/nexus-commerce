@@ -86,7 +86,7 @@ export const FINANCE_FILTERS: readonly FilterSource[] = [
     },
   }),
   filterSource(RECEIVABLES_FILTERS, receivablesDoor, RECEIVABLES_VIEW, {
-    customer: rowChoices(async ({ db, actor }) => (await owingParties(db, actor)).map((party) => ({ value: party.id, label: party.legalName }))),
+    customer: rowChoices(async ({ db, actor }) => (await owingParties(db, actor)).map((party) => ({ value: party.id, label: party.name }))),
     country: namedCodes('region', async ({ db, actor }) => (await owingParties(db, actor)).flatMap((party) => (party.country ? [party.country] : []))),
   }),
   filterSource(REMINDER_FILTERS, receivablesDoor, RECEIVABLES_VIEW, { customer: partyChoices((actor) => ({ paymentReminders: { some: reminderWall(actor) } }), 'shown') }),

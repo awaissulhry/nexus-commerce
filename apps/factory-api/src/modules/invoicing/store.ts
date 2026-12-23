@@ -15,6 +15,7 @@ import { sellerAbroadOf } from './abroad'
 // B-W2b-401 (FIN-095): a self-invoice holds a purchase's amounts (cost) and asks the supplier for no payment.
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { underpaymentWrittenOff } from '../payments/write-offs/sums'
+import { partyRef } from '../payments/store'
 
 /**
  * The invoicing module's reads (factory-db money.prisma Invoice, InvoiceLine): the columns every read names, the views
@@ -239,7 +240,7 @@ async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 
 /** The invoice record: header, buyer's name, lines, what is paid and credited on it and its balance. */
 export async function invoiceDetail(db: Reader, invoice: InvoiceRow) {
   const lines = await readLines(db, invoice.id)
-  const party = await db.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { code: true, legalName: true } })
+  const party = await db.party.findUnique({ where: { id: invoice.buyerPartyId }, select: { code: true, legalName: true, tradeName: true } })
   const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
   // B-W2a-61: the refunds paid on its credit notes (receivables.prisma Refund, PAID).
@@ -248,7 +249,7 @@ export async function invoiceDetail(db: Reader, invoice: InvoiceRow) {
   const balance = balanceOf(invoice, paid, credited, refunded, writtenOff)
   return {
     ...headerView(invoice),
-    party: party ?? { code: '', legalName: '' },
+    party: partyRef(party),
     lines: lines.map(lineView),
     paidAmount: asMoney('price', paid),
     creditedAmount: asMoney('price', credited),

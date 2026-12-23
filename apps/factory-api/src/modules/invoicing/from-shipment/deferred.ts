@@ -38,6 +38,7 @@ export async function deferredDue(caller: CommandCaller, query: QueueQuery) {
           companyId: customer.companyId,
           partyId: customer.partyId,
           code: customer.code,
+          name: customer.name,
           legalName: customer.legalName,
           invoiceTiming: customer.invoiceTiming,
           month: month.month,
@@ -50,7 +51,7 @@ export async function deferredDue(caller: CommandCaller, query: QueueQuery) {
         }
       }),
   )
-  groups.sort((a, b) => (a.deadline?.dueBy ?? '').localeCompare(b.deadline?.dueBy ?? '') || a.legalName.localeCompare(b.legalName) || a.month.localeCompare(b.month))
+  groups.sort((a, b) => (a.deadline?.dueBy ?? '').localeCompare(b.deadline?.dueBy ?? '') || a.name.localeCompare(b.name) || a.month.localeCompare(b.month))
   const count = (state: string) => groups.filter((group) => group.deadline?.state === state).length
   return { asOf: queue.asOf, counts: { groups: groups.length, open: count('OPEN'), dueSoon: count('DUE_SOON'), late: count('LATE') }, groups }
 }
