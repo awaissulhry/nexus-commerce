@@ -344,7 +344,8 @@ describe('the picks travel: to the order and the work order (CF1:03)', () => {
     // gh-s1-reads (glitch hunt 12-07, F13): the order read's batched artwork is the per-line read's, file for file, for every line.
     const lines = await admin<{ id: string; quoteLineId: string | null }>(`SELECT id, "quoteLineId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])
     const [batched, single] = await system().withClient(async (client) => [await orderLinesArtwork(client, lines), await Promise.all(lines.map((line) => artworkOf(client, { kind: 'ORDER', line })))] as const)
-    expect(lines.map((line) => batched.get(line.id))).toEqual(single)
+    // The order's read says one thing more of each: whether a newer version is there (order-request.pg asks it with two versions).
+    expect(lines.map((line) => batched.get(line.id)!.map(({ current, ...file }) => (expect(current).toBe(true), file)))).toEqual(single)
     expect(batched.get(orderLineId)!.map((file) => file.from)).toEqual(['QUOTE_LINE'])
   })
 
