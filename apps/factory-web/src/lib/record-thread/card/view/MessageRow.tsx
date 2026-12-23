@@ -343,10 +343,12 @@ export function MessageRow({
   const offers = rows.length > 0 || more.length > 0
   // owr-s1-5 (5.4; prototype chat.js :64, css v2.css :675-677): Reply and the bin as two round 24 buttons at the bubble's top corner (on
   // hover and keyboard focus; 60 % on touch) beside the arrow menu, which keeps the other actions (S1 lead: both).
+  // Never more than two beside the arrow: four of them stand outside the narrow chat. While OK is offered, the bin waits in the arrow's menu.
+  const offersOk = Boolean(say) && place.side === 'others' && !message.oks?.mine && message.offerOk !== true
   const quick =
     menu && !message.deleted ? (
       <>
-        {say && place.side === 'others' && !message.oks?.mine && message.offerOk !== true ? (
+        {say && offersOk ? (
           <button type="button" className="fw-rt-quick" aria-label={t('oks.say')} title={t('oks.say')} onClick={() => say('OK')}>
             <Check size={13} aria-hidden />
           </button>
@@ -356,7 +358,7 @@ export function MessageRow({
             <Reply size={13} aria-hidden />
           </button>
         ) : null}
-        {rows.includes('delete') ? (
+        {rows.includes('delete') && (!offersOk || menu.quickOnly) ? (
           <button type="button" className="fw-rt-quick is-bin" aria-label={t('act.delete')} title={t('act.delete')} onClick={() => menu.onPick('delete')}>
             <Trash2 size={13} aria-hidden />
           </button>
