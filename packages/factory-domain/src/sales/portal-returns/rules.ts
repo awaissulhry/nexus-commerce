@@ -145,8 +145,8 @@ export interface ReturnFacts {
   readonly dispositions: readonly ReturnDisposition[]
   /** The sizes the exchanged garments come in. */
   readonly exchangeSizes?: readonly (string | null)[]
-  /** The repairs of its pieces that already left us, by the day each went back to the customer. */
-  readonly sentBack?: readonly BusinessDate[]
+  /** The garments of its lines for repair, and the days those that left went back to the customer. */
+  readonly sentBack?: SentBack
 }
 
 /**
@@ -201,24 +201,30 @@ export const GRADE_WORDS: Readonly<Record<ReturnGrade, Words>> = Object.freeze({
   UNUSABLE: { en: 'Not usable', it: 'Non utilizzabile' },
 })
 
-/** One repaired piece that left, in the words of its row. */
-export const sentBackWords = (day: BusinessDate): Words => ({ en: `Sent back to you on ${dayWords(day, 'en')}`, it: `Rispedito a voi il ${dayWords(day, 'it')}` })
+/** The garments for repair (a line may hold several, each with a repair of its own), and the day each one that left went back. */
+export interface SentBack {
+  readonly pieces: number
+  readonly days: readonly BusinessDate[]
+}
 
-/** The repaired piece left: the return says so, in place of "we repair it and send it back". A sentence that stays true once it arrived. */
-function carriedOut({ dispositions, exchangeSizes, sentBack = [] }: ReturnFacts): NextStep {
-  const repairs = dispositions.filter((one) => one === 'REPAIR').length
-  const last = [...sentBack].sort().at(-1)
-  if (!last || repairs === 0) return { forYou: false, code: 'WE_CARRY_OUT', words: outcomeSentence(dispositions, exchangeSizes) }
+/** What went back of the garments for repair, in the words of a row; null while all of them are with us. True only for the garments that left. */
+export function sentBackWords({ pieces, days }: SentBack): Words | null {
+  const last = [...days].sort().at(-1)
+  if (!last) return null
   const [en, it] = [dayWords(last, 'en'), dayWords(last, 'it')]
-  if (sentBack.length < repairs) {
-    const all = outcomeSentence(dispositions, exchangeSizes)
-    return { forYou: false, code: 'PARTLY_SENT_BACK', words: { en: `${all.en} ${sentBack.length} of ${repairs} already went back to you, the last one on ${en}.`, it: `${all.it} Già rispediti ${sentBack.length} di ${repairs}, l’ultimo il ${it}.` } }
-  }
-  const rest = dispositions.filter((one) => one !== 'REPAIR')
-  const other = rest.length > 0 ? outcomeSentence(rest, exchangeSizes) : null
-  const went = repairs === 1 ? { en: `We sent it back to you on ${en}.`, it: `Ve lo abbiamo rispedito il ${it}.` } : { en: `We sent them back to you, the last one on ${en}.`, it: `Ve li abbiamo rispediti, l’ultimo il ${it}.` }
-  const what = repairs === 1 ? { en: 'The garment for repair: we sent it back to you on', it: 'Il capo in riparazione: ve lo abbiamo rispedito il' } : { en: 'The garments for repair: we sent them back to you, the last one on', it: 'I capi in riparazione: ve li abbiamo rispediti, l’ultimo il' }
-  return { forYou: false, code: 'SENT_BACK', words: other ? { en: `${other.en} ${what.en} ${en}.`, it: `${other.it} ${what.it} ${it}.` } : went }
+  if (days.length < pieces) return { en: `${days.length} of ${pieces} sent back to you, the last one on ${en}`, it: `Rispediti a voi ${days.length} di ${pieces}, l’ultimo il ${it}` }
+  return pieces > 1 ? { en: `All ${pieces} sent back to you, the last one on ${en}`, it: `Rispediti a voi tutti e ${pieces}, l’ultimo il ${it}` } : { en: `Sent back to you on ${en}`, it: `Rispedito a voi il ${it}` }
+}
+
+/** A repaired garment left: the return says so, and "we repair it and send it back" only while one is still with us. True once it arrived, too. */
+function carriedOut({ dispositions, exchangeSizes, sentBack }: ReturnFacts): NextStep {
+  const went = sentBack && dispositions.includes('REPAIR') ? sentBackWords(sentBack) : null
+  if (!went || !sentBack) return { forYou: false, code: 'WE_CARRY_OUT', words: outcomeSentence(dispositions, exchangeSizes) }
+  const all = sentBack.days.length >= sentBack.pieces
+  const still = all ? dispositions.filter((one) => one !== 'REPAIR') : dispositions
+  const before = still.length > 0 ? outcomeSentence(still, exchangeSizes) : null
+  const said = before === null ? went : { en: `${before.en} For repair: ${went.en.charAt(0).toLowerCase()}${went.en.slice(1)}`, it: `${before.it} In riparazione: ${went.it.charAt(0).toLowerCase()}${went.it.slice(1)}` }
+  return { forYou: false, code: all ? 'SENT_BACK' : 'PARTLY_SENT_BACK', words: { en: `${said.en}.`, it: `${said.it}.` } }
 }
 
 function outcomeSentence(dispositions: readonly ReturnDisposition[], sizes: readonly (string | null)[] = []): Words {

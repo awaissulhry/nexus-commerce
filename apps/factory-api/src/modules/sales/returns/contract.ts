@@ -598,7 +598,7 @@ export const amountCell = output({
   aboveValue: money.price(z.boolean()),
   brandAt: money.price(instant().nullable()),
   factoryAt: money.price(instant().nullable()),
-  /** The customer's door: what the credit notes that are out give back for the row (net), and the last one's number. */
+  /** The customer's door: what the credit notes that are out give back for the row (net), and their numbers. */
   credited: money.price(z.number().int().nullable()).optional(),
   creditNote: money.price(z.string().nullable()).optional(),
 })

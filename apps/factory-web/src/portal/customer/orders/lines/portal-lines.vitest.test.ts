@@ -67,6 +67,7 @@ describe('the order’s lines as the customer reads them', () => {
     expect(rowsOf([lineOf({ description: 'RS27 Race suit No. 27 - Red, made to measure' })])[0]!.note).toBeNull()
     // Made for a return: the page says so, without the product behind it.
     expect(rowsOf([lineOf({ description: 'Sostituzione per il reso #4, riga 10: RS27 Race suit No. 27 - Red' })])[0]!.note).toBe('Sostituzione per il reso #4, riga 10')
+    expect(rowsOf([lineOf({ description: 'Replacement for return #4 line 10: For the Rome shop' })])[0]!.note).toBe('Replacement for return #4 line 10: For the Rome shop')
     expect(rowsOf([lineOf({ description: 'Old words', customerNote: 'Logo back' } as Partial<OrderLine>)])[0]!.note).toBe('Logo back')
   })
   it('a made-to-measure line says whose it is', () => {

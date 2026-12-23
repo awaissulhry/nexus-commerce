@@ -108,19 +108,26 @@ export const knownOf =
     return style ? { ownLabel: style.ownLabel, productType: style.productType ?? null, kindName: style.kindName ?? null, picture: style.picture ?? null } : null
   }
 
+type Described = { readonly description: string | null; readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly name: string } | null }
+
 /**
  * The words a person wrote in a line's description (an older line carries the customer's words there); null where the server filled it
  * itself with the product and its colour ("SUIT-27 Race suit - Red", factory-domain sales/orders/line-words), in whatever language: no note.
+ * A line made for a return begins with the server's own words ("Replacement for return #4 line 10: "): what a person wrote behind them is
+ * read with them.
  */
-export function typedDescriptionOf(line: { readonly description: string | null; readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly name: string } | null }): string | null {
+export function typedDescriptionOf(line: Described): string | null {
   const words = line.description?.trim() ?? ''
   if (words === '') return null
   if (!line.style) return words
   const { code, name } = line.style
-  // A line made for a return begins with the server's own words: a note is never written over them.
-  const made = ownHeadOf(words) !== '' || words.startsWith(`${code} ${name}`.trim()) || unwrittenWordsOf(words, { code, colour: line.colourway?.name ?? '', names: [name] }) !== null
+  const said = words.slice(ownHeadOf(words).length)
+  const made = said.startsWith(`${code} ${name}`.trim()) || unwrittenWordsOf(said, { code, colour: line.colourway?.name ?? '', names: [name] }) !== null
   return made ? null : words
 }
+
+/** May a new note be written in the description itself? Only over a person's own words, never over the server's beginning of a line made for a return. */
+export const noteStandsInDescription = (line: Described): boolean => ownHeadOf(line.description ?? '') === '' && typedDescriptionOf(line) !== null
 
 /** A new line asked, as a row of the grid reads one. `material`: the pick of its Material choice. */
 export function askInOf(ask: LineAsk, known: KnownProduct | null): OrderAskIn {

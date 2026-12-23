@@ -47,10 +47,11 @@ describe('the goods wait to be sent back', () => {
   })
 })
 
-describe('the repaired piece left', () => {
-  const page = (repair: { id: string | null; sentBack: string | null } | null, locale: 'en' | 'it' = 'en'): string => {
+describe('a repaired garment left', () => {
+  const SENT = { en: 'Sent back to you on 23 Dec', it: 'Rispedito a voi il 23 dic' }
+  const page = (repairs: { id: string | null; sentBack: string | null }[], sentBack: { en: string; it: string } | null, locale: 'en' | 'it' = 'en'): string => {
     const record = returnRecord('INSPECTED')
-    const inspection = [{ ...record.progress.inspection[0]!, outcome: { code: 'REPAIR', words: { en: 'x', it: 'x' } }, repair }]
+    const inspection = [{ ...record.progress.inspection[0]!, outcome: { code: 'REPAIR', words: { en: 'x', it: 'x' } }, repairs, sentBack }]
     return renderToStaticMarkup(
       createElement(
         I18nProvider,
@@ -60,14 +61,19 @@ describe('the repaired piece left', () => {
     )
   }
   it('the page says when, and leads to the repair', () => {
-    const left = page({ id: 'rep-1', sentBack: '2026-12-23' })
-    expect(left).toContain('Sent back to you on')
+    const left = page([{ id: 'rep-1', sentBack: '2026-12-23' }], SENT)
+    expect(left).toContain(SENT.en)
     expect(left).toContain('href="/p/EXAMPLE/returns/repairs/rep-1"')
     expect(left).not.toContain('Nothing yet.')
-    expect(page({ id: 'rep-1', sentBack: '2026-12-23' }, 'it')).toContain('Rispedito a voi il')
+    expect(page([{ id: 'rep-1', sentBack: '2026-12-23' }], SENT, 'it')).toContain(SENT.it)
   })
-  it('still with us: the way is there too; no repair: nothing is said', () => {
-    expect(page({ id: 'rep-1', sentBack: null })).toContain('Repair: with us')
-    expect(page(null)).not.toContain('/returns/repairs/')
+  it('two garments of one line: the way to each of them, and where each one is', () => {
+    const both = page([{ id: 'rep-1', sentBack: null }, { id: 'rep-2', sentBack: '2026-12-23' }], { en: '1 of 2 sent back to you, the last one on 23 Dec', it: 'x' })
+    for (const words of ['1 of 2 sent back to you', '/returns/repairs/rep-1', '/returns/repairs/rep-2', '(1/2): Repair: with us', '(2/2): Sent back to you on']) expect(both).toContain(words)
+  })
+  it('still with us: the way is there too; no repair, or a reader without the way: nothing is said', () => {
+    expect(page([{ id: 'rep-1', sentBack: null }], null)).toContain('Repair: with us')
+    expect(page([], null)).not.toContain('/returns/repairs/')
+    expect(page([{ id: null, sentBack: null }], null)).not.toContain('/returns/repairs/')
   })
 })

@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { CASE_LIMITS, type SentBack } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { photoOrder } from '@nexus/factory-domain/files/order' // s4 (N30)
 import type { CommandTx } from '../../../core/command'
@@ -214,7 +214,7 @@ export async function creditNotesOf(db: Reader, lineIds: readonly string[]): Pro
   return rows.map((row) => ({ id: row.id, number: row.number, issueDate: dayOrNull(row.issueDate), pdfFileId: row.pdfFileId }))
 }
 
-/** What the credit notes of a customer that are out give back for each of these return lines (net), and the last one's number. */
+/** What the credit notes of a customer that are out give back for each of these return lines (net), and their numbers. */
 export async function creditedOf(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, { readonly credited: number; readonly creditNote: string | null }>> {
   const out = new Map<string, { credited: number; creditNote: string | null }>()
   if (lineIds.length === 0) return out
@@ -223,18 +223,31 @@ export async function creditedOf(db: Reader, partyId: string, lineIds: readonly 
     select: { returnLineId: true, netAmount: true, invoice: { select: { number: true } } },
     orderBy: [{ invoice: { issueDate: 'asc' } }, { id: 'asc' }],
   })
-  for (const row of rows) if (row.returnLineId) out.set(row.returnLineId, { credited: (out.get(row.returnLineId)?.credited ?? 0) + Math.abs(row.netAmount), creditNote: row.invoice.number })
+  for (const row of rows) if (row.returnLineId) out.set(row.returnLineId, { credited: (out.get(row.returnLineId)?.credited ?? 0) + Math.abs(row.netAmount), creditNote: [...new Set([out.get(row.returnLineId)?.creditNote, row.invoice.number])].filter(Boolean).join(', ') || null })
   return out
 }
 
-/** The repair of each of these return lines of a customer, and the day it went back (null: still with us). A cancelled one is none. */
-export async function repairsOfLines(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, { readonly id: string; readonly sentBack: BusinessDate | null }>> {
-  if (lineIds.length === 0) return new Map()
-  const rows = await db.repairOrder.findMany({ where: { partyId, returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, select: { id: true, returnLineId: true, stage: true, shippedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  return new Map(rows.map((row) => [row.returnLineId!, { id: row.id, sentBack: row.stage === 'SHIPPED' && row.shippedAt ? businessDate(row.shippedAt) : null }]))
+/** A garment's repair: where the customer opens it, and the day it went back (null: still with us). */
+export interface LineRepair {
+  readonly id: string
+  readonly sentBack: BusinessDate | null
 }
-/** The days the repairs of these lines went back. */
-export const sentBackOf = (repairs: ReadonlyMap<string, { readonly sentBack: BusinessDate | null }>, lines: readonly { readonly id: string }[]): BusinessDate[] => lines.flatMap((line) => repairs.get(line.id)?.sentBack ?? [])
+
+/** The repairs of each of these return lines of a customer, oldest first: one for each garment that came back. A cancelled one is none. */
+export async function repairsOfLines(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, readonly LineRepair[]>> {
+  const out = new Map<string, LineRepair[]>()
+  if (lineIds.length === 0) return out
+  const rows = await db.repairOrder.findMany({ where: { partyId, returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, select: { id: true, returnLineId: true, stage: true, shippedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  for (const row of rows) out.set(row.returnLineId!, [...(out.get(row.returnLineId!) ?? []), { id: row.id, sentBack: row.stage === 'SHIPPED' && row.shippedAt ? businessDate(row.shippedAt) : null }])
+  return out
+}
+
+/** The garments for repair on these lines (those that came back, a repair made or not yet), and the days of those that left. */
+export function sentBackOf(repairs: ReadonlyMap<string, readonly LineRepair[]>, lines: readonly { readonly id: string; readonly disposition: string | null; readonly receivedQuantity: number }[]): SentBack {
+  const forRepair = lines.filter((line) => line.disposition === 'REPAIR')
+  const own = forRepair.map((line) => repairs.get(line.id) ?? [])
+  return { pieces: forRepair.reduce((sum, line, index) => sum + Math.max(line.receivedQuantity, own[index]!.length, 1), 0), days: own.flat().flatMap((repair) => repair.sentBack ?? []) }
+}
 
 /** The CAPA (or 8D) a complaint was escalated to, the newest not cancelled; null when none. */
 export interface ComplaintCapa {

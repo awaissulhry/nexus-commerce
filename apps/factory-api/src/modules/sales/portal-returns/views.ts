@@ -20,6 +20,8 @@ import {
   OUTCOME_WANTED_WORDS,
   returnMilestones,
   returnNextStep,
+  sentBackWords,
+  type SentBack,
   RETURN_STATE_WORDS,
   returnStateOf,
   returnTakesPhotos,
@@ -88,7 +90,7 @@ const rmaRef = (row: CaseRma) => ({ type: RETURN_RECORD, id: row.id })
 const complaintRef = (row: CaseComplaint) => ({ type: COMPLAINT_RECORD, id: row.id })
 
 /** A return in the cases list. */
-function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null, sentBack: readonly BusinessDate[]) {
+function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null, sentBack: SentBack) {
   const status = readStatusOf(row, tasks)
   const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), sentBack, dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
   const open = isOpenReturn(status)
@@ -258,8 +260,9 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
           received: line.receivedQuantity,
           grade: line.grade ? { code: line.grade, words: GRADE_WORDS[line.grade as ReturnGrade] } : null,
           outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: dispositionWordsOf(w2aDispositionOf(line.disposition)!, [line.exchangeSize]) } : null,
-          // The way to its own page: for who signs in, a link's visitor has none.
-          repair: ((repair) => (repair ? { id: options.opensRepairs ? repair.id : null, sentBack: repair.sentBack } : null))(repairs.get(line.id)),
+          // One for each garment, with the way to its own page for who signs in: a link's visitor has none.
+          repairs: (repairs.get(line.id) ?? []).map((repair) => ({ id: options.opensRepairs ? repair.id : null, sentBack: repair.sentBack })),
+          sentBack: sentBackWords(sentBackOf(repairs, [line])),
         })),
       creditNotes: credits,
       replacementOrder: replacement ? { id: replacement.id, number: customerRefOrDash('ORDER', replacement.customerSeq) } : null,

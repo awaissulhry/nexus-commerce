@@ -177,7 +177,6 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const removed = line.removedAt !== null
     const byYou = removed && line.removedById !== null && read.yours.has(line.removedById)
     const decided = line.disposition !== null
-    const sentBack = read.repairs.get(line.id)?.sentBack ?? null
     return {
       id: line.id,
       seq: line.seq,
@@ -194,7 +193,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
       reasonNote: line.reasonNote,
       serial: line.serial,
       wish: rowWishOf(line.outcomeWanted),
-      state: sentBack ? sentBackWords(sentBack) : rowStateWords(status, line),
+      state: sentBackWords(sentBackOf(read.repairs, [line])) ?? rowStateWords(status, line),
       photos: photosOf(LINE_RECORD, line.id),
       removed: removed ? { at: toUtcIso(line.removedAt!), byYou, reason: byYou ? line.removeReason : null } : null,
       money: amountCellView(removed ? null : read.cells.get(line.id)),

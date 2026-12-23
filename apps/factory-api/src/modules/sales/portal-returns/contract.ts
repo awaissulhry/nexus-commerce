@@ -122,7 +122,7 @@ const returnRecord = output({
     sendToAddress: words.nullable(),
     instructions: z.boolean(),
     parcels: z.array(output({ receivedAt: at, parcels: z.number().int(), carrier: z.string().nullable(), trackingNumber: z.string().nullable() })),
-    inspection: z.array(output({ seq: z.number().int(), received: z.number().int(), grade: codeWords.nullable(), outcome: codeWords.nullable(), repair: output({ id: id().nullable(), sentBack: day.nullable() }).nullable() })),
+    inspection: z.array(output({ seq: z.number().int(), received: z.number().int(), grade: codeWords.nullable(), outcome: codeWords.nullable(), repairs: z.array(output({ id: id().nullable(), sentBack: day.nullable() })), sentBack: words.nullable() })),
     /** Credit notes that credit the return (issued), for roles with the price grain; their PDF opens through the customer documents. */
     creditNotes: z.array(output({ id: id(), number: z.string().nullable(), issueDate: day.nullable(), pdfFileId: id().nullable() })),
     replacementOrder: numbered.nullable(),
