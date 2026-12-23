@@ -395,7 +395,7 @@ describe('owb-po3: the New order window', () => {
     expect(win).toContain("size={sent ? 'lg' : 'full'}")
     expect(win).toContain('icon={sent ? Check : editing ? null : Mail}')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
-    expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
+    expect(win).toMatch(/words: model\.asks\?\.act \?\? t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page (owr-portal-fa H1, moved pin: after Send the
     // orders page with `?sent=<id>`, its green line — prototype app.js:148)
     const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
