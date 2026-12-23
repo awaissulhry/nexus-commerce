@@ -9,6 +9,7 @@ import {
   leatherFactsContract,
   leadTimeContract,
   listMaterialsContract,
+  materialChoicesContract,
   reactivateMaterialContract,
   standardCostContract,
   updateColourContract,
@@ -16,6 +17,8 @@ import {
 } from './contract'
 import { leatherFacts } from './leather-facts'
 import { manifest } from './manifest'
+import { readStyleFor } from '../bom/store'
+import { materialChoices } from './pick'
 import { createMaterial, getMaterial, listMaterials, moveMaterial, setLeadTime, setStandardCost, updateMaterial } from './materials'
 // B-W2b-328 (SCM-186): colour and size variants of one material.
 import { addVariants, addVariantsContract, bomSizes, bomSizesContract, listVariants, listVariantsContract, updateVariant, updateVariantContract } from './variants'
@@ -28,6 +31,8 @@ import { addVariants, addVariantsContract, bomSizes, bomSizesContract, listVaria
  */
 export default defineRoutes('product.materials', manifest, async (app) => {
   app.get('/product/materials', { schema: listMaterialsContract }, async (request) => listMaterials(request, request.query))
+
+  app.get('/product/styles/:styleId/material-choices', { schema: materialChoicesContract }, async (request) => materialChoices(request, await readStyleFor(request, request.params.styleId), request.query.q))
 
   app.get('/product/leather-facts', { schema: leatherFactsContract }, async (request) => leatherFacts(request, request.query))
 

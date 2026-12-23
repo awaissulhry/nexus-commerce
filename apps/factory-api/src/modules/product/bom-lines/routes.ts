@@ -7,6 +7,8 @@ import { manifest } from './manifest'
 import { setOutput } from './output'
 import { depthViewOf, loadDepth } from './store'
 import { changeSupply, setSupply } from './supply'
+import { readsLibrary } from '../materials/pick'
+import { contextOf } from '../materials/store'
 
 /**
  * BOM lines in depth (product module, B-W2b-228; features PRD-083, PRD-084, PRD-099, PRD-108): a line's alternates first
@@ -18,7 +20,9 @@ import { changeSupply, setSupply } from './supply'
 export default defineRoutes('product.bom-lines', manifest, async (app) => {
   app.get('/product/styles/:styleId/revisions/:revisionId/bom/depth', { schema: getDepthContract }, async (request) => {
     const { style, revision } = await readRevisionFor(request, request.params.styleId, request.params.revisionId)
-    return { depth: await request.withClient(async (client) => depthViewOf(await loadDepth(client, style, revision))) }
+    const depth = await request.withClient(async (client) => depthViewOf(await loadDepth(client, style, revision)))
+    // No supplier for who does not read the library of materials (the factory designer); the writes below ask for the right to change the list.
+    return { depth: readsLibrary(contextOf(request), style.companyId) ? depth : { ...depth, lines: depth.lines.map((line) => ({ ...line, supplier: null })) } }
   })
 
   app.post('/product/styles/:styleId/revisions/:revisionId/bom/lines/:lineId/alternates', { schema: addAlternateContract }, async (request, reply) =>

@@ -22,7 +22,7 @@ import { useDoor } from '../leaving/use-door'
 import { newLabelsCame } from '../leaving/labels-came'
 import { versionNow } from '../leaving/version-now'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
+import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
@@ -89,6 +89,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
 
   // ── reading ──
   const turn = useRef(0)
+  /** What was read last: what is typed was typed for its boxes. */
+  const seen = useRef<PackFacts | null>(null)
   /** The version it has since a label was printed in the door's question. Null: the one that was read. */
   const moved = useRef<number | null>(null)
   const read = useCallback(
@@ -100,7 +102,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         if (mine !== turn.current) return
         moved.current = null
         setFacts(next)
-        setDraft(keep ? { ...keep, way, warehouseId } : { ...draftOf(next, locale), way })
+        setDraft(keep ? { ...draftKept(keep, seen.current, next, locale), way, warehouseId } : { ...draftOf(next, locale), way })
+        seen.current = next
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
         if (mine !== turn.current) return

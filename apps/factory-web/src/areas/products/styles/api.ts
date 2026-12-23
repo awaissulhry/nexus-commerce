@@ -4,6 +4,7 @@ import { costDiffView, costSheetView, type CostDiffView, type CostSheetView } fr
 import { bomView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { complianceDocumentDetail, styleComplianceView, type ComplianceDocumentDetail, type StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import { materialRow, materialView, type MaterialRow, type MaterialView } from '@nexus/factory-domain/product/materials/contracts'
+import { materialChoice, type MaterialChoice } from '@nexus/factory-domain/product/materials/pick'
 import { leathersView, type LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import { operationRow, routingView, type OperationRow, type RoutingView } from '@nexus/factory-domain/product/routing/contracts'
 import { scaleRow, type ScaleRow } from '@nexus/factory-domain/product/sizes/contracts'
@@ -330,6 +331,24 @@ export function findMaterials(api: ApiClient, q: string, companyId: string | nul
   // Picked from the list, the field holds "CODE · Name": the code alone finds it again.
   const words = q.split(' · ')[0]!.trim()
   return api.get('/product/materials', { query: { q: words || undefined, limit: 20, companyId: companyId ?? undefined }, schema: materialPage }).then((answer) => answer.materials)
+}
+
+const choices = z.object({ materials: z.array(materialChoice) })
+
+/** A material as "Add a material" finds it. */
+export type FoundMaterial = Pick<MaterialRow, 'id' | 'code' | 'name' | 'kind' | 'baseUom' | 'consumptionUom' | 'purchaseUom'> & {
+  readonly defaultSupplier?: MaterialRow['defaultSupplier']
+  readonly colourCount: number
+  /** Its colours came with it: who picks without reading the library asks for no record of its own. */
+  readonly colours?: MaterialChoice['colours']
+}
+/** Which door finds a material for this person: the library, else what may go into this one product (name, code, colours); null: neither. */
+export const finderOf = (permissions: readonly string[]): 'library' | 'pick' | null => (permissions.includes('product.materials.view') ? 'library' : permissions.includes('product.materials.pick') ? 'pick' : null)
+export async function findToAdd(api: ApiClient, permissions: readonly string[], q: string, style: { readonly id: string; readonly companyId: string | null }): Promise<FoundMaterial[]> {
+  if (finderOf(permissions) !== 'pick') return findMaterials(api, q, style.companyId)
+  const words = q.split(' · ')[0]!.trim()
+  const { materials } = await api.get(`/product/styles/${enc(style.id)}/material-choices`, { query: { q: words || undefined }, schema: choices })
+  return materials.map((material) => ({ ...material, purchaseUom: material.consumptionUom, colourCount: material.colours.length }))
 }
 
 const oneMaterial = z.object({ material: materialView })

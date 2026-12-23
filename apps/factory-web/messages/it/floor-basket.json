@@ -465,7 +465,8 @@
       "NOT_A_BASKET": "Questo non è un cesto di questo sito.",
       "HELD": "Il cesto è in sospeso. Chiedi al capo squadra.",
       "RELEASED": "Il cesto è rilasciato. Prima riprendi il rilascio, poi rimandalo indietro.",
-      "COUNT_WAITS": "Un nuovo conteggio aspetta il capo squadra. Il cesto resta fino ad allora."
+      "COUNT_WAITS": "Un nuovo conteggio aspetta il capo squadra. Il cesto resta fino ad allora.",
+      "NOT_CHECKED": "Non ancora controllato. Prima lo controlla la Qualità."
     },
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
     "other": "Ora non si può fare. Chiedi al capo squadra.",

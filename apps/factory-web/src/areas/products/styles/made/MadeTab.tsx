@@ -5,7 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { useDepartments } from '../../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { useOfficeApi } from '../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { ActKeys } from '../../../../lib/team-hand/act-keys'
 import { undoLost } from '../../../../lib/undo/model'
 import { useUndo } from '../../../../lib/undo/use-undo'
@@ -13,7 +13,7 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useToast } from '@nexus/ui/components'
-import { findMaterials, getMaterial, type BomView, type MaterialRow, type RoutingView, type StyleView } from '../api'
+import { findToAdd, getMaterial, type BomView, type FoundMaterial, type RoutingView, type StyleView } from '../api'
 import { decimalText, revisionInView } from '../model'
 import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
@@ -139,7 +139,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const [lookFirst, setLookFirst] = useStateOf([draft, ticks], false)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
   const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
-  const [found, setFound] = useState<readonly MaterialRow[] | null>(null)
+  const [found, setFound] = useState<readonly FoundMaterial[] | null>(null)
   const [colours, setColours] = useState<{ readonly itemId: string; readonly colours: readonly MaterialColour[] } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const revision = revisionInView(style.revisions, revisionId)
@@ -223,7 +223,9 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   }
 
   /** The colours a material comes in; it could not be read: none, and the foot of the page says that the colour is empty. */
-  const coloursOf = (itemId: string): Promise<readonly MaterialColour[]> => getMaterial(api, itemId).then((material) => material.colours.filter((colour) => colour.status === 'ACTIVE').map(({ id, name }) => ({ id, name }))).catch(() => [])
+  const { permissions } = useOfficeSession()
+  const cameWith = useRef(new Map<string, readonly MaterialColour[]>())
+  const coloursOf = async (itemId: string): Promise<readonly MaterialColour[]> => cameWith.current.get(itemId) ?? getMaterial(api, itemId).then((material) => material.colours.filter((colour) => colour.status === 'ACTIVE').map(({ id, name }) => ({ id, name }))).catch(() => [])
 
   const actions: MadeActions = {
     onTake: take,
@@ -243,8 +245,11 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     onOut: (lineId, out) => setDraft((current) => ({ ...current, out: out ? [...current.out, lineId] : current.out.filter((id) => id !== lineId) })),
     onFind: (query) => {
       const mine = (search.current += 1)
-      findMaterials(api, query, companyId)
-        .then((rows) => mine === search.current && setFound(rows))
+      findToAdd(api, permissions, query, { id: style.id, companyId })
+        .then((rows) => {
+          for (const row of rows) if (row.colours) cameWith.current.set(row.id, row.colours)
+          if (mine === search.current) setFound(rows)
+        })
         .catch(() => mine === search.current && setFound([]))
     },
     onAdd: (row) => {
@@ -294,6 +299,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
           departments,
           templates,
           found,
+          makesMaterials: permissions.includes('product.materials.manage'),
           colours,
           selected,
           patterns,
