@@ -94,7 +94,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     line: answer.line,
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
-    next: nextStepOf(life, statusLevel, words),
+    next: nextStepOf(life, statusLevel, words, partly !== null),
     facts: { pieces: piecesOfOrder(record), promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm; next round B11: less closed short
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
@@ -119,7 +119,9 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const late = bandHealthOf(production?.health ?? null)?.computed === 'LATE' && order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
   const pay = paySentenceOf(record, words)
   // owr-b-83 (F16, W2; prototype rec.js:118 `leatherWord(i, 'Not decided yet')`): Order facts › Material = the lines' leathers, never a colour.
-  const materials = [...new Set(lines.map((line) => line.material?.name ?? t('look.facts.notDecided')))]
+  // Once the pieces are in work or made, a leather nobody named here is no open question any more: only the named ones are said.
+  const toDecide = order.status === 'REQUESTED' || order.status === 'CONFIRMED'
+  const materials = [...new Set(lines.flatMap((line) => line.material?.name ?? (toDecide ? [t('look.facts.notDecided')] : [])))]
   const shipTo = shipToWords(order.shipTo)
 
   return (
@@ -200,7 +202,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             [t('look.facts.yourOrder'), orderNameOf(order, locale, t)],
             ...(order.customerRef ? [[t('look.facts.yourRef'), order.customerRef] as const] : []),
             [t('look.facts.pieces'), String(piecesOfOrder(record))], // next round B11: less closed short
-            [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
+            ...(materials.length > 0 || toDecide ? [[t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')] as const] : []),
             [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : isHiddenAddress(order.shipTo) ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (shipTo ?? t('look.facts.notChosen'))],
           ]}
           // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
@@ -223,7 +225,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         </div>
       </Flow>
       {/* owr-s1-p2 (FINISH PORTAL H9; P/rec.js:121 + core.js designHelp): "Ask for help with the graphics" asks at once (no longer only the chat). */}
-      {actions?.onDesignerHelp && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
+      {actions?.onDesignerHelp && !order.design && !order.designApproved && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory has the graphics (HELP), or the ask for help with them (ASKED); never a name. */}
       {designHelpOf(order) ? <DesignHelpLook asked={designHelpOf(order) === 'ASKED'} {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
     </div>

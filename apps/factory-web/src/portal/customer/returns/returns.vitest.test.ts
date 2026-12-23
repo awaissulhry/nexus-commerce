@@ -154,6 +154,10 @@ describe('where it is', () => {
       ['OUTCOME', 'todo'],
     ])
     expect(steps[0]!.label).toBe('Asked')
+    // The goods are still at the customer's, or on their way: never "back with us" before they are.
+    expect(steps[2]!.label).toBe('Send it back')
+    expect(returnSteps(returnRecord('AUTHORISED').progress.milestones, t, at, true)[2]!.label).toBe('On its way to us')
+    expect(returnSteps(returnRecord('RECEIVED').progress.milestones, t, at)[2]!.label).toBe('Back with us')
     expect(steps[0]!.date).not.toBeNull()
   })
 

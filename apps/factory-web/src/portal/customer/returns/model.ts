@@ -85,8 +85,10 @@ export const viaKey = (via: string): string => ((VIA_CODES as readonly string[])
 const SHOWN: Readonly<Record<ReturnMilestone['state'], MilestoneStep['state']>> = { DONE: 'done', CURRENT: 'current', TODO: 'todo', SKIPPED: 'skipped' }
 
 /** A return's five steps for the DS MilestoneTracker: Asked · Decided · Back with us · Inspected · Outcome, each with its day. */
-export function returnSteps(milestones: readonly ReturnMilestone[], t: Translate, at: (iso: string) => string): MilestoneStep[] {
-  return milestones.map((step) => ({ id: step.step, label: t(`step.${step.step}`), state: SHOWN[step.state], current: step.state === 'CURRENT', date: step.at ? at(step.at) : null }))
+/** `saidSent`: they told us that the goods left. While the goods are not here the step never says "back with us": it says whose move it is. */
+export function returnSteps(milestones: readonly ReturnMilestone[], t: Translate, at: (iso: string) => string, saidSent = false): MilestoneStep[] {
+  const words = (step: ReturnMilestone): string => (step.step === 'BACK_WITH_US' && step.state === 'CURRENT' ? (saidSent ? 'step.ON_ITS_WAY' : 'step.SEND_IT_BACK') : `step.${step.step}`)
+  return milestones.map((step) => ({ id: step.step, label: t(words(step)), state: SHOWN[step.state], current: step.state === 'CURRENT', date: step.at ? at(step.at) : null }))
 }
 
 /** A complaint's investigation steps (D1–D8, or Plan · Act · Check) for the tracker, with the day each was left or reached. */

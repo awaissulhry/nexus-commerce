@@ -52,7 +52,7 @@ import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): th
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
-import { designerHelpsOf } from '../orders/designer-helps'
+import { designApprovedOf, designerHelpsOf } from '../orders/designer-helps'
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { linePairsFor } from './line-pictures'
 import { remakesOf } from './remakes'
@@ -641,6 +641,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       subject: read.subject, // owb- po2 (S1 lead add)
       requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
       designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
+      designApproved: more.designApproved,
       designWaitsFor: more.designWaitsFor,
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
       design: more.design,
@@ -725,6 +726,9 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const changed = await openAboutBefore(client, designAsks)
     const waitingApproval = designAsks.find((ask) => !changed.has(ask.id)) ?? null
     const waiting = waitingApproval ? 1 : 0
+    // Their yes is given and still in its seconds of Undo, or it stands: nobody works on the design, and no help with it is offered.
+    const answered = readsApprovals && waiting === 0 && (await client.approvalRequest.count({ where: { partyId, status: 'OPEN', answerHolds: { some: { state: 'WAITING' } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] } })) > 0
+    const designApproved = waiting === 0 && (answered || (await designApprovedOf(client, [order.id])).has(order.id))
     // Who may only look reads whose yes it waits for, never "your approval".
     const place = { companyId: order.companyId, partyId }
     const designWaitsFor = waiting === 0 || can(reader.actor, PORTAL_APPROVE, place) ? null : (await partyReaders(client, reader.session.tenantId, partyId, order.companyId, now)).filter((person) => can(person.actor, PORTAL_APPROVE, place)).map((person) => person.displayName)
@@ -734,7 +738,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // owr-s2-1 P4: the customer's Factory designer helps (the office sheet's rule) — only when no design waits for the person.
     const fromRequests = waiting > 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId }, select: { id: true } })
     const own = { id: order.id, partyId, orderId: order.id, requestIds: fromRequests.map((row) => row.id) }
-    const helps = waiting > 0 ? false : (await designerHelpsOf(client, [own])).has(order.id)
+    const helps = waiting > 0 || designApproved ? false : (await designerHelpsOf(client, [own])).has(order.id)
     const asked = waiting === 0 && !helps && (await graphicsHelpWaiting(client, [own])).has(order.id) // the customer asked: the office has it
     const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()
     const carried = shipments.length > 0 ? await orderIdsOfShipments(client, shipments.map((row) => ({ id: row.id, salesOrderId: row.salesOrderId }))) : new Map<string, string[]>()
@@ -744,6 +748,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     return {
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
+      designApproved,
       designWaitsFor,
       mockupOf,
       remakeOf: remake,

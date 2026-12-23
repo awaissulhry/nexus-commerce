@@ -896,7 +896,8 @@
       "productionStatus": "La fabbrica realizza i vostri pezzi.",
       "ready": "La fabbrica lo spedisce.",
       "shipped": "Il corriere ve lo porta.",
-      "delivered": "Nient'altro: è consegnato.",
+      "shippedPartly": "Il corriere porta quello che è partito. La fabbrica manda il resto.",
+      "delivered": "È consegnato.",
       "gone": "Nient'altro: è annullato."
     },
     "facts": {
