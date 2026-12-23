@@ -4,7 +4,7 @@ import type { DraftRecord } from '../../../lib/order-draft/schema'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { orderWords, PREFIX } from './design-data'
 import { draftOf } from './request/fixtures'
-import { requestDeliveryOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { offerAskOf, requestDeliveryOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestFrameOf } from './request-record'
 import { RequestMoney, RequestOverview, type RequestLook } from './view/RequestTabs'
 
@@ -21,7 +21,7 @@ function page(state: Offer['state'], locale: 'en' | 'it' = 'en'): string {
   const look = {
     lines,
     steps: requestStepsOf(frame.status, frame.pieces, words),
-    waiting: requestWaitRowsOf({ offer: frame.offer?.state === 'SENT' ? { number: frame.offer.number, href: `${PREFIX}/open/Quote/q-1` } : null, status: frame.status, asks: [], filesHref: 'files', waitingLines: 1 }, words),
+    waiting: requestWaitRowsOf({ offer: offerAskOf(frame, PREFIX), status: frame.status, asks: [], filesHref: 'files', waitingLines: 1 }, words),
     materials: requestMaterialsOf(lines, 'Not decided yet'),
     delivery: requestDeliveryOf(one),
     currency: 'EUR',
@@ -47,6 +47,13 @@ describe('a sent order that the factory answered with an offer', () => {
     expect(text).not.toMatch(/Nothing presses today|offer\.\./)
     expect(frameOf(record(offerOf('SENT'))).life).toBe('SENT')
   })
+  it('who sees no prices reads how it stands, and gets no door that is shut for them', () => {
+    const blind = frameOf({ ...record(offerOf('SENT')), seesPrices: false })
+    expect(offerAskOf(blind, PREFIX)).toBeNull()
+    expect(blind.offer?.state).toBe('SENT')
+    expect(offerAskOf(frameOf(record(offerOf('SENT'))), PREFIX)).toEqual({ number: '#5', href: `${PREFIX}/open/Quote/q-1` })
+    expect(offerAskOf(frameOf(record(offerOf('ACCEPTED'))), PREFIX)).toBeNull()
+  })
   it('every other state of it is said, and asks nothing of the customer', () => {
     const said: Record<Exclude<Offer['state'], 'SENT'>, string> = { PREPARED: 'The factory makes you an offer.', ACCEPTED: 'You said yes to the offer.', DECLINED: 'You said no to the offer.', EXPIRED: 'The offer has ended.', TAKEN_BACK: 'The factory took its offer back.' }
     for (const [state, words] of Object.entries(said)) {
@@ -54,10 +61,13 @@ describe('a sent order that the factory answered with an offer', () => {
       expect(text, state).toContain(words)
       expect(text, state).not.toContain('waits for your yes or no')
       expect(text, state).not.toContain('The factory reads it and confirms it.')
+      if (state !== 'PREPARED') expect(text, state).not.toContain('The factory answers with its price.')
     }
   })
   it('its Money tab says where the price stands; the order that came of it opens instead of this page', () => {
-    expect(textOf(render(createElement(RequestMoney, { pricesHref: null, offer: true })))).toContain('The price stands in the offer. The payment plan starts with your yes.')
+    expect(textOf(render(createElement(RequestMoney, { pricesHref: null, offer: 'SENT' })))).toContain('The price stands in the offer. The payment plan starts with your yes.')
+    expect(textOf(render(createElement(RequestMoney, { pricesHref: null, offer: 'ACCEPTED' })))).toContain('The price stands in the offer. The payment plan starts with your order.')
+    for (const over of ['DECLINED', 'EXPIRED', 'TAKEN_BACK'] as const) expect(textOf(render(createElement(RequestMoney, { pricesHref: null, offer: over })))).not.toMatch(/did not set its price|stands in the offer/)
     expect(textOf(render(createElement(RequestMoney, { pricesHref: null })))).toContain('The factory did not set its price yet.')
     const made = frameOf(record(offerOf('ACCEPTED'), { id: 'order-1', number: 'PO-1' }))
     expect([made.orderId, made.offer]).toEqual(['order-1', null])

@@ -183,6 +183,20 @@
     "notAsked_other": "{count} lines were not asked: their cells say why."
   },
   "money": {
+    "offer": {
+      "waits": {
+        "price": "The price stands in the offer.",
+        "plan": "The payment plan starts with your yes."
+      },
+      "yes": {
+        "price": "The price stands in the offer.",
+        "plan": "The payment plan starts with your order."
+      },
+      "over": {
+        "price": "No price stands now.",
+        "plan": "The payment plan starts with a price."
+      }
+    },
     "totals": "Totals",
     "order": "Order total",
     "vatLater": "VAT comes with the invoice",
@@ -240,8 +254,6 @@
     "head": {
       "noPrice": "The factory did not set its price yet.",
       "noPriceRest": "The payment plan starts with the price.",
-      "inOffer": "The price stands in the offer.",
-      "inOfferRest": "The payment plan starts with your yes.",
       "cancelled": "The order is cancelled.",
       "cancelledRest": "Nothing more is owed.",
       "settled": "Settled.",

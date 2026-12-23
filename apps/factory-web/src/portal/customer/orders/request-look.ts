@@ -8,7 +8,7 @@ import { portalFilesRead, type OrderFilesRead } from '../../../lib/record-thread
 import { fileNameOf, type OrderLine, type PortalFileAsk } from './api'
 import type { PortalFilesSide } from './files-tab'
 import { lifeSteps, type LifeStepModel } from './overview/look'
-import { closedOf } from './request-record'
+import { closedOf, type RequestFrame } from './request-record'
 import type { Where } from './shipments-where'
 import type { WaitRow } from './view/overview/LookCards'
 import type { WaitingLine } from './line-waits' // owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order)
@@ -105,6 +105,10 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
 }
 
 // ── Asks & changes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The offer that waits for the customer's yes or no, with the way to it: for who sees prices (an offer is prices, its page is shut for anybody else). */
+export const offerAskOf = (frame: Pick<RequestFrame, 'offer' | 'seesPrices'>, prefix: string): { readonly number: string | null; readonly href: string } | null =>
+  frame.offer?.state === 'SENT' && frame.seesPrices ? { number: frame.offer.number, href: `${prefix}/open/Quote/${encodeURIComponent(frame.offer.id)}` } : null
+
 /**
  * The rows of Asks & changes the server returns for a request, in the words and order of the confirmed order's (OverviewTab waitRowsOf;
  * P/rec.js waitingOf `ptext`): ON YOU — the factory sent your file: check it (your ask that arrived) · ON THE FACTORY — the factory reads

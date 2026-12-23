@@ -183,6 +183,20 @@
     "notAsked_other": "{count} righe non sono state chieste: le loro celle dicono perché."
   },
   "money": {
+    "offer": {
+      "waits": {
+        "price": "Il prezzo è nell’offerta.",
+        "plan": "Il piano dei pagamenti parte con il vostro sì."
+      },
+      "yes": {
+        "price": "Il prezzo è nell’offerta.",
+        "plan": "Il piano dei pagamenti parte con il vostro ordine."
+      },
+      "over": {
+        "price": "Ora non c’è un prezzo.",
+        "plan": "Il piano dei pagamenti parte con un prezzo."
+      }
+    },
     "totals": "Totali",
     "order": "Totale dell'ordine",
     "vatLater": "L’IVA arriva con la fattura",
@@ -240,8 +254,6 @@
     "head": {
       "noPrice": "La fabbrica non ha ancora fissato il suo prezzo.",
       "noPriceRest": "Il piano dei pagamenti parte con il prezzo.",
-      "inOffer": "Il prezzo è nell’offerta.",
-      "inOfferRest": "Il piano dei pagamenti parte con il vostro sì.",
       "cancelled": "L'ordine è annullato.",
       "cancelledRest": "Non è dovuto altro.",
       "settled": "Saldato.",

@@ -700,12 +700,14 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
   const order = named ?? (await writer.scoped((client) => client.salesOrder.findFirst({ where: { partyId: row.partyId, quoteVersion: { is: { quoteId: row.quoteId! } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: facts })))
   // This customer's own quote only; its state and its newest day, no price.
   const quote = await writer.inTenant((client) => client.quote.findFirst({ where: { id: row.quoteId!, partyId: row.partyId }, select: { id: true, status: true, customerSeq: true, versions: { where: { sentAt: { not: null } }, orderBy: { revision: 'desc' }, take: 1, select: { validUntil: true } } } }))
-  const state = quote ? OFFER_STATES[quote.status] : null
-  const number = customerRefOrDash('QUOTE', quote?.customerSeq)
+  const until = ((day) => (day ? (day.toISOString().slice(0, 10) as BusinessDate) : null))(quote?.versions[0]?.validUntil)
+  // Past its last day it is over, also before the night's job writes it: as its link reads it.
+  const state = !quote ? null : quote.status === 'SENT' && until !== null && until < businessDate(new Date()) ? ('EXPIRED' as const) : OFFER_STATES[quote.status]
+  const shown = quote && state && state !== 'PREPARED' ? customerRefOrDash('QUOTE', quote.customerSeq) : null
   return {
     salesOrder: order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null,
-    quote: quote ? { id: quote.id, number } : null,
-    offer: quote && state ? { id: quote.id, state, number: state === 'PREPARED' ? null : number, validUntil: state === 'PREPARED' ? null : ((day) => (day ? (day.toISOString().slice(0, 10) as BusinessDate) : null))(quote.versions[0]?.validUntil) } : null,
+    quote: quote && shown ? { id: quote.id, number: shown } : null,
+    offer: quote && state ? { id: quote.id, state, number: shown, validUntil: shown ? until : null } : null,
     orderSeq: order?.customerSeq ?? null,
   }
 }

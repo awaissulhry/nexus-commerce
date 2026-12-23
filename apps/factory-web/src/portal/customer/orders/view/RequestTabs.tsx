@@ -179,7 +179,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
         <div className="fw-plk-col">
           <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           {closed ? null : <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />}
-          {closed ? null : <PayLook sentence={null} said={offer?.state === 'SENT' ? page('money.head.inOffer') : null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
+          {closed ? null : <PayLook sentence={null} said={offerMoneyOf(offer?.state) ? page(`money.offer.${offerMoneyOf(offer?.state)}.price`) : null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
         </div>
         <div className="fw-plk-col">
           <FactsLook
@@ -241,16 +241,21 @@ function ClosedLine({ frame, newOrderHref, onWrite }: { frame: RequestFrame; new
 }
 
 /** Money (L31; P/rec.js:652 `moneyTab` before the factory sets its price): the answer line and the four sections, price holders only. */
-export function RequestMoney({ pricesHref, offer = false }: { pricesHref: string | null; /** The factory's offer waits for a yes: its price stands there. */ offer?: boolean }): ReactNode {
+/** What Money says of the price while an offer answers the order and no order came of it yet; null: nothing is asked of the offer (none, or it is still made). */
+const offerMoneyOf = (state: NonNullable<RequestFrame['offer']>['state'] | null | undefined): 'waits' | 'yes' | 'over' | null =>
+  state === 'SENT' ? 'waits' : state === 'ACCEPTED' ? 'yes' : state === 'DECLINED' || state === 'EXPIRED' || state === 'TAKEN_BACK' ? 'over' : null
+
+export function RequestMoney({ pricesHref, offer: state = null }: { pricesHref: string | null; /** How the factory's offer stands: its price is there. */ offer?: NonNullable<RequestFrame['offer']>['state'] | null }): ReactNode {
+  const offer = offerMoneyOf(state)
   const page = usePageWords()
   const { t } = useOrderWords()
   return (
     <div className="fw-pord-tab is-lm">
       <AnswerLine icon={<Banknote aria-hidden />} tone="slate">
-        <b>{page(offer ? 'money.head.inOffer' : 'money.head.noPrice')}</b> {page(offer ? 'money.head.inOfferRest' : 'money.head.noPriceRest')}
+        <b>{page(offer ? `money.offer.${offer}.price` : 'money.head.noPrice')}</b> {page(offer ? `money.offer.${offer}.plan` : 'money.head.noPriceRest')}
       </AnswerLine>
-      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={rich(page(offer ? 'money.head.inOffer' : 'money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
-      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={rich(page(offer ? 'money.head.inOfferRest' : 'money.planLine.none'))} info={page('money.paymentsInfo')} />
+      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.price` : 'money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
+      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.plan` : 'money.planLine.none'))} info={page('money.paymentsInfo')} />
       <Flow>
         <Section id="invoices" title={page('money.invoices')} icon={<FileText aria-hidden />} tone="slate" answer={page('money.noInvoices')} info={page('money.invoicesInfo')} wide={false} />
         <Section

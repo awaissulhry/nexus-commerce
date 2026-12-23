@@ -392,11 +392,15 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
     const quote = await one<{ number: string; seq: number }>('SELECT number, "customerSeq" AS seq FROM "Quote" WHERE id = $1', [quoted.made.quoteId])
     const id = quoted.made.quoteId as string
-    expect(await read()).toMatchObject({ status: 'ACCEPTED', salesOrder: null, offer: { id, state: 'PREPARED', number: null, validUntil: null } })
+    expect(await read()).toMatchObject({ status: 'ACCEPTED', salesOrder: null, quote: null, offer: { id, state: 'PREPARED', number: null, validUntil: null } })
     await past(`UPDATE "Quote" SET status = 'SENT' WHERE id = '${id}'; UPDATE "QuoteVersion" SET status = 'SENT', "sentAt" = now(), "validUntil" = '2027-01-22' WHERE "quoteId" = '${id}'`)
     const waits = await read()
     expect(waits).toMatchObject({ quote: { id, number: expect.stringMatching(/^#\d+$/) }, offer: { id, state: 'SENT', number: expect.stringMatching(/^#\d+$/), validUntil: '2027-01-22' } })
     expect(JSON.stringify(waits)).not.toContain(quote.number)
+    // Its last day is over: so it is said at once, not only after the night's job.
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2025-01-22' WHERE "quoteId" = '${id}'`)
+    expect(await read()).toMatchObject({ offer: { state: 'EXPIRED' } })
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2027-01-22' WHERE "quoteId" = '${id}'`)
     for (const [status, state] of [['DECLINED', 'DECLINED'], ['EXPIRED', 'EXPIRED'], ['CANCELLED', 'TAKEN_BACK'], ['ACCEPTED', 'ACCEPTED']]) {
       await past(`UPDATE "Quote" SET status = '${status}' WHERE id = '${id}'`)
       expect(await read()).toMatchObject({ salesOrder: null, offer: { state } })

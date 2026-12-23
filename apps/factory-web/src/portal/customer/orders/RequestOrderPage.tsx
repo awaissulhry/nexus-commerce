@@ -49,7 +49,7 @@ import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b
 import { useMockupSheets } from './mockup-sheets'
 import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestRemovedFilesOf, requestStepsOf, requestWaitRowsOf } from './request-look'
-import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
+import { offerAskOf, requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
 import { BOOK_NS } from '../book/model'
@@ -356,7 +356,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const waitingLines = useMemo(() => (record ? requestWaitingLinesOf(record, orderLines) : []), [record, orderLines])
   const priceToSet = (shown?.seesPrices ?? false) && record !== null && requestPriceToSet(record)
   const designWaits = designApproval !== null // owr-s1-r5-4
-  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ offer: shown.offer?.state === 'SENT' ? { number: shown.offer.number, href: `${frame.prefix}/open/Quote/${encodeURIComponent(shown.offer.id)}` } : null, status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, designerAsked, waitingLines: waitingLines.length, priceToSet, designWaits }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, designerAsked, waitingLines, priceToSet, designWaits])
+  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ offer: offerAskOf(shown, frame.prefix), status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, designerAsked, waitingLines: waitingLines.length, priceToSet, designWaits }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, designerAsked, waitingLines, priceToSet, designWaits])
   const moneyPages = (shown?.seesPrices ?? false) && can('portal.salesOrders.view') // the confirmed order's rule: Agreed prices, Prices
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
