@@ -162,7 +162,7 @@ const noticesMade = z.looseObject({ partyId: z.uuid(), sourceEventId: z.uuid() }
 export async function mailPartnerNotices(caller: CommandCaller, source: { readonly partyId: string; readonly eventId: string }, options: PartnerFanOutOptions): Promise<number> {
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId) return 0
-  const made = await noticesToMail(caller, tenantId, { eventId: source.eventId, partyId: source.partyId, deliveries: { none: { channel: 'EMAIL' } } }, options)
+  const made = await noticesToMail(caller, tenantId, { eventId: source.eventId, partyId: source.partyId, deliveries: { none: {} } }, options)
   await mailInstant(caller, made, options)
   return made.length
 }
@@ -175,7 +175,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
   const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
-  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { channel: 'EMAIL', outcome: { not: 'SKIPPED' } } } }
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST' }] } } }
   const made = await noticesToMail(caller, tenantId, where, options)
   await mailInstant(caller, made, options, true)
   return made.length
