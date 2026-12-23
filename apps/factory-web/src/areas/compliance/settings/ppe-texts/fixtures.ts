@@ -64,7 +64,7 @@ export const DEMO_APPROVALS: Approval[] = [
     version: 2,
     mayWithdraw: false,
   }),
-  approval({ id: uid(3), templateKind: 'LABEL_WARNING', templateKey: 'DEMO-LBL-JKT-01', templateVersion: 2, companyId: null, languages: ['it'], live: false, withdrawnAt: '2026-11-06T15:00:00.000Z', withdrawnBy: person(1, 'Titolare Demo'), withdrawReason: 'Nuova revisione della giacca in arrivo.', mayWithdraw: false, version: 2 }),
+  approval({ id: uid(3), templateKind: 'LABEL_WARNING', templateKey: 'DEMO-LBL-JKT-01', templateVersion: 2, companyId: null, languages: ['it'], live: false, withdrawnAt: '2026-11-06T15:00:00.000Z', withdrawnBy: person(1, 'Titolare Demo'), withdrawReason: 'Nuova versione della giacca in arrivo.', mayWithdraw: false, version: 2 }),
 ]
 
 export const demoAnswer = (mayRecord: { company: boolean; everyCompany: boolean }, templates: Template[] = DEMO_TEMPLATES, approvals: Approval[] = DEMO_APPROVALS): TemplatesAnswer => ({ templates, approvals, mayRecord, asOf: NOW })

@@ -402,7 +402,7 @@ export type ReviewReason = (typeof REVIEW_REASONS)[number]
 
 export const REVIEW_WORDS: Readonly<Record<ReviewDecision, string>> = Object.freeze({
   KEEP: 'The standard stays as it is.',
-  CHANGE: 'The standard changes through a new routing revision in Products; piece rates follow only as c.c. art. 2101 allows.',
+  CHANGE: 'The standard changes through a new version of the routing in Products; piece rates follow only as c.c. art. 2101 allows.',
   INVESTIGATE: 'Under investigation: the operation stays on the queue until a person decides.',
   SEND: 'Sent to the standard review by hand.',
 })
@@ -524,7 +524,7 @@ export const HOW_COMPUTED = Object.freeze({
     'Earned minutes = good pieces of the standing reports × the operation\'s standard minutes on the work order.',
     'Actual minutes per piece = person-minutes of the closed stretches ÷ pieces reported; pauses are left out.',
   ]),
-  sources: Object.freeze(['Production scans and timing', 'Off-standard blocks', 'Attendance days', 'The standards of each routing revision']),
+  sources: Object.freeze(['Production scans and timing', 'Off-standard blocks', 'Attendance days', 'The standards of each version of the routing']),
   exclusions: Object.freeze([
     'Trainee days: on both sides of the line figures. Bundles a trainee worked on: from the operations.',
     'One-tap reports: they have no timing, so they count as earned minutes and not as actual minutes.',

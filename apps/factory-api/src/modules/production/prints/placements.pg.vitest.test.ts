@@ -257,6 +257,18 @@ describe('owr-s3-6: measurement pages — the code placed on its own row, printe
     const designNo = before.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo
     const refused = await call('printer', 'POST', `/production/orders/${ids.order}/prints`, { reason: 'LOST', pages: [{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }], cards: [] })
     expect(refused.statusCode).toBe(400)
+    // Several pieces on the line of one sheet: none of them is cut to it again before somebody looked whose it is.
+    const pieces = async (count: number): Promise<void> => {
+      await db.admin.query('BEGIN')
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query('UPDATE "SalesOrderLine" SET quantity = $2 WHERE id = $1', [ids.line, count])
+      await db.admin.query('COMMIT')
+    }
+    const [{ was }] = (await admin<{ was: number }>('SELECT quantity::int AS was FROM "SalesOrderLine" WHERE id = $1', [ids.line])) as [{ was: number }]
+    expect(was).toBeGreaterThan(1)
+    const held = await call('sales', 'POST', `/production/orders/${ids.order}/prints`, { reason: 'LOST', pages: [{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }], cards: [] })
+    expect([held.statusCode, held.json().error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['refusal/SEVERAL_TO_MEASURE']])
+    await pieces(1)
     const again = await ok('sales', 'POST', `/production/orders/${ids.order}/prints`, { reason: 'LOST', pages: [{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }], cards: [] }, 201)
     const stored = (await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [again.printId]))[0]!.pages
     expect(stored).toEqual([{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }])
@@ -266,6 +278,7 @@ describe('owr-s3-6: measurement pages — the code placed on its own row, printe
     const now = (await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).pages as Json[]
     expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'MEASUREMENTS')!.printNo).toBe(2)
     expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo).toBe(designNo)
+    await pieces(was)
   })
 })
 

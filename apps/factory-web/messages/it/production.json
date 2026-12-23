@@ -1076,7 +1076,7 @@
     "none": "Questo ordine non ha ancora file.",
     "fromOrder": "Ordine",
     "fromLine": "Riga {seq}",
-    "fromQuoteLine": "Riga {seq} · dal preventivo",
+    "fromQuoteLine": "Riga {seq} · dall'offerta",
     "version": "v{version}",
     "bodyData": "Misure: ogni apertura viene registrata",
     "worksheet": "Scheda misure · riga {seq}",

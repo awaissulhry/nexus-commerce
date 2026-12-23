@@ -256,7 +256,7 @@ export const approvalRow = (overrides: Partial<ApprovalRow> = {}): ApprovalRow =
 })
 
 const sentAt = at(29, 11, 2)
-const document = { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Preventivo Q-2026-0142 v1.pdf', sha256: '3f9a1c0e7b2d4a6f8e1c3b5d7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d1f3a', sizeBytes: 48211, status: 'AVAILABLE' }
+const document = { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Offerta Q-2026-0142 v1.pdf', sha256: '3f9a1c0e7b2d4a6f8e1c3b5d7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d1f3a', sizeBytes: 48211, status: 'AVAILABLE' }
 
 export function version(overrides: Partial<QuoteVersionRow> = {}): QuoteVersionRow {
   return {
@@ -345,7 +345,7 @@ export const PARTY: PartyDetail = {
   warnings: [],
 }
 
-const PDF = samplePdf(['Preventivo Q-2026-0142 v1 - ESEMPIO', 'Officina Demo S.r.l. - documento di prova', 'Squadra Corse Fittizia S.r.l.', 'DEMO-JKT-01 Nero  50x2 52x4 54x2   8 x 450,00 = 3.600,00', 'DEMO-JKT-01 Rosso 50x1 52x3 54x2   6 x 440,00 = 2.640,00', 'Imponibile 6.240,00  IVA 22% 1.372,80  Totale 7.612,80', 'Acconto 30% 2.283,84'])
+const PDF = samplePdf(['Offerta Q-2026-0142 v1 - ESEMPIO', 'Officina Demo S.r.l. - documento di prova', 'Squadra Corse Fittizia S.r.l.', 'DEMO-JKT-01 Nero  50x2 52x4 54x2   8 x 450,00 = 3.600,00', 'DEMO-JKT-01 Rosso 50x1 52x3 54x2   6 x 440,00 = 2.640,00', 'Imponibile 6.240,00  IVA 22% 1.372,80  Totale 7.612,80', 'Acconto 30% 2.283,84'])
 
 export function model(overrides: Partial<QuoteRecordViewModel> = {}): QuoteRecordViewModel {
   return {
@@ -396,7 +396,7 @@ export function sendModel(overrides: Partial<DocumentSendModel> = {}, locale: Lo
     how: { kind: 'acceptLink', until: '2026-12-12T22:59:59.000Z' },
     freezeNote: t('send.freeze', { revision: 1, next: 2 }),
     recipientCan: [t('send.can.accept'), t('send.can.deposit')],
-    fields: { cc: '', subject: 'Preventivo Q-2026-0142 v1', message: '' },
+    fields: { cc: '', subject: 'Offerta Q-2026-0142 v1', message: '' },
     checks: { status: 'ready', items: sendItems({ checks }, t, (tab) => `${PREFIX}/sales/quotes/${QUOTE_ID}?tab=${tab}`) },
     preview: { src: PDF, openHref: null, problem: null, fileName: 'Q-2026-0142-v1.pdf' },
     sending: false,
@@ -443,7 +443,7 @@ const SENDING = (over: Partial<QuoteRecordViewModel> = {}) => ({ tab: 'approval'
 
 export const designScreen = defineDesignScreen<QuoteRecordViewModel>({
   screen: 'SCR-035',
-  title: 'Quote record: lines, price & margin, terms, revisions, approval & sending — the docked thread',
+  title: 'Quote record: lines, price & margin, terms, versions, approval & sending — the docked thread',
   view: QuoteDesign,
   cases: [
     { id: 'owner-lines', label: 'Owner · Lines (draft, every grain)', model: model(), note: 'Style block: colours × sizes typed from the keyboard (autosaved), each colour line\'s price, net, unit cost and margin %; size 56 without certificate is a warning; the summary rail with margin € and %.' },
@@ -467,8 +467,8 @@ export const designScreen = defineDesignScreen<QuoteRecordViewModel>({
     { id: 'price-only', label: 'A role with prices only', model: model({ tab: 'price', grains: GRAINS.priceOnly, can: CAN.viewer, quote: ready(withoutCost(quote({ current: { marginPct: undefined, marginFloorPct: undefined, marginFloorBreached: undefined } }))) }), note: 'Without the margin grain: no margin figures at all, said once.' },
     { id: 'terms-edit', label: 'Sales · Terms & delivery (draft, explicit save)', model: model({ tab: 'terms', grains: GRAINS.sales, can: CAN.sales, quote: ready(withoutCost(quote())) }), note: 'Change a field and the EditModeBar appears (⌘S, Discard).' },
     { id: 'terms-read-only', label: 'Terms & delivery (sent: read only)', model: model({ tab: 'terms', quote: ready(sentQuote) }) },
-    { id: 'versions', label: 'Revisions (r2 draft, r1 sent)', model: model({ tab: 'versions', quote: ready(quote({ currentRevision: 2, current: { revision: 2, changeNote: 'Aggiunto il colore rosso.' } })), versions: { items: [version({ id: '0190f0e2-9999-7000-8000-100000000002', revision: 2, documentNumber: 'Q-2026-0142 v2', changeNote: 'Aggiunto il colore rosso.', createdAt: at(30, 9) }), SENT_VERSION], people: { [PEOPLE.sales]: 'Sara Vendite' }, problem: null } }) },
-    { id: 'sent', label: 'Sent · read only, Make revision 2', model: model({ quote: ready(sentQuote), versions: { items: [SENT_VERSION], people: { [PEOPLE.sales]: 'Sara Vendite' }, problem: null } }), note: 'Validity countdown in the band; the grid is drawn as text; the primary is Make revision 2.' },
+    { id: 'versions', label: 'Versions (r2 draft, r1 sent)', model: model({ tab: 'versions', quote: ready(quote({ currentRevision: 2, current: { revision: 2, changeNote: 'Aggiunto il colore rosso.' } })), versions: { items: [version({ id: '0190f0e2-9999-7000-8000-100000000002', revision: 2, documentNumber: 'Q-2026-0142 v2', changeNote: 'Aggiunto il colore rosso.', createdAt: at(30, 9) }), SENT_VERSION], people: { [PEOPLE.sales]: 'Sara Vendite' }, problem: null } }) },
+    { id: 'sent', label: 'Sent · read only, Make version 2', model: model({ quote: ready(sentQuote), versions: { items: [SENT_VERSION], people: { [PEOPLE.sales]: 'Sara Vendite' }, problem: null } }), note: 'Validity countdown in the band; the grid is drawn as text; the primary is Make version 2.' },
     // B-TH-257: Approval & sending — the approval, then the quote's way to the customer (Documents merged into it).
     { id: 'sending-draft', label: 'Approval & sending · the rules, then the draft preview', model: model({ tab: 'approval' }), note: 'One path from approval to acceptance: the rules and requests first, then the live PDF in either language (also in a new tab).' },
     { id: 'sending-sent', label: 'Approval & sending · sent: the frozen PDF, the accept link live', model: model(SENDING({ quote: ready(sentQuote), versions: { items: [SENT_VERSION], people: {}, problem: null } })) },
@@ -494,7 +494,7 @@ export const designScreen = defineDesignScreen<QuoteRecordViewModel>({
     },
     { id: 'th-257-no-request-right', label: 'TH-6 · Made from a request, read by someone without the requests right: the number, no link', model: model({ readsRequests: false, quote: ready(quote({ madeFrom: MADE_FROM, order: null })) }) },
     { id: 'th-257-order', label: 'TH-6 · Accepted: "Order SO-2026-0088 — Open" in the Lines summary (owr-b-22a: out of the band)', model: model(SENDING({ tab: 'lines', quote: ready(quote({ status: 'ACCEPTED', current: { status: 'ACCEPTED' }, madeFrom: MADE_FROM, order: ORDER_MADE })), versions: { items: [ACCEPTED_VERSION], people: {}, problem: null } })) },
-    { id: 'th-257-order-waits', label: 'TH-6 · Accepted, no order yet: "Order waits" + Make the order now', model: model(SENDING({ quote: ready(quote({ status: 'ACCEPTED', current: { status: 'ACCEPTED' }, order: orderWaits('NOT_MADE') })), versions: { items: [ACCEPTED_VERSION], people: {}, problem: null } })), note: 'The customer accepted, the order is not made: the notice says so and Make the order now makes it from the accepted revision (orders.manage).' },
+    { id: 'th-257-order-waits', label: 'TH-6 · Accepted, no order yet: "Order waits" + Make the order now', model: model(SENDING({ quote: ready(quote({ status: 'ACCEPTED', current: { status: 'ACCEPTED' }, order: orderWaits('NOT_MADE') })), versions: { items: [ACCEPTED_VERSION], people: {}, problem: null } })), note: 'The customer accepted, the order is not made: the notice says so and Make the order now makes it from the accepted version (orders.manage).' },
     { id: 'th-257-order-waits-held', label: 'TH-6 · Order waits, read by someone who cannot make orders: held with the reason', model: model(SENDING({ orders: { view: true, make: false }, quote: ready(quote({ status: 'ACCEPTED', current: { status: 'ACCEPTED' }, order: orderWaits('NOT_MADE') })), versions: { items: [ACCEPTED_VERSION], people: {}, problem: null } })) },
     { id: 'th-257-order-waits-series', label: 'TH-6 · Order waits: the company has no order numbering', model: model(SENDING({ quote: ready(quote({ status: 'ACCEPTED', current: { status: 'ACCEPTED' }, order: orderWaits('NO_SALES_ORDER_SERIES') })), versions: { items: [ACCEPTED_VERSION], people: {}, problem: null } })) },
     { id: 'changed', label: 'Changed by someone else (unsaved work kept)', model: model({ changed: { at: at(29, 9, 30) }, drafts: { [STYLE_ID]: { [BLK]: { '50': 3, '52': 4, '54': 2 } } } }) },

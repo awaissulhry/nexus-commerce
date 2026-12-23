@@ -100,7 +100,7 @@ describe('GET /product/styles/:styleId/sheet.pdf (office)', () => {
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     const text = pdfFlatText(pdf)
     expect(text).toContain(`${style!.code} · product sheet`)
-    for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'REVISION', 'Front', 'Back', 'no price on this page']) expect(text, word).toContain(word)
+    for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'VERSION', 'Front', 'Back', 'no price on this page']) expect(text, word).toContain(word)
     expect(text).not.toContain('€')
   })
 
@@ -127,7 +127,7 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
     const paper = sheetPaper(read!.facts, 'portal')
     expect(paper.subtitle).toBe('Product sheet')
     expect(paper.rows.find((row) => row.label === 'Family')?.value).toBe('Your design')
-    expect(paper.rows.some((row) => row.label === 'Revision')).toBe(false)
+    expect(paper.rows.some((row) => row.label === 'Version')).toBe(false)
     expect(paperTexts(paper).join(' ')).not.toContain(read!.facts.code)
     expect(paperTexts(paper).join(' ')).not.toContain('€')
   })
@@ -154,7 +154,7 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
       expect(text).toContain('Your design')
       expect(text).not.toMatch(/\b(?:SO|RQ|INQ|QT)-\d/)
       expect(text).not.toContain(read!.facts.code)
-      expect(text).not.toMatch(/\bREVISION\b|\bRev \d/)
+      expect(text).not.toMatch(/\bVERSION\b|\bVersion \d/)
       for (const party of parties) for (const name of [party.tradeName, party.legalName]) if (name) expect(text, name).not.toContain(name)
       const words = text.replace(/no price on this page/gi, '')
       expect(words).not.toMatch(/€|\bEUR\b|price|cost|margin/i)
@@ -213,7 +213,7 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
     await plantImage({ fileId: good, view: null, seq: 5 })
     const [draft] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT' ORDER BY revision DESC LIMIT 1`, [jacket])
     const [elsewhere] = await admin<{ id: string }>('SELECT id FROM "Colourway" WHERE "styleId" <> $1 LIMIT 1', [jacket])
-    expect(draft, 'the jacket keeps a draft revision').toBeDefined()
+    expect(draft, 'the jacket keeps a draft version').toBeDefined()
     expect(elsewhere, 'a colourway the jacket\'s catalogue row does not offer').toBeDefined()
     const cases: { label: string; file: Parameters<typeof plantFile>[0]; image: Omit<Parameters<typeof plantImage>[0], 'fileId'>; revision: string | null }[] = [
       { label: 'a priced file', file: { priced: true }, image: {}, revision: null },
@@ -221,7 +221,7 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
       { label: 'a measurement file', file: { category: 'MEASUREMENTS' }, image: {}, revision: null },
       { label: 'a tech-pack PAGE', file: {}, image: { kind: 'PAGE' }, revision: null },
       { label: 'a colourway not offered', file: {}, image: { colourwayId: elsewhere!.id }, revision: null },
-      { label: 'a draft revision', file: {}, image: { revisionId: draft!.id }, revision: draft!.id },
+      { label: 'a draft version', file: {}, image: { revisionId: draft!.id }, revision: draft!.id },
     ]
     try {
       for (const entry of cases) {

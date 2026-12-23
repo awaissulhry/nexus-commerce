@@ -206,7 +206,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
       if (unit.refusal) problems.push({ path: `${at}/lineId`, message: unit.refusal })
       const profile = entry.profileId ? (entry.profileId === unit.newest.id ? unit.newest : entry.profileId === unit.madeTo.id ? unit.madeTo : await tx.measurementProfile.findUnique({ where: { id: entry.profileId }, select: PROFILE_FACTS })) : unit.newest
       if (!profile) {
-        problems.push({ path: `${at}/profileId`, message: 'Not a measurement profile revision of the rider.' })
+        problems.push({ path: `${at}/profileId`, message: 'Not a measurement profile version of the rider.' })
         continue
       }
       const wrong = remakeProfileProblem(unit.madeTo, profile, unit.newest.revision)

@@ -70,7 +70,7 @@ export async function previewGrade(caller: CommandCaller, styleId: string, revis
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   return caller.withClient(async (client) => {
     const spec = await readLiveSpec(client, revisionId)
-    if (!spec) throw new NotFoundError('This revision has no measurement spec: start one first.')
+    if (!spec) throw new NotFoundError('This version has no measurement spec: start one first.')
     const rule = await ruleFor(client, caller, body.ruleId, style.sizeScaleId)
     const { plan, codeOf } = await planWith(client, rule, spec, style.sizes, body.keepOverrides)
     return previewOf(rule, spec.baseSize, body.keepOverrides, plan, codeOf)

@@ -147,7 +147,8 @@
       "hides": "Say how many hides came of {thing}.",
       "bad": "More of {thing} is not good than came. Change one of the two numbers.",
       "more": "More of {thing} came than was ordered: say why we keep it.",
-      "nothing": "Nothing came yet: type how many of at least one thing."
+      "nothing": "Nothing came yet: type how many of at least one thing.",
+      "did": "Say whether {thing} came: write its hides, or “No, none of it”."
     },
     "problem": {
       "lost": "No answer. It may be in stock already: look at the list before you press again.",
@@ -161,12 +162,11 @@
     }
   },
   "leather": {
-    "label": "How the hides are written down",
-    "EACH": "Type each hide",
-    "EACHhint": "area and quality, one line each",
-    "LIST": "Take their list",
+    "EACH": "Yes, hide by hide",
+    "EACHhint": "type each one: area and quality",
+    "LIST": "Yes, I have their list",
     "LISThint": "paste it, or a file",
-    "SUM": "Only the sum",
+    "SUM": "Yes, only the sum",
     "SUMhint": "{uom} together, and how many hides",
     "sumArea": "All together, {uom}",
     "sumHides": "How many hides",
@@ -183,7 +183,10 @@
     "remove": "Take hide {number} off the list",
     "another": "Another hide",
     "lot": "Their lot number, if any",
-    "oneBatch": "This order asks for one dye batch."
+    "oneBatch": "This order asks for one dye batch.",
+    "did": "Did it come?",
+    "NONE": "No, none of it",
+    "NONEhint": "it stays on the order"
   },
   "bad": {
     "title": "Not good: {thing}",
@@ -212,7 +215,6 @@
     "missing": "{quantity} {uom} {thing} are missing.",
     "holdPlace": "the hold place",
     "stays": "The order stays open for what is missing.",
-    "leatherOpen": "Nothing is written for {things} yet.",
     "tell": "How does the supplier hear it?",
     "MAIL": "Tell {supplier}",
     "OUTSIDE": "I told them",
@@ -428,7 +430,18 @@
     },
     "away": "{quantity} more away",
     "back": "Back to the list",
-    "buyWhy": "Order {order} needs it and it is missing."
+    "buyWhy": "Order {order} needs it and it is missing.",
+    "buyerHas": "the buyer has it on the list",
+    "askedBy": "{name} asked the buyer",
+    "behind": {
+      "waits": "{quantity} are here and wait for a check",
+      "comesOn": "{quantity} come by {day}",
+      "late": "{quantity} are ordered and late",
+      "partLate": "{quantity} of them are late",
+      "written": "{quantity} are on {order}, which did not go yet",
+      "waitsYes": "{quantity} are on {order}, which waits for a yes"
+    },
+    "openOrder": "Open {order}"
   },
   "pane": {
     "from": "bought from {name}",
@@ -437,7 +450,7 @@
     "here": "It is here",
     "there": "there",
     "needed": "needed",
-    "missing": "missing",
+    "missing": "missing for all orders",
     "free": "free",
     "notCounted": "No order counts it: nobody books how much of it a garment takes. Do you want to be told before it runs out? Press “You want … always…” in its menu.",
     "needs": "Order {order} needs it on {day}.",

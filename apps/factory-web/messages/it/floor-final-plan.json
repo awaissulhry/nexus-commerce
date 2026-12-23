@@ -150,7 +150,7 @@
       "profile": "{nominal} {unit} dal profilo del pilota · scrivi la tolleranza",
       "chart": "Dalla tabella taglie · scrivi il valore nominale e la tolleranza"
     },
-    "mtm": "Su misura: confronto con il profilo misure del pilota (revisione {revision}, taglia {size}).",
+    "mtm": "Su misura: confronto con il profilo misure del pilota (versione {revision}, taglia {size}).",
     "mtmWithout_one": "{count} punto del modello non ha un valore nel profilo.",
     "mtmWithout_other": "{count} punti del modello non hanno un valore nel profilo.",
     "size": "taglia {size}",

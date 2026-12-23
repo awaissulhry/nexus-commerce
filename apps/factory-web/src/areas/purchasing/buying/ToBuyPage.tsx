@@ -17,7 +17,7 @@ import { supplyLateList } from '../../planning/exceptions/supply-late/api'
 import { reopen } from '../../planning/mrp/api'
 import { useChase } from '../orders/depth/use-chase'
 import { ChaseDialog } from '../orders/depth/view/ChaseDialog'
-import { listRequests, readNotCounted, rejectPlanLines, type BuyRequest, type NotCounted } from '../requests/api'
+import { listRequests, readNotCounted, rejectPlanLines, type BuyRequest, type NotCounted, type RequestPage } from '../requests/api'
 import { listAsked, nameMaterial, rejectAsked, type AskedRequest } from '../requests/ask/api'
 import { useAskToBuy } from '../requests/ask/AskToBuy'
 import { useAlways } from './always/use-always'
@@ -25,6 +25,7 @@ import { countNow, readRunTime, rememberSupplier } from './api'
 import { useAskPerson } from './ask/use-ask-person'
 import { lateLinesOf } from './late'
 import { asTyped, buyingRights, countedAt, typedQuantity, usualTicks } from './model'
+import { useBackHere } from './order/use-back-here'
 import { useOrderWindow } from './order/use-order-window'
 import { useBuyingCounts } from './use-counts'
 import type { LateLine } from './view/LateLines'
@@ -58,6 +59,7 @@ export function ToBuyPage() {
   const [words, setWords] = useState<readonly AskedRequest[]>([])
   const [naming, setNaming] = useState<NameMaterialState | null>(null)
   const [more, setMore] = useState(false)
+  const [counted, setCounted] = useState<RequestPage['counted']>([])
   const [failed, setFailed] = useState(false)
   const [q, setQ] = useState('')
   const [ticked, setTicked] = useState<readonly string[]>([])
@@ -82,6 +84,7 @@ export function ToBuyPage() {
       setWords((asked ?? []).filter((row) => row.item === null))
       setRows(all)
       setMore(page.nextCursor !== null)
+      setCounted(page.counted)
       setFailed(false)
       const fresh = usualTicks(all).filter((id) => !seen.current.has(id))
       for (const row of all) seen.current.add(row.id)
@@ -161,6 +164,7 @@ export function ToBuyPage() {
     },
     [api],
   )
+  useBackHere(pick !== null, () => void findFor(pick?.q ?? ''))
   const pickSupplier = useCallback(
     async (supplier: SupplierOption) => {
       if (!pick) return
@@ -265,7 +269,7 @@ export function ToBuyPage() {
       case 'order':
         return openOrder(action.rows)
       case 'supplier':
-        setPick({ rows: action.rows, names: action.rows.map((row) => row.item.name), q: '', found: [], remember: true, mayRemember: rights.materials, busy: false, failed: false })
+        setPick({ rows: action.rows, names: action.rows.map((row) => row.item.name), q: '', found: [], remember: true, mayRemember: rights.materials, addAt: session.permissions.includes('parties.manage') ? prefix : null, busy: false, failed: false })
         return void findFor('')
       case 'no':
         return setNo({ target: { kind: action.row.kind === 'ASKED' ? 'ASKED' : 'PLAN', id: action.row.refId, version: action.row.version, name: [action.row.item.name, action.row.colour?.name].filter(Boolean).join(', '), asker: action.row.asked?.requestedBy.name ?? '' }, reason: null, words: '', busy: false, failed: false })
@@ -306,7 +310,7 @@ export function ToBuyPage() {
           q,
           ticked,
           typed,
-          countedAt: countedAt(rows ?? []),
+          countedAt: countedAt(counted, session.sites),
           runTime,
           notCounted,
           late: {

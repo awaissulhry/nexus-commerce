@@ -92,6 +92,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'send-dialog', label: 'Finance · Send to SDI', model: base('finance', issued, { dialog: { kind: 'send' } }, sdi('notSent')) },
     { id: 'files-pending', label: 'Finance · Issued; its XML and PDF are still being made: Make the files (SDI & documents)', model: base('finance', filesPending, { tab: 'sdi' }, sdi('notSent')) },
     { id: 'at-sdi', label: 'Finance · At SDI: waiting for its answer (SDI tab)', model: base('finance', atSdi, { tab: 'sdi', notice: { tone: 'success', words: { key: 'notice.issuedSent', params: { number: 'FT-2026-00031' } } } }, sdi('atSdi')) },
+    { id: 'send-another-way', label: 'Finance · Send to SDI: it went another way already, all the same?', model: base('finance', issued, { dialog: { kind: 'send' } }, sdi('notSent', { wentAnotherWay: true })) },
     { id: 'sending', label: 'Finance · Being sent (SDI tab)', model: base('finance', issued, { tab: 'sdi' }, sdi('sending')) },
     { id: 'delivered', label: 'Finance · Delivered and archived; Record payment (SDI tab)', model: base('finance', delivered, { tab: 'sdi' }, sdi('delivered')) },
     { id: 'not-delivered', label: 'Finance · Not delivered: in the customer’s tax drawer, the copy e-mailed (SDI tab)', model: base('finance', notDelivered, { tab: 'sdi' }, sdi('notDelivered')) },

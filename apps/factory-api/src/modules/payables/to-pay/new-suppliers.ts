@@ -1,0 +1,160 @@
+import type { Prisma } from '@nexus/factory-db'
+import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { asMoney } from '@nexus/factory-domain/money/marked'
+import { checkAddress } from '@nexus/factory-domain/parties/addresses'
+import { suggestPartyCode } from '@nexus/factory-domain/parties/new-customer'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import { newParty } from '@nexus/factory-domain/parties/rules'
+import { checkTaxIdentity, suggestTaxMode, taxKeysOf } from '@nexus/factory-domain/parties/tax'
+import { FatturaPaReadError, readFatturaPa, type ReceivedFatturaPa, type ReceivedParty } from '@nexus/factory-domain/payables/fatturapa'
+import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { whoMay } from '../../../platform/auth/roles/who'
+import { ApiError } from '../../../core/errors'
+import { readStoredFile } from '../../../platform/files/files'
+import { processFiles } from '../../../platform/files/service'
+import { insertParty } from '../../parties/store'
+import { recordDelivery } from '../sdi'
+import { asSystem, officeOf, type Reader } from '../store'
+
+/**
+ * The first invoice of a supplier nobody typed in yet (the SDI inbox's SUPPLIER_UNKNOWN). It is a bill like the others, so it stands in "We must
+ * pay": who sends it, its number and its amount, read from the file the tax office handed over. One press adds the sender as a supplier (their
+ * name, tax numbers and address as the file says them) and brings the invoice in at once; who is there already as a customer becomes a supplier
+ * too, never a second record. The inbox mixes suppliers, so it is read by who reaches every one of them at the company.
+ */
+
+const MOST = 20
+const MAX_XML_BYTES = 10 * 1024 * 1024
+const COLUMNS = { id: true, companyId: true, providerRef: true, sdiIdentifier: true, fileName: true, receivedAt: true, xmlFileId: true, status: true, problem: true, version: true } as const satisfies Prisma.SdiInboxItemSelect
+type Item = Prisma.SdiInboxItemGetPayload<{ select: typeof COLUMNS }>
+
+/** The kept file, read; null: none was kept, the store does not answer, or it is no readable invoice. */
+async function fileOf(system: CommandCaller, item: Item): Promise<{ xml: string; read: ReceivedFatturaPa } | null> {
+  if (!item.xmlFileId) return null
+  const file = await system.withClient((client) => client.storedFile.findUnique({ where: { id: item.xmlFileId! }, select: { storeAccountId: true, storageKey: true } }))
+  if (!file) return null
+  try {
+    const xml = (await readStoredFile(processFiles(), system, file, MAX_XML_BYTES)).toString('utf8')
+    return { xml, read: readFatturaPa(xml) }
+  } catch (error) {
+    if (error instanceof FatturaPaReadError || error instanceof ApiError || error instanceof NotFoundError) return null
+    throw error
+  }
+}
+
+/** Who has these tax numbers already, though not as a supplier. */
+async function knownAs(db: Reader, companyId: string, sender: ReceivedParty): Promise<{ id: string; name: string; roles: string[]; version: number; status: string } | null> {
+  const keys = taxKeysOf({ vatNumber: sender.vatNumber, fiscalCode: sender.fiscalCode })
+  if (keys.vatNumbers.length + keys.fiscalCodes.length === 0) return null
+  const rows = await db.partyTaxIdentity.findMany({
+    where: { OR: [{ vatNumber: { in: [...keys.vatNumbers] } }, { fiscalCode: { in: [...keys.fiscalCodes] } }], party: { OR: [{ companyId: null }, { companyId }] } },
+    select: { party: { select: { id: true, legalName: true, roles: true, version: true, status: true } } },
+    orderBy: { partyId: 'asc' },
+    take: 1,
+  })
+  const party = rows[0]?.party
+  return party ? { id: party.id, name: party.legalName, roles: [...party.roles], version: party.version, status: party.status } : null
+}
+
+/** GET /payables/new-suppliers?companyId (payables.view): the waiting invoices whose sender is no supplier of ours yet, oldest first. */
+export async function newSuppliers(caller: CommandCaller, query: { readonly companyId: string }) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const at = { companyId: query.companyId }
+  if (!can(actor, PAYABLES_VIEW, at)) throw new NotFoundError('Company not found.')
+  // Who reaches some suppliers only is told nothing of the others, and nothing is missing on their page.
+  if (!reachesEveryParty(actor, PAYABLES_VIEW, at)) return { rows: [], may: false, who: [] }
+  const system = asSystem(caller)
+  const items = await caller.withClient((db) => db.sdiInboxItem.findMany({ where: { companyId: query.companyId, status: 'OPEN', problem: 'SUPPLIER_UNKNOWN' }, select: COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }], take: MOST }))
+  const may = can(actor, PAYABLES_MANAGE, at) && can(actor, PARTIES_MANAGE, at)
+  const rows = []
+  for (const item of items) {
+    const file = await fileOf(system, item)
+    const sender = file?.read.supplier ?? null
+    const known = sender ? await caller.withClient((db) => knownAs(db, query.companyId, sender)) : null
+    rows.push({
+      itemId: item.id,
+      version: item.version,
+      receivedOn: businessDate(item.receivedAt),
+      fileName: item.fileName,
+      sender: sender ? { name: sender.name, taxNumber: sender.vatNumber ?? sender.fiscalCode } : null,
+      /** A customer (or somebody else) of ours already: they become a supplier too. */
+      known: known ? { id: known.id, name: known.name } : null,
+      invoices: (file?.read.documents ?? []).map((document) => ({ number: document.number, day: document.issueDate, kind: document.kind, amount: asMoney('cost', document.grossTotal), currency: document.currency, dueDate: document.dueDate })),
+    })
+  }
+  const who = may || rows.length === 0 ? [] : ((await caller.withClient((db) => whoMay(db, [PARTIES_MANAGE], query.companyId, serverClock.now(), PAYABLES_MANAGE))).get(PARTIES_MANAGE) ?? []).map((person) => person.name)
+  return { rows, may, who }
+}
+
+const freeCode = async (tx: CommandTx, wanted: string): Promise<string> => {
+  const base = wanted.slice(0, 20) || 'SUPPLIER'
+  for (let turn = 1; turn < 100; turn++) {
+    const code = turn === 1 ? base : `${base}-${turn}`
+    if (!(await tx.party.findFirst({ where: { code }, select: { id: true } }))) return code
+  }
+  return `${base.slice(0, 15)}-${newId().slice(-8).toUpperCase()}`
+}
+
+/**
+ * POST /payables/new-suppliers/:itemId/add (payables.manage and parties.manage over the company): the sender becomes a supplier and the
+ * invoice comes in. Another reason that still keeps it waiting (a closed month, the same number typed in before) is answered by its code; the
+ * supplier stays, and the next pickup tries again.
+ */
+export async function addNewSupplier(caller: CommandCaller, itemId: string, body: { readonly version: number }, idempotencyKey?: string) {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  const item = isUuid(itemId) ? await caller.withClient((db) => db.sdiInboxItem.findUnique({ where: { id: itemId }, select: COLUMNS })) : null
+  if (!item || !can(actor, PAYABLES_VIEW, { companyId: item.companyId })) throw new NotFoundError('This invoice does not wait here any more.')
+  const at = { companyId: item.companyId }
+  if (!reachesEveryParty(actor, PAYABLES_VIEW, at) || !can(actor, PAYABLES_MANAGE, at) || !can(actor, PARTIES_MANAGE, at)) throw new ForbiddenError()
+  const system = asSystem(caller)
+  const file = await fileOf(system, item)
+  if (!file) throw refused('NO_FILE', 'The file of this invoice cannot be read here: add the supplier by hand, then pick the invoices up again.')
+  const sender = file.read.supplier
+  if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
+  const today = businessDate(serverClock.now())
+  const country = sender.country ?? 'IT'
+  const tax = checkTaxIdentity({ country, taxMode: suggestTaxMode({ country, hasVatNumber: sender.vatNumber !== null }), vatNumber: sender.vatNumber, fiscalCode: sender.fiscalCode, validFrom: today })
+  if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')
+  const address = sender.address ? checkAddress({ kinds: ['BILL_TO'], ...sender.address }) : null
+  const currency = file.read.documents[0]?.currency ?? 'EUR'
+
+  const { result: supplier } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey, input: { itemId, ...body } }, async (tools) => {
+    const { tx } = tools
+    await tx.$queryRaw`SELECT id FROM "SdiInboxItem" WHERE id = ${item.id}::uuid FOR UPDATE`
+    const now = await tx.sdiInboxItem.findUnique({ where: { id: item.id }, select: { status: true, version: true } })
+    if (now?.status !== 'OPEN') throw refused('NOT_WAITING', 'This invoice does not wait any more.')
+    if (now.version !== body.version) throw new DomainError('conflict', 'It changed meanwhile: look again.', [{ path: 'body/version', message: 'It changed meanwhile.' }])
+    const known = await knownAs(tx, item.companyId, sender)
+    if (known) {
+      if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`)
+      if (!known.roles.some((role) => role === 'SUPPLIER' || role === 'SUBCONTRACTOR')) {
+        await tx.party.update({ where: { id: known.id }, data: { roles: [...known.roles, 'SUPPLIER'] as never, supplierStatus: 'APPROVED', supplierStatusChangedAt: tools.now, supplierStatusChangedById: null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+        tools.audit({ action: 'parties.update', recordType: 'Party', recordId: known.id, companyId: item.companyId, before: { roles: known.roles }, after: { roles: [...known.roles, 'SUPPLIER'], from: item.sdiIdentifier } })
+        tools.emit({ type: 'party.updated', subject: known.id, companyId: null, payload: { partyId: known.id, code: (await tx.party.findUniqueOrThrow({ where: { id: known.id }, select: { code: true } })).code, fields: ['roles'] } })
+      }
+      return { id: known.id, name: known.name, created: false }
+    }
+    const party = newParty({ code: await freeCode(tx, suggestPartyCode(sender.name!)), kind: 'ORGANISATION', legalName: sender.name!, roles: ['SUPPLIER'], country, currency, language: country === 'IT' ? 'it' : 'en' })
+    if (!party.ok) throw refused('PARTY', party.issues[0]!.message)
+    const id = await insertParty(
+      tools,
+      { companyId: item.companyId, status: 'ACTIVE', fields: party.party, identity: tax.identity, addresses: address?.ok ? [{ ...address.address, isDefaultBillTo: true, isDefaultShipTo: false }] : [], contacts: [] },
+    )
+    tools.audit({ recordType: 'SdiInboxItem', recordId: item.id, companyId: item.companyId, after: { supplier: id, name: sender.name } })
+    return { id, name: party.party.legalName, created: true }
+  })
+
+  // The invoice itself, as the pickup records it: by the system, so whoever added the supplier may still say yes to it.
+  const outcome = await recordDelivery(system, item.companyId, { providerRef: item.providerRef, sdiIdentifier: item.sdiIdentifier, fileName: item.fileName, receivedAt: item.receivedAt.toISOString(), xml: file.xml })
+  return Array.isArray(outcome) ? { supplier, invoices: outcome.map((row) => ({ id: row.invoiceId, number: row.number })), waits: null } : { supplier, invoices: [], waits: outcome.code }
+}
+
+const refused = (code: string, message: string) => (code === 'NOT_WAITING' ? new ConflictError(message) : new DomainError('conflict', message, [{ path: `refusal/${code}`, message }]))

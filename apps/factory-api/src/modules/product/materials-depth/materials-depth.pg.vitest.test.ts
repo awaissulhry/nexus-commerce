@@ -136,7 +136,7 @@ describe('the approval (PRD-035)', () => {
     const before = await depthOf(lining)
     expect(before.approval.approval).toBe('CONDITIONAL')
     expect(before.reach).toMatchObject({ draftRevisions: 1, releasedRevisions: 1 })
-    expect(before.consequences).toEqual(['No new BOM line takes it.', expect.stringContaining('1 draft revision(s)'), expect.stringContaining('1 released revision(s) keep it')])
+    expect(before.consequences).toEqual(['No new BOM line takes it.', expect.stringContaining('1 draft version(s)'), expect.stringContaining('1 released version(s) keep it')])
     const url = `/product/materials/${lining}/approval`
 
     expect((await refused('quality', 'PUT', url, { version: before.material.version, approval: 'BLOCKED' }, 400)).issues).toEqual([{ path: 'body/note', message: expect.stringContaining('blocked') }])

@@ -154,7 +154,7 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     await ok(P.owner, 'PUT', `/sales/credit/limits/${P3()}/${companyA()}`, { amount: 100, currency: 'EUR', reason: 'Made-up: a new customer starts small.' })
     // Our own collection's vest (no brand: any customer orders it), its SKUs made at once, by the production manager.
     const { style } = await ok(P.manager, 'POST', '/product/styles', { code: 'TH2-OWN-01', name: 'Own collection team vest (made up)', productType: 'VEST', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'GRY', name: 'Grigio', colourId: id('product:colour:RED') }], generateSkus: true }, 201)
-    await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First revision of TH2-OWN-01' }, 201)
+    await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of TH2-OWN-01' }, 201)
     await settle()
     // th3b follow-up 6: one clock — no wait; the harness clock stays within the database's 5 minutes.
     clockWithinDatabase()

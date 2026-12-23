@@ -35,15 +35,24 @@ export interface KnownContent {
 
 /** For each of these files: what its content says about going to this customer. `client` reads every file of the tenant. */
 export async function knownContentOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], to: { readonly partyId: string; readonly writerId: string }): Promise<Map<string, KnownContent>> {
+  const maker = await isMaker(client, to.partyId)
   const words = new Map<string, KnownContent>()
   const ids = files.map((file) => file.id)
   // Each content by itself: one that everybody has never pushes another customer's design out of the look.
   for (const sha256 of new Set(files.map((file) => file.sha256))) {
     const { twins, tooMany } = await twinsOf(client, sha256, ids, to.partyId)
     const atLeast = (word: ContentWord): ContentWord => (word === 'GOES' && tooMany ? 'ASK' : word)
-    words.set(sha256, { asNew: atLeast(contentWord(twins, to.writerId)), anothers: atLeast(anothersContent(twins, to.writerId)) })
+    // A maker works with our customers' designs every day: only what never leaves (prices, a body's measures) stays there.
+    if (maker) words.set(sha256, { asNew: twins.some((twin) => twin.priced || twin.measures) ? 'STAYS' : 'GOES', anothers: 'GOES' })
+    else words.set(sha256, { asNew: atLeast(contentWord(twins, to.writerId)), anothers: atLeast(anothersContent(twins, to.writerId)) })
   }
   return new Map(files.map((file) => [file.id, words.get(file.sha256)!] as const))
+}
+
+/** Somebody we buy from or who works for us, and no customer or brand of ours: the wall by the source and the neutral names of a maker's files stand already. */
+async function isMaker(client: Reader, partyId: string): Promise<boolean> {
+  const roles = (await client.party.findUnique({ where: { id: partyId }, select: { roles: true } }))?.roles ?? []
+  return roles.length > 0 && !roles.includes('CUSTOMER') && !roles.includes('BRAND')
 }
 
 async function twinsOf(client: Reader, sha256: string, besides: readonly string[], partyId: string): Promise<{ readonly twins: TwinFile[]; readonly tooMany: boolean }> {
@@ -90,12 +99,18 @@ export async function picturesAmong(client: Reader, ids: readonly string[]): Pro
   return new Set(rows.flatMap((row) => (row.pictureFileId ? [row.pictureFileId] : [])))
 }
 
-/** The copies that went with a question to another customer, of a picture that is nobody's but ours (a colour card, a leather): asking the next one is daily work. */
-async function copiesOfOurs(client: Reader, copies: readonly { readonly id: string; readonly recordType: string; readonly sourceFileId: string | null }[]): Promise<Set<string>> {
-  const asked = copies.flatMap((copy) => (copy.recordType === 'ApprovalRequest' && copy.sourceFileId ? [{ id: copy.id, sourceFileId: copy.sourceFileId }] : []))
-  if (asked.length === 0) return new Set()
-  const owners = await contentOwnersOf(client, asked.map((copy) => copy.sourceFileId))
-  return new Set(asked.filter((copy) => (owners.get(copy.sourceFileId) ?? []).length > 0 && owners.get(copy.sourceFileId)!.every((owner) => owner.kind === 'party' && owner.partyId === null)).map((copy) => copy.id))
+/**
+ * The copies on another customer's record of a picture that is ours (a colour card, a leather): the chain of copies ends at a record of no customer. It went
+ * to their order first, and from there with a question; asking the next one the same is daily work. One uploaded there by hand has no source: it is theirs.
+ */
+async function copiesOfOurs(client: Reader, copies: readonly { readonly id: string; readonly sourceFileId: string | null }[]): Promise<Set<string>> {
+  const chained = copies.filter((copy) => copy.sourceFileId !== null)
+  const owners = await contentOwnersOf(client, chained.map((copy) => copy.id))
+  return new Set(chained.flatMap(({ id }) => {
+    const chain = owners.get(id) ?? []
+    const first = chain.at(-1)
+    return first?.kind === 'party' && first.partyId === null && chain.every((owner) => owner.kind === 'party') ? [id] : []
+  }))
 }
 
 /** Who may share every file of this customer decides about any content themselves, said once and written down; nobody shows another customer's in silence. */
@@ -107,6 +122,13 @@ export const gainsCustomer = (before: { readonly visibility: readonly string[]; 
   after.partyId !== null && sharedOutside(after.visibility) && !(before !== null && before.partyId === after.partyId && sharedOutside(before.visibility))
 const sharedOutside = (visibility: readonly string[]): boolean => visibility.includes('PARTNER') || visibility.includes('LINK')
 
+/** The strictest word of these files of a record, for who sends them: what a door says before its press, and at it. */
+export async function strictestWord(client: Reader, actor: Actor, files: readonly { readonly id: string; readonly sha256: string; readonly companyId: string | null }[], to: { readonly partyId: string; readonly writerId: string }): Promise<ContentWord> {
+  const known = await knownContentOf(client, files, to)
+  const words = files.map((file) => wordFor(actor, { companyId: file.companyId, partyId: to.partyId }, known.get(file.id)!.anothers))
+  return words.includes('STAYS') ? 'STAYS' : words.includes('ASK') ? 'ASK' : 'GOES'
+}
+
 /**
  * The one question of every door where a file gains a customer, asked inside the write itself. Another customer's content: refused in words, or passed by a
  * person's yes (the override kit: a tick is enough; the history keeps it with the name). Only the office is asked: a customer's own upload is theirs.
@@ -114,9 +136,8 @@ const sharedOutside = (visibility: readonly string[]): boolean => visibility.inc
 export async function passKnownContent(tools: OverrideTools & Pick<CommandTools, 'context'>, files: readonly { readonly id: string; readonly sha256: string; readonly companyId: string | null }[], partyId: string, override?: OverrideInput | null, besides: readonly CheckResult[] = []): Promise<void> {
   if (tools.context.audience !== 'office') return
   const context = tools.context as OfficeContext
-  const known = await knownContentOf(tools.tx, files, { partyId, writerId: context.actorId })
-  const words = files.map((file) => wordFor(actorOf(context), { companyId: file.companyId, partyId }, known.get(file.id)!.anothers))
+  const word = await strictestWord(tools.tx, actorOf(context), files, { partyId, writerId: context.actorId })
   const { SAME_FILE_HERE, SAME_FILE_ASK } = CHAT_DOOR_WORDS
-  if (words.includes('STAYS')) throw new DomainError('conflict', SAME_FILE_HERE.office.en, [{ path: 'refusal/SAME_FILE_HERE', message: SAME_FILE_HERE.office.en, words: SAME_FILE_HERE.office }])
-  await passChecks(tools, [...besides, ...(words.includes('ASK') ? [sameFileKnownCheck(SAME_FILE_ASK.office)] : [])], override)
+  if (word === 'STAYS') throw new DomainError('conflict', SAME_FILE_HERE.office.en, [{ path: 'refusal/SAME_FILE_HERE', message: SAME_FILE_HERE.office.en, words: SAME_FILE_HERE.office }])
+  await passChecks(tools, [...besides, ...(word === 'ASK' ? [sameFileKnownCheck(SAME_FILE_ASK.office)] : [])], override)
 }

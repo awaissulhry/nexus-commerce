@@ -33,7 +33,7 @@ const companySettings = output({
   /** The company's accountant gives the invoices to the tax office, not the app: nobody is asked for each invoice. */
   accountantSends: z.boolean(),
   /** What has its number and is not at the tax office: at the press for the accountant a person says who gives these in. Null: not theirs to press, or the accountant has it. */
-  notSent: output({ count: z.number().int(), numbers: z.array(z.string()) }).nullable(),
+  notSent: output({ count: z.number().int(), numbers: z.array(z.string()), /** At this moment on their way: the app finishes these. */ onTheWay: z.array(z.string()) }).nullable(),
   /** Sends simulated in test mode (they never reached SDI). */
   testSent: z.number().int(),
   simulateOptions: z.array(output({ outcome: z.enum(SIMULATED_OUTCOMES), words: z.string() })),

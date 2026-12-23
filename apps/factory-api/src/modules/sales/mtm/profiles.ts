@@ -311,8 +311,8 @@ async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'm
   const { result } = await command(caller, { name, idempotencyKey, input: plan.body }, async (tools) => {
     if (checked.stops.length > 0) await passChecks(tools, checked.stops, plan.body.override)
     const latest = await latestOf(tools.tx, plan)
-    if (plan.supersedes === null && latest) throw new ConflictError(`${plan.riderName} has ${plan.garmentType} measures already (revision ${latest.revision}): record a new revision of them.`)
-    if (plan.supersedes !== null && latest?.id !== plan.supersedes.id) throw new ConflictError(`A newer revision of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile (revision ${latest?.revision ?? '?'}): read it, then record yours.`)
+    if (plan.supersedes === null && latest) throw new ConflictError(`${plan.riderName} has ${plan.garmentType} measures already (version ${latest.revision}): record a new version of them.`)
+    if (plan.supersedes !== null && latest?.id !== plan.supersedes.id) throw new ConflictError(`A newer version of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile (version ${latest?.revision ?? '?'}): read it, then record yours.`)
     const id = newId()
     const revision = (latest?.revision ?? 0) + 1
     try {
@@ -341,7 +341,7 @@ async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'm
         select: { id: true },
       })
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictError(`Revision ${revision} of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile: read it, then record yours.`)
+      if (isUniqueViolation(error)) throw new ConflictError(`Version ${revision} of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile: read it, then record yours.`)
       throw error
     }
     tools.audit({
@@ -386,7 +386,7 @@ export async function recordRevision(caller: CommandCaller, profileId: string, b
   if (!row) throw profileNotFound()
   assertMayProfile(context, row.partyId, SALES_MTM_RECORD)
   const latest = (await caller.withClient((db) => latestOf(db, row)))!
-  if ((body.privacyNoticeRef === undefined) !== (body.privacyNoticeAt === undefined)) throw invalid([{ path: 'body/privacyNoticeRef', message: 'Name the notice and when it was given together, or neither (the newest revision’s stays).' }])
+  if ((body.privacyNoticeRef === undefined) !== (body.privacyNoticeAt === undefined)) throw invalid([{ path: 'body/privacyNoticeRef', message: 'Name the notice and when it was given together, or neither (the newest version’s stays).' }])
   const notice = { privacyNoticeRef: body.privacyNoticeRef ?? latest.privacyNoticeRef, privacyNoticeAt: body.privacyNoticeAt ?? toUtcIso(latest.privacyNoticeAt) }
   return writeRevision(caller, { partyId: latest.partyId, contactId: latest.contactId, riderName: latest.riderName, garmentType: latest.garmentType, supersedes: latest, body: { ...body, ...notice } }, 'mtm.recordRevision', idempotencyKey)
 }

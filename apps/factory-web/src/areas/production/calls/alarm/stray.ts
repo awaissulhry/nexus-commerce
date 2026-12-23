@@ -28,7 +28,7 @@ export const PRESS_LIMIT_MS = 3_000
 
 /** After an answer nothing gets a tap or a key for so long, and then until the hands have paused (PRESS_PAUSE_MS), so long at most. */
 export const REST_MS = 1_500
-export const REST_LIMIT_MS = 6_000
+export const REST_LIMIT_MS = 3_000
 
 export interface Rest {
   readonly from: number
@@ -37,8 +37,11 @@ export interface Rest {
 }
 export const restAt = (at: number): Rest => ({ from: at, lastAt: at })
 
-/** A tap or a key after an answer: does nobody get it? */
-export const restEats = (rest: Rest, at: number): boolean => at - rest.from < REST_MS || (at - rest.lastAt < PRESS_PAUSE_MS && at - rest.from < REST_LIMIT_MS)
+/** A tap or a key after an answer: does nobody get it? `help`: it lies on the number to call, and that one waits for nobody's hands. */
+export const restEats = (rest: Rest, at: number, help = false): boolean => at < (help ? rest.from + REST_MS : restEnds(rest))
+
+/** When taps and keys count again, if no other one comes. */
+export const restEnds = (rest: Rest): number => Math.max(rest.from + REST_MS, Math.min(rest.lastAt + PRESS_PAUSE_MS, rest.from + REST_LIMIT_MS))
 
 export interface Hands {
   readonly openedAt: number

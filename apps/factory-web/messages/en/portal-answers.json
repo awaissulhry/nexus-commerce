@@ -56,6 +56,7 @@
     "signedMade": "Signed as {name}. The factory makes it as shown here.",
     "later": "Later",
     "yesOne": "Yes",
+    "yesTo": "Yes to {name}",
     "yesThese_one": "Yes to this {count}",
     "yesThese_other": "Yes to these {count}",
     "changeOnly_one": "Send what to change",

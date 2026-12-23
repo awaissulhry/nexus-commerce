@@ -108,7 +108,7 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
     const declarations = (await readDocuments(db, shipment)).documents.documents
       // Every PPE style's DoC: its number and language, or (number null) "not on file", never left out in silence.
       .filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY' && document.state !== 'NOT_REQUIRED' && document.style !== null)
-      .map((document) => ({ style: `${document.style!.code}${document.style!.revision === null ? '' : ` rev. ${document.style!.revision}`}`, number: document.source ? (document.number ?? document.source.originalName) : null, language: document.language ?? '-' }))
+      .map((document) => ({ style: `${document.style!.code}${document.style!.revision === null ? '' : ` v${document.style!.revision}`}`, number: document.source ? (document.number ?? document.source.originalName) : null, language: document.language ?? '-' }))
     const issuer = options.issuerId ? ((await namesOf(db, [options.issuerId])).get(options.issuerId) ?? null) : null
     const input: CertificateInput = {
       language,

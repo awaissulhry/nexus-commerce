@@ -113,13 +113,13 @@ async function revisionOf(tools: Tools, styleId: string, revisionId: string | nu
 }
 
 const frozenWords = (revision: { revision: number; status: string }) =>
-  `This picture shows revision ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft revision.`
+  `This picture shows version ${revision.revision}, which is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`
 
 /** A revision a picture may newly show: a DRAFT of this style. */
 async function draftForPicture(tools: Tools, styleId: string, revisionId: string, at: string) {
   const revision = await revisionOf(tools, styleId, revisionId)
   if (revision && revision.status !== 'DRAFT') {
-    throw new ValidationError('The picture is not valid.', [{ path: at, message: `Revision ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: a picture is added only to a draft revision or to the style itself.` }])
+    throw new ValidationError('The picture is not valid.', [{ path: at, message: `Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: a picture is added only to a draft version or to the style itself.` }])
   }
   return revision
 }
@@ -347,7 +347,7 @@ export async function removePicture(request: FastifyRequest, styleId: string, pi
     const shown = await revisionOf(tools, styleId, before.revisionId)
     const style = await lockAndAsk(tools, styleId, pictureEditKind(shown))
     const row = await pictureOf(tools, styleId, pictureId, version)
-    if (shown && shown.status !== 'DRAFT') throw new InvalidStateError(`This picture shows revision ${shown.revision}, which is ${shown.status === 'RELEASED' ? 'released' : 'obsolete'}: it stays with it.`)
+    if (shown && shown.status !== 'DRAFT') throw new InvalidStateError(`This picture shows version ${shown.revision}, which is ${shown.status === 'RELEASED' ? 'released' : 'obsolete'}: it stays with it.`)
     const pictures = await readPictures(tx, styleId)
     const heir = mainAfterRemoval(
       pictures.map((picture) => ({ ...picture, createdAt: picture.createdAt.toISOString() })),

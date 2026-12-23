@@ -90,7 +90,7 @@ const STILL_WORDS = {
   styleWaiting: (number: string | null, style: string): Words => ({ en: `${APPLY_WORDS.styleChange(style, number).en}: waiting for product`, it: `${APPLY_WORDS.styleChange(style, number).it}: aspetta il prodotto` }),
   wipTask: (disposition: WipDisposition, number: string | null, revision: number | null): Words => {
     const wo = { en: number ?? 'a work order', it: number ?? 'un ordine di lavoro' }
-    const to = revision !== null ? { en: ` to revision ${revision}`, it: ` alla revisione ${revision}` } : { en: '', it: '' }
+    const to = revision !== null ? { en: ` to version ${revision}`, it: ` alla versione ${revision}` } : { en: '', it: '' }
     return disposition === 'REWORK' ? { en: `Open the rework of ${wo.en}${to.en}`, it: `Apri la rilavorazione di ${wo.it}${to.it}` } : { en: `Scrap what is made of ${wo.en}, with its own approval`, it: `Scarta ciò che è fatto di ${wo.it}, con la sua approvazione` }
   },
   repromise: (seq: number): Words => ({ en: `A new date for line ${seq} waits for your answer`, it: `Una nuova data per la riga ${seq} aspetta la tua risposta` }),

@@ -30,7 +30,7 @@ export const companyEInvoicingSchema = z.object({
   /** The company's accountant gives the invoices to the tax office, not the app. */
   accountantSends: z.boolean().optional(),
   /** What has its number and is not at the tax office: at the press for the accountant a person says who gives these in. */
-  notSent: z.object({ count: z.number(), numbers: z.array(z.string()) }).nullable().optional(),
+  notSent: z.object({ count: z.number(), numbers: z.array(z.string()), onTheWay: z.array(z.string()).optional() }).nullable().optional(),
   testSent: z.number(),
   simulateOptions: z.array(z.object({ outcome: z.enum(SIMULATED_OUTCOMES) })),
   rules: z.object({ selfInvoicesOn: z.boolean() }),

@@ -235,7 +235,7 @@ describe('translations', () => {
   const german = composeUserInformation(facts(), 'de', emptyBook, original).content.sections
 
   it('a language once per revision, never the original', () => {
-    expect(translationRefusal({ originalLanguage: 'it', language: 'de', taken: ['it', 'de'] })).toEqual({ code: 'TAKEN', message: 'This revision already has generated user information in de: open it.' })
+    expect(translationRefusal({ originalLanguage: 'it', language: 'de', taken: ['it', 'de'] })).toEqual({ code: 'TAKEN', message: 'This version already has generated user information in de: open it.' })
     expect(translationRefusal({ originalLanguage: 'it', language: 'it', taken: [] })?.code).toBe('SOURCE_LANGUAGE')
     expect(translationRefusal({ originalLanguage: 'it', language: 'fr', taken: ['it'] })).toBeNull()
   })

@@ -30,6 +30,7 @@ export const PROPOSAL_REFUSALS = [
   'CREDIT_NOTE_WAITS',
   'CREDITS_COVER',
   'CREDITS_CHANGED',
+  'BANK_SAYS_PAID',
 ] as const
 export type ProposalRefusal = (typeof PROPOSAL_REFUSALS)[number]
 /** A `may.*` hold: a refusal code, or no right. */
@@ -54,6 +55,8 @@ export const lineSchema = z.object({
   /** Taken off by its credit notes with a yes; the numbers of those without one yet. */
   creditsOff: cost(z.number()),
   creditsWaiting: z.array(z.string()),
+  /** The bank has a payment for it already. */
+  bankPaidOn: z.string().nullable().optional(),
   account: account.nullable(),
   held: z.boolean(),
   problems: z.array(z.enum(PROPOSAL_REFUSALS)),
@@ -98,7 +101,7 @@ export const candidatesSchema = z.object({
   weekEnd: z.string(),
   week: z.number(),
   currency: z.string(),
-  items: z.array(z.object({ invoiceId: z.string(), number: z.string(), supplier, issueDate: z.string(), dueDate: z.string().nullable(), due: z.enum(DUE_BUCKETS), grossTotal: cost(z.number()), payable: cost(z.number()), creditsOff: cost(z.number()), creditsWaiting: z.array(z.string()), covered: z.boolean(), account: account.nullable(), held: z.boolean(), inProposal: z.object({ id: z.string(), status: z.string() }).nullable() })),
+  items: z.array(z.object({ invoiceId: z.string(), number: z.string(), supplier, issueDate: z.string(), dueDate: z.string().nullable(), due: z.enum(DUE_BUCKETS), grossTotal: cost(z.number()), payable: cost(z.number()), creditsOff: cost(z.number()), creditsWaiting: z.array(z.string()), covered: z.boolean(), bankPaidOn: z.string().nullable().optional(), account: account.nullable(), held: z.boolean(), inProposal: z.object({ id: z.string(), status: z.string() }).nullable() })),
   waiting: z.array(z.object({ invoiceId: z.string(), number: z.string(), supplier, dueDate: z.string().nullable(), due: z.enum(DUE_BUCKETS), status: z.string() })),
   totals: z.object({ invoices: z.number(), held: z.number(), payable: cost(z.number()) }),
 })
@@ -141,8 +144,8 @@ export async function putLines(api: ApiClient, proposal: Pick<Proposal, 'id' | '
 }
 
 /** POST /payables/proposals/:id/approve (payables.proposals.approve + a fresh code): one person's yes (a second one above the amount). */
-export function approveProposal(api: ApiClient, proposal: Pick<Proposal, 'id' | 'version'>, note: string | null, idempotencyKey: string, whole = false): Promise<{ proposal: Proposal; step: DualStep }> {
-  return api.post(`/payables/proposals/${enc(proposal.id)}/approve`, { body: { version: proposal.version, ...(note ? { note } : {}), ...(whole ? { whole } : {}) }, schema: z.object({ proposal: proposalSchema, step: z.enum(DUAL_STEPS) }), idempotencyKey })
+export function approveProposal(api: ApiClient, proposal: Pick<Proposal, 'id' | 'version'>, note: string | null, idempotencyKey: string, whole = false, bankOther = false): Promise<{ proposal: Proposal; step: DualStep }> {
+  return api.post(`/payables/proposals/${enc(proposal.id)}/approve`, { body: { version: proposal.version, ...(note ? { note } : {}), ...(whole ? { whole } : {}), ...(bankOther ? { bankOther } : {}) }, schema: z.object({ proposal: proposalSchema, step: z.enum(DUAL_STEPS) }), idempotencyKey })
 }
 
 /** POST /payables/proposals/:id/send-back | cancel (payables.proposals.manage): with why. */

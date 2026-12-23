@@ -293,7 +293,7 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     expect(documents.blockers[0].problems).toEqual([
       {
         path: 'documents/DECLARATION_OF_CONFORMITY/SEED-JKT-03',
-        message: 'No signed EU Declaration of Conformity of SEED-JKT-03 for revision 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
+        message: 'No signed EU Declaration of Conformity of SEED-JKT-03 for version 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
       },
     ])
     expect(documents.recipients).toEqual([{ contactId: A.buyer, name: 'Seed Buyer One', email: BUYER }])
@@ -320,8 +320,8 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     // owr-ov-d1 (BLOCKS D15): a stop of the override kit for whoever may not pass the papers (check/…; papers-travel.pg passes them).
     expect(shipNow).toMatchObject({ code: 'conflict', issues: [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }] })
     expect(shipNow.message).toBe(
-      'The EU Declaration of Conformity is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it. ' +
-        'The user information leaflet is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): PPE is shipped only with it.',
+      'The EU Declaration of Conformity is not on file for SEED-JKT-03 version 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it. ' +
+        'The user information leaflet is not on file for SEED-JKT-03 version 1 (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): PPE is shipped only with it.',
     )
     expect(await numbers()).toBe(before)
     expect(await admin('SELECT id FROM "Ddt" WHERE "shipmentId" = $1', [sh2()])).toEqual([])
@@ -363,8 +363,8 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     for (const file of copies) expect(file).toMatchObject({ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: A.P1, retainUntil: keep })
     expect(copies.map((file) => file.originalName).sort()).toEqual([
       `DDT ${S.ddtNumber!.replace('/', '-')}.pdf`,
-      'EU Declaration of Conformity, SEED-JKT-03 revision 1 (it).pdf',
-      'User information, SEED-JKT-03 revision 1 (en).pdf',
+      'EU Declaration of Conformity, SEED-JKT-03 version 1 (it).pdf',
+      'User information, SEED-JKT-03 version 1 (en).pdf',
     ])
     // The sources are kept as long: the signed DoC and leaflet (their style's files, office only) and the DDT's PDF.
     const sources = await admin<{ sha256: string; retainUntil: Date; visibility: string[] }>(
@@ -388,7 +388,7 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     const text = textOf(mail!.raw)
     const token = tokenOf(mail!)
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
-    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 rev\. 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 rev\. 1 \(it\)/)
+    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
     expect(headerOf(mail!.raw, 'Reply-To')).toMatch(/^r-[a-z2-7]{26}@reply\./)
     expect(headerOf(mail!.raw, 'Auto-Submitted')).toBe('auto-generated')
     expect(linkTokenHash(token)).toBe((await admin<{ tokenHash: string }>('SELECT "tokenHash" FROM "OneOffLink" WHERE id = $1', [link!.id]))[0]!.tokenHash)
@@ -441,8 +441,8 @@ describe('the party opens its link (SCR-101)', () => {
     expect(body.shipment).toMatchObject({ number: expect.any(String), status: 'SHIPPED', shippedAt: expect.any(String) })
     expect(body.documents.map((document: Json) => [document.kind, document.title])).toEqual([
       ['DDT', expect.stringMatching(/^Delivery note \d+\/\d{4}$/)],
-      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 revision 1 (it)'],
-      ['USER_INFORMATION', 'User information, SEED-JKT-03 revision 1 (en)'],
+      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 version 1 (it)'],
+      ['USER_INFORMATION', 'User information, SEED-JKT-03 version 1 (en)'],
     ])
     expect(body.documents.map((document: Json) => document.fileId).sort()).toEqual((await shipmentFiles(sh2())).map((file) => file.id).sort())
     // Reading never uses the link; it is still live.

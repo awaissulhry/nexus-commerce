@@ -838,25 +838,25 @@
       "count_other": "{count} steps",
       "col": {
         "style": "Style",
-        "revision": "Revision",
+        "revision": "Version",
         "step": "Step",
         "minutes": "Minutes in the routing",
         "difference": "Against the library"
       },
-      "revision": "Rev {revision}",
+      "revision": "Version {revision}",
       "same": "Same as the library",
       "diff": "{diff} min",
       "update_one": "Update {count} to the library value",
       "update_other": "Update {count} to the library value",
       "held": {
-        "released": "Released: frozen. A new revision takes the library value.",
+        "released": "Released: frozen. A new version takes the library value.",
         "obsolete": "Obsolete: frozen.",
         "same": "Already the library value.",
         "noRouting": "Changing a routing needs the routing right."
       },
       "confirmTitle_one": "Update {count} step to the library value",
       "confirmTitle_other": "Update {count} steps to the library value",
-      "confirmIntro": "Each draft routing step takes the library’s minutes, one by one with its revision’s version.",
+      "confirmIntro": "Each draft routing step takes the library’s minutes, one by one, each in its own version of the product.",
       "step": "step {seq}",
       "min": "min",
       "empty": {

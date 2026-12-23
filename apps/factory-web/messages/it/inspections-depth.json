@@ -480,7 +480,7 @@
     "over": "oltre di {by} {uom}",
     "under": "sotto di {by} {uom}",
     "keys": "Un valore si salva quando lo lasci; le frecce spostano tra le celle; una cella vuota toglie il valore.",
-    "mtm": "Su misura: {garment} revisione {revision}, taglia {size}.",
+    "mtm": "Su misura: {garment} versione {revision}, taglia {size}.",
     "mtmWithout": "Nessun valore del profilo per: {points}",
     "outHeading_one": "{count} valore fuori tolleranza",
     "outHeading_other": "{count} valori fuori tolleranza",

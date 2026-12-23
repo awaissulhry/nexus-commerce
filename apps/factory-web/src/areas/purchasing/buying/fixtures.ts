@@ -33,6 +33,8 @@ export const buyRow = (extra: Partial<BuyRequest> = {}): BuyRequest => ({
   currency: 'EUR',
   hold: null,
   warnings: [],
+  replacement: null,
+  cover: { onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: '80.0000' },
   plan: {
     runId: 'run-1',
     runStatus: 'DONE',
@@ -44,6 +46,7 @@ export const buyRow = (extra: Partial<BuyRequest> = {}): BuyRequest => ({
     heldStock: '0.0000',
     onOrder: '0.0000',
     netQuantity: '80.0000',
+    toBuy: '80.0000',
     suggestedQuantity: '80.0000',
     suggestedUom: 'PCS',
     orders: [{ id: 'so-1', number: 'SEED-SO-0112' }],
@@ -65,8 +68,9 @@ export const shelfRow = (extra: Partial<BuyRequest> = {}): BuyRequest =>
     refId: 'p-1',
     item: { id: 'it-red', code: 'SEED-ZIP-40', name: 'Zip red, 40 cm', kind: 'HARDWARE', baseUom: 'PCS', purchaseUom: 'PCS', requiresCrViTest: false },
     quantity: '60.0000',
+    cover: null,
     plan: null,
-    reorder: { method: 'MIN_MAX', position: '18.0000', usable: '18.0000', onOrder: '0.0000', reserved: '0.0000', level: '20.0000', triggered: true, quantity: '22.0000', why: '', note: null },
+    reorder: { method: 'MIN_MAX', position: '18.0000', usable: '18.0000', waiting: '0.0000', onOrder: '0.0000', reserved: '0.0000', level: '20.0000', triggered: true, quantity: '22.0000', why: '', note: null },
     ...extra,
   })
 
@@ -80,6 +84,7 @@ export const askedRow = (extra: Partial<BuyRequest> = {}): BuyRequest =>
     supplier: null,
     supplierFrom: null,
     hold: { code: 'NO_SUPPLIER', message: '' },
+    cover: null,
     plan: null,
     asked: {
       purchaseRequestId: 'q-1',
@@ -91,6 +96,8 @@ export const askedRow = (extra: Partial<BuyRequest> = {}): BuyRequest =>
       description: null,
       quantity: '4.0000',
       uom: 'PCS',
+      orderedSince: null,
+      forOrders: null,
       workOrder: null,
       shortage: null,
       approvalTaskId: null,
@@ -136,6 +143,7 @@ export const windowFacts = (extra: Partial<OrderWindowFacts> = {}): OrderWindowF
   contact: { id: 'ct-1', name: 'Seed Zoe', email: 'orders@seedzips.example.com', phone: '+39 333 000 0000' },
   mail: { ready: true, why: null },
   needDate: '2026-12-28',
+  neededOn: '2026-12-28',
   usualDays: 5,
   lines: [
     { request: { kind: 'PLAN', id: 'r-1', version: 1 }, item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: 'Z-60', unitPrice: '1.200000', priceFrom: 'LAST', quantity: '200.0000', needDate: '2026-12-28', orders: ['SEED-SO-0112'], always: null, askedBy: null },

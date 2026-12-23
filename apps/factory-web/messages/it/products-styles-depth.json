@@ -287,7 +287,7 @@
       "BRAND": "{brand}",
       "COMPANY": "La nostra azienda"
     },
-    "others": "Preventivi ({quotes}) e ordini ({orders}) aperti di altri clienti indicano questo prodotto: proseguono, mentre il portale lo offre solo al suo marchio.",
+    "others": "Offerte ({quotes}) e ordini ({orders}) aperti di altri clienti indicano questo prodotto: proseguono, mentre il portale lo offre solo al suo marchio.",
     "brandInIdentity": "Il marchio si sceglie in Identità qui sopra.",
     "makeForBrand": "Per farlo per un marchio, scegli il marchio in Identità qui sopra.",
     "held": {
@@ -357,7 +357,7 @@
     "kinds": "Genere di documento",
     "more": "Sono mostrati i {shown} più recenti su {count}.",
     "kind": {
-      "QUOTES": "Preventivi",
+      "QUOTES": "Offerte",
       "SALES_ORDERS": "Ordini di vendita",
       "WORK_ORDERS": "Ordini di lavoro",
       "STOCK": "Magazzino",

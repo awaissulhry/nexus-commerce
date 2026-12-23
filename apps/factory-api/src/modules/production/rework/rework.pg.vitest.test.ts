@@ -529,6 +529,15 @@ describe('scrap by lot (MES-129): the leather of scrapped garments, and material
     const refused = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H09!.id }] })
     expect(refused.statusCode, refused.body).toBe(409)
     expect(refused.json().error.message).toBe(`Hide ${hides.H09!.code} is reserved for work order ${WO.flow.number}: release that reservation first.`)
+    // A hide kept for an order that has no work order yet is refused the same.
+    const [own] = (await ok('manager', 'GET', `/inventory/reservations?hideId=${hides.H09!.id}&status=ACTIVE`)).reservations
+    expect((await call('manager', 'POST', '/inventory/reservations/release', { reservations: [{ id: own.id, version: own.version }], reason: 'Kept for an order' }, freshKey())).statusCode).toBe(200)
+    const [line] = await admin(`SELECT "salesOrderLineId" AS id FROM "WorkOrderSize" WHERE "workOrderId" = $1 AND "salesOrderLineId" IS NOT NULL LIMIT 1`, [WO.flow.id])
+    const kept = await call('manager', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ hideId: hides.H09!.id }] }, freshKey())
+    expect(kept.statusCode, kept.body).toBe(201)
+    const alsoRefused = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H09!.id }] })
+    expect(alsoRefused.statusCode, alsoRefused.body).toBe(409)
+    expect(alsoRefused.json().error.message).toContain('release that reservation first')
     const whole = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H08!.id }] })
     expect(whole.statusCode, whole.body).toBe(201)
     expect(whole.json().scrap.scrappedHides).toEqual([hides.H08!.id])

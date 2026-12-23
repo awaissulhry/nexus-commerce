@@ -117,9 +117,9 @@ describe('SCR-198 Approve — the link page', () => {
       for (const status of APPROVAL_STATUSES) expect(words[`state.${status}`], `${locale} ${status}`).toBeTruthy()
     }
     const page = designScreen.cases.find((item) => item.id === 'revised-order')!.model.page!
-    expect(page.request.words).toEqual({ it: 'SO-2026-0042 · revisione 2', en: 'SO-2026-0042 · revision 2' })
+    expect(page.request.words).toEqual({ it: 'SO-2026-0042 · versione 2', en: 'SO-2026-0042 · version 2' })
     // The API's English-only words are no longer read (a page with them still parses: zod drops them).
-    const parsed = approvalPageSchema.parse({ ...page, request: { ...page.request, kindName: 'Revised order', stateWords: 'Waiting', dueWords: 'Answer by 14 Nov', label: 'SO-2026-0042 · revision 2' } })
+    const parsed = approvalPageSchema.parse({ ...page, request: { ...page.request, kindName: 'Revised order', stateWords: 'Waiting', dueWords: 'Answer by 14 Nov', label: 'SO-2026-0042 · version 2' } })
     for (const field of ['kindName', 'stateWords', 'dueWords', 'label']) expect(parsed.request).not.toHaveProperty(field)
   })
 })

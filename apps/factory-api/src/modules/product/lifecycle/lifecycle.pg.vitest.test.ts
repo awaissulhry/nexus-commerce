@@ -138,7 +138,7 @@ describe('every W1 write asks the edit rule (PRD-182)', () => {
     // that may be passed with a reason (409 override/…); elsewhere (a colourway, the garment numbering) it refuses as before.
     const spec = await patchStyle(style, { hsCode: '62019300' }, 'manager', 409)
     expect(refusal(spec)).toBe('override/NEEDS_CHANGE_ORDER')
-    expect(spec.message).toBe('Style SEED-JKT-02 is in production: its spec changes only through a change order approved by someone other than its author, with a new revision.')
+    expect(spec.message).toBe('Style SEED-JKT-02 is in production: its spec changes only through a change order approved by someone other than its author, with a new version.')
     expect(refusal(await refused('manager', 'POST', `/product/styles/${style}/colourways`, { code: 'GRN', name: 'Green' }, 409))).toBe('refusal/NEEDS_CHANGE_ORDER')
     const revision = await refused('manager', 'POST', `/product/styles/${style}/revisions`, { changeNote: 'A new zip' }, 409)
     expect(refusal(revision)).toBe('override/NEEDS_CHANGE_ORDER')
@@ -159,7 +159,7 @@ describe('every W1 write asks the edit rule (PRD-182)', () => {
     const style = seeded.styleIds.jkt02
     const spec = await patchStyle(style, { hsCode: '62019300' }, 'manager', 409)
     expect(refusal(spec)).toBe('refusal/NEEDS_NEW_REVISION')
-    expect(spec.message).toBe('Style SEED-JKT-02 is in production: its spec changes only with a new revision. Start a new revision first; the change goes out with it.')
+    expect(spec.message).toBe('Style SEED-JKT-02 is in production: its spec changes only with a new version. Start a new version first; the change goes out with it.')
     const { revision } = await ok('manager', 'POST', `/product/styles/${style}/revisions`, { changeNote: 'Customs code' }, 201)
     expect(revision).toMatchObject({ revision: 2, status: 'DRAFT' })
     expect(await patchStyle(style, { hsCode: '62019300' })).toMatchObject({ hsCode: '62019300' })
@@ -193,7 +193,7 @@ describe('the moves, one command each (PRD-007)', () => {
     expect((await move(style, { to: 'APPROVED' })).style.lifecycle).toBe('APPROVED')
     const production = await move(style, { to: 'IN_PRODUCTION' }, 'manager', 409)
     expect(refusal(production)).toBe('refusal/NEEDS_RELEASED_REVISION')
-    expect(production.message).toBe('Style SEED-JKT-01 has no released revision: release its BOM and routing before it goes into production.')
+    expect(production.message).toBe('Style SEED-JKT-01 has no released version: release its BOM and routing before it goes into production.')
     expect(refusal(await move(style, { to: 'APPROVED' }, 'manager', 409))).toBe('refusal/SAME_STATE')
     // A stale version, a viewer, another company's manager.
     await refused('manager', 'POST', `/product/styles/${style}/lifecycle`, { version: 1, to: 'SAMPLING' }, 409)
@@ -213,7 +213,7 @@ describe('the moves, one command each (PRD-007)', () => {
     const style = seeded.styleIds.jkt02
     const back = await move(style, { to: 'DEVELOPMENT', reason: 'Redesign' }, 'manager', 409)
     expect(refusal(back)).toBe('refusal/MOVE_NOT_ALLOWED')
-    expect(back.message).toBe('Style SEED-JKT-02 is in production: it can be moved to being phased out, discontinued, not in development. A style in production changes through a new revision, not by going back.')
+    expect(back.message).toBe('Style SEED-JKT-02 is in production: it can be moved to being phased out, discontinued, not in development. A style in production changes through a new version, not by going back.')
     const out = await move(style, { to: 'PHASE_OUT', replacedById: seeded.styleIds.jkt01 })
     expect(out).toMatchObject({ style: { lifecycle: 'PHASE_OUT' }, replacedBy: { id: seeded.styleIds.jkt01, code: 'SEED-JKT-01' } })
     expect((await lifecycleOf(seeded.styleIds.jkt01)).replaces).toEqual([{ id: style, code: 'SEED-JKT-02', name: 'Seed production jacket, fixed' }])

@@ -141,7 +141,7 @@ export function lineProblems(line: OrderLineFacts, target: CellTarget, path: str
   if (line.styleId !== target.styleId) problems.push({ path, message: `${label} is another style: a work order makes one style.` })
   if (line.siteId !== null && line.siteId !== target.siteId) problems.push({ path, message: `${label} is made at another site.` })
   if (line.styleRevisionId !== null && target.styleRevisionId !== null && line.styleRevisionId !== target.styleRevisionId) {
-    problems.push({ path, message: `${label} is ordered to another revision of the style than the work order's.` })
+    problems.push({ path, message: `${label} is ordered to another version of the style than the work order's.` })
   }
   // B-PR-02: one customer per work order, in words that name neither customer.
   if (target.partyId === null) problems.push({ path, message: NO_CUSTOMER_WORDS.en })
@@ -222,7 +222,7 @@ export function duplicateRequests(requests: readonly CellRequest[], path: string
 /** The revision a new work order is made to: the one asked, else the one its lines fix, else the style's released one. */
 export function revisionFor(asked: string | null, lines: readonly Pick<OrderLineFacts, 'styleRevisionId'>[], released: string | null): { readonly revisionId: string | null; readonly problem: string | null } {
   const fixed = [...new Set(lines.map((line) => line.styleRevisionId).filter((id): id is string => id !== null))]
-  if (fixed.length > 1) return { revisionId: null, problem: 'These order lines are ordered to different revisions of the style: make one work order per revision.' }
-  if (asked !== null && fixed.length === 1 && fixed[0] !== asked) return { revisionId: null, problem: 'These order lines are ordered to another revision of the style than the one asked.' }
+  if (fixed.length > 1) return { revisionId: null, problem: 'These order lines are ordered to different versions of the style: make one work order per version.' }
+  if (asked !== null && fixed.length === 1 && fixed[0] !== asked) return { revisionId: null, problem: 'These order lines are ordered to another version of the style than the one asked.' }
   return { revisionId: asked ?? fixed[0] ?? released, problem: null }
 }

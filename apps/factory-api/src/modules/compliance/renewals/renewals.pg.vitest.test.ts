@@ -181,7 +181,7 @@ describe('changes to an approved type (PRD-285, Annex V 7.2)', () => {
     expect(tab.certificates).toEqual([expect.objectContaining({ labelHeld: true, comparedRevision: expect.objectContaining({ id: ids.rev1 }), changes: [expect.objectContaining({ kind: 'SEAMS' })] })])
     const label = await labelProblems(state.rev2)
     expect(label.printable).toBe(false)
-    expect(label.certificate).toContain('Revision 2 changes the type certificate SEED-CERT-0001 approved (seams (thread))')
+    expect(label.certificate).toContain('Version 2 changes the type certificate SEED-CERT-0001 approved (seams (thread))')
     // Revision 1 (the examined type) still prints its class label.
     expect((await labelProblems(ids.rev1)).certificate).toBeNull()
   })
@@ -224,8 +224,8 @@ describe('changes to an approved type (PRD-285, Annex V 7.2)', () => {
     expect(new Date(kept.retainUntil).toISOString()).toBe(pdfRetainUntil(validTo).toISOString())
     expect((await labelProblems(state.rev2)).certificate).toBeNull()
     // Revision 3 still carries the change against the approved type: not needed, with the reason.
-    const decided = (await ok('quality', 'POST', `/compliance/type-changes/${state.review3.id}/not-needed`, { version: state.review3.version, reason: 'Same thread as the approved addition of revision 2.' })).review
-    expect(decided).toMatchObject({ status: 'NOT_NEEDED', holdsLabel: false, decisionNote: 'Same thread as the approved addition of revision 2.' })
+    const decided = (await ok('quality', 'POST', `/compliance/type-changes/${state.review3.id}/not-needed`, { version: state.review3.version, reason: 'Same thread as the approved addition of version 2.' })).review
+    expect(decided).toMatchObject({ status: 'NOT_NEEDED', holdsLabel: false, decisionNote: 'Same thread as the approved addition of version 2.' })
     expect((await labelProblems(state.rev3)).certificate).toBeNull()
     expect((await admin(`SELECT payload->>'status' AS status FROM "OutboxEvent" WHERE type = 'compliance.type_change_decided' AND "tenantId" = $1 ORDER BY "occurredAt", id`, [T])).map((row) => row.status)).toEqual(['NOTIFIED', 'APPROVED', 'NOT_NEEDED'])
   })

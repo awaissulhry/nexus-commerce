@@ -78,7 +78,7 @@ import { stillToDoOf } from '../orders/still-to-do'
 // B-SA-046d: the lines' small pictures, the portal's own walled read (never an office route).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 // (systemCallerOf: imported once above, B-SA-048 — S7 end check)
-import { readLines, type PortalLine, type PortalOrderRow } from '../portal-orders/store'
+import { readLines, saidPromise, type PortalLine, type PortalOrderRow } from '../portal-orders/store'
 import {
   addressesOf,
   addressLabel,
@@ -296,7 +296,7 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
       customerRef: facts.order.customerRef,
       status: facts.order.status,
       requestedDate: dayOrNull(facts.order.requestedDate),
-      promiseDate: dayOrNull(facts.order.promiseDate),
+      promiseDate: saidPromise(facts.order.status, facts.order.promiseDate),
       currency: facts.order.currency,
       version: facts.order.version,
     },

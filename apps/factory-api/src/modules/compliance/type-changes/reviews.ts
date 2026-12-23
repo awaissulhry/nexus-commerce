@@ -284,7 +284,7 @@ export async function styleChanges(caller: CommandCaller, styleId: string, revis
     if (!style || !can(actor, CERTIFICATES_VIEW, { companyId: style.companyId }) || !can(actor, CERTIFICATES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: by brand too
     const revisions = await db.styleRevision.findMany({ where: { styleId }, orderBy: { revision: 'desc' }, select: REVISION_REF })
     const inView = revisionId ? revisions.find((entry) => entry.id === revisionId) : (revisions.find((entry) => entry.status === 'DRAFT') ?? revisions.find((entry) => entry.status === 'RELEASED') ?? revisions[0])
-    if (revisionId && !inView) throw new ValidationError('Not a revision of the style.', [{ path: 'querystring/revisionId', message: 'Pick a revision of this style.' }])
+    if (revisionId && !inView) throw new ValidationError('Not a version of the style.', [{ path: 'querystring/revisionId', message: 'Pick a version of this style.' }])
     if (!inView) return { changes: { styleId, revision: null, certificates: [] } }
     const released = revisions.find((entry) => entry.status === 'RELEASED' && entry.id !== inView.id) ?? null
     const certificates = (await coveringCertificates(db, styleId)).filter((certificate) => can(actor, CERTIFICATES_VIEW, certificateScope(certificate)))

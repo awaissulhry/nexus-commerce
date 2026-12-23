@@ -37,7 +37,7 @@ const NO_NUMBER = '—'
 /** The words a record's label says after its number ("#12 · line 30"; the office's: "SO-2026-0042 · line 30", ./office-label.ts). */
 export const RECORD_WORDS = {
   line: { it: 'riga', en: 'line' },
-  revision: { it: 'revisione', en: 'revision' },
+  revision: { it: 'versione', en: 'version' },
   concession: { it: 'concessione', en: 'concession' },
   // owr-s1-r5-1: a Draft order has no number of its own (D7: a draft taken back keeps its number, it shows none until sent again).
   draftOrder: { it: 'Bozza d’ordine', en: 'Draft order' },

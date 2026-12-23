@@ -50,6 +50,7 @@ import { keepSiteNumber, siteNumberOf } from './frame/site-number'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
+import { useNoNetworkPage } from './no-network/use-no-network-page'
 import { NumberLine } from './calls/view/NumberLine'
 import { keepLanguage, languagesKept, phoneStore } from './languages-kept'
 import { FLOOR_NAMESPACES, FLOOR_SHARED_LISTS, STARTING_LISTS, TASK_ROUTES, TO_THE_OFFICE_LISTS } from './tasks/routes'
@@ -757,6 +758,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
+  // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
+  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
+  useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(

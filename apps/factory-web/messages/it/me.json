@@ -132,7 +132,7 @@
     "noSubject": "(senza oggetto)",
     "empty": {
       "title": "Ancora nessuna posta",
-      "body": "Invita una persona, chiedi il ripristino di una password o invia un preventivo: la posta compare qui."
+      "body": "Invita una persona, chiedi il ripristino di una password o invia un'offerta: la posta compare qui."
     },
     "failed": {
       "title": "Non è stato possibile leggere la posta",

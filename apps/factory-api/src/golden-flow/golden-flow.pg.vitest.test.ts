@@ -166,7 +166,7 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
     keep(style.id, G.colourway.id)
     expect(style.status).toBe('DRAFT')
     expect(style.skus.length).toBe(3)
-    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First revision of the golden jacket' }, 201)
+    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of the golden jacket' }, 201)
     G.revision = revision
     keep(revision.id)
   })

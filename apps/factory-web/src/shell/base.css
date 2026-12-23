@@ -516,3 +516,15 @@ html[data-fw-money='hidden'] .fw-pdp-image {
 canvas.nds-pdf-canvas {
   direction: ltr;
 }
+
+/* A "…" menu that opens towards the left is pinned to its button's right edge. On a phone that button often stands at the left, and half of the menu was
+   outside the screen: there the menu starts at the left edge instead. Where it fits it stays where it was. */
+@media (max-width: 719px) {
+  @supports (justify-self: anchor-center) {
+    :is(:root:has(.fw-office), :root:has(.fw-portal)) .nds-menu[style*='right:'] {
+      left: var(--nds-space-8);
+      width: max-content;
+      justify-self: safe right;
+    }
+  }
+}
