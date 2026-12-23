@@ -8,6 +8,7 @@ import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, officeOf, RECORD } from '../store'
 import type { DetailView } from '../views'
+import { heldByKept } from './claims'
 import { unpayInCommand } from './paid-by-bank'
 
 /**
@@ -33,7 +34,7 @@ const refusalsOf = (error: unknown): { code: string; message: string }[] => {
   return [{ code: named ?? error.code.toUpperCase(), message: error.message }]
 }
 
-async function each<Done extends { readonly status: InvoiceStatus; readonly version: number }>(items: readonly PayItem[], key: string | undefined, act: (item: PayItem, key: string | undefined) => Promise<Done>) {
+async function each<Item extends PayItem, Done extends { readonly status: InvoiceStatus; readonly version: number }>(items: readonly Item[], key: string | undefined, act: (item: Item, key: string | undefined) => Promise<Done>) {
   const results: { id: string; done: boolean; status: InvoiceStatus | null; version: number | null; refusals: { code: string; message: string }[] }[] = []
   for (const [index, item] of items.entries()) {
     try {
@@ -47,9 +48,9 @@ async function each<Done extends { readonly status: InvoiceStatus; readonly vers
 }
 
 /** POST /payables/invoices/pay */
-export async function payMany(caller: CommandCaller, input: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly whole?: boolean | undefined; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
+export async function payMany(caller: CommandCaller, input: { readonly items: readonly (PayItem & { /** Claims whose sum is kept back from it now. */ readonly lessClaims?: readonly string[] | undefined })[]; readonly paidOn: string; readonly paymentRef?: string | null | undefined; readonly whole?: boolean | undefined; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string) {
   officeOf(caller)
-  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, bankOther: input.bankOther, periodLockOverride: input.periodLockOverride }, key)).invoice)
+  const results = await each(input.items, idempotencyKey, async (item, key) => (await payInvoice(caller, item.id, { version: item.version, paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, bankOther: input.bankOther, lessClaims: item.lessClaims, periodLockOverride: input.periodLockOverride }, key)).invoice)
   return { results: results.map(({ done, ...row }) => ({ ...row, paid: done })), paid: results.filter((row) => row.done).length, refused: results.filter((row) => !row.done).length }
 }
 
@@ -62,6 +63,8 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
     const line = await tools.tx.bankMatch.findFirst({ where: { supplierInvoiceId: item.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
     if (line && input.bankLine) await reverseMoneyOut(tools, context, line.id, input.reason.trim())
     else if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    // One that is settled with a payment its claim was kept back from goes back with that payment, never alone.
+    await heldByKept(tools.tx, invoice)
     await unpayInCommand(tools, invoice, input.reason.trim(), input.periodLockOverride, 'body/items')
     return { invoice: await detailInCommand(tools, item.id) }
   })

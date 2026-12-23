@@ -1,3 +1,4 @@
+import { keptOf } from './to-pay/kept-state'
 import type { Prisma } from '@nexus/factory-db'
 import { lineAmounts, payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
@@ -18,13 +19,16 @@ import { RECORD, type InvoiceRow, type Reader } from './store'
  *                             is for (nameInvoice).
  */
 
-const CREDIT_COLUMNS = { id: true, number: true, status: true, companyId: true, partyId: true, currency: true, grossTotal: true, withholdingAmount: true, creditOfId: true, matchStatus: true, paidOn: true, paymentRef: true } as const
+const CREDIT_COLUMNS = { id: true, claimId: true, number: true, status: true, companyId: true, partyId: true, currency: true, grossTotal: true, withholdingAmount: true, creditOfId: true, matchStatus: true, paidOn: true, paymentRef: true } as const
 
 /** The open credit notes of these suppliers that come off no open invoice (they name none, or one that is paid), by supplier, company and currency. */
 async function namelessCreditsOf(db: Reader, invoices: readonly { readonly companyId: string; readonly partyId: string; readonly currency: string }[]) {
   const by = new Map<string, { id: string; number: string; amount: number; currency: string }[]>()
   if (invoices.length === 0) return by
-  const rows = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', OR: [{ creditOfId: null }, { creditOf: { status: { in: ['PAID', 'VOIDED'] } } }], status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] }, partyId: { in: [...new Set(invoices.map((row) => row.partyId))] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const found = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', OR: [{ creditOfId: null }, { creditOf: { status: { in: ['PAID', 'VOIDED'] } } }], status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] }, partyId: { in: [...new Set(invoices.map((row) => row.partyId))] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  // One whose claim was kept back from a payment belongs to that payment: it comes off nothing else, and stops nothing.
+  const kept = await keptOf(db, found.flatMap((row) => (row.claimId ? [row.claimId] : [])))
+  const rows = found.filter((row) => row.claimId === null || (kept.get(row.claimId)?.done ?? true))
   for (const row of rows) by.set(sideOf(row), [...(by.get(sideOf(row)) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency }])
   return by
 }
@@ -166,16 +170,21 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
 }
 
 type CreditRow = Prisma.SupplierInvoiceGetPayload<{ select: typeof CREDIT_COLUMNS }>
+/** One credit note settled with a payment that was made less it already: its claim's sum was kept back (./to-pay/claims.ts). */
+export async function settleCreditOf(tools: CommandTools, creditId: string, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
+  await settleCredit(tools, await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: creditId }, select: CREDIT_COLUMNS }), invoiceId, paid)
+}
+
 async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
   await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'PAID', paidOn: new Date(`${paid.paidOn}T00:00:00.000Z`), paymentRef: paid.paymentRef, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: paid.paidOn, paymentRef: paid.paymentRef, takenOff: invoiceId } })
   said(tools, credit, { paidOn: paid.paidOn })
 }
 
-/** The invoice's payment is taken back: the credit notes settled with it are open again too. */
-export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, reason: string): Promise<void> {
+/** The invoice's payment is taken back: the credit notes settled with it are open again too; `kept`: those of claims that were kept back with it, whatever their day. */
+export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, reason: string, kept: readonly string[] = []): Promise<void> {
   if (invoice.kind !== 'INVOICE' || invoice.paidOn === null) return
-  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID', paidOn: invoice.paidOn, paymentRef: invoice.paymentRef }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID', OR: [{ paidOn: invoice.paidOn, paymentRef: invoice.paymentRef }, { id: { in: [...kept] } }] }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
   for (const credit of credits) {
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, before: { status: 'PAID' }, after: { status: 'APPROVED', takenOff: invoice.id } })

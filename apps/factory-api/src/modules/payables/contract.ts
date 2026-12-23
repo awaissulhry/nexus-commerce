@@ -1,3 +1,4 @@
+import { keptBackRow } from './to-pay/contract'
 import { z } from 'zod'
 import { NOT_GOOD } from './not-good'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
@@ -391,7 +392,7 @@ export const sendToBuyerContract = defineContract({
 const claimFacts = { id: id(), number: z.string(), status: z.string(), net: money.cost(z.number().int().nullable()) }
 export const invoiceClaimsContract = defineContract({
   params: invoiceParams,
-  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean() })), may: z.boolean() }) },
+  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean(), /** Its sum was kept back when that invoice was paid: this credit note is settled with it. `open`: what is still to pay then (below zero: they give more). */ kept: output({ invoice: z.string(), amount: money.cost(z.number().int()), open: money.cost(z.number().int()) }).nullable() })), /** A paid invoice: what was kept back from it and is still open. */ kept: z.array(keptBackRow), may: z.boolean() }) },
 })
 export const settleClaimContract = defineContract({
   params: invoiceParams,
