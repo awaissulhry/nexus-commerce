@@ -22,6 +22,7 @@ const RAW = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"(DispatchAssignment|Order
 const NOT_A_HAND_ACT: Readonly<Record<string, string>> = {
   'modules/production/print-start/start.ts': 'the print shares the order’s baskets among its teams (OrderTeam.bundleIds): no person and no team changes hands',
   'modules/production/print-start/take-back.ts': 'the print taken back: the baskets it had made are void and leave the teams’ lists (OrderTeam.bundleIds), as start.ts put them there: no person and no team changes hands',
+  'modules/production/baskets/parted.ts': 'a part split off a basket takes over the moves of its basket as they were made: a copy, each act wrote its history when it was done',
   'modules/production/baskets/second-done.ts': 'a worker’s own Done moves the basket on (FORWARD): the scan is the record (session-5 plan § 6, not a hand act)',
 }
 
