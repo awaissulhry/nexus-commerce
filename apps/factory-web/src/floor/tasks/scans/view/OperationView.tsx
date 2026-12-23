@@ -34,7 +34,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
 import { StackBody, type StackAction, type StackLine } from './StackView'
-import { StepsPanel } from './StepsPanel'
+import { LookPanel, StepsPanel } from './StepsPanel'
 import { TimingPanel } from './TimingPanel'
 import { FirstPieceLine } from './FirstPieceLine'
 import { InstructionLines, InstructionsButton } from '../../instructions/view/OperationLines'
@@ -241,6 +241,7 @@ export type OperationAction =
   | { type: 'retry' }
   | { type: 'home' }
   | { type: 'inspection'; code: string }
+  | { type: 'basket'; code: string }
   | { type: 'leave'; leave: boolean }
   // B-W2b-69
   | { type: 'start' }
@@ -258,6 +259,10 @@ export type OperationAction =
   | { type: 'handBack' }
   | { type: 'handBackConfirm'; confirm: boolean }
   | { type: 'tick'; code: string; outcome: StepOutcome }
+  /** Every open point of the first look is good. */
+  | { type: 'allGood' }
+  /** The same ticket, read again. */
+  | { type: 'lookAgain'; code: string }
   | { type: 'lot'; code: string }
   | { type: 'lotStep'; code: string; delta: 1 | -1 }
   | { type: 'lotDrop'; code: string }
@@ -489,8 +494,8 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
       const { code } = step.card.bundle
       const words = refusalWords({ code })(step.code)
       const fix = words?.fix ?? step.fix
-      // The final inspection sends the basket on: its page is one press away.
-      actions = model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code }) }] : [home, scanAnother]
+      // The final inspection sends the basket on, or the check on the basket's own page: that page is one press away.
+      actions = step.code !== 'WAITS_INSPECTION' ? [scanAnother, { label: t('refusal.CHECK_POINTS.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'basket', code }) }] : model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code }) }] : [home, scanAnother]
       body = (
         <>
           <FloorState tone="info" icon={<Hourglass />} title={words?.message ?? step.message} alert>
@@ -515,7 +520,8 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
         seq: next?.seq ?? '',
         operation: next ? `${next.code} · ${next.name}` : '',
       }
-      actions = [home, scanAnother]
+      // Nobody looked at the garment: the ticket read again shows its points with "All good".
+      actions = step.code === 'CHECK_POINTS' ? [scanAnother, { label: t('refusal.CHECK_POINTS.again'), icon: <ShieldCheck />, onPress: () => send({ type: 'lookAgain', code: card?.bundle.code ?? step.scanned }) }] : [home, scanAnother]
       body = (
         <>
           <ProblemState problem={{ kind: 'refused', code: step.code, message: step.message || t('refusal.fallback'), fix: step.fix }} code={step.scanned} words={refusalWords(params)} />
@@ -645,6 +651,7 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
             </div>
             <div className="fw-floor-stack">
               {/* What the operation asks first: Finish waits for it, so it never hides under the counts. */}
+              {work.steps ? <LookPanel list={work.steps} held={step.busy ? t('finish.busy') : null} t={t} onAllGood={() => send({ type: 'allGood' })} /> : null}
               {work.steps ? <StepsPanel list={work.steps} t={t} time={time} onTick={(code, outcome) => send({ type: 'tick', code, outcome })} /> : null}
               <ComponentsPanel rows={componentRows(asked, work.lots, garmentsOn(step.counts, expected))} garments={garmentsOn(step.counts, expected)} refusal={work.lotRefusal ? { message: guardWords(work.lotRefusal.code, work.lotRefusal.message), fix: guardFix(work.lotRefusal.code, work.lotRefusal.fix) } : null} unchecked={Boolean(work.lotsUnchecked)} t={t} camera={camera} onLot={(code) => send({ type: 'lot', code })} onStep={(code, delta) => send({ type: 'lotStep', code, delta })} onDrop={(code) => send({ type: 'lotDrop', code })} />
               <CountsPanel counts={step.counts} expected={expected} ceiling={ceiling} open={step.open} problem={step.problem ?? null} t={t} locale={locale} send={send} stepper goodOnly={goodOnly} />

@@ -15,6 +15,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { lookedAndGood } from '../checklists/testing/looked'
 
 /**
  * The production follow-ups (B-W2b-10) on the local stack with the app's real routes, as rework.pg.vitest.test.ts sets
@@ -189,6 +190,8 @@ async function reported(session: string, bundle: Json, good: number, extra: Json
   expect(response.statusCode, response.body).toBe(201)
   return response.json().scan
 }
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
 const post = (session: string, url: string, body: Json) => call(session, 'POST', url, body, freshKey())
 
 beforeAll(async () => {
@@ -304,7 +307,8 @@ describe('WIP and work-order progress count rework orders (B-W2b-10)', () => {
     // The work order record's size grid reads the same progress (sewn 5 of 6).
     const { workOrder } = await ok('manager', 'GET', `/production/work-orders/${WO.flow.id}`)
     expect(JSON.stringify(workOrder)).toContain('"sewn":5')
-    // The rework child goes on: Op 30 takes its one good garment.
+    // The rework child goes on: somebody looks at it, and Op 30 takes its one good garment.
+    await looked(child)
     await reported('qc', child, 1)
   })
 })

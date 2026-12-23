@@ -90,7 +90,7 @@ export const basketOf = (hands: OfficeHands, bundleId: string): OfficeHandBasket
 // ---- warnings and refusals ---------------------------------------------------------------------------------------------------------
 
 /** The warnings this web says in its own words (en / it); any other keeps the API's. */
-export const HAND_WARNINGS = ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING', 'OTHER_RUNNING', 'BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM'] as const
+export const HAND_WARNINGS = ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING', 'OTHER_RUNNING', 'BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM', 'CHECK_POINTS_NOT_TICKED', 'PACK_POINTS_NOT_TICKED'] as const
 export const handWarningWords = (warnings: readonly OverrideWarning[], t: Translate): OverrideWarning[] =>
   warnings.map((warning) => (warning.code === SKILL_WARN ? { code: SKILL_WARN, words: t('anyway.NOT_QUALIFIED') } : (HAND_WARNINGS as readonly string[]).includes(warning.code) ? { code: warning.code, words: t(`anyway.${warning.code}`) } : warning))
 

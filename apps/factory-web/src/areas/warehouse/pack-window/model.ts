@@ -239,6 +239,9 @@ export const paperLabels = (done: readonly Pick<Finished, 'labels' | 'note'>[]):
   return boxes.length > 0 ? boxes : true
 }
 
+/** The boxes whose new label goes over an old one, in the words of the message; null: none. */
+export const overSaid = (done: readonly Pick<Finished, 'labels'>[]): string | null => done.flatMap((entry) => entry.labels.over ?? []).join(', ') || null
+
 /** Goods that were to leave with the press and wait: the customer is over the credit limit. */
 export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
   const waits = done.flatMap((entry) => (entry.waits && entry.waits.for !== 'LABEL' ? [entry.waits] : []))

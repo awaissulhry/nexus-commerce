@@ -199,13 +199,25 @@ export interface PrintMarksBody {
   readonly more?: boolean | undefined
 }
 
-/** What became of the last label of each box, against what it would say if it were made now (./label-jobs labelWord). */
-export async function labelWords(callers: { caller: CommandCaller; system: (tenantId: string) => CommandCaller }, shipment: ShipmentHeader, bench: Bench): Promise<ReadonlyMap<string, LabelWord>> {
+export interface LabelSoFar {
+  /** The last label of the box against what it would say if it were made now (./label-jobs labelWord). */
+  readonly word: LabelWord
+  /** A label came out for this box, or may have: a new one goes over it. */
+  readonly had: boolean
+}
+
+/** What became of the labels of each box so far. */
+export async function labelsSoFar(callers: { caller: CommandCaller; system: (tenantId: string) => CommandCaller }, shipment: ShipmentHeader, bench: Bench): Promise<ReadonlyMap<string, LabelSoFar>> {
   const reader = readerOf(callers.caller, callers.system)
   const way = await reader.withClient((client) => wayOf(client, shipment))
   const marked = await marksOf(reader, shipment, bench, bench.parcels, way)
   const made = await reader.withClient((client) => labelsMade(client, shipment, bench.parcels.map((box) => box.id)))
-  return new Map(marked.map(({ parcelId, marks }) => [parcelId, labelWord(made.get(parcelId) ?? [], { mark: saysOf(marks), of: marks.box.count })] as const))
+  return new Map(
+    marked.map(({ parcelId, marks }) => {
+      const labels = made.get(parcelId) ?? []
+      return [parcelId, { word: labelWord(labels, { mark: saysOf(marks), of: marks.box.count }), had: labels.some((label) => label.out !== 'NO') }] as const
+    }),
+  )
 }
 
 /** shipping.pack + print.labels: the cartons' marks as ZPL on a label printer of the shipment's site. */

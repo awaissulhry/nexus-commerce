@@ -10,7 +10,7 @@ import type { OfficeContext } from '../../../core/context'
 import { officePeopleWho } from '../../../platform/auth/who-may'
 import { serverClock } from '../../../core/time'
 import { NAMES_MAX, setsPrices } from '../order-price/read'
-import { confirmStops, printStops, type Ahead } from './ahead'
+import { confirmStops, leatherAhead, printStops, type Ahead } from './ahead'
 import { askedWhenPriced, willWaitFor, type WillWait } from './will-wait'
 import { assertMay } from '../orders/access'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
@@ -83,7 +83,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

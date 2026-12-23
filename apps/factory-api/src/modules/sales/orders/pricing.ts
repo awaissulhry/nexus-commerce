@@ -23,6 +23,7 @@ import { agreedOnBasis } from '../../pricing/on-basis'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4c (A19)
 // owr-s2-ov2b (BLOCKS A11, A13): a line's count when its sizes are still to follow.
 import { SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 
 /**
  * The money of an order's lines when the office types them (B-W2a-30): a manual order (manual.ts) and an amendment
@@ -311,7 +312,8 @@ export async function newLineDraft(
   // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
   // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
   // FR-2 (R2 #14): a made-to-measure line asks no size and no SKU of its product (an archived style, a colourway not active still stop).
-  const madeToMeasure = input.madeToMeasure === true
+  const toMeasure = input.sizes.some((row) => row.quantity > 0 && row.size === TO_MEASURE_SIZE) && (await db.style.count({ where: { id: input.styleId, mtmAllowed: true } })) > 0
+  const madeToMeasure = input.madeToMeasure === true || (toMeasure && input.sizes.every((row) => row.quantity <= 0 || row.size === TO_MEASURE_SIZE))
   const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: madeToMeasure ? [] : input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
   // PR-3 (B7 = R2 D7, "ONE 409 for ONE press"): the price stop the line meets once its product is fixed is said in the SAME refusal
   // (priceStopBeside); still an early return — lineTarget and sizeGrid would add plain problems, and the kit's 409 would become a 400.
@@ -325,9 +327,12 @@ export async function newLineDraft(
   }
   // owr-s2-ov2b (BLOCKS A11, A13): with its pieces (`pieces`) a line may name none of its sizes yet; the ones it names are checked.
   const count = input.pieces ?? null
-  const typedPieces = input.sizes.reduce((sum, row) => sum + (row.quantity > 0 ? row.quantity : 0), 0)
+  const named = input.sizes.reduce((sum, row) => sum + (row.quantity > 0 ? row.quantity : 0), 0)
+  // A made-to-measure piece with no size its pattern starts from is "to measure": it is made as it is, no size follows.
+  const wanted = madeToMeasure && count !== null && count > named ? [...input.sizes, { size: TO_MEASURE_SIZE, quantity: count - named }] : input.sizes
+  const typedPieces = wanted === input.sizes ? named : count!
   // FR-2 (R2 #14): a made-to-measure line keeps its base-size rows, in the product's range or not (Print and start warns SIZE_RANGE).
-  const sizes: SizeRow[] | Issue[] = count !== null && typedPieces === 0 ? [] : sizeGrid(input.sizes, madeToMeasure ? madeToMeasureGrid(target.grid, input.sizes) : target.grid, `${at}/sizes`)
+  const sizes: SizeRow[] | Issue[] = count !== null && typedPieces === 0 ? [] : sizeGrid(wanted, madeToMeasure ? madeToMeasureGrid(target.grid, wanted) : target.grid, `${at}/sizes`)
   const listed = listPriceOf(ctx.chain, ctx.taxMode, ctx.party, target.style.id, target.colourway.id)
   // owr-s4-1: the agreed (or offered) price first, on the order's basis; else the list price as before.
   const agreedPrice = agreed?.price && agreed.price.source !== 'LIST' ? agreedOnBasis(agreed.price.unitPrice, ctx.taxMode, ctx.party) : null

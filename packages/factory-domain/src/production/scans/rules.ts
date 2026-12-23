@@ -152,6 +152,7 @@ export const SCAN_REFUSALS = [
   'CHECK_ON_ITS_PAGE',
   // a product with a final inspection of its own page (quality/final/lots)
   'WAITS_INSPECTION',
+  'SIGN_AGAIN',
   'NOT_CHECKED',
   'CHECK_POINTS',
   'BASKET_RELEASED',

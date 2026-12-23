@@ -148,6 +148,11 @@ describe('S5 N25 — the container (pins)', () => {
     const refused = (paths: readonly string[]) => taskProblemOf(new ApiError('conflict', 409, 'conflict', 'x', null, paths.map((path) => ({ path, message: 'x' }))))
     expect(personWarningsOf(refused(['override/OTHER_RUNNING']), tb, th)).toEqual([{ code: 'OTHER_RUNNING', words: 'They work on another basket: it is paused first.' }])
     expect(personWarningsOf(refused(['override/BASKET_OTHER_TEAM', 'override/PERSON_OTHER_TEAM']), tb, th)!.map((one) => one.code)).toEqual(['BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM'])
+    // Nobody looked at the garment at Quality, or at the tag, the paper and the bag: a reason passes it, so the window opens, in every language.
+    for (const locale of ['en', 'it'] as const) {
+      const said = personWarningsOf(refused(['override/CHECK_POINTS_NOT_TICKED', 'override/PACK_POINTS_NOT_TICKED']), createTranslator(locale, CATALOGUE[locale]['floor-basket']!), th)!
+      expect(said.map((one) => /^anyway\.|^x$/.test(one.words))).toEqual([false, false])
+    }
     expect(personWarningsOf(refused(['refusal/BEHALF_NO_NOTICE']), tb, th)).toBeNull()
     expect(personWarningsOf(refused(['override/SOMETHING_NEW']), tb, th)).toBeNull()
   })

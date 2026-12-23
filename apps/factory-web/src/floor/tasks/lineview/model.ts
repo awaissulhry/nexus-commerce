@@ -9,6 +9,7 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { QueueItem } from '../../queue/model'
 import { sawPress } from '../help/model'
 import type { BundleCard } from '../scans/model'
+import { LOOK_WARNINGS } from '../shared/anyway'
 import type { TaskProblem } from '../shared/task-api'
 import type { BehalfOptions, BlockRow, Conflict, ConflictDecisions, CorrectionRow, FloorLine, HandoverNote, Operator, ReassignRow, RefusalTile, ScrapRow } from './api'
 
@@ -214,6 +215,8 @@ export const reassignHeld = (operator: Pick<Operator, 'decision' | 'words' | 'ov
 
 /** S5 N25 (G8): the own-team warnings of an entry for a person and of a give (floor-lineview `anyway.<CODE>`). */
 export const TEAM_WARNINGS: readonly string[] = [BASKET_OTHER_TEAM, PERSON_OTHER_TEAM]
+/** What an entry for a person may be passed with: those, and a garment that nobody looked at yet (at its Quality step, or at packing). */
+export const ENTRY_WARNINGS: readonly string[] = [...TEAM_WARNINGS, ...LOOK_WARNINGS]
 
 /**
  * owr-s5-ov-c4-web (C45): a reassign the API holds for a missing skill alone (NOT_QUALIFIED); S5 N25: or because the bundle or the person
@@ -350,14 +353,14 @@ export const KNOWN_REFUSALS = ['SOLVED', 'CANCELLED', 'ALREADY_ON_THE_WAY', 'DEC
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)
 
 /** What can refuse a correction's decision (B-W2b-83): words of their own, since the same code on an entry on behalf means another thing. */
-export const CORRECTION_REFUSALS = ['SELF_APPROVAL', 'TARGET_VOIDED', 'LESS_THAN_TAKEN', 'MORE_THAN_PASSED', 'MORE_THAN_BUNDLE', 'PREVIOUS_NOT_REPORTED', 'NO_COUNT', 'SAME_COUNTS', 'UNKNOWN_SCAN', 'WORK_ORDER_NOT_OPEN', 'ON_HOLD'] as const
+export const CORRECTION_REFUSALS = ['SELF_APPROVAL', 'TARGET_VOIDED', 'CHECK_POINTS_NOT_TICKED', 'LESS_THAN_TAKEN', 'MORE_THAN_PASSED', 'MORE_THAN_BUNDLE', 'PREVIOUS_NOT_REPORTED', 'NO_COUNT', 'SAME_COUNTS', 'UNKNOWN_SCAN', 'WORK_ORDER_NOT_OPEN', 'ON_HOLD'] as const
 export const isCorrectionRefusal = (code: string): boolean => (CORRECTION_REFUSALS as readonly string[]).includes(code)
 
 // ---- owr-s5-pr2b (BLOCKS.md C38): an approval held by the site's STRICT checks, passed with the lead's reason -----------------
 
 /**
  * The warnings a correction's Approve may be passed with (the override kit's 409 `override/<CODE>`: MORE_THAN_PASSED,
- * PREVIOUS_NOT_REPORTED, LESS_THAN_TAKEN), or null: no window (a `refusal/` stop such as MORE_THAN_BUNDLE or SELF_APPROVAL, the
+ * PREVIOUS_NOT_REPORTED, LESS_THAN_TAKEN; CHECK_POINTS_NOT_TICKED: more good garments that nobody looked at), or null: no window (a `refusal/` stop such as MORE_THAN_BUNDLE or SELF_APPROVAL, the
  * PIN, the network …). Only an Approve of a correction opens it: every other decision keeps today's line.
  */
 export function correctionAnyway(item: WaitingItem, act: { readonly type: string }, problem: TaskProblem): readonly OverrideWarning[] | null {

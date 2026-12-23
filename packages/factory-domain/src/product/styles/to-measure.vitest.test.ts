@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { bomIssues } from '../bom/rules'
 import { openThings } from '../new-product/open'
 import { scopeProblems } from '../release/scope'
-import { isToMeasureOnly, sizeFitsStyle, sizesToMake, TO_MEASURE_SIZE, toMeasureSize } from './to-measure'
+import { amendmentProblems, type AmendableLine } from '../../sales/amendments/amendments'
+import { sizeInWords } from '../../documents/abroad'
+import { sizesText } from '../../sales/quotes/document'
+import { sizeProblems } from '../sizes/rules'
+import { rangeProblems } from './rules'
+import { isToMeasureOnly, sizeFitsStyle, sizeOnPaper, sizeSaid, sizesToMake, sizeTimes, TO_MEASURE_SIZE, toMeasureSize } from './to-measure'
 
 const blk = { id: 'c1', code: 'BLK', status: 'ACTIVE' as const }
 const whole = { colourwayIds: [], sizes: [] }
@@ -36,5 +41,32 @@ describe('what is still open names its place', () => {
   it('no size and no colour are two things of their own, and "nothing to make" is not said a third time', () => {
     expect(openThings({ ...facts, blockers: blockers('NO_SIZE_RANGE', 'NO_ACTIVE_COLOURWAY', 'SCOPE_EMPTY') }).map((thing) => thing.code)).toEqual(['SIZES', 'COLOURWAY', 'RELEASE'])
     expect(openThings({ ...facts, blockers: blockers('SCOPE_EMPTY') }).map((thing) => thing.code)).toEqual(['CHECK', 'RELEASE'])
+  })
+})
+
+describe('one garment made to measure is one person’s', () => {
+  const line = (sizes: AmendableLine['sizes']): AmendableLine => ({ id: 'line-1', seq: 10, kind: 'SIZE_GRID', closedShort: false, sizes, inWorkOrders: new Map() })
+  const typed = (pieces: number, had: AmendableLine['sizes'], putBack = false) =>
+    amendmentProblems({ status: 'CONFIRMED', reason: null, current: [line(had)], lines: [{ id: 'line-1', sizes: [{ size: 'MTM', quantity: pieces }] }], putBack }).map((issue) => issue.path)
+  it('a line takes one of it; an older line may keep what it has, never more; a change put back goes back to what was', () => {
+    expect([typed(1, [{ size: '50', quantity: 1 }]), typed(3, [{ size: '50', quantity: 3 }]), typed(3, [])]).toEqual([[], ['body/lines/0/sizes'], ['body/lines/0/sizes']])
+    expect([typed(3, [{ size: 'MTM', quantity: 3 }]), typed(2, [{ size: 'MTM', quantity: 3 }]), typed(4, [{ size: 'MTM', quantity: 3 }])]).toEqual([[], [], ['body/lines/0/sizes']])
+    expect(typed(3, [{ size: 'MTM', quantity: 1 }], true)).toEqual([])
+  })
+  it('its word is no size: no chart and no range takes it', () => {
+    const size = (code: string) => sizeProblems({ code, label: null, bodyMeasures: null } as never).map((issue) => issue.path)
+    expect([size('52'), size('MTM')]).toEqual([[], ['code']])
+    const scale = [{ code: '52', status: 'ACTIVE' }, { code: 'MTM', status: 'ACTIVE' }] as never
+    expect([rangeProblems(['52'], scale), rangeProblems(['52', 'MTM'], scale).map((issue) => issue.path), rangeProblems(['MTM'], scale, ['MTM'])]).toEqual([[], ['sizes/1'], []])
+  })
+})
+
+describe('a size on paper', () => {
+  it('as the product has it; made to measure in the language of the paper, never our short word', () => {
+    expect([sizeOnPaper('52', 'it'), sizeOnPaper(TO_MEASURE_SIZE, 'it'), sizeOnPaper(TO_MEASURE_SIZE, 'en')]).toEqual(['52', 'su misura', 'made to measure'])
+    expect([sizeSaid('taglia', '52', 'it'), sizeSaid('taglia', TO_MEASURE_SIZE, 'it'), sizeSaid('size', TO_MEASURE_SIZE, 'en')]).toEqual(['taglia 52', 'su misura', 'made to measure'])
+    expect([sizeTimes('52', 3, 'it'), sizeTimes(TO_MEASURE_SIZE, 1, 'en')]).toEqual(['52×3', 'made to measure × 1'])
+    expect([sizeInWords({ size: TO_MEASURE_SIZE }, 'it'), sizeInWords({ size: '52' }, 'en')]).toEqual(['su misura', 'size 52'])
+    expect(sizesText([{ size: '52', quantity: 2, unitPrice: null }, { size: TO_MEASURE_SIZE, quantity: 1, unitPrice: null }], 'EUR', 'it')).toBe('52×2 · su misura × 1')
   })
 })

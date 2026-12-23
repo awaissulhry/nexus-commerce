@@ -3,6 +3,7 @@ import type { BusinessDate } from '../core/time'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentReference, PostalAddress } from '../documents/model'
 import { customerOrderRefOf } from '../sales/customer-numbers'
 import { Dec, sum } from '../tax/decimal'
+import { sizeSaid } from '../product/styles/to-measure'
 
 /**
  * A shipment's packing list (B-W1-46; LOG-039: one consignment of several boxes), the PACKING_LIST document of
@@ -52,7 +53,7 @@ export function packingListDocument(input: PackingListInput): Omit<DocumentInput
       parcel: String(seqOf.get(line.parcelId) ?? ''),
       code: line.styleCode,
       description: [
-        `${line.styleName}, ${line.colourway}, ${words.size} ${line.size}`,
+        `${line.styleName}, ${line.colourway}, ${sizeSaid(words.size, line.size, input.language)}`,
         ...(line.batchNumber ? [`${words.batch} ${line.batchNumber}`] : []),
         ...(line.serials.length > 0 ? [`${words.serials} ${[...line.serials].sort().join(', ')}`] : []),
       ].join(' - '),

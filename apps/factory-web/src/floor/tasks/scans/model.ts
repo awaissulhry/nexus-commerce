@@ -78,6 +78,8 @@ export interface BundleCard {
   readonly next: string | null
   readonly choose: readonly string[]
   readonly hint: { readonly code: string; readonly message: string; readonly fix: string } | null
+  /** The operation of the hint CHECK_POINTS: it opens like any other, and its points hold the Finish (./checks lookOpen). */
+  readonly look?: string | null | undefined
   readonly reasons: readonly CardReason[]
   /** B-W2b-105 (QHS-039): the work order's first piece at this bundle's operations (null: none asked; absent: an older card kept on the tablet). */
   readonly firstPiece?: FirstPieceFlag | null
@@ -109,6 +111,9 @@ export function nextOpen(card: BundleCard): CardOperation | null {
   return card.operations.find((operation) => operation.scanRequired && operation.state !== 'DONE') ?? null
 }
 
+/** Nothing is wrong with the basket, it waits for its check: by the inspection's own page, or on the basket's page. */
+const WAITS_FOR_CHECK: ReadonlySet<string> = new Set(['WAITS_INSPECTION', 'CHECK_POINTS', 'SIGN_AGAIN'])
+
 export function openingOf(card: BundleCard, picked: string | null = null): Opening {
   if (card.refusal) return { kind: 'refused', code: card.refusal.code, message: card.refusal.message, fix: null }
   const byId = (id: string) => card.operations.find((operation) => operation.id === id) ?? null
@@ -116,8 +121,9 @@ export function openingOf(card: BundleCard, picked: string | null = null): Openi
     const operation = byId(picked)
     if (operation) return { kind: 'counts', operation }
   }
-  if (card.next) {
-    const operation = byId(card.next)
+  const opens = card.next ?? card.look ?? null
+  if (opens) {
+    const operation = byId(opens)
     if (operation) return { kind: 'counts', operation }
   }
   if (card.choose.length >= 2) {
@@ -129,7 +135,7 @@ export function openingOf(card: BundleCard, picked: string | null = null): Openi
     const operation = doneHere(card)
     if (operation?.report) return { kind: 'already', operation, report: operation.report }
   }
-  if (card.hint?.code === 'WAITS_INSPECTION') return { kind: 'waits', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
+  if (card.hint && WAITS_FOR_CHECK.has(card.hint.code)) return { kind: 'waits', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   if (card.hint) return { kind: 'refused', code: card.hint.code, message: card.hint.message, fix: card.hint.fix }
   return { kind: 'refused', code: 'NO_OPERATION_HERE', message: '', fix: null }
 }
@@ -329,6 +335,11 @@ export function undoClosesIn(last: LastAction | null, now: Date): number | null 
 // ---- a correction -----------------------------------------------------------------------------------------------------------
 
 /** A report the person may ask to correct: one of today's own (server id) or the one just made here (queue id). */
+/** The team leader said no to a correction: why, when it says more than "the old count is right", and the words a person added. */
+export interface SaidNo {
+  readonly reason: 'COUNTS_WRONG' | 'WRONG_REPORT' | null
+  readonly words: string | null
+}
 export interface CorrectionTarget {
   readonly key: string
   readonly scanId: string | null
@@ -341,6 +352,8 @@ export interface CorrectionTarget {
   readonly at: string
   /** A correction of it waits for the team leader. */
   readonly pending: boolean
+  /** The team leader said no to it: the old count stays. */
+  readonly saidNo?: SaidNo | null
 }
 
 export const totalOfTarget = (target: Pick<CorrectionTarget, 'good' | 'scrap' | 'rework'>): number => target.good + sum(target.scrap) + sum(target.rework)
@@ -385,6 +398,8 @@ export type CorrectionReason = (typeof CORRECTION_REASONS)[number]
 export const KNOWN_REFUSALS = [
   // a product with a final inspection on a page of its own
   'WAITS_INSPECTION',
+  'SIGN_AGAIN',
+  'CHECK_POINTS',
   'NOT_CHECKED',
   'REPLACED',
   'VOIDED',

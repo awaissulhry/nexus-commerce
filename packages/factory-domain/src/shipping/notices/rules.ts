@@ -1,6 +1,7 @@
 import { businessDate } from '../../core/time'
 import { trackingPageOf } from '../labels/tracking'
 import { hasTestLabel } from '../exceptions/rules'
+import { sizeOnPaper } from '../../product/styles/to-measure'
 
 /**
  * The shipping notice to the customer (B-W2b-398; LOG-061 "Shipping notice to the customer"; design warehouse.shipments
@@ -145,7 +146,7 @@ export function noticeMail(input: NoticeInput): { readonly subject: string; read
       const items: string[] = []
       for (const item of parcel.contents) {
         const count = item.sizes.reduce((sum, entry) => sum + entry.quantity, 0)
-        const sizes = item.sizes.map((entry) => `${entry.size} × ${entry.quantity}`).join(', ')
+        const sizes = item.sizes.map((entry) => `${sizeOnPaper(entry.size, input.locale)} × ${entry.quantity}`).join(', ')
         const line = `${item.style} · ${item.colour}: ${sizes} (${words.pieces(count)})`
         lines.push(`- ${line}`)
         items.push(`<li>${escape(line)}</li>`)
