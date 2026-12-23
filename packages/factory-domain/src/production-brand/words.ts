@@ -42,6 +42,9 @@ export const HEALTH_WORDS: Readonly<Record<BrandHealth, Words>> = Object.freeze(
   ON_TRACK: { it: 'In linea', en: 'On track' },
 })
 
+/** The same as the customer reads it: what is at risk is the date. */
+export const CUSTOMER_HEALTH_WORDS: Readonly<Record<BrandHealth, Words>> = Object.freeze({ ...HEALTH_WORDS, AT_RISK: { it: 'Data a rischio', en: 'Date at risk' } })
+
 /** A raise's reason as the customer reads it: the promise's own curated words (sales/portal-orders/promise). */
 export const HEALTH_REASON_WORDS: Readonly<Record<HealthReasonCode, Words>> = Object.freeze({
   MATERIAL_LATE: PROMISE_REASON_WORDS.MATERIAL_LATE,

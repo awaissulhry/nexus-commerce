@@ -88,10 +88,10 @@ const TEXT = {
   },
 } as const
 
-/** A time as the reader's notation writes it, in the business time zone: `31/10/2026, 10:00 (Europe/Rome)`. */
+/** A time as the reader's notation writes it, in the business time zone: `31/10/2026, 10:00 (ora italiana)`; another zone by its name. */
 export function formatExpiry(instant: Date, locale: Locale, timeZone = 'Europe/Rome'): string {
   const formatted = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(instant)
-  return `${formatted} (${timeZone})`
+  return `${formatted} (${timeZone === 'Europe/Rome' ? (locale === 'it' ? 'ora italiana' : 'Italian time') : timeZone})`
 }
 
 const paragraph = (text: string): string => `<p style="margin:0 0 12px">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`

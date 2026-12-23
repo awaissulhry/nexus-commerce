@@ -107,7 +107,7 @@ describe('what waits and the decision', () => {
   })
 
   it('titles the dialog by the round ("Decide on Fit · round 2") or by the kind and style, and steps through the queue', () => {
-    const round = { kind: 'SAMPLE', round: { id: id(1), number: 'SR-2026-0001', kind: 'FIT', roundNo: 2, label: { it: 'SR-2026-0001 · Fit · giro 2', en: 'SR-2026-0001 · Fit · round 2' } }, style: null } as unknown as WaitingRead
+    const round = { kind: 'SAMPLE', round: { id: id(1), order: null, kind: 'FIT', roundNo: 2, label: { it: 'Fit · giro 2', en: 'Fit · round 2' } }, style: null } as unknown as WaitingRead
     expect(decisionTitle(round, t, 'en')).toBe('Decide on Fit · round 2')
     const leather = { kind: 'LEATHER', round: null, style: { id: id(2), code: 'BA-JKT-27', name: 'x' } } as unknown as WaitingRead
     expect(decisionTitle(leather, t, 'en')).toBe('Decide on Leather · BA-JKT-27')

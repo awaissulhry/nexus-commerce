@@ -980,6 +980,8 @@
       "answered": "Answered",
       "approval": "{what} waits for your answer",
       "design": "The design waits for your approval",
+      "designOf": "The design waits for the yes of {names}",
+      "designNobody": "The design waits for a yes of your company",
       "waiting": "Waiting",
       "waitingInfo": "What waits for you, and what waits for the factory.",
       "waitYou_one": "{count} thing waits for you.",

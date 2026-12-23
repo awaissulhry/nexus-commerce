@@ -29,7 +29,7 @@ import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCal
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
-import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
+import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
 import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
@@ -575,8 +575,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   // gh-s1-walk2-order (E16, S5's walk 2): the customer read "#16" on its approval page and receipt but the office's "SO-2026-0001" in
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
-  // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
-  const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
+  // record's label and the question's numbers through partnerMailWords / own); the request keeps the question as the office typed it.
+  const theirs = partnerMailWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
   const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 

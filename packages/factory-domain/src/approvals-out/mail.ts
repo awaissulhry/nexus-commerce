@@ -30,6 +30,9 @@ export interface RequestMailFacts {
   readonly dueAt: Date
 }
 
+/** "your order 12" in the middle of a sentence. */
+const inSentence = (label: string): string => (/^(?:Il vostro|La vostra|Your) /.test(label) ? `${label.charAt(0).toLowerCase()}${label.slice(1)}` : label)
+
 export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url: string): Mail {
   const what = KIND_RULES[facts.kind].name[locale].toLowerCase()
   const due = shortDayOf(facts.dueAt, locale)
@@ -39,7 +42,7 @@ export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url
       body: [
         'Buongiorno,',
         '',
-        `${facts.companyName} vi chiede di approvare: ${what}, ${facts.label}.`,
+        `${facts.companyName} vi chiede di approvare: ${what}, ${inSentence(facts.label)}.`,
         facts.question,
         '',
         `Aprite il link per vedere tutto e rispondere (approvare${KIND_RULES[facts.kind].withChanges ? ', approvare con modifiche' : ''} o rifiutare), entro il ${due}:`,
@@ -54,7 +57,7 @@ export function requestMail(locale: ApprovalLocale, facts: RequestMailFacts, url
     body: [
       'Hello,',
       '',
-      `${facts.companyName} asks you to approve: ${what}, ${facts.label}.`,
+      `${facts.companyName} asks you to approve: ${what}, ${inSentence(facts.label)}.`,
       facts.question,
       '',
       `Open the link to see everything and answer (approve${KIND_RULES[facts.kind].withChanges ? ', approve with changes' : ''} or refuse) by ${due}:`,
@@ -81,12 +84,12 @@ export function receiptMail(locale: ApprovalLocale, facts: ReceiptFacts): Mail {
   if (locale === 'it') {
     return {
       subject: `Ricevuta della vostra risposta: ${what} — ${facts.label}`,
-      body: ['Buongiorno,', '', `abbiamo ricevuto la vostra risposta su ${what}, ${facts.label}, per ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Le vostre parole: ${facts.answer}`] : []), '', 'Conservate questa mail come ricevuta.'].join('\n'),
+      body: ['Buongiorno,', '', `abbiamo ricevuto la vostra risposta su ${what}, ${inSentence(facts.label)}, per ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Le vostre parole: ${facts.answer}`] : []), '', 'Conservate questa mail come ricevuta.'].join('\n'),
     }
   }
   return {
     subject: `Receipt of your answer: ${what} — ${facts.label}`,
-    body: ['Hello,', '', `we received your answer on ${what}, ${facts.label}, for ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Your words: ${facts.answer}`] : []), '', 'Keep this mail as your receipt.'].join('\n'),
+    body: ['Hello,', '', `we received your answer on ${what}, ${inSentence(facts.label)}, for ${facts.companyName}:`, decided, ...(facts.answer ? ['', `Your words: ${facts.answer}`] : []), '', 'Keep this mail as your receipt.'].join('\n'),
   }
 }
 

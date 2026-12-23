@@ -206,7 +206,9 @@ describe('compose', () => {
     expect(en.subject).toBe('New password for Nexus Factory')
     expect(en.text).toContain('Privacy notice (GDPR art. 13-14)')
     expect(() => compose({ template: 'auth.password_reset', recipientName: 'Eva', link: 'javascript:alert(1)', expiresAt }, context)).toThrow(/http/)
-    expect(formatExpiry(expiresAt, 'it')).toBe('31/10/26, 10:00 (Europe/Rome)')
+    expect(formatExpiry(expiresAt, 'it')).toBe('31/10/26, 10:00 (ora italiana)')
+    expect(formatExpiry(expiresAt, 'en')).toMatch(/ \(Italian time\)$/)
+    expect(formatExpiry(expiresAt, 'en', 'America/New_York')).toMatch(/ \(America\/New_York\)$/)
   })
 })
 

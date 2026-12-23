@@ -177,7 +177,9 @@ describe('the brand reads its samples page (SCR-225)', () => {
     // Waiting: the seeded pre-production round's request (and the seeded request on the style itself), overdue first.
     const pp = (page.waiting as Json[]).find((row) => row.recordType === 'SampleRound')
     expect(pp).toMatchObject({ requestId: asked, kind: 'SAMPLE', round: { id: samples.roundIds.pp, kind: 'PRE_PRODUCTION', roundNo: 1 }, style: { code: 'SEED-JKT-02' } })
-    expect(pp!.label.en).toMatch(/^Sample · SEED-SR-\d+ · Pre-production · round 1$/)
+    // Never our own number of a sample, anywhere on the page: it would count the samples of every customer.
+    expect(pp!.label.en).toBe('Sample · Pre-production · round 1')
+    expect(JSON.stringify(page)).not.toMatch(/SEED-SR-/)
     // Rounds: only the party's (the internal proto and CE rounds are the office's), each in the brand's words.
     const rounds = Object.fromEntries((page.rounds as Json[]).map((row) => [row.id, row]))
     expect(Object.keys(rounds).sort()).toEqual([samples.roundIds.fit, samples.roundIds.pp].sort())

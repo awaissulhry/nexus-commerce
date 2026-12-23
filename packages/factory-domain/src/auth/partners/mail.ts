@@ -84,6 +84,10 @@ const WORDS = {
   },
 } as const
 
+/** The standard roles in Italian, as the portal names them (portal messages `role`); a role the factory named itself keeps its name. */
+const ROLE_IT: Readonly<Record<string, string>> = Object.freeze({ Buyer: 'Acquisti', Finance: 'Amministrazione', Quality: 'Qualità', Designer: 'Stilista', Production: 'Produzione', Viewer: 'Consultazione', Admin: 'Amministratore', Orders: 'Ordini', Invoices: 'Fatture', Jobs: 'Lavorazioni', Accountant: 'Commercialista' })
+const roleIn = (name: string, locale: 'it' | 'en'): string => (locale === 'it' ? (ROLE_IT[name] ?? name) : name)
+
 const paragraph = (text: string): string => `<p style="margin:0 0 12px">${escapeHtml(text)}</p>`
 const button = (url: string, label: string): string =>
   `<p style="margin:16px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 16px;background:#1f4e79;color:#ffffff;text-decoration:none;border-radius:4px">${escapeHtml(label)}</a></p>`
@@ -99,7 +103,7 @@ export function composePartnerMail(input: PartnerMailInput, context: PortalMailC
     const link = safeUrl(input.link)
     if (!link) throw new Error('A portal invitation needs an http(s) link.')
     const lines = [
-      words.invite(input.invitedBy, input.portalName, input.organisation, input.roleName),
+      words.invite(input.invitedBy, input.portalName, input.organisation, roleIn(input.roleName, context.locale === 'it' ? 'it' : 'en')),
       input.opens === 'WELCOME' ? words.welcome : words.how,
       words.inviteExpires(formatExpiry(input.expiresAt, context.locale, context.timeZone)),
       ...(input.accessUntil ? [words.accessUntil(formatExpiry(input.accessUntil, context.locale, context.timeZone))] : []),

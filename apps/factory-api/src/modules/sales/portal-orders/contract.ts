@@ -284,6 +284,8 @@ export const recordContract = defineContract({
          * not read approvals (portal.approvals.view). Never an office series.
          */
         designApproval: output({ requestId: id() }).nullable().optional(),
+        /** For who may not answer it: the names of the colleagues who may (none: nobody of the customer may); null: the reader may, or no design waits. */
+        designWaitsFor: z.array(z.string()).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         /** owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): how many of its shipments at our warehouse wait for the customer's label. */

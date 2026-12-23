@@ -206,7 +206,7 @@ function ProjectsSection({ rows }: { rows: readonly ProjectBlockRow[] }) {
 
 // ── Your styles in development ────────────────────────────────────────────────────────────────────────────────────────
 function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: SamplesViewActions }) {
-  const { t, day } = useSamplesWords()
+  const { t, locale, day } = useSamplesWords()
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   const discussOn = model.discuss ?? false // B-TH-073
@@ -310,7 +310,7 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
 
 // ── Sample rounds ─────────────────────────────────────────────────────────────────────────────────────────────────────
 function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: SamplesViewActions }) {
-  const { t, day } = useSamplesWords()
+  const { t, locale, day } = useSamplesWords()
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   const discussOn = model.discuss ?? false // B-TH-073
@@ -321,7 +321,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
       data ? (
         <span className="fw-psmp-two">
           <span className="fw-psmp-strong fw-psmp-ellipsis">{t('round.label', { kind: t(`kind.${data.kind}`), n: data.roundNo })}</span>
-          <span className="fw-psmp-sub fw-psmp-mono">{data.number}</span>
+          {data.order ? <span className="fw-psmp-sub">{data.order[locale]}</span> : null}
         </span>
       ) : null
     const StyleCell = ({ data }: ICellRendererParams<RoundRead>) =>
@@ -363,7 +363,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
       ) : null
     const discuss: ColDef<RoundRead>[] = discussOn ? [{ ...column('discuss', t('discuss.col'), DiscussCell, { flex: 0.5, minWidth: 120 }), valueGetter: () => t('discuss.label') }] : []
     return [
-      { ...column('round', t('rounds.col.round'), RoundCell, { flex: 1.1, minWidth: 190 }), valueGetter: ({ data }) => (data ? `${t('round.label', { kind: t(`kind.${data.kind}`), n: data.roundNo })} · ${data.number}` : '') },
+      { ...column('round', t('rounds.col.round'), RoundCell, { flex: 1.1, minWidth: 190 }), valueGetter: ({ data }) => (data ? `${t('round.label', { kind: t(`kind.${data.kind}`), n: data.roundNo })}${data.order ? ` · ${data.order[locale]}` : ''}` : '') },
       { ...column('style', t('rounds.col.style'), StyleCell, { flex: 1, minWidth: 170 }), valueGetter: ({ data }) => (data ? `${data.style.code} ${data.style.name}` : '') },
       { ...column('pieces', t('rounds.col.pieces'), undefined, { flex: 0.4, minWidth: 84 }), valueGetter: ({ data }) => (data ? String(data.pieces) : '') },
       { ...column('sent', t('rounds.col.sent'), undefined, { flex: 0.6, minWidth: 110 }), valueGetter: ({ data }) => (data?.shipment?.sentAt ? day(data.shipment.sentAt) : '—') },
@@ -372,7 +372,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
       { ...column('status', t('rounds.col.status'), StatusCell, { flex: 1, minWidth: 190 }), valueGetter: ({ data }) => (data ? t(`status.${data.status}`) : '') },
       ...discuss,
     ]
-  }, [t, day, discussOn])
+  }, [t, locale, day, discussOn])
 
   const selected = model.selectedRounds
   const waitingIds = selected.flatMap((id) => model.rounds.find((round) => round.id === id && round.waitingRequestId)?.waitingRequestId ?? [])

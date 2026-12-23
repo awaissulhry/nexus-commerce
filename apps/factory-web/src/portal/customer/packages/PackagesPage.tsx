@@ -244,7 +244,7 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
     />
   )
   return (
-    <div className="fw-ppk-cols is-send">
+    <div className={maySend ? 'fw-ppk-cols is-send' : 'fw-ppk-cols'}>
       <ReadyView
         words={words}
         prefix={prefix}
@@ -283,11 +283,11 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
             </Modal>
           ) : null}
         </>
-      ) : (
+      ) : maySend ? (
         <Card padded className="fw-ppk-side-card" header={title} headerAction={picked.pieces > 0 ? <span className="fw-ppk-count">{t('pieces', { count: picked.pieces })}</span> : undefined}>
           {form}
         </Card>
-      )}
+      ) : null}
       {open === 'place' ? (
         <PlaceWindow
           words={words}
