@@ -433,6 +433,14 @@ describe('the leader’s day: the read', () => {
         await replica('UPDATE "OrderTeam" SET "endedAt" = now() WHERE id = ANY($1::uuid[])', [teams])
         try {
           expect((await day()).toName).toMatchObject([{ kind: 'CHECK', bundleId: one.id, people: [{ key: A.second }] }])
+          // Delivered, and a garment of it that came back is mended here; or partly shipped: what counts is that work is left.
+          const [was] = await admin<{ status: string }>('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [orderId])
+          const seen: unknown[] = []
+          for (const status of ['PARTLY_SHIPPED', 'DELIVERED', 'CANCELLED', was!.status]) {
+            await replica('UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1', [orderId, status])
+            seen.push(((await day()).toName as Json[]).length)
+          }
+          expect(seen).toEqual([1, 1, 0, 1])
           const nobodys = await name(qc!.id)
           expect(nobodys.statusCode, nobodys.body).toBe(201)
           expect((await day()).toName).toEqual([])
@@ -551,6 +559,12 @@ describe('the leader’s day: the read', () => {
         expect(waits).toMatchObject([{ bundleId: one.id, code: one.code }])
         expect(waits[0]!.people.map((person: Json) => person.key)).toContain(A.second)
         expect(waits[0]).not.toHaveProperty('operationId')
+        // The work order makes for another order too: who has a basket of that one today can be named here all the same.
+        const other = newId()
+        await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "workOrderOperationId", "bundleIds", "workerId") VALUES ($1, $2, $3, (now() AT TIME ZONE 'Europe/Rome')::date, $4, $5, ARRAY[$1]::uuid[], $6)`, [other, A.tenant, A.siteA1, A.wo1, last!.id, A.second])
+        const beside = await row()
+        await replica('DELETE FROM "DispatchAssignment" WHERE id = $1', [other])
+        expect(beside[0]!.people.map((person: Json) => person.key)).toContain(A.second)
         // The work order is finished by then: named all the same, and nothing else of it is given.
         const status = (await admin<{ status: string }>('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.status
         await replica(`UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id = $1`, [A.wo1])
