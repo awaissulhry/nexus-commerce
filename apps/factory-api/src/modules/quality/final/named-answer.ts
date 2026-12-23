@@ -1,9 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { systemView } from '../../production/scans/access'
 import { openWorkOf } from '../../production/terminal/timing'
+import { codesOf } from '../../shipping/cartons/garments'
 import { closedOrders, closedWorkOrders } from './named-only'
 import type { Reader } from './store'
 
@@ -19,7 +22,8 @@ import type { Reader } from './store'
  *   what it is about   the ids in the answer and the address (ID, PART, LIST). The nearest one above a word decides; one that names a customer, or
  *                      gathers the pictures of many, is closed when anything under it is
  *   left out           WORDS: an empty text; NOTHING: null; GATHERED: an empty list; `onlyNamed: true` stands on it, so the page can say whom to ask
- *   sentences          a refusal or a problem in words loses the names of the garment and the customer: they are read, and stand as "…"
+ *   sentences          a refusal or a problem in words loses the names of the garment and the customer: they are read, and stand as "…". The card or label in
+ *                      the hand counts too: at a box that is open to all, a refusal says what the scanned piece is, so its order is asked as well
  *
  * The doors of the WORK itself (what the cutting has to cut, what is picked, what is given to somebody today) do not ask: who has the basket in the
  * hand works on it. named-answer.pg.vitest.test.ts asks every door of the floor and holds each to one of the two.
@@ -77,15 +81,40 @@ export interface Closed {
   readonly open: Refs
   /** The whole answer is about one box, or one package, and it is closed. */
   readonly whole: boolean
+  /** The piece whose card or label was scanned is closed: no sentence of the answer may say what it is, also where the rest is open. */
+  readonly inHand: boolean
   /** The names that no sentence may say, the longest first. */
   readonly names: readonly string[]
 }
 
+/** What was asked: the box or the package, and what was scanned or typed. */
+export interface Asked {
+  readonly shipmentId?: string | undefined
+  readonly packageId?: string | undefined
+  readonly said: readonly string[]
+}
+/** The keys of a question under which the card of a basket or the label of a piece is sent. */
+const SAID: ReadonlySet<string> = new Set(['code', 'serial', 'bundle'])
+const saidIn = (value: unknown): readonly string[] =>
+  Array.isArray(value) ? value.flatMap(saidIn) : isNode(value) ? Object.entries(value).flatMap(([key, one]) => (typeof one === 'string' ? (SAID.has(key) && one.trim() !== '' ? [one.trim()] : []) : saidIn(one))) : []
+const askedOf = (request: FastifyRequest): Asked => ({ ...((request.params ?? {}) as { readonly shipmentId?: string; readonly packageId?: string }), said: [...new Set([...saidIn(request.body), ...saidIn(request.query)])] })
+
+/** The baskets and the pieces with a label of their own that were scanned or typed. */
+async function piecesInHand(caller: CommandCaller, floor: FloorContext, said: readonly string[]): Promise<{ readonly bundles: readonly string[]; readonly cells: readonly string[] }> {
+  if (said.length === 0) return { bundles: [], cells: [] }
+  const codes = (await Promise.all(said.map((code) => codesOf(caller, code, floor.siteId)))).flat().flatMap((code) => [code.trim(), code.trim().toUpperCase()])
+  return systemView(caller).withClient(async (db: Reader) => ({
+    bundles: (await db.bundle.findMany({ where: { siteId: floor.siteId, code: { in: codes } }, select: { id: true } })).map((bundle) => bundle.id),
+    cells: (await db.garmentSerial.findMany({ where: { siteId: floor.siteId, serial: { in: codes } }, select: { workOrderSizeId: true } })).map((label) => label.workOrderSizeId),
+  }))
+}
+
 /** What of an answer is closed to this person; null: nothing. */
-async function closedIn(request: FastifyRequest, floor: FloorContext, payload: unknown): Promise<Closed | null> {
-  const params = (request.params ?? {}) as { readonly shipmentId?: string; readonly packageId?: string }
-  const found = refsIn(payload)
-  const system = systemView(request)
+async function closedIn(caller: CommandCaller, floor: FloorContext, payload: unknown, params: Asked): Promise<Closed | null> {
+  const inHand = await piecesInHand(caller, floor, params.said)
+  const answered = refsIn(payload)
+  const found: Refs = { ...answered, bundle: new Set([...answered.bundle, ...inHand.bundles]), cell: new Set([...answered.cell, ...inHand.cells]) }
+  const system = systemView(caller)
   const facts = await system.withClient(async (db: Reader) => {
     const asked = [...new Set([...found.shipment, ...(text(params.shipmentId) ? [params.shipmentId!] : [])])]
     const ofPackage = text(params.packageId) ? [{ packageId: params.packageId! }] : []
@@ -100,14 +129,14 @@ async function closedIn(request: FastifyRequest, floor: FloorContext, payload: u
     const lines = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, orderId: true } })
     return { boxes, bundles, cells, lines }
   })
-  const orders = await closedOrders(request, floor, [...found.order, ...facts.lines.map((line) => line.orderId)])
-  const workOrders = await closedWorkOrders(request, floor, [...found.workOrder])
+  const orders = await closedOrders(caller, floor, [...found.order, ...facts.lines.map((line) => line.orderId)])
+  const workOrders = await closedWorkOrders(caller, floor, [...found.workOrder])
   if (orders.size === 0 && workOrders.size === 0) return null
   const line = new Set(facts.lines.filter((one) => orders.has(one.orderId)).map((one) => one.id))
   const cell = new Set(facts.cells.filter((one) => one.salesOrderLineId !== null && line.has(one.salesOrderLineId)).map((one) => one.id))
   const shipment = facts.boxes.filter((box) => box.lines.some((one) => line.has(one.salesOrderLineId)))
   const shut = facts.bundles.filter((one) => cell.has(one.workOrderSizeId)).map((one) => one.id)
-  const mine = shut.length === 0 ? [] : await request.withClient((db: Reader) => openWorkOf(db, floor.siteId, { workerId: floor.actorId, stationId: null }, serverClock.now()))
+  const mine = shut.length === 0 ? [] : await caller.withClient((db: Reader) => openWorkOf(db, floor.siteId, { workerId: floor.actorId, stationId: null }, serverClock.now()))
   const onIt = new Set(mine.map((entry) => entry.bundleId))
   const refs: Refs = { shipment: new Set(shipment.map((box) => box.id)), bundle: new Set(shut.filter((id) => !onIt.has(id))), line, cell, order: orders, workOrder: workOrders }
   const known = (kind: Kind, ids: readonly string[]): ReadonlySet<string> => new Set(ids.filter((id) => !refs[kind].has(id)))
@@ -116,6 +145,7 @@ async function closedIn(request: FastifyRequest, floor: FloorContext, payload: u
     // An order or a work order opens nothing by itself: what stands under it speaks.
     open: { ...none(), shipment: known('shipment', facts.boxes.map((box) => box.id)), bundle: known('bundle', facts.bundles.map((one) => one.id)), line: known('line', facts.lines.map((one) => one.id)), cell: known('cell', facts.cells.map((one) => one.id)) },
     whole: shipment.some((box) => box.id === params.shipmentId || (params.packageId !== undefined && box.packageId === params.packageId)),
+    inHand: inHand.bundles.some((id) => refs.bundle.has(id)) || inHand.cells.some((id) => cell.has(id)),
     names: await system.withClient((db: Reader) => namesOf(db, [...orders], [...workOrders])),
   }
 }
@@ -171,7 +201,7 @@ export function withoutClosed(payload: unknown, closed: Closed): unknown {
     const out: Record<string, unknown> = {}
     for (const [key, one] of Object.entries(value)) {
       const next = PART[key] ?? LIST[key] ?? null
-      if (shut !== true) out[key] = gathers && GATHERED.has(key) && Array.isArray(one) ? [] : walk(one, shut, next)
+      if (shut !== true) out[key] = gathers && GATHERED.has(key) && Array.isArray(one) ? [] : closed.inHand && SENTENCES.has(key) ? sayAll(one) : walk(one, shut, next)
       else if (NOTHING.has(key)) out[key] = null
       else if (GATHERED.has(key) && Array.isArray(one)) out[key] = []
       else if (WORDS.has(key) && typeof one === 'string' && !look) out[key] = ''
@@ -193,13 +223,26 @@ export function withoutClosed(payload: unknown, closed: Closed): unknown {
 }
 
 /**
+ * The same rule for a refusal that another door hands on: a scan the phone kept while it was offline comes in through the floor's queue
+ * (platform/floor-sync), which also KEEPS the words. The refusal without the names, else the error as it is.
+ */
+export async function refusalWithoutNames(caller: CommandCaller, asked: Asked, error: unknown): Promise<unknown> {
+  const context = caller.factoryContext
+  if (context?.audience !== 'floor' || !(error instanceof DomainError)) return error
+  const closed = await closedIn(caller, context, null, asked)
+  if (closed === null) return error
+  const said = withoutClosed({ message: error.message, issues: error.issues ?? [] }, { ...closed, inHand: true }) as { readonly message: string; readonly issues: readonly Issue[] }
+  return new DomainError(error.code, said.message, error.issues ? said.issues : undefined)
+}
+
+/**
  * Puts the rule on the routes of a file: its first line, before the routes. `under`: only on those that begin so.
  */
 export function onlyForNamedPeople(app: Pick<FastifyInstance, 'addHook'>, under = '/'): void {
   app.addHook('preSerialization', async (request, _reply, payload) => {
     const context = request.factoryContext
     if (context?.audience !== 'floor' || !(request.routeOptions.url ?? '').startsWith(under) || payload === null || typeof payload !== 'object') return payload
-    const closed = await closedIn(request, context, payload)
+    const closed = await closedIn(request, context, payload, askedOf(request))
     return closed === null ? payload : withoutClosed(payload, closed)
   })
 }

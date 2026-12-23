@@ -110,6 +110,31 @@ describe('the box of an order that is only for named people', () => {
     expect([again.status, leaks(again.text), again.body.scan]).toEqual([200, [], first.body.scan])
   })
 
+  it('its card scanned at a box that is open to all: the refusal says that it does not belong there, not what it is', { timeout: SLOW }, async () => {
+    const [open, shut] = [await w.order(1), await w.order(1)]
+    const openBox = await w.shipment(open, 1)
+    // The other order is of another colour, so the bench says which colour does not belong.
+    const pink = newId()
+    await w.force(`INSERT INTO "Colourway" SELECT * FROM jsonb_populate_record(NULL::"Colourway", (SELECT to_jsonb(c) || jsonb_build_object('id', $1::uuid, 'code', 'MADEUPPINK', 'name', 'Made-up pink') FROM "Colourway" c JOIN "SalesOrderLine" l ON l."colourwayId" = c.id WHERE l.id = $2))`, [pink, shut.lineId])
+    await w.force('UPDATE "SalesOrderLine" SET "colourwayId" = $2 WHERE id = $1', [shut.lineId, pink])
+    await w.force('UPDATE "WorkOrderSize" SET "colourwayId" = $2 WHERE "workOrderId" = $1', [shut.workOrder.id, pink])
+    const card = shut.baskets[0]!.code as string
+    const scan = async (session: Session) => (await w.call(session, 'POST', `/shipping/packing/${openBox.id}/scan`, { code: card })).body.error as Json
+    const words = 'SEED-JKT-02 in MADEUPPINK is not on this shipment.'
+    expect(await scan('pia')).toMatchObject({ message: words, issues: [{ path: 'refusal/WRONG_COLOUR', message: words }] })
+    await restrict(shut)
+    expect(await scan('pia')).toMatchObject({ message: '… in … is not on this shipment.', issues: [{ path: 'refusal/WRONG_COLOUR', message: '… in … is not on this shipment.' }] })
+    // The same scan kept by a phone that was offline comes in by another door, which keeps the words.
+    const queued = (await w.ok('pia', 'POST', '/floor/sync', { events: [{ clientEventId: `evt-${newId()}`, seq: 1, kind: 'shipping.carton.scan', occurredAt: new Date(Date.now() - 30_000).toISOString(), payload: { shipmentId: openBox.id, code: card } }] })).events
+    expect(queued).toMatchObject([{ status: 'refused', refusal: { code: 'WRONG_COLOUR', message: '… in … is not on this shipment.' } }])
+    expect((await w.ok('pia', 'GET', '/floor/sync')).refused.map((row: Json) => row.message)).toContain('… in … is not on this shipment.')
+    // Named for that order today: told as always. And a card of an order that is open to all says what it is, also beside a closed one.
+    const give = await nameToday(w.ids.omar, shut)
+    expect((await scan('omar')).message).toBe(words)
+    await w.force('DELETE FROM "DispatchAssignment" WHERE id = $1', [give])
+    await restrict(shut, false)
+  })
+
   it('an order that is open to all reads as before', { timeout: SLOW }, async () => {
     await restrict(order, false)
     const answer = await w.call('pia', 'GET', `/floor/packing/${box.id}`)
