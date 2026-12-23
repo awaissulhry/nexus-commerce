@@ -26,6 +26,8 @@ export async function takeVersion(caller: CommandCaller, styleId: string, body: 
   const { result } = await command(caller, { name: 'product.takeVersion', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
     await lockStyleRow(tools.tx, styleId)
     const plan = await takeNewVersion(tools, styleId, { id: revision.id, revision: revision.revision }, { only: mine, take: mine })
+    // Every one of them stays: the press is kept all the same, and the answer says why.
+    if (plan.every((order) => order.why !== null)) tools.audit({ recordType: 'Style', recordId: styleId, companyId: style.companyId, after: { takeVersion: revision.revision, stayed: plan.map((order) => ({ orderId: order.id, why: order.why })) } })
     return {
       moved: plan.flatMap((order) => (order.why === null ? [{ id: order.id, number: order.number, from: order.versionId }] : [])),
       stayed: plan.flatMap((order) => (order.why === null ? [] : [{ id: order.id, number: order.number, version: order.version, yesTo: order.yesTo, why: order.why }])),

@@ -41,6 +41,7 @@ const SESSIONS: Record<string, SessionContext> = {
   manager: office(permissionsOf('production_manager')),
   designer: office(permissionsOf('designer')),
   onlyP2: office(permissionsOf('production_manager'), [A.p2]),
+  onlyP1: office(permissionsOf('production_manager'), [A.p1]),
 }
 
 type Json = Record<string, any>
@@ -330,6 +331,50 @@ describe('orders on an older version', () => {
     const [thrown] = await admin<{ id: string }>(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") SELECT $1, "tenantId", "styleId", 900, 'OBSOLETE', now(), now() FROM "StyleRevision" WHERE id = $2 RETURNING id::text`, [newId(), old.id])
     expect((await call('manager', 'POST', url('take-version'), { versionId: thrown!.id, orders: [mine] })).statusCode).toBe(404)
     await force(`DELETE FROM "StyleRevision" WHERE id = $1`, [thrown!.id])
+  })
+
+  it('one order takes it: the work prepared for another order is not touched, also of a customer the person may not see; prepared together, they go together', async () => {
+    const old = await inUse()
+    const [mine, other] = [await order(), await order()]
+    const cellOf = async (id: string) => (await admin<{ line: string; size: string }>(`SELECT s."lineId"::text AS line, s.size FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 1 ORDER BY l.seq, s.id LIMIT 1`, [id]))[0]!
+    const [site] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Site" WHERE id = $1`, [A.siteA1])
+    const prepare = async (...ids: string[]): Promise<string> => {
+      const lines = []
+      for (const [index, id] of ids.entries()) {
+        const cell = await cellOf(id)
+        // One work order has one line for each colour and size: the second order takes its next size.
+        const [size] = index === 0 ? [cell.size] : (await admin<{ size: string }>(`SELECT size FROM "SalesOrderLineSize" WHERE "lineId" = $1 AND size <> $2 AND quantity > 0 ORDER BY id LIMIT 1`, [cell.line, (await cellOf(ids[0]!)).size])).map((row) => row.size)
+        lines.push({ salesOrderLineId: cell.line, sizes: [{ size: size!, quantity: 1 }] })
+      }
+      return (await ok('manager', 'POST', '/production/work-orders', { siteId: site!.id, lines }, 201)).workOrder.id
+    }
+    const versionOf = async (workOrderId: string) => (await admin<{ v: string }>(`SELECT "styleRevisionId"::text AS v FROM "WorkOrder" WHERE id = $1`, [workOrderId]))[0]!.v
+    const [work, othersWork] = [await prepare(mine), await prepare(other)]
+    const { line, qty } = await oneAmount(old.id)
+    const saved = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] }, orders: { leave: [mine, other] } })
+    expect([await versionOf(work), await versionOf(othersWork)]).toEqual([old.id, old.id])
+
+    // The other order is of another customer, whom this person may not see.
+    await force(`UPDATE "SalesOrder" SET "partyId" = $2 WHERE id = $1`, [other, A.p2])
+    await force(`UPDATE "SalesOrderLine" SET "partyId" = $2 WHERE "orderId" = $1`, [other, A.p2])
+    const take = (versionId: string, orders: string[], session = 'onlyP1') => ok(session, 'POST', url('take-version'), { versionId, orders })
+    expect(await take(saved.version.id, [mine])).toMatchObject({ moved: [{ id: mine }], stayed: [] })
+    expect([await versionOf(work), await versionOf(othersWork), await lineVersions(other)]).toEqual([saved.version.id, old.id, [old.id]])
+    expect((await call('onlyP1', 'POST', url('take-version'), { versionId: saved.version.id, orders: [other] })).statusCode).toBe(404)
+    // Backwards the same: the one that goes back takes nobody with it.
+    expect(await take(saved.version.id, [other], 'manager')).toMatchObject({ moved: [{ id: other }] })
+    expect(await take(old.id, [mine])).toMatchObject({ moved: [{ id: mine }] })
+    expect([await versionOf(work), await versionOf(othersWork), await lineVersions(other)]).toEqual([old.id, saved.version.id, [saved.version.id]])
+
+    // One work order for two orders: neither goes alone, and the answer says why; named both, they go.
+    const [third, fourth] = [await order(), await order()]
+    for (const id of [third, fourth]) await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [id, old.id])
+    const both = await prepare(third, fourth)
+    await force(`UPDATE "WorkOrder" SET "styleRevisionId" = $2 WHERE id = $1`, [both, old.id])
+    expect(await take(saved.version.id, [third], 'manager')).toMatchObject({ moved: [], stayed: [{ id: third, why: 'TOGETHER' }] })
+    expect([await versionOf(both), await lineVersions(third)]).toEqual([old.id, [old.id]])
+    expect((await take(saved.version.id, [third, fourth], 'manager')).moved).toHaveLength(2)
+    expect(await versionOf(both)).toBe(saved.version.id)
   })
 
   it('the full way of a product takes the orders along too, by the same rule', async () => {
