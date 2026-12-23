@@ -2,6 +2,8 @@
 .fw-calls-over {
   order: -1;
   flex: none;
+  align-self: stretch;
+  text-align: start;
   position: relative;
 }
 .fw-calls-over-card {
