@@ -13,7 +13,7 @@ const party = z.object({ id: z.string(), name: z.string() })
 const order = z.object({ id: z.string(), number: z.string() })
 const group = <T extends z.ZodType>(row: T) => z.object({ count: z.number(), rows: z.array(row) }).nullable()
 
-const goodsRow = z.object({ key: z.string(), ddtId: z.string().nullable(), shipmentId: z.string().nullable(), salesOrderId: z.string().nullable(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), what: z.string().nullable(), leftOn: z.string(), amount: z.number().optional(), currency: z.string(), noPrice: z.boolean(), until: z.string(), daysLeft: z.number(), monthly: z.boolean() })
+const goodsRow = z.object({ key: z.string(), ddtId: z.string().nullable(), shipmentId: z.string().nullable(), salesOrderId: z.string().nullable(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), what: z.string().nullable(), leftOn: z.string(), amount: z.number().optional(), currency: z.string(), noPrice: z.boolean(), until: z.string().nullable(), daysLeft: z.number().nullable(), monthly: z.boolean() })
 const refusedRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, gross: z.number().optional(), currency: z.string(), state: z.enum(['REJECTED', 'ERROR']), code: z.string().nullable(), words: z.string().nullable(), until: z.string().nullable() })
 const notSentRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, docType: z.string(), gross: z.number().optional(), currency: z.string(), issueDate: z.string(), why: z.enum(['NO_LINK', 'NOT_ASKED', 'NOT_SENT']), problem: z.string().nullable(), until: z.string(), daysLeft: z.number() })
 const saidRow = z.object({ id: z.string(), version: z.number(), companyId: z.string(), party, order, amount: z.number().optional(), currency: z.string(), paidOn: z.string(), method: z.string().nullable(), note: z.string().nullable(), hasFile: z.boolean(), at: z.string() })
@@ -99,6 +99,7 @@ export const lookSchema = z.object({
   ready: z.boolean(),
   mail: z.object({ contacts: z.array(contact), problem: z.string().nullable() }),
   taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+  importVatIn: z.string().nullable().optional(),
   paper: z.object({ document: z.record(z.string(), z.unknown()), language: z.enum(['it', 'en']), lookId: z.string().nullable() }).nullable().optional(),
 })
 export type Look = z.infer<typeof lookSchema>

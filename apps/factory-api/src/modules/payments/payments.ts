@@ -7,6 +7,7 @@ import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/co
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
+import { sellerAbroadOf } from '../invoicing/abroad'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
@@ -218,7 +219,8 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
     if (!company) throw new NotFoundError('Company not found.')
     if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     const currency = body.currency ?? company.currency
-    if (currency !== 'EUR') throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
+    // A company outside Italy is paid in the money of its invoices.
+    if (currency !== 'EUR' && !(await sellerAbroadOf(client, company.id))) throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
     if (bankWords !== null) await refuseCountedReference(client, company.id, externalRef)
     else if (!body.notTheSame) await refuseSameMoney(client, { companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn })
     return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }

@@ -81,6 +81,7 @@
     "title": "Conferma con un codice nuovo",
     "confirm": "Conferma",
     "sentence": {
+      "country": "Un altro paese cambia l’imposta di ogni fattura. Scrivi il codice di 6 cifre della tua app di autenticazione.",
       "default": "Inserisci il codice di 6 cifre dall'app di autenticazione per fare questa modifica.",
       "invite": "Invitare persone (e dar loro ruoli) richiede un codice nuovo dall'app di autenticazione.",
       "workerRoles": "Dare ruoli di reparto a un operatore richiede un codice nuovo dall'app di autenticazione.",
@@ -147,7 +148,8 @@
     "fixFirst_one": "Correggi prima 1 problema",
     "fixFirst_other": "Correggi prima {count} problemi",
     "unsaved_one": "1 modifica non salvata",
-    "unsaved_other": "{count} modifiche non salvate"
+    "unsaved_other": "{count} modifiche non salvate",
+    "percent": "Un’aliquota da 0 a 100, per esempio 18."
   },
   "grains": {
     "label": "Vede i soldi",
@@ -418,6 +420,30 @@
       "title": "Valori predefiniti",
       "hint": "Valori con cui iniziano i nuovi record di questa società.",
       "where": "Il dominio di invio delle e-mail di questa società si imposta in Sistema › Connessioni e API; le sue numerazioni in Sistema › Documenti e numerazioni."
+    },
+    "country": {
+      "ask": {
+        "OUT": { "title": "{name} non è un’azienda italiana?", "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia." },
+        "IN": { "title": "{name} è un’azienda italiana?", "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane." },
+        "yes": "Sì, cambia il paese"
+      },
+      "stop": {
+        "INVOICES": "Questa azienda ha già emesso fatture, quindi il suo paese resta. Crea una nuova azienda per l’altro paese.",
+        "TAX_OFFICE": "Questa azienda è collegata al Sistema di Interscambio. Prima chiudi il collegamento.",
+        "REGIME": "Questa azienda ha un regime fiscale italiano. Svuota anche quel campo, poi salva di nuovo.",
+        "VAT_NUMBER": "Questa azienda ha una partita IVA italiana. Svuota anche quel campo, o scrivi il suo numero, poi salva di nuovo."
+      }
+    },
+    "abroad": {
+      "identityHint": "Quello che ogni fattura e bolla di questa azienda stampa.",
+      "register": "Numero nel registro delle società",
+      "registerHint": "Come lo dà il vostro registro; vuoto se non c’è.",
+      "homeRate": "Aliquota per una vendita dentro {country} (%)",
+      "homeRateHint": "Chiedete al vostro consulente. La merce che lascia il paese porta lo 0 %.",
+      "homeRateNone": "Non ancora scritta",
+      "invoices": "Fatture",
+      "invoicesHint": "Il PDF è la fattura. Niente va a un ufficio delle imposte.",
+      "numberMissing": "Il numero fiscale"
     }
   },
   "site": {

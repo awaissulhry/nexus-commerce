@@ -92,13 +92,14 @@ export interface ShippedFacts {
   readonly orders: readonly { readonly id: string }[]
   /** The day of its DDT, or the day it left. */
   readonly shippedOn: string
-  readonly deadline: { readonly docType: string; readonly dueBy: string }
+  /** Null: goods of a company outside Italy, which have no last day. */
+  readonly deadline: { readonly docType: string; readonly dueBy: string } | null
 }
 export const SHIPPED_VALUES: RowValues<typeof SHIPPED_FILTERS, ShippedFacts> = {
   customer: (row) => row.partyId,
   order: (row) => row.orders.map((order) => order.id),
-  type: (row) => row.deadline.docType,
-  due: (row) => row.deadline.dueBy,
+  type: (row) => row.deadline?.docType ?? null,
+  due: (row) => row.deadline?.dueBy ?? null,
   shipped: (row) => row.shippedOn,
 }
 

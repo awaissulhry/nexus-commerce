@@ -1,3 +1,4 @@
+import type { PaidBefore } from '../../documents/model'
 import type { DocumentLanguage } from '../../documents/model'
 import { formatDate, formatMoney } from '../../documents/format'
 import type { MinorUnits } from '../../core/money'
@@ -144,6 +145,8 @@ export interface InvoiceMailFacts {
   /** A sentence of the person who sends it. */
   readonly message?: string | null
   readonly senderName?: string | null
+  /** What the customer paid before, as the paper takes it off (a company outside Italy). */
+  readonly paidBefore?: readonly PaidBefore[] | undefined
 }
 
 /** The mail an invoice (or a credit note) goes with, its PDF attached. Italian, or English for every other language. */
@@ -164,13 +167,18 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const before = Math.min(Math.max(0, facts.before ?? 0), facts.open)
   const left = facts.open - before
   const already = before + Math.max(0, facts.paid ?? 0)
-  const paid = facts.creditNote || already <= 0 ? null : left > 0 ? (it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`) : it ? 'È già pagata: grazie.' : 'It is paid already: thank you.'
+  // The deposits the paper takes off, each with its day; none is told once its money is no longer there (given back since).
+  const onPaper = (facts.paidBefore ?? []).filter((deposit) => deposit.takenOff)
+  const onPaperSum = onPaper.reduce((sum, deposit) => sum + deposit.amountMinor, 0)
+  const deposits = facts.creditNote || already < onPaperSum ? [] : onPaper.map((deposit) => (it ? `Acconto pagato il ${day(deposit.day)}: ${money(deposit.amountMinor)}.` : `Deposit paid on ${day(deposit.day)}: ${money(deposit.amountMinor)}.`))
+  const rest = deposits.length > 0 && already === onPaperSum ? (it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`) : it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`
+  const paid = facts.creditNote || already <= 0 ? null : left > 0 ? rest : it ? 'È già pagata: grazie.' : 'It is paid already: thank you.'
   const pay = facts.creditNote || left <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(paid ? ['', paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...(paid ? ['', ...deposits, paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

@@ -117,8 +117,8 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 type StepOrder = Pick<OrderRow, 'id' | 'number' | 'companyId' | 'partyId' | 'currency'>
 
 /** The customer's tax profile now (the fiscal decision of a step's request), read once per command. B-OM-011: + the money plan's. */
-export async function profileNow(tx: CommandTx, partyId: string, now: Date): Promise<CustomerTaxProfile | null> {
-  return (await quotePartyOf(tx, partyId, businessDate(now), now))?.profile ?? null
+export async function profileNow(tx: CommandTx, partyId: string, now: Date, companyId: string): Promise<CustomerTaxProfile | null> {
+  return (await quotePartyOf(tx, partyId, businessDate(now), now, companyId))?.profile ?? null
 }
 
 /**
@@ -168,7 +168,7 @@ async function createStepRequest(tools: CommandTools, order: StepOrder, step: Pi
 export async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
   const ids: string[] = []
   // B-W2a-F2: a before-shipping step with its day gets its own deposit request, made first (the step names it).
-  const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now) : null
+  const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now, order.companyId) : null
   for (const step of steps) {
     const id = newId()
     const depositRequestId = step.depositRequestId ?? (step.kind === 'BEFORE_SHIPPING' ? await createStepRequest(tools, order, step, profile, id) : null)
@@ -569,7 +569,7 @@ export async function requestStep(caller: CommandCaller, orderId: string, milest
     if (dueDate === null) {
       throw new ValidationError('Say the day this step falls due.', [{ path: 'body/dueDate', message: `This step of order ${order.number} has no due day (the order had no promise date when it was made): give the day the customer pays it.` }])
     }
-    const profile = await profileNow(tx, step.partyId, tools.now)
+    const profile = await profileNow(tx, step.partyId, tools.now, order.companyId)
     const requestId = await createStepRequest(tools, { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId, currency: order.currency }, { kind: step.kind, amount: step.amount, sharePct: step.sharePct === null ? null : step.sharePct.toFixed(4), dueDate }, profile, step.id)
     if (requestId === null) throw new InvalidStateError(`This step of order ${order.number} asks nothing.`)
     await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { depositRequestId: requestId, dueDate: asDay(dueDate), updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })

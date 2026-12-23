@@ -179,6 +179,7 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
     select: {
       id: true,
       orderId: true,
+      kind: true,
       description: true,
       unitPrice: true,
       vatRatePct: true,
@@ -202,6 +203,7 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
         unitPrice: row.unitPrice.toFixed(6),
         sizePrices: Object.fromEntries(row.sizes.map((size) => [size.size, size.unitPrice === null ? null : size.unitPrice.toFixed(6)])),
         vatRatePct: row.vatRatePct === null || row.vatRatePct.isZero() ? null : row.vatRatePct.toFixed(2),
+        madeToMeasure: row.kind === 'MADE_TO_MEASURE',
       },
     ]),
   )

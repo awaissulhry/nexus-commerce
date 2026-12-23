@@ -1,3 +1,4 @@
+import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
 import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
@@ -180,6 +181,7 @@ export async function sendToSdi(
 ): Promise<{ sdi: SdiView }> {
   let invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
+  if (isAbroadSeller(invoice.seller)) throw new ConflictError('This invoice is of a company outside Italy: it is never sent to the Italian tax office. Its PDF is the invoice.')
   let prepared: PreparedSendFiles | null = null
   let builtFrom: number | undefined
   if (!(await startedBefore(caller, idempotencyKey))) {

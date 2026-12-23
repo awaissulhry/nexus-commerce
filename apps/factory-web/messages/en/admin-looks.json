@@ -140,7 +140,8 @@
     "bicHint": "Only for payments from far away.",
     "where": "It stands in “How to pay” on the invoice, and in the e-invoice.",
     "takesOff": "Saved empty, the account goes off the papers.",
-    "invalid": "This account is not right yet. Look at the IBAN and the name again."
+    "invalid": "This account is not right yet. Look at the IBAN and the name again.",
+    "byNumber": "The account number {number} stands on the papers. An IBAN here takes its place."
   },
   "versions": {
     "title": "Versions",
@@ -507,8 +508,8 @@
     "pictures": "It has a picture put in for {name}. It would stand on everybody’s papers.",
     "backOne": "You can go back until the invoice is issued.",
     "unsaid": {
-      "it": "Some words stand in English only. Papers in Italian go without them.",
-      "en": "Some words stand in Italian only. Papers in English go without them."
+      "it": "{paper}: some words stand in English only. The Italian paper goes without them.",
+      "en": "{paper}: some words stand in Italian only. The English paper goes without them."
     },
     "write": {
       "it": "Write the Italian words",

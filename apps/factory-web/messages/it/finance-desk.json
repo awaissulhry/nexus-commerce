@@ -59,9 +59,12 @@
     "which": "Cosa è stato trovato"
   },
   "fix": {
+    "terms": "Imposta quando pagano",
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
-    "party": "Apri il cliente"
+    "party": "Apri il cliente",
+    "bank": "Scrivi il conto bancario",
+    "companyPage": "Apri la nostra azienda"
   },
   "front": {
     "again": "Inviala di nuovo…",
@@ -294,12 +297,14 @@
     "yes": "È arrivato e registrato"
   },
   "side": {
+    "noTerms": "La fattura non dice entro quando pagare: “Quando devono pagare?” non è impostato.",
     "back": "Torna alla lista",
     "credit": "Nota di credito per {customer}",
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",
     "depositFirstPlain": "Prima la fattura d’acconto {number} riceve il suo numero. Questa fattura la toglie.",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",
+    "importVat": "Il cliente paga l’IVA all’importazione alla dogana: {country}. Non è su questa fattura.",
     "invoice": "Fattura per {customer}",
     "more": "Altro",
     "noNumber": "Nessuna serie di numeri per quest’anno",

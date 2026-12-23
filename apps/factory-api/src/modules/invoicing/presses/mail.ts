@@ -9,6 +9,7 @@ import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { linkTerms } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
+import { keptPaperOf, paidBeforeKept } from '../paper-kept'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -96,16 +97,17 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
     const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
     const hindrance = await mailHindrance(db, context, invoice, to ? [to] : [])
     const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { legalName: true, tradeName: true } })
-    const own = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { language: true, buyer: { select: { language: true } } } })
+    const own = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { language: true, paperKept: true, buyer: { select: { language: true } } } })
     const user = await db.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true, email: true } })
-    return { to, hindrance, company, language: own.language ?? own.buyer.language, user, orders: await customerOrders(db, invoice), ...(await moneyOfMail(db, invoice)) }
+    const kept = keptPaperOf(own.paperKept)
+    return { paidBefore: kept ? paidBeforeKept(kept) : [], to, hindrance, company, language: own.language ?? own.buyer.language, user, orders: await customerOrders(db, invoice), ...(await moneyOfMail(db, invoice)) }
   })
   if (facts.hindrance) throw new MailNotSentError(facts.hindrance)
   if (invoice.pdfFileId === null) throw new MailNotSentError('NO_PAPER')
   const to = facts.to!
   const language = paperLanguageOf(facts.language)
   const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null
-  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, dueDate: due, open: facts.open, paid: facts.paid, before: facts.before, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
+  const text = invoiceMail({ language, creditNote: invoice.docType === 'TD04', number: invoice.number!, issueDate: businessDate(invoice.issueDate!, 'UTC'), total: invoice.grossTotal, currency: invoice.currency, dueDate: due, open: facts.open, paid: facts.paid, before: facts.before, paidBefore: facts.paidBefore, orders: facts.orders, contactName: to.name, companyName: facts.company.tradeName?.trim() || facts.company.legalName, message: input.message ?? null, senderName: facts.user.displayName })
   try {
     const { result } = await command(caller, { name: 'invoices.mail', idempotencyKey, input: { invoiceId, contactId: to.id, message: input.message ?? null } }, async (tools) => {
       if ((await suppressedAmong(tools.tx, [to.email])).size > 0) throw new MailNotSentError('BOUNCED')

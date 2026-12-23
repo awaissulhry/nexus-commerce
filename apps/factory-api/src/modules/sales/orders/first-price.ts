@@ -123,7 +123,7 @@ const BY_HAND: ReadonlySet<string> = new Set(Object.values(BY_HAND_NOTES))
 
 /** The share a new order of this customer asks (its own, else its terms', else the company's); null: none. */
 async function usualShareOf(tools: CommandTools, order: Priced): Promise<string | null> {
-  const party = await withCompanyTerms(tools.tx, await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now), order.companyId)
+  const party = await withCompanyTerms(tools.tx, await quotePartyOf(tools.tx, order.partyId, businessDate(tools.now), tools.now, order.companyId), order.companyId)
   if (!party) return null
   const rules = await quoteRulesFor(tools.tx, order.companyId)
   return quoteDefaultsOf({ partyDepositPct: party.row.defaultDepositPct === null ? null : party.row.defaultDepositPct.toString(), terms: await usableTerms(tools.tx, order.paymentTermsId, order.companyId), partyTermsText: party.row.paymentTerms, settingsDepositPct: rules.defaultDepositPct, language: order.language === 'en' ? 'en' : 'it' }).depositPct

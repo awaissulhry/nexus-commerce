@@ -77,14 +77,14 @@ describe('SCR-198 Approve — the link page', () => {
     expect(netMoved({ ...order, netAmountBefore: undefined })).toBe(false)
   })
 
-  it('a revised order without tax details says that VAT is added later, never a total "with VAT"', () => {
+  it('a revised order without tax details says that VAT comes with the invoice, never a total "with VAT"', () => {
     const model = designScreen.cases.find((item) => item.id === 'revised-order')!.model
     const order = model.page!.content.revisedOrder!
     const drawn = (vatLater: boolean, locale: 'en' | 'it') => textOf(render(createElement(KindPanelView, { page: { ...model.page!, content: { ...model.page!.content, revisedOrder: { ...order, vatLater } } }, model }), locale))
-    expect(drawn(true, 'en')).toContain('VAT is added later')
-    expect(drawn(true, 'it')).toContain('L’IVA sarà aggiunta in seguito')
+    expect(drawn(true, 'en')).toContain('VAT comes with the invoice')
+    expect(drawn(true, 'it')).toContain('L’IVA arriva con la fattura')
     expect(drawn(true, 'en')).not.toContain('16,836')
-    expect(drawn(false, 'en')).not.toContain('VAT is added later')
+    expect(drawn(false, 'en')).not.toContain('VAT comes with the invoice')
     expect(drawn(false, 'en')).toContain('16,836')
   })
 

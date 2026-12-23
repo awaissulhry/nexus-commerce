@@ -1,9 +1,11 @@
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
+import { isApiError, issuePath } from '../../../lib/api/errors'
+import { crossesItaly, isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import { whenRead } from '../../../lib/when-read'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
-import { matches, type Loaded, type Notice } from '../shared/model'
+import { matches, type Loaded, type Notice, type StepUpModel } from '../shared/model'
 
 /**
  * SCR-008 Companies & sites (design 02 admin.org): ONE page — a tree of the legal companies and their sites, with what
@@ -73,7 +75,10 @@ export function treeRows(companies: readonly CompanyWithSites[], query: string, 
 export const italianCompany = (company: Pick<Company, 'address' | 'country'>, typed = ''): boolean => (typed.trim() || company.address?.country || company.country || 'IT').toUpperCase() === 'IT'
 
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
-export const issueKey = (path: string, italian = true) => `org.issue.${path.replace(/^company\//, '')}${italian ? '' : 'Abroad'}`
+export const issueKey = (path: string, italian = true): string => {
+  const field = path.replace(/^company\//, '')
+  return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian ? '' : 'Abroad'}`
+}
 export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
@@ -213,6 +218,8 @@ export interface CompanyDraft {
   pec: string
   sdiReceiverCode: string
   documentFooter: string
+  /** A company outside Italy: the tax rate of a sale inside its own country, in percent. */
+  homeTaxRatePct: string
   locale: string
   timezone: string
   fiscalYearStartMonth: string
@@ -240,6 +247,7 @@ export function companyDraft(company: Company): CompanyDraft {
     pec: text(company.pec),
     sdiReceiverCode: text(company.sdiReceiverCode),
     documentFooter: text(company.documentFooter),
+    homeTaxRatePct: text(company.homeTaxRatePct),
     locale: company.locale,
     timezone: company.timezone,
     fiscalYearStartMonth: String(company.fiscalYearStartMonth),
@@ -266,6 +274,7 @@ export const LEGAL_FIELDS = [
   'pec',
   'sdiReceiverCode',
   'documentFooter',
+  'homeTaxRatePct',
 ] as const satisfies ReadonlyArray<keyof CompanyDraft>
 export const DEFAULT_FIELDS = ['locale', 'timezone', 'fiscalYearStartMonth'] as const satisfies ReadonlyArray<keyof CompanyDraft>
 
@@ -274,18 +283,24 @@ export function changedFields(before: CompanyDraft, after: CompanyDraft, fields:
   return fields.filter((field) => before[field] !== after[field])
 }
 
+/** Whether the draft's registered office is outside Italy: then the form asks none of the Italian things (factory-domain tax/abroad). */
+export const draftAbroad = (draft: Pick<CompanyDraft, 'addressCountry'>): boolean => isAbroadCompany({ country: draft.addressCountry, address: null })
+
 /** What is wrong with the draft, per field (a message key); the API checks again. */
 export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
   if (draft.legalName.trim() === '') out.legalName = 'form.required'
-  if (draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
+  const abroad = draftAbroad(draft)
+  if (abroad && draft.homeTaxRatePct.trim() !== '' && !/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/.test(draft.homeTaxRatePct.trim())) out.homeTaxRatePct = 'form.percent'
+  if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
   if (draft.shareCapital.trim() !== '' && !/^\d{1,16}(\.\d{1,2})?$/.test(draft.shareCapital.trim())) out.shareCapital = 'form.amount'
   if (draft.sdiReceiverCode.trim() !== '' && !/^[A-Z0-9]{7}$/i.test(draft.sdiReceiverCode.trim())) out.sdiReceiverCode = 'form.sdi'
   if (draft.pec.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.pec.trim())) out.pec = 'form.email'
   const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '')
   if (anyAddress) {
     if (draft.line1.trim() === '') out.line1 = 'form.required'
-    if (draft.postalCode.trim() === '') out.postalCode = 'form.required'
+    // Some countries have no postal codes.
+    if (!abroad && draft.postalCode.trim() === '') out.postalCode = 'form.required'
     if (draft.city.trim() === '') out.city = 'form.required'
   }
   return out
@@ -296,7 +311,7 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   const body: Record<string, unknown> & { version: number } = { version }
   const changed = new Set(changedFields(before, after, fields))
   const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  const plain = ['tradeName', 'vatNumber', 'fiscalCode', 'regimeFiscale', 'reaOffice', 'reaNumber', 'shareCapital', 'pec', 'sdiReceiverCode', 'documentFooter'] as const
+  const plain = ['tradeName', 'vatNumber', 'fiscalCode', 'regimeFiscale', 'reaOffice', 'reaNumber', 'shareCapital', 'pec', 'sdiReceiverCode', 'documentFooter', 'homeTaxRatePct'] as const
   if (changed.has('legalName')) body.legalName = after.legalName.trim()
   for (const field of plain) if (changed.has(field)) body[field] = text(after[field])
   if (changed.has('soleShareholder')) body.soleShareholder = after.soleShareholder
@@ -310,7 +325,26 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   return body
 }
 
+export interface Crossing {
+  readonly way: 'OUT' | 'IN'
+  readonly body: Record<string, unknown> & { version: number }
+}
+/** Which way these changes take the company over the border of Italy; null: they do not. */
+export function crossingOf(company: Pick<Company, 'country' | 'address'>, body: Record<string, unknown>): Crossing['way'] | null {
+  const address = 'address' in body ? (body.address as { country?: string | null } | null) : company.address
+  return crossesItaly(company, { country: company.country, address })
+}
+/** Why the company may not change to that country, in this app's words; null: another trouble. */
+export function countryStopOf(error: unknown): string | null {
+  if (!isApiError(error) || error.kind !== 'conflict') return null
+  const stop = error.issues.map((issue) => /^country[./](INVOICES|TAX_OFFICE|REGIME|VAT_NUMBER)$/.exec(issuePath(issue))?.[1]).find(Boolean)
+  return stop ? `company.country.stop.${stop}` : null
+}
+
 export interface CompanyRecordModel {
+  /** The question before the company crosses the border of Italy. */
+  crossing?: Crossing['way'] | null
+  stepUp?: StepUpModel
   prefix: string
   tab: CompanyTab
   /** Null while it is read. */
