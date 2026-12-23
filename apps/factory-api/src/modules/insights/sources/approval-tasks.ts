@@ -129,7 +129,8 @@ async function taskOf(context: RuleContext, taskId: string) {
 async function nobodyCan(context: RuleContext, task: NonNullable<Awaited<ReturnType<typeof taskOf>>>, label: string): Promise<Draft[]> {
   const place = { companyId: task.companyId, ...(task.siteId ? { siteId: task.siteId } : {}) }
   const drafts: Draft[] = []
-  for (const userId of await context.people()) {
+  // Who asked is taken by name: they may be beyond the first people that are read.
+  for (const userId of new Set([...(task.requestedById ? [task.requestedById] : []), ...(await context.people())])) {
     const reader = await context.reader(userId)
     if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, APPROVALS_VIEW, place)) continue
     if (userId !== task.requestedById && !can(reader.actor, APPROVALS_RULES_MANAGE, { companyId: task.companyId })) continue

@@ -22,12 +22,13 @@ describe('no way to a person of the customer', () => {
   it('the net never hides the work: a number is one to call only by how many digits it has', () => {
     for (const typed of [
       'PO 0045123', 'YKK 0573982', '0012345678905', '8001234567890', '012345678905', '3331234567890', 'BX-0424000111', // parts, orders, bar codes
+      '01234/2026', '312345/2026', 'YKK 0573982 500 pz', '0123456-52', '3331234 567 pz', '0012345 678901', '0039347 500 pz', // … and a short number after a long one
       'Zip 380 420 460 mm', 'Numero 48 50 52 54', '36 38 40 42 44', '080 090 100 110', '320 330 340 350', '300 1200 340 mm', '38/40 42/44 46/48', // sizes
       '02.01.2027 10 pezzi', 'open 08.30 12.30 14.00 18.00', '10.05 100 200 300', '0.300 0.420 0.460', 'call off 1200 1300 1400', 'print @300dpi', 'logo@2x.png',
     ]) expect(withoutContacts(typed), typed).toBe(typed)
   })
   it('however it is written: with a stroke, with spaces, in pairs, with its country, right after its word; a quantity after it stays', () => {
-    for (const typed of ['335/5550101', '02 5555 1234', '333.123.4567', '3331234567', '333 12 34 567', '02 55 55 12 34', '06 1234567', '0424/000111-12', '(0424) 000111', '+393470001122', '00393470001122', '0039 347 000 1122', '393470001122', '+33 6 12 34 56 78', '+33 44 55 66 77 88']) expect(withoutContacts(typed), typed).toBe(HIDDEN_CONTACT)
+    for (const typed of ['335/5550101', '02 5555 1234', '333.123.4567', '3331234567', '333 12 34 567', '02 55 55 12 34', '06 1234567', '0424/000111-12', '(0424) 000111', '+393470001122', '00393470001122', '0039 347 000 1122', '00 39 0424 000111', '0039347 0001122', '0039347 00 01 122', '0039049 1234567', '00353 87 123 4567', '393470001122', '049/1234567', '011-1234567', '0424 00 01 11', '04240 123456', '+33 6 12 34 56 78', '+33 44 55 66 77 88']) expect(withoutContacts(typed), typed).toBe(HIDDEN_CONTACT)
     for (const [typed, read] of [
       ['tel.0424000111', `tel.${HIDDEN_CONTACT}`],
       ['tel 0424 000111 12 pezzi', `tel ${HIDDEN_CONTACT} 12 pezzi`],

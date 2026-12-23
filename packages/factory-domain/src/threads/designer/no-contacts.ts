@@ -38,6 +38,7 @@ function isList(groups: readonly Group[]): boolean {
 /**
  * Whether these groups are ONE number to call, by how many digits it has: an Italian mobile has ten, a landline with its area nine to eleven, one with
  * its country (its 00 counted) or a word that says so eight to sixteen. Anything longer or shorter is the work: a part's number, a bar code, sizes.
+ * Written in groups it begins as one is dialled: with 3xx, with an area, with 00 and a country. "01234/2026" and "0573982 500 pz" do not.
  */
 function isNumberToCall(groups: readonly Group[], said: { readonly plus: boolean; readonly toCall: boolean }): boolean {
   const digits = groups.map((group) => group.digits).join('')
@@ -45,10 +46,12 @@ function isNumberToCall(groups: readonly Group[], said: { readonly plus: boolean
   if (isList(groups) && !(said.plus && count >= 10)) return false
   const first = groups[0]!.digits
   if (said.plus) return count >= 9 && count <= (digits.startsWith('393') ? 12 : 13)
-  if (digits.startsWith('00')) return groups.length === 1 ? /^0039[03]\d{8,10}$/.test(digits) : /^00(?:[1-9]|$)/.test(first) && count >= 11 && count <= 16
+  if (digits.startsWith('00')) return groups.length === 1 ? /^0039[03]\d{8,10}$/.test(digits) : (/^00(?:[1-9]\d{0,2})?$/.test(first) && count >= 11 && count <= 16) || (/^0039(?:3\d{2}|0\d{1,3})$/.test(first) && count >= 13 && count <= 15)
   if (said.toCall && count >= 8 && count <= 12) return true
-  if (digits.startsWith('3')) return groups.length === 1 && count === 12 ? digits.startsWith('393') : count === 10 && (first.length === 3 || (first.length > 3 && groups.length <= 2))
-  return count >= 9 && count <= 11 && (groups.length <= 2 ? /^0[1-9]/ : /^(?:02|06|0[1-9]\d{1,2})$/).test(first)
+  if (digits.startsWith('3')) return groups.length === 1 ? count === 10 || (count === 12 && digits.startsWith('393')) : count === 10 && first.length === 3
+  if (count < 9 || count > 11 || !/^0[1-9]/.test(first)) return false
+  if (groups.length === 1) return true
+  return groups.length === 2 ? first.length <= 4 || (first.length === 5 && count === 11) : /^(?:02|06|0\d{2,3})$/.test(first)
 }
 
 /** Where a day stands among the groups (12/12/2026, 2026-12-28): no number to call goes over it. */
