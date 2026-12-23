@@ -769,6 +769,58 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(printed.baskets).toBe(await piecesOf(order))
   }
 
+  /** The customer said yes to the picture this order has. */
+  async function saidYes(order: string, companyId: string): Promise<void> {
+    const id = newId()
+    const [so] = await admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [order])
+    await force(`INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`, [id, A.tenant, companyId, order, so!.partyId])
+    await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = now(), "typedName" = 'Made-up Buyer' WHERE id = $1`, [id])
+  }
+
+  it('the approved drawing is of the whole order, so no page of it prints: the window asks; one press prints it, the history keeps it, and nothing asks any more', async () => {
+    const { order, file, companyId } = await orderWithPicture('SO-PICTURE-YES', 'COMPANY')
+    const read = (who = 'sales') => ok(who, 'GET', `/production/orders/${order}/print-start`)
+    const codes = (preview: Json) => (preview.problems as Json[]).map((problem) => problem.code)
+    // Nobody said yes to it: a picture alone asks nothing, and nothing is there to print.
+    expect(await read()).toMatchObject({ drawing: null })
+    expect(codes(await read())).not.toContain('DRAWING_NOT_PRINTED')
+    expect((await refused('sales', 'POST', `/production/orders/${order}/print-drawing`, {}, 409)).issues).toMatchObject([{ path: 'refusal/NO_DRAWING' }])
+    await saidYes(order, companyId)
+    const asked = await read()
+    expect(asked.drawing).toEqual({ fileId: file, name: 'SO-PICTURE-YES picture (made up).png', contentType: 'image/png', printedAt: null })
+    expect(asked.overrideCodes).toContain('DRAWING_NOT_PRINTED')
+    expect((asked.problems as Json[]).find((problem) => problem.code === 'DRAWING_NOT_PRINTED')!.said).toEqual({ en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
+    // Who may not open the order's files reads no file name.
+    expect((await read('printer')).drawing).toMatchObject({ name: null })
+    const no = await refused('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL }, 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toContain('problem/DRAWING_NOT_PRINTED')
+    expect(await workOrdersOf(order)).toEqual([])
+
+    expect((await call('buyer', 'POST', `/production/orders/${order}/print-drawing`, {})).statusCode).toBe(403)
+    expect(await ok('sales', 'POST', `/production/orders/${order}/print-drawing`, {})).toMatchObject({ fileId: file, printedAt: expect.any(String) })
+    expect(await admin(`SELECT after->>'fileId' AS file FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printDrawing'`, [order])).toEqual([{ file }])
+    const after = await read()
+    expect(after.drawing).toMatchObject({ fileId: file, printedAt: expect.any(String) })
+    expect(codes(after)).not.toContain('DRAWING_NOT_PRINTED')
+    await expectPrinted(order)
+  })
+
+  it('or a tick starts without it, and the history says so; another picture after the yes is no approved drawing', async () => {
+    const { order, companyId } = await orderWithPicture('SO-PICTURE-TICK', 'COMPANY')
+    await saidYes(order, companyId)
+    const codes = ['DRAWING_NOT_PRINTED']
+    const started = await ok('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL, override: { reason: '', codes, ticked: codes } })
+    const audits = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.printAndStart'`, [order])
+    expect(audits.find((row) => row.after.printId === started.printId)!.after.overridden.codes).toContain('DRAWING_NOT_PRINTED')
+
+    const other = await orderWithPicture('SO-PICTURE-AFTER', 'COMPANY')
+    await saidYes(other.order, other.companyId)
+    const next = await pictureFile(other.order, other.companyId, 'A newer picture (made up).png')
+    await force(`UPDATE "StoredFile" SET sha256 = repeat('b', 64) WHERE id = $1`, [next])
+    await force(`UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now() WHERE id = $1`, [other.order, next])
+    expect(await ok('sales', 'GET', `/production/orders/${other.order}/print-start`)).toMatchObject({ drawing: null, designBefore: true })
+  })
+
   // Set by the first case, read by the second (as `ids` above).
   let normal = { order: '', file: '' }
 
