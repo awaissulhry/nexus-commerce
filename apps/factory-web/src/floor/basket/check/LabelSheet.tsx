@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 import { Check, Tag } from 'lucide-react'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { LABEL_REASONS } from '@nexus/factory-domain/quality/release/basket'
@@ -8,6 +8,7 @@ import { Field } from '@nexus/ui/components'
 import { FloorButton } from '@nexus/ui/floor'
 import { Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
+import { useStateOf } from '../../../lib/use-state-of'
 import { BASKET_NS, useFloorWindowLabels } from '../parts'
 import './check.css'
 
@@ -21,10 +22,7 @@ export function LabelSheet({ open, language, onAction }: { readonly open: boolea
   const tb = useT(BASKET_NS)
   const labels = useFloorWindowLabels()
   const id = useId()
-  const [own, setOwn] = useState('')
-  useEffect(() => {
-    if (open) setOwn('')
-  }, [open])
+  const [own, setOwn] = useStateOf([open], '')
   const lang = language === 'it' || language === 'ur' ? language : 'en'
   const words = own.trim()
   return (

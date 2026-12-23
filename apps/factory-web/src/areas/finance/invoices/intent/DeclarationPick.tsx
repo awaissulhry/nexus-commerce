@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useStateOf } from '../../../../lib/use-state-of'
 import type { Invoice } from '../../_shared/api'
 import { money, readProblem } from '../../_shared/model'
 import { getInvoiceIntent, nameDeclaration, type InvoiceIntent } from './api'
@@ -21,7 +22,7 @@ export function DeclarationPick({ invoice, onChanged }: { invoice: Invoice; onCh
   const locale = useLocale()
   const can = useMemo(() => intentAbilitiesOf(session.permissions), [session.permissions])
   const [intent, setIntent] = useState<{ value: InvoiceIntent | null; problem: string | null }>({ value: null, problem: null })
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useStateOf<string | null>([invoice.id, invoice.version], null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<IntentProblem | null>(null)
 
@@ -34,10 +35,7 @@ export function DeclarationPick({ invoice, onChanged }: { invoice: Invoice; onCh
       setIntent({ value: null, problem: readProblem(error) })
     }
   }, [api, invoice.id, names])
-  useEffect(() => {
-    setPicked(null)
-    void read()
-  }, [read, invoice.version])
+  useEffect(() => void read(), [read, invoice.version])
 
   const value = intent.value
   // Nothing while it is read (most customers send no declaration: no line flashes in and out), nor when none applies.

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { openPreview } from '../../../admin/users/partners/preview'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
@@ -88,11 +89,13 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   const [online, setOnline] = useState(true)
   const [record, setRecord] = useState<Read<DeclarationRecord>>(reading())
   const [pdf, setPdf] = useState<Read<string | Uint8Array> | null>(null)
-  const [lines, setLines] = useState<readonly LineDraft[] | null>(null)
-  const [answer, setAnswer] = useState<AnswerDraft | null>(null)
-  const [answerFile, setAnswerFile] = useState<File | null>(null)
-  const [validTo, setValidTo] = useState('')
-  const [reason, setReason] = useState('')
+  // What is typed, chosen or attached belongs to the request that is open.
+  const openId = address.open
+  const [lines, setLines] = useStateOf<readonly LineDraft[] | null>([openId], null)
+  const [answer, setAnswer] = useStateOf<AnswerDraft | null>([openId], null)
+  const [answerFile, setAnswerFile] = useStateOf<File | null>([openId], null)
+  const [validTo, setValidTo] = useStateOf([openId], '')
+  const [reason, setReason] = useStateOf([openId], '')
   const [recordProblem, setRecordProblem] = useState<string | null>(null)
   const [ask, setAsk] = useState<Omit<AskModel, 'today'> | null>(null)
   const turns = useRef({ list: 0, record: 0 })
@@ -146,7 +149,6 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   }, [readList, words])
 
   // ---- the record -----------------------------------------------------------------------------------------------------------
-  const openId = address.open
   const readRecord = useCallback(async () => {
     if (!openId || !can.view) return
     const turn = ++turns.current.record
@@ -162,11 +164,6 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   useEffect(() => {
     setRecord(reading())
     setPdf(null)
-    setLines(null)
-    setAnswer(null)
-    setAnswerFile(null)
-    setValidTo('')
-    setReason('')
     setRecordProblem(null)
     void readRecord()
   }, [readRecord])

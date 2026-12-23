@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { WithMessages } from '../../../../../record-panels/i18n'
 
 export interface ArchiveDialogModel {
@@ -32,12 +32,8 @@ export function ArchiveDialog({ model, onConfirm, onClose }: { model: ArchiveDia
 function Dialog({ model, onConfirm, onClose }: { model: ArchiveDialogModel; onConfirm?: (reason: string) => void; onClose?: () => void }) {
   const t = useT('admin-security-depth')
   const ta = useT('admin')
-  const [reason, setReason] = useState('')
-  const [tried, setTried] = useState(false)
-  useEffect(() => {
-    setReason('')
-    setTried(false)
-  }, [model.name])
+  const [reason, setReason] = useStateOf([model.name], '')
+  const [tried, setTried] = useStateOf([model.name], false)
   const short = reason.trim().length < 3
   return (
     <Modal
