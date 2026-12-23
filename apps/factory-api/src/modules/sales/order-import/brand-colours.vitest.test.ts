@@ -9,10 +9,20 @@ import { orderImportAdapter } from './importer'
 
 const COLOURS = [{ id: 'blk', code: 'BLK', name: 'Black', brandPartyId: null }, { id: 'teal', code: 'ALPHA001', name: 'Alpha teal', brandPartyId: 'party-A' }]
 const PARTIES = [{ id: 'party-A', code: 'A', roles: ['CUSTOMER'], teamPartyId: null }, { id: 'party-B', code: 'B', roles: ['CUSTOMER'], teamPartyId: null }, { id: 'party-R', code: 'R', roles: ['CUSTOMER'], teamPartyId: 'party-A' }]
+/** A product of our range, and one that is party-A's own. */
+const STYLES = [{ id: 'range', code: 'JKT-01', brandPartyId: null, companyId: null }, { id: 'theirs', code: 'TEAM-09', brandPartyId: 'party-A', companyId: null }]
+type Json = Record<string, any>
+const fits = (row: Json, where: Json): boolean =>
+  Object.entries(where).every(([key, wanted]) => {
+    if (key === 'AND') return (wanted as Json[]).every((part) => fits(row, part))
+    if (key === 'OR') return (wanted as Json[]).some((part) => fits(row, part))
+    if (wanted === null || typeof wanted !== 'object') return row[key] === wanted
+    return wanted.in ? wanted.in.includes(row[key]) : String(wanted.equals).toLowerCase() === String(row[key]).toLowerCase()
+  })
 type Or = { brandPartyId: null | { in: string[] } }[]
 const client = {
   party: { findFirst: async ({ where }: { where: { code: { equals: string } } }) => PARTIES.find((party) => party.code === where.code.equals) ?? null },
-  style: { findFirst: async () => ({ id: 'range', code: 'JKT-01' }) },
+  style: { findFirst: async ({ where }: { where: Json }) => STYLES.find((style) => fits(style, where)) ?? null },
   colourway: { findMany: async ({ where }: { where: { OR?: Or } }) => COLOURS.filter((row) => !where.OR || where.OR.some((entry) => (entry.brandPartyId === null ? row.brandPartyId === null : entry.brandPartyId.in.includes(row.brandPartyId ?? '')))) },
 } as never
 const actor = { audience: 'office', tenantId: 'tenant', grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: 'all' }] } as never
@@ -33,6 +43,16 @@ describe('the colours an order sheet finds', () => {
     const row = (customer: string, index: number) => ({ rowNumber: index + 1, key: { order: `S-${index}`, style: 'JKT-01', colour: 'Black', size: '50' }, values: { customer, quantity: 1 } })
     const told = (await orderImportAdapter.check!(client, ['A', 'NOPE'].map(row) as never, { companyId: 'co' } as never, kept)).map((issues) => issues.map((issue) => issue.message))
     expect(told).toEqual([['No customer A in this company.'], ['No customer NOPE in this company.']])
+  })
+  it('a product of a rider\'s team is found in the rider\'s own order, also by who has the rider and not the team; in no other order', async () => {
+    const kept = (...parties: string[]) => ({ audience: 'office', tenantId: 'tenant', grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties }] }) as never
+    const told = async (customer: string, who: never) => {
+      const row = { rowNumber: 1, key: { order: 'S-9', style: 'TEAM-09', colour: 'No such colour', size: '50' }, values: { customer, quantity: 1 } }
+      return (await orderImportAdapter.check!(client, [row] as never, { companyId: 'co' } as never, who))[0]!.map((issue) => issue.message)
+    }
+    const found = ['TEAM-09 has no active colour No such colour.']
+    expect([await told('R', kept('party-R')), await told('A', kept('party-A')), await told('R', actor)]).toEqual([found, found, found])
+    expect(await told('B', kept('party-B', 'party-R'))).toEqual(['No style TEAM-09 in this company.'])
   })
   it('and those of the team a rider is of', async () => {
     expect((await answersFor('R')).slice(0, 2)).toEqual([[], []])

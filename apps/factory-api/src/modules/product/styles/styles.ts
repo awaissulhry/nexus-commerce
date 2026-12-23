@@ -117,7 +117,9 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   const filters: Prisma.StyleWhereInput[] = [
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
-    styleWall(actor),
+    // The order is read as the person reads it: its customer's own styles, and those of the customer's team, are its to take.
+    // (Nothing to add for who reaches every style: an empty condition in an OR would be left out, not true.)
+    forOrder && Object.keys(styleWall(actor)).length > 0 ? { OR: [styleWall(actor), { AND: [scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: STYLE_SCOPE.company }) as Prisma.StyleWhereInput, { brandPartyId: { in: [...forOrder.own] } }] }] } : styleWall(actor),
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {

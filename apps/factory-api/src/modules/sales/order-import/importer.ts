@@ -98,18 +98,21 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       if (twin) all({ column: 'customerPo', code: ORDER_PO_USED, overridable: true, message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the PO number is another order's.` })
     }
     if (refusedAt(answers, at)) continue
-    // Each line: the style by code, the colourway by code or name (as the office picks them).
+    // Each line: the style by code, the colourway by code or name (as the office picks them). The customer's own and its team's are the order's to
+    // take (the rule PRIVATE_LABEL), also for who reaches the customer and not its team; any other customer's is one nobody has.
+    const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
+    const brand = styleBrandWhere(actor, ORDERS_VIEW)
+    const reached = Object.keys(brand).length === 0 ? {} : { OR: [brand, { brandPartyId: { in: own } }] }
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
-      const style = await client.style.findFirst({ where: { AND: [{ code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, ORDERS_VIEW)] }, select: { id: true, code: true } })
+      const style = await client.style.findFirst({ where: { AND: [{ code: { equals: line.style, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, reached] }, select: { id: true, code: true } })
       if (!style) {
         rowsOf.forEach((index) => answers[index]!.push({ column: 'style', message: `No style ${line.style} in this company.` }))
         continue
       }
       // s2-lines-tabs (the brand wall, D7): everyone's colours and this customer's own (or its team's: the rule PRIVATE_LABEL); a colour made
       // for another customer reads as no colour of the style.
-      const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
       const colourways = await client.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] }, select: { id: true, code: true, name: true } })
       const colourway = colourways.find((row) => row.code.toLowerCase() === line.colour.toLowerCase()) ?? colourways.find((row) => row.name.toLowerCase() === line.colour.toLowerCase())
       if (!colourway) {
