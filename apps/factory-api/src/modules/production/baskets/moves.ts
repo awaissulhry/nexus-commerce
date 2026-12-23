@@ -21,6 +21,7 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../../core/co
 import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { releasedBaskets } from '../../quality/final/basket-check'
+import { isPastQuality, uncheckedOf } from '../../quality/final/waits-inspection'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
 import { basketNameOfCode } from './name'
 import { declarePasses } from './pass-declare'
@@ -204,6 +205,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     // owr-s5-ov-c4 (C41): the baskets the quality inspector sent back, per work order (the team leader is told).
     const sentBack = new Map<string, string[]>()
     const operationsOf = new Map<string, OperationRow[]>()
+    const uncheckedIn = new Map<string, ReadonlySet<string>>()
     // S5 N26: the acts of the history (one row per basket moved; the order read above through the system view).
     const tracked: TrackAct[] = []
     for (const workOrderId of [...workOrders.keys()].sort()) {
@@ -260,6 +262,14 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       if (await behindItsRelease(tools, row.id, operations, now.route, decision.to)) {
         stays.push(stayWords('RELEASED', row.code))
         continue
+      }
+      // Carried past a Quality step that nobody did it would wait at a step that does not take it, and be on nobody's list at Quality. The team leader may.
+      if (!leads && kind !== 'BACK' && isPastQuality(now.route, decision.to) && !isPastQuality(now.route, decision.from)) {
+        if (!uncheckedIn.has(row.workOrderId)) uncheckedIn.set(row.workOrderId, await uncheckedOf(tools.tx, row.workOrderId))
+        if (uncheckedIn.get(row.workOrderId)!.has(row.id)) {
+          stays.push(stayWords('NOT_CHECKED', row.code))
+          continue
+        }
       }
       // owr-s5-c15-fold (C12, C13): every hold of the basket is passed (factory-db HoldPass): it moves, and the act declares the passes.
       await declarePasses(tools, held.covering)

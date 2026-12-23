@@ -13,6 +13,7 @@ import { scannedSteps, type RouteMarks, type RouteOperation } from './route'
  *   FORWARD     to a later scanned step of the basket's route, or to Ready to ship (`to` null) only once its last step has a
  *               standing report (settle 7: "Pack it first")
  *   TAKEN_HERE  "Take it here": to a scanned step of its route (the phone's department, settle 8); not to the step it is at
+ *               — by who does not lead, neither goes past a quality step that nobody did (NOT_CHECKED): Packing would not take the basket
  *   BACK        to an earlier scanned step of its route, with a reason (the team leader: production.baskets.route)
  *               — not a basket whose release stands (goesBehindItsRelease)
  *   undo        a move that counts (not an UNDO, not undone); the mover's own while nobody moved the basket since needs only
@@ -37,7 +38,7 @@ export const MAX_BASKETS_PER_ACT = 50
 export const MOVE_NOTE_MAX = 500
 
 /** Why a basket stays where it is, as a code (the API says it in words: STAY_WORDS). */
-export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD', 'RELEASED', 'COUNT_WAITS'] as const
+export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD', 'RELEASED', 'COUNT_WAITS', 'NOT_CHECKED'] as const
 export type StayCode = (typeof STAY_CODES)[number]
 
 /** The words a phone shows for a basket that stays (the codes; `{code}` is the basket's, `{step}` the step's name). */
@@ -51,6 +52,7 @@ export const STAY_WORDS: Readonly<Record<StayCode, string>> = Object.freeze({
   HELD: '{code} is on hold: ask your team leader.',
   RELEASED: '{code} is released: its garments passed their final check. Take the release back first, then move it back.',
   COUNT_WAITS: '{code} stays: a new count waits for the team leader.',
+  NOT_CHECKED: '{code} is not checked yet: Quality checks it first.',
 })
 
 export const stayWords = (code: StayCode, basketCode: string): string => STAY_WORDS[code].replace('{code}', basketCode)
