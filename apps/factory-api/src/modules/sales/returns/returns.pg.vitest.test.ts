@@ -288,8 +288,15 @@ describe('the dock: find, receive with photos, grade (LOG-114, QHS-117)', () => 
     const [line] = await admin(`SELECT "inspectedById", "inspectedAt" FROM "ReturnLine" WHERE id = $1`, [rma1.lines[0].id])
     expect(line?.inspectedById).toBeTruthy()
     expect((await events('return.graded', rma1.id)).length).toBe(1)
+    // A grade is put right while the line is not decided: the new one stands, and the history keeps both.
+    const wrong = await ok('dock', 'POST', `/sales/returns/${rma1.id}/grades`, { version: graded.return.version, lines: [{ lineId: rma1.lines[0].id, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
+    expect(wrong.return.lines[0]).toMatchObject({ grade: 'LIKE_NEW', cause: null })
+    const right = await ok('dock', 'POST', `/sales/returns/${rma1.id}/grades`, { version: wrong.return.version, lines: [{ lineId: rma1.lines[0].id, grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Zip tape torn out of the left front seam.' }] })
+    expect(right.return.lines[0]).toMatchObject({ grade: 'DAMAGED', cause: 'OUR_DEFECT', suggestedOutcome: 'REPAIR' })
+    const kept = await admin(`SELECT before->>'grade' AS b, after->>'grade' AS a FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.gradeLine' ORDER BY at, id`, [rma1.lines[0].id])
+    expect(kept).toEqual([{ b: null, a: 'DAMAGED' }, { b: 'DAMAGED', a: 'LIKE_NEW' }, { b: 'LIKE_NEW', a: 'DAMAGED' }])
     // The floor decides nothing.
-    expect((await refused('dock', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma1.lines[0].id, disposition: 'REPAIR' }] }, 403)).code).toBe('forbidden')
+    expect((await refused('dock', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: right.return.version, lines: [{ lineId: rma1.lines[0].id, disposition: 'REPAIR' }] }, 403)).code).toBe('forbidden')
   })
 })
 

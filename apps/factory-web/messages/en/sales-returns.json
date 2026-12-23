@@ -282,8 +282,11 @@
     "pick": "Pick a grade",
     "submit_one": "Grade {count} line",
     "submit_other": "Grade {count} lines",
-    "title_one": "Grade {count} line",
-    "title_other": "Grade {count} lines"
+    "window": "Look at what came back",
+    "gradeOf": "Grade of line {seq}",
+    "causeOf": "Cause of line {seq}",
+    "noteOf": "What you found on line {seq}",
+    "noteHint": "For the office only. The customer does not read it."
   },
   "held": {
     "authoriseFirst": "Authorise or reject the return first.",
@@ -386,7 +389,8 @@
     "receivedOf": "{received} of {count} pieces received",
     "safety": "A protective garment returned for a defect: it goes back on the market only after a safety check (repair, quarantine or scrap).",
     "stockMoved": "{quantity} into {place}",
-    "suggested": "Suggested outcome"
+    "suggested": "Suggested outcome",
+    "change": "Change the grade…"
   },
   "intake": {
     "addPhotos": "Add photos",
@@ -1037,6 +1041,18 @@
       "OFFICE": "The office",
       "PORTAL": "The customer’s portal",
       "LINK": "A claim link"
+    }
+  },
+  "said": {
+    "customer": "The customer says:",
+    "wants": "wants: {wish}",
+    "wish": {
+      "none": "you decide",
+      "REPLACE": "another one",
+      "REPAIR": "a repair",
+      "CREDIT": "the money back",
+      "REMAKE": "made again",
+      "NOTICE_ONLY": "only to tell us"
     }
   }
 }

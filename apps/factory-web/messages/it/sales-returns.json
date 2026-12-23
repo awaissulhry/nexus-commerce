@@ -282,8 +282,11 @@
     "pick": "Scegli una valutazione",
     "submit_one": "Valuta {count} riga",
     "submit_other": "Valuta {count} righe",
-    "title_one": "Valuta {count} riga",
-    "title_other": "Valuta {count} righe"
+    "window": "Guarda cosa è tornato",
+    "gradeOf": "Valutazione della riga {seq}",
+    "causeOf": "Causa della riga {seq}",
+    "noteOf": "Cosa hai trovato sulla riga {seq}",
+    "noteHint": "Solo per l’ufficio. Il cliente non lo legge."
   },
   "held": {
     "authoriseFirst": "Prima autorizza o rifiuta il reso.",
@@ -386,7 +389,8 @@
     "receivedOf": "{received} di {count} pezzi ricevuti",
     "safety": "Un DPI reso per difetto: torna sul mercato solo dopo un controllo di sicurezza (riparazione, quarantena o rottamazione).",
     "stockMoved": "{quantity} in {place}",
-    "suggested": "Esito suggerito"
+    "suggested": "Esito suggerito",
+    "change": "Cambia la valutazione…"
   },
   "intake": {
     "addPhotos": "Aggiungi foto",
@@ -1037,6 +1041,18 @@
       "OFFICE": "L’ufficio",
       "PORTAL": "Il portale del cliente",
       "LINK": "Un link di reclamo"
+    }
+  },
+  "said": {
+    "customer": "Il cliente dice:",
+    "wants": "vuole: {wish}",
+    "wish": {
+      "none": "decidete voi",
+      "REPLACE": "un altro capo",
+      "REPAIR": "una riparazione",
+      "CREDIT": "i soldi indietro",
+      "REMAKE": "rifatto",
+      "NOTICE_ONLY": "solo dirvelo"
     }
   }
 }

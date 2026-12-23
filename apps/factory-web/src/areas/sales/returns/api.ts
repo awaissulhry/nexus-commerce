@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { DDT_FREIGHT, DDT_REASONS, DDT_TRANSPORT_BY } from '@nexus/factory-domain/documents/model'
 import { RETURN_CREDIT_SKIPS } from '@nexus/factory-domain/invoicing/credit-note/from-return'
 import {
@@ -183,6 +184,8 @@ export const returnLineSchema = z.object({
   reasonCode: z.string(),
   reason: reasonWords.extend({ active: z.boolean() }).nullable(),
   reasonNote: z.string().nullable(),
+  /** What the customer would like; null: let us decide (absent on an older answer). */
+  wanted: z.enum(ROW_WISHES).nullable().optional(),
   currency: z.string().nullable(),
   unitPrice: z.string().nullable().optional(),
   discountPct: z.string().nullable().optional(),
