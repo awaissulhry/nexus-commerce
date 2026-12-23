@@ -267,13 +267,12 @@ describe('what a call for a hurt person leaves behind', () => {
       ${report(words, { kind: 'INJURY', place: 'Made-up yard', what: WORDS })}
       ${report(plain, { kind: 'HAZARD', place: 'Made-up yard', what: 'Made-up: oil on the floor' })}
       END $$`)
-    for (const id of [named, words]) {
+    for (const id of [named, words, plain]) {
       const one = (await ok('production_manager', 'GET', `/floor-sync/refused/${id}`)).refused
       expect(one).toMatchObject({ status: 'OPEN', healthHidden: true, worker: null, device: null, payload: {} })
-      expect(JSON.stringify(one)).not.toMatch(/Nina|bleeding/)
+      expect(JSON.stringify(one)).not.toMatch(/Nina|bleeding|oil/)
       expect((await ok('owner', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ healthHidden: false, deviceId: A.phone })
     }
-    expect((await ok('production_manager', 'GET', `/floor-sync/refused/${plain}`)).refused).toMatchObject({ healthHidden: false, payload: { kind: 'HAZARD' } })
   })
 
   it('one door: the pages of the calls and the file routes show a closed one to nobody of the office, the safety people neither', async () => {

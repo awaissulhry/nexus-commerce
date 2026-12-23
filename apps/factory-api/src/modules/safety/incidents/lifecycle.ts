@@ -8,6 +8,7 @@ import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
 import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
+import { refusedWaitsAgainInCommand } from './refused-reports'
 import { UNNAMED_HURT } from './store'
 
 /**
@@ -193,6 +194,8 @@ export function cancelIncident(caller: CommandCaller, incidentId: string, body: 
     // Made of a call for help and taken back as a mistake: the call has no report any more and waits again.
     const { helpCallId } = await tools.tx.incident.findUniqueOrThrow({ where: { id: row.id }, select: { helpCallId: true } })
     if (helpCallId) await callWaitsAgainInCommand(tools, helpCallId, row)
+    // Made of a report that had not arrived: that one waits again.
+    await refusedWaitsAgainInCommand(tools, row.id)
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
     changed(tools, row, 'CANCELLED', 'CANCELLED')

@@ -174,6 +174,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
   // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
   'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
+  'notifications.safety.reportRefusedDue': { en: '{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}', it: '{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}' },
+  'notifications.safety.reportRefusedLate': { en: '{record}: a report of an accident that did not arrive is late: it was to be read by {title}', it: '{record}: una segnalazione di infortunio non arrivata è in ritardo: era da leggere entro {title}' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before

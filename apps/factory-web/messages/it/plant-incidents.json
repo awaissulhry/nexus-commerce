@@ -578,6 +578,7 @@
     "anonymous": "Inviato senza nome: nessun lavoratore o tablet registrato.",
     "office": "Qualcuno dell’ufficio",
     "system": "Aperto dal blocco macchina (una segnalazione di pericolo).",
+    "unknown": "Non si sa: il dispositivo l’ha inviata più tardi, e nessuno può dire chi ha premuto.",
     "worker": "{name} (dal reparto)",
     "workerHidden": "Un lavoratore della postazione (il sito non registra i lavoratori per nome)."
   },

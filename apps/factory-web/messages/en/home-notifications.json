@@ -335,7 +335,9 @@
         "productAccident": "Product-safety report {record} came in with an accident: assess it and see whether the authority must be told",
         "hurtCallReport": "{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}",
         "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}",
-        "reportRefused": "{record}: a report of an accident did not arrive ({title}). Read it and make the report"
+        "reportRefused": "{record}: a report of an accident did not arrive ({title}). Read it and make the report",
+        "reportRefusedDue": "{record}: a report of an accident that did not arrive still waits. Read it, and make the report or put it away, by {title}",
+        "reportRefusedLate": "{record}: a report of an accident that did not arrive is late: it was to be read by {title}"
       },
       "files": {
         "expiryDue": "{kind} on {record} expires on {title}"

@@ -578,6 +578,7 @@
     "anonymous": "Sent without a name: no worker or tablet is stored.",
     "office": "Someone in the office",
     "system": "Opened by the machine lock (a hazard report).",
+    "unknown": "Not known: the device sent it later, and nobody can say who pressed.",
     "worker": "{name} (from the floor)",
     "workerHidden": "A worker at the station (the site records no workers by name)."
   },

@@ -1,14 +1,16 @@
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { events as floorSyncEvents } from '@nexus/factory-domain/floor-sync/events'
+import { ACCIDENT_REPORT_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { incidentEvents } from '@nexus/factory-domain/safety/events'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
 import { HURT_TIMER_KIND, isHurtTimer } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { isRefusedTimer, REFUSED_TIMER_KIND } from '@nexus/factory-domain/safety/incidents/refused-reports'
 import { KIND_WORDS, reminderHoursOf, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { ACCIDENT_REPORT_KIND } from '../../../platform/floor-sync/hurt'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
+import { firstOfItsPress, stillWaits } from './refused-reports'
 
 /**
  * Who is told about incidents (B-W2b-125; the plan: "an INAIL deadline under 24 hours is never missed"), quiet, each one a
@@ -23,7 +25,8 @@ import type { Draft, FanOutRule, RuleContext } from '../../../platform/notificat
  *                       the incident and the time only: never the person, the type or the absence.
  *
  *   floor.action_refused  a report that did not arrive from a tablet or a phone: ALERT to the people who read who was hurt
- *                       (safety.incidents.people) at the site, with the site and the time only.
+ *                       (safety.incidents.people) at the site, with the site and the time only; again four hours before
+ *                       a day is over and when it is, while it still waits.
  *
  * The bell carries them at once; the person's digest e-mail, when they switched it on, carries ALERTs too.
  */
@@ -44,6 +47,23 @@ async function holdersAt(context: RuleContext, permission: Permission, place: { 
     if (reader && holds(reader.actor, HOME_VIEW) && can(reader.actor, permission, place)) people.push(userId)
   }
   return people
+}
+
+/** A refused report to who reads who was hurt. The site and a time (when it was sent, or by when it is read): never who, and no device (a phone is called as its person). */
+async function refusedDrafts(context: RuleContext, refusedId: string, messageKey: Draft['messageKey'], dueAt: Date | null): Promise<Draft[]> {
+  const row = await context.tx.floorRefusedAction.findUnique({ where: { id: refusedId }, select: { companyId: true, siteId: true, deviceTime: true, serverTime: true, site: { select: { name: true } } } })
+  if (!row) return []
+  const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, row, null)
+  return users.map((userId) => ({
+    userId,
+    category: 'ALERT' as const,
+    record: { type: 'FloorRefusedAction', id: refusedId, label: row.site.name },
+    companyId: row.companyId,
+    anchor: `refused-report:${refusedId}`,
+    messageKey,
+    params: { title: deadlineWords(dueAt ?? row.deviceTime ?? row.serverTime), ...(dueAt ? { dueAt: dueAt.toISOString() } : {}) },
+    actorId: null,
+  }))
 }
 
 export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
@@ -120,25 +140,25 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
   },
   {
     // A report was refused on its way from a tablet or a phone: nobody of the floor can repair it, and a person may be hurt (./refused-reports.ts).
+    // Once per press, however often the device sends it again.
     name: 'safety.reportRefused',
     events: ['floor.action_refused'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = refusedSchema.parse(raw) as { refusedId: string; kind: string }
-      if (payload.kind !== ACCIDENT_REPORT_KIND) return []
-      const row = await context.tx.floorRefusedAction.findUnique({ where: { id: payload.refusedId }, select: { companyId: true, siteId: true, status: true, deviceTime: true, serverTime: true, site: { select: { name: true } } } })
-      if (!row || row.status === 'RESOLVED') return []
-      const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, row, null)
-      return users.map((userId) => ({
-        userId,
-        category: 'ALERT' as const,
-        // The site and the time: never who, and no device (a phone is called as its person).
-        record: { type: 'FloorRefusedAction', id: payload.refusedId, label: row.site.name },
-        companyId: row.companyId,
-        anchor: `refused-report:${payload.refusedId}`,
-        messageKey: 'notifications.safety.reportRefused' as const,
-        params: { title: deadlineWords(row.deviceTime ?? row.serverTime) },
-        actorId: null,
-      }))
+      if (payload.kind !== ACCIDENT_REPORT_KIND || !(await firstOfItsPress(context.tx, payload.refusedId))) return []
+      return refusedDrafts(context, payload.refusedId, 'notifications.safety.reportRefused', null)
+    },
+  },
+  {
+    // It still waits: four hours before its time, and at its time.
+    name: 'safety.refusedReportWaits',
+    events: ['timer.fired'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const payload = timerSchema.parse(raw) as { timerId: string; timerKey: string; ruleId: string | null; recordType: string; recordId: string }
+      if (payload.ruleId !== null || payload.recordType !== 'FloorRefusedAction' || !isRefusedTimer(payload.timerKey)) return []
+      const timer = await context.tx.dueTimer.findUnique({ where: { id: payload.timerId }, select: { status: true, dueAt: true } })
+      if (!timer || timer.status !== 'FIRED' || !(await stillWaits(context.tx, payload.recordId))) return []
+      return refusedDrafts(context, payload.recordId, payload.timerKey === REFUSED_TIMER_KIND ? 'notifications.safety.reportRefusedLate' : 'notifications.safety.reportRefusedDue', timer.dueAt)
     },
   },
 ])

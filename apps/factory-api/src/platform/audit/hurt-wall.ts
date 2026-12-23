@@ -59,7 +59,7 @@ async function hiddenRequests(db: Reader, actor: Actor, rows: readonly Press[]):
   const there = new Set((refusedIds.length === 0 ? [] : await db.floorRefusedAction.findMany({ where: { id: { in: refusedIds } }, select: { id: true } })).map((row) => row.id))
   const hidden = new Set([
     ...calls.filter((call) => call.healthErasedAt !== null || !reads({ companyId: call.station.companyId, siteId: call.siteId })).map((call) => call.id),
-    ...[...refused.values()].filter((row) => !reads(row)).map((row) => row.id),
+    ...[...refused.values()].filter((row) => row.withoutName || !reads(row)).map((row) => row.id),
     ...refusedIds.filter((id) => !there.has(id)),
   ])
   for (const event of events) if (hidden.has(event.resultId)) hidden.add(event.id)
