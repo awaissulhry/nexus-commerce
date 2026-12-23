@@ -109,9 +109,9 @@ it('the time runs only while the page can be seen: a tab that comes back begins 
 })
 
 describe('whether a move to the call would take something away', () => {
-  type Part = { ours?: boolean; value?: string; textContent?: string; readOnly?: boolean; disabled?: boolean }
+  type Part = { ours?: boolean; paging?: boolean; value?: string; textContent?: string; readOnly?: boolean; disabled?: boolean }
   const page = ({ windows = [], fields = [], asks = false }: { windows?: Part[]; fields?: Part[]; asks?: boolean }) => {
-    const parts = (all: Part[]) => all.map((part) => ({ readOnly: false, disabled: false, ...part, closest: () => (part.ours ? {} : null) }))
+    const parts = (all: Part[]) => all.map((part) => ({ readOnly: false, disabled: false, ...part, closest: (which: string) => ((part.ours && which.includes('fw-hurt')) || (part.paging && which.includes('ag-paging-panel')) ? {} : null) }))
     const target = Object.assign(new EventTarget(), { document: { querySelectorAll: (which: string) => (which.includes('aria-modal') ? parts(windows) : parts(fields)) } })
     if (asks) target.addEventListener('beforeunload', (event) => event.preventDefault())
     return target as unknown as Window
@@ -119,6 +119,8 @@ describe('whether a move to the call would take something away', () => {
   it('a page with nothing open and nothing typed: no', () => {
     expect(wouldLose(page({}))).toBe(false)
     expect(wouldLose(page({ windows: [{ ours: true }], fields: [{ value: '' }, { value: '  ' }, { value: 'kept', readOnly: true }, { value: 'made up', ours: true }] }))).toBe(false)
+    // The page number of a list ("1 of 1") is nobody's word.
+    expect(wouldLose(page({ fields: [{ value: '1', paging: true }] }))).toBe(false)
   })
   it('another window, words in a field or in a box, or a page that asks before it is left: yes', () => {
     expect(wouldLose(page({ windows: [{ ours: true }, {}] }))).toBe(true)
@@ -126,6 +128,12 @@ describe('whether a move to the call would take something away', () => {
     expect(wouldLose(page({ fields: [{ textContent: 'Made-up: a message' }] }))).toBe(true)
     expect(wouldLose(page({ asks: true }))).toBe(true)
   })
+})
+
+it('the small page after "I am coming" waits while another person who is hurt stands there: both listen to the presses, and theirs come first', () => {
+  const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
+  expect(screen.match(/<ComingView/g)).toHaveLength(1)
+  expect(screen).toMatch(/\{alarm \? \(\s*<HurtScreenView[\s\S]*?\/>\s*\) : \(\s*<ComingView/)
 })
 
 it("the call's own window opened in a tab of its own does not get the page over it at once; when everybody is called anew it does", () => {

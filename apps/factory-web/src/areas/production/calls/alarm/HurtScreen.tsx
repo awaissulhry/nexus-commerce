@@ -108,7 +108,6 @@ function Watch({ prefix }: { prefix: string }) {
   if (!alarm && coming.length === 0) return null
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
-      {coming.length > 0 ? <ComingView calls={coming} onClose={() => setComing([])} /> : null}
       {alarm ? (
         <HurtScreenView
           key={opened}
@@ -127,7 +126,9 @@ function Watch({ prefix }: { prefix: string }) {
           }}
           actions={{ onCome: () => void come(alarm.call), onOpen: () => openCall(alarm.call), onClose: () => void close() }}
         />
-      ) : null}
+      ) : (
+        <ComingView calls={coming} onClose={() => setComing([])} />
+      )}
     </WithMessages>
   )
 }
