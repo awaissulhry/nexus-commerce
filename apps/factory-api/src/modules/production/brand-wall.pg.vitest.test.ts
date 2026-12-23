@@ -281,9 +281,10 @@ describe('B-PR-10 the brand-wall sweep', () => {
     const findings: Finding[] = []
     for (const route of sweeper.swept('read')) for (const variant of sweeper.variantsOf(route)) findings.push(...(await sweeper.sweep(route, variant)))
     const reads = sweeper.called.filter((call) => call.route.startsWith('GET '))
-    sweeper.report('reads', { findings, failures: sweeper.failures, called: reads, unresolved: sweeper.unresolved() })
+    sweeper.report('reads', { findings, failures: sweeper.failures, called: reads, neverReached: sweeper.neverReached(), unresolved: sweeper.unresolved() })
     const reached = reads.filter((call) => call.named > 0 && call.all !== null && call.all >= 200 && call.all < 300).length
     console.log(`B-PR-10 GET sweep: ${reads.length} calls; ${reached} named A's records the production unit reads`)
+    console.log(`B-PR-10 GET sweep: never reached: ${sweeper.neverReached().length} routes (their names are in the report)`)
     expect(findings).toEqual([])
   }, 1_800_000)
 

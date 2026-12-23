@@ -51,6 +51,9 @@ export type NoticeRow = Prisma.PrivacyNoticeGetPayload<{ select: typeof NOTICE_S
 type Reader = Pick<CommandTx, 'privacyNotice' | 'worker' | 'user'>
 
 /** Who should acknowledge a version and who did: workers of the company (worker notice) or office people (staff notice). */
+/** Whom the notice for the office's staff is for: a customer's or a supplier's people sign in too, and it is not theirs. */
+const STAFF = { status: 'ACTIVE', audience: 'OFFICE' } as const
+
 async function ackCounts(db: Reader, row: Pick<NoticeRow, 'id' | 'companyId' | 'kind'>) {
   if (row.kind === 'WORKER_FLOOR') {
     const active = await db.worker.count({ where: { companyId: row.companyId, status: 'ACTIVE' } })
@@ -58,8 +61,8 @@ async function ackCounts(db: Reader, row: Pick<NoticeRow, 'id' | 'companyId' | '
     return { active, acknowledged, notAcknowledged: active - acknowledged }
   }
   if (row.kind === 'OFFICE_STAFF') {
-    const active = await db.user.count({ where: { status: 'ACTIVE' } })
-    const acknowledged = await db.user.count({ where: { status: 'ACTIVE', staffNoticeAcks: { some: { noticeId: row.id } } } })
+    const active = await db.user.count({ where: STAFF })
+    const acknowledged = await db.user.count({ where: { ...STAFF, staffNoticeAcks: { some: { noticeId: row.id } } } })
     return { active, acknowledged, notAcknowledged: active - acknowledged }
   }
   return null
@@ -287,7 +290,7 @@ export async function noticeAcks(caller: CommandCaller, noticeId: string) {
       })
     } else if (withNames && row.kind === 'OFFICE_STAFF') {
       const users = await client.user.findMany({
-        where: { status: 'ACTIVE' },
+        where: STAFF,
         select: { id: true, displayName: true, staffNoticeAcks: { where: { noticeId }, select: { serverTime: true, locale: true }, take: 1 } },
         orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
       })
