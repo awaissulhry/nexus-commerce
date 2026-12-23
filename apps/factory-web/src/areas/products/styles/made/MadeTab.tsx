@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { useDepartments } from '../../../../lib/department/use-departments'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
@@ -135,7 +136,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
   const [draft, setDraft] = useState<Draft>(NO_CHANGE)
   const [ticks, setTicks] = useState<Ticks>({})
-  const [lookFirst, setLookFirst] = useState(false)
+  const [lookFirst, setLookFirst] = useStateOf([draft, ticks], false)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
   const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
   const [found, setFound] = useState<readonly MaterialRow[] | null>(null)
@@ -175,7 +176,6 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const bodyOf = (use: boolean) => ({ ...saveOut(draft, facts, { revisionId: revision?.id ?? '', version: count }, use, t('ask', { name: style.name })), ...(use ? { ...ticksOut(ticks), checkAsk: t('checkAsk', { name: style.name }) } : {}) })
   const mayLook = revision !== null && revision.status !== 'OBSOLETE' && count > 0 && who?.may.use === true && wrong.length === 0 && (changes.length > 0 || revision.status === 'DRAFT')
   const { look, now } = useLook(style.id, mayLook ? bodyOf(true) : null)
-  useEffect(() => setLookFirst(false), [draft, ticks])
 
   const base = tilesOf(routingValue)
   const route = draft.route ?? base

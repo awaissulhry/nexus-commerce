@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Tag, Toggle } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../../../lib/use-state-of'
 import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../../../shell/nav/office-nav'
@@ -433,9 +434,8 @@ function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: Pri
 
 function SoldDialog({ model, view, value, actions }: { model: StyleDepthModel; view: PrivateLabelView; value: boolean; actions?: StyleDepthActions }) {
   const t = useDepthT()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useStateOf([value], '')
   const held = soldHeld(model, view) ?? (value === view.soldUnderOurName ? 'label.held.same' : reason.length > 500 ? 'hold.long' : null)
-  useEffect(() => setReason(''), [value])
   const brand = view.brand?.name ?? ''
   return (
     <Modal

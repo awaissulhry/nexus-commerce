@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { NotebookPen } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../lib/use-state-of'
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { windowLayout } from './model'
@@ -31,10 +32,9 @@ export function ReviewWindow(props: { thread: ReactNode | null; threadLabel: str
 
 function Window({ thread, threadLabel, notesOnly = false, empty = false, recordKey, children }: { thread: ReactNode | null; threadLabel: string; notesOnly?: boolean; empty?: boolean; recordKey: string; children: ReactNode }) {
   const t = useT(REVIEW_WINDOW_NS)
-  const [opened, setOpened] = useState(false)
-  const aside = useRef<HTMLElement>(null)
   // Another record in the same window (J / K): folded again until its own thread says otherwise.
-  useEffect(() => setOpened(false), [recordKey])
+  const [opened, setOpened] = useStateOf([recordKey], false)
+  const aside = useRef<HTMLElement>(null)
   const layout = windowLayout({ hasThread: thread !== null && thread !== undefined, notesOnly, empty, opened })
 
   const open = () => {

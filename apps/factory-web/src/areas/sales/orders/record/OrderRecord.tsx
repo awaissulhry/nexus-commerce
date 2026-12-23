@@ -1,5 +1,6 @@
 'use client'
 
+import { useStateOf } from '../../../../lib/use-state-of'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useBeforePrint } from './before-print/use-before-print'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -432,9 +433,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // owr-s2-f3 (N3; P rec.js:507): the floor's asks are rows of the order's waiting list — read on Overview and Changes too, not only Production.
   const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice, onMoved: rereadPage /* N14: the answered row goes */ })
   // ---- F-PT-401 (L6): the order's styles, read once "What we make it to" came into view (product.styles.view) ----
-  const [specsSeen, setSpecsSeen] = useState(false)
   const specsOrder = order.status === 'ready' ? order.value.id : null
-  useEffect(() => setSpecsSeen(false), [specsOrder])
+  const [specsSeen, setSpecsSeen] = useStateOf([specsOrder], false)
   const mayStyles = session.permissions.includes('product.styles.view')
   const specStyles = order.status === 'ready' ? styleIdsOf(order.value) : { ids: [], more: 0 }
   const styleSpecs = useStyleSpecs(api, specsOrder, specStyles.ids, mayStyles && specsSeen && tab === 'production')

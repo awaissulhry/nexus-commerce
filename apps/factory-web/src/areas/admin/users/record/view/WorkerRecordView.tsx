@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Card, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { EditModeBar, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -358,13 +359,7 @@ function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordMode
 
 function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel; dialog: WorkerDialog | null; onClose: () => void; actions?: WorkerRecordActions }) {
   const t = useT('admin')
-  const [reason, setReason] = useState('')
-  // Taken off while the window is drawn, never after it: a press in that moment would still find the reason of the one before.
-  const [reasonFor, setReasonFor] = useState(dialog)
-  if (reasonFor !== dialog) {
-    setReasonFor(dialog)
-    setReason('')
-  }
+  const [reason, setReason] = useStateOf([dialog], '')
   if (!dialog || dialog === 'roles') return null
   const name = model.worker?.displayName ?? ''
   const run = () =>
