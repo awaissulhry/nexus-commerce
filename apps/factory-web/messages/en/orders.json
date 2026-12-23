@@ -1680,6 +1680,8 @@
       "qualityWho": "Quality releases it: a quality inspector or the Owner, with a code",
       "certificateWho": "Compliance answers it. Then the labels print.",
       "certificateDoor": "Open the question",
+      "certificateNew": "Compliance adds a certificate for this version. Then the labels print.",
+      "certificateOpen": "Open the certificate",
       "release": "Release on Quality ›",
       "releaseOf": "Release on Quality: the holds of {number}",
       "openWo": "Open {number} ›",

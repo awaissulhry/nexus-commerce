@@ -544,7 +544,7 @@
       "NOT_REQUIRED": "Ogni colore e taglia attivi coperti da un certificato valido: non richiesto"
     },
     "CERTIFICATE_CHECK": {
-      "BLOCKED": "Questa versione cambia quello che copre il suo certificato, e nessuno l’ha ancora controllata",
+      "BLOCKED": "Il certificato non ha un sì per quello che cambia in questa versione",
       "OK": "Quello che questa versione cambia del suo certificato è controllato",
       "NOT_REQUIRED": "Quello che questa versione cambia del suo certificato: non richiesto"
     },

@@ -544,7 +544,7 @@
       "NOT_REQUIRED": "Every switched-on colour and size covered by a valid certificate: not required"
     },
     "CERTIFICATE_CHECK": {
-      "BLOCKED": "This version changes what its certificate covers, and nobody checked it yet",
+      "BLOCKED": "The certificate has no yes for what this version changes",
       "OK": "What this version changes of its certificate is checked",
       "NOT_REQUIRED": "What this version changes of its certificate: not required"
     },

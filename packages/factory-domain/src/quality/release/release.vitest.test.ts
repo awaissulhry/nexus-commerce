@@ -51,6 +51,15 @@ describe('the release gate', () => {
     expect([releaseSummary(checks), releaseRefusalIssues(checks).map((issue) => issue.path)]).toEqual(['Release · 1 check open', ['checks/LABELS', 'checks/LABELS/fix']])
     expect(releaseWaits(checks).map((wait) => wait.code)).toEqual([])
     expect(open(facts({ certificate: { allowed: true, words: 'Covered.', waits } }))).toEqual([])
+    // The answer was no: nobody is asked any more, a certificate for this version is needed.
+    const no = releaseChecks(facts({ labels: { printed: 2 }, certificate: { allowed: true, words: 'Covered.', waits: { ...waits, refused: true } } }))
+    for (const code of ['LABELS', 'CERTIFICATE']) expect(no.find((check) => check.code === code)?.fix, code).toMatch(/adds a certificate that covers this version/)
+    // A garment with its own number gets it with its label: none is ready, and the window says why before one is picked. One that is ready, or nothing left to release: as before.
+    const numbered = (over: Partial<ReleaseFacts>) => releaseChecks(facts({ tracking: 'SERIAL', quantity: null, labels: { printed: 0 }, serials: { named: 0, problems: [], available: 0 }, certificate: { allowed: true, words: 'Covered.', waits }, ...over }))
+    const says = (checks: ReturnType<typeof releaseChecks>) => ['SERIALS', 'LABELS', 'CERTIFICATE'].map((code) => { const check = checks.find((entry) => entry.code === code)!; return [check.state, check.message === waits.en, check.fix?.includes('Compliance') ?? false] })
+    expect(says(numbered({}))).toEqual([['OPEN', false, true], ['OPEN', true, true], ['OPEN', true, true]])
+    expect(says(numbered({ serials: { named: 0, problems: [], available: 1 } })).map(([state]) => state)).toEqual(['OK', 'OK', 'OK'])
+    expect(says(numbered({ cell: { label: 'BLK 52', pieces: 8, netReleased: 8 } })).slice(1).map(([state]) => state)).toEqual(['OK', 'OK'])
     // A certificate that covers nothing is said as that.
     expect(releaseChecks(facts({ labels: { printed: 2 }, certificate: { allowed: false, words: 'No certificate.', waits: null } })).filter((check) => check.state === 'OPEN').map((check) => check.message)).toContain('No certificate.')
   })

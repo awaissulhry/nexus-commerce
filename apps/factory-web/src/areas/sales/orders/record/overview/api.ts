@@ -94,7 +94,7 @@ export const headlineSchema = z.object({
     })
     .nullable(),
   /** What a version in work changes of its certificate and Compliance did not answer yet: no label, so no piece is ready. */
-  certificateWaits: z.array(z.object({ words, certificateId: z.string().nullable() })).optional(),
+  certificateWaits: z.array(z.object({ words, certificateId: z.string().nullable(), refused: z.boolean().default(false) })).optional(),
   inWork: z.object({ bundles: z.number(), pieces: z.object({ cutting: z.number(), sewing: z.number().nullable(), checking: z.number().nullable(), packing: z.number().nullable() }) }),
   health: z
     .object({

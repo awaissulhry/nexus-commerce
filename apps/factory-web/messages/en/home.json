@@ -613,7 +613,7 @@
           "REVISION": "no released version",
           "LABEL_TEMPLATE": "garment label",
           "CERTIFICATE": "certificate coverage",
-          "CERTIFICATE_CHECK": "a change that nobody checked for the certificate yet",
+          "CERTIFICATE_CHECK": "a change without a yes for the certificate",
           "DECLARATION_OF_CONFORMITY": "Declaration of Conformity",
           "USER_INFORMATION": "user information leaflet"
         },

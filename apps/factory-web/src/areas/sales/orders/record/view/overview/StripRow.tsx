@@ -99,7 +99,7 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
     const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
     if ((strip.kind === 'production' || strip.kind === 'pause') && doors.length === 0 && !readOnly && reached.some((entry) => !entry.shared)) lines.push(t('wo.heldHold'))
   }
-  if (strip.kind === 'certificate') lines.push(t('where.strip.certificateWho'))
+  if (strip.kind === 'certificate') lines.push(t(strip.refused ? 'where.strip.certificateNew' : 'where.strip.certificateWho'))
   if (strip.kind === 'review' && order.lines.filter((line) => line.kind === 'MADE_TO_MEASURE').length > 1) lines.push(t('where.strip.reviewDoor.several'))
   // ---- F-OO-106: the credit strip's own lines — what was found, the last answer to a yes, who checks it; never an amount ----
   if (strip.kind === 'credit')
@@ -167,7 +167,7 @@ function StripDoorView({ door, order, model, actions }: { door: StripDoor; order
     case 'certificate':
       return (
         <Button size="sm" variant="quiet" asChild>
-          <Link href={door.href}>{t('where.strip.certificateDoor')}</Link>
+          <Link href={door.href}>{t(door.refused ? 'where.strip.certificateOpen' : 'where.strip.certificateDoor')}</Link>
         </Button>
       )
     case 'quality':

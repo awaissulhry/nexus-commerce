@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { certificateWaits } from '../../compliance/type-changes/waiting'
+import { certificateWaitsOfCells } from '../../compliance/type-changes/waiting'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds' // B-OC-004
@@ -639,9 +639,8 @@ async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, loa
   const inWork = { bundles, pieces: inWorkPiecesOf({ started: Math.min(whole.ordered, started.reduce((sum, cell) => sum + cell.quantity, 0)), cut: whole.cut, sewn: whole.sewn, checked: whole.inspected, packed: whole.packed }) }
 
   // A version in work whose certificate waits for an answer: its pieces get no label, so none is ready (compliance/type-changes). The order says why.
-  const made = await db.workOrder.findMany({ where: { id: { in: unique(started.map((cell) => cell.workOrderId)) } }, select: { styleRevisionId: true } })
   const readsCertificates = can(actor, CERTIFICATES_VIEW, { companyId: order.companyId, partyId: order.partyId })
-  const waitsForAnswer = (await certificateWaits(db, made.map((workOrder) => workOrder.styleRevisionId))).map((wait) => ({ words: wait.said, certificateId: readsCertificates ? wait.certificateId : null }))
+  const waitsForAnswer = (await certificateWaitsOfCells(db, started.map((cell) => cell.cellId), today)).map((wait) => ({ words: readsCertificates ? wait.said : wait.saidPlain, certificateId: readsCertificates ? wait.certificateId : null, refused: wait.refused }))
 
   // The keeper's health, raised to At risk by a person while the raise stands (its note and who raised it: office only).
   // B-OO-007 (F11): once production is over (shipped, delivered, closed, cancelled) nothing is "now": no health (the keeper's last row

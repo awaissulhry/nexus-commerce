@@ -140,9 +140,10 @@ export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode
 }
 
 /** What the work order's version changes of the certificate that covers its garment, and nobody answered yet: no label is printed before (compliance/type-changes). */
-export async function waitsOf(db: Reader, header: Pick<LabelHeader, 'styleRevisionId'>, certificate: GateAnswer): Promise<CertificateWait['said'] | null> {
+export async function waitsOf(db: Reader, header: Pick<LabelHeader, 'styleRevisionId'>, certificate: GateAnswer): Promise<(CertificateWait['said'] & { readonly refused: boolean }) | null> {
   const covering = certificate.outcome === 'covered' ? certificate.certificate : null
-  return covering ? ((await certificateWaits(db, [header.styleRevisionId])).find((wait) => wait.certificateId === covering.id)?.said ?? null) : null
+  const wait = covering ? (await certificateWaits(db, [header.styleRevisionId])).find((entry) => entry.certificateId === covering.id) : undefined
+  return wait ? { ...wait.said, refused: wait.refused } : null
 }
 
 export async function certificateOf(db: Reader, header: Pick<LabelHeader, 'styleId'>, cell: CellRow, today: BusinessDate): Promise<GateAnswer> {

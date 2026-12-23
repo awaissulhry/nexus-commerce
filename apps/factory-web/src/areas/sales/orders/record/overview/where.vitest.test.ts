@@ -205,11 +205,11 @@ describe('F-OO-104: the strips — the yes, the credit, the review, then one str
   const held = (strips: readonly WhereStrip[], kind: WhereStrip['kind']) => strips.find((strip) => strip.kind === kind) as Extract<WhereStrip, { kind: 'quality' | 'production' | 'pause' | 'other' }>
 
   it('a version in work whose certificate waits for an answer: said before the holds, in words, with the way to the question for who may read certificates; nothing after production', () => {
-    const waits = { words: words('Version 2 changes it, and nobody checked it yet.'), certificateId: 'c-1' }
-    const read = { ...readWith([]), headline: { ...readWith([]).headline!, certificateWaits: [waits, { ...waits, certificateId: null }] } }
+    const waits = { words: words('Version 2 changes it, and nobody checked it yet.'), certificateId: 'c-1', refused: false }
+    const read = { ...readWith([]), headline: { ...readWith([]).headline!, certificateWaits: [waits, { ...waits, certificateId: null, refused: true }] } }
     const { strips } = stripsOf(order('IN_PRODUCTION'), read)
-    expect(strips.filter((strip) => strip.kind === 'certificate')).toMatchObject([{ words: waits.words, certificateId: 'c-1' }, { certificateId: null }])
-    expect(strips.filter((strip) => strip.kind === 'certificate').map((strip) => stripDoorsOf(strip, { prefix: '/w/DEMO', readOnly: false, busy: false } as never))).toEqual([[{ kind: 'certificate', href: expect.stringMatching(/\/compliance\/certificates\/c-1\?tab=renewals$/) }], []])
+    expect(strips.filter((strip) => strip.kind === 'certificate')).toMatchObject([{ words: waits.words, certificateId: 'c-1', refused: false }, { certificateId: null, refused: true }])
+    expect(strips.filter((strip) => strip.kind === 'certificate').map((strip) => stripDoorsOf(strip, { prefix: '/w/DEMO', readOnly: false, busy: false } as never))).toEqual([[{ kind: 'certificate', href: expect.stringMatching(/\/compliance\/certificates\/c-1\?tab=renewals$/), refused: false }], []])
     expect(stripsOf({ ...order('IN_PRODUCTION'), status: 'SHIPPED' }, read).strips).toEqual([])
   })
 

@@ -76,7 +76,7 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
     const byOrder = new Map<string, BasketFact[]>()
     for (const fact of mine) byOrder.set(fact.workOrderId, [...(byOrder.get(fact.workOrderId) ?? []), fact])
     const waits = new Map<string, PaperWait>()
-    const add = (style: PaperWait['style'], papers: PaperWait['papers'], right: Permission, baskets: readonly BasketFact[], question?: { readonly certificate: NonNullable<PaperWait['certificate']>; readonly since: Date; readonly place: PaperWait['place'] }) => {
+    const add = (style: PaperWait['style'], papers: PaperWait['papers'], right: Permission, baskets: readonly BasketFact[], question?: { readonly certificate?: PaperWait['certificate']; readonly since: Date; readonly place: PaperWait['place'] }) => {
       const first = question?.place ?? baskets[0]
       if (!first || !adds(right, first)) return
       const certificate = question?.certificate
@@ -87,13 +87,15 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
       waits.set(key, { boxes: known?.boxes ?? [], style, papers, ...(certificate ? { certificate } : {}), right, since, place: { companyId: first.companyId, siteId: first.siteId, partyId: first.partyId }, baskets: all.sort((a, b) => (sinceOf.get(a.id)?.getTime() ?? 0) - (sinceOf.get(b.id)?.getTime() ?? 0)) })
     }
     const orders = [...byOrder]
-    // The orders with an open question that no piece lies still for come after: one of each is enough for its row.
-    const asked = new Set<string>()
+    // The orders with an open question that no piece lies still for come after: one that asks nothing new is not looked at.
     const early = questions.filter((order) => !byOrder.has(order.id))
-    const askedOf = new Map(early.map((order) => [order.id, askedBy(order)]))
+    const questionsOf = new Map<string, string[]>()
+    for (const change of await certificateWaits(db, early.map((order) => order.styleRevisionId))) questionsOf.set(change.revisionId, [...(questionsOf.get(change.revisionId) ?? []), change.certificateId])
+    const asked = new Set<string>()
+    const earlyOf = new Map(early.map((order) => [order.id, (questionsOf.get(order.styleRevisionId ?? '') ?? []).map((certificateId) => `${askedBy(order)}|${certificateId}`)]))
     let looked = 0
     for (const [workOrderId, baskets] of [...orders.slice(0, ORDERS_AT_ONCE), ...early.map((order): [string, BasketFact[]] => [order.id, []])]) {
-      if (baskets.length === 0 && (asked.has(askedOf.get(workOrderId) ?? '') || ++looked > ORDERS_AT_ONCE)) continue
+      if (baskets.length === 0 && ((earlyOf.get(workOrderId) ?? []).every((question) => asked.has(question)) || ++looked > ORDERS_AT_ONCE)) continue
       const header = await readFinalHeader(db, workOrderId)
       const style = header ? await db.style.findUnique({ where: { id: header.styleId }, select: { id: true, code: true, name: true } }) : null
       if (!header || !style) continue
@@ -118,8 +120,11 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
       for (const [certificateId, sizes] of changed) {
         const change = changes.find((entry) => entry.certificateId === certificateId)!
         const place = { companyId: header.companyId, siteId: header.siteId, partyId: header.partyId }
-        add(style, 'CERTIFICATE_CHECK', clearedBy('CERTIFICATE'), baskets.filter((fact) => sizes.has(fact.workOrderSizeId)), { certificate: { id: certificateId, number: change.certificateNumber }, since: change.since, place })
-        asked.add(askedBy(header))
+        const lie = baskets.filter((fact) => sizes.has(fact.workOrderSizeId))
+        // The answer was no: nobody can answer it any more, a certificate for this version is missing.
+        if (change.refused) add(style, 'CERTIFICATE', clearedBy('CERTIFICATE'), lie, { since: change.since, place })
+        else add(style, 'CERTIFICATE_CHECK', clearedBy('CERTIFICATE'), lie, { certificate: { id: certificateId, number: change.certificateNumber }, since: change.since, place })
+        asked.add(`${askedBy(header)}|${certificateId}`)
       }
     }
     for (const box of packed) {

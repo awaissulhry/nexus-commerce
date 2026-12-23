@@ -613,7 +613,7 @@
           "REVISION": "nessuna versione rilasciata",
           "LABEL_TEMPLATE": "etichetta del capo",
           "CERTIFICATE": "copertura del certificato",
-          "CERTIFICATE_CHECK": "una modifica che nessuno ha ancora controllato per il certificato",
+          "CERTIFICATE_CHECK": "una modifica senza un sì per il certificato",
           "DECLARATION_OF_CONFORMITY": "dichiarazione di conformità",
           "USER_INFORMATION": "nota informativa per l'utilizzatore"
         },

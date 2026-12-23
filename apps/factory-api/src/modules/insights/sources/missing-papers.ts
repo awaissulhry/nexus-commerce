@@ -15,7 +15,7 @@ export const missingPapers: Source = async ({ caller }) => {
       kind: 'PAPER_MISSING' as const,
       state: wait.papers,
       // A question that no finished piece waits for yet does not shout.
-      severity: wait.papers === 'CERTIFICATE_CHECK' && codes.length === 0 ? ('MEDIUM' as const) : ('HIGH' as const),
+      severity: (wait.papers === 'CERTIFICATE_CHECK' || wait.papers === 'CERTIFICATE') && codes.length === 0 ? ('MEDIUM' as const) : ('HIGH' as const),
       // The answer is given at the certificate; every other paper is the product's.
       record: wait.certificate ? { type: 'Certificate', id: wait.certificate.id, label: wait.certificate.number } : { type: 'Style', id: wait.style.id, label: wait.style.code },
       scope: wait.place,

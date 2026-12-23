@@ -85,6 +85,8 @@ const SESSIONS: Record<string, SessionContext> = {
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   // Who keeps the papers, with their own Today; the same for another customer only.
   keeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'])]), companyId: A.companyA } as SessionContext,
+  // Who reads orders and certificates.
+  certified: office([grant(['orders.view', 'compliance.certificates.view'])]),
   // Who answers what a changed product asks of its certificate.
   certifier: { ...office([grant(['compliance.certificates.view', 'compliance.certificates.manage', 'product.styles.view', 'home.view'])]), companyId: A.companyA } as SessionContext,
   otherKeeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'], [newId()])]), companyId: A.companyA } as SessionContext,
@@ -1682,8 +1684,23 @@ describe('a change to the approved type that waits for its answer: no reason pas
     expect(await today('keeper')).toEqual([])
     // The order these pieces are for.
     const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('stuck')])
-    const waits = async () => (await ok('starter', 'GET', `/sales/orders/${order!.id}/production?parts=headline`)).headline.certificateWaits as Json[]
-    expect(await waits()).toEqual([{ words: { en: expect.stringContaining('nobody checked it yet'), it: expect.stringContaining('nessuno') }, certificateId: null }])
+    const waits = async (session = 'starter') => (await ok(session, 'GET', `/sales/orders/${order!.id}/production?parts=headline`)).headline.certificateWaits as Json[]
+    expect(await waits()).toEqual([{ words: { en: expect.stringMatching(/changes what its certificate covers, and nobody checked it yet/), it: expect.stringContaining('nessuno') }, certificateId: null, refused: false }])
+    // The number and the way there only for who may read certificates.
+    const [certificate] = await admin<{ number: string }>('SELECT number FROM "Certificate" WHERE id = $1', [certificateId])
+    expect(await waits('certified')).toEqual([{ words: { en: expect.stringContaining(certificate!.number), it: expect.any(String) }, certificateId, refused: false }])
+    // The version has a question at another certificate too (another colour, another customer), which covers nothing of this order: the order says nothing of it.
+    const other = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Certificate" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${other}', 'number', 'MADE-UP-OTHER'))).* FROM "Certificate" c WHERE id = '${certificateId}'; INSERT INTO "TypeChangeReview" (id, "tenantId", "styleId", "revisionId", "certificateId", changes, status) SELECT '${newId()}', "tenantId", "styleId", "revisionId", '${other}', changes, 'OPEN' FROM "TypeChangeReview" WHERE id = '${reviewId}'; COMMIT;`)
+    expect([(await waits('certified')).map((wait) => wait.certificateId), (await today()).map((row) => row[2])]).toEqual([[certificateId], [certificateId]])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "TypeChangeReview" WHERE "certificateId" = '${other}'; DELETE FROM "Certificate" WHERE id = '${other}'; COMMIT;`)
+    // The answer was no: nobody is asked any more. A certificate for this version is missing, and Today says that.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'REFUSED' WHERE id = '${reviewId}'; COMMIT;`)
+    expect(await today()).toEqual([])
+    const missing = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE').map((item) => [item.record.type, item.record.id, item.words.blocks.params.baskets])
+    expect(missing).toEqual([['Style', A.style, expect.stringContaining(basket.code)]])
+    expect(await waits()).toEqual([{ words: { en: expect.stringContaining('its certificate does not cover version'), it: expect.any(String) }, certificateId: null, refused: true }])
+    expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OPEN', fix: expect.stringContaining('adds a certificate') })
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'NOT_NEEDED' WHERE id = '${reviewId}'; COMMIT;`)
     expect([(await blockers()).includes('CERTIFICATE_CHECK'), await today(), await waits()]).toEqual([false, [], []])
     expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OK' })

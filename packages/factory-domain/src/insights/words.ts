@@ -37,7 +37,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
-  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', CERTIFICATE_CHECK: 'a change that nobody checked for the certificate yet', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
+  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', CERTIFICATE_CHECK: 'a change without a yes for the certificate', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
     DMARC_FAIL: 'we could not prove who sent it',
@@ -745,7 +745,7 @@ export const supplierInvoiceYesWords = (facts: { readonly number: string; readon
 export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE' | 'CERTIFICATE_CHECK'; /** The certificate that a change waits at. */ readonly certificate?: string | undefined; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
   const { box, moreBoxes = 0, papers, style } = facts
   if (papers === 'CERTIFICATE_CHECK') return { sentence: phrase('PAPER_MISSING.CERTIFICATE_CHECK', { style, number: facts.certificate ?? '' }), blocks: facts.baskets === '' ? phrase('PAPER_MISSING.CERTIFICATE_CHECK.blocks') : phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
-  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: facts.baskets === '' ? phrase('PAPER_MISSING.CERTIFICATE_CHECK.blocks') : phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
   return {
     sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),
     blocks: moreBoxes === 0 ? phrase('PAPER_MISSING.box.pieces', { pieces: box.pieces }) : phrase('PAPER_MISSING.box.more', { pieces: box.pieces, more: moreBoxes }),
