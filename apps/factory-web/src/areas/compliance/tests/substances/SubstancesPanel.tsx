@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
 import { todayInRome, writeProblemKey } from '../declarations/model'
@@ -48,9 +49,6 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reason, setReason] = useState('')
-  const [planDraft, setPlanDraft] = useState<PlanDraft | null>(null)
-  const [versionDraft, setVersionDraft] = useState<VersionDraft | null>(null)
   const [starterConfirm, setStarterConfirm] = useState(false)
   const [keysOpen, setKeysOpen] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
@@ -124,12 +122,11 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   // ---- dialogs from the address -----------------------------------------------------------------------------------------
   const planId = address.plan
   const planRow = planId && planId !== 'new' ? (plans.value?.plans.find((plan) => plan.id === planId) ?? null) : null
-  useEffect(() => {
-    setDialogProblem(null)
-    if (!planId) return setPlanDraft(null)
-    if (planId === 'new') return setPlanDraft(blankPlan())
-    if (planRow) setPlanDraft(planDraftOf(planRow))
-  }, [planId, planRow])
+  // What is typed in a dialog belongs to it: the plan as it was read, the version of today, the thing that is switched.
+  const [planDraft, setPlanDraft] = useStateOf<PlanDraft | null>([planId, planRow], planId === 'new' ? blankPlan() : planRow ? planDraftOf(planRow) : null)
+  const [versionDraft, setVersionDraft] = useStateOf<VersionDraft | null>([address.version, today], address.version ? blankVersion(today) : null)
+  const [reason, setReason] = useStateOf([address.switchId], '')
+  useEffect(() => setDialogProblem(null), [planId, planRow, address.version, address.switchId])
   useEffect(() => {
     if (!planDraft || planDraft.scope !== 'MATERIAL' || materials.value !== null) return
     listProfiles(api, {}).then(
@@ -137,14 +134,6 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
       (error: unknown) => setMaterials(failedRead(problemKey(error))),
     )
   }, [api, planDraft, materials.value])
-  useEffect(() => {
-    setDialogProblem(null)
-    setVersionDraft(address.version ? blankVersion(today) : null)
-  }, [address.version, today])
-  useEffect(() => {
-    setReason('')
-    setDialogProblem(null)
-  }, [address.switchId])
 
   const switchDialog: SwitchDialog | null = address.switchId && (part === 'rules' || part === 'plans') ? { id: address.switchId, kind: part === 'rules' ? 'rule' : 'plan', reason } : null
   const planDialog: PlanDialog | null = planId && planDraft ? { id: planId, draft: planDraft } : null

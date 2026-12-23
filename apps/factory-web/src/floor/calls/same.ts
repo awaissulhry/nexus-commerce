@@ -3,9 +3,10 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
-import type { SamePersonAnswer } from '@nexus/factory-domain/production/calls/rules'
+import { SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
+import { CALL_LIMITS, type SamePersonAnswer } from '@nexus/factory-domain/production/calls/rules'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
-import type { HelpCall } from '../tasks/help/api'
+import type { HelpCall, HelpStation } from '../tasks/help/api'
 import { floorWrite } from '../tasks/shared/task-api'
 
 /**
@@ -23,13 +24,34 @@ export interface SameQuestion {
   readonly samePlace: boolean
   /** Somebody is with a hurt person there: that call is not closed from here. */
   readonly somebodyThere: boolean
+  /** One call only: the press of now rang it again, and it was sent from somewhere else. "Yes" changes nothing; "another person" makes a call of its own. */
+  readonly rang?: true
+}
+
+/** What this device knows of the press it made last. */
+export interface LastPress {
+  /** The office has it, and this is the call it answered with. */
+  readonly callId: string
+  /** The press said that it is for another person. */
+  readonly another: boolean
+}
+
+/**
+ * Did the press of now only ring a call of before that says another place, or one that nobody can compare with this one? Then the helpers run to the
+ * first place, and who pressed may stand by somebody else: it is asked. Not at the very same station, and not on a phone that knew no place both times.
+ */
+export function rangElsewhere(call: HelpCall, press: LastPress | null, here: Pick<HelpStation, 'station' | 'place'> | null): boolean {
+  if (!press || press.another || press.callId !== call.id || !call.pressedAt || Date.parse(call.pressedAt) - Date.parse(call.sentAt) <= CALL_LIMITS.anotherPressMs) return false
+  const station = here?.station ?? null
+  if (!call.saidPlace) return station === null || station.id !== call.station.id
+  return call.saidPlace.name !== null || station !== null || (here?.place ?? null) !== null
 }
 
 const pair = (newerId: string, earlierId: string) => `${newerId}:${earlierId}`
 
-/** What the card of this call asks, or null. Only the newest call asks, and about the one before it first. */
-export function sameQuestionOf(open: readonly HelpCall[], shownId: string | null, answered: ReadonlySet<string> = new Set()): SameQuestion | null {
-  const own = open.filter((call) => call.type.code === SAFETY_CODE).sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt))
+/** What the card of this call asks, or null. Only the newest call asks, and about the one before it first; never about one of long ago that nobody closed: it was another accident. */
+export function sameQuestionOf(open: readonly HelpCall[], shownId: string | null, answered: ReadonlySet<string> = new Set(), now = Date.now()): SameQuestion | null {
+  const own = open.filter((call) => call.type.code === SAFETY_CODE && now - Date.parse(call.aliveAt ?? call.sentAt) <= SHIFT_MS).sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt))
   const newer = own.at(-1)
   if (!newer || newer.id !== shownId) return null
   const earlier = own.slice(0, -1).findLast((call) => !answered.has(pair(newer.id, call.id)))
@@ -50,15 +72,24 @@ export interface SamePersonModel {
 const done = z.object({ closedId: z.string() })
 const again = z.object({ call: z.object({ id: z.string() }) })
 
-export function useSamePerson(input: { readonly api: ApiClient; readonly open: readonly HelpCall[]; readonly shownId: string | null; readonly online: boolean; readonly reread: () => Promise<unknown>; /** The call to show now. */ readonly onShow: (callId: string) => void }): SamePersonModel {
-  const { api, open, shownId, online, reread, onShow } = input
+export function useSamePerson(input: { readonly api: ApiClient; readonly open: readonly HelpCall[]; readonly shownId: string | null; readonly online: boolean; /** The shown call only rang again, for a press at another place (rangElsewhere). */ readonly rang?: boolean; readonly onAnother?: () => void; readonly reread: () => Promise<unknown>; /** The call to show now. */ readonly onShow: (callId: string) => void }): SamePersonModel {
+  const { api, open, shownId, online, reread, onShow, rang = false, onAnother } = input
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const [closed, setClosed] = useState<SamePersonModel['closed']>(null)
   const [state, setState] = useState<SamePersonModel['state']>(null)
-  const question = sameQuestionOf(open, shownId, answered)
+  const shown = rang ? (open.find((call) => call.id === shownId) ?? null) : null
+  const pressed = shown ? pair(shown.id, shown.pressedAt ?? '') : ''
+  const question: SameQuestion | null =
+    shown && !answered.has(pressed)
+      ? { newerId: shown.id, earlierId: shown.id, place: shown.where ?? null, sentAt: shown.sentAt, samePlace: true, somebodyThere: false, rang: true }
+      : sameQuestionOf(open, shownId, answered)
   const onAnswer = useCallback(
     (answer: SamePersonAnswer | 'ANOTHER') => {
       if (!question || state === 'busy') return
+      if (question.rang) {
+        setAnswered((before) => new Set([...before, pressed]))
+        return answer === 'ANOTHER' ? onAnother?.() : undefined
+      }
       if (answer === 'ANOTHER') return setAnswered((before) => new Set([...before, pair(question.newerId, question.earlierId)]))
       if (!online) return
       setState('busy')
@@ -74,7 +105,7 @@ export function useSamePerson(input: { readonly api: ApiClient; readonly open: r
         setState(null)
       })
     },
-    [api, online, onShow, open, question, reread, state],
+    [api, online, onAnother, onShow, open, pressed, question, reread, state],
   )
   const onAgain = useCallback(() => {
     if (!closed || state === 'busy' || !online) return

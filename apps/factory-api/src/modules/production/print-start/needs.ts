@@ -9,7 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { rolesThatMay, type NamedRole } from '../../../platform/auth/roles/who'
-import { officePeopleWhoEach } from '../../../platform/auth/who-may'
+import { KEEPS_ROLES, officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { countryOf } from '../../compliance/gates/facts'
 import { missingFor, stockCoverOf, stockNeedsOf } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
@@ -41,8 +41,6 @@ export type PrintNeed = (typeof PRINT_NEEDS)[number]
 const RIGHT: Readonly<Record<Exclude<PrintNeed, 'CUSTOMER_ASKS'>, Permission>> = { CERTIFICATE: 'compliance.certificates.manage', PRODUCT: 'product.bom.release', MATERIAL: 'purchasing.manage' }
 type Solved = keyof typeof RIGHT
 const SOLVED = PRINT_NEEDS.filter((kind): kind is Solved => kind !== 'CUSTOMER_ASKS')
-/** Who keeps the roles may do all of it, and is asked last. */
-const KEEPS_ROLES: Permission = 'roles.assign'
 
 /** The orders one read looks through, those with the nearest day first. */
 export const NEED_ORDERS_MAX = 40

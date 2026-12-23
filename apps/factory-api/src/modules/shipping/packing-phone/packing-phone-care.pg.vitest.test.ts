@@ -217,6 +217,35 @@ describe('three boxes, three labels', () => {
     expect(again.label.jobs.map((job: Json) => job.boxId)).toEqual([ids[2]])
   })
 
+  it('the office makes the paper of three boxes that the phone packed: their weights, never what is in them', { timeout: SLOW }, async () => {
+    const pack = async () => {
+      const order = await w.order(3)
+      const box = await w.shipment(order, 3)
+      for (const basket of order.baskets) await close('pia', box.id, (await scan('pia', box.id, basket.code)).scan.parcelId as string, '1.5')
+      return box
+    }
+    const finish = (id: string) => `/shipping/packing/${id}/finish`
+    // The window reads the boxes with what is in them, and sends their weights back.
+    const [paper, leaves] = [await pack(), await pack()]
+    const look = await w.ok('warehouse', 'GET', finish(paper.id))
+    expect(look.boxes.map((box: Json) => [box.grossWeightKg, box.contents.length, box.contents[0]?.quantity])).toEqual([['1.5000', 1, 1], ['1.5000', 1, 1], ['1.5000', 1, 1]])
+    const weights = (facts: Json) => facts.boxes.map((box: Json) => ({ parcelId: box.parcelId, grossWeightKg: '1.5' }))
+    const body = (facts: Json, boxes: Json[]) => ({ version: facts.shipment.version, boxes, transport: { kind: 'OUR_DRIVER' } })
+    // Another content is refused, and nothing is moved; the same one passes, as an older window sends it.
+    const moved = look.boxes.map((box: Json, index: number) => ({ parcelId: box.parcelId, contents: [{ cellId: box.contents[0].cellId, quantity: index === 0 ? 2 : 1 }] }))
+    await w.refusedFor('warehouse', 'POST', finish(paper.id), body(look, moved), 'PACKED_ALREADY')
+    const same = look.boxes.map((box: Json) => ({ parcelId: box.parcelId, contents: box.contents, grossWeightKg: '1.5' }))
+    expect(await w.ok('warehouse', 'POST', finish(paper.id), body(look, same))).toMatchObject({ shipment: { status: 'PACKED' }, note: { state: 'MADE' }, labels: { due: false, there: false } })
+    expect((await w.ok('warehouse', 'GET', finish(paper.id))).boxes.map((box: Json) => box.contents)).toEqual(look.boxes.map((box: Json) => box.contents))
+    // "Make paper, and it leaves"; and the printer said "printed" of all three labels: no paper brings them again. Above it said nothing yet.
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE "recordId" IN (SELECT id FROM "Parcel" WHERE "shipmentId" = $1)`, [leaves.id])
+    const last = await w.ok('warehouse', 'GET', finish(leaves.id))
+    const gone = await w.ok('warehouse', 'POST', finish(leaves.id), { ...body(last, weights(last)), leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] } })
+    expect(gone).toMatchObject({ shipment: { status: 'SHIPPED' }, note: { state: 'MADE' }, labels: { due: false, there: true } })
+    // One label a box all the while: the weight did not change.
+    expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = ANY ($1::uuid[]) GROUP BY p.id`, [[paper.id, leaves.id]])).map((row) => row.n)).toEqual([1, 1, 1, 1, 1, 1])
+  })
+
   it('one box says "1 of 1"', { timeout: SLOW }, async () => {
     const order = await w.order(1)
     const box = await w.shipment(order, 1)

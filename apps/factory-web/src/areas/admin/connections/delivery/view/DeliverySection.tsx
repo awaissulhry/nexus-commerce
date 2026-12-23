@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { MailCheck, MailX } from 'lucide-react'
 import { Banner, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -8,6 +8,7 @@ import { Button, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { useRecordTypeWord } from '../../../../../list-frame/filters/record-types'
@@ -378,14 +379,10 @@ function BlockedList({ model, actions, prefix, built }: { model: DeliveryModel; 
 function UnblockConfirm({ model, actions }: { model: DeliveryModel; actions?: DeliveryActions }) {
   const t = useT('admin-connections')
   const tAdmin = useT('admin')
-  const [reason, setReason] = useState('')
-  const [touched, setTouched] = useState(false)
   const ids = model.confirm ?? null
   const key = ids ? ids.join('|') : ''
-  useEffect(() => {
-    setReason('')
-    setTouched(false)
-  }, [key])
+  const [reason, setReason] = useStateOf([key], '')
+  const [touched, setTouched] = useStateOf([key], false)
   if (!ids) return null
   const chosen = ids.flatMap((id) => (model.blocked.items ?? []).filter((row) => row.id === id))
   const reach = unblockReach(chosen)

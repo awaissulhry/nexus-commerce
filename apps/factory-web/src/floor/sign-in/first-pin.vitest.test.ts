@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,4 +58,12 @@ it('says whose PIN it is, and what to do when it is not yours', () => {
     expect(html, locale).toContain('Luca Demo')
     expect(html, locale).toContain(t('signIn.first.notYou'))
   }
+})
+
+it('a sign-in refused after the first PIN was stored is said on the pad of every day, never asked on in silence', () => {
+  const source = readFileSync(fileURLToPath(new URL('./SignIn.tsx', import.meta.url)), 'utf8')
+  const stored = source.slice(source.indexOf('await chooseFirstPin('))
+  const toPad = stored.indexOf("setStep({ kind: 'pin'")
+  expect(toPad).toBeGreaterThan(0)
+  expect(toPad).toBeLessThan(stored.indexOf('return send({ badgeCode, pin })'))
 })

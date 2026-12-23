@@ -76,6 +76,8 @@ export const CALL_LIMITS = Object.freeze({
   /** A queued call keeps the tablet's time when it is at most 2 minutes ahead of the server and 12 hours behind. */
   aheadMs: 2 * 60_000,
   behindMs: 12 * 60 * 60_000,
+  /** A person hurt: a press kept with no network says its true time for a week, or a call of yesterday would read as one of now. It rings all the same. */
+  behindHurtMs: 7 * 24 * 60 * 60_000,
   /** A press that is at most a minute old when it arrives was made now; an older one was kept on the device and comes late. */
   nowMs: 60_000,
   /**
@@ -300,10 +302,10 @@ export function isWaiting(call: CallState, now: Date): boolean {
 }
 
 /** When a call was sent: the tablet's time of a queued call when believable, else the server's. */
-export function sentAtOf(deviceTime: Date | null, now: Date): Date {
+export function sentAtOf(deviceTime: Date | null, now: Date, hurt = false): Date {
   if (!deviceTime) return now
   const ahead = deviceTime.getTime() - now.getTime()
-  if (ahead > CALL_LIMITS.aheadMs || -ahead > CALL_LIMITS.behindMs) return now
+  if (ahead > CALL_LIMITS.aheadMs || -ahead > (hurt ? CALL_LIMITS.behindHurtMs : CALL_LIMITS.behindMs)) return now
   return ahead > 0 ? now : deviceTime
 }
 

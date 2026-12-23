@@ -120,6 +120,7 @@
       "inbound": "Received"
     },
     "pause": {
+      "never": "This rings the phones when a person is hurt. It is never paused.",
       "action": "Pause",
       "title": "Pause {name}?",
       "go": "Pause the service",
@@ -333,6 +334,8 @@
       "listLabel": "Services",
       "reasonHint": "Kept in the history of each service.",
       "left": {
+        "alarm_one": "1 selected service rings the phones when a person is hurt: never paused, left out.",
+        "alarm_other": "{count} selected services ring the phones when a person is hurt: never paused, left out.",
         "notConnected_one": "1 selected service is not connected: nothing to switch, left out.",
         "notConnected_other": "{count} selected services are not connected: nothing to switch, left out.",
         "paused_one": "1 selected service is paused already: left out.",

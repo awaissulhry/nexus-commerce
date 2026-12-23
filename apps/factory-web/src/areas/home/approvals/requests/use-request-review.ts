@@ -23,6 +23,7 @@ import type { Loaded } from '../../../sales/quotes/record/record-model'
 import type { RequestFacts } from '../words/request-words'
 import { getTask } from '../api'
 import type { OpenKind } from '../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
+import { useStateOf } from '../../../../lib/use-state-of'
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up' // owr-s3-asks (N14 item 10)
 import { acceptBatch, acceptProduction, acceptSales, counterRequest, getImpact, getRequest, listBatch, refuseBatch, refuseRequest, type BrandRequest, type RequestImpactRead, type RequestRecord, type Words } from './api'
 // F-SA-245: an id no listed row names may be a work-order change.
@@ -139,22 +140,24 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const [record, setRecord] = useState<{ id: string; value: Loaded<RequestRecord> } | null>(null)
   const [impact, setImpact] = useState<{ id: string; value: Loaded<RequestImpactRead> } | null>(null)
   const [batch, setBatch] = useState<{ id: string; value: Loaded<readonly BrandRequest[]> } | null>(null)
-  const [words, setWords] = useState('')
-  const [dialog, setDialog] = useState<RequestDialog | null>(null)
+  // What somebody typed, chose or was asked belongs to the request that is open: another one starts with nothing, while it is drawn. It is kept
+  // while the SAME id stays open (a list read again after Accept may ask again what it is: the done view must not be lost under it).
+  const of = [openId]
+  const [words, setWords] = useStateOf(of, '')
+  const [dialog, setDialog] = useStateOf<RequestDialog | null>(of, null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [unread, setUnread] = useState<readonly AddressShown[]>([])
-  useEffect(() => setUnread([]), [openId])
+  const [unread, setUnread] = useStateOf<readonly AddressShown[]>(of, [])
   // owr-ov-b4 (BLOCKS B49): Accept asked why (the override kit's 409) — "Do it anyway…" over the window.
-  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
+  const [anyway, setAnyway] = useStateOf<readonly OverrideWarning[] | null>(of, null)
   // owr-s3-asks (N14 item 10): refusing what the customer already agreed puts their yes back first: a fresh code, asked when the API wants it.
   const codeAsk = useStepUp(api)
   const withCode = <T,>(work: () => Promise<T>): Promise<T> => codeAsk.guard('stepUp.sentence', work)
   // ---- F-SA-241 / F-SA-242: the plan, the choices, the done view and its commands' keys, the conversation tick ----
   const [plan, setPlan] = useState<{ id: string; value: Loaded<ApplyPlan> } | null>(null)
-  const [choices, setChoices] = useState<ApplyChoices>(NO_CHOICES)
-  const [done, setDone] = useState<(DoneView & { readonly id: string; readonly then: string | null }) | null>(null)
-  const [tell, setTell] = useState<TellTick>(NO_TELL)
+  const [choices, setChoices] = useStateOf<ApplyChoices>(of, NO_CHOICES)
+  const [done, setDone] = useStateOf<(DoneView & { readonly id: string; readonly then: string | null }) | null>(of, null)
+  const [tell, setTell] = useStateOf<TellTick>(of, NO_TELL)
   const [portalGone, setPortalGone] = useState(false)
   const commandKeys = useRef(new Map<string, string>())
   // ---- end F-SA-241 / F-SA-242
@@ -179,20 +182,11 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     setBatch({ id: openId, value: requests.status === 'fulfilled' && requests.value.length === 0 ? { status: 'not_found' } : loadedOf(requests) })
   }, [api, openId, openAs])
 
-  // F-SA-241: the window's own state is kept while the SAME id stays open (a list read again after Accept may ask again what it is:
-  // the done view must not be lost under it); another id — or the window closed — starts afresh.
   const shownId = useRef<string | null>(null)
   useEffect(() => {
     if (shownId.current !== openId) {
       shownId.current = openId
-      setWords('')
-      setDialog(null)
       setProblem(null)
-      setAnyway(null) // owr-ov-b4 (B49)
-      // F-SA-241 / F-SA-242: another request opens with nothing chosen and no done view.
-      setChoices(NO_CHOICES)
-      setDone(null)
-      setTell(NO_TELL)
       setPortalGone(false)
       commandKeys.current.clear()
     }

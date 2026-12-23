@@ -24,7 +24,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import type { HomeChain } from '../../chains/model'
 import { Ticks } from '../../tasks/shared/view/TaskParts'
 import type { TeamCardModel } from '../team-card'
-import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter } from '../model'
+import { groupTitleOf, orderDayOf, TEAM_FILTERS, type OrderGroup, type TeamFilter, MISSING_ID } from '../model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
 import { basketNameOf } from '../../basket/model'
 import { FloorEmpty, LeadRow, PersonChips, SectionHead, ToneChip, type RowLook } from './parts'
@@ -542,7 +542,7 @@ function TeamCardWrites({ card, onAction }: { readonly card: TeamCardModel; read
   const busy = card.busy ? tb('homePage.loading') : null
   return (
     <>
-      <div className="fw-ld-missing">
+      <div id={MISSING_ID} tabIndex={-1} className="fw-ld-missing">
         <span className="fw-ld-missing-word">{tl('leader.missingToday')}</span>
         <FloorButton
           size="md"

@@ -31,6 +31,7 @@ import type { DeviceHurt } from '../../calls/use-device-hurt'
 import type { CallsStripProps } from '../../calls/view/CallsStrip'
 import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { DeviceHurtSaid } from '../../calls/view/DeviceHurtSaid'
+import { HurtHere, type HurtHereModel } from '../../calls/view/HurtHere'
 import { OwnHurtLines } from '../../calls/view/OwnHurtLines'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import { EmergencyLine } from './EmergencyLine'
@@ -84,6 +85,8 @@ export interface FrameModel {
   refused?: number
   /** B-W2b-F6: a move this tablet could not make without the network: the screen stays, and says so. */
   moveHeld?: boolean
+  /** With it, or after it when the page was Help: the number and the red button, right here (calls/view/HurtHere). */
+  hurtHere?: HurtHereModel | null
   /** The server's last answer to a send (an instant): "Last sent 10:42". */
   lastSentAt?: string | null
   /** The banner offers "Open queue" (every screen but the queue's own). */
@@ -120,6 +123,8 @@ export type FrameAction =
   | { type: 'home' }
   | { type: 'menu'; open: boolean }
   | { type: 'help'; open: boolean }
+  /** The red button where the page of Help could not open. */
+  | { type: 'hurt-here'; another: boolean }
   | { type: 'language'; open: boolean }
   | { type: 'locale'; locale: FloorLocale }
   | { type: 'sign-out' }
@@ -387,6 +392,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             {t('frame.moveHeld')}
           </p>
         ) : null}
+        {frame.hurtHere ? <HurtHere model={frame.hurtHere} onPress={(another) => send({ type: 'hurt-here', another })} /> : null}
         {children}
         {frame.pad ? crew : null}
         {frame.pad ? languages : null}
