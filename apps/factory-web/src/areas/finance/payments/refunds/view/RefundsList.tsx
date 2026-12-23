@@ -10,7 +10,7 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { dayInstant, money } from '../../../_shared/model'
+import { dayInstant, knownName, money } from '../../../_shared/model'
 import type { Refund, ToRefund } from '../api'
 // N33: the filter bar.
 import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -91,7 +91,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
         </span>
       )
     }
-    const CustomerCell = ({ data }: ICellRendererParams<RefundRow>) => (data ? <span className="fw-fin-ellipsis">{data.kind === 'refund' ? data.refund.party.legalName : data.note.party.legalName}</span> : null)
+    const CustomerCell = ({ data }: ICellRendererParams<RefundRow>) => (data ? <span className="fw-fin-ellipsis">{data.kind === 'refund' ? knownName(data.refund.party) : knownName(data.note.party)}</span> : null)
     const AmountCell = ({ data }: ICellRendererParams<RefundRow>) => {
       if (!data) return null
       if (data.kind === 'toRefund')

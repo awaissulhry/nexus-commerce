@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { reviewIssue } from '../facts'
 import { officeInvoice, readLines, type InvoiceRow, type Reader } from '../store'
+import { depositsUnsentOf } from '../tax-office'
 import { readCopies, type CourtesyCopies } from './copy'
 import { resendProblems } from './correct'
 import { readArchive, readNotifications, readSends, type ArchiveRecord } from './store'
@@ -51,6 +52,8 @@ export interface SdiView {
   readonly version: number
   readonly state: SdiStateWords
   readonly canSend: boolean
+  /** The deposits' invoices that go before it in the same press; one that was `refused` is repaired first. */
+  readonly depositsFirst: { readonly id: string; readonly number: string; readonly refused: boolean }[]
   readonly deadline: DeadlineState | null
   readonly resend: { readonly ready: boolean; readonly problems: IssueProblem[] } | null
   readonly sends: SdiSendView[]
@@ -105,6 +108,7 @@ export async function sdiView(db: Reader, invoice: InvoiceRow, now: Date = serve
     deadline,
     copy: courtesyCopies.queued.length > 0 ? 'QUEUED' : courtesyCopies.missing ? 'MISSING' : null,
   })
+  const canSend = maySend(invoice.status) && latest?.status !== 'SENDING'
   return {
     invoiceId: invoice.id,
     number: invoice.number,
@@ -112,7 +116,8 @@ export async function sdiView(db: Reader, invoice: InvoiceRow, now: Date = serve
     invoiceStatus: invoice.status,
     version: invoice.version,
     state,
-    canSend: maySend(invoice.status) && latest?.status !== 'SENDING',
+    canSend,
+    depositsFirst: canSend ? await depositsUnsentOf(db, invoice.id) : [],
     deadline,
     resend,
     sends: views,

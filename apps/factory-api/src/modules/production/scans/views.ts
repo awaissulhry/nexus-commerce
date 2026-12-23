@@ -43,6 +43,7 @@ import { firstPieceCardOf } from '../terminal/first-piece'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 // owb-fl2 (S5): the card reads the basket's own route and place (no edit, no move: the work order's operations, today's answers).
 import { basketInCommand } from '../baskets/second-done'
+import { inspectionRefusalAt } from './hooks/checklist'
 
 /**
  * The scans' reads (B-W1-42; A2 SCR-090 the operation screen, SCR-072 a work order's scans, SCR-023 the refused scans;
@@ -111,6 +112,8 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     const timeZone = await siteTimeZone(db, workOrder.siteId)
     const final = finalOperationOf(operations)
     const sewn = sewnOperationOf(operations)
+    // A product with a final inspection on its own page: said before anybody counts here (the report's own rule: ./hooks/checklist.ts).
+    const inspected = next.ok && !done ? await inspectionRefusalAt(db, { workOrder: { id: workOrder.id, styleId: workOrder.styleId, companyId: workOrder.companyId }, bundleId: bundle.id, bundleCode: bundle.code, route: operations, operationId: next.operation.id }) : null
     return {
       bundle,
       workOrder,
@@ -148,13 +151,15 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
             : null,
         }
       }),
-      next: next.ok && !done ? next.operation.id : null,
+      next: next.ok && !done && !inspected ? next.operation.id : null,
       choose: !next.ok && next.refusal.code === 'CHOOSE_OPERATION' ? scannedOperations(operations).filter((operation) => !standing.has(standingKey(bundle.id, operation.id)) && operation.workCentreKind === station?.kind).map((operation) => operation.id) : [],
       hint: !next.ok
         ? { code: next.refusal.code, message: next.refusal.message, fix: next.refusal.fix }
         : done
           ? (({ code, message, fix }) => ({ code, message, fix }))(alreadyReported(bundle.code, done, viewer, { operation: next.operation, stationCode: done.stationId ? (stations.get(done.stationId)?.code ?? null) : null, timeZone }))
-          : null,
+          : inspected
+            ? { code: inspected.code, message: inspected.message, fix: inspected.fix }
+            : null,
     }
   })
   const label = card.labels.get(card.bundle.workOrderSizeId)

@@ -14,6 +14,7 @@ import { balanceOf, filesPending, invoiceDetail, officeContextOf, officeInvoice,
 // N33: the filter bar above the list.
 import { INVOICE_FILTERS, invoiceDueOf, invoicePaymentOf } from '@nexus/factory-domain/views/filters/lists/finance'
 import { dayPasses, type Ask } from '@nexus/factory-domain/views/filters/spec'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 
@@ -111,7 +112,7 @@ const LIST_COLUMNS = {
   salesOrder: { select: { number: true } }, // F-CM-S8: the order's number (its row says "of SEED-SO-0002")
   version: true,
   createdAt: true,
-  buyer: { select: { legalName: true } },
+  buyer: { select: { legalName: true, tradeName: true } },
 } as const satisfies Prisma.InvoiceSelect
 
 /** Each invoice with what is paid, credited and still open on it, and its first due day. */
@@ -177,7 +178,7 @@ export async function listInvoices(caller: CommandCaller, query: ListInvoicesQue
       issueDate: row.issueDate ? row.issueDate.toISOString().slice(0, 10) : null,
       companyId: row.companyId,
       buyerPartyId: row.buyerPartyId,
-      partyName: row.buyer.legalName,
+      partyName: partyNameOf(row.buyer),
       currency: row.currency,
       netTotal: asMoney('price', row.netTotal),
       vatTotal: asMoney('price', row.vatTotal),

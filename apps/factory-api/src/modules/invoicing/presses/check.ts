@@ -41,6 +41,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const contacts = await invoiceContacts(tx, invoice.buyerPartyId)
     const money = await depositMoneyOf(tx, invoice)
     const taxOffice = await taxOfficeOf(tx, invoice.companyId)
+    const deposits = taxOffice === 'linked' || taxOffice === 'practice' ? await depositsUnsentOf(tx, invoice.id) : []
     const paper = (invoice.billTo as { address?: unknown } | null)?.address ? await issuedInvoiceOf(tx, invoice.id, { draftAs: { number: checks.numberPreview ?? '—', issueDate: checks.issueDate } }) : null
     const language = paper ? paperLanguageOf(paper.language) : 'it'
     const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null
@@ -64,7 +65,8 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       ready: issueStops(checks.problems).stops.length === 0,
       mail: { contacts, problem: await mailHindrance(tx, context, invoice, contacts) },
       taxOffice,
-      depositsUnsent: taxOffice === 'linked' || taxOffice === 'practice' ? (await depositsUnsentOf(tx, invoice.id)).map((deposit) => deposit.number) : [],
+      depositsUnsent: deposits.flatMap((deposit) => (deposit.refused ? [] : [deposit.number])),
+      depositsRefused: deposits.flatMap((deposit) => (deposit.refused ? [deposit.number] : [])),
       importVatIn: await importVatOf(tx, lines, (invoice.billTo as { address?: { country?: string } } | null)?.address?.country ?? null),
       paper: asMoney('price', paper ? { document: JSON.parse(JSON.stringify(invoiceCopyOf(paper.issued, language))) as Record<string, unknown>, language, lookId: await lookAtIssue(tx, invoice) } : null),
     }

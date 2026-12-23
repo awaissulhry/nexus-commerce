@@ -8,7 +8,7 @@ import { Combobox, DateField, FileDropzone, Modal, Textarea } from '../../../../
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { dayInstant, money, type Phrase } from '../../../_shared/model'
+import { dayInstant, knownName, money, type Phrase } from '../../../_shared/model'
 import type { CustomerOption, Declaration } from '../api'
 import {
   addHeld,
@@ -176,7 +176,7 @@ function Declarations({ model, actions }: { model: DeclarationsModel; actions?: 
                 id: row.id,
                 cells: [
                   <span key="c" className="fw-fin-cell">
-                    <b>{row.party.legalName}</b>
+                    <b>{knownName(row.party)}</b>
                     <span className="fw-fin-cell-sub">{row.party.code}</span>
                   </span>,
                   <span key="p" className="fw-fin-cell">
@@ -229,7 +229,7 @@ function Record({ model, declaration, actions }: { model: DeclarationsModel; dec
   return (
     <Card padded className="fw-fin-card">
       <div className="fw-fin-card-head">
-        <h3 className="fw-fin-h3">{w('record.title', { protocol: declaration.protocolNumber, customer: declaration.party.legalName })}</h3>
+        <h3 className="fw-fin-h3">{w('record.title', { protocol: declaration.protocolNumber, customer: knownName(declaration.party) })}</h3>
         <span className="fw-fin-actions">
           <Pill tone={STATE_TONE[declaration.state]}>{w(`state.${declaration.state}`)}</Pill>
           {declaration.state !== 'REVOKED' && declaration.checkedAt === null && (
@@ -375,7 +375,7 @@ function AddForm({ model, form, actions }: { model: DeclarationsModel; form: Ext
       <p className="fw-fin-hint">{w('add.explain')}</p>
       <Field label={w('add.customer')} required error={draft.partyId === null && !form.fieldProblems.partyId ? undefined : shown('partyId')} hint={form.customers.problem ? w('add.customersFailed') : customers === null ? w('add.customersReading') : customers.length === 0 ? w('add.noCustomers') : undefined}>
         <div id={pickId}>
-          <Combobox options={(customers ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${row.legalName}` }))} value={draft.partyId ?? undefined} onChange={(value) => actions?.onDraft?.({ partyId: value || null })} placeholder={w('add.customerSearch')} labelledBy={pickId} />
+          <Combobox options={(customers ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${knownName(row)}` }))} value={draft.partyId ?? undefined} onChange={(value) => actions?.onDraft?.({ partyId: value || null })} placeholder={w('add.customerSearch')} labelledBy={pickId} />
         </div>
       </Field>
       <div className="fw-fin-two">

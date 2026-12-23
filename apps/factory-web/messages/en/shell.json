@@ -313,11 +313,11 @@
     "signOut": "Sign out",
     "bell": {
       "label": "Notifications",
-      "count_one": "Notifications: {count} unread",
-      "count_other": "Notifications: {count} unread",
-      "countMore": "Notifications: more than {count} unread",
-      "none": "Notifications: nothing unread",
-      "unknown": "Notifications: the count is not available now",
+      "count_one": "{count} unread message",
+      "count_other": "{count} unread messages",
+      "countMore": "More than {count} unread messages",
+      "none": "No unread messages",
+      "unknown": "Messages: the number is not available now",
       "open": "Open your notifications"
     },
     "chat": {

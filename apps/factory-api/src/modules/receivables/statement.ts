@@ -19,6 +19,7 @@ import {
 } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_STATEMENTS_SEND, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { reminderLanguageOf } from '@nexus/factory-domain/receivables/wording'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller } from '../../core/command'
 import { companyLegalOf } from '../../platform/documents/documents'
 import { renderDocumentPdf } from '../../platform/documents/pdf'
@@ -49,7 +50,7 @@ const day = (value: Date) => businessDate(value, 'UTC')
 
 export interface StatementData {
   readonly company: { id: string; code: string; legalName: string; currency: string }
-  readonly customer: { id: string; code: string; legalName: string; language: string; vatNumber: string | null; address: unknown }
+  readonly customer: { id: string; code: string; legalName: string; tradeName: string | null; language: string; vatNumber: string | null; address: unknown }
   readonly currency: string
   readonly currencies: readonly string[]
   readonly statement: Statement
@@ -72,7 +73,7 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
   const { from, to } = periodOf(query)
   const end = new Date(`${to}T00:00:00.000Z`)
   const company = await db.company.findUniqueOrThrow({ where: { id: scope.companyId }, select: { id: true, code: true, legalName: true, currency: true } })
-  const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { id: true, code: true, legalName: true, language: true } })
+  const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { id: true, code: true, legalName: true, tradeName: true, language: true } })
   // The bill-to address and the VAT number in force (the newest identity), as the documents print them.
   const address = await db.partyAddress.findFirst({ where: { partyId: scope.partyId, status: 'ACTIVE' }, orderBy: [{ isDefaultBillTo: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: { line1: true, line2: true, postalCode: true, city: true, province: true, country: true } })
   const identity = await db.partyTaxIdentity.findFirst({ where: { partyId: scope.partyId }, orderBy: [{ validFrom: 'desc' }, { createdAt: 'desc' }], select: { vatNumber: true, country: true } })
@@ -111,7 +112,7 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
   const vat = identity?.vatNumber ? (/^[A-Z]{2}/.test(identity.vatNumber) ? identity.vatNumber : `${identity.country}${identity.vatNumber}`) : null
   return {
     company,
-    customer: { id: party.id, code: party.code, legalName: party.legalName, language: party.language, vatNumber: vat, address },
+    customer: { id: party.id, code: party.code, legalName: party.legalName, tradeName: party.tradeName, language: party.language, vatNumber: vat, address },
     currency,
     currencies: currencies.filter((entry) => entry !== currency),
     statement,
@@ -126,7 +127,7 @@ function statementView(data: StatementData, language: 'it' | 'en') {
   const { statement } = data
   return {
     company: { id: data.company.id, code: data.company.code, name: data.company.legalName },
-    customer: { id: data.customer.id, code: data.customer.code, name: data.customer.legalName, language: data.customer.language },
+    customer: { id: data.customer.id, code: data.customer.code, name: partyNameOf(data.customer), language: data.customer.language },
     currency: data.currency,
     currencies: [...data.currencies],
     from: statement.from,

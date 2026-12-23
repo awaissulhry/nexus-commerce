@@ -337,7 +337,9 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + LEFT_SIGN_IN_OPEN (people who left and can still sign in to the office).
     // + ACCIDENT_REPORTED, INAIL_DEADLINE (a person was hurt).
     // + PAPER_MISSING (a paper that checked pieces wait for).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(37)
+    // + FINAL_INSPECTION (pieces that wait for their final inspection).
+    // + YES_AGAIN (a yes the reader asked for, and the thing changed since).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(38)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -600,18 +602,45 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
     await wipe(id)
   })
 
+  it('two people hurt: one waits for the certificate, the other has a scratch: neither hides the other', async () => {
+    const id = await accident('SEED-INC-T7')
+    await judge(id, 'LOST_DAYS')
+    const [home, scratch] = [await person(id), await person(id)]
+    await filingOf(id, home!, 'STATISTICAL', 'WAITING_CERTIFICATE', null)
+    expect(await stateOf('safety', id)).toEqual([['CERTIFICATE_AND_DAYS', 'INAIL_DEADLINE.CERTIFICATE_AND_DAYS', 'HIGH']])
+    await force(`UPDATE "IncidentPerson" SET "noDaysReportAt" = now(), "noDaysReportById" = $2 WHERE id = $1`, [scratch, newId()])
+    expect(await stateOf('safety', id)).toEqual([['CERTIFICATE', 'INAIL_DEADLINE.CERTIFICATE', 'MEDIUM']])
+    await wipe(id)
+  })
+
+  it('a small injury whose person has no name yet asks who it was, until they are named', async () => {
+    const id = await accident('SEED-INC-T8')
+    await judge(id, 'FIRST_AID')
+    const who = await person(id)
+    expect(await stateOf('safety', id)).toEqual([])
+    await force(`UPDATE "IncidentPerson" SET "employeeId" = NULL, colleague = true, "outsideName" = 'A colleague' WHERE id = $1`, [who])
+    expect(await stateOf('safety', id)).toEqual([['NOT_NAMED', 'INAIL_DEADLINE.NOT_NAMED', 'MEDIUM']])
+    await wipe(id)
+  })
+
   it('a fatal accident has its 24 hours from the accident, also while nobody wrote whose report it is', async () => {
     const id = await accident('SEED-INC-T5')
     await judge(id, 'FATAL')
     expect(rowsOf(await today('safety'), id)).toMatchObject([{ state: 'DUE', severity: 'HIGH', words: { sentence: { key: 'INAIL_DEADLINE.FATAL', params: { number: 'SEED-INC-T5', count: 22 } } } }])
     // Of two hurt people nobody but a person can say whose life it is.
-    const [one] = [await person(id), await person(id)]
+    const [one, two] = [await person(id), await person(id)]
     expect(await stateOf('safety', id)).toEqual([['DUE', 'INAIL_DEADLINE.FATAL', 'HIGH']])
     await force(`UPDATE "Incident" SET "occurredAt" = now() - interval '25 hours' WHERE id = $1`, [id])
     expect(await stateOf('safety', id)).toEqual([['LATE', 'INAIL_DEADLINE.FATAL_LATE', 'HIGH']])
     const filing = await filingOf(id, one!, 'FATAL', 'DUE', new Date(Date.now() - HOUR))
     expect(await stateOf('safety', id)).toEqual([['LATE', 'INAIL_DEADLINE.LATE', 'HIGH']])
+    // It is sent: the other hurt person is asked now, then if INAIL gets the normal report too. Each has one truthful answer.
     await force(`UPDATE "InailFiling" SET status = 'FILED' WHERE id = $1`, [filing])
+    const says = (who: string) => force(`UPDATE "IncidentPerson" SET "noDaysReportAt" = now(), "noDaysReportById" = $2 WHERE id = $1`, [who, newId()])
+    expect(await stateOf('safety', id)).toEqual([['NO_DAYS', 'INAIL_DEADLINE.NO_DAYS', 'HIGH']])
+    await says(two!)
+    expect(await stateOf('safety', id)).toEqual([['NORMAL', 'INAIL_DEADLINE.NORMAL', 'MEDIUM']])
+    await says(one!)
     expect(await stateOf('safety', id)).toEqual([])
     await wipe(id)
   })

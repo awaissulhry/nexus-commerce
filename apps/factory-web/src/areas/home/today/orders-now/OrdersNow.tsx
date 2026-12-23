@@ -23,18 +23,20 @@ import { TODAY_INCLUDE } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need, whoseYesText } from './model'
 import { ToInvoiceCard, useToInvoice } from '../to-invoice/use-to-invoice'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
 import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
-import { NAMED } from '../print-needs/model'
+import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
-import { numbersOf, onePerOrder, pointsOf, type Point } from './one-order'
+import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
+import { Behind } from './Behind'
 import { OneOrder } from './OneOrder'
+import { pressOf } from './press'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -173,12 +175,13 @@ function Now() {
   // Goods that left and have no invoice, for who may make it; the queue's own words for the same goods then stay away.
   const toInvoice = useToInvoice()
   const orderRows = onePerOrder(pointsOf({ invoices: toInvoice.rows, prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
+  const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
-  // The number of the card is the number of its rows: what is seen is what is counted.
-  const waiting = orderRows.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
+  // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.
+  const waiting = rowsNow.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
@@ -197,6 +200,10 @@ function Now() {
   const needPicture = (need: Need) => (need.basket ? basketPicture(need.basket.bundleId, 'phone') : need.row ? picture(need.row, 'phone') : undefined)
   // "Problem on B-0405: Material missing" (the prototype's words); a code Today does not word: "Problem on B-0405".
   const needTitle = (need: Need): string => {
+    if (need.kind === 'waitsYes') {
+      const who = need.row ? whoseYesText(need.row, (role) => roleNameOf(role, t)) : null
+      return who ? t('orders.need.waitsYesOf', { who }) : t(need.row?.waitsFor?.what === 'MEASUREMENTS' ? 'orders.need.waitsMeasures' : 'orders.need.waitsYes')
+    }
     if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
     if (!need.basket) return t('orders.need.problem', { count: need.problems ?? 1 })
     const kind = problemKindOf(need.basket.typeCode)
@@ -276,10 +283,15 @@ function Now() {
     const item = queueItem(point.item, prefix)
     return (
       <RowCard key={point.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`}>
+        <Link className="nds-btn sm" href={item.href}>
+          {t(`orders.press.${pressOf(point.item)}`)}
+        </Link>
         {more}
       </RowCard>
     )
   }
+
+  const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
@@ -333,12 +345,12 @@ function Now() {
           ) : (
             <RowCards>
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
-              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
-              {orderRows.map((row) => (
-                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
-              ))}
+              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
+              {rowsNow.map(rowOf)}
             </RowCards>
           )}
+          {ready ? <Behind words={t('orders.waitsOthers', { count: others.length })} rows={others.map(rowOf)} /> : null}
+          {ready ? <Behind words={t('orders.whenYouCan', { count: later.length })} rows={later.map(rowOf)} /> : null}
           {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
             <p className="fw-onow-quiet">
               {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}

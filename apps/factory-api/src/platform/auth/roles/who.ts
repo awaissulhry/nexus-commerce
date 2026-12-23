@@ -34,3 +34,29 @@ export async function whoMay(db: FactoryClient | CommandTx, rights: readonly Per
     }),
   )
 }
+
+export interface NamedRole {
+  readonly key: string
+  readonly name: string
+}
+
+/**
+ * The roles that do a thing at a company, for "Compliance adds it" where the reader may not: each live role with the right that an active office
+ * person holds there. Who keeps the roles may do everything and is named only when no other role can. None: nobody can yet, and that is said.
+ */
+export async function rolesThatMay(db: FactoryClient | CommandTx, asked: readonly { readonly right: Permission; readonly companyId: string }[], now: Date): Promise<(right: Permission, companyId: string) => NamedRole[]> {
+  const rights = [...new Set(asked.map((one) => one.right))]
+  const rows =
+    rights.length === 0
+      ? []
+      : await db.roleAssignment.findMany({
+          where: { AND: [liveAssignment(now), { partyIds: { isEmpty: true }, siteIds: { isEmpty: true } }], role: { audience: 'OFFICE', permissions: { hasSome: rights } }, user: { status: 'ACTIVE', audience: 'OFFICE' } },
+          take: 500,
+          select: { allCompanies: true, companyIds: true, role: { select: { key: true, name: true, permissions: true } } },
+        })
+  return (right, companyId) => {
+    const held = rows.filter((row) => row.role.permissions.includes(right) && (row.allCompanies || row.companyIds.includes(companyId))).map((row) => row.role)
+    const others = held.filter((role) => !role.permissions.includes('roles.assign'))
+    return [...new Map((others.length > 0 ? others : held).map((role) => [role.key, { key: role.key, name: role.name }])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+}

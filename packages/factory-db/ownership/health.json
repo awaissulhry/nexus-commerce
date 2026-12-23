@@ -89,7 +89,7 @@
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update", "delete"] },
-        "factory_floor_runtime": { "privileges": ["insert"], "scopedBy": ["site"], "hiddenColumns": ["createdById"] }
+        "factory_floor_runtime": { "privileges": ["insert"], "scopedBy": ["site"], "hiddenColumns": ["createdById", "noDaysReportAt", "noDaysReportById"] }
       },
       "personal": {
         "subject": "employeeId",
@@ -101,7 +101,8 @@
           "bodySide": ["SAFETY"],
           "nature": ["SAFETY"],
           "firstAidGiven": ["SAFETY"],
-          "sentToHospital": ["SAFETY"]
+          "sentToHospital": ["SAFETY"],
+          "noDaysReportAt": ["SAFETY"]
         }
       }
     },

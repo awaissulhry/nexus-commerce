@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../lib/use-state-of'
 import { DateField, Modal, Textarea } from '../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -206,8 +207,7 @@ function BatchDialog({ people, held = null, busy = false, initial, onRetryPeople
   }, [batch.defaultAssignee, picked, people])
   const named = batch.namesOther && words && batch.records.length >= 2 ? batch.namesOther(`${draft.title}\n${draft.description}`) : []
   const namedKey = named.join('\n')
-  const [noOther, setNoOther] = useState(false)
-  useEffect(() => setNoOther(false), [namedKey])
+  const [noOther, setNoOther] = useStateOf([namedKey], false)
   const namesHeld = named.length > 0 && !noOther && words ? host(`${words.prefix}.namesOther.held`) : null
   // ---- end F-CL-104
   const about = batch.about === true && words ? words.prefix : null // F-CL-301: the host's picture words live under this prefix

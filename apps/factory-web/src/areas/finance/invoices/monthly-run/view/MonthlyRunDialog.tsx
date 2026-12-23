@@ -8,7 +8,7 @@ import { ConfirmPhraseField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { dayInstant, DEADLINE_TONE, deadlineWords, money, type FinanceAbilities, type Phrase } from '../../../_shared/model'
+import { dayInstant, DEADLINE_TONE, deadlineWords, knownName, money, type FinanceAbilities, type Phrase } from '../../../_shared/model'
 import { CheckList } from '../../../_shared/parts'
 import { DEPTH, DEPTH_NAMESPACES, monthName, type DepthProblem } from '../../test-mode/depth'
 import { RUN_PICK_MAX, type Candidates, type IssuedRun, type Run, type RunRow } from '../api'
@@ -220,7 +220,7 @@ function PickStep({ model, actions }: { model: MonthlyRunModel; actions?: Monthl
                   label={
                     <span className="fw-fin-cell">
                       <span>
-                        {candidate.legalName} <span className="fw-fin-title-sub">· {candidate.code}</span>
+                        {knownName(candidate)} <span className="fw-fin-title-sub">· {candidate.code}</span>
                       </span>
                       <span className="fw-fin-cell-sub">
                         {w('run.pick.ddts', { count: candidate.ddts })}
@@ -271,7 +271,7 @@ function PreviewStep({ model, run }: { model: MonthlyRunModel; run: Run }) {
             <li key={customer.partyId} className="fw-fin-stack-tight">
               <div className="fw-fin-card-head">
                 <span className="fw-fin-cell">
-                  <b>{customer.legalName}</b>
+                  <b>{knownName(customer)}</b>
                   <span className="fw-fin-cell-sub">
                     {customer.code}
                     {invoice ? ` · ${w('run.pick.ddts', { count: invoice.ddts })}` : ''}
@@ -288,7 +288,7 @@ function PreviewStep({ model, run }: { model: MonthlyRunModel; run: Run }) {
                 </span>
               </div>
               {state === 'HELD' && invoice && (
-                <CheckList label={w('run.preview.checks', { customer: customer.legalName })} items={checkWordsOf(invoice.problems).map((key) => ({ id: key, ok: false, words: t(key) }))} />
+                <CheckList label={w('run.preview.checks', { customer: knownName(customer) })} items={checkWordsOf(invoice.problems).map((key) => ({ id: key, ok: false, words: t(key) }))} />
               )}
               {state === 'NONE' && <p className="fw-fin-hint">{w('run.preview.none')}</p>}
             </li>
@@ -323,7 +323,7 @@ function ConfirmStep({ model, run, actions }: { model: MonthlyRunModel; run: Run
 function DoneStep({ model, result }: { model: MonthlyRunModel; result: IssuedRun }) {
   const t = useT('finance')
   const w = useT(DEPTH)
-  const names = new Map(result.run.customers.map((customer) => [customer.partyId, customer.legalName]))
+  const names = new Map(result.run.customers.map((customer) => [customer.partyId, knownName(customer)]))
   return (
     <>
       <Banner tone={result.held.length > 0 || result.issued.some((entry) => !entry.sent) ? 'warning' : 'success'} title={issuedWords(result).map((entry) => w(entry.key, entry.params)).join(' ')} />

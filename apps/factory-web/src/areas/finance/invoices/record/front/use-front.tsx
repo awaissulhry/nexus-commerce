@@ -14,7 +14,7 @@ import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywa
 import { getInvoicePaper } from '../../../../admin/documents/looks/api'
 import { allocatePayment, createCreditNote, getPayment, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
 import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
-import { money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
+import { knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
 import { readPriceCheck, type PriceCheck } from '../../../../sales/orders/price-check/api'
 import { getMoneyTopics } from '../../../settings/topics/api'
 import { askInvoices, getMailState, getPaperFrame, listPresses, lookBefore, mailInvoice, paperLink, undoPresses, type Look, type MailState, type PaperFrame, type Press } from '../../desk/api'
@@ -75,7 +75,7 @@ export function useInvoiceFront({
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
   const cameIn = useCameIn({ onBooked: onRead })
-  const cameInHere = invoice && can.recordPayments && invoice.status !== 'DRAFT' && (invoice.openAmount ?? 0) > 0 ? () => cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId: invoice.id }) : null
+  const cameInHere = invoice && can.recordPayments && invoice.status !== 'DRAFT' && (invoice.openAmount ?? 0) > 0 ? () => cameIn.open({ customer: { id: invoice.buyerPartyId, name: knownName(invoice.party), companyId: invoice.companyId }, invoiceId: invoice.id }) : null
   const [look, setLook] = useState<Look | null>(null)
   const [before, setBefore] = useState<Before | null>(null)
   const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'hidden'>(null)
