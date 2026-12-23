@@ -86,6 +86,8 @@
   "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro.",
   "file": {
     "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
-    "again": "Stampa il PDF"
+    "again": "Stampa il PDF",
+    "made": "Le etichette sono state fatte in PDF poco fa.",
+    "once": "Stampa di nuovo il PDF"
   }
 }

@@ -320,7 +320,10 @@
       "named_other": "Ripresi: {done}. {names} restano: il lavoro è iniziato o qualcuno li ha cambiati.",
       "count_one": "Ripresi: {done}. {count} cesto resta: il lavoro è iniziato o qualcuno lo ha cambiato.",
       "count_other": "Ripresi: {done}. {count} cesti restano: il lavoro è iniziato o qualcuno li ha cambiati."
-    }
+    },
+    "pdfLost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "pdfPrint": "Stampa il PDF",
+    "pdfOnce": "Stampa di nuovo il PDF"
   },
   "give": {
     "whom": "A chi lo dai?",

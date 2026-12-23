@@ -73,7 +73,9 @@
   },
   "file": {
     "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
-    "again": "Stampa il PDF"
+    "again": "Stampa il PDF",
+    "made": "Le etichette sono state fatte in PDF poco fa.",
+    "once": "Stampa di nuovo il PDF"
   },
   "part": {
     "SHELL": "tessuto esterno",

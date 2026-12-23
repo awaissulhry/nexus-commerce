@@ -320,7 +320,10 @@
       "named_other": "{done} taken back. {names} stay: their work has begun, or somebody changed them.",
       "count_one": "{done} taken back. {count} basket stays: its work has begun, or somebody changed it.",
       "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
-    }
+    },
+    "pdfLost": "The labels are made, and the PDF did not come.",
+    "pdfPrint": "Print the PDF",
+    "pdfOnce": "Print the PDF again"
   },
   "give": {
     "whom": "Give it to whom?",

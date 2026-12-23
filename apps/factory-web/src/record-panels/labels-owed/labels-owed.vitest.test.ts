@@ -56,7 +56,7 @@ describe('labels still to print', () => {
 
   it('the PDF did not come: said on the card, with the press that brings it, also when no line is left', () => {
     expect(draw([line()])).not.toContain('Print the PDF')
-    expect(draw([], { file: true })).toMatch(/the PDF did not come.*<button.*Print the PDF/s)
+    expect(draw([], { file: 'lost' })).toMatch(/the PDF did not come.*<button.*Print the PDF/s)
   })
 
   it('says what the printer did not print, and what left without a label', () => {

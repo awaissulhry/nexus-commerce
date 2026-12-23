@@ -1,10 +1,11 @@
 'use client'
 
-import { ArrowRight, Pencil, RotateCcw, UserCheck, X } from 'lucide-react'
+import { ArrowRight, Pencil, Printer, RotateCcw, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
+import { useLastLabels } from '../../../../lib/garment-labels-pdf'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import { giveWarningWords } from '../../../leader/give'
@@ -95,6 +96,8 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
   const tb = useT(BASKET_NS)
   const tc = useT('floor-counts')
   const { entry } = model
+  // The labels of this release were made as a PDF: printed once more from here (no paper, the wrong size, a window closed), counted once.
+  const pdf = useLastLabels()
   const anyway = entry && model.asks && model.asks.length > 0 && onAnyway ? undoAnywayOf(entry, model.asks, tb) : null
   // owr-s5-10: a Done (S5 N25: a Start for) has Undo while its Undo time lasts (the store marks it `expired` after); the others always.
   const canUndo = entry !== null && !((entry.kind === 'done' || entry.kind === 'startFor') && entry.expired === true)
@@ -119,12 +122,17 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
             </span>
           </span>
         ) : null}
-        {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb('undo.labelNotPrinted')}</span> : null}
+        {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb(pdf && !pdf.came ? 'undo.pdfLost' : 'undo.labelNotPrinted')}</span> : null}
         {model.said ? <span className="fw-bk-undo-said">{undoSaidWords(model.said, tb)}</span> : null}
         <span className="fw-bk-undo-acts">
           {onCorrect && entry?.kind === 'done' && entry.scanId && !entry.forPerson ? (
             <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Pencil />} onClick={() => onCorrect(entry.scanId!)}>
               {tc('correct.open')}
+            </FloorButton>
+          ) : null}
+          {entry?.kind === 'release' && pdf ? (
+            <FloorButton size="md" variant={pdf.came ? 'secondary' : 'primary'} className="fw-bk-inl" icon={<Printer />} onClick={() => void pdf.again()}>
+              {tb(pdf.came ? 'undo.pdfOnce' : 'undo.pdfPrint')}
             </FloorButton>
           ) : null}
           {canUndo ? (

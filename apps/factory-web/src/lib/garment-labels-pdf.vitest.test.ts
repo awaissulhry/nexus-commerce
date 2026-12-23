@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from './api/client'
 import { ApiError } from './api/errors'
-import { labelsNotCome, printGarmentLabels } from './garment-labels-pdf'
+import { labelsCame, lastLabels, printGarmentLabels } from './garment-labels-pdf'
 
 const printed = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('./print-pdf', () => ({ printPdf: printed }))
@@ -29,7 +29,7 @@ describe('garment labels as a PDF', () => {
     expect(bytes).not.toHaveBeenCalled()
     expect(await printGarmentLabels(api, ['a', 'b'])).toBe(true)
     expect(bytes).toHaveBeenCalledWith('/production/serials/labels/pdf', { method: 'POST', body: { entryIds: ['a', 'b'] }, idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) })
-    expect(printed).toHaveBeenCalledExactlyOnceWith(FILE)
+    expect(printed).toHaveBeenCalledExactlyOnceWith([FILE], { tab: false })
   })
 
   it('a broken connection is asked again, and printed once; a "no" is not asked twice', async () => {
@@ -41,8 +41,28 @@ describe('garment labels as a PDF', () => {
     expect(refused.bytes).toHaveBeenCalledTimes(1)
   })
 
-  it('what did not come is named, so that a press can bring it', async () => {
-    expect(await labelsNotCome(apiWith(no()).api, ['a', 'b'])).toEqual(['a', 'b'])
-    expect(await labelsNotCome(apiWith(FILE).api, ['a', 'b'])).toEqual([])
+  it('what did not come is kept with its press, and so is what came: the paper ran out, the window was closed', async () => {
+    expect(await labelsCame(apiWith(no()).api, ['a', 'b'])).toBe(false)
+    expect(lastLabels()).toMatchObject({ ids: ['a', 'b'], came: false })
+    const { api, bytes } = apiWith(FILE, FILE)
+    expect(await labelsCame(api, ['c'])).toBe(true)
+    const first = lastLabels()!
+    expect(first).toMatchObject({ ids: ['c'], came: true })
+    expect(await first.again()).toBe(true)
+    expect([bytes.mock.calls.length, printed.mock.calls.length]).toEqual([2, 2])
+    // The minutes run from the press that counted them, not from the last print of the file.
+    expect(lastLabels()!.at).toBe(first.at)
+  })
+
+  it('a browser that cannot print it: said as not come, not as made', async () => {
+    printed.mockRejectedValueOnce(new Error('no canvas'))
+    expect(await labelsCame(apiWith(FILE).api, ['a'])).toBe(false)
+  })
+
+  it('more prints than the server names at once: several files, one print', async () => {
+    const { api, bytes } = apiWith(FILE, FILE)
+    await printGarmentLabels(api, Array.from({ length: 201 }, (_, index) => String(index)))
+    expect(bytes).toHaveBeenCalledTimes(2)
+    expect(printed).toHaveBeenCalledExactlyOnceWith([FILE, FILE], { tab: false })
   })
 })

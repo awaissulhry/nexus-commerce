@@ -41,8 +41,8 @@ export interface OwedCardModel {
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
   readonly said: { readonly key: 'printed' | 'pdf' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
-  /** Labels were made, and their PDF did not come. */
-  readonly file?: boolean
+  /** Labels were made as a PDF a moment ago: it did not come ('lost'), or it can be printed again. */
+  readonly file?: 'lost' | 'again' | null
   /** "Print without them": a textile part has no fibres. */
   readonly fibresAct?: (workOrderId: string) => ReactNode
   readonly sheet: OwedSheet | null
@@ -69,15 +69,15 @@ const nameOf = (line: OwedLine): string => [line.style.name || line.style.code, 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
   const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
-  if (lines.length === 0 && !model.said && !model.file) return null
+  if (lines.length === 0 && !model.said && model.file !== 'lost') return null
   const held = model.busy ? t('busy') : null
   return (
     <section className="fw-fo-card" aria-label={t('label')}>
       {model.file ? (
-        <div role="alert" className="fw-fo-line">
-          <span className="fw-fo-sub">{t('file.lost')}</span>
-          <FloorButton size="lg" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
-            {t('file.again')}
+        <div role={model.file === 'lost' ? 'alert' : 'status'} className="fw-fo-line">
+          <span className="fw-fo-sub">{t(model.file === 'lost' ? 'file.lost' : 'file.made')}</span>
+          <FloorButton size={model.file === 'lost' ? 'lg' : 'md'} variant={model.file === 'lost' ? 'primary' : 'secondary'} block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {t(model.file === 'lost' ? 'file.again' : 'file.once')}
           </FloorButton>
         </div>
       ) : null}
