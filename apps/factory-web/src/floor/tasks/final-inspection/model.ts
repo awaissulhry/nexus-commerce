@@ -167,7 +167,7 @@ export function suggestedLot(order: { readonly finished: number | null; readonly
  */
 // ---- which baskets it looks at: lib/lot-picks ------------------------------------------------------------------------------------------
 
-export { firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
+export { allTaken, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
 
 export function suggestedPlan(lotSize: number): Plan {
   return { lotSize, sampleSize: lotSize, inspectionLevel: '100%', aqlMajor: '0', aqlMinor: '0', acceptMajor: 0, acceptMinor: 0 }

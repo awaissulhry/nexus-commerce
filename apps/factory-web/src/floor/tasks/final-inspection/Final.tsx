@@ -50,6 +50,7 @@ import {
   passItem,
   releaseHeld,
   finishedOrPieces,
+  allTaken,
   firstPicked,
   lotOfPicks,
   lotPicksOf,
@@ -172,7 +173,9 @@ const POLL_MS = 3_000
 function firstLot(row: BenchRow): { readonly picked: ReadonlySet<string>; readonly lotSize: number } {
   const picks = lotPicksOf(row)
   const picked = firstPicked(picks)
-  return { picked, lotSize: picks.length > 0 ? lotOfPicks(picks, picked).lotSize : suggestedLot(row) }
+  // Every basket is in another inspection: the page still opens and says so; nothing can be started.
+  const lot = allTaken(picks) ? new Set(picks.map((pick) => pick.id)) : picked
+  return { picked, lotSize: picks.length > 0 ? lotOfPicks(picks, lot).lotSize : suggestedLot(row) }
 }
 
 /** The baskets the opening names; none where none is known. */

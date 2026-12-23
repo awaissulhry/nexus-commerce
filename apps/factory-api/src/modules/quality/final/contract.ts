@@ -157,6 +157,7 @@ const lotToPickOut = output({
   baskets: z.array(output({ bundleId: id(), code: z.string(), garments: z.number().int(), open: z.boolean().describe('An open inspection looks at it already.') })),
   past: z.number().int(),
   pastIds: z.array(id()),
+  free: z.number().int().describe('The garments the next inspection can look at: what no open inspection looks at.'),
 })
 
 /** A quality hold of a work order as the bench shows it (B-W2a-75): no person's name, the placer's kind only. */

@@ -192,6 +192,13 @@ export async function releasedPerCell(db: Reader, cellIds: readonly string[]): P
   return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0 }]))
 }
 
+/**
+ * One opening, change or signature of a final inspection of a work order at a time (two openings never take the same basket; a rule that opens one takes it
+ * too: ../triggers/open.ts). Taken before any lock of a scan or a release.
+ */
+export const lockFinalInspections = (tx: CommandTx, workOrderId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.final-inspection', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
+
 /** The garments an inspection released (reversed ones too: the lot's cap). */
 export async function releasedFrom(db: Reader, inspectionId: string): Promise<number> {
   return (await db.qualityRelease.aggregate({ where: { inspectionId }, _sum: { quantity: true } }))._sum.quantity ?? 0

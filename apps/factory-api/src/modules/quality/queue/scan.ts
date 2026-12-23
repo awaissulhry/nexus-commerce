@@ -279,6 +279,8 @@ async function workOrderFinal(caller: CommandCaller, viewer: Viewer, workOrderId
   // B-W2b-213: an inspection a rule opened (nobody's yet) opens like one's own: the scanner takes it, never a second one.
   const mine = refs.filter((ref) => isMine(ref.taken))
   if (mine.length > 0) return { opens: mine, starts: [], nothing: null }
+  // Another inspector looks at this basket: nobody opens a second inspection of the same garments.
+  if (basket && refs[0]) return none({ it: `${refs[0].number ?? 'Un collaudo'} di un altro collaudatore guarda già il cesto ${basket.code}.`, en: `${refs[0].number ?? 'An inspection'} of another inspector looks at basket ${basket.code} already.` })
   const bench = (await benchWorkOrders(caller, { number: order.number, limit: 1 })).workOrders.find((row) => row.id === order.id)
   // The lot is the scanned basket, or every basket that no open inspection looks at.
   const lot = basket ? [basket] : freeBaskets(state, open)

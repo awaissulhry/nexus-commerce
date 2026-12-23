@@ -22,11 +22,14 @@ export function lotPicksOf(row: { readonly waiting?: { readonly baskets: readonl
   return [...row.waiting.baskets.map((basket) => ({ id: basket.bundleId, code: basket.code, garments: basket.garments, open: basket.open ?? false })), ...(row.waiting.past > 0 ? [{ id: PAST, code: null, garments: row.waiting.past, ids: row.waiting.pastIds ?? [] }] : [])]
 }
 
-/** What stands picked when an inspection starts: all that waits, but not what another inspection looks at (all of them: then every one). */
-export function firstPicked(picks: readonly LotPick[]): ReadonlySet<string> {
-  const free = picks.filter((pick) => !pick.open)
-  return new Set((free.length > 0 ? free : picks).map((pick) => pick.id))
-}
+/**
+ * What stands picked when an inspection starts: all that waits, but never what another open inspection looks at: nobody opens a second one of the same
+ * garments (the server refuses it). Nothing picked though baskets are there: another inspection looks at all of them.
+ */
+export const firstPicked = (picks: readonly LotPick[]): ReadonlySet<string> => new Set(picks.filter((pick) => !pick.open).map((pick) => pick.id))
+
+/** Baskets are there, and another inspection looks at every one of them. */
+export const allTaken = (picks: readonly LotPick[]): boolean => picks.length > 0 && picks.every((pick) => pick.open)
 
 /** The lot of the picked ones, and the baskets the opening names. */
 export function lotOfPicks(picks: readonly LotPick[], picked: ReadonlySet<string>): { readonly lotSize: number; readonly basketIds: readonly string[] } {

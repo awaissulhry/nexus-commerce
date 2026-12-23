@@ -448,6 +448,7 @@
     "keyHint": "creates",
     "problem": {
       "workOrder": "Choose a work order.",
+      "taken": "Another inspection looks at every basket that waits. Finish or cancel that one first.",
       "lotSize": "The lot is a whole number of garments from 1.",
       "lotOverPieces": "The lot is at most the work order's pieces.",
       "sampleSize": "The sample is a whole number of garments from 1.",

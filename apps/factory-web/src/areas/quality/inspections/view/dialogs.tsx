@@ -882,6 +882,7 @@ function LotTicks({ draft, onDraft }: { readonly draft: NewDraft; readonly onDra
           <Checkbox
             key={pick.id}
             checked={draft.picked.has(pick.id)}
+            disabled={pick.open ?? false}
             onChange={() => onDraft(withTick(draft, pick.id))}
             label={pick.code === null ? t('new.basketPast', { count: pick.garments }) : `${t('new.basket', { code: basketNameOf(pick.code), count: pick.garments })}${pick.open ? ` · ${t('new.basketOpen')}` : ''}`}
           />

@@ -448,6 +448,7 @@
     "keyHint": "crea",
     "problem": {
       "workOrder": "Scegli un ordine di produzione.",
+      "taken": "Un altro collaudo guarda già tutti i cesti che aspettano. Finisci o annulla prima quello.",
       "lotSize": "Il lotto è un numero intero di capi da 1.",
       "lotOverPieces": "Il lotto è al massimo i pezzi dell'ordine di lavoro.",
       "sampleSize": "Il campione è un numero intero di capi da 1.",

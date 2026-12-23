@@ -52,7 +52,7 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
     )
     const openRows = await db.inspection.findMany({
       where: { workOrderId: { in: orders.map((order) => order.id) }, status: 'OPEN' },
-      select: { id: true, workOrderId: true, number: true, lotBaskets: true, dueAt: true, assignedInspectorId: true, assignedInspectorWorkerId: true },
+      select: { id: true, workOrderId: true, number: true, lotSize: true, lotBaskets: true, dueAt: true, assignedInspectorId: true, assignedInspectorWorkerId: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     })
     const open = new Map(openRows.reverse().map((row) => [row.workOrderId, row.id]))

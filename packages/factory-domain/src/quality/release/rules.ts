@@ -180,7 +180,16 @@ export interface ReleaseFacts {
      */
     readonly unsound?: 'MADE' | 'SENTENCE' | null | undefined
   } | null
-  readonly cell: { readonly label: string; readonly pieces: number; readonly netReleased: number }
+  readonly cell: {
+    readonly label: string
+    readonly pieces: number
+    readonly netReleased: number
+    /**
+     * The garments of this colour and size that somebody looked at, each once, over ALL inspections; what is released (less what was taken back) never goes above
+     * it. `release`: the newest release that still stands, to take back first when a basket of it was mended and looked at again.
+     */
+    readonly looked?: { readonly garments: number; readonly release: string | null } | undefined
+  }
   /** Garments asked; null: the gate as it stands (a read: how many could be released now). */
   readonly quantity: number | null
   readonly tracking: 'BATCH' | 'SERIAL'
@@ -207,16 +216,19 @@ export const RELEASE_OVER_CELL = 'RELEASE_OVER_CELL'
 const notNeeded = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ code, state: 'NOT_NEEDED', message, fix: null })
 
 /** How many garments of the cell the inspection may still release: the cell's room and the lot's. */
-/** Garments of this colour and size that this inspection may still release: never more than its lot, and never one that it did not look at. */
-function lotRoomOf(inspection: Pick<NonNullable<ReleaseFacts['inspection']>, 'lotSize' | 'releasedFrom' | 'looked'>): number {
-  const lot = inspection.lotSize - inspection.releasedFrom
-  return Math.max(0, inspection.looked ? Math.min(lot, inspection.looked.garments - inspection.looked.released) : lot)
+/** Garments of this colour and size that this inspection may still release: never more than its lot, never one that it did not look at, and never one twice. */
+function lotRoomOf(inspection: Pick<NonNullable<ReleaseFacts['inspection']>, 'lotSize' | 'releasedFrom' | 'looked'>, cell: ReleaseFacts['cell']): number {
+  const own = Math.min(inspection.lotSize - inspection.releasedFrom, inspection.looked ? inspection.looked.garments - inspection.looked.released : Number.POSITIVE_INFINITY)
+  return Math.max(0, Math.min(own, onceRoomOf(cell)))
 }
+
+/** What may still be released of the garments somebody looked at, over all inspections: a garment is released once. */
+const onceRoomOf = (cell: ReleaseFacts['cell']): number => (cell.looked ? Math.max(0, cell.looked.garments - cell.netReleased) : Number.POSITIVE_INFINITY)
 
 export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): number {
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
   if (!facts.inspection || facts.inspection.status !== 'PASSED' || facts.inspection.outdated || facts.inspection.unsound) return 0
-  return Math.min(cellRoom, lotRoomOf(facts.inspection))
+  return Math.min(cellRoom, lotRoomOf(facts.inspection, facts.cell))
 }
 
 const INSPECTOR_MADE_FIX = 'An inspector who made none of the garments checks them again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.'
@@ -251,19 +263,19 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   )
 
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
-  const lotRoom = inspection ? lotRoomOf(inspection) : 0
+  const lotRoom = inspection ? lotRoomOf(inspection, facts.cell) : 0
   const asked = facts.quantity
   // owr-ov-d (BLOCKS D9): garments asked are judged against the rooms whatever the inspection's state (the INSPECTION check says that).
   const room = asked === null ? releasable(facts) : inspection ? Math.min(cellRoom, lotRoom) : 0
   if (asked === null) {
-    checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell.label, cellRoom, lotRoom, inspection), quantityFix(cellRoom, lotRoom, inspection)))
+    checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell, cellRoom, lotRoom, inspection), quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else if (!Number.isInteger(asked) || asked < 1) {
     checks.push(open('QUANTITY', 'A release is of at least one garment.', 'Say how many garments to release.'))
   } else if (inspection && asked <= lotRoom && asked > cellRoom) {
     // owr-ov-d (BLOCKS D11): overproduction above the cell's planned pieces, within the lot the inspection judged.
     checks.push(open('QUANTITY', `${facts.cell.label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${asked - cellRoom} above the planned pieces (overproduction).`, 'Release fewer garments, or release the overs with a reason.', RELEASE_OVER_CELL))
   } else if (asked > room) {
-    checks.push(open('QUANTITY', `${quantityWords(facts.cell.label, cellRoom, lotRoom, inspection)} ${asked} asked.`, quantityFix(cellRoom, lotRoom, inspection)))
+    checks.push(open('QUANTITY', `${quantityWords(facts.cell, cellRoom, lotRoom, inspection)} ${asked} asked.`, quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else {
     checks.push(ok('QUANTITY', `${asked} of the ${room} garment(s) of ${facts.cell.label} that can be released.`))
   }
@@ -326,14 +338,21 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   return checks
 }
 
-function quantityWords(label: string, cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
+/** The garments were released before, from an older inspection, and somebody looked at them again: that release is taken back first. */
+const releasedBefore = (cell: ReleaseFacts['cell'], lotRoom: number, inspection: ReleaseFacts['inspection']): boolean =>
+  Boolean(inspection?.looked && !inspection.looked.nothing && cell.netReleased > 0 && onceRoomOf(cell) === lotRoom && inspection.looked.garments - inspection.looked.released > lotRoom)
+
+function quantityWords(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
+  const { label } = cell
+  if (releasedBefore(cell, lotRoom, inspection)) return `${cell.looked!.garments} garment(s) of ${label} were looked at, and ${cell.netReleased} are released already${cell.looked!.release ? ` (${cell.looked!.release})` : ''}: ${lotRoom} more can go. A garment is released once.`
   if (cellRoom <= lotRoom) return `${label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals).`
   const looked = inspection?.looked
   if (looked?.nothing) return 'This inspection names no basket, so nobody can say which garments it looked at: it releases nothing.'
   if (inspection && looked && looked.garments - looked.released < inspection.lotSize - inspection.releasedFrom) return `This inspection looked at ${looked.garments} garment(s) of ${label}; ${lotRoom} of them are left to release.`
   return `The inspection judged a lot of ${inspection?.lotSize ?? 0}; ${lotRoom} garment(s) of it are left to release (a reversed garment is released again only from a new inspection).`
 }
-const quantityFix = (cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string => inspection?.looked?.nothing ? 'Open a new final inspection and pick the baskets that you check.' : (cellRoom <= lotRoom ? 'Release fewer garments.' : 'Release fewer, or inspect the rest in a new inspection.')
+const quantityFix = (cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string =>
+  releasedBefore(cell, lotRoom, inspection) ? `Was a basket mended and looked at again? Take its old release${cell.looked!.release ? ` ${cell.looked!.release}` : ''} back first, then release it from this inspection.` : inspection?.looked?.nothing ? 'Open a new final inspection and pick the baskets that you check.' : (cellRoom <= lotRoom ? 'Release fewer garments.' : 'Release fewer, or inspect the rest in a new inspection.')
 
 const LOT_WORDS: Readonly<Record<string, string>> = Object.freeze({ QUARANTINE: 'in quarantine', BLOCKED: 'blocked', REJECTED: 'rejected' })
 export const lotWords = (lot: LotOnHold): string => `${lot.code} ${lot.crViStatus === 'FAIL' ? 'failed chromium VI' : (LOT_WORDS[lot.qualityStatus] ?? lot.qualityStatus.toLowerCase())}`

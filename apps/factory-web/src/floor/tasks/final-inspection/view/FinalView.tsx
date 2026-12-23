@@ -15,7 +15,7 @@ import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, Task
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReleaseHeld } from '../model'
-import type { LotPick } from '../model'
+import { allTaken, type LotPick } from '../model'
 import { LooksAt, LotPicks } from './LotPicks'
 // B-W2b-109: the bench on its plan (AQL sample, checks, measurements, serial or batch check, photo set) and scan to start.
 import { PinSignBlock } from '@nexus/ui/components/PinSignBlock/index'
@@ -508,7 +508,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
           {offlineHeld ? <HeldLine text={offlineHeld} /> : null}
         </>
       )
-      bar = actions([back, { label: t('plan.open'), icon: <ClipboardCheck />, onPress: () => send({ type: 'open-inspection' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : null) }])
+      bar = actions([back, { label: t('plan.open'), icon: <ClipboardCheck />, onPress: () => send({ type: 'open-inspection' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : allTaken(picks) ? t('picks.allTaken') : null) }])
       break
     }
 
@@ -754,7 +754,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
           {offlineHeld ? <HeldLine text={offlineHeld} /> : null}
         </>
       )
-      bar = actions([back, { label: tp('open.action'), icon: <ClipboardCheck />, onPress: () => send({ type: 'open-on-plan' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : step.open.sample ? null : tp('open.held')) }])
+      bar = actions([back, { label: tp('open.action'), icon: <ClipboardCheck />, onPress: () => send({ type: 'open-on-plan' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : allTaken(step.open.picks ?? []) ? t('picks.allTaken') : step.open.sample ? null : tp('open.held')) }])
       break
     }
 

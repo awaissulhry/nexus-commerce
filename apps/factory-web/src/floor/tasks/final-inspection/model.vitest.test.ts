@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKLIST_CODES, checklistProblems, planProblems } from '@nexus/factory-domain/quality/final/rules'
 import { designScreen } from './fixtures'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped } from './model'
+import { allTaken, assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity, firstPicked, lotOfPicks, lotPicksOf, PAST, pickTapped } from './model'
 
 /** SCR-097's rules without a screen: the checklist taps, the suggested plan, the defect of a failed check, the release's holds. */
 
@@ -166,7 +166,8 @@ describe('which baskets an inspection looks at', () => {
   it('a basket that another inspection looks at is not picked by itself; one tap takes it', () => {
     const picks = lotPicksOf({ waiting: { baskets: [{ bundleId: 'a', code: 'B-1', garments: 10, open: true }, { bundleId: 'b', code: 'B-2', garments: 12 }], past: 0 } })
     expect([...firstPicked(picks)]).toEqual(['b'])
-    expect([...firstPicked(picks.slice(0, 1))]).toEqual(['a'])
+    // Another inspection looks at the only one there: nothing is picked, and the page says so.
+    expect([[...firstPicked(picks.slice(0, 1))], allTaken(picks.slice(0, 1)), allTaken(picks), allTaken([])]).toEqual([[], true, false, false])
   })
 
   it('nothing known of baskets (an older office, or none waits): the lot is a number, as before', () => {

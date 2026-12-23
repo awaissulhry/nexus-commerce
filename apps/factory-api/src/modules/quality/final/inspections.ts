@@ -55,7 +55,7 @@ import {
   samplingChanges,
   type ChecklistEntry,
 } from '@nexus/factory-domain/quality/final/plan'
-import { lotBasketsFor } from './lot-baskets'
+import { lotBasketsFor, refuseSecondPass } from './lot-baskets'
 import { garmentsAtQuality } from './waits-inspection'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/numbering/allocate'
@@ -72,7 +72,7 @@ import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeade
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
 import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -489,6 +489,8 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
   const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
   await passChecks(tools, lotCheck ? [lotCheck] : [], override)
+  // One opening of a lot at a time: two people never look at the same basket for two releases.
+  if (!work.bundleId) await lockFinalInspections(tx, header.id)
   const looks = work.bundleId ? null : await lotBasketsFor(tx, { workOrderId: header.id, lotSize: sampling.plan.lotSize, named: body.basketIds, now })
   const signer = signerOf(context)
   const id = newId()
@@ -611,7 +613,9 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     ]
     if (problems.length > 0) throw invalid('The inspection is not valid.', problems)
     await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
-    const looks = before.bundleId === null && (body.basketIds !== undefined || plan.lotSize !== was.lotSize) ? await lotBasketsFor(tx, { workOrderId: header.id, lotSize: plan.lotSize, named: body.basketIds, now }) : null
+    const renamed = before.bundleId === null && (body.basketIds !== undefined || plan.lotSize !== was.lotSize)
+    if (renamed) await lockFinalInspections(tx, header.id)
+    const looks = renamed ? await lotBasketsFor(tx, { workOrderId: header.id, lotSize: plan.lotSize, named: body.basketIds, now, inspectionId: before.id }) : null
     const data: Prisma.InspectionUpdateInput = {
       lotSize: plan.lotSize,
       sampleSize: plan.sampleSize,
@@ -801,6 +805,10 @@ export async function decideInspection(
   await options.sign()
   const goesOn = body.result === 'PASS' && inspection.bundleId === null ? await options.passed?.(context, header, { id: inspection.id, baskets: lotBasketsOf(inspection.lotBaskets) }) : undefined
   const { result } = await command(caller, { name: 'quality.inspection.decide', idempotencyKey: options.idempotencyKey, input: body }, async (tools) => {
+    if (inspection.bundleId === null) {
+      await lockFinalInspections(tools.tx, header.id)
+      if (body.result === 'PASS') await refuseSecondPass(tools.tx, (await readInspection(tools.tx, inspection.id))!)
+    }
     const goOn = await goesOn?.(tools)
     const signed = await decideInCommand(tools, { context, header, inspectionId: inspection.id, binding, photoCounts, identity, may }, body)
     await goOn?.()

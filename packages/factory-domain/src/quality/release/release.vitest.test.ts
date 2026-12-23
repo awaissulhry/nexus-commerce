@@ -94,6 +94,16 @@ describe('the release gate', () => {
     expect(releaseStops(releaseChecks(lot({ garments: 0, released: 0 })), { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops.map((check) => check.code)).toEqual(['QUANTITY'])
   })
 
+  it('a garment is released once: the old release of a basket that was looked at again is taken back first, and the words name it', () => {
+    // Five were looked at, in two inspections one after the other; the five of the first one are released.
+    const again = (netReleased: number, release: string | null = 'REL-7') =>
+      facts({ quantity: null, cell: { label: 'BLK 52', pieces: 10, netReleased, looked: { garments: 5, release } }, inspection: { label: 'INS-9', status: 'PASSED', lotSize: 5, releasedFrom: 0, looked: { garments: 5, released: 0 } }, labels: { printed: 10 } })
+    expect([releasable(again(5)), releasable(again(2)), releasable(again(0, null))]).toEqual([0, 3, 5])
+    const check = releaseChecks(again(5)).find((entry) => entry.code === 'QUANTITY')!
+    expect(check.message).toBe('5 garment(s) of BLK 52 were looked at, and 5 are released already (REL-7): 0 more can go. A garment is released once.')
+    expect(check.fix).toBe('Was a basket mended and looked at again? Take its old release REL-7 back first, then release it from this inspection.')
+  })
+
   it('an inspection that names no basket releases nothing, says so, and says the way out; an old one keeps its number', () => {
     const lot = (looked: { garments: number; released: number; nothing?: boolean } | undefined) => facts({ inspection: { label: 'INS-9', status: 'PASSED', lotSize: 6, releasedFrom: 0, looked } })
     const none = lot({ garments: 0, released: 0, nothing: true })

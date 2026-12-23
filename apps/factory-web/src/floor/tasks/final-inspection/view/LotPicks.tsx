@@ -5,7 +5,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../basket/model'
-import type { LotPick } from '../model'
+import { allTaken, type LotPick } from '../model'
 
 /** Which baskets this inspection looks at: one tap puts one in or out. Only these go on when it passes. */
 export function LotPicks({ picks, picked, onPick }: { readonly picks: readonly LotPick[]; readonly picked: ReadonlySet<string>; readonly onPick: (id: string) => void }) {
@@ -24,10 +24,10 @@ export function LotPicks({ picks, picked, onPick }: { readonly picks: readonly L
       <h3 id="fw-final-picks" className="fw-floor-subtitle">
         {fw('picks.title')}
       </h3>
-      <p className="fw-floor-muted">{t('picks.lead')}</p>
+      <p className="fw-floor-muted">{t(allTaken(picks) ? 'picks.allTaken' : 'picks.lead')}</p>
       <div className="fw-final-picks" role="group" aria-labelledby="fw-final-picks">
         {picks.map((pick) => (
-          <FloorButton key={pick.id} size="lg" variant={picked.has(pick.id) ? 'primary' : 'secondary'} icon={picked.has(pick.id) ? <Check /> : <Package />} aria-pressed={picked.has(pick.id)} onClick={() => onPick(pick.id)}>
+          <FloorButton key={pick.id} size="lg" variant={picked.has(pick.id) ? 'primary' : 'secondary'} icon={picked.has(pick.id) ? <Check /> : <Package />} aria-pressed={picked.has(pick.id)} heldReason={pick.open ? t('picks.taken') : null} onClick={() => onPick(pick.id)}>
             {pick.code === null ? (
               t('picks.past', { count: pick.garments })
             ) : (

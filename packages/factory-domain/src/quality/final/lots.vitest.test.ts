@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterPass, basketsOfLot, lookedAt, lotBasketsOf } from './lots'
+import { afterPass, basketsOfLot, garmentsLookedAt, lookedAt, lotBasketsOf } from './lots'
 
 /** Made-up baskets that wait at the quality step. */
 const waiting = [{ bundleId: 'a', garments: 10 }, { bundleId: 'b', garments: 12 }, { bundleId: 'c', garments: 5 }]
@@ -13,6 +13,12 @@ describe('which baskets an inspection of a lot looks at, when it is opened', () 
     expect(lot(12, ['b', 'gone'])).toBe('NOT_HERE')
     // A lot larger than its baskets would release garments that nobody looked at.
     expect([lot(12, ['a', 'b']), lot(13, ['b'])]).toEqual(['MORE_THAN_LOT', 'LESS_THAN_LOT'])
+  })
+
+  it('a basket that another open inspection looks at is refused, named or not; the ones beside it are free', () => {
+    const of = (lotSize: number, taken: readonly string[], named?: readonly string[]) => ids(basketsOfLot({ lotSize, here: waiting, named, taken: new Set(taken) }))
+    expect([of(10, ['a'], ['a']), of(22, ['a'], ['a', 'b']), of(12, ['a'], ['b'])]).toEqual(['TAKEN', 'TAKEN', ['b']])
+    expect([of(17, ['a']), of(27, ['a', 'b', 'c'])]).toEqual([['b', 'c'], 'TAKEN'])
   })
 
   it('nobody named any: all of them; a smaller lot is asked which ones; where no basket is, it names none', () => {
@@ -29,6 +35,11 @@ describe('did the inspection look at this basket as it stands now?', () => {
   it('it names it, with as many garments or more; a basket it does not name was seen by nobody, whatever its size', () => {
     expect([at('b', 12), at('b', 11), at('a', 12), at('c', 1)]).toEqual([true, true, false, false])
     expect(at('b', 13)).toBe(false)
+  })
+
+  it('split off after the look, its garments were looked at in the basket they were in; split off before, they were not', () => {
+    const child = (at: string, garments = 2) => lookedAt(lot, { bundleId: 'x', garments, since: null, from: [{ bundleId: 'b', at: new Date(at) }] })
+    expect([child('2026-12-10T10:00:00.000Z'), child('2026-12-10T08:00:00.000Z'), child('2026-12-10T10:00:00.000Z', 13)]).toEqual([true, false, false])
   })
 
   it('sent back to be mended since: what was changed in it nobody saw', () => {
@@ -52,5 +63,20 @@ describe('what became of the baskets a passed inspection looked at', () => {
 
   it('a release that was taken back: somebody looks at as many again, and no other basket waits for that', () => {
     expect([of(4, 4), of(8, 4), of(8, 8), of(8, 1)]).toEqual([['AGAIN', 'RELEASE'], ['RELEASED', 'AGAIN'], ['AGAIN', 'AGAIN'], ['RELEASED', 'AGAIN']])
+  })
+})
+
+describe('how many garments somebody looked at', () => {
+  const look = (bundleId: string, garments: number, at = '2026-12-10T09:00:00.000Z') => [{ bundleId, garments, at }]
+
+  it('each once, whatever number of inspections named its basket; a basket nobody named counts for none', () => {
+    const baskets = [{ bundleId: 'a', garments: 5 }, { bundleId: 'b', garments: 5 }]
+    expect([garmentsLookedAt(baskets, [look('a', 5)]), garmentsLookedAt(baskets, [look('a', 5), look('a', 5)]), garmentsLookedAt(baskets, [look('a', 5), look('b', 5)]), garmentsLookedAt(baskets, [])]).toEqual([5, 5, 10, 0])
+  })
+
+  it('as many as are good now, and never more than there were; the parts of a split basket are its garments, once', () => {
+    expect([garmentsLookedAt([{ bundleId: 'a', garments: 4 }], [look('a', 5)]), garmentsLookedAt([{ bundleId: 'a', garments: 6 }], [look('a', 5)])]).toEqual([4, 5])
+    const parts = [{ bundleId: 'a', garments: 3 }, { bundleId: 'x', garments: 2, from: [{ bundleId: 'a', at: new Date('2026-12-10T10:00:00.000Z') }] }]
+    expect([garmentsLookedAt(parts, [look('a', 5)]), garmentsLookedAt(parts, [look('a', 5), look('x', 2, '2026-12-11T09:00:00.000Z')])]).toEqual([5, 5])
   })
 })

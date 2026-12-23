@@ -16,7 +16,7 @@ import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/nu
 import { scanProgressOf } from '../../production/scans/progress'
 import { aqlPlanFor } from '../aql/chain'
 import { standingChecksOfBaskets } from '../final/basket-check'
-import { releasedPerCell } from '../final/store'
+import { lockFinalInspections, releasedPerCell } from '../final/store'
 import { atQuality, freeBaskets } from '../final/waits-inspection'
 import { holdOnInspection } from '../holds/checks'
 import type { BundleSubject, LotSubject, Subject, WorkshopSubject } from './facts'
@@ -60,9 +60,6 @@ export const lockIncomingSubject = (tx: Tx, subjectId: string) =>
 export const lockWorkOrderChecks = (tx: Tx, workOrderId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.inprocess-check', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
-/** B-W2b-213: one final inspection opened by rule at a time per work order (two packing reports never open two). */
-export const lockFinalSubject = (tx: Tx, workOrderId: string) =>
-  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.final-inspection', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
 /**
  * Somebody with the right let this work order go on without its first piece (HoldPass FIRST_PIECE; production/baskets/pass.ts): one
@@ -266,7 +263,7 @@ export async function openInProcess(tools: Tools, opening: Opening & { readonly 
  */
 export async function openFinal(tools: Tools, opening: Opening, subject: BundleSubject): Promise<Outcome> {
   const { tx, now } = tools
-  await lockFinalSubject(tx, subject.workOrderId)
+  await lockFinalInspections(tx, subject.workOrderId)
   const order = await tx.workOrder.findUnique({ where: { id: subject.workOrderId }, select: { id: true, number: true, status: true, siteId: true, companyId: true, styleId: true } })
   if (!order || !(RELEASE_STATUSES as readonly string[]).includes(order.status)) return skip(tools, opening, subject, 'WORK_ORDER_HELD')
   // B-W2a-F1's hook (wave 5's Inspection_awaits_hold): a work order on hold has its garments inspected after the hold.

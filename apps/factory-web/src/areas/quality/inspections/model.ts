@@ -1,4 +1,4 @@
-import { firstPicked, lotOfPicks, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
+import { allTaken, firstPicked, lotOfPicks, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
 import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type ComputedResult, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
 import { isFourEyesLoosening, type FourEyesRule, type ReleaseCheckCode, type SecondPersonReason } from '@nexus/factory-domain/quality/release/rules'
 import type { Lot } from '../_shared/lots'
@@ -641,7 +641,8 @@ export function newProblems(draft: NewDraft, pieces: number | null, now: Date = 
   if (!draft.workOrderId) return ['new.problem.workOrder']
   const due = dueProblemKey(draft.dueAt || null, now)
   if (due) problems.push(due)
-  if (!whole(draft.lotSize, 1)) problems.push('new.problem.lotSize')
+  if (allTaken(draft.picks ?? [])) problems.push('new.problem.taken')
+  else if (!whole(draft.lotSize, 1)) problems.push('new.problem.lotSize')
   else if (pieces !== null && Number(draft.lotSize) > pieces) problems.push('new.problem.lotOverPieces')
   // B-W2b-127: on a plan the sample comes from the plan (its fixed size or the AQL profile): nothing else is typed.
   if (!draft.typed) return [...new Set(problems)]
