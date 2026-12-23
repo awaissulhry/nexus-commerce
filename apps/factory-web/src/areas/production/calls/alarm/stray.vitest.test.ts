@@ -58,8 +58,8 @@ describe('a key', () => {
     // The cursor stands on the page: Enter has nothing to press.
     expect(type(handsAt(T), [['Enter', 4_000]]).hands.said).toBe(true)
     expect(type(handsAt(T), [['Tab', 4_000], ['Enter', 4_300]]).hands.said).toBe(false)
-    expect(pointerDown(handsAt(T), T + 300).said).toBe(true)
-    expect(pointerDown(handsAt(T), T + 1_500).said).toBe(false)
+    expect(pointerDown(handsAt(T), T + 300, true).said).toBe(true)
+    expect(pointerDown(handsAt(T), T + 1_500, true).said).toBe(false)
   })
 
   it('Escape closes the page only once the keys count, so nobody closes it unseen', () => {
@@ -71,28 +71,51 @@ describe('a key', () => {
 describe('a click', () => {
   it('counts after the first second, but not one whose press began before the page', () => {
     expect(clickCounts(handsAt(T), true, T + 5_000)).toBe(false)
-    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at), true, T + 5_000), String(at)).toBe(false)
-    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS), true, T + 5_000)).toBe(true)
+    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at, true), true, T + 5_000), String(at)).toBe(false)
+    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS, true), true, T + 5_000)).toBe(true)
   })
   it('of a person who taps on and on: the taps that go on from the first second do not count either, a new one after a moment does', () => {
     // A person types on a phone, the keyboard goes away, and every tap lands at the bottom, where the answer is.
     let hands = handsAt(T)
     for (let at = 150; at <= 2_400; at += 250) {
-      hands = pointerDown(hands, T + at)
+      hands = pointerDown(hands, T + at, true)
       expect(clickCounts(hands, true, T + 5_000), String(at)).toBe(false)
     }
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1), true, T + 5_000)).toBe(false)
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS), true, T + 5_000)).toBe(true)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1, true), true, T + 5_000)).toBe(false)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS, true), true, T + 5_000)).toBe(true)
     // Whoever hammers on the button because they want to come gets through.
-    expect(clickCounts(pointerDown({ ...hands, lastPressAt: T + 2_900 }, T + PRESS_LIMIT_MS), true, T + 5_000)).toBe(true)
+    expect(clickCounts(pointerDown({ ...hands, lastDown: { at: T + 2_900, x: 0, y: 0 } }, T + PRESS_LIMIT_MS, true), true, T + 5_000)).toBe(true)
   })
   it('of a screen reader has no press of a pointer: it counts after the two seconds of the keys, for its keys jump from button to button too', () => {
     for (const at of [0, 700, 1_999]) expect(clickCounts(handsAt(T), false, T + at), String(at)).toBe(false)
     expect(clickCounts(handsAt(T), false, T + KEYS_WAIT_MS)).toBe(true)
   })
   it('on the page moves the person there: Enter counts after it', () => {
-    const hands = pointerDown(handsAt(T), T + 2_500)
+    const hands = pointerDown(handsAt(T), T + 2_500, true)
     expect(type(hands, [['Enter', 3_000]]).took).toEqual(['Enter'])
+  })
+})
+
+describe('a small phone, where the letters lie on "I am coming" itself', () => {
+  it('who types goes from letter to letter: none of them is an answer, however long they type; who presses the button again and again comes', () => {
+    let hands = handsAt(T)
+    const typed = Array.from({ length: 60 }, (_, index) => ({ x: 20 + ((index * 97) % 320), y: 330 + ((index * 41) % 80), at: 200 + index * 220 }))
+    for (const { at, ...place } of typed) {
+      hands = pointerDown(hands, T + at, true, place)
+      expect(clickCounts(hands, true, T + at + 50), String(at)).toBe(false)
+    }
+    const button = { x: 180, y: 345 }
+    const from = 13_600
+    const pressed = [0, 250, 500].filter((later) => {
+      hands = pointerDown(hands, T + from + later, true, { x: button.x + later / 50, y: button.y })
+      return clickCounts(hands, true, T + from + later + 50)
+    })
+    // The first press comes straight after a letter; the second one is on the same place.
+    expect(pressed).toEqual([250, 500])
+    // Somebody who looks for each letter: a second between two places, not only the moment of one place.
+    const slow = pointerDown(handsAt(T), T + 4_000, true, { x: 40, y: 340 })
+    expect(clickCounts(pointerDown(slow, T + 4_900, true, { x: 300, y: 340 }), true, T + 4_950)).toBe(false)
+    expect(clickCounts(pointerDown(slow, T + 5_000, true, { x: 300, y: 340 }), true, T + 5_050)).toBe(true)
   })
 })
 
@@ -121,6 +144,34 @@ describe('after an answer', () => {
   it('the number to call waits for nobody\'s hands: after the first second and a half it is free', () => {
     const hammering = { from: T, lastAt: T + 1_550 }
     expect([restEats(hammering, T + 1_600), restEats(hammering, T + 1_600, true), restEats(restAt(T), T + REST_MS - 1, true)]).toEqual([true, false, true])
+  })
+})
+
+describe('a press on "Close here", "Open the call" or the ×', () => {
+  /** Presses one after the other; `where`: L letters or nothing, C close, H "I am coming" or 112. Which of them count as a click on C or H? */
+  const PLACES = { L: { x: 200, y: 700 }, C: { x: 100, y: 120 }, H: { x: 195, y: 380 } }
+  const press = (...presses: readonly (readonly [at: number, where: 'L' | 'C' | 'H'])[]) => {
+    let hands = handsAt(T)
+    return presses.filter(([at, where]) => {
+      hands = pointerDown(hands, T + at, where === 'H', PLACES[where])
+      return where !== 'L' && clickCounts(hands, true, T + at + 60)
+    }).map(([at, where]) => `${where} ${at}`)
+  }
+  it('a person who types on for seconds and taps a suggested word that lies there closes nothing, however long the page stands', () => {
+    const letters = Array.from({ length: 40 }, (_, index) => [index * 250, 'L'] as const)
+    expect(press(...letters, [10_200, 'C'])).toEqual([])
+    // Each word another suggestion.
+    expect(press(...Array.from({ length: 30 }, (_, index) => [index * 400, index % 4 === 3 ? 'C' : 'L'] as const))).toEqual([])
+  })
+  it('nobody hammers to close: only after a pause of a second; one tap on purpose does', () => {
+    expect(press([4_000, 'C'])).toEqual(['C 4000'])
+    expect(press(...Array.from({ length: 20 }, (_, index) => [index * 500, 'C'] as const))).toEqual([])
+    expect(press([3_500, 'L'], [3_500 + KEYS_PAUSE_MS, 'C'])).toEqual([`C ${3_500 + KEYS_PAUSE_MS}`])
+  })
+  it('whoever hammers on the answer or the number wants to help: that counts after three seconds as before', () => {
+    expect(press(...Array.from({ length: 8 }, (_, index) => [index * 500, 'H'] as const))[0]).toBe(`H ${PRESS_LIMIT_MS}`)
+    // Straight from another place: once more.
+    expect(press([3_000, 'L'], [3_200, 'H'], [3_500, 'H'])).toEqual(['H 3500'])
   })
 })
 
@@ -183,6 +234,12 @@ it('on a touch screen no answer stands at the foot of the page, where the keyboa
   expect(touch).toMatch(/\.fw-hurt-screen > \.nds-modal-f \{\s*display: none;/)
   expect(touch).toMatch(/\.fw-hurt-touch \{\s*display: grid;/)
   expect(Number(touch.match(/\.fw-hurt-come \{[^}]*min-height: (\d+)px;/)?.[1])).toBeGreaterThanOrEqual(56)
+  // The two that close or leave the page stand under the title, above the words and the answer: a keyboard's suggested words lie lower.
+  const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
+  const page = view.slice(view.indexOf('<div className="fw-hurt" role="alert">'))
+  expect(page.indexOf('fw-hurt-others">{others}')).toBeGreaterThan(0)
+  expect(page.indexOf('fw-hurt-others">{others}')).toBeLessThan(page.indexOf('fw-hurt-where'))
+  expect(page.match(/\{others\}/g)).toHaveLength(1)
   // At the desk only the foot shows them.
   expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch,\s*\.fw-hurt-touch-only \{\s*display: none;/)
   // A phone has no Tab key: it reads other words.

@@ -8,6 +8,11 @@ const FIRST = { capture: true } as const
 /** A press on the page is a press outside for a short menu or a small window under it: they would close, with the words in them. */
 const PRESSES = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const
 
+const NUMBER = 'a[href^="tel:"]'
+/** What helps the person who is hurt: the answer, and the number to call. */
+const HELPS = `.fw-hurt-come, ${NUMBER}`
+const liesOn = (event: Event, where: string): boolean => Boolean((event.target as Partial<Element> | null)?.closest?.(where))
+
 /**
  * Listens for the page "Someone is hurt" while it stands there. A key or a click that was meant for something else reaches nothing (./stray.ts
  * says which); what is meant for the page reaches the page, and nothing under it. Returns the end of it.
@@ -41,7 +46,8 @@ export function guard(page: Window, document: Document, tell: { readonly said: (
   const press = (event: Event) => {
     event.stopImmediatePropagation()
     if (event.type !== 'pointerdown') return
-    hands = pointerDown(hands, Date.now())
+    const { clientX: x = 0, clientY: y = 0 } = event as PointerEvent
+    hands = pointerDown(hands, Date.now(), liesOn(event, HELPS), { x, y })
     tell.said(hands.said)
   }
   const click = (event: MouseEvent) => {
@@ -88,11 +94,10 @@ export function rest(page: Window, waits: (is: boolean) => void = () => undefine
     event.stopImmediatePropagation()
   }
   let over: ReturnType<typeof setTimeout> | undefined
-  /** The number to call: a press on it goes through as soon as nobody can have aimed at something else. */
-  const helps = (event: Event) => Boolean((event.target as Partial<Element> | null)?.closest?.('a[href^="tel:"]'))
   const eats = (event: Event): boolean => {
     const at = Date.now()
-    if (!restEats(now, at, helps(event))) return false
+    // The number to call: a press on it goes through as soon as nobody can have aimed at something else.
+    if (!restEats(now, at, liesOn(event, NUMBER))) return false
     now = { ...now, lastAt: at }
     waits(true)
     clearTimeout(over)

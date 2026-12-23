@@ -9,9 +9,13 @@
  *              so it never puts the pause back: whoever wants to help and presses it again and again gets there
  *   Escape     closes the page, once the keys count; it answers nothing
  *   a click    not in the first second, nor one whose press began before the page stood there: nobody reads and aims so fast. On a phone the
- *              keyboard goes away as the page opens, and the next taps of a person who types land where the answer is: so after one that did not
- *              count the next must wait a moment too, for three seconds at most. A click without a press (a screen reader makes it, and its
+ *              keyboard goes away as the page opens, and the next taps of a person who types land where the answer is: so after one
+ *              somewhere else the hands must pause for a second. Who presses the same place again wants to come: that counts after a moment, and
+ *              after three seconds at once. A click without a press (a screen reader makes it, and its
  *              keys jump from button to button) counts with the keys, after two seconds
+ *   the rest   "Close here", "Open the call" and the × count only when the hands paused for a second, however long the page stands there: nobody
+ *              hammers to close, and who types on with a phone's keyboard also taps the suggested words over it. Closed that way, nothing on
+ *              the screen says any more that somebody is hurt
  *   elsewhere  the time runs only while the page can be seen, and back at this window the keys begin anew
  *
  * What did not count is said on the page (`said`): whoever wants to come and presses must not get silence.
@@ -23,7 +27,7 @@ export const KEYS_WAIT_MS = 2_000
 export const KEYS_PAUSE_MS = 1_000
 export const AIM_MS = 1_000
 export const PRESS_PAUSE_MS = 600
-/** After this every press counts: whoever hammers on the button wants to come. */
+/** After this every press on the same place counts: whoever hammers on the button wants to come. */
 export const PRESS_LIMIT_MS = 3_000
 
 /** After an answer nothing gets a tap or a key for so long, and then until the hands have paused (PRESS_PAUSE_MS), so long at most. */
@@ -53,13 +57,13 @@ export interface Hands {
   readonly moved: boolean
   /** A press of the pointer that began on the page as it stands. */
   readonly pressed: boolean
-  /** The last press that did not count. */
-  readonly lastPressAt: number | null
+  /** The last press, wherever it went down. */
+  readonly lastDown: (Place & { readonly at: number }) | null
   /** Something did not count: the page says how to answer. */
   readonly said: boolean
 }
 
-export const handsAt = (openedAt: number): Hands => ({ openedAt, lastKeyAt: openedAt, keysCount: false, moved: false, pressed: false, lastPressAt: null, said: false })
+export const handsAt = (openedAt: number): Hands => ({ openedAt, lastKeyAt: openedAt, keysCount: false, moved: false, pressed: false, lastDown: null, said: false })
 
 const PRESSES: ReadonlySet<string> = new Set(['Enter', ' ', 'Spacebar'])
 const MOVES: ReadonlySet<string> = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Escape'])
@@ -83,11 +87,23 @@ export function keyDown(hands: Hands, { key, repeat, at }: Key): { readonly hand
   return { hands: { ...now, lastKeyAt: at, keysCount: false, moved: false, said: true }, takes: false }
 }
 
-/** The pointer goes down on the page. */
-export function pointerDown(hands: Hands, at: number): Hands {
+/** Where a finger or the mouse went down. */
+export interface Place {
+  readonly x: number
+  readonly y: number
+}
+/** As far as a finger wanders that presses the same button again. */
+const SAME_PLACE_PX = 40
+const samePlace = (one: Place, two: Place): boolean => Math.hypot(one.x - two.x, one.y - two.y) <= SAME_PLACE_PX
+
+/** The pointer goes down on the page. `helps`: on "I am coming" or on the number to call; everything else asks for a pause of the hands first. */
+export function pointerDown(hands: Hands, at: number, helps: boolean, place: Place = { x: 0, y: 0 }): Hands {
   const stands = at - hands.openedAt
-  const early = stands < AIM_MS || (stands < PRESS_LIMIT_MS && hands.lastPressAt !== null && at - hands.lastPressAt < PRESS_PAUSE_MS)
-  return early ? { ...hands, pressed: false, lastPressAt: at, said: true } : { ...hands, moved: true, pressed: true, lastPressAt: null }
+  const last = hands.lastDown
+  const again = helps && last !== null && samePlace(last, place)
+  const goesOn = last !== null && !(again && stands >= PRESS_LIMIT_MS) && at - last.at < (again ? PRESS_PAUSE_MS : KEYS_PAUSE_MS)
+  const now = { ...hands, lastDown: { at, ...place } }
+  return stands < AIM_MS || goesOn ? { ...now, pressed: false, said: true } : { ...now, moved: true, pressed: true }
 }
 
 /** A click arrives. `byPointer`: not one that a key or a screen reader makes. */
