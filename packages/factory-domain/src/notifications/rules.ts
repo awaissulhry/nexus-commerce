@@ -211,6 +211,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.changes.workInProgress': { en: 'Change order {record} was released: {title}. It decides what happens to work orders {kind}', it: 'L’ordine di modifica {record} è stato rilasciato: {title}. Decide cosa succede agli ordini di lavoro {kind}' },
   // B-W2b-307: the approval engine's requests (to their deciders; the decision to who asked) and an SMV change to its approvers.
   'notifications.approval.taskAsked': { en: '{actor} asks for your yes on {record}: {title}', it: '{actor} chiede il tuo sì su {record}: {title}' },
+  'notifications.approval.taskNobody': { en: 'Nobody can say yes to {record} yet: {title}. Its approval rule needs another person.', it: 'Per ora nessuno può dire sì a {record}: {title}. La sua regola di approvazione ha bisogno di un’altra persona.' },
   'notifications.approval.taskDecided': { en: '{actor} {status} your request on {record}: {title}', it: '{actor} ha {status} la tua richiesta su {record}: {title}' },
   'notifications.approval.smvAsked': { en: '{actor} asks you to approve an SMV change of operation {record}: {title}', it: '{actor} ti chiede di approvare una modifica del tempo standard dell’operazione {record}: {title}' },
   'notifications.complaint.safety': { en: 'Safety complaint {record}: {title}. It is in the PPE register; the owner acknowledges it on the complaint', it: 'Reclamo di sicurezza {record}: {title}. È nel registro DPI; il titolare ne prende atto sul reclamo' },

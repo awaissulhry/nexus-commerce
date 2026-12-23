@@ -69,7 +69,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2,
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
 import { askedColourwaysOf, lineStateView, readLineStates } from './line-states' // s2-lines-tabs (plan item 11)
-import { personHidden } from '../../brand-privacy/mask'
+import { personHidden, refFor, typedIn } from '../../brand-privacy/mask'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
@@ -705,7 +705,9 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     ),
   )
   const peopleIds = [...new Set([order.createdById, ...history.map((entry) => entry.actorId), ...facts.lines.map((line) => line.closedShortById)].filter((id): id is string => id !== null))]
-  const people = peopleIds.length > 0 ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, displayName: true }, orderBy: { id: 'asc' } }) : []
+  const people = peopleIds.length > 0 ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, displayName: true, partyId: true }, orderBy: { id: 'asc' } }) : []
+  const unnamed = viewer !== null && personHidden(viewer, order, order.id) // the designer's wall
+  const ownColumns = (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS
 
   const progressOf = (lineId: string, size: string | null) => facts.progress.rows.find((row) => row.lineId === lineId && row.size === size)
   // B-OS-002: + planned and ready now, by Warehouse's backorder rule (toShip and shipped stay the order machine's).
@@ -731,7 +733,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): + the customer's short name (its trade name; null: none,
     // the band says the legal name) — the office's band names the customer as the office reads (portal-ordering/office.ts nameOfParty).
     party: party ? { code: party.code, legalName: party.legalName, tradeName: party.tradeName } : null,
-    customerRef: order.customerRef,
+    customerRef: viewer ? refFor(viewer, order, order.customerRef) : order.customerRef,
     customerSeq: order.customerSeq ?? null, // B-SA-070b
     status: order.status,
     orderDate: dayOf(order.orderDate),
@@ -861,15 +863,15 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         deliveredAt: instantOrNull(row.deliveredAt),
         ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */, buysLabels),
         // ── B-OP-043 (order page N6): every order it carries, how it was made, the paper DDT of one made elsewhere ──
-        orders: [...row.orders], // op-fx1: the contract's array (the store's is readonly)
+        orders: row.orders.map((ref) => ({ ...ref, customerRef: viewer ? refFor(viewer, order, ref.customerRef) : ref.customerRef })), // op-fx1: the contract's array (the store's is readonly)
         origin: row.origin,
         externalDdt: row.externalDdt ? { number: row.externalDdt.number, date: dayOf(row.externalDdt.date) } : null,
         // ── end B-OP-043 ──
       })),
       invoices: facts.invoices.map((row) => ({ id: row.id, number: row.number, docType: row.docType, status: row.status, issueDate: dayOrNull(row.issueDate), depositRequestId: row.depositRequestId })),
     },
-    promiseHistory: history,
-    people: people.map((user) => ({ id: user.id, name: user.displayName })),
+    promiseHistory: viewer ? typedIn(viewer, order, history) : history,
+    people: people.map((user) => ({ id: user.id, name: unnamed && user.partyId === order.partyId ? (party?.tradeName ?? party?.legalName ?? '') : user.displayName })),
     // B-OP-020 (B3): the words may name amounts (price grain); the codes reach every reader.
     settlement: { settled: settlement.settled, missing: settlement.missing.map((entry) => ({ code: entry.code, message: asMoney('price', entry.message) })), source: settlement.source },
     actions: orderActions(order.status, { ...moveFactsOf(facts, settlement), cancelBlocks }),
@@ -887,7 +889,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     ...(await workflowFactsOf(db, order.id)),
     // owr-s2-f2a (finish row 5; prototype rec.js:372, oplus.js:24): the customer's own columns ON the order (carried at Confirm,
     // carry.ts) and their values by line — THE reader (a column switched off is left out).
-    ownColumns: (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS,
+    ownColumns: viewer ? typedIn(viewer, order, ownColumns) : ownColumns,
     remakeOf: await remakeOfOrder(db, order, office), // owr-buildc-f5f6s (OFFICE-ORDERS row 13)
     confirmedAt: await confirmedAtOf(db, order), // owr-buildc-f5f6s (walk W15 "since dd/mm", the lead's A)
     // s3-files (N31; contract § 5): the customer changed a file after the print, not seen yet (the office's read only).
