@@ -222,7 +222,7 @@ export const signInLink = (api: ApiClient, userId: string, idempotencyKey: strin
   api.post(`/auth/users/${encodeURIComponent(userId)}/sign-in-link`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional() }),
+    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional(), /** With `already_sent`: that code is kept nowhere. */ codeGone: z.boolean().optional() }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 

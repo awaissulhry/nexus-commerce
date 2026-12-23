@@ -135,7 +135,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
                                                 # Owner never signed in (owr-b-93: the first one lapsed)
                                                 # --owner-sign-in-link --slug … --email … --link-file …: a 72 h link to
                                                 # choose a new password for an ACTIVE Owner; --owner-reset-two-factor
-                                                # --slug … --email …: authenticator + codes cleared (gh-b-4: no mail)
+                                                # --slug … --email … --link-file …: a lost phone, everything anew
+                                                # (authenticator, codes, password, links) with that one link
     npm run typecheck -w @nexus/factory-api     # B-W2b-F52: typecheck.mjs = `tsc --noEmit -p tsconfig.json`, the same
                                                 # program and options, parsed once and checked in batches of whole folders
                                                 # (a module; modules/sales by its parts, of-fx1s) with a fresh checker
@@ -1485,7 +1486,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   /email/delivery/:id/again` sends a mail that never left once more (at most 30 days old), from the address of today, only when
   its whole text is kept (`EmailOutbound.textKept`, the database refuses the rest): a mail sent in the process once (`deliverOutbound` with
   `retry: false`) carried a link kept nowhere; `again: UNBLOCK` while one
-  of its addresses is blocked. An office invitation from the factory's own mailbox (`auth.mailLeavesCopy`: its "Sent" keeps the link) asks a six-digit code too, answered once to who invited (`code`), five wrong ones end it and ring who sent it (`user.code_tries_ended`, `office/notices.ts`); a repeated press answers `codeGone`. The same code goes with a "New sign-in link…" of a person without an authenticator, who gets no link by "Forgot password" (`office/password-reset.ts` `linkIsEnough`; the last Owner does). A sign-in mail that did not go throws in its mailer (`MailNotGoneError`), so the door answers `not_sent`. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
+  of its addresses is blocked. An office invitation from the factory's own mailbox (`auth.mailLeavesCopy`: its "Sent" keeps the link) asks a six-digit code too, answered once to who invited (`code`), five wrong ones end it and ring who sent it (`user.code_tries_ended`; a password set by a link: `user.password_by_link` to the person and the Owners; `office/notices.ts`); a repeated press answers `codeGone`. The same code goes with a "New sign-in link…" of a person without an authenticator, who gets no link by "Forgot password" (`office/password-reset.ts` `linkIsEnough`; the last Owner does). A sign-in mail that did not go throws in its mailer (`MailNotGoneError`), so the door answers `not_sent`. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
   can give a link by hand does. Refusals carry
   a code of `MAIL_REFUSALS` (`refusal/<CODE>`), so a page says them in the reader's language. `GET /shell/notices` `mail`: can mail go,
   from where. Nobody answers there: settings.silence; mails wait (NO_ANSWER), the cron asks by a sign-in every 5 minutes, and after ten

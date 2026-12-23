@@ -337,7 +337,9 @@
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
       },
       "logins": {
-        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail"
+        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail",
+        "passwordByLinkMine": "La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio",
+        "passwordByLink": "La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona"
       },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",

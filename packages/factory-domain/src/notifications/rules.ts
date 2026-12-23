@@ -175,6 +175,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
   // An office login (platform/auth/office/notices.ts), to the person who sent the link ({title}: whose login).
   'notifications.logins.codeTries': { en: 'Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail', it: 'Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail' },
+  'notifications.logins.passwordByLinkMine': { en: 'Your password was changed by a link. If it was not you, tell your office at once', it: 'La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio' },
+  'notifications.logins.passwordByLink': { en: 'The password of {title} was changed by a link. Ask them if it was them', it: 'La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the

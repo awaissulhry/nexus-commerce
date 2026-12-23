@@ -838,6 +838,7 @@
       "until": "Funziona fino al {when}.",
       "notSent": "L’e-mail non è partita, o non è sicuro: crea un nuovo link più tardi. Conta solo il più nuovo.",
       "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo.",
+      "codeGone": "Il link è già partito. Il codice non è conservato: premi di nuovo per un nuovo link e codice.",
       "codeTitle": "Il link è andato per e-mail. Di’ a {name} questo codice",
       "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail. Codice perso: crea un nuovo link. Conta solo il codice più nuovo."
     },

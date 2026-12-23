@@ -337,7 +337,9 @@
         "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
       },
       "logins": {
-        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail"
+        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail",
+        "passwordByLinkMine": "Your password was changed by a link. If it was not you, tell your office at once",
+        "passwordByLink": "The password of {title} was changed by a link. Ask them if it was them"
       },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",

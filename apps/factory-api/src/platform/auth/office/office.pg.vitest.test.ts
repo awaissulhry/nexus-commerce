@@ -226,8 +226,14 @@ describe('two-factor', () => {
     const browser = new Browser(h.app)
     await browser.signIn('alpha', user.email, user.password)
     await enrolTotp(h, browser)
+    // A link that was asked for while the account had two locks stops with the second one.
+    await new Browser(h.app).post('/auth/office/password/reset-request', { tenant: 'alpha', email: user.email })
+    await h.app.officeAuth!.settled()
+    const open = async () => (await h.db.admin.query(`SELECT count(*)::int AS n FROM "PasswordReset" WHERE "userId" = $1 AND "usedAt" IS NULL`, [user.id])).rows[0].n
+    expect(await open()).toBe(1)
     expect((await browser.post('/auth/office/totp/disable', { password: 'not-my-password' })).status).toBe(400)
     expect((await browser.post('/auth/office/totp/disable', { password: user.password })).body).toEqual({ status: 'off' })
+    expect(await open()).toBe(0)
     expect((await new Browser(h.app).signIn('alpha', user.email, user.password)).body.status).toBe('signed_in')
 
     const required = await addUser(h, tenant, { email: 'required@example.com', requireMfa: true })
