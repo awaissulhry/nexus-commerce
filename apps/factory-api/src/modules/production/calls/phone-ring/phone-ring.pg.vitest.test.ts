@@ -518,8 +518,8 @@ describe('a call for help rings', () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()
     rangSince()
-    // The database takes no time of the future: the alarm is made older instead.
-    await replica(`UPDATE "CallAlarm" SET "startedAt" = "startedAt" - interval '9 minutes 45 seconds', "nextRoundAt" = now() WHERE "callId" = $1`, [sent.id])
+    // The database takes no time of the future: the call and its alarm grow older instead.
+    await older(sent.id, 585)
     const ALL = ['aider', 'inspector', 'line', 'red']
     await tick(31)
     expect(Object.keys(rangSince()).sort()).toEqual(ALL)
@@ -1110,6 +1110,56 @@ describe('many phones, and a push service that fails', () => {
     const rang = rangSince()
     for (const owner of others) expect(rang[owner], owner).toEqual(HURT)
     expect(await admin(`SELECT "nextRoundAt" AS next, "endReason"::text AS why FROM "CallAlarm" WHERE "callId" = $1`, [id])).toEqual([{ next: null, why: 'COMING' }])
+    await older(id, 30)
+    await tick(0)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('a try for one phone never swallows a new press: tapped before it and here after it, every phone rings at once, and quickly from then on', async () => {
+    const { id } = await hurt()
+    phoneOf(google[0]!).answer = 503
+    await older(id, 660)
+    await tick(0)
+    await older(id, 20)
+    rangSince()
+    await tick(0)
+    expect(rangSince()).toEqual({})
+    // The tap was a second before that try; its way to the office took longer.
+    await replica(`UPDATE "HelpCall" SET "pressedAgainAt" = (SELECT "lastRoundAt" FROM "CallAlarm" WHERE "callId" = $1) - interval '1 second' WHERE id = $1`, [id])
+    await work({ again: id })
+    expect(rangOnes()).toHaveLength(APPLE + GOOGLE - 1)
+    expect(await next(id)).toBeLessThanOrEqual(8)
+    // Once: the same press is no news at the next look.
+    await tick(0)
+    expect(rangSince()).toEqual({})
+    phoneOf(google[0]!).answer = 201
+    await older(id, 11)
+    await tick(0)
+    expect(rangOnes()).toHaveLength(APPLE + GOOGLE)
+  })
+
+  it.each([
+    ['before the ring for everybody that was lost, while its next try still waits', 'endedAt', 503],
+    ['before the try that reached them', 'lastRoundAt', 201],
+  ] as const)('"I am here", tapped %s, and here after it: the phones are told, and nothing waits any more', async (_, moment, answer) => {
+    const comer = crowd[APPLE]!
+    const { id } = await hurt()
+    await queued(comer.owner, 'ON_THE_WAY', id)
+    await work()
+    await older(id, 125)
+    every((phone) => (phone.answer = 503), crowd.map((one) => one.owner))
+    await clockOfCalls()
+    await older(id, 5)
+    every((phone) => (phone.answer = answer), crowd.map((one) => one.owner))
+    await tick(0)
+    every((phone) => (phone.answer = 201), crowd.map((one) => one.owner))
+    await replica(`UPDATE "HelpCallComer" SET "hereAt" = (SELECT "${moment}" FROM "CallAlarm" WHERE "callId" = $1) - interval '1 second' WHERE "callId" = $1`, [id])
+    rangSince()
+    await work({ again: id })
+    const told = rangSince()
+    expect(told[comer.owner]).toBeUndefined()
+    for (const one of crowd.filter((one) => one !== comer)) expect(told[one.owner], one.owner).toEqual(['Someone is there'])
+    expect(await admin(`SELECT "nextRoundAt" AS next FROM "CallAlarm" WHERE "callId" = $1`, [id])).toEqual([{ next: null }])
     await older(id, 30)
     await tick(0)
     expect(rangSince()).toEqual({})

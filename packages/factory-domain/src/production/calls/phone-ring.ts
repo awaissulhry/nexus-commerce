@@ -91,6 +91,8 @@ export function isUnanswered(call: { readonly sentAt: Date; readonly createdAt: 
 
 export interface AlarmFacts {
   readonly rounds: number
+  /** Since when it rings: moved by a first ring, a silence that is over and a new press, never by a try for one phone. */
+  readonly startedAt: Date
   readonly lastRoundAt: Date | null
   readonly nextRoundAt: Date | null
   /** It is quiet since then. (A ring while somebody is on the way: the moment of that ring.) */
@@ -115,8 +117,14 @@ export function ringsNow(call: RingCallFacts, alarm: AlarmFacts | null, now: Dat
   // Never yet. (One that is old by now stays on the screens: the alarm is of this moment.)
   if (last === null) return now.getTime() - call.arrivedAt.getTime() <= RING.startsWithinMs
   // It was quiet and must ring again, or it was pressed again, or its next ring is due.
-  return alarm!.endedAt !== null || after(call.pressedAt) || due
+  return alarm!.endedAt !== null || pressedSince(call, alarm!) || due
 }
+
+/**
+ * Did the person call again since the alarm began? Never asked of its last round: that may have been a try for one phone alone, between the press and its
+ * way to the office, and the press would be swallowed for everybody else.
+ */
+export const pressedSince = (call: Pick<RingCallFacts, 'pressedAt'>, alarm: Pick<AlarmFacts, 'startedAt'>): boolean => alarm.startedAt.getTime() < call.pressedAt.getTime()
 
 /**
  * It rings now (ringsNow): on every phone, or only on those whose turn it is (phoneIsDue)? On every one when something happened: the first ring, a new
@@ -127,7 +135,7 @@ export function ringsAll(call: RingCallFacts, alarm: AlarmFacts | null, now: Dat
   if (alarm === null || last === null || alarm.nextRoundAt === null || alarm.nextRoundAt.getTime() > now.getTime()) return true
   const after = (at: Date | null) => at !== null && last.getTime() < at.getTime()
   if (call.comers.length > 0) return after(call.rungAt)
-  return alarm.endedAt !== null || after(call.pressedAt) || (ringKindOf(call.code) !== 'HURT' && after(call.escalatedAt))
+  return alarm.endedAt !== null || pressedSince(call, alarm) || (ringKindOf(call.code) !== 'HURT' && after(call.escalatedAt))
 }
 
 /**
@@ -138,6 +146,8 @@ export function tellsQuiet(state: RingState, alarm: AlarmFacts | null): boolean 
   if (state.quiet === null || alarm === null || alarm.rounds === 0) return false
   // It rang because nobody came, so any word of somebody is news (never by comparing times: two servers' clocks differ a little).
   if (alarm.endedAt === null) return true
+  // Somebody is there, and a ring that was lost still waits for its next try: never again.
+  if (state.quiet === 'HERE' && alarm.nextRoundAt !== null) return true
   // It rang once more while somebody was on the way, so what the phones say is that somebody is hurt.
   const rangSince = alarm.lastRoundAt !== null && alarm.lastRoundAt.getTime() >= alarm.endedAt.getTime()
   if (state.since === null) return rangSince
