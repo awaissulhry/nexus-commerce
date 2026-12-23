@@ -40,7 +40,7 @@ import { actorOf } from '../../../core/context'
 import { amendInCommand, diffView, planAmendment, type AmendBody } from '../orders/amend'
 import { SEES_NOTHING, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { officeSees } from '../../brand-privacy/facts' // N22
-import { changeRequestFor, typedFor } from '../../brand-privacy/mask' // N22
+import { changeRequestFor, refFor } from '../../brand-privacy/mask' // N22
 import { assertMay, mayOn, officeContextOf } from '../orders/access'
 import { closeLinesInCommand, shortLinesOf } from '../orders/close-lines'
 import { impactView, readCancelFacts } from '../orders/impact'
@@ -166,7 +166,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     const party = parties.get(row.partyId)
     const facts = {
       orderNumber: order?.number ?? '',
-      customerRef: typedFor(actorOf(context), row, order?.customerRef ?? null),
+      customerRef: refFor(actorOf(context), row, order?.customerRef ?? null),
       lines: new Map(lines.filter((line) => line.orderId === row.orderId).map((line) => [line.id, line])),
       fields, // s2-lines-tabs
       names: { styles, colourways },

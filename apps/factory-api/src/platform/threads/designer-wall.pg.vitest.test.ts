@@ -649,6 +649,9 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     expect(await saved(salesId, 'orders.view')).toContain('000 1122')
     expect(await saved(designerId, 'orders.view.own')).not.toMatch(/000.*1122|reach\.me/)
     expect(await saved(designerId, 'orders.view.own')).toContain('.jpg')
+    // Who reads every customer's orders is no designer, whatever other role they hold too.
+    const both = officeAs(h, world, salesId, everywhere(['files.read', 'orders.view.own']), everywhere(['files.read', 'orders.view']))
+    expect(await dispositionShown(both, { key: file.storageKey, contentType: 'image/jpeg', disposition: attachmentDisposition(file.originalName) })).toContain('000 1122')
     // The sweep reached real answers, the customer's own card and its order among them (an empty sweep proves nothing).
     const reached = new Set(swept.filter((row) => row.status < 300).map((row) => row.route))
     for (const route of ['/parties/:id', '/parties/:partyId', '/sales/orders/:orderId', '/sales/orders/:id', '/threads/:recordType/:recordId', '/chat/conversations', '/design-desk']) {

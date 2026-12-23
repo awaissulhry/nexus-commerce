@@ -301,6 +301,14 @@ describe('DS-9: what the customer typed over its order holds no way to a person 
     }
   })
 
+  it("the customer's own number of its order is a number of the work: one unbroken run of digits stays, in the list and on the page", async () => {
+    await planted([{ sql: `UPDATE "SalesOrder" SET "customerRef" = '3331234567' WHERE id = $1`, values: [seeded.so2] }])
+    expect((await get('designer', `/sales/orders/${seeded.so2}`)).json().order.customerRef).toBe('3331234567')
+    expect(((await get('designer', '/sales/orders?limit=100')).json().orders as Json[]).find((row) => row.id === seeded.so2)!.customerRef).toBe('3331234567')
+    await planted([{ sql: `UPDATE "SalesOrder" SET "customerRef" = $2 WHERE id = $1`, values: [seeded.so2, TYPED] }])
+    expect((await get('designer', `/sales/orders/${seeded.so2}`)).json().order.customerRef).toBe(READ)
+  })
+
   it('who sent it is the customer, by its name; Sales reads the person; a designer who may write to the customer here reads the person too', async () => {
     const { name } = await one<{ name: string }>(`SELECT COALESCE("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [seeded.party])
     const sentBy = async (who: string) => (await get(who, `/sales/orders/${seeded.so2}`)).json().order.chain.portalOrder.sentBy as string

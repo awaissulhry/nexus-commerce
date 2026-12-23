@@ -66,6 +66,9 @@ interface OfCustomer {
  */
 export const typedFor = (actor: Actor, at: OfCustomer, text: string | null): string | null => (text !== null && isFactoryDesigner(actor, at) ? withoutContacts(text) : text)
 
+/** The customer's own number of its order: read so too, but one unbroken run of digits is that number and stays. */
+export const refFor = (actor: Actor, at: OfCustomer, ref: string | null): string | null => (ref !== null && isFactoryDesigner(actor, at) ? withoutContacts(ref, true) : ref)
+
 /** The same for a finished part of an answer: every text in it. */
 export const typedIn = <T>(actor: Actor, at: OfCustomer, part: T): T => (isFactoryDesigner(actor, at) ? answerWithoutContacts(part) : part)
 

@@ -2,8 +2,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { kindFits } from '@nexus/factory-domain/auth/partners/kinds'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { dispositionOf } from '@nexus/factory-domain/files/preview/rules'
 import { looksLikeFileName, makerFileName, makerNounOf, shownFileName, shownNounOf, type ShownPlace } from '@nexus/factory-domain/files/shown-name'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
 import { fileNameWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
@@ -360,10 +362,10 @@ export function withShownNames(payload: unknown, names: ReadonlyMap<string, Show
   return walk(payload, [])
 }
 
-/** Whether the factory's designer asks (the grants alone say it: no read). */
+/** Whether the factory's designer asks (the grants alone say it: no read). Who reads every customer's orders is none, whatever else they hold. */
 function designerAsks(caller: unknown): boolean {
   const context = (caller as { readonly factoryContext?: RequestContext | null } | null)?.factoryContext
-  return context?.audience === 'office' && designsSomewhere(actorOf(context))
+  return context?.audience === 'office' && designsSomewhere(actorOf(context)) && !reachesEveryParty(actorOf(context), ORDERS_VIEW)
 }
 
 /** An answer for the factory's designer: the names of files in it hold no way to a person. */

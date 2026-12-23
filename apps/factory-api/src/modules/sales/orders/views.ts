@@ -69,7 +69,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2,
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
 import { askedColourwaysOf, lineStateView, readLineStates } from './line-states' // s2-lines-tabs (plan item 11)
-import { personHidden, typedFor, typedIn } from '../../brand-privacy/mask'
+import { personHidden, refFor, typedIn } from '../../brand-privacy/mask'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
@@ -733,7 +733,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): + the customer's short name (its trade name; null: none,
     // the band says the legal name) — the office's band names the customer as the office reads (portal-ordering/office.ts nameOfParty).
     party: party ? { code: party.code, legalName: party.legalName, tradeName: party.tradeName } : null,
-    customerRef: viewer ? typedFor(viewer, order, order.customerRef) : order.customerRef,
+    customerRef: viewer ? refFor(viewer, order, order.customerRef) : order.customerRef,
     customerSeq: order.customerSeq ?? null, // B-SA-070b
     status: order.status,
     orderDate: dayOf(order.orderDate),
@@ -863,7 +863,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         deliveredAt: instantOrNull(row.deliveredAt),
         ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */, buysLabels),
         // ── B-OP-043 (order page N6): every order it carries, how it was made, the paper DDT of one made elsewhere ──
-        orders: row.orders.map((ref) => ({ ...ref, customerRef: viewer ? typedFor(viewer, order, ref.customerRef) : ref.customerRef })), // op-fx1: the contract's array (the store's is readonly)
+        orders: row.orders.map((ref) => ({ ...ref, customerRef: viewer ? refFor(viewer, order, ref.customerRef) : ref.customerRef })), // op-fx1: the contract's array (the store's is readonly)
         origin: row.origin,
         externalDdt: row.externalDdt ? { number: row.externalDdt.number, date: dayOf(row.externalDdt.date) } : null,
         // ── end B-OP-043 ──
