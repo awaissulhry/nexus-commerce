@@ -696,6 +696,8 @@
       "PAPER_MISSING.BOTH": "The EU declaration and the paper for the user of {style} are missing.",
       "PAPER_MISSING.CERTIFICATE": "No certificate covers {style}.",
       "PAPER_MISSING.blocks": "Checked and waiting for it: {baskets}.",
+      "PAPER_MISSING.box": "A packed box can not leave without it: {number}, {customer}, pieces: {pieces}.",
+      "PAPER_MISSING.boxes": "Packed boxes can not leave without it: {number}, {customer}, and {more} more.",
       "why.PAPER_MISSING.compliance_declarations_manage": "You add the declarations and the papers for the user.",
       "why.PAPER_MISSING.compliance_certificates_manage": "You keep the certificates.",
       "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",

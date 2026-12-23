@@ -282,6 +282,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
+  'PAPER_MISSING.box': 'A packed box can not leave without it: {number}, {customer}, pieces: {pieces}.',
+  'PAPER_MISSING.boxes': 'Packed boxes can not leave without it: {number}, {customer}, and {more} more.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
@@ -607,8 +609,10 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 }
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string }): RowWords {
-  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+  const { box, moreBoxes = 0 } = facts
+  const blocks = !box ? phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) : moreBoxes === 0 ? phrase('PAPER_MISSING.box', { number: box.number, customer: box.customer, pieces: box.pieces }) : phrase('PAPER_MISSING.boxes', { number: box.number, customer: box.customer, more: moreBoxes })
+  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks }
 }
 
 /** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */
