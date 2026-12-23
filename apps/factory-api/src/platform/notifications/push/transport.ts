@@ -42,8 +42,9 @@ async function accountOf(caller: CommandCaller): Promise<string> {
   try {
     await command(caller, { name: 'notifications.connectPush', idempotencyKey: 'web-push-account', input: null }, async (tools) => {
       const id = newId()
+      // Room for many at once: a person hurt rings every phone of the floor, and may do so in the minute in which many notices go out.
       await tools.tx.integrationAccount.create({
-        data: { id, companyId: null, provider: 'WEB_PUSH', code: WEB_PUSH_CODE, label: 'Alarms and notices on phones', mode: 'LIVE', status: 'ACTIVE', rateLimitPerMinute: 600, rateLimitBurst: 100, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold: 20, circuitCooldownSeconds: 15, createdAt: tools.now, updatedAt: tools.now },
+        data: { id, companyId: null, provider: 'WEB_PUSH', code: WEB_PUSH_CODE, label: 'Alarms and notices on phones', mode: 'LIVE', status: 'ACTIVE', rateLimitPerMinute: 6_000, rateLimitBurst: 1_000, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold: 20, circuitCooldownSeconds: 15, createdAt: tools.now, updatedAt: tools.now },
         select: { id: true },
       })
       tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: { provider: 'WEB_PUSH', mode: 'LIVE', status: 'ACTIVE' } })
