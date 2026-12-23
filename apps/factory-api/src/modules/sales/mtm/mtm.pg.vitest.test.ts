@@ -335,6 +335,10 @@ describe('the order waits for the factory review (SAL-292)', { timeout: SLOW_TES
     orderId = made.order.id
     expect((await one(`SELECT status::text FROM "SalesOrder" WHERE id = $1`, [orderId])).status).toBe('PENDING_APPROVAL')
     expect((await ok('sales', 'GET', `/sales/orders/${orderId}/made-to-measure`)).made).toMatchObject({ kind: 'ORDER', waitsForReview: true })
+    // The list of orders: the production manager reviews the measures, so the row is theirs; Sales reads that the factory looks at them.
+    const listed = async (who: Person) => ((await ok(who, 'GET', '/sales/orders/sheet?limit=100')).rows as Json[]).find((row) => row.id === orderId)!
+    expect(await listed('pm')).toMatchObject({ measuresToReview: true, waitsFor: null })
+    expect(await listed('sales')).toMatchObject({ measuresToReview: false, waitsFor: { what: 'MEASUREMENTS', asked: true, changed: null } })
     const confirmed = await ok('pm', 'POST', `/sales/mtm/profiles/${rev2}/review`, { decision: 'CONFIRM', note: 'Pattern from 54, longer sleeves.' })
     expect(confirmed).toMatchObject({ mailed: false, profile: { review: { status: 'CONFIRMED', by: { id: PEOPLE.pm } } }, ordersGoneOn: [{ id: orderId, number: made.order.number }] })
     expect((await one(`SELECT status::text FROM "SalesOrder" WHERE id = $1`, [orderId])).status).toBe('CONFIRMED')
@@ -342,6 +346,7 @@ describe('the order waits for the factory review (SAL-292)', { timeout: SLOW_TES
     const { partyId } = await one<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId])
     expect((await outbox('sales_order.status_changed')).filter((row) => row.orderId === orderId)).toEqual([{ orderId, number: made.order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId }])
     expect((await ok('sales', 'GET', `/sales/orders/${orderId}/made-to-measure`)).made).toMatchObject({ waitsForReview: false })
+    expect(await listed('pm')).toMatchObject({ measuresToReview: false, waitsFor: null })
     expect((await no('pm', 'POST', `/sales/mtm/profiles/${rev2}/review`, { decision: 'NEED_MORE', note: 'Again.' }, 409)).message).toContain('is confirmed: its review does not change')
   })
 })

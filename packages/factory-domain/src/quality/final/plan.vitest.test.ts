@@ -25,6 +25,8 @@ import {
   stopRuleOf,
   withEntry,
   type PlanCheck,
+  LABELS_COME_LATER,
+  signedBeforeLabels,
 } from './plan'
 import { computedResult, decisionProblems } from './rules'
 
@@ -232,6 +234,11 @@ describe('the serial or batch check (QHS-052)', () => {
     // A lot smaller than the serials waiting: counted, not named.
     expect(identitySummary({ ...ask, lotSize: 2, scans: changeScans([], { add: ['SN-0001'] }, stamp).scans })).toMatchObject({ target: 2, missing: [], missingCount: 1 })
     expect(identitySummary({ ...ask, expected: [], scans: [] })).toMatchObject({ target: 0, done: false, ok: null })
+    // No garment has a label yet: there is nothing to scan, and nothing holds the signature. The record says why.
+    const later = identitySummary({ ...ask, expected: [], scans: [], unlabelled: true })
+    expect(later).toMatchObject({ mode: 'SERIAL', done: true, ok: null, later: true, words: LABELS_COME_LATER })
+    expect(identityEntry('SERIAL', [], later)).toMatchObject({ ok: null, note: LABELS_COME_LATER, later: true })
+    expect([signedBeforeLabels([identityEntry('SERIAL', [], later)]), signedBeforeLabels([identityEntry('SERIAL', [], identitySummary({ ...ask, scans: [] }))]), signedBeforeLabels(null)]).toEqual([true, false, false])
   })
 
   it('a batch: its number once; another number or a garment without one fails; kept in the IDENTITY entry', () => {

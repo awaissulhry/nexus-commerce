@@ -29,11 +29,12 @@ import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
 import { seedFile } from '../../../../../../packages/factory-db/src/seed-files'
 // B-OP-020: the orders, credit and changes seed (SEED-SO-W39-01 waiting, SEED-SO-W39-02's old request for a yes), and a request asked
 // through the approval engine as the order's making asks it.
-import { APPROVAL_REFUSALS } from '@nexus/factory-domain/approvals/rules'
+import { APPROVAL_REFUSALS, approvalFingerprint, parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { seed as seedAccounting } from '../../../../../../packages/factory-db/seed/accounting'
 import { seed as seedSalesOrdersDepth, type SalesOrdersDepthSeed } from '../../../../../../packages/factory-db/seed/sales-orders-depth'
 import { command } from '../../../core/command'
 import { askApproval } from '../../../platform/approvals/engine'
+import { kindOf } from '../../../platform/approvals/kinds'
 // B-OO-013: the portal's own order contracts (what a customer's answer may carry: zod drops every other key).
 import { listContract as portalListContract, recordContract as portalRecordContract } from '../portal-orders/contract'
 import { orderLinkCountsOf } from '@nexus/factory-domain/sales/orders/linked-counts' // F-OO-206: the one count rule
@@ -1371,8 +1372,22 @@ describe('the order read carries its open requests for a yes, decided in place (
     const waits = async (session: string) => ((await ok(session, 'GET', '/sales/orders/sheet?limit=100')).rows as Json[]).find((row) => row.id === depth.waitingOrderId)!
     const row = await waits('f.sales')
     expect(row.may.confirm).toBe(false)
-    expect(row.waitsFor).toMatchObject({ what: 'CREDIT', asked: true, role: { key: 'finance' } })
     expect((await waits('f.noApprovals')).waitsFor).toBeNull()
+    const [task] = await admin(`SELECT t.id, t."recordId", t.preview, t.fingerprint FROM "ApprovalTask" t WHERE t.id = $1`, [depth.taskIds.override1])
+    const setPrint = async (fingerprint: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ApprovalTask" SET fingerprint = '${fingerprint}' WHERE id = '${task!.id}'; END $$`)
+    // What was asked still stands there: it waits for Finance, and says nobody else.
+    const subject = await callerFor(h.database, systemContext(TF, newId())).withClient((client) => kindOf('CREDIT_OVERRIDE')!.read(client, task!.recordId))
+    await setPrint(approvalFingerprint({ kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: task!.recordId, subject: subject!.snapshot, changes: parsePreview(task!.preview).changes }))
+    expect((await waits('f.sales')).waitsFor).toMatchObject({ what: 'CREDIT', asked: true, changed: null, role: { key: 'finance' } })
+    // It changed since: nobody can say yes to it. It waits for who manages the order, who reads whose request it is and if they may take it back.
+    await setPrint('f'.repeat(64))
+    const changed = { what: 'CREDIT', asked: true, role: null, people: [] }
+    expect((await waits('f.sales')).waitsFor).toEqual({ ...changed, changed: { by: expect.any(String), mine: false, takeBack: false } })
+    SESSIONS['f.decides'] = person(newId, ['orders.view', 'orders.manage', 'approvals.view', 'approvals.decide'])
+    expect((await waits('f.decides')).waitsFor.changed).toMatchObject({ mine: false, takeBack: true })
+    SESSIONS['f.asker'] = person(() => depth.memberId, ['orders.view', 'orders.manage'])
+    expect((await waits('f.asker')).waitsFor.changed).toMatchObject({ mine: true, takeBack: true })
+    await setPrint(task!.fingerprint)
   })
 
   it('the yes in place: the approver decides at the version read; the order still waits for its credit hold, the request leaves the list', async () => {

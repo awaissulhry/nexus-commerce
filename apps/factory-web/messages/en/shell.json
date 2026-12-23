@@ -637,9 +637,14 @@
     "ask": "The Owner or an administrator can connect the mailbox.",
     "look": "See Connections",
     "notYours": {
-      "title": "Your role may not send mail for this company",
-      "body": "Open the customer under a company where you may, or ask a colleague."
-    }
+      "title": "Your role may not send mail for {company}",
+      "who": "Who may: {names}.",
+      "ask": "Ask the Owner.",
+      "goesOn": "The answer goes on in the name of {company}, because the first mail came from there.",
+      "other": "Or open the customer under a company where you may."
+    },
+    "inName": "It goes on in the name of {company}.",
+    "noAddress": "{company} has no mail address yet: it is not sent"
   },
   "start": {
     "withThis": "Start with this page",

@@ -69,7 +69,6 @@ export interface LinkedApiMessage {
 /** A mail of the thread (GET …/emails). */
 export interface ThreadApiEmail {
   messageId: string | null
-  from?: { readonly address: string } | undefined
   to: readonly string[]
   subject: string
   status: Delivery

@@ -637,9 +637,14 @@
     "ask": "Il titolare o un amministratore può collegare la casella.",
     "look": "Vai a Connessioni",
     "notYours": {
-      "title": "Il tuo ruolo non può mandare email per questa società",
-      "body": "Apri il cliente sotto una società dove puoi, o chiedi a un collega."
-    }
+      "title": "Il tuo ruolo non può mandare email per {company}",
+      "who": "Chi può: {names}.",
+      "ask": "Chiedi al titolare.",
+      "goesOn": "La risposta continua a nome di {company}, perché la prima email è partita da lì.",
+      "other": "O apri il cliente sotto una società dove puoi."
+    },
+    "inName": "Continua a nome di {company}.",
+    "noAddress": "{company} non ha ancora un indirizzo email: non parte"
   },
   "start": {
     "withThis": "Inizia da questa pagina",

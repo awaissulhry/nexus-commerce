@@ -58,6 +58,20 @@ async function write(to: string, text = 'Hello from the thread.'): Promise<strin
   return answer.body.email.id as string
 }
 
+/** The customer wrote back: their message in the conversation, and the mail it came with. */
+async function answered(party: string, inReplyTo: string, references: string[] = []): Promise<string> {
+  const [message, mail] = [newId(), newId()]
+  const thread = await one(`SELECT id FROM "Thread" WHERE "recordType" = 'Party' AND "recordId" = $1`, [party])
+  await rows(`INSERT INTO "Message" (id, "tenantId", "threadId", "partyId", direction, audience, channel, "authorKind", "bodyText", at, "createdAt") VALUES ($1, $2, $3, $4, 'INBOUND', 'PARTNER', 'EMAIL', 'PARTY', 'Made-up words', now(), now())`, [message, a.id, thread.id, party])
+  // Written past the rules of the incoming mail (read, sorted): test data only.
+  await rows(`DO $$ BEGIN
+    SET LOCAL session_replication_role = replica;
+    INSERT INTO "InboundEmail" (id, "tenantId", "companyId", "accountId", "receiptId", "sesMessageId", "s3Bucket", "s3Key", "receivedAt", "fromAddress", subject, "inReplyTo", "referenceIds", "spfVerdict", "dkimVerdict", "dmarcVerdict", "spamVerdict", "virusVerdict", status, "threadId", "messageId")
+    VALUES ('${mail}', '${a.id}', NULL, '${newId()}', '${newId()}', '${mail}', 'bucket', '${mail}', now(), 'two@customer.example', 'Re: Hello', '${inReplyTo}', ARRAY[${references.map((one) => `'${one}'`).join(', ')}]::text[], 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'MATCHED', '${thread.id}', '${message}');
+  END $$`)
+  return message
+}
+
 /** The smallest day whose papers may be so many. */
 const limitFor = (papers: number): number => {
   let limit = 20
@@ -261,13 +275,15 @@ describe('mails through the mailbox', () => {
 
     expect((await write(tina, first)).status).toBe(201)
     const refused = await write(tina, second)
-    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'refusal/NOT_THIS_COMPANY', message: expect.stringContaining('Your role may not send mail for Test company C2.') }]])
+    expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'refusal/NOT_THIS_COMPANY', message: expect.stringMatching(/^This mail goes in the name of Test company C2, and your role may not send mail for it\. Who may: .*olga owner.*\.$/) }]])
     // Named by hand is no way round it.
     const other = await one(`SELECT id FROM "EmailIdentity" WHERE "companyId" = $1 AND kind = 'CONVERSATION' AND "isDefault"`, [second])
     expect((await write(tina, first, { identityId: other.id })).status).toBe(403)
     expect(await count()).toBe(1)
-    const says = async (company: string) => (await tina.get(`/shell/notices?companyId=${company}`)).body.mail.mayWrite
-    expect([await says(first), await says(second)]).toEqual([true, false])
+// The page says the same before the press, with who may.
+    const says = async (browser: Browser, company: string) => (await browser.get(`/threads/Party/${party}/emails`, at(company))).body as Json
+    expect((await says(tina, first)).companies).toEqual([{ id: first, name: 'Test company C1', from: ADDRESS, mayWrite: true, who: [] }])
+    expect((await says(tina, second)).companies[0]).toEqual({ id: second, name: 'Test company C2', from: ADDRESS, mayWrite: false, who: expect.arrayContaining(['olga owner']) })
 
     // A paper of each company, both shared with this customer.
     const store = newId()
@@ -296,6 +312,24 @@ await rows(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType",
       expect(await mailOf(answer.body.email.id)).toMatchObject({ companyId: second, fromName: 'Test company C2' })
     }
     expect((await write(tina, first, { replyToMessageId: sentByTwo.body.messageId })).status).toBe(403)
+
+    // The customer answers it: "Answer" on the first company's page leaves from the second, and the page says so before.
+    const customer = await answered(party, (await mailOf(sentByTwo.body.email.id)).emailMessageId)
+    const named = await says(owner, first)
+    expect(named.goesOn).toContainEqual({ messageId: customer, companyId: second })
+    expect(named.companies.map((one: Json) => one.id)).toEqual([first, second])
+    const reply = await write(owner, first, { replyToMessageId: customer })
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201)
+    expect(await mailOf(reply.body.email.id)).toMatchObject({ companyId: second, fromName: 'Test company C2' })
+    expect((await write(tina, first, { replyToMessageId: customer })).body.error.issues[0].path).toBe('refusal/NOT_THIS_COMPANY')
+    // A paper of the first one does not go with it.
+    expect((await write(owner, first, { replyToMessageId: customer, attachments: [paperOne] })).status).toBe(409)
+    // An answer to a mail nobody knows: the page's company, as before. One that names ours only further back: ours.
+    const [unknown, chain] = [await answered(party, '<somebody-1@mail.example>'), await answered(party, '<somebody-2@mail.example>', [(await mailOf(sentByTwo.body.email.id)).emailMessageId, '<somebody-1@mail.example>'])]
+    expect((await says(owner, first)).goesOn.filter((one: Json) => [unknown, chain].includes(one.messageId))).toEqual([{ messageId: chain, companyId: second }])
+    expect(await mailOf((await write(owner, first, { replyToMessageId: unknown })).body.email.id)).toMatchObject({ companyId: first })
+    // An order has a company of its own: nothing to say.
+    expect((await owner.get(`/threads/Quote/${quoteA}/emails`)).body).toMatchObject({ goesOn: [], companies: [] })
   })
 
   it('carry invitations too', async () => {
@@ -550,7 +584,7 @@ describe('waiting', () => {
     expect((await sales.post(`/threads/Quote/${quoteA}/emails`, { to: ['ada@customer.example'], subject: 'x', body: 'Hello.' })).body.error.issues[0].path).toBe(NO_SENDER_ISSUE)
     // Who manages the connections hears it at once, once, and finds it on Today until it is repaired; nobody else does.
     expect(await ring('STOPPED')).toEqual([['olga.owner', 'notifications.mailbox.stopped', false]])
-    const onToday = async (browser: Browser) => (await browser.get('/home/today?kind=MAIL_STOPPED')).body
+    const onToday = async (browser: Browser) => { const answer = await browser.get('/home/today?kind=MAIL_STOPPED'); if (answer.status !== 200) console.log('TODAY', answer.status, JSON.stringify(answer.body)); return answer.body }
     expect((await onToday(owner)).items).toMatchObject([{ kind: 'MAIL_STOPPED', state: 'SIGN_IN', severity: 'HIGH', record: { type: 'Mailbox', label: ADDRESS } }])
     expect((await onToday(sales)).items).toEqual([])
     expect((await onToday(ownerB)).items).toEqual([])
@@ -1009,7 +1043,7 @@ describe('what was made while no mail could go', () => {
     const boss = await person('carla.owner', 'owner')
     const seller = await person('sven.sales', 'sales')
     const says = async (browser: Browser) => (await browser.get('/shell/notices')).body.mail
-    expect(await says(boss.browser)).toEqual({ ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true, mayWrite: true })
+    expect(await says(boss.browser)).toEqual({ ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true })
     expect(await says(seller.browser)).toMatchObject({ ready: false, canConnect: false })
 
     await stepUp(h, boss.browser, boss.code)
@@ -1032,7 +1066,7 @@ describe('what was made while no mail could go', () => {
     server.reset()
     expect((await connect(boss.browser, { address: 'hello@seed-c.example' })).body.problem).toBeNull()
     expect(server.taken).toHaveLength(1) // the test mail only: nothing that waited goes by itself
-    expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false, mayWrite: true })
+    expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false })
     // A FIRST invitation to a blocked address is not "sent": the link is given by hand, and it works.
     await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES (gen_random_uuid(), $1, 'nina@example.com', 'BOUNCE', now())`, [c.id])
     const nina = await invite('nina')

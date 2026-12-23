@@ -35,6 +35,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
+import { typedFor } from '../../../modules/brand-privacy/mask'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
 import { handStepOf, standingStepsOf } from '../../../modules/sales/orders/step-read' // N16: the step shown
 import { orderWallFilter, orderWallOf } from '../order-wall' // owr-f1-cap: orderWallOf
@@ -733,7 +734,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
         rows.push({
           ...common(ref),
           ...officeKeys(order.companyId, order.partyId),
-          title: { ref: office ? order.number : null, customerSeq: order.customerSeq, subject: madeFrom.find((row) => row.salesOrderId === order.id)?.subject ?? null, groupName: null, customerName: office ? nameOf(order.partyId) : null, companyName: null },
+          title: { ref: office ? order.number : null, customerSeq: order.customerSeq, subject: typedFor(reader.actor, order, madeFrom.find((row) => row.salesOrderId === order.id)?.subject ?? null), groupName: null, customerName: office ? nameOf(order.partyId) : null, companyName: null },
           picture: { kind: 'ORDER', recordType: 'SalesOrder', recordId: order.id, fileId: order.pictureFileId },
           life: lifeOf(orderLifeOf({ order: { status: order.status as SalesOrderStatus, handStep: handStepOf(order.status as SalesOrderStatus, standing.get(order.id)) } })), // N16
           memberCount: null,
@@ -747,7 +748,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
           ...common(ref),
           ...officeKeys(request.companyId, request.partyId),
           // D7: a draft or a sent order has no number for the customer; the office names its request number.
-          title: { ref: office ? request.number : null, customerSeq: null, subject: request.subject, groupName: null, customerName: office ? nameOf(request.partyId) : null, companyName: null },
+          title: { ref: office ? request.number : null, customerSeq: null, subject: typedFor(reader.actor, request, request.subject), groupName: null, customerName: office ? nameOf(request.partyId) : null, companyName: null },
           picture: { kind: 'ORDER', recordType: 'PortalOrderRequest', recordId: request.id, fileId: request.pictureFileId },
           life: lifeOf(orderLifeOf({ request: { status: request.status as RequestStatus } })),
           memberCount: null,

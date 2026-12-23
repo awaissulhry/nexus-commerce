@@ -285,6 +285,9 @@ export function FloorOperation() {
         case 'refused':
           feedback('error')
           return setStep({ kind: 'refused', code: opening.code, message: opening.message, fix: opening.fix, card, scanned })
+        case 'waits':
+          feedback('warning')
+          return setStep({ kind: 'waits', code: opening.code, message: opening.message, fix: opening.fix, card, scanned })
         case 'pick':
           feedback('success')
           return setStep({ kind: 'pick', card, options: opening.options, asOf })
@@ -419,6 +422,7 @@ export function FloorOperation() {
       }
       if (!card) return say(online ? 'notFound' : 'notOnTablet', read.code, 'warning')
       const opening = openingOf(card)
+      if (opening.kind === 'waits') return say('waits', card.bundle.code, 'warning')
       if (opening.kind !== 'counts') return say(opening.kind === 'pick' ? 'pick' : opening.kind === 'already' ? 'already' : 'refused', card.bundle.code, opening.kind === 'pick' ? 'warning' : 'danger')
       const row: StackRow = { clientScanId: newIdempotencyKey(), card, operation: opening.operation, counts: NO_COUNTS, refusal: null }
       const added = addToStack(stackNow.current, row)

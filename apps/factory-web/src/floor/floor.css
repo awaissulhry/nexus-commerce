@@ -74,7 +74,7 @@
   overflow-wrap: break-word;
   hyphens: manual;
 }
-.nds-floor-frame .nds-floor-tile-label {
+:is(.nds-floor-frame, .fw-floor-dialog) :is(.nds-floor-tile-label, .nds-floor-reason-label) {
   overflow-wrap: break-word;
   hyphens: manual;
 }
@@ -85,10 +85,10 @@
   .nds-floor-frame > * {
     --nds-density-target-gap: var(--nds-density-gap);
   }
-  .nds-floor-frame .nds-floor-tile {
+  .nds-floor-frame :is(.nds-floor-tile, .nds-floor-reason) {
     padding: var(--nds-space-12);
   }
-  .nds-floor-frame .nds-floor-tile-label {
+  .nds-floor-frame :is(.nds-floor-tile-label, .nds-floor-reason-label) {
     font-size: var(--nds-density-font-body);
   }
   /* VS23 — at phone width a two-column grid of tiles broke its words ("formazio-ne"): one tile a row. */

@@ -85,6 +85,7 @@ const GATE = { code: 'CERTIFICATE', class: 'LAW' as const, workOrderNumber: null
 const SHORT: NonNullable<PrintStartViewModel['materials']> = {
   orderId: 'so-1',
   planned: true,
+  notCounted: [{ id: '00000000-0000-4000-8000-00000000c0de', name: 'Demo sewing thread' }],
   missing: [
     { itemId: 'i-1', itemColourId: 'c-1', name: 'Seed cowhide', colour: 'Black', uom: 'M2', needed: '9.0000', there: '5.5000', missing: '3.5000', toOrder: '0.0000', comesOn: '2026-12-28', counted: true, lines: [1, 2] },
     { itemId: 'i-2', itemColourId: null, name: 'Seed zip', colour: null, uom: 'PCS', needed: '12.0000', there: '0.0000', missing: '12.0000', toOrder: '12.0000', comesOn: null, counted: false, lines: [1] },

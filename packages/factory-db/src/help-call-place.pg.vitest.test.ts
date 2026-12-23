@@ -18,7 +18,7 @@ import { MIGRATIONS_DIR } from './tools'
  *   - the place        a call that hangs elsewhere keeps the place its sender said; whether they stand at the station never changes;
  *                      a SAFETY call is one for each person, set by the database whoever writes it.
  *   - one open call    of a station and kind only for the calls really sent from it; of a device, kind and person for those that hang
- *                      elsewhere; of a person for SAFETY (one that names nobody: only a second tap, ten seconds); a team
+ *                      elsewhere; of a person for SAFETY (only a second tap, ten seconds: who calls may call for two people); a team
  *                      leader's ask is no call of its station.
  *   - the old rows     the same migration once more on a database with calls in it, the first lines of their notes as the app wrote them:
  *                      only a line that is surely the app's moves to the new column; no old row stops the migration.
@@ -112,16 +112,17 @@ describe('one open call: of whom', () => {
     await cancelAll()
   })
 
-  it('two people hurt at one station are two calls; one person is one, on any device', async () => {
+  it('two people hurt at one station are two calls; the second tap of one person is one, on any device; later they may call for somebody else', async () => {
     const employee = (await admin('SELECT "employeeId" FROM "Worker" WHERE id = $1::uuid', [andon.production.operatorId]))[0]!.employeeId as string
     const operator = { workerId: andon.production.operatorId, employeeId: employee }
     await send({ typeId: safety, deviceId: devices.tablet, ...operator })
     // Somebody else on the same tablet, whom the call does not name.
     await send({ typeId: safety, deviceId: devices.tablet })
     await expect(send({ typeId: safety, deviceId: devices.tablet })).rejects.toThrow(SAME_MOMENT)
-    await expect(send({ typeId: safety, deviceId: devices.phone, standsElsewhere: true, ...operator })).rejects.toThrow(UNIQUE)
+    await expect(send({ typeId: safety, deviceId: devices.phone, standsElsewhere: true, ...operator })).rejects.toThrow(SAME_MOMENT)
     await send({ typeId: safety, deviceId: devices.other, standsElsewhere: true })
-    expect((await admin(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "typeId" = $1::uuid AND status = 'SENT'`, [safety]))[0]).toEqual({ n: 3 })
+    await send({ typeId: safety, deviceId: devices.phone, standsElsewhere: true, ...operator, sentAt: new Date(Date.now() - 30_000).toISOString() })
+    expect((await admin(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "typeId" = $1::uuid AND status = 'SENT'`, [safety]))[0]).toEqual({ n: 4 })
     await cancelAll()
   })
 
@@ -140,6 +141,20 @@ describe('one open call: of whom', () => {
     const taps = await Promise.allSettled([0, 1].map(() => send({ typeId: safety, deviceId: devices.tablet, sentAt: moment })))
     expect(taps.map((tap) => tap.status).sort()).toEqual(['fulfilled', 'rejected'])
     await cancelAll()
+  })
+
+  it('where who called is since stands beside the place, only of a person hurt and only while the call is open; at its station a call has no other place', async () => {
+    const hurt = await send({ typeId: safety, deviceId: devices.tablet })
+    const machine = await send({ typeId: andon.typeIds.material, deviceId: devices.tablet })
+    const say = (id: string, change: string) => admin(`UPDATE "HelpCall" SET ${change} WHERE id = $1::uuid`, [id])
+    await say(hurt!, `"callerPlace" = 'Packing'`)
+    await say(hurt!, `"callerPlace" = 'Cutting'`)
+    await say(hurt!, `"callerPlace" = NULL`)
+    await expect(say(machine!, `"callerPlace" = 'Packing'`)).rejects.toThrow(/HelpCall_caller_place/)
+    await expect(say(hurt!, `"place" = 'Packing'`)).rejects.toThrow(/HelpCall_place_elsewhere/)
+    for (const wrong of [`' Packing'`, `''`, `E'Two\\nlines'`]) await expect(say(hurt!, `"callerPlace" = ${wrong}`), wrong).rejects.toThrow(/HelpCall_caller_place_text/)
+    await cancelAll()
+    await expect(say(hurt!, `"callerPlace" = 'Packing'`)).rejects.toThrow(/while it is open/)
   })
 
   it("two teams that ask the office the same from one station are two asks, and neither is the station's call", async () => {
@@ -164,7 +179,7 @@ describe('the rows of before', () => {
     await db.admin.query(`
       DROP FUNCTION "factory_help_call_place_check"() CASCADE;
       ALTER TABLE "HelpCall" DROP CONSTRAINT "HelpCall_place_elsewhere", DROP CONSTRAINT "HelpCall_place_text";
-      DROP INDEX "HelpCall_one_open_per_device_type", "HelpCall_one_open_per_person_type", "HelpCall_one_open_per_station_type", "HelpCall_one_open_per_station_type_basket";
+      DROP INDEX "HelpCall_one_open_per_device_type", "HelpCall_one_open_per_station_type", "HelpCall_one_open_per_station_type_basket";
       CREATE UNIQUE INDEX "HelpCall_one_open_per_station_type" ON "HelpCall" ("tenantId", "stationId", "typeId") WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "bundleId" IS NULL;
       CREATE UNIQUE INDEX "HelpCall_one_open_per_station_type_basket" ON "HelpCall" ("tenantId", "stationId", "typeId", "bundleId") WHERE "status" IN ('SENT', 'SEEN', 'ON_THE_WAY') AND "bundleId" IS NOT NULL;`)
     const stations = await admin(`SELECT id::text AS id, "lineId"::text AS line FROM "Station" WHERE "siteId" = $1::uuid AND status = 'ACTIVE' ORDER BY code`, [siteA])

@@ -302,6 +302,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
           none: types?.none ?? null,
           departments,
           online,
+          unreachable: queueSnapshot.problem === 'unavailable',
           whom: group === 'ASK' ? whom : null,
           ...(group === 'ALL'
             ? {

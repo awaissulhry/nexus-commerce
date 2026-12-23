@@ -246,3 +246,67 @@ describe('DS-8: the Overview\'s parts of an order the designer is on (owb-of-lm1
     expect(refused.statusCode, refused.body.slice(0, 200)).toBe(404)
   })
 })
+
+describe('DS-9: what the customer typed over its order holds no way to a person for the designer', () => {
+  const TYPED = 'Made-up race suits: call Marta 333 1234567 or marta@example.com'
+  const READ = 'Made-up race suits: call Marta ••• or •••'
+  const MARTA = newId()
+
+  beforeAll(async () => {
+    const made = newId()
+    await planted([
+      { sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience, "partyId", "partnerKind") VALUES ($1, $2, 'marta.made.up@example.com', 'Marta Made-up', 'ACTIVE', 'PARTNER', $3, 'CUSTOMER')`, values: [MARTA, tenant, seeded.party] },
+      // The sent order SEED-SO-0002 was made from, and one that still waits (SEED-RQ-0001): Marta sent both, and both are named by hand.
+      { sql: `UPDATE "PortalOrderRequest" SET subject = $2, note = $2, "sentById" = $3, "sentAt" = now() WHERE id = ANY($1::uuid[])`, values: [[seeded.rq1, seeded.rq2], TYPED, MARTA] },
+      { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE'), ($5, $2, 'PortalOrderRequest', $3, $6, 'CHOSE')`, values: [made, tenant, seeded.rq1, PEOPLE.designer, newId(), MARTA] },
+    ])
+  })
+
+  const rowsWith = (value: unknown, found: Json[] = []): Json[] => {
+    if (Array.isArray(value)) value.forEach((entry) => rowsWith(entry, found))
+    else if (value !== null && typeof value === 'object') {
+      if ('subject' in value && typeof value.subject === 'string') found.push(value)
+      Object.values(value).forEach((entry) => rowsWith(entry, found))
+    }
+    return found
+  }
+  const read = async (who: string, url: string): Promise<{ readonly body: string; readonly subjects: string[] }> => {
+    const answer = await get(who, url)
+    expect(answer.statusCode, `${who} ${url}: ${answer.body.slice(0, 200)}`).toBe(200)
+    return { body: answer.body, subjects: rowsWith(answer.json()).map((row) => row.subject as string) }
+  }
+
+  it('the lists, the sheet, the band, the desk, the chats, the product and the order itself: the words stay, the number and the address are dots', async () => {
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 AND "styleId" IS NOT NULL ORDER BY seq LIMIT 1`, [seeded.so2])
+    const lists = ['/sales/orders', '/sales/orders/sheet', `/sales/orders/requests/${seeded.rq1}/band`, `/product/styles/${styleId}/orders`]
+    for (const url of [...lists, '/design-desk', '/chat/conversations', `/sales/orders/${seeded.so2}`, `/sales/order-requests/${seeded.rq1}`]) {
+      const { body, subjects } = await read('designer', url)
+      expect(body, url).not.toContain('333 1234567')
+      expect(body, url).not.toContain('marta@example.com')
+      if (lists.includes(url)) expect(subjects, url).toContain(READ)
+    }
+    // Sales reads them as they were typed.
+    for (const url of lists.slice(0, 3)) expect((await read('sales', url)).subjects, url).toContain(TYPED)
+
+    // A draft that was not sent yet is named by its title too.
+    await planted([{ sql: `UPDATE "PortalOrderRequest" SET status = 'DRAFT', "sentAt" = NULL, "sentById" = NULL, "createdById" = $2 WHERE id = $1`, values: [seeded.rq1, MARTA] }])
+    try {
+      const draft = async (who: string) => (await get(who, `/sales/order-requests/${seeded.rq1}`)).json().request.draft as Json
+      expect(await draft('designer')).toMatchObject({ title: READ, startedBy: expect.not.stringContaining('Marta') })
+      expect(await draft('sales')).toMatchObject({ title: TYPED, startedBy: 'Marta Made-up' })
+    } finally {
+      await planted([{ sql: `UPDATE "PortalOrderRequest" SET status = 'SENT', "sentAt" = now(), "sentById" = $2 WHERE id = $1`, values: [seeded.rq1, MARTA] }])
+    }
+  })
+
+  it('who sent it is the customer, by its name; Sales reads the person; a designer who may write to the customer here reads the person too', async () => {
+    const { name } = await one<{ name: string }>(`SELECT COALESCE("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [seeded.party])
+    const sentBy = async (who: string) => (await get(who, `/sales/orders/${seeded.so2}`)).json().order.chain.portalOrder.sentBy as string
+    const face = async (who: string) => ((await get(who, `/sales/orders/requests/${seeded.rq1}/band`)).json().people as Json[]).find((one) => one.id === MARTA)!.name as string
+    const request = async (who: string) => (await get(who, `/sales/order-requests/${seeded.rq1}`)).json().request.sentBy as string
+    expect([await sentBy('designer'), await face('designer'), await request('designer')]).toEqual([name, name, name])
+    expect([await sentBy('sales'), await face('sales'), await request('sales')]).toEqual(['Marta Made-up', 'Marta Made-up', 'Marta Made-up'])
+    SESSIONS.writer = () => ({ ...SESSIONS.designer!(), contacts: [{ partyId: seeded.party, records: null, step: 'WRITE' }] }) as SessionContext
+    expect([await sentBy('writer'), await face('writer'), await request('writer')]).toEqual(['Marta Made-up', 'Marta Made-up', 'Marta Made-up'])
+  })
+})

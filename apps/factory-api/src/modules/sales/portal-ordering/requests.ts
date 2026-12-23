@@ -1,3 +1,4 @@
+import { countedPrices, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { startWithLastColumns, startWithLastLayout } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns; s2-grid: and layout
@@ -269,6 +270,8 @@ export const requestNumberFor = (door: DraftWriter['door'], row: { readonly numb
 const orderNumberFor = (door: DraftWriter['door'], order: { readonly number: string; readonly customerSeq: number | null; readonly customerRef: string | null }): string =>
   door === 'portal' ? ownNumberWords(order.customerSeq, order.customerRef) : order.number
 
+const priceThen = (line: { readonly unitPrice: { toString(): string }; readonly priceToFollow: boolean }): string | null => (line.priceToFollow ? null : line.unitPrice.toString())
+
 async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promise<Map<string, SourceFacts>> {
   const ids = [...new Set(lines.flatMap((line) => (line.sourceOrderLineId ? [line.sourceOrderLineId] : [])))]
   if (ids.length === 0) return new Map()
@@ -276,9 +279,11 @@ async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promis
   const rows = await writer.scoped((client) =>
     client.salesOrderLine.findMany({
       where: { id: { in: ids }, order: { partyId: writer.partyId } },
-      select: { id: true, kind: true, unitPrice: true, styleRevisionId: true, order: { select: { id: true, number: true, customerRef: true, orderDate: true, customerSeq: true /* B-TH-304 */ } }, sizes: { select: { size: true, quantity: true } } },
+      select: { id: true, kind: true, unitPrice: true, priceToFollow: true, styleRevisionId: true, order: { select: { id: true, number: true, customerRef: true, orderDate: true, customerSeq: true /* B-TH-304 */ } }, sizes: { select: { size: true, quantity: true } } },
     }),
   )
+  // At the customer's door the price of then is the one they know (sales/order-price/counted).
+  const counted = writer.door === 'portal' ? await writer.inTenant((db) => countedPrices(db, [...new Set(rows.map((row) => row.order.id))])) : new Map<string, CountedOrder>()
   const revisionIds = [...new Set(rows.flatMap((row) => (row.styleRevisionId ? [row.styleRevisionId] : [])))]
   const revisions = revisionIds.length === 0 ? new Map<string, number>() : await writer.inTenant(async (db) => new Map((await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision])))
   // W2b-5 (B-W2b-280): a fee line is never a reorder's source.
@@ -294,7 +299,7 @@ async function sourcesOf(writer: DraftWriter, lines: readonly LineRow[]): Promis
         orderDate: dayText(row.order.orderDate)!,
         line: {
           kind: row.kind,
-          unitPrice: row.unitPrice.toString(),
+          unitPrice: priceThen(counted.get(row.order.id)?.lines.get(row.id) ?? row),
           revision: row.styleRevisionId ? (revisions.get(row.styleRevisionId) ?? null) : null,
           sizes: row.sizes.filter((size) => size.size !== null && size.quantity > 0).map((size) => ({ size: size.size!, quantity: size.quantity })),
         },

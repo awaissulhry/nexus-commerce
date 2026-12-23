@@ -113,12 +113,19 @@
   font-weight: var(--nds-font-weight-medium);
 }
 
-/* "Where are you?": every place of the factory in one look at 390 px, the icon beside its word. */
+/* "Where are you?": every place of the factory in one look at 390 px, the icon beside its word; in a narrower place (a small phone, the
+   window of Help) over it, so the longest name stands whole. On a page and in a window alike. */
+/* Measured by its own width, so it must be given one: in a row that wraps (the accident page) it would be as narrow as one word. */
+.fw-hp-where {
+  container: fw-hp-where / inline-size;
+  inline-size: 100%;
+}
 .fw-hp-where .nds-floor-tiles {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--nds-space-8);
 }
-.fw-hp-where .nds-floor-tile {
+.fw-hp-where .nds-floor-tiles .nds-floor-tile {
+  column-gap: var(--nds-space-8);
   grid-template-areas: 'icon label';
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto;
@@ -131,7 +138,23 @@
   height: 32px;
   padding: 4px;
 }
-.nds-floor-frame .fw-hp-where .nds-floor-tiles[data-columns] .nds-floor-tile-label {
+:is(.nds-floor-frame, .fw-floor-dialog) .fw-hp-where .nds-floor-tiles[data-columns] .nds-floor-tile-label {
   align-self: center;
-  font-size: var(--nds-density-font-body);
+  font-size: var(--nds-density-font-label);
+}
+@container fw-hp-where (max-width: 379.98px) {
+  .fw-hp-where .nds-floor-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  }
+  .fw-hp-where .nds-floor-tiles .nds-floor-tile {
+    grid-template-areas:
+      'icon'
+      'label';
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-6) var(--nds-space-2);
+  }
+  .fw-hp-where .nds-floor-tiles .nds-floor-tile-label {
+    font-weight: var(--nds-font-weight-semibold);
+  }
 }

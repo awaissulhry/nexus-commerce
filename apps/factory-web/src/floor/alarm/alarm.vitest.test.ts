@@ -187,8 +187,8 @@ describe('a touched notice where nobody is signed in', () => {
     expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('I am here')
     expect(card({ place: { told: 'UNKNOWN', name: null, maybe: null } })).toContain('Place not said yet')
     // Two places: each on its own line, never cut.
-    const both = card({ place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Called again from a phone: maybe near Packing' } })
-    expect(both).toMatch(/At SEW-01 · Sewing 1<[^]*<p[^>]*>Called again from a phone: maybe near Packing</)
+    const both = card({ place: { told: 'STATION', name: 'SEW-01 · Sewing 1', maybe: 'Who called is near Packing now' } })
+    expect(both).toMatch(/At SEW-01 · Sewing 1<[^]*<p[^>]*>Who called is near Packing now</)
     expect(card({}, { failed: true })).toContain('It did not go. Press again.')
   })
   it('only an open call for a person hurt has the one big button: under every other notice the red button of the phone stands in full, with the number', () => {

@@ -472,6 +472,7 @@
     "notOnTablet": "{code} non è su questo tablet: segnalalo quando torna la rete.",
     "pick": "{code} ha due operazioni qui: segnalalo da solo.",
     "already": "{code} è già segnalato qui.",
+    "waits": "{code} aspetta il Collaudo finale.",
     "refused": "{code} non si può dichiarare qui: scansionalo da solo per vedere perché.",
     "twice": "{code} è già nella pila.",
     "full": "La pila è piena: prima finisci questi.",

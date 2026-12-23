@@ -143,20 +143,6 @@ export function priceHoldOf(line: PricedLine, given: readonly GivenOnce[], byHan
   return known !== null && now.greaterThan(known) ? 'WENT_UP' : null
 }
 
-/**
- * The price of the line the customer knows, whatever was typed since: its last yes, else the one before the first change of it. Null: it never read
- * one. Nothing was ever said about it: the price it has.
- */
-export function knownPriceOf(line: PricedLine, given: readonly GivenOnce[], byHand: AskedLine | null): string | null {
-  if (line.price === null || line.agreed || (byHand && askSpeaksOf([line], { lines: [byHand] }))) return line.price
-  let known: string | null = line.price
-  for (const row of given) {
-    if (row.said === 'YES') return row.price
-    known = row.before
-  }
-  return known
-}
-
 /** Why the invoice waits, said with the customer's name. */
 export const priceHoldWords = (hold: PriceHold, customer: string): Words =>
   hold === 'TO_FOLLOW'

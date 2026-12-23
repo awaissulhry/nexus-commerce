@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, printerSays, printSaid } from './door'
+import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, printerSays, printSaid } from './door'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
@@ -182,21 +182,35 @@ describe('a label sent to the printer', () => {
 })
 
 describe('what a person says of one line', () => {
-  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'BOX_LABEL_AGAIN', words: 'did not come out', way: 'WORDS' }] }
-  const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'BOX_LABEL_AGAIN')]: 'The label is on the box' } }
+  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'BOX_LABEL_NOT_OUT', words: 'did not come out', way: 'WORDS' }] }
+  const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'BOX_LABEL_NOT_OUT')]: 'The label is on the box' } }
 
   it('"The label is on the box" is no answer about the garments without a label', () => {
-    expect(doorLines([item], said).map((line) => [line.code, line.done])).toEqual([['GARMENT_LABELS_OWED', false], ['BOX_LABEL_AGAIN', true]])
+    expect(doorLines([item], said).map((line) => [line.code, line.done])).toEqual([['GARMENT_LABELS_OWED', false], ['BOX_LABEL_NOT_OUT', true]])
     expect([asksWhy([item], said), doorHeld([item], said)]).toEqual([true, 'door.held.why'])
   })
   it('each goes into the history with its own words', () => {
-    expect(passedOf(item, { ...said, reason: 'The customer puts the labels on' })).toEqual({ override: { reason: 'The customer puts the labels on · The label is on the box', codes: ['GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'] } })
+    expect(passedOf(item, { ...said, reason: 'The customer puts the labels on' })).toEqual({ override: { reason: 'The customer puts the labels on · The label is on the box', codes: ['GARMENT_LABELS_OWED', 'BOX_LABEL_NOT_OUT'] } })
     const alone: DoorItem = { ...item, stops: [item.stops[1]!] }
-    expect([doorHeld([alone], said), passedOf(alone, said)]).toEqual([null, { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_AGAIN'] } }])
+    expect([doorHeld([alone], said), passedOf(alone, said)]).toEqual([null, { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } }])
   })
   it('printed after all, it needs no words any more; another question begins without them', () => {
-    expect(passedOf({ ...item, stops: [item.stops[1]!] }, { ...said, solved: [solvedKey(item, 'BOX_LABEL_AGAIN')] })).toEqual({})
+    expect(passedOf({ ...item, stops: [item.stops[1]!] }, { ...said, solved: [solvedKey(item, 'BOX_LABEL_NOT_OUT')] })).toEqual({})
     expect(nextDraft(said, false).said).toEqual({})
+  })
+})
+
+describe('a label on the box that is not true any more', () => {
+  const old: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'BOX_LABEL_AGAIN', words: 'not true any more', way: 'WORDS' }] }
+  const other: DoorItem = { ...old, id: 'sh-2', number: 'SH-2' }
+  const line = (...items: DoorItem[]) => doorLines(items, EMPTY_DRAFT)[0]!
+  it('nobody may say "it is on the box" of it: only of a new one that this window sent, for every box of the line', () => {
+    expect([mayBeOnBox(line(old), []), mayBeOnBox(line(old), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1']), mayBeOnBox(line(old, other), ['sh-1', 'sh-2'])]).toEqual([false, true, false, true])
+    expect(mayBeOnBox(line({ ...old, stops: [{ code: 'BOX_LABEL_NOT_OUT', words: 'did not come out', way: 'WORDS' }] }), [])).toBe(true)
+  })
+  it('"the new label is on the box" never passes the old one: the server asks about it again', () => {
+    const said: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(old, 'BOX_LABEL_AGAIN')]: 'The new label is on the box' } }
+    expect(passedOf(old, said)).toEqual({ override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } })
   })
 })
 
