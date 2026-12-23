@@ -228,6 +228,7 @@
       "customerHold": "The customer is on hold: look at the hold before you confirm",
       "noProduct": "A line has no product yet: read the text and pick it",
       "noPrice": "A line has no factory price yet",
+      "priceTold": "A price is still missing. Finance adds it.",
       "ask": "The customer asks: {what}",
       "cancel": "The customer asks to cancel the order",
       "held": "The order is on hold: {why}",
@@ -2160,6 +2161,7 @@
       "money": "Money ›",
       "changes": "Changes ›"
     },
+    "payment": "Waits for a payment. Finance knows more.",
     "deposit": {
       "open": "The deposit is open",
       "part": "The deposit is part paid"

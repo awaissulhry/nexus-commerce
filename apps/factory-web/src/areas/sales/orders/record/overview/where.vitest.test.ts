@@ -513,9 +513,11 @@ describe('F-OO-105: the strips drawn — the yes for its approver, asker and any
     expect(readOnly).not.toContain('<button')
     expect(readOnly).not.toContain('<a ')
     // owr-s2-f15dep (the Owner's word 2026-12-03): an open deposit is no strip — it waits on the customer in Requests & changes.
-    // Who reads no money (the production manager) is not told of it at all.
-    for (const id of ['f-oo-105-deposit', 'f-oo-105-deposit-manager']) expect(stripsOf(draw(id)), id).toBe('')
-    expect(textOf(draw('f-oo-105-deposit'))).toContain('The deposit is open')
+    // The production manager starts the work and reads no price: they read that it waits, without its name or an amount.
+    for (const id of ['f-oo-105-deposit', 'f-oo-105-deposit-manager']) {
+      expect(stripsOf(draw(id)), id).toBe('')
+      expect(textOf(draw(id)), id).toContain(id === 'f-oo-105-deposit' ? 'The deposit is open' : 'Waits for a payment. Finance knows more.')
+    }
     expect(textOf(draw('f-oo-105-deposit-manager'))).not.toContain('The deposit is open')
     // The credit hold's yes for its approver.
     const credit = textOf(stripsOf(draw('f-oo-105-credit')))

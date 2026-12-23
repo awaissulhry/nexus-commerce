@@ -1,3 +1,8 @@
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { sheetKeptBackWords } from '@nexus/factory-domain/production/print-start/checks'
+import { readsPeople } from '../../sales/portal-ordering/people'
+import { NAMES_MAX } from '../../sales/order-price/read'
+import { officePeopleWho } from '../../../platform/auth/who-may'
 import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -82,6 +87,17 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
     if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)))
 
+    // Who may press but not read measures prints no sheet: the window says so, and who prints it.
+    const scope = { companyId: order.companyId, partyId: order.partyId }
+    const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, scope)
+    if (!first && !seesSheets) {
+      const kept = await measurementFilesOf(db, lines)
+      if (kept.size > 0) {
+        const who = (await officePeopleWho(db, context.tenantId, (actor) => can(actor, SALES_MEASUREMENTS_VIEW, scope) && can(actor, PRODUCTION_PRINT_START, scope), serverClock.now())).slice(0, NAMES_MAX).map((person) => person.name)
+        for (const line of lines) if (kept.has(line.id)) { const said = sheetKeptBackWords(line.seq, who); extras.push({ code: 'SHEET_KEPT_BACK', workOrderNumber: null, words: said.en, said, params: { line: line.seq } }) }
+      }
+    }
+
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
     const basketsByLine = new Map<string, number>()
@@ -105,11 +121,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const called = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
-    const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
     // "Line 20 has no measures": whose they are is what the office asks next. A name, for the same reader alone.
     const aboutMeasures = new Set(answer.problems.flatMap((problem) => (MEASURE_CODES.has(problem.code) && problem.params?.line !== undefined ? [problem.params.line] : [])))
-    const whoOf = seesSheets && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
+    const whoOf = readsPeople(actorOf(context), scope) && aboutMeasures.size > 0 ? await namesByLine(db, order.partyId, lines.filter((line) => aboutMeasures.has(line.seq))) : new Map<number, string>()
     // owb-ss2b: page 1 of each line's design file is placed when a place is saved for it.
     const places = await placementsOf(db, order.id)
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.

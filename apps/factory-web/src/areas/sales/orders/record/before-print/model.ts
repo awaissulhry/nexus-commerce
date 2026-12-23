@@ -9,7 +9,7 @@ import { isMeasured } from '../print/model'
  * window. The checks are the print's own (one rule); here each gets the people whose job it is. A price that comes later never stops the print:
  * it stands last, as a thing to know.
  */
-export const SOLVERS = ['WAREHOUSE', 'COMPLIANCE', 'PRODUCTS', 'PRODUCTION', 'FINANCE', 'QUALITY', 'OFFICE', 'DECIDER'] as const
+export const SOLVERS = ['WAREHOUSE', 'COMPLIANCE', 'PRODUCTS', 'PRODUCTION', 'FINANCE', 'QUALITY', 'OFFICE', 'SALES', 'DECIDER'] as const
 export type Solver = (typeof SOLVERS)[number]
 
 export interface MissingRow {
@@ -30,6 +30,7 @@ const SOLVER: Readonly<Record<string, Solver>> = {
   CERTIFICATE: 'COMPLIANCE', CERTIFICATE_LATER: 'COMPLIANCE', COMPLIANCE_GATE: 'COMPLIANCE', LABEL_TEMPLATE: 'COMPLIANCE', NO_LABEL: 'COMPLIANCE', LABEL_RETIRED: 'COMPLIANCE',
   CREDIT_HOLD: 'FINANCE', CREDIT_WARN: 'FINANCE',
   HOLDS: 'QUALITY',
+  SHEET_KEPT_BACK: 'SALES',
   PRICE_YES_WAITS: 'DECIDER', PRICE_YES_NO: 'FINANCE',
   WORK_CENTRES: 'PRODUCTION', NO_WORK_CENTRE: 'PRODUCTION', MAKING_SITE: 'PRODUCTION', MAKING_SITE_INACTIVE: 'PRODUCTION', BASKETS: 'PRODUCTION',
   CUSTOMER_ASKS: 'OFFICE', DESIGN_WAITS: 'OFFICE', DESIGN_BEFORE: 'OFFICE', MADE_FOR: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', FIRST_YES_WAITS: 'OFFICE', REST_WITHOUT_YES: 'OFFICE', MEASUREMENTS: 'OFFICE', NO_START_SIZE: 'OFFICE', MEASURES_NOT_COMPARED: 'OFFICE', NO_MEASURE_COMPARED: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', SEVERAL_TO_MEASURE: 'OFFICE', SEVERAL_SHEETS: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
@@ -44,8 +45,8 @@ export interface MissingNames {
   readonly certificates?: readonly string[]
   /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
   readonly planned?: boolean
-  /** false: this person reads no money, so no price that is missing either (it stops no print). */
-  readonly readsMoney?: boolean
+  /** false: this person does not hear of a price that is missing (hearsMoneyWaits; it stops no print). */
+  readonly hearsWaits?: boolean
   /** How many materials the read of the stock names as short. */
   readonly short?: number
 }
@@ -67,7 +68,7 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
   if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
-  const price: MissingRow[] = names.readsMoney !== false && open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
+  const price: MissingRow[] = names.hearsWaits !== false && open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   // The customer's wish is read first.
   const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
   return [...[...byCode.values()].sort((a, b) => place(a) - place(b)), ...price]
@@ -88,7 +89,7 @@ export const printIsNext = (before: Pick<BeforePrint, 'checks' | 'stops'> | null
 export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boolean => order.status === 'CONFIRMED' && !order.chain.printedAt
 
 /** Where the solver works, under the company's prefix; null: on this page. */
-export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', QUALITY: '/quality/holds', DECIDER: '/home/approvals', OFFICE: null }
+export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', SALES: null, QUALITY: '/quality/holds', DECIDER: '/home/approvals', OFFICE: null }
 
 /** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
 export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {

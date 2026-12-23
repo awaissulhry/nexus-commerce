@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -77,6 +77,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   PRODUCT_RELEASE: 'STRUCTURE', // owr-ov-b3 (B9): WARN when the extra names the product's own code it may pass (`override`)
   SIZES_TO_FOLLOW: 'WARN', // owr-s2-ov2b (BLOCKS A11, A13): its known sizes print, the rest follow
   CERTIFICATE_LATER: 'WARN', // a line that waits for its sizes: its product has no certificate either, and that takes days
+  SHEET_KEPT_BACK: 'WARN', // who presses may not read measures: the sheet does not print, and the window says so
   // What of a line's own way the floor cannot do (baskets/own-way): the baskets are made, and go it as far as they can.
   WAY_NO_PLACE: 'WARN',
   WAY_TWICE: 'WARN',
@@ -268,6 +269,12 @@ export const sheetsOnOrderWords = (count: number): Words => ({
 export const certificateLaterWords = (product: string): Words => ({
   en: `${product} has no valid certificate yet. Its pieces cannot start without it, also when their sizes are there: a certificate takes days.`,
   it: `${product} non ha ancora un certificato valido. Senza, i suoi capi non possono partire, nemmeno quando ci sono le taglie: un certificato richiede giorni.`,
+})
+
+/** The line's sheet of measures does not print with this press: who presses may not read it. Never its file or whose it is; who may print it, by name. */
+export const sheetKeptBackWords = (seq: number, who: readonly string[]): Words => ({
+  en: `Line ${seq} has a sheet of measures. You may not print it. Ask ${who.length > 0 ? who.join(' or ') : 'a person who reads measures'}.`,
+  it: `La riga ${seq} ha un foglio di misure. Non puoi stamparlo tu. Chiedi a ${who.length > 0 ? who.join(' o ') : 'chi può leggere le misure'}.`,
 })
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */
