@@ -136,7 +136,7 @@ describe('a leaving that was taken back', () => {
       // Who pressed "It left" saw no payment: the history says who did, and when.
       expect(await lastOf(id, 'shipping.ship')).toMatchObject({ seenAtPacking: ['PAYMENT_DUE_AT_SHIP'] })
       expect(await lastOf(id, 'shipping.ship')).not.toHaveProperty('passedWarnings')
-      const undone = await post(`/shipping/shipments/${id}/undo-shipped`, { reason: 'The payment did not come' })
+      const undone = await post(`/shipping/shipments/${id}/undo-shipped`, { override: { reason: 'The payment did not come', codes: ['SHIP_UNDO'] } })
       expect(undone.status, undone.text).toBe(200)
       expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['warning/PAYMENT_DUE_AT_SHIP'])
       expect((await post(`/shipping/shipments/${id}/ship`, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).status).toBe(200)

@@ -245,7 +245,7 @@ describe('what the Shipping page reads of a packed shipment', () => {
     }
     expect(await leaves()).toEqual({ status: 409, asks: ['warning/PAYMENT_DUE_AT_SHIP'], now: 'PACKED' })
     expect(await leaves(['PAYMENT_DUE_AT_SHIP'])).toEqual({ status: 200, asks: [], now: 'SHIPPED' })
-    // The same with a new note for another day; and taken back after it, it is still not asked again.
+    // The same with a new note for another day. Taken back after it, it is asked again: why it came back may be just the payment.
     const later = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
     const packed = await post('warehouse', path(later.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], overrides: ['PAYMENT_DUE_AT_SHIP'], transport: { kind: 'OUR_DRIVER' } })
     expect(packed.status, packed.text).toBe(200)
@@ -254,7 +254,8 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect([fresh.status, fresh.body.left], fresh.text).toEqual([200, true])
     expect((await post('warehouse', `/shipping/shipments/${later.id}/undo-shipped`, { override: { reason: 'The wrong box was marked', codes: ['SHIP_UNDO'] } })).status).toBe(200)
     const again = await post('warehouse', `/shipping/shipments/${later.id}/ship`, {})
-    expect(again.status, again.text).toBe(200)
+    expect([again.status, again.body.error?.issues.map((issue: Json) => issue.path)], again.text).toEqual([409, ['warning/PAYMENT_DUE_AT_SHIP']])
+    expect((await post('warehouse', `/shipping/shipments/${later.id}/ship`, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).status).toBe(200)
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
   })
 
