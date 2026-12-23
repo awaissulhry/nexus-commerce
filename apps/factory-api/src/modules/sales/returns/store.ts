@@ -253,6 +253,14 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   return facts
 }
 
+/** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
+export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+
+/** The name of what a line took back, never the words a person typed on the row (a FREE row keeps the customer's when it is linked). Null: nothing sold is named. */
+export const soldAs = (sold: SoldFacts | undefined, size: string | null): string | null =>
+  sold?.invoiceLine?.description ?? (sold?.orderLine ? soldName({ description: sold.orderLine.description, style: sold.style?.name, colourway: sold.colourway?.name }, size) : null)
+
 export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }): string => `${line.salesOrderLineId ?? '-'}|${line.invoiceLineId ?? '-'}`
 
 /** The currency of what a line sold: the invoice's, else the order's. */
