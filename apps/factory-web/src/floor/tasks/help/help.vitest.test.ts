@@ -172,12 +172,15 @@ describe('a call for help never waits for a question', () => {
     expect(asked).toContain('Your call is sent.')
     expect(asked).toContain('Stitching')
     expect(drawn('call-where-said')).not.toContain('Where is the hurt person?')
+    // Any other call asks where who called is.
+    expect(drawn('call-where-other')).toMatch(/Where are you\?|Still at /)
+    expect(drawn('call-where-other')).not.toContain('hurt person?')
     expect(drawn('call-sent')).not.toContain('Where is the hurt person?')
   })
 
   it('with no network and nothing kept it says to call out loud; what was kept brings the buttons back, with no call and no person', () => {
     // The call for a person hurt goes all the same, so its button stands first and nothing says that nobody can be called.
-    expect(drawn('no-network')).toMatch(/A person is hurt: call for help[^]*No network now[^]*goes out by itself when the network is back\. Call out loud too\./)
+    expect(drawn('no-network')).toMatch(/Someone is hurt[^]*No network now[^]*goes out by itself when the network is back\. Call out loud too\./)
     expect(drawn('no-network')).not.toMatch(/nobody can be called/)
     expect(drawn('no-answer')).toContain('The office does not answer now')
     const store = new Map<string, string>()
@@ -228,8 +231,9 @@ describe('the ambulance stands on every page of Help', () => {
   })
 
   it('stands first where somebody is hurt or nobody can be called, else after what the page is for', () => {
+    // With no network the red button is first: the call goes by itself later. The number stands right under it.
     const first = (id: string, words: string) => drawn(id).indexOf(LINE) < drawn(id).indexOf(words)
-    expect([first('call-safety', 'By mistake'), first('no-network', 'Someone is hurt'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
+    expect([first('call-safety', 'By mistake'), first('no-network', 'No network now'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
     expect(first('tiles', 'Someone is hurt')).toBe(false)
   })
 
