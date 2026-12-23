@@ -117,7 +117,9 @@
       "late": "It did not come out. Print the PDF.",
       "again": "Try the printer again",
       "onIt": "The label is on the box",
-      "said": "You say the label is on the box. The history keeps it."
+      "said": "You say the label is on the box. The history keeps it.",
+      "newOnIt": "The new label is on the box",
+      "saidNew": "You say the new label is on the box. The history keeps it."
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",

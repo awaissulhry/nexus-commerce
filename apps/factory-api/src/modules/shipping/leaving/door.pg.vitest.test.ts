@@ -142,6 +142,9 @@ describe('"It left"', () => {
     expect(asked.body.error.issues[1].message).toMatch(/^The label of box 1 must be printed again/)
     await w.force(`UPDATE "WorkOrderSize" SET "labelsCountedFrom" = '2100-01-01' WHERE id = (SELECT "workOrderSizeId" FROM "ShipmentLine" WHERE "shipmentId" = $1 LIMIT 1)`, [id])
     expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    // There is a label on the box, the old one: to say so passes nothing.
+    const onTheBox = { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } }
+    expect(asks(await post(`/shipping/shipments/${id}/ship`, onTheBox))).toEqual(['override/BOX_LABEL_AGAIN'])
     expect((await print()).status).toBe(200)
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
@@ -155,7 +158,7 @@ describe('"It left"', () => {
     expect(printed.status, printed.text).toBe(201)
     await w.force(`UPDATE "PrintJob" SET status = 'FAILED' WHERE "printerId" = $1`, [printer])
     const asked = await post(`/shipping/shipments/${id}/ship`)
-    expect(asks(asked)).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(asked)).toEqual(['override/BOX_LABEL_NOT_OUT'])
     expect(asked.body.error.issues[0]).toMatchObject({ message: 'The label of box 1 did not come out of the printer.', words: { it: 'L’etichetta della scatola 1 non è uscita dalla stampante.' } })
     // The window of the door prints the boxes that are due: this one is.
     expect((await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due).toHaveLength(1)
@@ -164,7 +167,7 @@ describe('"It left"', () => {
     const again = await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: (await read()).due.map((box: Json) => box.parcelId) })
     expect(again.status, again.text).toBe(201)
     expect((await read()).prints).toEqual([expect.objectContaining({ state: 'WAITS' })])
-    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
     expect((await post(`/shipping/packing/${id}/cartons/marks/pdf`, { parcelIds: (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due.map((box: Json) => box.parcelId) })).status).toBe(200)
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
@@ -179,7 +182,7 @@ describe('"It left"', () => {
       await print(id)
       await last(id, 'FAILED')
       await print(id)
-      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
     }
     await last(mine, 'PRINTED')
     expect((await post(`/shipping/shipments/${mine}/ship`)).status).toBe(200)
@@ -190,11 +193,11 @@ describe('"It left"', () => {
     expect(await due()).toEqual([])
     await w.force(`UPDATE "PrintJob" j SET status = 'SENT', "createdAt" = j."createdAt" - interval '2 minutes' FROM "Parcel" p WHERE p.id = j."recordId" AND p."shipmentId" = $1`, [silent])
     await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = "marksPrintedAt" - interval '2 minutes' WHERE "shipmentId" = $1`, [silent])
-    expect(asks(await post(`/shipping/shipments/${silent}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(await post(`/shipping/shipments/${silent}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
     expect(await due()).toHaveLength(1)
     const reason = 'The label is on the box'
-    expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_AGAIN'] } })).status).toBe(200)
-    expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason } })
+    expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_NOT_OUT'] } })).status).toBe(200)
+    expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_NOT_OUT'], reason } })
   })
 })
 

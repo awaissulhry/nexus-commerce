@@ -833,6 +833,8 @@ describe('goods that leave our own warehouse', () => {
       }
       await filed('style.compliance_document_taken_back')
       expect(await papers()).toEqual([['OLD', false]])
+      // The wrong one was of another language, for want of the order's own; the right one comes in Italian: it stands there all the same.
+      await past(`UPDATE "ComplianceDocument" SET language = 'fr' WHERE id = '${right!.documentId}'`)
       await uploadDoc(seedA.quality.serialStyleId, seedA.quality.serialRevisionId, 'DECLARATION_OF_CONFORMITY', 'it', NEW)
       for (let again = 0; again < 2; again++) await filed('style.compliance_document_replaced')
       expect(await papers()).toEqual([['NEW', true], ['OLD', false]])
@@ -844,7 +846,7 @@ describe('goods that leave our own warehouse', () => {
       for (const other of others) await past(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'recordId', '${other}', 'storageKey', f."storageKey" || '${other}') FROM "StoredFile" f WHERE "recordType" = 'Shipment' AND "recordId" = '${sh2()}' AND sha256 = '${sha(RIGHT)}' LIMIT 1))`)
       const [first, ...rest] = [...others, sh2()].sort()
       const reached: string[] = []
-      const job = putRightPaperOn(files, system(), { styleId: seedA.quality.serialStyleId, kind: 'DECLARATION_OF_CONFORMITY', language: 'it', revision: 1 }, newId(), async (_files, _caller, shipment) => {
+      const job = putRightPaperOn(files, system(), { styleId: seedA.quality.serialStyleId, kind: 'DECLARATION_OF_CONFORMITY', revision: 1 }, newId(), async (_files, _caller, shipment) => {
         if (shipment.id === first) throw new Error('unreadable')
         reached.push(shipment.id)
         return { attached: 1, retained: 0, copies: [] }

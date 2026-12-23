@@ -11,16 +11,20 @@ describe('what is asked where goods leave', () => {
     // Printed is not on the garment yet: a label that nobody looked at is asked about in the same line.
     expect([labelsOwedCheck(0, 1)?.words, labelsOwedCheck(1, 3)?.words, labelsOwedCheck(0, 2)?.said?.it, labelsOwedCheck(0, 2)?.code]).toEqual(['Nobody has looked at the label of 1 garment yet.', '1 garment has no label yet. Nobody has looked at the labels of 3 garments yet.', 'Nessuno ha ancora guardato le etichette di 2 capi.', 'GARMENT_LABELS_OWED'])
     // A box nobody printed a label for is not asked about.
-    expect(boxLabelsCheck([{ seq: 1, printedBefore: false }])).toBeNull()
-    expect(boxLabelsCheck([{ seq: 1, printedBefore: true }, { seq: 2, printedBefore: false }])?.words).toMatch(/^The label of box 1 must be printed again/)
-    expect(boxLabelsCheck([{ seq: 3, printedBefore: true }, { seq: 1, printedBefore: true }])?.words).toMatch(/^The labels of boxes 1, 3 must be printed again/)
+    expect(boxLabelsCheck([{ seq: 1, printedBefore: false }])).toEqual([])
+    expect(boxLabelsCheck([{ seq: 1, printedBefore: true }, { seq: 2, printedBefore: false }])[0]?.words).toMatch(/^The label of box 1 must be printed again/)
+    expect(boxLabelsCheck([{ seq: 3, printedBefore: true }, { seq: 1, printedBefore: true }])[0]?.words).toMatch(/^The labels of boxes 1, 3 must be printed again/)
     // One that never came out says so, beside one that is not true any more.
-    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }])?.words).toBe('The label of box 2 did not come out of the printer.')
-    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }, { seq: 1, printedBefore: true }])?.said?.it).toBe('L’etichetta della scatola 1 va stampata di nuovo: quello che dice non è più vero. L’etichetta della scatola 2 non è uscita dalla stampante.')
+    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }])[0]?.words).toBe('The label of box 2 did not come out of the printer.')
+    // Each has a code of its own: a word about the one passes nothing of the other.
+    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }, { seq: 1, printedBefore: true }]).map((check) => [check.code, check.said?.it])).toEqual([
+      ['BOX_LABEL_AGAIN', 'L’etichetta della scatola 1 va stampata di nuovo: quello che dice non è più vero.'],
+      ['BOX_LABEL_NOT_OUT', 'L’etichetta della scatola 2 non è uscita dalla stampante.'],
+    ])
   })
 
   it('the papers of the law first, then the labels, then what the door asks', () => {
-    expect(inDoorOrder([fetched, boxLabelsCheck([{ seq: 1, printedBefore: true }])!, labelsOwedCheck(1)!, papers]).map((stop) => stop.code)).toEqual(['PPE_PAPERS_NOT_ON_FILE', 'GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN', 'COLLECTION_INCOMPLETE'])
+    expect(inDoorOrder([fetched, ...boxLabelsCheck([{ seq: 1, printedBefore: true }]), labelsOwedCheck(1)!, papers]).map((stop) => stop.code)).toEqual(['PPE_PAPERS_NOT_ON_FILE', 'GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN', 'COLLECTION_INCOMPLETE'])
   })
 
   it('one refusal names all of it; what was passed is not in it; nothing left is no refusal', () => {
