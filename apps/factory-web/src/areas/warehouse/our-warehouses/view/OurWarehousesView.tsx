@@ -142,6 +142,7 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
               </Tag>
             )}
             {row.gone > 0 ? <Tag>{t('flag.gone', { count: row.gone })}</Tag> : null}
+            {row.asked > 0 ? <Tag tone="info">{t('flag.asked', { count: row.asked })}</Tag> : null}
             {row.border ? (
               <Tag tone={row.border.destination === 'EXPORT' ? 'warning' : 'neutral'}>
                 <Globe2 size={12} aria-hidden /> {t(`flag.border.${row.border.destination}`, { country: countryName(row.border.to, locale) })}
@@ -158,12 +159,12 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
             )}
           </span>
         </div>
-        {here && model.acts.sendOn && row.pieces > (row.gone > 0 ? 0 : 1) ? (
+        {here && model.acts.sendOn && row.pieces > (row.gone + row.asked > 0 ? 0 : 1) ? (
           <Button size="sm" onClick={() => actions.onPieces?.(row.shipmentId)}>
             <PackageOpen size={14} aria-hidden /> {t('act.pieces')}
           </Button>
         ) : null}
-        {here && model.acts.sendOn && row.gone === 0 ? (
+        {here && model.acts.sendOn && row.gone + row.asked === 0 ? (
           <Button size="sm" onClick={() => actions.onSendOn?.(row.shipmentId)}>
             <Truck size={14} aria-hidden /> {t('act.sendOn')}
           </Button>

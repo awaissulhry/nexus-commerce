@@ -58,6 +58,13 @@ export const SEED_DAY: BusinessDate = '2026-11-15'
  */
 export const HAPPENED_BY: BusinessDate = '2026-12-04'
 
+/**
+ * The garments the seeds released have their label, sewn on as it was done then: labels are counted from this moment on (WorkOrderSize
+ * `labelsCountedFrom`), so nobody is asked for the label of a seeded garment when it leaves. A seed sets it where it makes the size (a released one
+ * is frozen); what is released later, in a test or by hand, owes its label as always.
+ */
+export const LABELS_COUNTED_SINCE = new Date('2026-12-05T00:00:00.000Z')
+
 const ZONE = 'Europe/Rome'
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 let fixedShift: number | undefined

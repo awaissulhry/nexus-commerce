@@ -1,6 +1,7 @@
 import type { CommandTx } from '../../../core/command'
 import { askedAddressOf } from '../packages/store'
 import type { ShipmentHeader } from '../store'
+import { partsStand } from '../warehouse-parts/store'
 import { legOf } from './store'
 
 /**
@@ -17,10 +18,24 @@ export interface Way {
   readonly since: Date | null
 }
 
+/** Where the customer wants them, behind our warehouse: a package the customer asked for says it; else the order does. */
+export const customerAddressOf = async (db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>): Promise<unknown> =>
+  (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
+
 export async function wayOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'siteId' | 'shipTo' | 'salesOrderId' | 'shippedAt'>): Promise<Way> {
   const leg = await legOf(db, shipment.id)
   if (!leg?.arrivedAt) return { siteId: shipment.siteId, shipTo: shipment.shipTo, leftAt: shipment.shippedAt, since: null }
-  // A package the customer asked for says where these goods go; else the order does.
-  const shipTo = (await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null
-  return { siteId: leg.warehouseSiteId, shipTo, leftAt: leg.forwardedAt, since: leg.arrivedAt }
+  return { siteId: leg.warehouseSiteId, shipTo: await customerAddressOf(db, shipment), leftAt: leg.forwardedAt, since: leg.arrivedAt }
+}
+
+/**
+ * Whether a customs paper made at that moment is for the border the goods cross NOW. One made for the way to our warehouse names another
+ * address and another value: at the border behind it, it is a wrong paper. Once pieces left our warehouse on their own, each has papers of its
+ * own and none is for the whole. EVERY reader of a shipment's customs papers asks it: the list of papers, the driver's pack, the broker's
+ * pack and link, the export page.
+ */
+export async function forThisBorder(db: CommandTx, shipment: Parameters<typeof wayOf>[1]): Promise<(madeAt: Date) => boolean> {
+  if (await partsStand(db, shipment.id)) return () => false
+  const { since } = await wayOf(db, shipment)
+  return (madeAt) => since === null || madeAt.getTime() >= since.getTime()
 }

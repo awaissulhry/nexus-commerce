@@ -1,6 +1,7 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
 import { CUSTOMS_REFUSAL_WORDS, EXIT_ALERT_DAYS, exitDaysLeft, exitDueAt, exitOverdue, isEuState, type CustomsRefusal, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
+import { forThisBorder } from '../warehouse-leg/way'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { mayOn } from '../access'
 import { declarationOf, type DeclarationRow } from './declarations'
@@ -64,6 +65,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
   return caller.withClient(async (db) => {
     const facts = await customsFactsOf(db, shipment)
     const documents = await customsDocumentsOf(db, shipment)
+    const ofThisWay = await forThisBorder(db, shipment)
     const row = await declarationOf(db, shipment.id)
     const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { brokerPackOn: true } })
     const held = papersHeld(shipment, facts)
@@ -86,14 +88,14 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
       papers: {
         held,
         heldWords: held ? heldWords(held, facts) : null,
-        commercialInvoice: versions('COMMERCIAL_INVOICE').map((document, index) => documentView(document, index === 0)),
+        commercialInvoice: versions('COMMERCIAL_INVOICE').map((document, index) => documentView(document, index === 0 && ofThisWay(document.createdAt))),
         postalForm: {
           suggested: choice?.form ?? null,
           because: choice?.because ?? [],
           becauseWords: choice?.words ?? [],
           held: postal,
           heldWords: postal ? (postal === 'CUSTOMS_DATA' ? 'Every style on a CN 22 or CN 23 needs its net weight.' : CUSTOMS_REFUSAL_WORDS[postal]) : null,
-          versions: ofKinds(['CN22', 'CN23']).map((document, index) => documentView(document, index === 0)),
+          versions: ofKinds(['CN22', 'CN23']).map((document, index) => documentView(document, index === 0 && ofThisWay(document.createdAt))),
         },
       },
       declaration: row ? await declarationView(db, row, facts.leftAt, now) : null,

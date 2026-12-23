@@ -7,7 +7,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { PAPERS_NS } from '../papers-needed/model'
 import type { Pieces } from './api'
-import { bodyOf, chosen, crossesBorder, customsActOf, CUSTOMS_WHY, draftOf, everything, goodsLine, numbersToChoose, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft } from './model'
+import { bodyOf, chosen, crossesBorder, customsActOf, CUSTOMS_WHY, draftOf, everything, goodsLine, numbersToChoose, piecesHeld, piecesProblem, PIECES_NS, withPackage, withWeight, type PiecesDraft } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 import { SentPiecesView } from './view/SentPiecesView'
 import en from '../../../../messages/en/send-pieces.json'
@@ -56,11 +56,34 @@ describe('the window', () => {
     expect(piecesHeld(facts(), ready({ carrier: ' ' }))).toBe('held.carrier')
     expect(piecesHeld(facts(), ready({ by: 'SENDER', carrier: '' }))).toBeNull()
     expect(piecesHeld(facts(), ready({ weight: 'x' }))).toBe('held.weight')
+    // They fetch it: the name of who takes it goes with the press.
+    expect(piecesHeld(facts(), ready({ by: 'RECIPIENT' }))).toBe('why.WHO_TAKES')
+    expect(piecesHeld(facts(), ready({ by: 'RECIPIENT', taker: { name: 'Seed Driver', plate: '??' } }))).toBe('held.plate')
+    expect(bodyOf(facts(), ready({ by: 'RECIPIENT', taker: { name: ' Seed Driver ', plate: '' } }), null)).toMatchObject({ transportBy: 'RECIPIENT', collectedBy: { name: 'Seed Driver' } })
+    expect('collectedBy' in bodyOf(facts(), ready(), null)).toBe(false)
     expect(piecesHeld(facts({ paymentDue: true }), ready())).toBe('held.unpaid')
     expect(piecesHeld(facts({ held: { code: 'IN_PACKAGE' } }), ready())).toBe('why.IN_PACKAGE')
     expect(piecesHeld(facts(), ready())).toBeNull()
     expect(bodyOf(facts(), ready({ number: ' SEED-1 ' }), 'file-1')).toMatchObject({ version: 7, pieces: [{ shipmentLineId: 'a', quantity: 1 }], to: { name: 'Seed Racing' }, carrierName: 'Seed Courier', trackingNumber: 'SEED-1', grossWeightKg: '1.5', labelFileId: 'file-1' })
     expect(bodyOf(facts({ paymentDue: true }), ready({ unpaid: true }), null).overrides).toEqual(['PAYMENT_DUE_AT_SHIP'])
+  })
+
+  it('for a package: exactly its pieces, its address and its courier; without one, only what no package asks for', () => {
+    const wants = { id: 'pack-7', seq: 7, pieces: [{ shipmentLineId: 'a', quantity: 1 }], to: { ...shop, name: 'Made-up Rider', city: 'Demotown', country: '' }, transportBy: 'CARRIER' as const, carrierName: 'Seed Express', ownLabel: null }
+    const of = facts({ packages: [wants], goods: [{ ...facts().goods[0]!, free: 1 }, { ...facts().goods[1]!, free: 1 }] })
+    const draft = { ...draftOf(of, 'en', 'pack-7'), weight: '1', weighed: true }
+    expect(draft).toMatchObject({ forPackage: 'pack-7', pieces: { a: 1 }, to: 'typed', typed: { name: 'Made-up Rider', country: 'IT' }, by: 'CARRIER', carrier: 'Seed Express' })
+    expect(piecesHeld(of, draft)).toBeNull()
+    expect(bodyOf(of, draft, null)).toMatchObject({ packageId: 'pack-7', pieces: [{ shipmentLineId: 'a', quantity: 1 }], to: { name: 'Made-up Rider', city: 'Demotown' }, carrierName: 'Seed Express' })
+    // They fetch it and said no address: the window asks for one as ever.
+    const fetched = { ...wants, to: { ...shop, name: '', line1: '', city: '', country: '' }, transportBy: 'RECIPIENT' as const, carrierName: null }
+    expect(draftOf(facts({ packages: [fetched] }), 'en', 'pack-7')).toMatchObject({ forPackage: 'pack-7', to: 0, by: 'RECIPIENT' })
+    // It went away meanwhile.
+    expect(piecesHeld(facts(), draft)).toBe('why.PACKAGE_MOVED')
+    const none = withPackage(of, draft, null, 'en')
+    expect([none.forPackage, none.pieces, none.to, 'packageId' in bodyOf(of, ready({}, of), null)]).toEqual([null, {}, 0, false])
+    expect(everything(of)).toEqual({ a: 1, b: 1 })
+    expect(piecesProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/PIECES_ASKED', message: 'x' }]))).toEqual({ key: 'why.PIECES_ASKED', detail: null, reload: true })
   })
 
   it('garments with a number: which one, only when there is a choice', () => {
@@ -114,6 +137,8 @@ describe('its words', () => {
     const part = { id: 'p', seq: 1, pieces: 1, goods: [{ name: 'Rider suit', colour: 'black', size: '50', quantity: 1, serials: [] }], to: { ...shop, name: 'Made-up Rider' }, transportBy: 'CARRIER' as const, carrierName: 'Seed Courier', trackingNumber: 'SEED-1', note: { id: 'n', number: '15/2026', live: true }, sentAt: '2026-12-22T10:00:00.000Z', takenBackAt: null, back: null }
     const list = draw(createElement(SentPiecesView, { facts: facts({ left: 2, parts: [part, { ...part, id: 'q', takenBackAt: '2026-12-22T11:00:00.000Z', note: { ...part.note, live: false } }] }) }))
     for (const words of ['2 of 3 are still there', 'Rider suit black, 50', 'Made-up Rider, Milano', 'Seed Courier SEED-1', 'note 15/2026', 'taken back', 'Send pieces…']) expect(list).toContain(words)
+    const came = draw(createElement(SentPiecesView, { facts: facts({ left: 2, parts: [{ ...part, arrivedAt: '2026-12-22T12:00:00.000Z', package: { id: 'pack-7', seq: 7 } }] }) }))
+    expect([list.split('It arrived').length - 1, came.includes('It arrived'), came.includes('Package 7'), came.includes('arrived 22')]).toEqual([1, false, true, true])
     // Not ours to show: a shipment that goes through no warehouse, or one on its way with nothing sent.
     expect(draw(createElement(SentPiecesView, { facts: facts({ warehouse: null }) }))).toBe('')
     expect(draw(createElement(SentPiecesView, { facts: facts({ held: { code: 'NOT_THERE' } }) }))).toBe('')

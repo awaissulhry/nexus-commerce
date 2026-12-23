@@ -22,7 +22,9 @@
     "less": "Uno in meno",
     "more": "Uno in più",
     "numbers_one": "Quale parte? {piece}",
-    "numbers_other": "Quali {count} partono? {piece}"
+    "numbers_other": "Quali {count} partono? {piece}",
+    "asked_one": "{count} è per un pacco",
+    "asked_other": "{count} sono per un pacco"
   },
   "to": {
     "title": "A chi?",
@@ -42,7 +44,10 @@
     "name": "Corriere",
     "number": "Numero di tracciamento",
     "later": "Puoi aggiungerlo dopo",
-    "label": "Aggiungi l’etichetta del corriere"
+    "label": "Aggiungi l’etichetta del corriere",
+    "taker": "Chi lo prende?",
+    "plate": "Targa dell’auto",
+    "plateHint": "Puoi lasciarla vuota"
   },
   "weight": {
     "title": "Peso",
@@ -61,7 +66,9 @@
     "address": "Completa l’indirizzo.",
     "carrier": "Indica il corriere.",
     "weight": "Indica il peso.",
-    "unpaid": "C’è un pagamento aperto: conferma che parte lo stesso."
+    "unpaid": "C’è un pagamento aperto: conferma che parte lo stesso.",
+    "open": "Spunta che parte lo stesso.",
+    "plate": "Scrivi la targa solo con lettere e numeri."
   },
   "why": {
     "NO_LEG": "Questa spedizione non passa dal nostro magazzino.",
@@ -78,15 +85,21 @@
     "NOTE_RIGHT": "Non puoi fare o annullare un documento di trasporto. Chiedi a chi può.",
     "TAKEN_BACK": "È già stata ripresa.",
     "OVER": "La spedizione è arrivata: questo resta com’è.",
-    "PARTS_LEFT": "Alcuni capi sono già partiti: spedisci il resto allo stesso modo."
+    "PARTS_LEFT": "Alcuni capi sono già partiti: spedisci il resto allo stesso modo.",
+    "PIECES_ASKED": "Un pacco del cliente aspetta alcuni di questi. Spediscili con quello, o scegline altri.",
+    "PACKAGE_MOVED": "Il pacco è cambiato. Guarda di nuovo.",
+    "CAME": "È arrivato. Di’ prima che non è arrivato.",
+    "CAME_ALREADY": "Qualcuno l’ha già detto.",
+    "WHOLE_ASKED": "Un pacco aspetta alcuni di questi capi. Spedisci prima quelli.",
+    "ANSWERED_NOW": "Qualcuno sta lavorando ora sui pacchi di questo cliente. Premi di nuovo.",
+    "WHO_TAKES": "Di’ chi lo prende."
   },
   "problem": {
     "lost": "Nessuna risposta. Riprova.",
     "moved": "Qualcuno ha cambiato questa spedizione. Guarda di nuovo.",
     "forbidden": "Non puoi farlo. Chiedi al magazzino.",
     "not_found": "Non c’è più.",
-    "said": "Non ha funzionato",
-    "law": "Non può ancora partire: manca un documento di legge."
+    "said": "Non ha funzionato"
   },
   "done": {
     "sent_one": "{count} capo è partito. Restano {left}.",
@@ -96,7 +109,11 @@
     "note": "Documento di trasporto {number}.",
     "notOpened": "Il documento non si è aperto: stampalo dalla spedizione.",
     "undone_one": "{count} capo è di nuovo nel nostro magazzino.",
-    "undone_other": "{count} capi sono di nuovo nel nostro magazzino."
+    "undone_other": "{count} capi sono di nuovo nel nostro magazzino.",
+    "arrived_one": "{count} capo è arrivato.",
+    "arrived_other": "{count} capi sono arrivati.",
+    "notArrived_one": "{count} capo è di nuovo in viaggio.",
+    "notArrived_other": "{count} capi sono di nuovo in viaggio."
   },
   "card": {
     "left": "{left} su {all} sono ancora qui",
@@ -106,7 +123,10 @@
     "more": "Altro",
     "note": "documento {number}",
     "noteGone": "documento {number} annullato",
-    "isBack": "ripresa"
+    "isBack": "ripresa",
+    "arrived": "È arrivato",
+    "notArrived": "Non è arrivato",
+    "arrivedAt": "arrivato {at}"
   },
   "back": {
     "title_one": "Riprendere {count} capo?",
@@ -145,5 +165,19 @@
       "NOT_EXPORT": "Questi capi non passano una frontiera doganale.",
       "NO_DESTINATION": "L’indirizzo non ha un paese."
     }
+  },
+  "asks": {
+    "title": "Spediscilo lo stesso"
+  },
+  "pack": {
+    "which": "Per un pacco, o no?",
+    "name": "Pacco {seq}",
+    "noNumber": "Un pacco del cliente",
+    "none": "Non per un pacco",
+    "noneFree": "Tutto ciò che c’è è già chiesto.",
+    "free_one": "{count} capo è libero",
+    "free_other": "{count} capi sono liberi",
+    "label": "L’etichetta del cliente si stampa insieme.",
+    "noLabel": "L’etichetta del cliente non è ancora arrivata."
   }
 }

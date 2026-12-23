@@ -114,7 +114,14 @@ async function leftDraft(tx: CommandTx, packageId: string, shipment: { readonly 
 
 /** Goods of our warehouse: the package that asked for this whole shipment, when one did. */
 const askedFor = (tx: CommandTx, shipmentId: string) =>
-  tx.packageLine.findFirst({ where: { warehouseShipmentId: shipmentId, takenOutAt: null, package: { state: 'CONFIRMED' }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] }, select: { packageId: true } })
+  tx.packageLine.findFirst({ where: { warehouseShipmentId: shipmentId, boxPieces: false, takenOutAt: null, package: { state: 'CONFIRMED' }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] }, select: { packageId: true } })
+/** Some pieces that left our warehouse on their own: the package they left with, when they were of one. */
+const leftWith = (tx: CommandTx, partId: string) => tx.packageLine.findFirst({ where: { warehousePartId: partId, takenOutAt: null }, select: { packageId: true } })
+/** The last the customer heard of the way of this package was that goods left. */
+async function toldThatItLeft(tx: CommandTx, packageId: string): Promise<boolean> {
+  const last = await tx.notification.findFirst({ where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, messageKey: { in: ['portal.package.left', 'portal.package.box_left', 'portal.package.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+  return last !== null && last.messageKey !== 'portal.package.not_left'
+}
 
 const byTheCustomer = (event: EventEnvelope): boolean => event.source.startsWith('portal')
 
@@ -155,8 +162,7 @@ export const PACKAGE_RULES: readonly PartnerRule[] = Object.freeze([
       if (event.from !== 'SHIPPED' || event.to !== 'PACKED') return []
       const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { packageId: true, shippedAt: true } })
       if (!shipment?.packageId || shipment.shippedAt !== null) return []
-      const last = await context.tx.notification.findFirst({ where: { recordType: 'Package', recordId: shipment.packageId, partyId: { not: null }, messageKey: { in: ['portal.package.left', 'portal.package.box_left', 'portal.package.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
-      const pack = last && last.messageKey !== 'portal.package.not_left' ? await readPackage(context.tx, shipment.packageId) : null
+      const pack = (await toldThatItLeft(context.tx, shipment.packageId)) ? await readPackage(context.tx, shipment.packageId) : null
       return pack ? [told(pack, 'portal.package.not_left')] : []
     },
   },
@@ -184,6 +190,40 @@ export const PACKAGE_RULES: readonly PartnerRule[] = Object.freeze([
       if (!pack) return []
       const boxes = (await boxesOfPackages(context.tx, [pack])).get(pack.id) ?? []
       return boxes.every((box) => box.status === 'DELIVERED') ? [told(pack, 'portal.package.arrived')] : []
+    },
+  },
+  {
+    // Some pieces of a box in our warehouse, that a package asked for (records.ts tells of those nobody asked for).
+    name: 'portalNews.packagePiecesLeft',
+    events: ['shipment.part_sent'],
+    async drafts(context, raw) {
+      const { partId } = raw as { partId: string }
+      const asked = await leftWith(context.tx, partId)
+      const part = asked ? await context.tx.shipmentWarehousePart.findUnique({ where: { id: partId }, select: { carrierName: true, takenBackAt: true } }) : null
+      const draft = asked && part && part.takenBackAt === null ? await leftDraft(context.tx, asked.packageId, { carrierName: part.carrierName, expectedDeliveryAt: null }) : null
+      return draft ? [draft] : []
+    },
+  },
+  {
+    // Marked too early: only who was told that they left hears of it, once.
+    name: 'portalNews.packagePiecesNotLeft',
+    events: ['shipment.part_taken_back'],
+    async drafts(context, raw) {
+      const { packageId } = raw as { packageId?: string | null }
+      const pack = packageId && (await toldThatItLeft(context.tx, packageId)) ? await readPackage(context.tx, packageId) : null
+      return pack ? [told(pack, 'portal.package.not_left')] : []
+    },
+  },
+  {
+    name: 'portalNews.packagePiecesArrived',
+    events: ['shipment.part_arrived'],
+    async drafts(context, raw) {
+      const event = raw as { partId: string; arrived: boolean }
+      const asked = event.arrived ? await leftWith(context.tx, event.partId) : null
+      const pack = asked ? await readPackage(context.tx, asked.packageId) : null
+      if (!pack) return []
+      const boxes = (await boxesOfPackages(context.tx, [pack])).get(pack.id) ?? []
+      return boxes.length > 0 && boxes.every((box) => box.status === 'DELIVERED') ? [told(pack, 'portal.package.arrived')] : []
     },
   },
 ])
