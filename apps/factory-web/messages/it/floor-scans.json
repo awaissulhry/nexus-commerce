@@ -45,8 +45,8 @@
       "open": "Apri Collaudo finale"
     },
     "NOT_CHECKED": {
-      "message": "{code} non è ancora controllato: il suo prodotto ha un Collaudo finale.",
-      "fix": "Riportalo a Qualità."
+      "message": "{code} non è ancora controllato.",
+      "fix": "Riportalo alla Qualità. Si imballa dopo il controllo."
     },
     "PREVIOUS_NOT_REPORTED": {
       "message": "L'operazione precedente non è ancora segnalata.",

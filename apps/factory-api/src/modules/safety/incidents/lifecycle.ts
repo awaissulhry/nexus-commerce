@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, severityOfKind, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
@@ -9,6 +9,7 @@ import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access
 import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
 import { keepFatalBell, questionOf } from './owed'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
+import { refusedWaitsAgainInCommand } from './refused-reports'
 import { UNNAMED_HURT } from './store'
 
 /**
@@ -103,7 +104,9 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
       if (injured > 0) refuse(refusalOf('STAYS_INJURY', 'kind'))
     }
     const severity = body.severity !== undefined ? body.severity : row.severity
-    if (severity === 'FATAL' && (body.kind ?? row.kind) !== 'INJURY') refuse(refusalOf('FATAL_IS_INJURY', body.severity !== undefined ? 'severity' : 'kind'))
+    // Asked where the kind or the severity changes: the other words of an old report stay free.
+    const wrongKind = body.kind === undefined && body.severity === undefined ? null : severityOfKind(body.kind ?? (row.kind as IncidentKind), severity as IncidentSeverity | null)
+    if (wrongKind) refuse(refusalOf(wrongKind, body.severity !== undefined ? 'severity' : 'kind'))
     const data = {
       ...(body.kind !== undefined ? { kind: body.kind } : {}),
       ...(occurredAt ? { occurredAt } : {}),
@@ -197,6 +200,8 @@ export function cancelIncident(caller: CommandCaller, incidentId: string, body: 
     // Made of a call for help and taken back as a mistake: the call has no report any more and waits again.
     const { helpCallId } = await tools.tx.incident.findUniqueOrThrow({ where: { id: row.id }, select: { helpCallId: true } })
     if (helpCallId) await callWaitsAgainInCommand(tools, helpCallId, row)
+    // Made of a report that had not arrived: that one waits again.
+    await refusedWaitsAgainInCommand(tools, row.id)
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
     await keepFatalBell(tools, row)

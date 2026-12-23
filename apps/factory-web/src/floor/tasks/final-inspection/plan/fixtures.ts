@@ -242,6 +242,7 @@ export function planCases(base: Base, order: OrderModel, frame: FrameOf) {
       model: onBench(bench({ section: 'serial', sheet: sheet({ identity: { ...sheet().identity, matched: 6, scans: 8, unknown: ['SN-D-009911'], noNumber: 1, ok: false, done: true } }) })),
       note: 'QHS-052: a missing or wrong number fails the lot; Take back corrects a misread.',
     },
+    { id: 'w2b-labels-later', label: 'W2b — No label yet: they come after this inspection', model: onBench(bench({ section: 'serial', sheet: sheet({ identity: { ...sheet().identity, target: 0, done: true, later: true } }) })) },
     { id: 'w2b-batch', label: 'W2b — Batch check done', model: onBench(bench({ section: 'serial', sheet: sheet({ identity: { ...sheet().identity, mode: 'BATCH', target: 1, matched: 1, scans: 1, done: true, ok: true, batchNumber: 'B-DEMO-26-041' } }) })) },
     {
       id: 'w2b-photos',

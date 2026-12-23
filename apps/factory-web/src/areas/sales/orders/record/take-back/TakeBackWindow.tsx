@@ -61,7 +61,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
     const why = words ? { reason: words } : {}
     try {
       if (act.kind === 'CONFIRM') await takeConfirmBack(api, orderId, why, key)
-      else if (act.kind === 'PRINT') await takePrintBack(api, orderId, why, key)
+      else if (act.kind === 'PRINT') await takePrintBack(api, orderId, { ...why, ...(act.print ? { printId: act.print.id } : {}) }, key)
       else if (act.kind === 'CANCEL' || act.kind === 'CLOSE') await takeEndBack(api, orderId, act.kind === 'CANCEL' ? 'cancel' : 'close', why, key)
       else if (act.kind === 'PROMISE') await changePromise(api, orderId, { version: read.version, promiseDate: act.from!, reason: words || f('tb.promiseReason') }, key)
       else await setPriority(api, orderId, { version: read.version, priorityLevel: act.from as 'NORMAL', ...(act.from === 'URGENT' ? { urgentReason: f('tb.priorityReason') } : {}) }, key)

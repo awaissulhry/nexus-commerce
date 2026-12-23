@@ -107,7 +107,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
           {draft.customer ? (
             <Field label={t('in.customer')}>
               <span className="fw-mci-who">
-                <b className="fw-fin-ellipsis">{draft.customer.name}</b>
+                <b className="fw-mci-name">{draft.customer.name}</b>
                 <Button size="sm" variant="link" onClick={() => actions?.onPick?.(null)}>
                   {t('in.other')}
                 </Button>
@@ -145,7 +145,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               model.customers.found.map((row) => (
                 <li key={row.id}>
                   <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId })}>
-                    <b className="fw-fin-ellipsis">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
+                    <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
                   </Button>
                 </li>
               ))

@@ -33,11 +33,34 @@ const post = (url: string, body: Json = {}) => w.office('warehouse', 'POST', url
 const asks = (answer: { status: number; body: Json }): string[] => (answer.status === 409 ? answer.body.error.issues.map((issue: Json) => issue.path) : [`status ${answer.status}`])
 /** The garments of this size have no label: they were released before it was on them. */
 const without = (cellId: string) => w.force(`UPDATE "WorkOrderSize" SET "labelsCountedFrom" = NULL WHERE id = $1`, [cellId])
+/**
+ * The check these garments were released from, as it was signed (what it says of the bag and the papers is good), and labels for all of them but
+ * `less`, printed `at`. Gives the way back: the tests share one check.
+ */
+async function checkedAndPrinted(cellId: string, points: readonly Json[], at: string, less = 0): Promise<() => Promise<void>> {
+  await without(cellId)
+  const [check] = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i JOIN "QualityRelease" r ON r."inspectionId" = i.id WHERE r."workOrderSizeId" = $1 LIMIT 1`, [cellId])
+  await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify([...points, ...['HANGTAGS', 'USER_INFORMATION', 'PACKAGING'].map((code) => ({ code, ok: true, note: null }))])])
+  const label = newId()
+  await w.force(
+    `INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "createdAt") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, c.id, 'PRINT', 'BATCH', (SELECT sum(r.quantity)::int - $4 FROM "QualityRelease" r WHERE r."workOrderSizeId" = c.id), w."batchNumber", $3::timestamptz FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
+    [label, cellId, at, less],
+  )
+  return async () => {
+    await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify(check!.checklist)])
+    await w.force(`DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND (id = $2 OR kind = 'LOOKED')`, [cellId, label])
+  }
+}
+const NOW = () => w.h.clock.now().toISOString()
+const points = (codes: readonly string[], ok: boolean | null): Json[] => codes.map((code) => ({ code, ok, note: null }))
+const card = async (id: string): Promise<Json> => (await w.office('warehouse', 'GET', `/production/serials/owed?shipmentId=${id}`)).body
+const looked = async (id: string, cellId: string, quantity: number) => (await post('/production/serials/owed/looked', { workOrderSizeId: cellId, shipmentId: id, quantity })).status
+const forward = (id: string) => post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })
 const lastOf = async (id: string, action: string): Promise<Json> => (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2 ORDER BY at DESC, id DESC LIMIT 1`, [id, action]))[0]!.after
 
 /** Packed, with no delivery note (its invoice travels with it), so the app prints nothing by itself. */
-async function packed(way?: { readonly ourWarehouse: true }): Promise<{ id: string; cellId: string }> {
-  const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+async function packed(way?: { readonly ourWarehouse: true }, line = w.lines.alpha2.BLK): Promise<{ id: string; cellId: string }> {
+  const cellId = await w.release(line, '50', 2)
   const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }], ...(way ? { destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } } : {}) })
   expect(made.status, made.text).toBe(201)
   const id = made.body.shipment.id as string
@@ -94,30 +117,38 @@ describe('"It left"', () => {
     }
   })
 
-  it('a label that came after the check and that nobody looked at stands in the same line; one press on its card, and they leave without a word', async () => {
+  it.each([
+    ['the check says that no label was there', points(LABEL_POINTS, null)],
+    ['a sampling plan asked nothing of labels', points(['SEAMS'], true)],
+    ['the label points were ticked before the label was there', points(LABEL_POINTS, true)],
+  ])('a label that came after the check and that nobody looked at stands in the same line; one press, and they leave without a word: %s', async (_case, checklist) => {
     const { id, cellId } = await packed()
-    await without(cellId)
-    const label = newId()
-    const [check] = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i JOIN "QualityRelease" r ON r."inspectionId" = i.id WHERE r."workOrderSizeId" = $1 LIMIT 1`, [cellId])
+    const back = await checkedAndPrinted(cellId, checklist, NOW())
     try {
-      // The check was signed while no label was there (its bag and its papers were); every released garment has its label since.
-      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify([...LABEL_POINTS.map((code) => ({ code, ok: null, note: null })), ...['HANGTAGS', 'USER_INFORMATION', 'PACKAGING'].map((code) => ({ code, ok: true, note: null }))])])
-      await w.force(
-        `INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, c.id, 'PRINT', 'BATCH', (SELECT sum(r.quantity)::int FROM "QualityRelease" r WHERE r."workOrderSizeId" = c.id), w."batchNumber" FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
-        [label, cellId],
-      )
       const asked = await post(`/shipping/shipments/${id}/ship`)
       expect(asks(asked)).toEqual(['override/GARMENT_LABELS_OWED'])
       expect(asked.body.error.issues[0]).toMatchObject({ message: 'Nobody has looked at the labels of 2 garments yet.', words: { it: 'Nessuno ha ancora guardato le etichette di 2 capi.' } })
       // Who packs has them in the hands, and says it on the card of that window.
-      const card = await w.office('warehouse', 'GET', `/production/serials/owed?shipmentId=${id}`)
-      expect(card.body).toMatchObject({ total: 0, toLook: 2, lines: [{ workOrderSizeId: cellId, may: { look: true } }] })
-      expect((await post('/production/serials/owed/looked', { workOrderSizeId: cellId, shipmentId: id, quantity: 2 })).status).toBe(200)
+      expect(await card(id)).toMatchObject({ total: 0, toLook: 2, lines: [{ workOrderSizeId: cellId, may: { look: true } }] })
+      expect(await looked(id, cellId, 2)).toBe(200)
       const gone = await post(`/shipping/shipments/${id}/ship`)
       expect(gone.status, gone.text).toBe(200)
     } finally {
-      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify(check!.checklist)])
-      await w.force(`DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND (id = $2 OR kind = 'LOOKED')`, [cellId, label])
+      await back()
+    }
+  })
+
+  it('one label that is missing does not hide the other one: both are said, and the one that is there can be looked at', async () => {
+    // A size of which nothing has left yet: a label that is missing is missing here.
+    const { id, cellId } = await packed(undefined, w.lines.alpha2.RED)
+    const back = await checkedAndPrinted(cellId, points(LABEL_POINTS, null), NOW(), 1)
+    try {
+      expect((await post(`/shipping/shipments/${id}/ship`)).body.error.issues[0].message).toBe('1 garment has no label yet. Nobody has looked at the label of 1 garment yet.')
+      expect(await card(id)).toMatchObject({ total: 1, toLook: 1 })
+      expect(await looked(id, cellId, 1)).toBe(200)
+      expect((await post(`/shipping/shipments/${id}/ship`)).body.error.issues[0].message).toBe('1 garment has no label yet.')
+    } finally {
+      await back()
     }
   })
 
@@ -142,6 +173,9 @@ describe('"It left"', () => {
     expect(asked.body.error.issues[1].message).toMatch(/^The label of box 1 must be printed again/)
     await w.force(`UPDATE "WorkOrderSize" SET "labelsCountedFrom" = '2100-01-01' WHERE id = (SELECT "workOrderSizeId" FROM "ShipmentLine" WHERE "shipmentId" = $1 LIMIT 1)`, [id])
     expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    // There is a label on the box, the old one: to say so passes nothing.
+    const onTheBox = { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } }
+    expect(asks(await post(`/shipping/shipments/${id}/ship`, onTheBox))).toEqual(['override/BOX_LABEL_AGAIN'])
     expect((await print()).status).toBe(200)
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
@@ -155,7 +189,7 @@ describe('"It left"', () => {
     expect(printed.status, printed.text).toBe(201)
     await w.force(`UPDATE "PrintJob" SET status = 'FAILED' WHERE "printerId" = $1`, [printer])
     const asked = await post(`/shipping/shipments/${id}/ship`)
-    expect(asks(asked)).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(asked)).toEqual(['override/BOX_LABEL_NOT_OUT'])
     expect(asked.body.error.issues[0]).toMatchObject({ message: 'The label of box 1 did not come out of the printer.', words: { it: 'L’etichetta della scatola 1 non è uscita dalla stampante.' } })
     // The window of the door prints the boxes that are due: this one is.
     expect((await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due).toHaveLength(1)
@@ -164,7 +198,7 @@ describe('"It left"', () => {
     const again = await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: (await read()).due.map((box: Json) => box.parcelId) })
     expect(again.status, again.text).toBe(201)
     expect((await read()).prints).toEqual([expect.objectContaining({ state: 'WAITS' })])
-    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
     expect((await post(`/shipping/packing/${id}/cartons/marks/pdf`, { parcelIds: (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due.map((box: Json) => box.parcelId) })).status).toBe(200)
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
@@ -179,13 +213,22 @@ describe('"It left"', () => {
       await print(id)
       await last(id, 'FAILED')
       await print(id)
-      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
     }
     await last(mine, 'PRINTED')
     expect((await post(`/shipping/shipments/${mine}/ship`)).status).toBe(200)
+    // The first print, and the printer has it without a word: after a minute it is asked about too, and the window may print that box again.
+    const silent = (await packed()).id
+    await print(silent)
+    const due = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${silent}/mark-values`)).body.due
+    expect(await due()).toEqual([])
+    await w.force(`UPDATE "PrintJob" j SET status = 'SENT', "createdAt" = j."createdAt" - interval '2 minutes' FROM "Parcel" p WHERE p.id = j."recordId" AND p."shipmentId" = $1`, [silent])
+    await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = "marksPrintedAt" - interval '2 minutes' WHERE "shipmentId" = $1`, [silent])
+    expect(asks(await post(`/shipping/shipments/${silent}/ship`))).toEqual(['override/BOX_LABEL_NOT_OUT'])
+    expect(await due()).toHaveLength(1)
     const reason = 'The label is on the box'
-    expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_AGAIN'] } })).status).toBe(200)
-    expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason } })
+    expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_NOT_OUT'] } })).status).toBe(200)
+    expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_NOT_OUT'], reason } })
   })
 })
 
@@ -289,6 +332,49 @@ describe('out of our own warehouse', () => {
       expect(sent.status, sent.text).toBe(201)
     } finally {
       await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+  })
+
+  it('"Send on" of a box without a basket\'s name asks nothing of others of that size that wait in the factory, and nobody signs those', async () => {
+    const { id, cellId } = await packed({ ourWarehouse: true })
+    for (const way of ['ship', 'arrived']) expect((await post(`/shipping/shipments/${id}/${way}`)).status).toBe(200)
+    // Every one of these was looked at with its check: its label was there before.
+    const back = await checkedAndPrinted(cellId, points(LABEL_POINTS, true), '2026-01-01T08:00:00Z')
+    const [check, release, label] = [newId(), newId(), newId()]
+    try {
+      // Three more of that size, checked by themselves, and their labels printed with it.
+      await w.force(`INSERT INTO "Inspection" SELECT * FROM jsonb_populate_record(NULL::"Inspection", (SELECT to_jsonb(i) || jsonb_build_object('id', $1::uuid, 'number', 'SEED-INS-LATER', 'checklist', $3::jsonb) FROM "Inspection" i JOIN "QualityRelease" r ON r."inspectionId" = i.id WHERE r."workOrderSizeId" = $2 LIMIT 1))`, [check, cellId, JSON.stringify(points(LABEL_POINTS, null))])
+      await w.force(`INSERT INTO "QualityRelease" SELECT * FROM jsonb_populate_record(NULL::"QualityRelease", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'number', 'SEED-REL-LATER', 'quantity', 3, 'inspectionId', $3::uuid, 'releasedAt', $4::text) FROM "QualityRelease" r WHERE r."workOrderSizeId" = $2 LIMIT 1))`, [release, cellId, check, NOW()])
+      await w.force(`INSERT INTO "GarmentLabelPrint" SELECT * FROM jsonb_populate_record(NULL::"GarmentLabelPrint", (SELECT to_jsonb(g) || jsonb_build_object('id', $1::uuid, 'quantity', 3, 'createdAt', $3::text) FROM "GarmentLabelPrint" g WHERE g."workOrderSizeId" = $2 AND g.kind = 'PRINT' LIMIT 1))`, [label, cellId, NOW()])
+      expect(await card(id)).toMatchObject({ total: 0, toLook: 0 })
+      expect(await looked(id, cellId, 3)).toBe(409)
+      const on = await forward(id)
+      expect(on.status, on.text).toBe(200)
+    } finally {
+      await back()
+      await w.force(`DELETE FROM "GarmentLabelPrint" WHERE id = $1`, [label])
+      await w.force(`DELETE FROM "QualityRelease" WHERE id = $1`, [release])
+      await w.force(`DELETE FROM "Inspection" WHERE id = $1`, [check])
+    }
+  })
+
+  it('garments that came bare to our warehouse and get their labels there are looked at there, before they go on', async () => {
+    const { id, cellId } = await packed({ ourWarehouse: true })
+    await without(cellId)
+    const left = await post(`/shipping/shipments/${id}/ship`, { override: { reason: 'We sew them in at our warehouse', codes: ['GARMENT_LABELS_OWED'] } })
+    expect(left.status, left.text).toBe(200)
+    expect((await post(`/shipping/shipments/${id}/arrived`)).status).toBe(200)
+    expect(asks(await forward(id))).toEqual(['override/GARMENT_LABELS_OWED'])
+    const back = await checkedAndPrinted(cellId, points(LABEL_POINTS, null), NOW())
+    try {
+      const asked = await forward(id)
+      expect([asks(asked), asked.body.error.issues[0].message]).toEqual([['override/GARMENT_LABELS_OWED'], 'Nobody has looked at the labels of 2 garments yet.'])
+      expect(await card(id)).toMatchObject({ total: 0, toLook: 2 })
+      expect(await looked(id, cellId, 2)).toBe(200)
+      const on = await forward(id)
+      expect(on.status, on.text).toBe(200)
+    } finally {
+      await back()
     }
   })
 })

@@ -308,7 +308,7 @@
     "bridgeNote": "Deposit invoices count too, and money received but not yet placed lowers the balance.",
     "open": "Open at the end of the period",
     "nothingOpen": "Nothing open.",
-    "dueAssumed": "no due date on the invoice: its date is used",
+    "dueAssumed": "no day was agreed: 30 days, as the law says",
     "remindersSent_one": "{count} reminder sent so far.",
     "remindersSent_other": "{count} reminders sent so far.",
     "lines": "Movements",

@@ -82,9 +82,12 @@ function officeOf(request: FastifyRequest): { context: OfficeContext; actor: Act
 
 const scopeOf = (record: { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }) => ({ companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), ...(record.partyId ? { partyId: record.partyId } : {}) })
 
-function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask'): void {
+/** A request nobody has, and one beyond the reader's customers: the same words. */
+const REQUEST_GONE = 'Approval request not found.'
+
+function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask', gone = 'Record not found.'): void {
   const platform = mode === 'ask' ? PARTNERS_APPROVALS_ASK : PARTNERS_APPROVALS_VIEW
-  if (!can(actor, platform, scope)) throw new NotFoundError('Record not found.')
+  if (!can(actor, platform, scope)) throw new NotFoundError(gone)
   if (!can(actor, mode === 'ask' ? adapter.ask : adapter.view, scope)) throw new ForbiddenError(mode === 'ask' ? 'Asking a partner to approve this record needs a right your role does not hold over records of this kind.' : 'Seeing the approvals of this record needs the right to see records of this kind.')
 }
 
@@ -295,8 +298,8 @@ export async function officeRequest(request: FastifyRequest, requestId: string) 
   const { context, actor } = officeOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
-  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'view')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'view', REQUEST_GONE)
   return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
 }
 
@@ -308,7 +311,7 @@ export async function officeRequest(request: FastifyRequest, requestId: string) 
 export async function viewAfterOverride(request: FastifyRequest, requestId: string) {
   const { context, actor } = officeOf(request)
   const row = await request.withClient((client) => readOfficeRow(client, requestId))
-  if (!row) throw new NotFoundError('Approval request not found.')
+  if (!row) throw new NotFoundError(REQUEST_GONE)
   return { request: await request.withClient((client) => officeView(client, row, { actor, actorId: context.actorId })) }
 }
 
@@ -634,8 +637,8 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
   const { context, actor } = officeOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
-  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
   const problems = reasonProblems(body.reason)
   if (problems.length > 0) throw fail(problems, 'The reason is too long.')
   const reason = body.reason?.trim() || null
@@ -654,8 +657,8 @@ export async function takeFilesBack(request: FastifyRequest, requestId: string, 
   const { actor } = officeOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
-  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
+  needs(actor, adapter, { companyId: row.companyId, partyId: row.partyId }, 'ask', REQUEST_GONE)
   await command(request, { name: 'partners.approvals.takeFilesBack', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, body.version)
     if (current.status === 'OPEN') throw new InvalidStateError('This question still waits: take the question back.')

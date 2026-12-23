@@ -6,7 +6,7 @@ import { isFloorPermission } from '../events/define'
 import { FLOOR_DOCUMENT_KINDS } from '../numbering/kinds'
 import { FLOOR_SYNC_KINDS, ONLINE_ONLY_ACTIONS, QUEUED_ACTIONS, offlineBehaviourOf } from './kinds'
 import { FLOOR_SYNC_DISCARD, FLOOR_SYNC_VIEW } from './permissions'
-import { callsFirst, CLIENT_EVENT_ID, errorRefusal, inDeviceOrder, isOwnRefusal, moduleRefusal, otherWorkerRefusal, summaryOf } from './rules'
+import { callsFirst, CLIENT_EVENT_ID, errorRefusal, inDeviceOrder, isOwnRefusal, moduleRefusal, otherWorkerRefusal, summaryOf, waitsForNobody } from './rules'
 
 describe('what queues offline and what waits for the network', () => {
   it('queues the scan, cut, bundle and machine problem actions, each under a floor permission the floor roles may hold', () => {
@@ -93,6 +93,14 @@ describe('a call for help never waits behind another action', () => {
     expect(calls.map((one) => one.seq)).toEqual([2, 4])
     expect(rest.map((one) => one.seq)).toEqual([1, 3, 5])
     expect(callsFirst([event(1, 'andon.call.answer'), event(2, 'plant.report')]).calls).toEqual([])
+  })
+
+  it('nor does the report of an accident: behind the calls, before everything else', () => {
+    const event = (seq: number, kind: string) => ({ seq, kind })
+    const { calls, rest } = callsFirst([event(1, 'production.scan.report'), event(2, 'safety.incident.report'), event(3, 'andon.call.answer'), event(4, 'andon.call.send'), event(5, 'safety.incident.report')])
+    expect(calls.map((one) => one.seq)).toEqual([3, 4, 2, 5])
+    expect(rest.map((one) => one.seq)).toEqual([1])
+    expect([waitsForNobody('safety.incident.report'), waitsForNobody('andon.call.send'), waitsForNobody('andon.call.answer'), waitsForNobody('plant.report')]).toEqual([true, true, false, false])
   })
 })
 

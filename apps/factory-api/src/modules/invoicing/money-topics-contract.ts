@@ -19,7 +19,7 @@ export const moneyTopicsContract = defineContract({
         differences: output({ amount: money.price(z.number().int().nullable()) }).nullable(),
         tax: output({ codes: z.number().int(), reasons: z.number().int(), toConfirm: z.number().int() }),
         /** Null for a company outside Italy: no e-invoice file is made for it. `practice`: linked, but nothing leaves. */
-        taxOffice: output({ linked: z.boolean(), practice: z.boolean() }).nullable(),
+        taxOffice: output({ linked: z.boolean(), practice: z.boolean(), /** The company's accountant gives the invoices in. */ accountant: z.boolean() }).nullable(),
         currencies: output({ base: z.string(), others: z.array(z.string()) }).nullable(),
         suppliers: output({ twoPeopleAbove: money.cost(z.number().int()), currency: z.string() }).nullable(),
       }),

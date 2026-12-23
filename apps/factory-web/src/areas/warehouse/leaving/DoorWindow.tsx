@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { asksLaw, asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayGo, nameOf, PAPERS_NOT_ON_FILE, printerSays, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { asksLaw, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_NOT_OUT, BOX_LINES, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PAPERS_NOT_ON_FILE, boxesToPrint, printerSays, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { OpenPoints } from './view/OpenPoints'
 import '../pack-window/pack-window.css'
@@ -55,7 +55,7 @@ export const DoorWindow = (props: DoorWindowProps): ReactElement => (
   </WithMessages>
 )
 
-const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
+const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', [BOX_LABEL_NOT_OUT]: 'door.title.box', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
 
 function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWindowProps): ReactElement {
   const t = useT(LEAVING_NS)
@@ -70,8 +70,12 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   /** The labels of the boxes at the printer: on their way there, or not out in time. */
   const [atPrinter, setAtPrinter] = useState<'no' | 'waits' | 'late'>('no')
   // Each wait has a number: another way out (the PDF, another print, the window closed) ends the one before.
-  const waiting = useRef(0)
-  useEffect(() => () => void (waiting.current = -1), [])
+  const turns = useRef(0)
+  /** The boxes this window sent already, by their goods: both buttons mean them again until their label came out. */
+  const kept = useRef<Readonly<Record<string, readonly string[]>>>({})
+  /** The goods this window sent new labels of to the printer. */
+  const [anew, setAnew] = useState<readonly string[]>([])
+  useEffect(() => () => void (turns.current = -1), [])
   const lines = doorLines(items, draft)
   const going = mayGo(items, draft)
   const held = doorHeld(items, draft)
@@ -85,24 +89,43 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
    * The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. The line is green when the
    * printer says they are printed, never because they were sent there.
    */
+  const labelsDone = (item: DoorItem) => item.stops.filter((stop) => BOX_LINES.includes(stop.code)).forEach((stop) => solve(item, stop.code, true))
   const print = async (line: DoorLine, asPdf: boolean) => {
     if (printing) return
-    const turn = ++waiting.current
+    const turn = ++turns.current
     setPrinting(true)
     setAtPrinter('no')
     const sent: { readonly item: DoorItem; readonly boxes: readonly string[] }[] = []
     try {
       for (const { item, solved } of line.of) {
         if (solved) continue
-        const due = async () => (await readBoxLabel(api, item.id)).due.map((box) => box.parcelId)
+        const chosen = async () => {
+          const boxes = boxesToPrint(await readBoxLabel(api, item.id), kept.current[item.id] ?? [])
+          kept.current = { ...kept.current, [item.id]: boxes }
+          return boxes
+        }
         if (asPdf) {
-          await openPdfWhenMade(async () => labelsPdf(api, item.id, await due()), `${item.number}-box-labels.pdf`)
-          solve(item, BOX_LABEL_AGAIN, true)
+          // The tab opens on the press; with nothing left to print it closes again, and the line is answered.
+          let none = false
+          await openPdfWhenMade(async () => {
+            const boxes = await chosen()
+            none = boxes.length === 0
+            if (none) throw new Error('Every label came out meanwhile.')
+            return labelsPdf(api, item.id, boxes)
+          }, `${item.number}-box-labels.pdf`).catch((error: unknown) => {
+            if (!none) throw error
+          })
+          labelsDone(item)
           continue
         }
-        const boxes = await due()
+        const boxes = await chosen()
+        if (boxes.length === 0) {
+          labelsDone(item)
+          continue
+        }
         await printLabels(api, item.id, boxes)
         sent.push({ item, boxes })
+        setAnew((now) => [...new Set([...now, item.id])])
       }
     } catch {
       toast(t(asPdf ? 'door.box.notOpened' : 'door.box.notPrinted'), 'danger')
@@ -113,12 +136,12 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
     setAtPrinter('waits')
     const said = await Promise.all(
       sent.map(async ({ item, boxes }) => {
-        const answer = await printerSays(boxes, async () => (await readBoxLabel(api, item.id)).prints ?? [], { sleep: () => new Promise((resolve) => setTimeout(resolve, 1_500)), now: () => Date.now(), stopped: () => waiting.current !== turn })
-        if (answer === 'PRINTED') solve(item, BOX_LABEL_AGAIN, true)
+        const answer = await printerSays(boxes, async () => (await readBoxLabel(api, item.id)).prints ?? [], { sleep: () => new Promise((resolve) => setTimeout(resolve, 1_500)), now: () => Date.now(), stopped: () => turns.current !== turn })
+        if (answer === 'PRINTED') labelsDone(item)
         return answer
       }),
     )
-    if (waiting.current === turn) setAtPrinter(said.includes('LATE') ? 'late' : 'no')
+    if (turns.current === turn) setAtPrinter(said.includes('LATE') ? 'late' : 'no')
   }
   // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
   const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0 && read.toLook === 0)), () => undefined)
@@ -171,26 +194,42 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
           )}
         </section>
       )
-    if (code === BOX_LABEL_AGAIN)
+    if (BOX_LINES.includes(code)) {
+      const isNew = code === BOX_LABEL_AGAIN
+      // What the printer says, only of goods of this line whose labels this window sent.
+      const here = line.of.some(({ item, solved }) => !solved && anew.includes(item.id)) ? atPrinter : 'no'
+      const onIt = line.done && line.of.some(({ item }) => draft.said[solvedKey(item, code)] !== undefined)
+      const pdf = (
+        <Button key="pdf" size="sm" variant={here === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
+          {t('door.box.pdf')}
+        </Button>
+      )
+      const printer = (
+        <Button key="print" size="sm" variant={here === 'late' ? 'secondary' : 'primary'} disabled={printing || atPrinter === 'waits'} onClick={() => void print(line, false)}>
+          <Printer size={14} aria-hidden /> {t(here === 'late' ? 'door.box.again' : 'door.box.print')}
+        </Button>
+      )
       return (
-        <StopAnswer key={code} done={line.done} words={line.done ? t('door.box.done') : wordsOf(line)}>
+        <StopAnswer key={code} done={line.done} words={onIt ? t(isNew ? 'door.box.saidNew' : 'door.box.said') : line.done ? t('door.box.done') : wordsOf(line)}>
           {line.done ? null : (
             <>
-              {atPrinter === 'no' ? null : (
+              {here === 'no' ? null : (
                 <p role="status">
-                  {atPrinter === 'waits' ? <Spinner size={14} /> : null} {t(atPrinter === 'waits' ? 'door.box.waits' : 'door.box.late')}
+                  {here === 'waits' ? <Spinner size={14} /> : null} {t(here === 'waits' ? 'door.box.waits' : 'door.box.late')}
                 </p>
               )}
-              <Button size="sm" variant={atPrinter === 'late' ? 'secondary' : 'primary'} disabled={printing || atPrinter === 'waits'} onClick={() => void print(line, false)}>
-                <Printer size={14} aria-hidden /> {t(atPrinter === 'late' ? 'door.box.again' : 'door.box.print')}
-              </Button>
-              <Button size="sm" variant={atPrinter === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
-                {t('door.box.pdf')}
-              </Button>
+              {here === 'late' ? [pdf, printer] : [printer, pdf]}
+              {/* It answers this line alone: the garments' labels stay their own question. Of an old label only a new one may be on the box. */}
+              {mayBeOnBox(line, anew) ? (
+                <Button size="sm" onClick={() => (turns.current++, setAtPrinter('no'), setDraft((now) => ({ ...now, said: { ...now.said, ...Object.fromEntries(line.of.filter(({ solved }) => !solved).map(({ item }) => [solvedKey(item, code), t(isNew ? 'door.box.newOnIt' : 'door.box.onIt')])) } })))}>
+                  {t(isNew ? 'door.box.newOnIt' : 'door.box.onIt')}
+                </Button>
+              ) : null}
             </>
           )}
         </StopAnswer>
       )
+    }
     if (line.way === 'WHO')
       return (
         <section key={code} className="fw-door-line">
@@ -221,7 +260,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   }
 
   const why = asksWhy(items, draft)
-  const ready = lines.filter((line) => !line.done && (line.code === GARMENT_LABELS_OWED || line.code === BOX_LABEL_AGAIN)).flatMap((line) => (line.code === GARMENT_LABELS_OWED ? [t('door.ready.labels')] : [t('door.ready.boxOn'), t('door.ready.box')]))
+  const ready = lines.filter((line) => !line.done && (line.code === GARMENT_LABELS_OWED || line.code === BOX_LABEL_AGAIN)).flatMap((line) => (line.code === GARMENT_LABELS_OWED ? [t('door.ready.labels')] : [t('door.ready.box')]))
   const count = going.length
   const onlyWho = open.length > 0 && open.every((line) => line.way === 'WHO')
   const words = act ?? (open.length === 0 ? t('act.left') : onlyWho ? t('took.go', { count }) : count > 0 && count < items.length ? t('door.some', { count }) : t('unpaid.go', { count: Math.max(count, 1) }))

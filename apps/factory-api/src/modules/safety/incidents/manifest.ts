@@ -14,6 +14,7 @@ export const manifest = defineManifest({
   'GET /safety/incidents/calls': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
   'POST /safety/incidents/calls/:callId/no-report': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
   'POST /safety/incidents/calls/:callId/no-report/take-back': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
+  'POST /safety/incidents/calls/:callId/close': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
   'GET /safety/incidents/refused': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'POST /safety/incidents/refused/:refusedId/open': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },
   'POST /safety/incidents/refused/:refusedId/report': { audiences: ['office'], permission: 'safety.incidents.people', scope: 'record' },

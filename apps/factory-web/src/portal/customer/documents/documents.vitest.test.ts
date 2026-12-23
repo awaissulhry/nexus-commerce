@@ -35,7 +35,7 @@ import {
 import type { CustomerDocument } from './preview/api'
 // B-TH-276
 import { readFileSync } from 'node:fs'
-import { invoiceConversationHref, oldMessagesHref, payAskHref, rowAskHref } from './model'
+import { invoiceConversationHref, oldMessagesHref, payAskHref, payDepositHref, rowAskHref } from './model'
 import { DOCUMENT_LANGUAGES, languageWords, mainFileOf, neighbourOf, openRefusal, previewRowOf, versionLines } from './preview/model'
 
 /**
@@ -72,9 +72,14 @@ const UNSAID = { orders: [], bank: null, reference: '', told: null, mayTell: fal
 
 describe('the address', () => {
   it('reads the chip, search, grouping, versions and an invoice; anything else is the default', () => {
-    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ part: null, group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), messages: false, f: '' })
+    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ part: null, group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), deposit: null, messages: false, f: '' })
     expect(addressOf(params('group=NOPE&by=x&invoice=1;drop'), isLibraryChip)).toMatchObject({ group: 'ALL', by: 'order', versions: 'current', invoice: null })
     expect(addressOf(params(`invoice=${UUID(2)}&tab=messages`), isLibraryChip)).toMatchObject({ invoice: UUID(2), messages: true })
+    // "Pay" on Home names one deposit: the page opens on what is to pay, for who sees it.
+    const deposit = addressOf(new URLSearchParams(payDepositHref('/p/X', UUID(3)).split('?')[1]), isLibraryChip)
+    expect(deposit).toMatchObject({ deposit: UUID(3), invoice: null })
+    expect(partOf(deposit, true)).toBe('pay')
+    expect(addressOf(params('deposit=1;drop'), isLibraryChip).deposit).toBeNull()
     expect(addressQuery({ group: 'ALL', q: ' ', by: 'order', versions: 'current' })).toBe('')
     expect(addressQuery({ group: 'CONFORMITY', q: 'jkt', by: 'style', versions: 'all' })).toBe('?group=CONFORMITY&q=jkt&by=style&versions=all')
   })
@@ -168,7 +173,7 @@ describe('to pay', () => {
   it('the due date in words: overdue, today, a day', () => {
     expect(dueWords({ daysLate: 3, dueDate: '2026-11-05', dueDateKnown: true }, '2026-11-08')).toEqual({ key: 'due.overdue', params: { count: 3 }, tone: 'danger' })
     expect(dueWords({ daysLate: 0, dueDate: '2026-11-08', dueDateKnown: true }, '2026-11-08')).toMatchObject({ key: 'due.today', tone: 'warning' })
-    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', params: { date: '2026-11-30' }, tone: 'neutral' })
+    expect(dueWords({ daysLate: 0, dueDate: '2026-11-30', dueDateKnown: false }, '2026-11-08')).toEqual({ key: 'due.onIssue', tone: 'neutral' })
   })
 
   it('Pay waits with the reason: a preview, a role that may not pay, offline, nothing open, no card offer, not euro', () => {

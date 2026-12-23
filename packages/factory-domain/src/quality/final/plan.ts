@@ -457,6 +457,8 @@ export interface IdentityAsk {
   readonly batchNumber: string | null
   readonly lotSize: number
   readonly scans: readonly IdentityScan[]
+  /** No garment of the lot has a label yet: there is no number to read. */
+  readonly unlabelled?: boolean | undefined
 }
 
 export interface IdentitySummary {
@@ -475,13 +477,17 @@ export interface IdentitySummary {
   readonly done: boolean
   /** Done and clean: true; done with an unknown or missing number: false; not done: null. */
   readonly ok: boolean | null
+  /** The labels are printed after this inspection: nothing is asked here, and somebody looks at each one when it is sewn in. */
+  readonly later: boolean
   readonly words: string
 }
+export const LABELS_COME_LATER = 'The labels come after this inspection. A person looks at each one when it is sewn in.'
 
 export const normalCode = (code: string): string => code.trim().toUpperCase()
 
 /** Where the serial or batch check stands (design ins-identity "Expected 48 · scanned 47 · missing 1 (0142-031) · unknown 0"). */
 export function identitySummary(ask: IdentityAsk): IdentitySummary {
+  if (ask.unlabelled) return { mode: ask.mode, target: 0, matched: 0, missing: [], missingCount: 0, unknown: [], noNumber: 0, done: true, ok: null, later: true, words: LABELS_COME_LATER }
   const noNumber = ask.scans.filter((scan) => scan.code === null).length
   if (ask.mode === 'BATCH') {
     const batch = ask.batchNumber ? normalCode(ask.batchNumber) : null
@@ -492,7 +498,7 @@ export function identitySummary(ask: IdentityAsk): IdentitySummary {
     const ok = done ? matched === 1 && unknown.length === 0 && noNumber === 0 : null
     const head = batch === null ? 'The work order has no batch number yet (it gets one when released).' : `Batch ${batch}: ${matched ? 'checked' : 'not checked yet'}`
     const tail = [unknown.length ? `${unknown.length} other number(s) read (${unknown.join(', ')})` : null, noNumber ? `${noNumber} garment(s) without a readable number` : null].filter(Boolean).join(' · ')
-    return { mode: 'BATCH', target: 1, matched, missing: matched ? [] : batch ? [batch] : [], missingCount: 1 - matched, unknown, noNumber, done, ok, words: `${head}${tail ? ` · ${tail}` : ''}.` }
+    return { mode: 'BATCH', target: 1, matched, missing: matched ? [] : batch ? [batch] : [], missingCount: 1 - matched, unknown, noNumber, done, ok, later: false, words: `${head}${tail ? ` · ${tail}` : ''}.` }
   }
   const expected = [...new Set(ask.expected.map(normalCode))]
   const target = Math.min(Math.max(0, ask.lotSize), expected.length)
@@ -505,11 +511,11 @@ export function identitySummary(ask: IdentityAsk): IdentitySummary {
   const done = target > 0 && matched + unknown.length + noNumber >= target
   const ok = done ? missingCount === 0 && unknown.length === 0 && noNumber === 0 : null
   if (target === 0) {
-    return { mode: 'SERIAL', target, matched: 0, missing: [], missingCount: 0, unknown, noNumber, done: false, ok: null, words: 'No serial of this work order waits for a release: the garments get their serials at the final operation first.' }
+    return { mode: 'SERIAL', target, matched: 0, missing: [], missingCount: 0, unknown, noNumber, done: false, ok: null, later: false, words: 'No serial of this work order waits for a release: the garments get their serials at the final operation first.' }
   }
   const parts = [`Expected ${target}`, `scanned ${matched}`, `missing ${missingCount}${missing.length && missingCount ? ` (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''})` : ''}`, `unknown ${unknown.length}`]
   if (noNumber) parts.push(`no number ${noNumber}`)
-  return { mode: 'SERIAL', target, matched, missing, missingCount, unknown, noNumber, done, ok, words: `${parts.join(' · ')}.` }
+  return { mode: 'SERIAL', target, matched, missing, missingCount, unknown, noNumber, done, ok, later: false, words: `${parts.join(' · ')}.` }
 }
 
 export interface IdentityChange {
@@ -553,7 +559,9 @@ export function changeScans(scans: readonly IdentityScan[], change: IdentityChan
   return { scans: next, duplicates, problems }
 }
 
-export const identityEntry = (mode: IdentityMode, scans: readonly IdentityScan[], summary: IdentitySummary): ChecklistEntry => ({ code: IDENTITY_ENTRY, ok: summary.ok, note: summary.words, mode, scans: scans.map((scan) => ({ ...scan })) })
+export const identityEntry = (mode: IdentityMode, scans: readonly IdentityScan[], summary: IdentitySummary): ChecklistEntry => ({ code: IDENTITY_ENTRY, ok: summary.ok, note: summary.words, mode, ...(summary.later ? { later: true } : {}), scans: scans.map((scan) => ({ ...scan })) })
+/** The signed record says that no label was there yet. */
+export const signedBeforeLabels = (checklist: unknown): boolean => entryOf(checklist, IDENTITY_ENTRY)?.later === true
 
 /** The scans kept in the IDENTITY entry (none: an empty list). */
 export function scansOf(checklist: unknown): IdentityScan[] {
@@ -718,7 +726,7 @@ export interface PlanDecisionAsk {
 
 /**
  * What holds the signature of an inspection on a plan, every problem at once (paths in the body: checks, identity, photos,
- * inspected). A PASS: every mandatory check answered, the serial or batch check done and clean, every photo there, the
+ * inspected). A PASS: every mandatory check answered, the serial or batch check done and clean (none while no garment has a label), every photo there, the
  * whole sample inspected. A FAIL: the photos its results need, and the whole sample unless the stop rule lets a rejected
  * sample stop.
  */

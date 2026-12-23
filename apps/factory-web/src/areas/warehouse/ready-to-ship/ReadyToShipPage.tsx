@@ -27,9 +27,9 @@ import { PackWindow } from '../pack-window/PackWindow'
 import { useLive } from '../shipments/hooks'
 import { useToast } from '@nexus/ui/components'
 import { OurWarehousesPage } from '../our-warehouses/OurWarehousesPage'
-import { newLabelsPdf, ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
+import { newLabelsPdf, ourWarehouses, type OurWarehouse } from '../../sales/orders/record/shipments/legs/api'
 import { pictureReader } from '../../../lib/record-picture/api'
-import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab } from './model'
+import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab, hasGoods } from './model'
 import { askedByOrder } from '../packages/model'
 import { PackagesOnTop } from '../packages/PackagesOnTop'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
@@ -82,6 +82,8 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   type Page = { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }
   const [pages, setPages] = useState<Part<Readonly<Partial<Record<ShippingTab, Page>>>>>({ state: 'reading' })
   const [waiting, setWaiting] = useState<number | null>(null)
+  /** What lies in our warehouses: its customers may ask for a package too. */
+  const [inOurs, setInOurs] = useState<readonly OurWarehouse[]>([])
   const [busy, setBusy] = useState(false)
   const [inPackages, setInPackages] = useState<Readonly<Record<string, number>>>({})
   const [asked, setAsked] = useState(0)
@@ -112,7 +114,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
       })
       .catch((error: unknown) => mine === pageSeq.current && setPages({ state: 'failed', problem: readProblem(error) }))
     // How many wait in our warehouse; not read, the tab says no number.
-    ourWarehouses(api).then((sites) => mine === pageSeq.current && setWaiting(sites.reduce((sum, site) => sum + site.atWarehouse.length, 0)), () => undefined)
+    ourWarehouses(api).then((sites) => mine === pageSeq.current && (setInOurs(sites), setWaiting(sites.reduce((sum, site) => sum + site.atWarehouse.length, 0))), () => undefined)
   }, [api, f, q, tab])
   useEffect(() => loadOrders(), [loadOrders])
   useEffect(() => loadShipments(), [loadShipments])
@@ -238,7 +240,8 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   }
 
   // Packages customers ask for: one part, with its own windows.
-  const customers = groups.map((group) => ({ partyId: group.partyId, name: group.name, companyId: rows.find((row) => row.partyId === group.partyId)?.companyId ?? session.company?.id ?? '' }))
+  const company = session.company?.id ?? ''
+  const customers = hasGoods(groups.map((group) => ({ partyId: group.partyId, name: group.name, companyId: rows.find((row) => row.partyId === group.partyId)?.companyId ?? company })), inOurs, company)
   const top = (
     <PackagesOnTop
       customers={customers}

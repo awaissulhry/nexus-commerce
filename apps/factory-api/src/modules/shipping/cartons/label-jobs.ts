@@ -1,3 +1,4 @@
+import { LABEL_COMES_WITHIN_MS } from '@nexus/factory-domain/shipping/leaving/door'
 import { labelJobKind } from '@nexus/factory-domain/shipping/reprint/rules'
 import type { CommandTx } from '../../../core/command'
 import { TAKEN_BACK } from '../../../platform/print/rules'
@@ -29,20 +30,19 @@ export function neverCame(jobs: readonly { readonly recordId: string; readonly s
 type PrintedJob = { readonly recordId: string; readonly status: string; readonly createdAt: Date; readonly lastError: string | null }
 
 /**
- * The last label of a box is not on paper, as far as the app knows: its print failed or waits too long (neverCame); or it was sent again after one
- * that never came, and the printer has not said that this one is printed: a second print at a dead printer answers nothing.
+ * The last label of a box is not on paper, as far as the app knows. A print of it failed, or nobody called one printed in time: the printer is off,
+ * or it took the job and says nothing. The time runs from the first print since the last one that came out, however many times it is pressed again.
+ * A label taken as a PDF since is on paper; whoever has the label on the box says so with one press.
  */
 export function notOnPaper(jobs: readonly PrintedJob[], box: { readonly id: string; readonly marksPrintedAt: Date | null }, now: Date): boolean {
-  if (neverCame(jobs, box, now)) return true
   const own = jobs.filter((job) => job.recordId === box.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
   // Made as a PDF since, or no print at all: nobody can say this of it.
   if (box.marksPrintedAt === null || own.length === 0 || own[0]!.createdAt < box.marksPrintedAt) return false
-  for (const [index, job] of own.entries()) {
-    if (job.status === 'PRINTED') return false
-    // Taken back because a new one was made: it counts as never come only when it had waited too long by then.
-    if (index > 0 && job.status === 'FAILED' && (job.lastError !== TAKEN_BACK || own[index - 1]!.createdAt.getTime() - job.createdAt.getTime() > COMES_WITHIN_MS)) return true
-  }
-  return false
+  const came = own.findIndex((job) => job.status === 'PRINTED')
+  const row = came < 0 ? own : own.slice(0, came)
+  if (row.length === 0) return false
+  if (row[0]!.status === 'FAILED' || row.some((job) => job.status === 'FAILED' && job.lastError !== TAKEN_BACK)) return true
+  return now.getTime() - row.at(-1)!.createdAt.getTime() > LABEL_COMES_WITHIN_MS
 }
 
 /** Each printed box's own prints. */

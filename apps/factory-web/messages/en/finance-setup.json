@@ -54,6 +54,7 @@
         "toConfirm_other": "{count} tax codes wait for your bookkeeper"
       },
       "taxOffice": {
+        "accountant": "your accountant gives them in",
         "linked": "the e-invoices go by themselves",
         "practice": "practice: nothing leaves the app",
         "none": "your bookkeeper sends the e-invoices"

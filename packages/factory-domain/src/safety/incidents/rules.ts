@@ -196,6 +196,7 @@ export const INCIDENT_REFUSALS = [
   // B-W2b-GF2: the fatal accident's report.
   'FATAL_NO_CERTIFICATE',
   'FATAL_IS_INJURY',
+  'LOST_DAYS_IS_INJURY',
   // What the accident still owes INAIL holds the close (./owed.ts, each question its own words).
   'NO_SEVERITY',
   'OWES_NOBODY',
@@ -265,6 +266,7 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   OWES_DAYS: 'It stays open while a hurt person has no answer: write how many days they stay away (0 is an answer), or say another severity.',
   OWES_NORMAL: 'It stays open while nobody said if INAIL gets the normal report too: write it, or say that it is not needed.',
   FATAL_IS_INJURY: 'Only an injury can be fatal: say first that a person was hurt.',
+  LOST_DAYS_IS_INJURY: 'Only an injury can have lost days: keep it an injury, or change how serious it is first.',
   FILED_BEFORE_EVENT: 'A filing is sent after the incident happened.',
   PHOTOS_FULL: 'A report from a tablet takes up to 4 photos; the office adds more.',
   PHOTO_WINDOW: 'A tablet adds photos within 30 minutes of its report; later the office adds them.',
@@ -371,6 +373,10 @@ function waitsRefusal(facts: OverFacts): IncidentRefusal | null {
   if (facts.actionsOpen > 0) return refusalOf('ACTIONS_OPEN')
   return facts.filingsWaiting > 0 ? refusalOf('FILING_WAITING') : null
 }
+
+/** Lost days and a fatal accident are of an injury: a near miss with lost days would close without a word to INAIL. */
+export const severityOfKind = (kind: IncidentKind, severity: IncidentSeverity | null): 'FATAL_IS_INJURY' | 'LOST_DAYS_IS_INJURY' | null =>
+  kind === 'INJURY' ? null : severity === 'FATAL' ? 'FATAL_IS_INJURY' : severity === 'LOST_DAYS' ? 'LOST_DAYS_IS_INJURY' : null
 
 /** "First aid" or "nobody hurt", and yet somebody went to hospital: the two do not fit together. It is asked once, and holds nothing. */
 export const severityDoubtful = (severity: IncidentSeverity | null): boolean => severity === 'NONE' || severity === 'FIRST_AID'

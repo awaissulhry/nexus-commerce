@@ -8,6 +8,7 @@ import type { FloorContext, OfficeContext } from '../../../core/context'
 import { useScanIds } from '../../../platform/numbering/scan-ids'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { checkStopsParting } from '../../quality/final/basket-check'
+import { takeOverPlace } from '../baskets/parted'
 import { refuse as refuseChecked } from '../scans/access'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { labelsAtSplit } from '../serials/label-log'
@@ -24,7 +25,7 @@ import { deviceStationOf, lockBundle, lockCells, readBundle, readBundleByClientE
  *   lock → the parent row FOR UPDATE → the rules (factory-domain production/bundles/split: an ACTIVE bundle of a RELEASED
  *   or IN_PROGRESS work order; a held one in words; 1 … live − 1 garments) → the next ticket code (the tenant's BUNDLE
  *   counter, or the tablet's own block with a queue event) → the child row (same cell and part, the parent's cut log
- *   entries: genealogy) → audits (child, parent, work order) → production.bundle_split.
+ *   entries: genealogy; the basket's hand moves and route: baskets/parted) → audits (child, parent, work order) → production.bundle_split.
  *
  * The parent keeps its quantity as cut (W1 freezes it); its live garments are its quantity less its children's. The
  * scans read both through bundles/flow.ts. The …_production_w2a_guards Bundle_split_check trigger is the last word. The
@@ -111,6 +112,7 @@ export async function splitInCommand(
     },
     select: { id: true },
   })
+  await takeOverPlace(tx, parent.id, { id, siteId: workOrder.siteId, workOrderId: workOrder.id })
   const live = liveGarments(parent.quantity, [...children, { quantity: args.quantity, status: 'ACTIVE' }])
   const note = args.note?.trim() || null
   const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }

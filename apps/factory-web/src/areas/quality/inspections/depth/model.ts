@@ -296,6 +296,7 @@ export const chartHeld = (sheet: Pick<Sheet, 'may' | 'inspection'> | null, recor
 
 /** "Expected 48 · scanned 47 · missing 1 · unknown 0", or the batch read once. */
 export function identityWords(identity: Sheet['identity']): Words {
+  if (identity.later) return { key: 'identity.later' }
   if (identity.mode === 'BATCH') return identity.done ? { key: 'identity.batchDone', params: { batch: identity.batchNumber ?? '' } } : { key: 'identity.batchOpen' }
   return { key: 'identity.serials', params: { expected: identity.target, scanned: identity.matched, missing: identity.missingCount, unknown: identity.unknown.length, noNumber: identity.noNumber } }
 }

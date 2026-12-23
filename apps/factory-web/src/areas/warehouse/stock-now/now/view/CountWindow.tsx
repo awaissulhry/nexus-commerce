@@ -42,7 +42,7 @@ export function CountWindow({ state, say, prefix, differences, actions }: { read
         {facts ? (
           <>
             {facts.countedBy.length > 0 ? (
-              <Banner tone="warning" title={t('count.held.other', { number: facts.countedBy.join(', ') })}>
+              <Banner tone="warning" title={t('count.held.counts', { count: facts.countedBy.length, number: facts.countedBy.join(', ') })}>
                 <Link className="fw-bn-link" href={`${prefix}/warehouse/counts`}>
                   {t('count.openCounts')}
                 </Link>

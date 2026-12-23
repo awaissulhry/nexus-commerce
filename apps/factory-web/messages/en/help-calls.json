@@ -69,7 +69,7 @@
     "SOLVED": "Resolved",
     "CANCELLED": "Cancelled",
     "LAPSED": "Not closed by anybody",
-    "MOVED": "Called again from another place"
+    "MOVED": "The same person as another call"
   },
   "chart": {
     "title": "Calls by hour · {site}",

@@ -181,6 +181,10 @@ describe('the floor reports without reading', () => {
     expect(await insert(floor(), 'Incident', { ...nameless, id: randomUUID(), number: 'T-INC-ANON-1' })).toBe(1)
     await expect(insert(floor(), 'Incident', { ...nameless, id: randomUUID(), number: 'T-INC-ANON-2', deviceId: A.device })).rejects.toThrow(/no reporter, creator or tablet/)
     await expect(insert(floor(), 'Incident', { ...nameless, id: randomUUID(), number: 'T-INC-ANON-3', reportedByWorkerId: A.operator })).rejects.toThrow(/no reporter, creator or tablet/)
+    // Not without a name, and nobody can say who pressed: it names the tablet it came from; with neither it is not taken.
+    const unknown = { ...nameless, reporterAnonymous: false }
+    await expect(insert(floor(), 'Incident', { ...unknown, id: randomUUID(), number: 'T-INC-UNK-1' })).rejects.toThrow(/names its reporter/)
+    await insert(floor(), 'Incident', { ...unknown, id: randomUUID(), number: 'T-INC-UNK-2', deviceId: A.device })
     await expect(insert(floor(), 'Incident', { ...nameless, id: randomUUID(), number: 'T-INC-ANON-4', kind: 'INJURY' })).rejects.toThrow(/only a near miss or a hazard may be sent without a name/)
     await expect(insert(floor(), 'Incident', { ...nameless, id: randomUUID(), number: 'T-INC-ANON-5', reportedVia: 'OFFICE' })).rejects.toThrow(/a floor report is sent from a floor session/)
     await expect(copyRow(office(), 'Incident', seeded.incidentIds.cut, { id: randomUUID(), number: 'T-INC-COPY', seenAt: null, seenById: null, severity: null })).rejects.toThrow(/a floor report is sent from a floor session/)

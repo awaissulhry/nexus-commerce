@@ -105,7 +105,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
   const checks = model.checks?.value ?? null
   const sdi = model.sdi?.value ?? null
   // Without a connection to the tax office nothing is sent there from here: the next step is the money.
-  const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === null
+  const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === 'accountant' || depth?.taxOffice === null
   const step = nextStepOf(invoice, sdi, model.can, checks, noTaxOffice)
   const stepHeld = step.held ? t(step.held.key, step.held.params) : model.busy ? t('held.busy') : null
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
@@ -291,7 +291,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
               {tab === 'sdi' && (
                 <div className="fw-fin-stack">
                   {/* A company without a connection to the tax office reads nothing of sending there. */}
-                  {noTaxOffice ? depth?.taxOffice === 'none' && <p className="fw-fin-hint">{desk('tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
+                  {noTaxOffice ? depth?.taxOffice != null && <p className="fw-fin-hint">{desk(depth.taxOffice === 'accountant' ? 'tax.accountant' : 'tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
                   <DocumentsTab invoice={invoice} model={model} actions={actions} />
                 </div>
               )}

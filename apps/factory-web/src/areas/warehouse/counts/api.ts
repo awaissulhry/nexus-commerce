@@ -102,6 +102,7 @@ const lineSchema = z.object({
   item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(['NONE', 'LOT', 'HIDE', 'SERIAL']), uom }),
   colour: ref.nullable(),
   lot: lotRef.nullable(),
+  owner: z.string().nullable(),
   hide: z.object({ id: z.string(), code: z.string(), area: z.string() }).nullable(),
   origin: z.enum(['SNAPSHOT', 'ADDED']),
   expected: z.string(),

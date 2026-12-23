@@ -41,6 +41,7 @@ import {
   rowKey,
   sampleOf,
   shareHeld, // B-TH-232
+  identityWords,
   signHoldsOf,
   unionRows,
   type ListRow,
@@ -111,6 +112,10 @@ describe('the plan on the record: holds, measurements, the chart (B-W2b-97)', ()
   it('says what holds a pass from the sheet’s facts (its own reasons are English)', () => {
     expect(signHoldsOf(SHEET, 'en').map((hold) => hold.key)).toEqual(['hold.mandatory', 'hold.identityFails', 'hold.photos', 'hold.sample'])
     expect(signHoldsOf(SHEET, 'it')[0]!.params).toMatchObject({ checks: 'Mezzo torace', count: 1 })
+    // No garment has a label yet: the page says so, and the signature waits for nothing of it.
+    const later = { ...SHEET, identity: { ...SHEET.identity, target: 0, matched: 0, missing: [], missingCount: 0, unknown: [], done: true, ok: null, scans: 0, later: true } }
+    expect(identityWords(later.identity)).toEqual({ key: 'identity.later' })
+    expect(signHoldsOf(later, 'en').map((hold) => hold.key)).toEqual(['hold.mandatory', 'hold.photos', 'hold.sample'])
   })
   it('a typed value with a comma is a decimal; a plan check is written by its code, a typed point by its point code', () => {
     expect(decimalOf('58,4')).toBe('58.4')

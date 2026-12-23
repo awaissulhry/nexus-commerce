@@ -61,7 +61,7 @@ import {
   type SharedFileRow,
 } from './store'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
-import { wrongPapersOn } from '../../shipping/documents/read'
+import { papersOnShipments } from '../../shipping/documents/read'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import { actorOf, requireContext } from '../../../core/context'
 import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
@@ -230,7 +230,13 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   const tenant = await reader.inTenant(async (client) => {
     const sources = await readSources(client, fileIds)
     // A shipment's copy of a paper that was wrong and was taken back: marked, as on the shipment's link, and it names the right one beside it.
-    const wrong = new Map((await wrongPapersOn(client, own.files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId))).map((paper) => [paper.fileId, paper]))
+    // One filed in the wrong place first is named by the paper it stands for now.
+    const papers = await papersOnShipments(client, own.files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId))
+    const wrong = new Map(papers.wrong.map((paper) => [paper.fileId, paper]))
+    for (const [fileId, documents] of papers.standsFor) {
+      const source = sources.get(fileId)
+      if (source?.recordType === 'ComplianceDocument' && !documents.includes(source.recordId)) sources.set(fileId, { ...source, recordId: documents[0]! })
+    }
     const compliance = await readComplianceDocuments(client, uniq([...sources.values()].filter((source) => source.recordType === 'ComplianceDocument').map((source) => source.recordId)))
     const generated = await readGenerated(client, uniq([...fileIds, ...[...sources.values()].map((source) => source.id)]))
     const creations = await readCreations(client, fileIds)
@@ -357,10 +363,11 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // Versions: each earlier version names the current one of its series.
   const replaced = replacementsOf(entries.filter((entry) => !entry.withdrawn).map((entry) => ({ id: entry.id, series: entry.series, order: entry.version, superseded: entry.superseded })))
   for (const entry of entries) entry.replacedById = replaced.get(entry.id) ?? null
-  // A wrong paper names the right one of the same product, kind and language on the same shipment, once that is there.
+  // A wrong paper names the right one of the same product and kind on the same shipment, once that is there: in its language, else in the one there is.
   for (const entry of entries) {
     const paper = tenant.wrong.get(entry.id)
-    if (paper) entry.replacedById = entries.find((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.language === paper.language && other.compliance?.styleId === paper.styleId)?.id ?? null
+    const right = paper ? entries.filter((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.compliance?.styleId === paper.styleId) : []
+    if (paper) entry.replacedById = (right.find((other) => other.language === paper.language) ?? right[0])?.id ?? null
   }
   // A withdrawn declaration names the newest issued revision of its style, kind and language (its copy when shared).
   for (const [index, entry] of entries.entries()) {
@@ -563,8 +570,10 @@ export interface ListQuery {
 
 const LIVE = { events: ['partner_notification.created'] }
 
-/** The entries the person may see (never a withdrawn one). */
-export const visibleEntries = (library: Library): LibraryEntry[] => library.entries.filter((entry) => !entry.withdrawn && maySee(library.access, entry.group))
+/** What the documents page itself lists: also a paper that was wrong, marked (never a withdrawn one). Only a page that draws the mark asks this. */
+export const markedEntries = (library: Library): LibraryEntry[] => library.entries.filter((entry) => !entry.withdrawn && maySee(library.access, entry.group))
+/** The entries the person may see and use: never a withdrawn one, never one that was wrong. The order's page, the ZIP and every other reader ask this. */
+export const visibleEntries = (library: Library): LibraryEntry[] => markedEntries(library).filter((entry) => entry.notValidSince === null)
 
 /** GET /portal/customer-documents: the library with its chips (the groups the person sees), newest first. */
 export async function listDocuments(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
@@ -574,7 +583,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
   const groups = groupsFor(library.access)
   if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', message: 'Not one of the groups your role sees.' }])
   const byId = new Map(library.entries.map((entry) => [entry.id, entry]))
-  const searched = visibleEntries(library).filter(
+  const searched = markedEntries(library).filter(
     (entry) =>
       (query.versions === 'all' || entry.replacedById === null) &&
       (!query.orderId || entry.orderIds.includes(query.orderId)) &&
@@ -604,7 +613,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
 /** N33: the choices of the library's bar — the library read as the list reads it, the session's party, only what this person sees. */
 export async function documentChoiceFacts(app: FastifyInstance, request: FastifyRequest, now: Date): Promise<DocumentChoiceFacts> {
   const library = await readLibrary(app, request, now)
-  return documentChoicesOf(visibleEntries(library), library.orders)
+  return documentChoicesOf(markedEntries(library), library.orders)
 }
 
 /** The entry a file of the library belongs to (a document's PDF or XML), or null. */
@@ -637,7 +646,7 @@ export async function oneDocument(app: FastifyInstance, request: FastifyRequest,
   const entry = entryOfFile(library, fileId)
   if (entry && maySee(library.access, entry.group)) {
     if (entry.withdrawn) return { document: null, withdrawn: { title: entry.title, version: entry.version, replacedBy: entry.withdrawn.replacedBy }, versions: [], live: LIVE }
-    const versions = entry.series ? visibleEntries(library).filter((other) => other.series === entry.series).sort((a, b) => b.version - a.version || byNewest(a, b)) : [entry]
+    const versions = entry.series ? markedEntries(library).filter((other) => other.series === entry.series).sort((a, b) => b.version - a.version || byNewest(a, b)) : [entry]
     return { document: documentView(entry, byId), withdrawn: null, versions: versions.map((other) => documentView(other, byId)), live: LIVE }
   }
   if (!entry) {

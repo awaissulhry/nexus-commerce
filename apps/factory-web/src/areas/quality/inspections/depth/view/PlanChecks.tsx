@@ -264,6 +264,14 @@ export function IdentitySection({ sheet, workOrderHref }: { sheet: Read<Sheet> |
       </Section>
     )
   }
+  // The labels are printed after this inspection: one sentence, and nothing to do here.
+  if (identity.later) {
+    return (
+      <Section id="identity" title={td('identity.heading')}>
+        <Banner tone="info" title={td('identity.later')} />
+      </Section>
+    )
+  }
   const tone = identityTone(identity)
   const list = (codes: readonly string[], total: number) => (codes.length < total ? td('identity.listMore', { list: codes.join(', '), count: total - codes.length }) : codes.join(', '))
   return (

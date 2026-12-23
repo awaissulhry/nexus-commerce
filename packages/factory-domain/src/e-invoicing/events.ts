@@ -18,7 +18,7 @@ import { SIMULATED_OUTCOMES } from '../invoicing/test-mode/test-mode'
  *                                 which was issued or cancelled
  *   sdi_archive_copy.changed      our own copy of a send to SDI was made, or took more of SDI's notifications
  */
-export const SETTINGS_ACTIONS = ['WENT_LIVE', 'BACK_TO_TEST', 'SIMULATE', 'SWITCH'] as const
+export const SETTINGS_ACTIONS = ['WENT_LIVE', 'BACK_TO_TEST', 'SIMULATE', 'SWITCH', 'DAYS', 'WHO_SENDS'] as const
 export const SELF_INVOICE_ACTIONS = ['CREATED', 'DRAFTED', 'ISSUED', 'CANCELLED'] as const
 export const COPY_ACTIONS = ['MADE', 'RECEIPTS_ADDED'] as const
 

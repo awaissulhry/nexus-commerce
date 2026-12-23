@@ -42,7 +42,17 @@ interface Act {
   readonly from: string | null
   readonly to: string | null
   readonly told: boolean
+  /** PRINT only: which one, and what it started when that is not the whole order. */
+  readonly print?: { readonly id: string; readonly of: string[] }
   readonly door: TakeBackDoor
+}
+
+/** What a print started, by product and colour ("Race suit · Red"), when the order has more than that; else nothing. */
+async function partOf(db: Reader, orderId: string, lineIds: readonly string[] | null): Promise<string[]> {
+  if (lineIds === null) return []
+  const lines = await db.salesOrderLine.findMany({ where: { orderId, takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { id: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
+  if (lines.every((line) => lineIds.includes(line.id))) return []
+  return [...new Set(lines.filter((line) => lineIds.includes(line.id)).map((line) => [line.style?.name, line.colourway?.name].filter(Boolean).join(' · ')))]
 }
 
 const text = (json: unknown, key: string): string | null => {
@@ -90,8 +100,8 @@ export async function takeBacksOf(caller: CommandCaller, orderId: string) {
     const outside = told.portal || told.mailedTo.length > 0
     const acts: Act[] = []
     for (const found of [await promiseAct(db, order, mayManage), await priorityAct(db, order, mayManage)]) if (found) acts.push(found)
-    const { print, stands } = await printStandsOf(db, order.id)
-    if (print) acts.push({ kind: 'PRINT', at: print.createdAt, byId: print.createdById, from: null, to: null, told: false, door: takeBackDoor({ offered: mayPrint, stands, held: ended(order) }) })
+    const { print, stands, lineIds } = await printStandsOf(db, order.id)
+    if (print) acts.push({ kind: 'PRINT', at: print.createdAt, byId: print.createdById, from: null, to: null, told: false, print: { id: print.id, of: await partOf(db, order.id, lineIds) }, door: takeBackDoor({ offered: mayPrint, stands, held: ended(order) }) })
     if (order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED') {
       const yes = await newest(db, order.id, ['orders.makeManual', 'orders.make', 'orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn', 'orders.confirmAgain'])
       // Taking the confirm back takes a print nobody started with it; a person who may not print cannot.
@@ -114,7 +124,7 @@ export async function takeBacksOf(caller: CommandCaller, orderId: string) {
       version: order.version,
       acts: acts
         .sort((a, b) => b.at.getTime() - a.at.getTime())
-        .map((act) => ({ kind: act.kind, at: toUtcIso(act.at), by: act.byId ? (names.get(act.byId) ?? null) : null, from: act.from, to: act.to, told: act.told, door: { ...act.door, stands: [...act.door.stands] } })),
+        .map((act) => ({ kind: act.kind, at: toUtcIso(act.at), by: act.byId ? (names.get(act.byId) ?? null) : null, from: act.from, to: act.to, told: act.told, print: act.print ?? null, door: { ...act.door, stands: [...act.door.stands] } })),
       confirm: {
         paperSent: [...told.mailedTo],
         depositAsked: (await db.depositRequest.count({ where: { orderId: order.id, status: 'OPEN' } })) > 0,

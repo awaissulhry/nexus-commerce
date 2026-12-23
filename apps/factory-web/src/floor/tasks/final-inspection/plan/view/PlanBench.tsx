@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Camera, Check, CircleAlert, CircleCheckBig, CircleDashed, CircleHelp, CircleMinus, ClipboardCheck, CloudOff, Hash, ImageOff, Minus, Plus, Ruler, ScanBarcode, ShieldAlert, Undo2, X } from 'lucide-react'
+import { Camera, Check, CircleAlert, CircleCheckBig, CircleDashed, CircleHelp, CircleMinus, ClipboardCheck, CloudOff, Hash, ImageOff, Minus, Plus, Ruler, ScanBarcode, ShieldAlert, Undo2, X, Tag } from 'lucide-react'
 import type { LotPick } from '../../model'
 import { LotPicks } from '../../view/LotPicks'
 import { AqlCounter, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner } from '@nexus/ui/floor'
@@ -580,6 +580,18 @@ function SerialSection({ bench, held, send, t, camera }: { bench: BenchModel; he
   const line = identityLine(identity)
   const floor = useT('floor')
   const serial = identity.mode === 'SERIAL'
+  if (identity.later) {
+    return (
+      <section className="fw-floor-stack" aria-labelledby="fw-fp-serial">
+        <h2 id="fw-fp-serial" className="fw-floor-section-title">
+          {t('section.serial')}
+        </h2>
+        <TaskLine tone="info" icon={<Tag />}>
+          {t(line.key, line.params)}
+        </TaskLine>
+      </section>
+    )
+  }
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-fp-serial">
       <h2 id="fw-fp-serial" className="fw-floor-section-title">

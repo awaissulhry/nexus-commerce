@@ -20,6 +20,8 @@
     "noPrice": "I prezzi richiedono il livello prezzo: il tuo ruolo non lo ha.",
     "archived": "Il listino è archiviato: riattivalo per modificarlo.",
     "noManage": "Modificare i listini richiede il permesso di gestirli: il tuo ruolo li legge soltanto.",
+    "everyCustomer": "Questo listino vale per tutti i clienti: lo modifica chi segue tutti i clienti",
+    "notTheirs": "Tu modifichi i listini dei tuoi clienti. Questo lo modifica chi gestisce i listini di tutti i clienti",
     "noVersion": "Il listino non ha ancora una versione.",
     "activeVersion": "La versione {revision} è in vigore: le sue regole restano come sono. Crea la versione successiva per cambiarle.",
     "activeHasDraft": "La versione {revision} è in vigore e tiene le sue regole: cambiale nella bozza."

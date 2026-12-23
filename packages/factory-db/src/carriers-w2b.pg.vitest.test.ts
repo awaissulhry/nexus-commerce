@@ -261,6 +261,32 @@ describe('printing straight from the station and reprints (LOG-026, LOG-027)', (
     expect(await copyRow(floor(), 'PrintJob', s.reprintJobId, { id: randomUUID(), status: 'QUEUED', reprintReason: 'Torn again at the dock.' })).toBe(1)
     await expect(update(office(), 'PrintJob', s.reprintJobId, `"reprintReason" = 'Another reason'`)).rejects.toThrow(/prints again and why never change/)
   })
+
+  it('prints the box labels of each plant on its own label printer, in a practice copy made before too; what a person chose stays', async () => {
+    const chosen = () =>
+      admin(
+        `SELECT p.code, s."siteId" = p."siteId" AS own, p."labelWidthMm" AS width, p."labelHeightMm" AS height FROM "ShippingSettings" s LEFT JOIN "Printer" p ON p.id = s."labelPrinterId" WHERE s.id = ANY ($1::uuid[]) ORDER BY s.id = $2::uuid DESC`,
+        [[SITE_A1, key('site:B1')], SITE_A1],
+      )
+    const boxes = { code: 'LBL-01', own: true, width: 100, height: 150 }
+    expect(await chosen()).toEqual([boxes, boxes])
+    // One label printer a plant: with two, the tags of a delivery and the bundle tickets would not know which.
+    expect(await admin(`SELECT count(*)::int AS n FROM "Printer" WHERE "tenantId" = $1 AND kind = 'LABEL_ZPL' GROUP BY "siteId"`, [a.tenantId])).toEqual([{ n: 1 }, { n: 1 }])
+
+    // A copy as it was before: the small labels, nobody chosen.
+    const before = () => Promise.all([update(office(), 'Printer', s.labelPrinterA1, `"labelHeightMm" = 50, version = version + 1`), update(office(), 'ShippingSettings', SITE_A1, `"labelPrinterId" = NULL, version = version + 1`)])
+    expect(await before()).toEqual([1, 1])
+    await seedCarriers({ db: factory, namespace: NS })
+    expect(await chosen()).toEqual([boxes, boxes])
+
+    // Another size, another printer, typed by a person.
+    const own = randomUUID()
+    expect(await copyRow(office(), 'Printer', s.labelPrinterA1, { id: own, code: 'LBL-T', mode: 'RELAY', labelWidthMm: 80, labelHeightMm: 50 })).toBe(1)
+    expect(await update(office(), 'ShippingSettings', SITE_A1, `"labelPrinterId" = $2::uuid, version = version + 1`, own)).toBe(1)
+    await seedCarriers({ db: factory, namespace: NS })
+    expect((await chosen())[0]).toEqual({ code: 'LBL-T', own: true, width: 80, height: 50 })
+    expect(await update(office(), 'ShippingSettings', SITE_A1, `"labelPrinterId" = $2::uuid, version = version + 1`, s.labelPrinterA1)).toBe(1)
+  })
 })
 
 describe('the proforma, the day sheet, carton marks and the shipment pack (LOG-058, LOG-049, LOG-013, LOG-031)', () => {

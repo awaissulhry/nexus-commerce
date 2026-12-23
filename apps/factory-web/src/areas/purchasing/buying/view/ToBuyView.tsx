@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Hand, MoreHorizontal, Plus, Search, ShoppingCart } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
@@ -8,7 +8,7 @@ import { Button, Checkbox, InfoTip, Input, Skeleton, Tag } from '@nexus/ui/primi
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../_shared/buying/model'
-import type { BuyRequest } from '../../requests/api'
+import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
 import type { BuyingCounts } from '../api'
 import { asTyped, canOrder, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
@@ -35,6 +35,8 @@ export interface ToBuyModel {
   /** When the app looks by itself; null: only when somebody asks it; undefined: not known. */
   readonly runTime: string | null | undefined
   readonly late: LateModel
+  /** What no order counts, so that nobody waits here for a request that never comes; null: not known, or not to be read. */
+  readonly notCounted?: NotCounted | null
   readonly notice: { readonly tone: 'success' | 'danger' | 'warning'; readonly key: string; readonly params?: Record<string, string | number> } | null
   readonly busy: boolean
 }
@@ -123,7 +125,34 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
             {model.more ? <p className="fw-bn-note">{t('moreRows')}</p> : null}
           </>
         )}
+        {model.rows === null || !model.notCounted ? null : <NotCountedNote notCounted={model.notCounted} prefix={model.prefix} />}
       </Card>
+    </div>
+  )
+}
+
+const NAMED = 6
+/** Sewing thread and tape are counted by no order, so they are never asked for here: said, with the way to be told before one runs out. */
+function NotCountedNote({ notCounted, prefix }: { readonly notCounted: NotCounted; readonly prefix: string }) {
+  const t = useBuyingWords()
+  const locale = useLocale()
+  if (notCounted.things.length === 0) return null
+  const amount = (row: NotCounted['stopped'][number]) => `${quantity(row.quantity, locale)} ${t(`uom.${row.uom}`)}`
+  return (
+    <div className="fw-bn-note">
+      {notCounted.stopped.length > 0 ? <p>{t('notCounted.stopped', { things: notCounted.stopped.map((row) => `${row.name} ${amount(row)}`).join(', ') })}</p> : null}
+      <p>
+        {t('notCounted.things')}{' '}
+        {notCounted.things.slice(0, NAMED).map((thing, index) => (
+          <Fragment key={thing.id}>
+            {index > 0 ? ', ' : null}
+            <Link className="fw-bn-link" href={`${prefix}/products/materials/${thing.id}`}>
+              {thing.name}
+            </Link>
+          </Fragment>
+        ))}
+        {notCounted.things.length > NAMED ? ` ${t('notCounted.more', { count: notCounted.things.length - NAMED })}` : null}. {t('notCounted.how')}
+      </p>
     </div>
   )
 }

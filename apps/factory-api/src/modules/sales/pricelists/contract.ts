@@ -4,7 +4,7 @@ import { businessDate, currency, defineContract, id, input, instant, output, uni
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 // B-W2b-380 (XF6:01): the kept PDF's language.
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
-import { ENTRY_CHANGES, PRICE_LIST_KINDS, PRICE_LIST_LIMITS, PRICE_LIST_STATES, PRICE_VERSION_STATUSES } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { ENTRY_CHANGES, LIST_HELD, PRICE_LIST_KINDS, PRICE_LIST_LIMITS, PRICE_LIST_STATES, PRICE_VERSION_STATUSES } from '@nexus/factory-domain/sales/pricelists/pricelists'
 
 /**
  * The price lists' contracts (B-W2a-19; SAL-165; design sales.pricelists and the record "Price list"). Prices are the
@@ -58,6 +58,9 @@ export const versionView = output({
 })
 
 const listDetailView = listRowView.extend({
+  /** Why this reader, who keeps price lists, does not change this one, and does not give it to a customer; null: they do (or keep none). */
+  changeHeld: z.enum(LIST_HELD).nullable(),
+  giveHeld: z.enum(LIST_HELD).nullable(),
   note: z.string().nullable(),
   createdAt: instant(),
   createdById: id().nullable(),

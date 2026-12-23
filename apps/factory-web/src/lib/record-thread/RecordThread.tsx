@@ -39,8 +39,8 @@ export interface ThreadComposerModel {
   context: ComposerContext
   draft: ComposerDraft
   notes: readonly SwitchNote[]
-  /** By e-mail: is the customer one that all companies share, and where the mail goes on from that this one answers. */
-  mail?: MailOf | undefined
+  /** By e-mail to a customer that all companies share: in whose name it goes. */
+  mail?: MailOf | null | undefined
   sending: boolean
   files: readonly DraftFile[]
   recordFiles: readonly RecordFile[]

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { neverCame, ownLabelJobs } from '../cartons/label-jobs'
+import { neverCame, notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
 import { askedAddressesOf } from '../packages/store'
 import { partsStand } from '../warehouse-parts/store'
 import { addressMark, sentToOf } from './way'
@@ -21,6 +21,8 @@ export interface NewLabelBox {
   readonly marksPrintedAt: Date | null
   /** The new label is on paper, as far as the app knows. */
   readonly good: boolean
+  /** It says the right address, and never came out of the printer. */
+  readonly notOut: boolean
 }
 
 export interface Sent {
@@ -43,7 +45,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
   const since = new Date(Math.min(...legs.map((leg) => leg.arrivedAt!.getTime())))
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: sent.map((shipment) => shipment.id) }, OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }] } satisfies Prisma.ParcelWhereInput, select: { id: true, seq: true, shipmentId: true, cartonNumber: true, marksPrintedAt: true }, orderBy: { seq: 'asc' } })
   const prints = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] }, at: { gte: since } }, select: { recordId: true, action: true, at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
-  const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true } })
+  const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true } })
   const gone = legs.flatMap((leg) => (leg.forwardedAt ? [leg.shipmentId] : []))
   const sentTo = await sentToOf(db, gone)
   const now = serverClock.now()
@@ -54,14 +56,17 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     const arrived = legs.find((leg) => leg.shipmentId === shipment.id)!.arrivedAt!
     const to = addressMark(sentTo.get(shipment.id) ?? asked.get(shipment.id) ?? orders.get(shipment.salesOrderId) ?? null)
     const own = ownLabelJobs(jobs, shipment.number)
+    // Before they go the door asks as it asks everywhere; of goods on the road the list only says what nobody tried again.
+    const silent = gone.includes(shipment.id) ? neverCame : notOnPaper
     found.set(
       shipment.id,
       parcels
         .filter((parcel) => parcel.shipmentId === shipment.id)
         .map(({ shipmentId: _, ...parcel }) => {
           const last = prints.find((row) => row.recordId === shipment.id && row.at >= arrived && ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).some((carton) => carton.parcelId === parcel.id))
-          const good = last !== undefined && (last.after as { to?: unknown }).to === to && !(last.action === 'shipping.printMarks' && neverCame(own, { id: parcel.id, marksPrintedAt: last.at }, now))
-          return { ...parcel, good }
+          const says = last !== undefined && (last.after as { to?: unknown }).to === to
+          const notOut = says && last.action === 'shipping.printMarks' && silent(own, { id: parcel.id, marksPrintedAt: last.at }, now)
+          return { ...parcel, good: says && !notOut, notOut }
         }),
     )
   }

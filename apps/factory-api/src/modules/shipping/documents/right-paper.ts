@@ -11,13 +11,12 @@ import { attachDocuments, attachStateProblem } from './attach'
 export interface FiledPaper {
   readonly styleId: string
   readonly kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'
-  readonly language: string
   readonly revision: number
 }
 
-/** The shipments that left with a wrong version of this paper, and keep its copy. */
+/** The shipments that left with a wrong version of this paper, and keep its copy: in any language, an order may have got the paper of another one. */
 async function shipmentsWithWrong(db: CommandTx, paper: FiledPaper): Promise<string[]> {
-  const documents = await db.complianceDocument.findMany({ where: { styleId: paper.styleId, kind: paper.kind, language: paper.language, revision: paper.revision }, select: { id: true } })
+  const documents = await db.complianceDocument.findMany({ where: { styleId: paper.styleId, kind: paper.kind, revision: paper.revision }, select: { id: true } })
   const wrong = documents.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: documents.map((document) => document.id) }, status: 'REMOVED' }, select: { sha256: true } })
   const copies = wrong.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', status: 'AVAILABLE', sha256: { in: wrong.map((file) => file.sha256) } }, select: { recordId: true } })
   return [...new Set(copies.map((copy) => copy.recordId))].sort()

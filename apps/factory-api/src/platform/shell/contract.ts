@@ -34,8 +34,6 @@ export const shellNoticesContract = defineContract({
         ownMailbox: z.boolean(),
         because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED', 'NO_ANSWER']).nullable(),
         canConnect: z.boolean(),
-        /** May this person send mail in the name of this company? */
-        mayWrite: z.boolean(),
       }),
     }),
   },

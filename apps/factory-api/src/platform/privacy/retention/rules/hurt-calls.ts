@@ -48,7 +48,7 @@ async function erase(tx: CommandTx, id: string, now: Date): Promise<number> {
       "seenById" = nullif("seenById", coalesce("workerId", "createdById")), "onTheWayById" = nullif("onTheWayById", coalesce("workerId", "createdById")),
       "solvedById" = nullif("solvedById", coalesce("workerId", "createdById")), "cancelledById" = nullif("cancelledById", coalesce("workerId", "createdById")),
       "workerId" = NULL, "employeeId" = NULL, "createdById" = NULL, "note" = NULL, "resolutionNote" = NULL, "deviceId" = NULL, "clientEventId" = NULL,
-      "workOrderId" = NULL, "bundleId" = NULL, "place" = NULL, "healthErasedAt" = ${now}, "version" = "version" + 1, "updatedAt" = ${now}
+      "workOrderId" = NULL, "bundleId" = NULL, "place" = NULL, "callerPlace" = NULL, "healthErasedAt" = ${now}, "version" = "version" + 1, "updatedAt" = ${now}
     WHERE "id" = ${id}::uuid AND "healthErasedAt" IS NULL`
   if (count === 0) return 0
   await tx.offStandardEntry.updateMany({ where: { helpCallId: id }, data: { helpCallId: null, source: 'SYSTEM', version: { increment: 1 }, updatedAt: now } })

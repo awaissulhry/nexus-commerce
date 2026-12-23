@@ -29,9 +29,11 @@ export interface MoreCall {
   readonly state: string | null
 }
 
-export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, onPicture, onMore, onBasket }: {
+export function SixPictures({ six, more, online, stateOf, hurtState, onHurt, onDanger, onPicture, onMore, onBasket }: {
   readonly six: readonly PictureTile<CallOffer>[]
   readonly more: readonly MoreCall[]
+  /** The office can be reached now. */
+  readonly online: boolean
   /** What is known of the call behind a picture ("Seen", "Saved on this tablet"); null: nothing yet. */
   readonly stateOf: (typeId: string) => string | null
   /** The call for a person hurt waits here: not sent yet; null: none waits. */
@@ -49,7 +51,7 @@ export function SixPictures({ six, more, stateOf, hurtState, onHurt, onDanger, o
   const fw = useFloorWords('floor-help')
   return (
     <div className="fw-floor-stack">
-      <HurtButton onPress={onHurt} state={hurtState} />
+      <HurtButton online={online} onPress={onHurt} state={hurtState} />
       {six.length > 0 || onBasket ? (
         <div className="fw-six" role="group" aria-label={t('six.title')}>
           {six.map((tile) => {

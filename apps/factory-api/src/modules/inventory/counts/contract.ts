@@ -132,6 +132,8 @@ export const lineView = output({
   item: output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), tracking: z.enum(ITEM_TRACKINGS), uom: z.enum(UOMS) }),
   colour: ref.nullable(),
   lot: lotRef.nullable(),
+  /** Whose it is, when a customer gave it: it has no cost of ours. */
+  owner: z.string().nullable(),
   hide: output({ id: id(), code: z.string(), area: quantity() }).nullable(),
   origin: z.enum(COUNT_LINE_ORIGINS),
   expected: quantity(),

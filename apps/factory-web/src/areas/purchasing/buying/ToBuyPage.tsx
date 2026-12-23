@@ -17,7 +17,7 @@ import { supplyLateList } from '../../planning/exceptions/supply-late/api'
 import { reopen } from '../../planning/mrp/api'
 import { useChase } from '../orders/depth/use-chase'
 import { ChaseDialog } from '../orders/depth/view/ChaseDialog'
-import { listRequests, rejectPlanLines, type BuyRequest } from '../requests/api'
+import { listRequests, readNotCounted, rejectPlanLines, type BuyRequest, type NotCounted } from '../requests/api'
 import { listAsked, nameMaterial, rejectAsked, type AskedRequest } from '../requests/ask/api'
 import { useAskToBuy } from '../requests/ask/AskToBuy'
 import { useAlways } from './always/use-always'
@@ -92,6 +92,14 @@ export function ToBuyPage() {
     }
   }, [api, rights.ask])
   useEffect(() => void load(), [load])
+
+  // What the page does not ask for: said once, quietly; without it the page works all the same.
+  const [notCounted, setNotCounted] = useState<NotCounted | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    readNotCounted(api, controller.signal).then(setNotCounted, () => undefined)
+    return () => controller.abort()
+  }, [api])
 
   // ---- the plants: do they count by themselves, and what comes too late there ----
   const loadLate = useCallback(async () => {
@@ -300,6 +308,7 @@ export function ToBuyPage() {
           typed,
           countedAt: countedAt(rows ?? []),
           runTime,
+          notCounted,
           late: {
             lines: late,
             all: allLate,

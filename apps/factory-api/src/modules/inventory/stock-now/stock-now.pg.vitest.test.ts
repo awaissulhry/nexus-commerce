@@ -1013,8 +1013,8 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     expect(await free()).toBe(ours)
     const keep = (quantity: string, over: Json = {}) => ({ siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ itemId: ZIP, quantity, ...over }] })
     await refused('receiver', 'POST', '/inventory/reservations', keep(String(ours + 1)), 409)
-    // Another customer's lot, named: nobody knows it here.
-    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 400)
+    // Another customer's lot, named: the reason is said to who reaches them both.
+    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 409)
     const kept = await ok('receiver', 'POST', '/inventory/reservations', keep(String(ours)))
     // All of ours is kept for that order: this one gets none of it, only its own five.
     await refused('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { code: mine!.code, fromLocationId: A3, quantity: '7' }, 409)
@@ -1023,6 +1023,13 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     expect(Number(own.facts.free)).toBe(5)
     await ok('receiver', 'POST', '/inventory/reservations/release', { reservations: kept.reservations.map((row: Json) => ({ id: row.id, version: row.version })), reason: 'Made-up.' }, 200)
     await buyer(mine!.party)
+
+    // Two of theirs are not found: it has no cost of ours, so a second person is asked, and they read whose it is.
+    const counted = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: B1, lines: ((await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${B1}`)).lines as Json[]).map((entry) => ({ locationId: B1, itemId: entry.item.id, itemColourId: null, lotId: entry.lot.id, hideId: null, says: entry.says, counted: entry.lot.id === five.id ? '3' : entry.says })) })
+    expect((await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}`)).count.status).toBe('SUBMITTED')
+    const { lines: read } = await ok('second', 'GET', `/inventory/stock-counts/${counted.count.id}/lines`)
+    expect((read as Json[]).map((entry) => [entry.lot.code, typeof entry.owner]).sort()).toEqual(expect.arrayContaining([[five.code, 'string']]))
+    expect((read as Json[]).find((entry) => entry.lot.id === five.id)!.owner).toBe((await admin<{ name: string }>(`SELECT coalesce("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [mine!.party]))[0]!.name)
   })
 })
 

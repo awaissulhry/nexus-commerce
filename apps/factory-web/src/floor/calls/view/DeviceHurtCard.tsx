@@ -80,6 +80,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           ) : null}
           {call.asksPlace || (call.changesPlace && asked(call.id, 'place')) ? (
             <WhereAreYou
+              hurt
               departments={departments}
               placing={hurt.telling?.callId === call.id ? hurt.telling.state : null}
               online={online}

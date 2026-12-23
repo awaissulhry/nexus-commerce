@@ -1,5 +1,5 @@
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { givesWay, isOldCall, pressRings, ringDue, SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
+import { pressRings, ringDue, ringsBeside, SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind } from '@nexus/factory-domain/production/calls/rules'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { command, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
@@ -13,8 +13,8 @@ import { endWaitingInCommand } from './waiting'
  *
  *   ringInCommand      everybody who hears the call hears it again (the event the screens and the bell follow), inside a command
  *   pressedAgain       the person pressed again while their call is open
- *   giveWayInCommand   the system closes a call because their new one takes its place (an old one, or they are in another place now)
- *   lapseOldCalls      their calls of before with no sign of life for half an hour are closed by the system, so today's press is a new call
+ *   giveWayInCommand   a call is closed because a person said that another one is about the same person hurt (./same.ts)
+ *   ringOldCalls       their calls of before with no sign of life for half an hour ring beside the new call of today's press
  *   ringHurtCalls      every minute: the calls where nobody is there two minutes after they rang (an old one: ten) (./escalation.ts runs it)
  */
 export type RingCause = 'PRESSED' | 'TIME' | 'WITHDREW'
@@ -45,7 +45,7 @@ export async function closeComers(tx: CommandTx, call: Pick<CallRow, 'id' | 'com
 /** No end of a call is before what somebody said of it. */
 export const afterComers = (call: Pick<CallRow, 'comers'>, at: Date): Date => new Date(Math.max(at.getTime(), ...call.comers.map((comer) => (comer.hereAt ?? comer.comingAt).getTime())))
 
-/** The system closes a call for a person hurt (locked by the caller), by nobody: their new call takes its place. */
+/** A call for a person hurt (locked by the caller) gives way to another one about the same person: nobody solved it, and nobody took it back. */
 export async function giveWayInCommand(tools: CommandTools, call: CallRow, reason: string): Promise<void> {
   const { tx, now } = tools
   const at = afterComers(call, now)
@@ -82,34 +82,23 @@ export async function pressedAgain(caller: CommandCaller, call: CallRow, pressed
 }
 
 /**
- * An old call never swallows the press of today: the person's open calls with no sign of life for half an hour are closed by the system, by
- * nobody ("not closed by anybody"), and the press is a new call. One that names nobody may be another person's, who still lies there: it stays
- * open and is rung again beside the new one (factory-domain `givesWay`). Each in its own command; one that cannot be closed stays. The answer: those
- * that were closed, which the new call names as led to it (./station.ts `RaiseInput.after`).
+ * An old call never swallows the press of today, and the press never closes it: nobody knows if it is about the same person, who may still lie there.
+ * So it stays open and rings beside the new one, for a shift (factory-domain `ringsBeside`). Each in its own command; the press never waits for it.
  */
-export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promise<readonly string[]> {
-  const gone: string[] = []
+export async function ringOldCalls(caller: CommandCaller, who: Presser): Promise<void> {
   const open = await caller.withClient((db) => safetyCallsOf(db, who))
-  for (const old of open.filter((call) => isOldCall(call, call.comers, who.pressedAt))) {
+  for (const old of open.filter((call) => ringsBeside(call, call.comers, who.pressedAt))) {
     try {
-      const goes = givesWay(old, old.comers, who.pressedAt, who.workerId !== null)
-      if (!goes && !pressRings(old, old.comers, who.pressedAt)) continue
-      await command(systemView(caller), { name: goes ? 'production.lapseCall' : 'production.ringCallAgain', idempotencyKey: `${goes ? 'call-lapse' : `call-beside:${old.rungCount}`}:${old.id}`, input: { callId: old.id } }, async (tools) => {
+      await command(systemView(caller), { name: 'production.ringCallAgain', idempotencyKey: `call-beside:${old.rungCount}:${old.id}`, input: { callId: old.id } }, async (tools) => {
         const call = await lockCall(tools.tx, old.id)
-        if (!call || !isOldCall(call, call.comers, who.pressedAt)) throw new NotNow()
-        if (!goes) {
-          await ringInCommand(tools, call, 'TIME')
-          return { callId: call.id }
-        }
-        await giveWayInCommand(tools, call, 'Not closed by anybody: the person called anew.')
+        if (!call || !ringsBeside(call, call.comers, who.pressedAt)) throw new NotNow()
+        await ringInCommand(tools, call, 'TIME')
         return { callId: call.id }
       })
-      if (goes) gone.push(old.id)
     } catch {
-      // It closed meanwhile, or could not be closed: the press goes on, and rings the open call again.
+      // It closed or rang meanwhile: the press goes on.
     }
   }
-  return gone
 }
 
 /** The calls for a person hurt that are due to ring again at this moment, rung; how many (one tenant, its system's caller). */

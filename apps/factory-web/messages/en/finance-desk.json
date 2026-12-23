@@ -173,6 +173,7 @@
     "repair": "Do first what stands above the paper."
   },
   "late": {
+    "byLaw": "no day was agreed: 30 days, as the law says",
     "approved": "Somebody said yes to this reminder. It goes when reminders are on.",
     "call": "The next step is a call. Write down what they said on the reminders page.",
     "days_one": "1 day late",
@@ -335,6 +336,7 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "accountant": "Your accountant gives it to the tax office. They find the e-invoice file on the invoice.",
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
     "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
     "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",

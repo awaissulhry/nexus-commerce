@@ -293,6 +293,19 @@ describe('the BOM explosion per size and colour (PLN-062, PLN-063)', () => {
     expect(lines['protector/-']).toMatchObject({ grossQuantity: '22.0000' })
   })
 
+  it('what no order counts is no requirement and warns of nothing but a colour nobody chose; its lines are named', () => {
+    const green = orderLine({ orderLineId: 'so-3-10', orderId: 'so-3', orderNumber: 'SO-3', colourwayId: 'cw-grn', sizes: [{ size: '56', pieces: 1 }] })
+    const all = planRequirements(input({ orderLines: [...GRID, green] }))
+    const [hole] = all.warnings.filter((warning) => warning.code === 'COLOURWAY_NOT_IN_BOM')
+    const thread = hole!.itemId!
+    expect(all.requirements.some((row) => row.itemId === thread)).toBe(true)
+    expect(all.uncounted).toEqual([])
+    const plan = planRequirements(input({ orderLines: [...GRID, green], uncounted: new Set([thread]) }))
+    expect(plan.requirements.map((row) => row.itemId)).toEqual(all.requirements.map((row) => row.itemId).filter((itemId) => itemId !== thread))
+    expect(plan.warnings.filter((warning) => warning.itemId === thread)).toEqual(all.warnings.filter((warning) => warning.itemId === thread && warning.code === 'COLOURWAY_NOT_IN_BOM'))
+    expect(new Set(plan.uncounted.map((entry) => entry.itemId))).toEqual(new Set([thread]))
+  })
+
   it('warns, in words, about what it cannot plan, and plans the rest', () => {
     const result = planRequirements(
       input({
