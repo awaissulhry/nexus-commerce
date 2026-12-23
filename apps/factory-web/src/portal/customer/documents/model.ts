@@ -173,6 +173,8 @@ export interface LibraryRow {
   readonly isNew: boolean
   readonly current: boolean
   readonly replacedBy: { readonly id: string | null; readonly version: number } | null
+  /** It was wrong and was taken back on that day. */
+  readonly notValidSince: string | null
   readonly expiresOn: string | null
   readonly files: readonly DocumentFile[]
   /** A PDF (or a picture) previews in place; anything else is downloaded. */
@@ -204,6 +206,7 @@ export function libraryRowOf(document: CustomerDocument, locale: Locale, opened:
     isNew: document.new && !opened.has(document.id),
     current: document.current,
     replacedBy: document.replacedBy ? { id: document.replacedBy.id, version: document.replacedBy.version } : null,
+    notValidSince: document.notValidSince ?? null,
     expiresOn: document.expiresOn ?? null,
     files: document.files,
     previewable: file ? isPreviewable(file.contentType) : false,

@@ -364,7 +364,10 @@ const sameAddress = (a: PostalAddress, b: PostalAddress): boolean => {
 export function noteGoesTo(note: { readonly recipient: unknown; readonly destination: unknown }, shipTo: unknown): boolean {
   const to = postalAddressOf(shipTo)
   const printed = postalAddressOf(note.destination) ?? postalAddressOf((note.recipient as Record<string, unknown> | null)?.address)
-  return to === null || printed === null || sameAddress(to, printed)
+  if (to === null || printed === null) return true
+  // Two shops at one street number: the names say which. A note that names no place of its own is compared by the address alone.
+  const [said, asked] = [string((note.destination as Record<string, unknown> | null)?.name), string((shipTo as Record<string, unknown> | null)?.name)].map((name) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' '))
+  return sameAddress(to, printed) && (!said || !asked || said === asked)
 }
 
 const WORDS: Readonly<Record<DocumentLanguage, { readonly size: string; readonly batch: string; readonly serials: string; readonly ppe: (category: string) => string; readonly class: string; /* B-OP-042 */ readonly order: string }>> = {

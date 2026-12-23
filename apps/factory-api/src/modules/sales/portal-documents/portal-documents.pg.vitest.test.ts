@@ -434,23 +434,30 @@ describe('conformity per style received (SAL-087) and Home', { timeout: SLOW_TES
     expect(series.filter((number) => JSON.stringify(answer).includes(number))).toEqual([])
   })
 
-  it('a wrong declaration that was taken back leaves the library, and names the right one beside it', async () => {
+  it('a wrong declaration that was taken back is marked, and names the right one beside it; the same PDF may stand for another product', async () => {
     const wrong = byKind(await ok(browsers.quality, '/portal/customer-documents?group=CONFORMITY'), 'DECLARATION_OF_CONFORMITY')
+    expect(wrong.notValidSince).toBeNull()
     const [copy] = await admin<{ sourceFileId: string }>(`SELECT "sourceFileId" FROM "StoredFile" WHERE id = $1`, [wrong.id])
-    const like = (id: string, from: string, more: string) => ({ sql: `INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'storageKey', f."storageKey" || $1::text, 'sha256', repeat('ab', 32)${more}) FROM "StoredFile" f WHERE f.id = $2))`, values: [id, from] })
-    const declarations = async () => ((await ok(browsers.quality, '/portal/customer-documents?group=CONFORMITY')).items as Json[]).filter((item) => item.kind === 'DECLARATION_OF_CONFORMITY').map((item) => item.id)
-    const [source, right] = [newId(), newId()]
+    const like = (id: string, from: string, more: string) => ({ sql: `INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', $1::uuid, 'storageKey', f."storageKey" || $1::text${more}) FROM "StoredFile" f WHERE f.id = $2))`, values: [id, from] })
+    const declarations = async (versions = 'current') => ((await ok(browsers.quality, `/portal/customer-documents?group=CONFORMITY&versions=${versions}`)).items as Json[]).filter((item) => item.kind === 'DECLARATION_OF_CONFORMITY').map((item) => [item.id, item.notValidSince !== null, item.replacedBy?.id ?? null]).sort()
+    const [other, otherFile, source, right] = [newId(), newId(), newId(), newId()]
     try {
       await replica([{ sql: `UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, values: [copy!.sourceFileId] }])
-      expect(await declarations()).toEqual([])
-      expect(await ok(browsers.quality, `/portal/customer-documents/${wrong.id}`)).toMatchObject({ document: null, withdrawn: { replacedBy: null } })
-      await replica([{ ...like(source, copy!.sourceFileId, `, 'status', 'AVAILABLE'`) }, like(right, wrong.id, `, 'sourceFileId', '${source}'`)])
-      expect(await declarations()).toEqual([right])
-      expect(await ok(browsers.quality, `/portal/customer-documents/${wrong.id}`)).toMatchObject({ document: null, withdrawn: { replacedBy: { id: right } } })
+      expect(await declarations()).toEqual([[wrong.id, true, null]])
+      expect((await ok(browsers.quality, `/portal/customer-documents/${wrong.id}`)).document).toMatchObject({ current: false, notValidSince: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+      // The very same PDF is the paper of a product that is not on this shipment, and stands there: here it is wrong all the same.
+      await replica([
+        { sql: `INSERT INTO "ComplianceDocument" SELECT * FROM jsonb_populate_record(NULL::"ComplianceDocument", (SELECT to_jsonb(d) || jsonb_build_object('id', $1::uuid, 'styleId', (SELECT s.id FROM "Style" s WHERE s."tenantId" = d."tenantId" AND s.id <> d."styleId" AND NOT EXISTS (SELECT 1 FROM "ComplianceDocument" e WHERE e."styleId" = s.id) ORDER BY s.id LIMIT 1)) FROM "ComplianceDocument" d JOIN "StoredFile" f ON f."recordId" = d.id WHERE f.id = $2))`, values: [other, copy!.sourceFileId] },
+        like(otherFile, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'recordId', '${other}'`),
+      ])
+      expect(await declarations()).toEqual([[wrong.id, true, null]])
+      await replica([like(source, copy!.sourceFileId, `, 'status', 'AVAILABLE', 'sha256', repeat('ab', 32)`), like(right, wrong.id, `, 'sourceFileId', '${source}', 'sha256', repeat('ab', 32)`)])
+      expect(await declarations()).toEqual([[right, false, null]])
+      expect(await declarations('all')).toEqual([[right, false, null], [wrong.id, true, right]].sort())
     } finally {
-      await replica([{ sql: `DELETE FROM "StoredFile" WHERE id = ANY ($1::uuid[])`, values: [[source, right]] }, { sql: `UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = $1`, values: [copy!.sourceFileId] }])
+      await replica([{ sql: `DELETE FROM "StoredFile" WHERE id = ANY ($1::uuid[])`, values: [[otherFile, source, right]] }, { sql: `DELETE FROM "ComplianceDocument" WHERE id = $1`, values: [other] }, { sql: `UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = $1`, values: [copy!.sourceFileId] }])
     }
-    expect(await declarations()).toEqual([wrong.id])
+    expect(await declarations()).toEqual([[wrong.id, false, null]])
   })
 
   it('a withdrawn declaration leaves the library; the style says a document is missing', async () => {

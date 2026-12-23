@@ -36,6 +36,8 @@ export const documentSchema = z.object({
   language: z.string().nullable(),
   current: z.boolean(),
   replacedBy: replacementSchema.nullable(),
+  /** It was wrong and was taken back on that day. */
+  notValidSince: z.string().nullable().optional(),
   new: z.boolean(),
   expiresOn: z.string().nullable().optional(),
   files: z.array(documentFileSchema),

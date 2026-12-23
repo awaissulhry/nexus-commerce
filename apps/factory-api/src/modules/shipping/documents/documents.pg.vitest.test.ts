@@ -786,6 +786,8 @@ describe('goods that leave our own warehouse', () => {
     const [paper] = await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(BODY.jkt3DocIt)])
     const press = (act: string) => ok('quality', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper!.documentId}/files/${paper!.id}/${act}`)
     const place = `'${A.tenant}', '${shipment!.companyId}', '${shipment!.siteId}', '${shipment!.partyId}', '${sh2()}', '${shipment!.siteId}'`
+    // It begins with this one paper in force and no copy of another version, whatever was filed before.
+    await past(`DELETE FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = '${sh2()}' AND sha256 IN (SELECT sha256 FROM "StoredFile" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = '${paper!.documentId}'); UPDATE "StoredFile" SET status = CASE WHEN id = '${paper!.id}' THEN 'AVAILABLE' ELSE 'REMOVED' END::"FileStatus" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = '${paper!.documentId}'`)
     try {
       await past(`INSERT INTO "ShipmentWarehouseLeg" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", "arrivedAt") VALUES (gen_random_uuid(), ${place}, now()); UPDATE "Shipment" SET status = 'SHIPPED' WHERE id = '${sh2()}'`)
       // The wrong one is on the goods, as it was put on when they left the factory.
