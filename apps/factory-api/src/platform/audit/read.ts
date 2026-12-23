@@ -10,6 +10,7 @@ import { reachesFileRecord } from '../files/record-scope'
 import { historyRecordScope } from './history-scope' // PR-1 (the audit wall)
 import { wallGarmentValues } from './garment-wall'
 import { wallHurtCalls, withoutHurtCalls } from './hurt-wall' // FR-1e (review S3)
+import { heardAt, hearsEveryPayment, paymentsHeld, wallMoneyWords, type RecordReach } from './money-words'
 import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -92,14 +93,20 @@ function rowsSeen(actor: Actor, whole: 'all' | readonly string[]): Prisma.AuditL
  * customer's data.
  */
 async function historyReach(client: Reader, actor: Actor, whole: readonly string[], recordType: string, recordId: string): Promise<(companyId: string | null) => boolean> {
-  if (!isUuid(recordId) || !actor.tenantId) return () => false
+  const reach = await recordReach(client, actor, recordType, recordId)
+  if (!reach) return () => false
+  const reachedAt = (companyId: string): boolean => reach(AUDIT_READ, companyId) // kind record: by its own scope (N-M1)
+  const noCompany = whole.length > 0 || (await client.company.findMany({ select: { id: true } })).every((company) => reachedAt(company.id))
+  return (companyId) => (companyId === null ? noCompany : reachedAt(companyId))
+}
+/** Any right of the person over the record of a history (null: no record of ours). */
+async function recordReach(client: Reader, actor: Actor, recordType: string, recordId: string): Promise<RecordReach | null> {
+  if (!isUuid(recordId) || !actor.tenantId) return null
   // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
   // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
   const heldBy = PRICE_HELD_PARENTS.get(recordType)
   const found = await historyRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
-  const reachedAt = (companyId: string): boolean => reachesFileRecord(actor, AUDIT_READ, found, companyId) // kind record: by its own scope (N-M1)
-  const noCompany = whole.length > 0 || (await client.company.findMany({ select: { id: true } })).every((company) => reachedAt(company.id))
-  return (companyId) => (companyId === null ? noCompany : reachedAt(companyId))
+  return (right, companyId) => reachesFileRecord(actor, right, found, companyId)
 }
 // ── end FR-1m ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -113,7 +120,8 @@ async function historyReach(client: Reader, actor: Actor, whole: readonly string
  */
 async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType: string, recordId: string): Promise<Prisma.AuditLogWhereInput> {
   const whole = await auditCompanies(client, actor)
-  if (whole === 'all') return moneyHeld(actor, everyRow(actor)) // B-CP-025, owr-b-81
+  const heard = await heardRows(client, actor, recordType, recordId)
+  if (whole === 'all') return moneyHeld(actor, everyRow(actor), heard) // B-CP-025, owr-b-81
   // FR-1m (review F-L2): the record's rows, a row of no party too, only at the companies where the record is reached; else the log's.
   const reached = await historyReach(client, actor, whole, recordType, recordId)
   const companies = (await client.auditLog.findMany({ where: { recordType, recordId }, distinct: ['companyId'], select: { companyId: true } })).map((row) => row.companyId)
@@ -121,7 +129,17 @@ async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType
   const at: Prisma.AuditLogWhereInput[] = [...(reachedAt.length > 0 ? [{ companyId: { in: reachedAt } }] : []), ...(companies.includes(null) && reached(null) ? [{ companyId: null }] : [])]
   const seen = rowsSeen(actor, whole)
   // FR-1n (review N-M3): the wider branch is this record's rows only, so no caller (listAudit's `before` anchor) reads another row in it.
-  return moneyHeld(actor, at.length === 0 ? seen : { OR: [seen, { AND: [everyRow(actor), { recordType, recordId }, { OR: at }] }] }) // PR-1
+  return moneyHeld(actor, at.length === 0 ? seen : { OR: [seen, { AND: [everyRow(actor), { recordType, recordId }, { OR: at }] }] }, heard) // PR-1
+}
+
+/** The rows of ONE record that name no customer and are heard by the record itself (./money-words): its company's, where the person holds the right for it. */
+async function heardRows(client: FactoryClient, actor: Actor, recordType: string, recordId: string): Promise<Prisma.AuditLogWhereInput | null> {
+  if (hearsEveryPayment(actor)) return null
+  const reach = await recordReach(client, actor, recordType, recordId)
+  if (!reach) return null
+  const companies = (await client.auditLog.findMany({ where: { recordType, recordId, partyId: null }, distinct: ['companyId'], select: { companyId: true } })).flatMap((row) => (row.companyId === null ? [] : [row.companyId]))
+  const at = heardAt(reach, companies)
+  return at.length === 0 ? null : { recordType, recordId, partyId: null, companyId: { in: at } }
 }
 
 /**
@@ -172,9 +190,9 @@ function costHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.AuditL
   return { AND: [scope, { recordType: { notIn: [...COST_HELD_RECORDS] } }, { action: { notIn: [...COST_HELD_ACTIONS] } }, ...prefixes] }
 }
 
-/** Both money walls on one scope: every audit read goes through auditScope or auditHistoryScope, which call this. */
-function moneyHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.AuditLogWhereInput {
-  return costHeld(actor, priceHeld(actor, scope))
+/** The money walls on one scope: every audit read goes through auditScope or auditHistoryScope, which call this. `heard`: see heardRows. */
+function moneyHeld(actor: Actor, scope: Prisma.AuditLogWhereInput, heard: Prisma.AuditLogWhereInput | null = null): Prisma.AuditLogWhereInput {
+  return costHeld(actor, priceHeld(actor, paymentsHeld(actor, scope, heard)))
 }
 // ── end owr-b-81 ──
 
@@ -204,7 +222,8 @@ export async function readAuditHistory(client: FactoryClient, actor: Actor, quer
     },
   })
   // FR-1e (review S3): a garment's links and the days they filled, only for a person who reaches the garment's customers.
-  return (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, rows))).map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
+  const read = await wallMoneyWords(client, actor, rows, await recordReach(client, actor, query.recordType, query.recordId))
+  return (await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, read))).map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
 }
 
 /**
@@ -333,7 +352,8 @@ export async function listAudit(
     select: ENTRY_SELECT,
   })
   const more = rows.length > query.limit
-  const shown = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, more ? rows.slice(0, query.limit) : rows)) // FR-1e (review S3)
+  const read = await wallMoneyWords(client, actor, more ? rows.slice(0, query.limit) : rows, query.recordType && query.recordId ? await recordReach(client, actor, query.recordType, query.recordId) : null)
+  const shown = await wallHurtCalls(client, actor, await wallGarmentValues(client, actor, read)) // FR-1e (review S3)
   const officeIds = [...new Set(shown.flatMap((row) => (row.audience === 'OFFICE' && row.actorId ? [row.actorId] : [])))]
   const deviceIds = [...new Set(shown.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([

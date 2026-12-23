@@ -1,0 +1,210 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { HEARS_MONEY_WAITS, READS_PRICE_WORDS } from '@nexus/factory-domain/sales/orders/money-waits'
+import { buildApp } from '../../core/app'
+import { callerFor } from '../../core/command'
+import { testAuthenticator, type SessionContext } from '../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../env'
+import { auditSearchExport } from './search/export-source'
+
+/**
+ * The rule of an order's own history holds in the log of everything (./money-words): an act of a payment is a row of who hears that an order waits for
+ * money, and what was typed about a price, a payment or the credit is read by who reads prices or has the order in hand. Every door: GET /audit, a
+ * record's history, the search, its export, one entry, its siblings, the record's timeline. The rows are planted; every name and word is made up.
+ */
+const tenant = newId()
+const companyA = newId()
+const companyB = newId()
+const P1 = newId()
+const P2 = newId()
+const person = newId()
+const orderP1 = newId()
+const orderP2 = newId()
+const quote = newId()
+const askPrice = newId()
+const askStock = newId()
+/** Typed about money: in no answer for who may not read it, whichever field holds it. */
+const TYPED = 'made-up words of money'
+/** Typed about something else: read as before. */
+const OTHER = 'made-up words of a date'
+
+const ROWS = {
+  payment: { action: 'orders.scheduleReopened', type: 'SalesOrder', id: orderP1, before: { status: 'PAID' }, after: { status: 'OPEN', words: TYPED }, reason: TYPED },
+  priceNo: { action: 'orders.priceApprovalNo', type: 'SalesOrder', id: orderP1, before: null, after: { taskId: askPrice }, reason: TYPED },
+  creditPassed: { action: 'orders.confirm', type: 'SalesOrder', id: orderP1, before: null, after: { status: 'CONFIRMED', overridden: { codes: ['CREDIT_HOLD'], reason: TYPED } }, reason: TYPED },
+  datePassed: { action: 'orders.move', type: 'SalesOrder', id: orderP1, before: null, after: { status: 'CONFIRMED', overridden: { codes: ['DATE_TOO_EARLY'], reason: OTHER } }, reason: OTHER },
+  priceAsk: { action: 'approvals.reject', type: 'ApprovalTask', id: askPrice, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: TYPED },
+  stockAsk: { action: 'approvals.reject', type: 'ApprovalTask', id: askStock, before: { status: 'PENDING' }, after: { status: 'REJECTED' }, reason: OTHER },
+  quoteAsk: { action: 'quotes.askApproval', type: 'Quote', id: quote, before: null, after: { status: 'PENDING_APPROVAL', reasons: ['PRICE_LIST'], note: TYPED }, reason: null },
+  quoteNo: { action: 'quotes.reject', type: 'Quote', id: quote, before: null, after: { status: 'DRAFT' }, reason: TYPED },
+  paymentP2: { action: 'orders.scheduleReopened', type: 'SalesOrder', id: orderP2, before: { status: 'PAID' }, after: { status: 'OPEN' }, reason: TYPED },
+  priceNoP2: { action: 'orders.priceApprovalNo', type: 'SalesOrder', id: orderP2, before: null, after: {}, reason: TYPED },
+} as const
+type Name = keyof typeof ROWS
+const NAMES = Object.keys(ROWS) as Name[]
+const ids = Object.fromEntries(NAMES.map((name) => [name, newId()])) as Record<Name, string>
+const PAYMENTS: readonly Name[] = ['payment', 'paymentP2']
+const without = (list: readonly Name[], out: readonly Name[]): Name[] => list.filter((name) => !out.includes(name)).sort()
+
+const grant = (permissions: readonly string[], companies: Grant['companies'] = 'all', parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies, sites: 'all', parties })
+const session = (...grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: person, grants })
+const as = (role: string): SessionContext => {
+  const template = templateOf(role)!
+  return session(grant([...template.permissions, ...template.grains.map((grain) => grainPermission(grain))]))
+}
+const READS = ['audit.read', 'threads.read', 'orders.view'] as const
+const SESSIONS: Record<string, SessionContext> = {
+  ...Object.fromEntries(['admin', 'buyer', 'production_manager', 'read_only', 'sales', 'finance', 'owner'].map((role) => [role, as(role)])),
+  'log-only': session(grant(READS)),
+  'print-right': session(grant([...READS, 'production.print.start'])),
+  'order-in-hand': session(grant([...READS, 'orders.manage'])),
+  // The whole log, but the order in hand for customer P1 only; and at company B only.
+  'hand-p1': session(grant(READS), grant(['orders.manage'], 'all', [P1])),
+  'hand-b': session(grant(READS), grant(['orders.manage'], [companyB])),
+  // Customer P1 alone, the order in hand.
+  'rep-p1': session(grant([...READS, 'orders.manage'], 'all', [P1])),
+}
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+type Entry = { id: string; action: string; after: unknown; reason?: string | null }
+const get = (who: string, url: string) => app.inject({ method: 'GET', url, headers: { 'x-test-session': who } })
+async function entries(who: string, url: string): Promise<{ body: string; names: Name[]; rows: Entry[] }> {
+  const response = await get(who, url)
+  expect(response.statusCode, `${who} ${url}: ${response.body}`).toBe(200)
+  const rows = (response.json() as { entries: Entry[] }).entries
+  return { body: response.body, rows, names: rows.map((row) => NAMES.find((name) => ids[name] === row.id)!).sort() }
+}
+
+beforeAll(async () => {
+  db = await migratedDatabase('audit_money_words')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
+  await db.admin.query('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [tenant, 'money-words'])
+  await db.admin.query('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3), ($4, $2, $5, $5)', [companyA, tenant, 'mw-a', companyB, 'mw-b'])
+  await db.admin.query('BEGIN')
+  try {
+    // Planted without their customer, style and rule rows: the walls read the record's own row.
+    await db.admin.query('SET LOCAL session_replication_role = replica')
+    for (const [id, party, number] of [[orderP1, P1, 'MW-1'], [orderP2, P2, 'MW-2']]) {
+      await db.admin.query('INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "billTo", "shipTo") VALUES ($1, $2, $3, $4, $5, current_date, \'{}\', \'{}\')', [id, tenant, companyA, party, number])
+    }
+    for (const [id, kind, type, record] of [[askPrice, 'SALES_ORDER', 'SalesOrder', orderP1], [askStock, 'STOCK_ADJUSTMENT', 'StockAdjustment', newId()]]) {
+      await db.admin.query(
+        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId")
+         VALUES ($1, $2, $3, $4, $5, $6, 'Made-up request', '{"changes":[]}', repeat('a', 64), $7, $8)`,
+        [id, tenant, kind, type, record, companyA, newId(), newId()],
+      )
+    }
+    await db.admin.query('COMMIT')
+  } catch (error) {
+    await db.admin.query('ROLLBACK')
+    throw error
+  }
+  for (const [index, name] of NAMES.entries()) {
+    const row = ROWS[name]
+    await db.admin.query(
+      `INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", action, "recordType", "recordId", before, after, reason, "requestId")
+       VALUES ($1, $2, $3, now() - make_interval(mins => $4), 'OFFICE', $5, $6, $7, $8, $9, $10, $11, 'req-money-words')`,
+      [ids[name], tenant, companyA, index + 1, person, row.action, row.type, row.id, row.before && JSON.stringify(row.before), JSON.stringify(row.after), row.reason],
+    )
+  }
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, rateLimit: { max: 10_000, timeWindowMs: 60_000 } },
+    { database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 120_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+  await db?.close()
+})
+
+/** What one person reads at every door of the log: which rows, and whether what was typed about money is in any answer. */
+async function doors(who: string): Promise<{ rows: Name[]; typed: boolean }> {
+  const log = await entries(who, '/audit?limit=200')
+  const search = await entries(who, '/audit/search?limit=50')
+  expect(search.names, `${who}: the search`).toEqual(log.names)
+  const caller = callerFor(database, { ...SESSIONS[who]!, requestId: 'test-export' } as never)
+  const exported = await auditSearchExport.read(caller, auditSearchExport.query(new URLSearchParams('')), null, 50)
+  expect((exported.rows as unknown as Entry[]).map((row) => NAMES.find((name) => ids[name] === row.id)!).sort(), `${who}: the export`).toEqual(log.names)
+  const bodies = [log.body, search.body, JSON.stringify(exported.rows)]
+  for (const name of NAMES) {
+    const one = await get(who, `/audit/entries/${ids[name]}`)
+    expect(one.statusCode, `${who}: ${name}`).toBe(log.names.includes(name) ? 200 : 404)
+    if (one.statusCode !== 200) continue
+    bodies.push(one.body)
+    const siblings = (one.json() as { siblings: Entry[] }).siblings.map((row) => row.id)
+    expect(siblings.sort(), `${who}: the siblings of ${name}`).toEqual(log.names.filter((other) => other !== name).map((other) => ids[other]).sort())
+  }
+  // What was typed about anything else is read by all of them.
+  expect(log.body, who).toContain(OTHER)
+  return { rows: log.names, typed: bodies.some((body) => body.includes(TYPED)) }
+}
+/** One order's history and its timeline: the same rows, the same words. */
+async function order(who: string, id: string): Promise<{ rows: Name[]; typed: boolean }> {
+  const history = await entries(who, `/audit/SalesOrder/${id}`)
+  expect((await entries(who, `/audit?recordType=SalesOrder&recordId=${id}`)).names, who).toEqual(history.names)
+  return { rows: history.names, typed: history.body.includes(TYPED) }
+}
+async function timeline(who: string, id: string): Promise<{ rows: Name[]; typed: boolean }> {
+  const read = await entries(who, `/threads/SalesOrder/${id}/timeline?kinds=change`)
+  return { rows: read.names, typed: read.body.includes(TYPED) }
+}
+
+describe('payments and typed words of money, at every door of the log', () => {
+  it('who hears of no payment reads neither its rows nor the words; other rows stay', async () => {
+    for (const who of ['admin', 'buyer', 'log-only']) expect(await doors(who), who).toEqual({ rows: without(NAMES, PAYMENTS), typed: false })
+  })
+
+  it('who starts the work, or reads payments, reads the rows without the words', async () => {
+    for (const who of ['production_manager', 'read_only', 'print-right']) expect(await doors(who), who).toEqual({ rows: without(NAMES, []), typed: false })
+  })
+
+  it('who reads prices or has the order in hand reads rows and words', async () => {
+    for (const who of ['sales', 'finance', 'owner', 'order-in-hand']) expect(await doors(who), who).toEqual({ rows: without(NAMES, []), typed: true })
+  })
+
+  it('the row stays without its words: which stop was passed, that the answer was a no', async () => {
+    const { rows } = await entries('admin', '/audit?limit=200')
+    const of = (name: Name) => rows.find((row) => row.id === ids[name])!
+    expect(of('creditPassed')).toMatchObject({ reason: null, after: { status: 'CONFIRMED', overridden: { codes: ['CREDIT_HOLD'] } } })
+    expect(of('priceNo')).toMatchObject({ reason: null, after: { taskId: askPrice } })
+    expect(of('priceAsk')).toMatchObject({ reason: null, after: { status: 'REJECTED' } })
+    expect(of('quoteAsk').after).toEqual({ status: 'PENDING_APPROVAL' })
+    expect(of('datePassed')).toMatchObject({ reason: OTHER, after: { overridden: { codes: ['DATE_TOO_EARLY'], reason: OTHER } } })
+    expect(of('stockAsk')).toMatchObject({ reason: OTHER })
+  })
+
+  it("one order's history and its timeline: by the customer of the order", async () => {
+    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'datePassed'], [])
+    const held = without(all, PAYMENTS)
+    for (const read of [order, timeline]) {
+      expect(await read('log-only', orderP1), read.name).toEqual({ rows: held, typed: false })
+      expect(await read('print-right', orderP1), read.name).toEqual({ rows: all, typed: false })
+      expect(await read('order-in-hand', orderP1), read.name).toEqual({ rows: all, typed: true })
+      expect(await read('hand-p1', orderP1), read.name).toEqual({ rows: all, typed: true })
+      expect(await read('hand-p1', orderP2), read.name).toEqual({ rows: ['priceNoP2'], typed: false })
+      expect(await read('hand-b', orderP1), read.name).toEqual({ rows: held, typed: false })
+      expect(await read('rep-p1', orderP1), read.name).toEqual({ rows: all, typed: true })
+    }
+    expect((await get('rep-p1', `/audit/SalesOrder/${orderP2}`)).json()).toEqual({ entries: [] })
+  })
+
+  it('in the whole log a row that names no customer is read by who holds the right for every customer there', async () => {
+    for (const who of ['hand-p1', 'hand-b']) expect(await doors(who), who).toEqual({ rows: without(NAMES, PAYMENTS), typed: false })
+  })
+
+  it('the two lists of rights are those of the order (sales/orders/money-waits)', () => {
+    expect([...HEARS_MONEY_WAITS].sort()).toEqual(['money.price', 'orders.manage', 'orders.moneyPlan', 'payments.view', 'production.print.start'])
+    expect([...READS_PRICE_WORDS].sort()).toEqual(['money.price', 'orders.manage'])
+  })
+})
