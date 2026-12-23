@@ -116,12 +116,19 @@ export async function readRoundRow(db: Reader, roundId: string): Promise<RoundDa
   return isUuid(roundId) ? db.sampleRound.findUnique({ where: { id: roundId }, select: ROUND_COLUMNS }) : null
 }
 
+/** Whose round it is: its customer's; an internal one on a private-label style is the style's brand's (WALL-G12). */
+const roundParty = async (db: Reader, round: RoundData): Promise<string | null> =>
+  round.partyId ?? (await db.style.findUnique({ where: { id: round.styleId }, select: { brandPartyId: true } }))?.brandPartyId ?? null
+
 /** The round the office caller sees (sales.samples.view, else not found) and acts on with `permission` (else forbidden). */
 export async function officeRound(caller: CommandCaller, roundId: string, permission: Permission = SALES_SAMPLES_VIEW): Promise<{ context: OfficeContext; round: RoundData }> {
   const context = officeOf(caller)
-  const round = await caller.withClient((db) => readRoundRow(db, roundId))
-  if (!round || !may(context, SALES_SAMPLES_VIEW, round)) throw new NotFoundError('Sample round not found.')
-  if (!may(context, permission, round)) throw new ForbiddenError('Your role does not keep sample rounds for this company or customer.')
+  const { round, partyId } = await caller.withClient(async (db) => {
+    const row = await readRoundRow(db, roundId)
+    return { round: row, partyId: row ? await roundParty(db, row) : null }
+  })
+  if (!round || !may(context, SALES_SAMPLES_VIEW, { companyId: round.companyId, partyId })) throw new NotFoundError('Sample round not found.')
+  if (!may(context, permission, { companyId: round.companyId, partyId })) throw new ForbiddenError('Your role does not keep sample rounds for this company or customer.')
   return { context, round }
 }
 

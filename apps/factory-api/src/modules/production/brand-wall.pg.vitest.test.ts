@@ -8,6 +8,7 @@ import type { MigratedDatabase } from '@nexus/factory-db/testing'
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
+import { techPackCodeOf } from '@nexus/factory-domain/product/techpack/scan'
 // The factory-db seeding helpers are no package export: a test reads them where they live.
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { routesFiles } from '../../core/autoload'
@@ -508,6 +509,122 @@ describe('B-PR-10 the brand-wall sweep', () => {
     const alertRule = await first(`SELECT id FROM "AlertRule" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [ids.tenantId])
     await check('alert routes’ customers', `/alerts/rules/${alertRule?.id}/routes`, [ids.a])
     expect(problems).toEqual([])
+  })
+
+  // ── The reads the sweep never reached: their address carries a scanned code, a measure or a list's name, not an id it can find.
+  // Each asked by name here, with a record of A behind it: the production unit (and A's own person) reads it, brand B does not.
+  describe('the reads the sweep has no address for', () => {
+    const tenant = ids.tenantId
+    const asked = async (session: string, url: string) => {
+      const answer = await as(session, 'GET', url)
+      return { status: answer.status, text: JSON.stringify(answer.body), body: answer.body as Json }
+    }
+    /** Both read it, brand B gets the answer of an unknown record. */
+    const onlyA = async (url: string, unknown: string, names: string, readers: readonly string[] = ['office.all', 'office.p1']) => {
+      for (const session of readers) {
+        const seen = await asked(session, url)
+        expect(seen.status, `${session} ${url}: ${seen.text.slice(0, 200)}`).toBe(200)
+        expect(seen.text, `${session} ${url}`).toContain(names)
+      }
+      const shut = await asked('office.p2', url)
+      expect(shut.status, `office.p2 ${url}: ${shut.text.slice(0, 200)}`).toBe(404)
+      expect(shut.text).not.toContain(names)
+      expect(shut.body.error.message).toBe((await asked('office.p2', unknown)).body.error.message)
+    }
+
+    /** A row whose own rules need a whole story behind it (its file, its posting): only its reading is asked here. */
+    const plant = async (sql: string, values: unknown[]) => {
+      await db.admin.query('BEGIN')
+      await db.admin.query(`SET LOCAL session_replication_role = 'replica'`)
+      await db.admin.query(sql, values)
+      await db.admin.query('COMMIT')
+    }
+
+    it('the code on a tech pack’s page: another customer’s product is an unknown code', async () => {
+      const [revision] = await admin(`SELECT r.id, r.revision, s.code FROM "StyleRevision" r JOIN "Style" s ON s.id = r."styleId" WHERE s."brandPartyId" = $1 AND s."tenantId" = $2 ORDER BY s.code LIMIT 1`, [ids.a, tenant])
+      const [file] = await admin(`SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "companyId" = $2 LIMIT 1`, [tenant, w.companyId])
+      const paper = newId()
+      await plant(
+        `INSERT INTO "GeneratedDocument" (id, "tenantId", "companyId", "recordType", "recordId", kind, version, fingerprint, language, layout, "fileId") VALUES ($1, $2, $3, 'StyleRevision', $4, 'TECH_PACK', 991, repeat('a', 64), 'it', 'full', $5)`,
+        [paper, tenant, w.companyId, revision!.id, file!.id],
+      )
+      await onlyA(`/product/tech-packs/scan/${encodeURIComponent(techPackCodeOf(paper))}`, `/product/tech-packs/scan/${encodeURIComponent(techPackCodeOf(newId()))}`, String(revision!.code))
+    })
+
+    it('escalating an NCR: its number, title and CAPA are no other customer’s to read, nor its NCR theirs to add', async () => {
+      const [ncr] = await admin(`SELECT n.id, n.number FROM "Nonconformance" n JOIN "WorkOrder" o ON o.id = n."workOrderId" WHERE o."partyId" = $1 LIMIT 1`, [ids.a])
+      expect(ncr, 'the seeds hold an NCR of A’s').toBeDefined()
+      const ask = (id: string) => `/quality/capa/escalate?recordType=Nonconformance&ids=${id}`
+      await onlyA(ask(String(ncr!.id)), ask(newId()), String(ncr!.number))
+      // The same record, asked to be added to a CAPA of their own.
+      const added = await as('office.p2', 'POST', '/quality/capa', { companyId: w.companyId, type: 'CAPA', title: 'A made-up action', dueOn: '2099-01-01', sources: [{ recordType: 'Nonconformance', recordId: ncr!.id }] })
+      expect([added.status, added.body.error?.issues?.map((issue: Json) => issue.message)], JSON.stringify(added.body).slice(0, 400)).toEqual([400, ['Not an NCR you can see.']])
+      expect(JSON.stringify(added.body)).not.toContain(String(ncr!.number))
+    })
+
+    it('the stored day totals mix every customer: refused in words to who is kept to some', async () => {
+      const day = '2001-02-03'
+      const site = w.siteId
+      for (const [measure, siteId] of [['orders.value', null], ['production.output_pieces', site], ['receipts.lines', site]] as const) {
+        await admin(
+          `INSERT INTO "FactDaily" (id, "tenantId", "companyId", "siteId", day, "measureKey", key, value, "priceAmount", currency, "rebuiltAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())`,
+          [newId(), tenant, w.companyId, siteId, day, measure, `fact:${w.companyId}:${siteId ?? 'all'}:all:${day}:${measure}`, siteId ? 424242 : null, siteId ? null : 424242, siteId ? null : 'EUR'],
+        )
+      }
+      const facts = (measure: string, more = '') => `/insights/facts?measure=${measure}&from=${day}&to=${day}${more}`
+      for (const url of [facts('orders.value'), facts('production.output_pieces'), facts('orders.value', `&companyId=${w.companyId}`), facts('production.output_pieces', `&siteId=${site}`)]) {
+        expect((await asked('office.all', url)).text, url).toContain('424242')
+        const shut = await asked('office.p2', url)
+        expect([shut.status, shut.body.error?.message], url).toEqual([403, 'These totals mix customers: they need access to every customer.'])
+        expect(shut.text).not.toContain('424242')
+      }
+      // How many lines came in from suppliers names no customer: as before.
+      expect((await asked('office.p2', facts('receipts.lines'))).text).toContain('424242')
+      await admin(`DELETE FROM "FactDaily" WHERE day = $1 AND "tenantId" = $2`, [day, tenant])
+    })
+
+    it('an own sample of another customer’s private product: not in the list, its choices, its counts nor by its address', async () => {
+      const [style] = await admin(`SELECT s.id, s.sizes[1] AS size FROM "Style" s WHERE s."brandPartyId" = $1 AND s."tenantId" = $2 AND cardinality(s.sizes) > 0 AND EXISTS (SELECT 1 FROM "StyleRevision" r WHERE r."styleId" = s.id) ORDER BY s.code DESC LIMIT 1`, [ids.a, tenant])
+      const before = (await asked('office.p2', '/sales/samples/rounds')).body.counts.ALL as number
+      const made = await as('office.owner', 'POST', '/sales/samples/rounds', { styleId: style!.id, companyId: w.companyId, kind: 'FIT', cells: [{ size: style!.size, quantity: 1 }] })
+      expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(201)
+      const { id: round, number } = made.body.round as { id: string; number: string }
+      for (const session of ['office.all', 'office.p1']) {
+        expect((await asked(session, `/sales/samples/rounds?q=${number}`)).text, session).toContain(round)
+        expect((await asked(session, '/list-filters/products.samples/product?limit=50')).text, session).toContain(String(style!.id))
+      }
+      await onlyA(`/sales/samples/rounds/${round}`, `/sales/samples/rounds/${newId()}`, number)
+      const list = await asked('office.p2', '/sales/samples/rounds')
+      expect(list.text).not.toContain(round)
+      expect(list.text).not.toContain(String(style!.id))
+      expect(list.body.counts.ALL).toBe(before)
+      expect((await asked('office.p2', '/list-filters/products.samples/product?limit=50')).text).not.toContain(String(style!.id))
+    })
+
+    it('a scanned hide: the last work order that cut it is named only to who reaches it', async () => {
+      const [cut] = await admin(
+        `SELECT h.code, o.number FROM "Hide" h JOIN LATERAL (SELECT c."workOrderId" FROM "CutLog" c WHERE c."hideId" = h.id AND c."reversalOfId" IS NULL ORDER BY c."serverTime" DESC, c.id DESC LIMIT 1) l ON true JOIN "WorkOrder" o ON o.id = l."workOrderId" WHERE o."partyId" = $1 LIMIT 1`,
+        [ids.a],
+      )
+      expect(cut, 'the seeds hold a hide cut for A').toBeDefined()
+      const url = `/production/cutting/hides?code=${encodeURIComponent(String(cut!.code))}`
+      for (const session of ['office.all', 'office.p1']) expect((await asked(session, url)).body.lastCut.workOrderNumber, session).toBe(cut!.number)
+      const ofB = await asked('office.p2', url)
+      expect([ofB.status, ofB.body.lastCut?.workOrderNumber]).toEqual([200, ''])
+      expect(ofB.text).not.toContain(String(cut!.number))
+    })
+
+    it('a write-off of a customer’s own material: not found for who does not reach that customer', async () => {
+      const [stock] = await admin(`SELECT m."itemId", m.uom::text AS uom, l.id AS lot FROM "StockMove" m JOIN "Lot" l ON l.id = m."lotId" WHERE m."siteId" = $1 AND m."hideId" IS NULL AND l."ownerPartyId" IS NULL LIMIT 1`, [w.siteId])
+      const [place] = await admin(`SELECT id FROM "Location" WHERE "siteId" = $1 AND "partyId" IS NULL LIMIT 1`, [w.siteId])
+      const [lot, move, group] = [newId(), newId(), newId()]
+      await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "ownerPartyId") VALUES ($1, $2, $3, $4, $5, 'MADE-UP-LOT-OF-A', $6)`, [lot, tenant, w.companyId, w.siteId, stock!.itemId, ids.a])
+      await plant(
+        `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "lotId", "fromLocationId", quantity, uom, "baseQuantity", note, "reasonCode", "postingDate", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'SCRAP', $5, $6, $7, 1, $8::"Uom", 1, 'DAMAGED: made-up words about A', 'DAMAGED', current_date, $9, now())`,
+        [move, tenant, w.companyId, w.siteId, stock!.itemId, lot, place!.id, stock!.uom, `inventory.writeOff:${group}:1`],
+      )
+      await onlyA(`/inventory/write-offs/${move}`, `/inventory/write-offs/${newId()}`, 'made-up words about A')
+    })
   })
 
   // fix-pr-8: the write sweep runs last — it calls EVERY office write, so the named checks above read the world before it.
