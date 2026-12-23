@@ -325,6 +325,8 @@ function SignInScreen() {
     held.current.newPin = undefined
     if (answer.ok) {
       held.current.pin = pin
+      // The PIN is theirs now. When the sign-in itself is refused, the pad of every day says why and takes it again; the pad that chooses would ask on, silent.
+      setStep({ kind: 'pin', forName: step.kind === 'change' ? (step.first?.name ?? null) : null })
       return send({ badgeCode, pin })
     }
     feedback('error')
