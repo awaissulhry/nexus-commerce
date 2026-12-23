@@ -10,12 +10,14 @@ import { askWords, type NeededPaper } from '@nexus/factory-domain/shipping/paper
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { heldRolesOf } from '../../../platform/auth/roles/access'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import { assertMay, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { officeShipment } from '../shipments/shipments'
+import { readShipment } from '../store'
 import { pieceOnItsWay } from '../warehouse-parts/store'
 import { askedOn, openAskOf, titlesOf } from './read'
 
@@ -70,13 +72,15 @@ async function makerOf(tools: CommandTools, ways: readonly (readonly Permission[
   return null
 }
 
-/** POST /shipping/papers-needed/ask */
-export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKey?: string): Promise<{ readonly taskId: string; readonly name: string | null; readonly made: boolean }> {
-  const context = officeContextOf(caller)
+/** POST /shipping/papers-needed/ask; `by` APP (./full-box.ts): for a shipment, as the tenant's system. */
+export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKey?: string, by: 'PERSON' | 'APP' = 'PERSON'): Promise<{ readonly taskId: string; readonly name: string | null; readonly made: boolean }> {
+  const office = by === 'APP' ? null : officeContextOf(caller)
+  const context = { actorId: office?.actorId ?? SYSTEM_ACTOR_ID }
   // What is packed, for the words, and the company it leaves: the shipment, or the order of the window.
-  const shipment = body.shipmentId ? await officeShipment(caller, body.shipmentId, SHIPPING_VIEW) : null
+  const shipment = !body.shipmentId ? null : office ? await officeShipment(caller, body.shipmentId, SHIPPING_VIEW) : await caller.withClient((db) => readShipment(db, body.shipmentId!))
+  if (!office && !shipment) throw new NotFoundError('Shipment not found.')
   const order = body.salesOrderId ? await caller.withClient((db) => db.salesOrder.findUnique({ where: { id: body.salesOrderId! }, select: { number: true, companyId: true, partyId: true } })) : null
-  if (!shipment) assertMay(context, SHIPPING_VIEW, SHIPPING_VIEW, order ? { companyId: order.companyId, partyId: order.partyId } : null, 'Order')
+  if (!shipment) assertMay(office!, SHIPPING_VIEW, SHIPPING_VIEW, order ? { companyId: order.companyId, partyId: order.partyId } : null, 'Order')
   const { companyId, partyId, number: box } = (shipment ?? order)!
   const law = body.paper === 'DECLARATION' || body.paper === 'LEAFLET'
   // Some pieces of it on their own way: asked for by their own number.

@@ -23,6 +23,8 @@ const paper = output({
   /** What is missing for the law; the box cannot leave before it is there. */
   missing: z.array(z.enum(PAPERS_MISSING)),
   who: person.nullable(),
+  /** Who has the open task to make it (the app asks when the box is full, or the office did): their name. */
+  asked: z.string().nullable(),
 })
 
 const row = {
@@ -44,6 +46,8 @@ const row = {
   hold: z.string().nullable(),
   packer: output({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: instant() }).nullable(),
   paper: paper.nullable(),
+  /** The numbers of its closed boxes whose label is not printed, or not good any more: they print before the box leaves. */
+  labelsDue: z.array(z.number().int()),
   contents: z.array(piece),
 }
 

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS, PRINT_LABELS, PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -16,7 +16,7 @@ import { attachmentDisposition, DOWNLOAD_URL_SECONDS } from '../files/rules'
 import type { FilesRuntime } from '../files/service'
 import type { PrintJobView } from './contract'
 import { contextOf, readPrinter, type PrinterRow } from './printers'
-import { isFinalRelayError, MAX_PRINT_ATTEMPTS, printJobMachine, relayMessage, type ModuleLabelKind, type PayloadKind } from './rules'
+import { isFinalRelayError, MAX_PRINT_ATTEMPTS, printJobMachine, relayMessage, TAKEN_BACK, type ModuleLabelKind, type PayloadKind } from './rules'
 import type { PrintRelays } from './service'
 
 /**
@@ -33,6 +33,7 @@ import type { PrintRelays } from './service'
  *              MAX_PRINT_ATTEMPTS tries, or a final refusal, FAILED (`print.fail`)
  *   report     the relay says the printer finished (PRINTED) or could not (FAILED): applyRelayReport (`print.relayReport`)
  *   again      POST /print/jobs/:jobId/retry: FAILED → QUEUED (`print.retry`, the permission that queued it), dispatched again
+ *   taken back a module takes back a job no printer has yet (take-back.ts `print.takeBack`): FAILED, and never sent again
  *
  * Without a relay (plain printers, the Owner's question 5), nothing is queued: the browser prints the PDF (a file's
  * download, or POST /print/labels/pdf for a label).
@@ -281,6 +282,7 @@ export async function listJobs(
 export async function retryJob(caller: CommandCaller, jobId: string, input: { version: number }, idempotencyKey?: string, system?: (tenantId: string) => CommandCaller): Promise<PrintJobView> {
   const before = await readJob(caller, jobId, COMMON)
   if (!can(actorOf(contextOf(caller)), permissionFor(before.payloadKind), scopeOfJob(before))) throw new ForbiddenError()
+  if (before.status === 'FAILED' && before.lastError === TAKEN_BACK) throw new ConflictError('This label is not good any more: print it again from its record.')
   await printerFor(caller, before.printerId, permissionFor(before.payloadKind))
   // B-W2b-391: a floor device holds no update grant on print jobs (a station sends a failed DIRECT job again): after the
   // checks above, its retry runs as its tenant's system caller, the device on the audit row.

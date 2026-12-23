@@ -35,11 +35,10 @@ export interface CartonScanCard {
   readonly contents: readonly { readonly label: string; readonly quantity: number; readonly batch: string | null; readonly serials: number }[]
 }
 
-/** The carton's state as the card's pill says it: a carrier label, marks not printed yet or to print again, closed, or open. */
+/** What the card says of the box's own label: not yet, not printed, to print again, good; `labelled`: good, and a courier's label is there too. */
 export function cartonState(carton: { readonly closed: boolean; readonly labelled: boolean; readonly marksCurrent: boolean; readonly marksPrintedBefore: boolean }): CartonScanCard['state'] {
-  if (carton.labelled) return 'labelled'
   if (!carton.closed) return 'open'
-  return carton.marksCurrent ? 'closed' : carton.marksPrintedBefore ? 'marksDue' : 'marksFirst'
+  return carton.marksCurrent ? (carton.labelled ? 'labelled' : 'closed') : carton.marksPrintedBefore ? 'marksDue' : 'marksFirst'
 }
 
 /** The bench opens a carton's shipment while it is still at the bench (to pack, or packed and waiting for its documents). */

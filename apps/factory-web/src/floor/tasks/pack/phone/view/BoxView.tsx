@@ -221,6 +221,7 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
     )
   }
   const scans = stage === 'pack' || stage === 'full' || stage === 'waiting'
+  const opened = page.bench.cartons.find((carton) => carton.id === model.openBoxId) ?? null
   return (
     <>
       <div className="fw-px-side">
@@ -229,9 +230,9 @@ function BoxPagePart({ model, page, t, camera, phone, onAction }: { readonly mod
         {stage === 'taken' ? <TakenCard model={model} page={page} t={t} onAction={onAction} /> : null}
         {stage === 'hold' ? <StopCard icon={<Pause />} title={t('hold.title')} body={t('hold.body')} /> : null}
         {scans ? <OpenBoxes model={model} page={page} t={t} onAction={onAction} /> : null}
-        {scans && page.bench.cartons.some((carton) => carton.id === model.openBoxId && carton.marksPrintedBefore) ? (
+        {scans && opened?.marksPrintedBefore ? (
           <TaskLine tone="warning" icon={<Trash2 />}>
-            {t('box.oldLabel')}
+            {t(opened.oldLabelMayCome ? 'box.oldLabelMayCome' : 'box.oldLabel')}
           </TaskLine>
         ) : null}
         {scans && stage !== 'full' ? (
@@ -363,7 +364,7 @@ function StopCard({ icon, title, body, children }: { readonly icon: ReactNode; r
 
 function PaperCard({ model, t }: { readonly model: BoxViewModel; readonly t: Translate }) {
   const paper = model.page!.box.paper!
-  return <StopCard icon={<FileWarning />} title={paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
+  return <StopCard icon={<FileWarning />} title={paper.asked ? t('paper.titleAsked', { name: paper.asked }) : paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
 }
 
 function TakenCard({ model, page, t, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly onAction: (action: BoxAction) => void }) {
