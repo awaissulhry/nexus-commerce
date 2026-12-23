@@ -69,7 +69,7 @@ describe('the steps (factory-db: a repair is released with at least one operatio
     expect(repairStepPlan(routing, [], centres, 1, 'p').problems).toEqual([{ path: 'p', message: 'Choose at least one routing step the repair needs.' }])
     expect(repairStepPlan(routing, [20, 20, 40, 30], centres, 1, 'p').problems).toEqual([
       { path: 'p/1', message: 'Name each step once.' },
-      { path: 'p/2', message: "Revision 1's routing has no step 40." },
+      { path: 'p/2', message: "Version 1's routing has no step 40." },
       { path: 'p/3', message: 'Step 30 QC (qc) needs an active INSPECTION work centre on the site; it has none.' },
     ])
   })

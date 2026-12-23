@@ -143,13 +143,13 @@ async function styleFor(client: Reader, context: RequestContext, template: Templ
   let revisionId: string | null = null
   if (query.styleRevisionId) {
     const revision = isUuid(query.styleRevisionId) ? await client.styleRevision.findUnique({ where: { id: query.styleRevisionId }, select: { id: true, styleId: true } }) : null
-    if (!revision) throw invalid('querystring/styleRevisionId', 'No such style revision.')
-    if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style revision is another style's.")
+    if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.')
+    if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.")
     styleId = revision.styleId
     revisionId = revision.id
   }
   styleId ??= template.styleId
-  if (styleId === null) throw invalid('querystring/styleId', 'A shared label is previewed on a style: name the style or one of its revisions.')
+  if (styleId === null) throw invalid('querystring/styleId', 'A shared label is previewed on a style: name the style or one of its versions.')
   return { style: await readVisibleStyle(client, context, styleId), revisionId }
 }
 

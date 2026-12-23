@@ -2,13 +2,13 @@
   "status": {
     "DRAFT": "Bozza",
     "PENDING_APPROVAL": "In attesa di approvazione",
-    "APPROVED": "Approvato",
-    "SENT": "Inviato",
-    "ACCEPTED": "Accettato",
-    "DECLINED": "Rifiutato",
-    "EXPIRED": "Scaduto",
+    "APPROVED": "Approvata",
+    "SENT": "Inviata",
+    "ACCEPTED": "Accettata",
+    "DECLINED": "Rifiutata",
+    "EXPIRED": "Scaduta",
     "SUPERSEDED": "Sostituito",
-    "CANCELLED": "Annullato"
+    "CANCELLED": "Annullata"
   },
   "approvalStatus": {
     "PENDING": "In attesa",
@@ -35,41 +35,41 @@
     "INFO": "Nota"
   },
   "issue": {
-    "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un preventivo.",
+    "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un'offerta.",
     "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
-    "VAT_UNDECIDED": "Ancora nessun dato fiscale: il preventivo mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
+    "VAT_UNDECIDED": "Ancora nessun dato fiscale: l’offerta mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
     "APPROVAL_NEEDED": "Una regola non è rispettata: serve un'approvazione prima dell'invio.",
     "NO_VALIDITY": "Indica fino a quando vale l'offerta (Condizioni e consegna).",
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: il preventivo e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
-    "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: il preventivo può proseguire, i nuovi ordini attendono lo sblocco."
+    "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: l'offerta può proseguire, i nuovi ordini attendono lo sblocco."
   },
   "check": {
     "fix": "Correggi",
-    "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un preventivo.",
+    "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un'offerta.",
     "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
-    "VAT_UNDECIDED": "Ancora nessun dato fiscale: il preventivo mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
+    "VAT_UNDECIDED": "Ancora nessun dato fiscale: l’offerta mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
     "APPROVAL_NEEDED": "Una regola non è rispettata: serve un'approvazione prima dell'invio.",
     "NO_VALIDITY": "Indica fino a quando vale l'offerta (Condizioni e consegna).",
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: il preventivo e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: i nuovi ordini attendono lo sblocco; gli ordini in corso si spediscono.",
     "COMPANY_LEGAL": "I dati di intestazione della società sono incompleti (Sistema › Società e stabilimenti).",
@@ -77,7 +77,7 @@
     "SHIP_TO_INCOMPLETE": "All'indirizzo di consegna mancano via, CAP, città o paese.",
     "SDI_IDENTITY": "Un'azienda italiana si fattura tramite SDI: aggiungi al cliente il codice SDI o la PEC.",
     "VAT_CHANGED": "Il trattamento IVA del cliente è cambiato dal calcolo dei prezzi: ricalcola dalla scheda Righe.",
-    "FIRM_OFFER_STANDS": "Una revisione precedente è un'offerta irrevocabile ancora valida: non si può ancora sostituire.",
+    "FIRM_OFFER_STANDS": "Una versione precedente è un'offerta irrevocabile ancora valida: non si può ancora sostituire.",
     "TERMS_VERSION": "Dai una versione alle condizioni, così l'accettazione registra quali sono state accettate.",
     "NO_BANK_DETAILS": "La società non ha ancora coordinate bancarie: le istruzioni per l'acconto seguiranno a parte.",
     "PROOF_NOT_READY": "Una prova è ancora in caricamento, in verifica o è stata rifiutata (Approvazione e invio › Prove): completala o toglila.",
@@ -92,7 +92,7 @@
     "MTM_NOT_STARTED": "Il modello di un capo su misura non è su misura, o il su misura non è ancora partito per il suo modello di misure.",
     "MTM_OUTSIDE_RANGE": "Un capo su misura è fuori dalla gamma certificata del modello base: lo rivede un modellista.",
     "MTM_NOT_CONFIRMED": "La fabbrica non ha ancora confermato le misure di un pilota: l'ordine aspetta la revisione.",
-    "MTM_NOT_LATEST": "Un capo su misura usa una revisione vecchia: il pilota ha misure più recenti.",
+    "MTM_NOT_LATEST": "Un capo su misura usa una versione vecchia: il pilota ha misure più recenti.",
     "MTM_OLD_MEASURES": "Le misure di un pilota hanno più di 12 mesi: chiedi una nuova misurazione.",
     "OPTIONS_REFUSED": "Le opzioni di una riga non rispettano più le loro regole (un'opzione o una regola è cambiata): sceglile di nuovo nella riga.",
     "OPTIONS_MISSING": "L'articolo chiede opzioni che nessuno ha scelto su una riga: sceglile nella riga.",
@@ -178,42 +178,42 @@
     "write": {
       "signed_out": "La sessione è scaduta: nulla è stato salvato. Accedi di nuovo.",
       "forbidden": "Il tuo ruolo non permette questa modifica.",
-      "not_found": "Il preventivo o la riga non esistono più.",
+      "not_found": "L'offerta o la riga non esistono più.",
       "invalid": "Il server ha rifiutato i valori: controlla ciò che hai scritto.",
       "noMail": "Nessuna email può ancora partire. Scarica il PDF e dallo a mano o con WhatsApp, oppure collega la tua casella in Collegamenti.",
       "rate_limited": "Troppe modifiche insieme. Attendi un momento e riprova.",
       "unavailable": "Il server non risponde: non salvato. Riprova.",
       "internal": "Non salvato: qualcosa non ha funzionato sul server.",
-      "moved": "Qualcuno ha modificato il preventivo nel frattempo: è stato riletto. Controlla e ripeti la modifica.",
-      "state": "Il preventivo è in uno stato che ora non lo permette: è stato riletto.",
+      "moved": "Qualcuno ha modificato l'offerta nel frattempo: è stata riletta. Controlla e ripeti la modifica.",
+      "state": "L'offerta è in uno stato che ora non lo permette: è stata riletta.",
       "noSeries": "Non si può ancora creare un ordine: questa azienda non ha una serie di numeri per gli ordini. Un amministratore la aggiunge in Numerazione; poi premi di nuovo Crea l'ordine ora.",
       "stepUp": "Serve un nuovo codice dell'autenticatore."
     }
   },
   "held": {
     "busy": "In corso…",
-    "noManage": "Il tuo ruolo non può modificare i preventivi.",
-    "noSend": "Il tuo ruolo non può inviare preventivi.",
-    "checking": "Verifica del preventivo in corso.",
+    "noManage": "Il tuo ruolo non può modificare le offerte.",
+    "noSend": "Il tuo ruolo non può inviare offerte.",
+    "checking": "Verifica dell'offerta in corso.",
     "needsApproval": "Serve prima l'approvazione: {reasons}",
-    "cannotAsk": "Prima risolvi ciò che blocca il preventivo (vedi i problemi).",
+    "cannotAsk": "Prima risolvi ciò che blocca l'offerta (vedi i problemi).",
     "noOrders": "Per creare un ordine serve il permesso di gestire gli ordini."
   },
   "decide": {
     "held": {
       "OWN_REQUEST": "Hai chiesto tu questa approvazione: decide un altro approvatore.",
-      "NO_RIGHT": "Il tuo ruolo non approva preventivi.",
+      "NO_RIGHT": "Il tuo ruolo non approva offerte.",
       "NEEDS_MARGIN": "La richiesta riguarda il margine: decide un approvatore che vede i margini.",
       "NOT_WAITING": "Nessuna richiesta in attesa."
     }
   },
   "readOnly": {
-    "noRight": "Sola lettura: il tuo ruolo può vedere i preventivi, non modificarli.",
+    "noRight": "Sola lettura: il tuo ruolo può vedere le offerte, non modificarle.",
     "pending": "Sola lettura in attesa di approvazione: ritira la richiesta per modificarlo.",
-    "approved": "Approvato: riaprilo per modificarlo (l'approvazione andrà richiesta di nuovo).",
-    "sent": "La revisione {revision} è stata inviata e non può cambiare. Crea la revisione {next} per modificarla.",
-    "accepted": "Accettato dal cliente: non può cambiare.",
-    "closed": "Chiuso: non può cambiare."
+    "approved": "Approvata: riaprila per modificarla (l'approvazione andrà richiesta di nuovo).",
+    "sent": "La versione {revision} è stata inviata e non può cambiare. Crea la versione {next} per modificarla.",
+    "accepted": "Accettata dal cliente: non può cambiare.",
+    "closed": "Chiusa: non può cambiare."
   },
   "action": {
     "send": "Invia al cliente…",
@@ -221,11 +221,11 @@
     "approve": "Approva",
     "reject": "Rifiuta",
     "withdraw": "Ritira la richiesta",
-    "revise": "Crea la revisione {next}",
+    "revise": "Crea la versione {next}",
     "previewPdf": "Anteprima PDF (nuova scheda)",
     "reopen": "Riapri per modificare",
     "newLink": "Invia un nuovo link",
-    "cancel": "Annulla preventivo…",
+    "cancel": "Annulla offerta…",
     "copyNumber": "Copia numero",
     "duplicate": "Duplica"
   },
@@ -233,43 +233,43 @@
     "lines": "Righe",
     "price": "Prezzo e margine",
     "terms": "Condizioni e consegna",
-    "versions": "Revisioni",
+    "versions": "Versioni",
     "approval": "Approvazione e invio",
     "problems_one": "{count} problema",
     "problems_other": "{count} problemi"
   },
   "record": {
-    "back": "Preventivi",
-    "backToList": "Torna ai Preventivi",
-    "title": "Preventivo",
-    "loading": "Apertura del preventivo…",
+    "back": "Offerte",
+    "backToList": "Torna alle Offerte",
+    "title": "Offerta",
+    "loading": "Apertura dell'offerta…",
     "state": {
       "not_found": {
-        "title": "Questo preventivo non esiste",
+        "title": "Questa offerta non esiste",
         "body": "Potrebbe essere stato rimosso, o l'indirizzo è errato."
       },
       "forbidden": {
-        "title": "Non hai accesso a questo preventivo",
-        "body": "I preventivi sono per Vendite, Amministrazione e il Titolare; chiedi il ruolo a un amministratore."
+        "title": "Non hai accesso a questa offerta",
+        "body": "Le offerte sono per Vendite, Amministrazione e il Titolare; chiedi il ruolo a un amministratore."
       },
       "error": {
-        "title": "Impossibile aprire il preventivo",
+        "title": "Impossibile aprire l'offerta",
         "body": "Riprova."
       }
     },
-    "versionChip": "r{revision}",
+    "versionChip": "v{revision}",
     "validLeft_one": "Valido ancora {count} giorno",
     "validLeft_other": "Valido ancora {count} giorni",
     "validEnded": "Offerta scaduta",
-    "dockLabel": "La conversazione del preventivo",
+    "dockLabel": "La conversazione dell'offerta",
     "more": "Altre azioni",
-    "tabsLabel": "Sezioni del preventivo",
-    "changed": "Qualcuno ha modificato il preventivo alle {time}. Le tue modifiche non salvate restano su questa pagina.",
+    "tabsLabel": "Sezioni dell'offerta",
+    "changed": "Qualcuno ha modificato l'offerta alle {time}. Le tue modifiche non salvate restano su questa pagina.",
     "reload": "Ricarica",
     "waitingApproval": "In attesa di approvazione: {reasons}",
     "waitingYours": "L'hai chiesta tu: decide un approvatore (Amministrazione o Titolare). Nel frattempo le righe sono bloccate.",
     "waitingWho": "Decide un approvatore qui o da Home › Approvazioni; chi ha chiesto non decide mai.",
-    "accepted": "Accettato dal cliente. Le prove e la richiesta di acconto sono in Approvazione e invio.",
+    "accepted": "Accettata dal cliente. Le prove e la richiesta di acconto sono in Approvazione e invio.",
     "madeFrom": "Creato da {number} — Apri",
     "madeFromPlain": "Creato da {number}",
     "customerSees": "Il cliente legge: {state}",
@@ -280,8 +280,8 @@
     "orderWaits": {
       "NO_SALES_ORDER_SERIES": "L'ordine aspetta: l'azienda non ha ancora una numerazione degli ordini. Un amministratore imposta la serie, poi l'ordine viene creato.",
       "ACCOUNT_ON_HOLD": "L'ordine aspetta: il cliente è bloccato per questa azienda. Guarda il blocco prima di crearlo: Crea l'ordine ora chiede il tuo motivo, e il blocco resta.",
-      "PO_NUMBER_REQUIRED": "L'ordine aspetta: le condizioni di questo cliente chiedono il suo numero d'ordine su ogni ordine, e il preventivo non lo ha. Crea l'ordine ora procede senza, con il tuo motivo: la fattura lo chiede di nuovo.",
-      "NOT_MADE": "L'ordine aspetta: il cliente ha accettato il preventivo e il suo ordine non è ancora stato creato."
+      "PO_NUMBER_REQUIRED": "L'ordine aspetta: le condizioni di questo cliente chiedono il suo numero d'ordine su ogni ordine, e l'offerta non lo ha. Crea l'ordine ora procede senza, con il tuo motivo: la fattura lo chiede di nuovo.",
+      "NOT_MADE": "L'ordine aspetta: il cliente ha accettato l'offerta e il suo ordine non è ancora stato creato."
     },
     "makeOrder": "Crea l'ordine ora",
     "requestWithdrawn": "Il cliente ha ritirato la richiesta",
@@ -305,7 +305,7 @@
     "found_other": "{count} modelli",
     "change": "Scegli un altro modello",
     "colours": "Colori da quotare",
-    "estimate": "Il suo costo viene da una revisione in bozza: è una stima finché il modello non è rilasciato.",
+    "estimate": "Il suo costo viene da una versione in bozza: è una stima finché il modello non è rilasciato.",
     "noCost": "Questo modello non ha ancora una scheda costo: costo e margine restano ignoti.",
     "add_one": "Aggiungi il modello con {count} colore",
     "add_other": "Aggiungi il modello con {count} colori",
@@ -340,19 +340,19 @@
     "empty": {
       "title": "Ancora nessuna riga",
       "body": "Scrivi sopra codice o nome di un modello per aggiungere la prima riga.",
-      "bodyReadOnly": "Questa revisione non ha righe."
+      "bodyReadOnly": "Questa versione non ha righe."
     },
     "certificate": "Taglia {size}: nessun certificato valido la copre.",
     "certificateCount_one": "{count} taglia senza certificato",
     "certificateCount_other": "{count} taglie senza certificato",
-    "revReleased": "Costo: rev {revision} rilasciata",
-    "revEstimate": "Costo: rev {revision} in bozza — stima",
+    "revReleased": "Costo: versione {revision} rilasciata",
+    "revEstimate": "Costo: versione {revision} in bozza — stima",
     "noCostSheet": "Nessuna scheda costo",
     "styleUnread": "Dettagli del modello non letti",
     "blockMenu": "Azioni del modello",
     "addColour": "Aggiungi il colore {colour}",
     "removeStyle": "Rimuovi questo modello…",
-    "removeTitle": "Rimuovere {style} dal preventivo?",
+    "removeTitle": "Rimuovere {style} dall'offerta?",
     "removeBody_one": "La sua {count} riga e i suoi pezzi escono da questa bozza. Puoi aggiungere di nuovo il modello.",
     "removeBody_other": "Le sue {count} righe e i loro pezzi escono da questa bozza. Puoi aggiungere di nuovo il modello.",
     "removeGo_one": "Rimuovi {count} riga",
@@ -413,7 +413,7 @@
     "needsApproval": "Serve approvazione: {reasons}",
     "noApproval": "Nessuna approvazione necessaria",
     "validUntil": "Valido fino al {date}",
-    "issues": "Cosa blocca o riguarda il preventivo"
+    "issues": "Cosa blocca o riguarda l'offerta"
   },
   "price": {
     "noPrice": {
@@ -451,19 +451,19 @@
     "editOnLines": "I prezzi si cambiano nella scheda Righe (un solo punto di modifica).",
     "fromList": "Prezzi di listino da",
     "listVersion": "{code} · {name}, versione {revision}",
-    "keepsVersion": "il preventivo tiene questa versione finché non viene rivisto.",
-    "noList": "Nessun listino ha prezzato questo preventivo: i prezzi sono scritti a mano."
+    "keepsVersion": "l'offerta tiene questa versione finché non viene rivista.",
+    "noList": "Nessun listino ha prezzato questa offerta: i prezzi sono scritti a mano."
   },
   "terms": {
     "party": {
       "title": "Cliente e indirizzi"
     },
     "contact": "Contatto destinatario",
-    "contactHint": "Il preventivo e il link di accettazione vanno a questa persona.",
+    "contactHint": "L'offerta e il link di accettazione vanno a questa persona.",
     "noContact": "Nessun contatto",
     "noEmail": "senza email",
     "customerRef": "Riferimento cliente",
-    "customerRefHint": "Il loro numero di richiesta o RFQ, stampato sul preventivo.",
+    "customerRefHint": "Il loro numero di richiesta o RFQ, stampato sull'offerta.",
     "billTo": "Indirizzo di fatturazione",
     "shipTo": "Indirizzo di consegna",
     "noAddress": "Non scelto",
@@ -533,11 +533,11 @@
     "belowMinimum": "Sotto l'ordine minimo del cliente di {minimum}: mancano {short}."
   },
   "versions": {
-    "loading": "Lettura delle revisioni…",
-    "empty": "Esiste solo la revisione 1.",
-    "tableLabel": "Revisioni del preventivo",
+    "loading": "Lettura delle versioni…",
+    "empty": "Esiste solo la versione 1.",
+    "tableLabel": "Versioni dell'offerta",
     "col": {
-      "version": "Revisione",
+      "version": "Versione",
       "status": "Stato",
       "made": "Creata",
       "sent": "Inviata",
@@ -549,16 +549,16 @@
     "byAt": "{who} · {at}",
     "acceptedBy": "Accettata da {name} · {at}",
     "declined": "Rifiutata: {note}",
-    "superseded": "Sostituita da una revisione più nuova",
+    "superseded": "Sostituita da una versione più nuova",
     "openUntil": "Aperta fino al {date}",
     "download": "Scarica",
-    "reviseNote": "La revisione {revision} resta valida finché non invii la revisione {next}. Poi il suo link dirà che è stata sostituita."
+    "reviseNote": "La versione {revision} resta valida finché non invii la versione {next}. Poi il suo link dirà che è stata sostituita."
   },
   "approval": {
     "rules": {
       "title": "Verifica delle regole",
-      "none": "Nessuna regola richiede un'approvazione. Puoi inviarlo.",
-      "noneNoPrices": "Nessuna regola richiede un'approvazione. Mostra i prezzi: lo invia chi vede i prezzi.",
+      "none": "Nessuna regola richiede un'approvazione. Puoi inviarla.",
+      "noneNoPrices": "Nessuna regola richiede un'approvazione. Mostra i prezzi: la invia chi vede i prezzi.",
       "broken": "serve approvazione",
       "passes": "rispettata",
       "unknown": "non ancora noto (manca un costo)",
@@ -577,19 +577,19 @@
     }
   },
   "docs": {
-    "pdfTitle": "Preventivo {number} v{revision}",
+    "pdfTitle": "Offerta {number} v{revision}",
     "pdf": {
-      "preview": "PDF del preventivo — anteprima",
-      "frozen": "PDF del preventivo — come inviato"
+      "preview": "PDF dell'offerta — anteprima",
+      "frozen": "PDF dell'offerta — come inviato"
     },
     "language": "Lingua dell'anteprima",
     "newTab": "Apri in una nuova scheda",
-    "previewNote": "Creato dal server da questa revisione, con la dicitura \"esempio\"; il cliente lo riceve senza dicitura quando viene inviato.",
+    "previewNote": "Creato dal server da questa versione, con la dicitura \"esempio\"; il cliente lo riceve senza dicitura quando viene inviato.",
     "sentLine": "Inviato {at} · codice documento {sha}…",
     "loading": "Creazione del PDF…",
     "problem": {
       "needs": "Per il PDF servono gli indirizzi di fatturazione e consegna e una validità: compilali in Condizioni e consegna.",
-      "frozen": "Impossibile aprire il PDF inviato. Riprova, o scaricalo da Revisioni."
+      "frozen": "Impossibile aprire il PDF inviato. Riprova, o scaricalo da Versioni."
     },
     "link": {
       "title": "Link di accettazione",
@@ -602,7 +602,7 @@
     },
     "evidence": {
       "title": "Prove dell'accettazione",
-      "none": "Non ancora accettato",
+      "none": "Non ancora accettata",
       "signer": "Nome come digitato",
       "at": "Ora del server",
       "channel": "Canale",
@@ -652,7 +652,7 @@
     },
     "ask": {
       "title": "Chiedi approvazione",
-      "body": "Il preventivo non rispetta: {reasons}. Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
+      "body": "L'offerta non rispetta: {reasons}. Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
       "note": "Nota per l'approvatore",
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
       "noteSpecial": "Perché una riga ha prezzo 0 — un pezzo gratuito o una sostituzione (necessaria: chi approva la legge).",
@@ -660,31 +660,31 @@
     },
     "withdraw": {
       "title": "Ritirare la richiesta di approvazione?",
-      "body": "Il preventivo torna in Bozza e si può modificare di nuovo. Chiedi di nuovo quando è pronto.",
+      "body": "L'offerta torna in Bozza e si può modificare di nuovo. Chiedi di nuovo quando è pronta.",
       "go": "Ritira la richiesta"
     },
     "approve": {
-      "title": "Approvare il preventivo {number}?",
-      "body": "Approvi: {reasons}. Il preventivo potrà poi essere inviato così com'è.",
+      "title": "Approvare l'offerta {number}?",
+      "body": "Approvi: {reasons}. L'offerta potrà poi essere inviata così com'è.",
       "note": "Nota della decisione (facoltativa)"
     },
     "reject": {
       "title": "Rifiuta la richiesta",
-      "body": "Il preventivo torna in Bozza. Il motivo finisce nella storia del preventivo per chi ha chiesto.",
+      "body": "L'offerta torna in Bozza. Il motivo finisce nella storia dell'offerta per chi ha chiesto.",
       "hint": "Obbligatorio: indica cosa cambiare."
     },
     "cancel": {
-      "title": "Annullare il preventivo {number}?",
+      "title": "Annullare l'offerta {number}?",
       "body": "Si ferma qui; nulla va al cliente. Duplicalo per ricominciare.",
-      "bodySent": "Il link di accettazione del cliente smette di funzionare e dice che il preventivo è stato ritirato. Serve un motivo.",
-      "go": "Annulla preventivo"
+      "bodySent": "Il link di accettazione del cliente smette di funzionare e dice che l'offerta è stata ritirata. Serve un motivo.",
+      "go": "Annulla offerta"
     },
     "revise": {
-      "title": "Creare la revisione {next}?",
-      "body": "La revisione {revision} resta valida finché non invii la revisione {next}. Poi il suo link dirà che è stata sostituita.",
+      "title": "Creare la versione {next}?",
+      "body": "La versione {revision} resta valida finché non invii la versione {next}. Poi il suo link dirà che è stata sostituita.",
       "note": "Cosa cambia",
-      "noteHint": "Con parole per il cliente, stampate sulla nuova revisione (facoltativo).",
-      "go": "Crea la revisione {next}"
+      "noteHint": "Con parole per il cliente, stampate sulla nuova versione (facoltativo).",
+      "go": "Crea la versione {next}"
     },
     "newLink": {
       "title": "Inviare un nuovo link?",
@@ -693,64 +693,64 @@
     },
     "reopen": {
       "title": "Riaprire per modificare?",
-      "body": "L'approvazione non vale più: il preventivo torna in Bozza e, se una regola resta non rispettata, serve una nuova approvazione.",
+      "body": "L'approvazione non vale più: l'offerta torna in Bozza e, se una regola resta non rispettata, serve una nuova approvazione.",
       "go": "Riapri"
     }
   },
   "notice": {
     "asked": "Approvazione richiesta. Le righe sono bloccate finché un approvatore non decide.",
-    "reopened": "Tornato in Bozza: il preventivo si può modificare di nuovo.",
-    "approved": "Approvato. Il preventivo si può inviare.",
-    "rejected": "Rifiutato con il tuo motivo. Il preventivo è tornato in Bozza.",
-    "cancelled": "Preventivo annullato.",
-    "revised": "Revisione {next} creata in bozza: modificala, poi inviala.",
+    "reopened": "Tornata in Bozza: l'offerta si può modificare di nuovo.",
+    "approved": "Approvata. L'offerta si può inviare.",
+    "rejected": "Rifiutata con il tuo motivo. L'offerta è tornata in Bozza.",
+    "cancelled": "Offerta annullata.",
+    "revised": "Versione {next} creata in bozza: modificala, poi inviala.",
     "linkSent": "È stato inviato un nuovo link.",
     "linkFailed": "Il nuovo link è stato creato ma la mail non è partita: riprova.",
     "linkNoMail": "Nuovo link creato — nessuna e-mail è partita",
-    "orderMade": "Ordine {number} creato da questo preventivo."
+    "orderMade": "Ordine {number} creato da questa offerta."
   },
   "send": {
-    "title": "Invia il preventivo {number} v{revision} al cliente",
-    "freeze": "Dopo l'invio la revisione {revision} non può cambiare. Una modifica crea la revisione {next}.",
+    "title": "Invia l'offerta {number} v{revision} al cliente",
+    "freeze": "Dopo l'invio la versione {revision} non può cambiare. Una modifica crea la versione {next}.",
     "can": {
-      "accept": "Leggere il preventivo e accettarlo scrivendo il proprio nome, o rifiutarlo.",
+      "accept": "Leggere l'offerta e accettarla scrivendo il proprio nome, o rifiutarla.",
       "deposit": "Vedere l'acconto richiesto e come pagarlo con bonifico.",
       "consumer": "Vedere prima il totale IVA inclusa e la dichiarazione di nessun recesso quando si applica."
     },
-    "refused": "Non inviato: una verifica non è più passata. Le verifiche sono state rilette.",
+    "refused": "Non inviata: una verifica non è più passata. Le verifiche sono state rilette.",
     "anyway": "Invia comunque"
   },
   "list": {
-    "intro": "Preventivi per modello, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",
+    "intro": "Offerte per modello, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",
     "updated": "Aggiornato alle {time}",
     "notYet": "Non ancora letto",
     "updates_one": "{count} aggiornamento · Mostra",
     "updates_other": "{count} aggiornamenti · Mostra",
-    "new": "Nuovo preventivo",
-    "keyNew": "Nuovo preventivo",
-    "keysTitle": "Tasti dell'elenco preventivi",
+    "new": "Nuova offerta",
+    "keyNew": "Nuova offerta",
+    "keysTitle": "Tasti dell'elenco offerte",
     "bulk": {
-      "cancel_one": "Annulla {count} preventivo",
-      "cancel_other": "Annulla {count} preventivi",
-      "cancelHeld_one": "{count} preventivo selezionato è già chiuso (accettato, rifiutato, scaduto o annullato): togli la spunta.",
-      "cancelHeld_other": "{count} preventivi selezionati sono già chiusi (accettati, rifiutati, scaduti o annullati): togli la spunta.",
-      "cancelTitle_one": "Annullare {count} preventivo?",
-      "cancelTitle_other": "Annullare {count} preventivi?",
-      "cancelBody": "Ognuno si ferma qui; nulla va al cliente. Un preventivo cambiato nel frattempo resta com'è e viene segnalato.",
-      "cancelBodySent_one": "{count} di questi è stato inviato: il suo link di accettazione smette di funzionare e dice che il preventivo è stato ritirato. Serve un motivo.",
-      "cancelBodySent_other": "{count} di questi sono stati inviati: i loro link di accettazione smettono di funzionare e dicono che il preventivo è stato ritirato. Serve un motivo.",
-      "reasonNeeded_one": "Scrivi il motivo: {count} preventivo è stato inviato.",
-      "reasonNeeded_other": "Scrivi il motivo: {count} preventivi sono stati inviati.",
-      "cancelled_one": "{count} preventivo annullato.",
-      "cancelled_other": "{count} preventivi annullati.",
-      "cancelPartly": "{done} annullati; {failed} no (cambiati nel frattempo o non permesso): l'elenco è stato riletto."
+      "cancel_one": "Annulla {count} offerta",
+      "cancel_other": "Annulla {count} offerte",
+      "cancelHeld_one": "{count} offerta selezionata è già chiusa (accettata, rifiutata, scaduta o annullata): togli la spunta.",
+      "cancelHeld_other": "{count} offerte selezionate sono già chiuse (accettate, rifiutate, scadute o annullate): togli la spunta.",
+      "cancelTitle_one": "Annullare {count} offerta?",
+      "cancelTitle_other": "Annullare {count} offerte?",
+      "cancelBody": "Ognuna si ferma qui; nulla va al cliente. Un'offerta cambiata nel frattempo resta com'è e viene segnalata.",
+      "cancelBodySent_one": "{count} di queste è stata inviata: il suo link di accettazione smette di funzionare e dice che l'offerta è stata ritirata. Serve un motivo.",
+      "cancelBodySent_other": "{count} di queste sono state inviate: i loro link di accettazione smettono di funzionare e dicono che l'offerta è stata ritirata. Serve un motivo.",
+      "reasonNeeded_one": "Scrivi il motivo: {count} offerta è stata inviata.",
+      "reasonNeeded_other": "Scrivi il motivo: {count} offerte sono state inviate.",
+      "cancelled_one": "{count} offerta annullata.",
+      "cancelled_other": "{count} offerte annullate.",
+      "cancelPartly": "{done} annullate; {failed} no (cambiate nel frattempo o non permesso): l'elenco è stato riletto."
     },
     "tile": {
       "myDrafts": "Le mie bozze",
       "waiting": "In attesa di approvazione",
-      "sent": "Inviati — in attesa del cliente",
+      "sent": "Inviate — in attesa del cliente",
       "expiring": "In scadenza entro 7 giorni",
-      "accepted": "Accettati"
+      "accepted": "Accettate"
     },
     "tileMore": "{count}+",
     "search": "Cerca numero o riferimento cliente",
@@ -763,23 +763,23 @@
     },
     "removeFilter": "Togli questo filtro",
     "clearAll": "Togli tutti",
-    "failed": "Impossibile caricare i preventivi",
-    "noAccess": "Non hai accesso ai preventivi",
-    "loading": "Lettura dei preventivi…",
+    "failed": "Impossibile caricare le offerte",
+    "noAccess": "Non hai accesso alle offerte",
+    "loading": "Lettura delle offerte…",
     "noMatch": {
-      "title": "Nessun preventivo corrisponde a questi filtri",
+      "title": "Nessuna offerta corrisponde a questi filtri",
       "body": "Cambia o togli i filtri."
     },
     "empty": {
-      "title": "Ancora nessun preventivo",
-      "body": "Crea il primo: premi c o Nuovo preventivo.",
-      "bodyView": "Qui compaiono i preventivi che creano i colleghi."
+      "title": "Ancora nessuna offerta",
+      "body": "Crea la prima: premi c o Nuova offerta.",
+      "bodyView": "Qui compaiono le offerte che creano i colleghi."
     },
-    "count_one": "{count} preventivo",
-    "count_other": "{count} preventivi",
-    "countMore_one": "{count} preventivo mostrato · altri sotto",
-    "countMore_other": "{count} preventivi mostrati · altri sotto",
-    "tableLabel": "Preventivi",
+    "count_one": "{count} offerta",
+    "count_other": "{count} offerte",
+    "countMore_one": "{count} offerta mostrata · altri sotto",
+    "countMore_other": "{count} offerte mostrate · altri sotto",
+    "tableLabel": "Offerte",
     "col": {
       "number": "Numero",
       "customer": "Cliente",
@@ -811,16 +811,16 @@
     "where": {
       "draftUs": "Bozza · tocca a noi",
       "approval": "In attesa di approvazione",
-      "approvedReady": "Approvato · pronto da inviare",
-      "sent": "Inviato · in attesa di {customer}",
-      "sentToday": "Inviato oggi · in attesa di {customer}",
-      "sentAgo_one": "Inviato {count} giorno fa · in attesa di {customer}",
-      "sentAgo_other": "Inviato {count} giorni fa · in attesa di {customer}",
-      "acceptedWaits": "Accettato · l’ordine aspetta",
-      "acceptedOrder": "Accettato · {order}",
-      "declined": "Rifiutato da {customer}",
+      "approvedReady": "Approvata · pronta da inviare",
+      "sent": "Inviata · in attesa di {customer}",
+      "sentToday": "Inviata oggi · in attesa di {customer}",
+      "sentAgo_one": "Inviata {count} giorno fa · in attesa di {customer}",
+      "sentAgo_other": "Inviata {count} giorni fa · in attesa di {customer}",
+      "acceptedWaits": "Accettata · l’ordine aspetta",
+      "acceptedOrder": "Accettata · {order}",
+      "declined": "Rifiutata da {customer}",
       "approvalRejected": "Approvazione rifiutata",
-      "holdsSent": "Il cliente ha ancora la revisione inviata",
+      "holdsSent": "Il cliente ha ancora la versione inviata",
       "endsIn_one": "Scade tra {count} giorno",
       "endsIn_other": "Scade tra {count} giorni",
       "endsToday": "Scade oggi",
@@ -842,20 +842,20 @@
       "urgent": "Prima i più urgenti",
       "valid": "Validità, prima la più vicina",
       "ruleUrgent": "Prima i più urgenti: ordine che aspetta, in attesa di approvazione, tocca a noi, in scadenza, in attesa da più tempo.",
-      "tooMany": "Più di 2.000 preventivi: restringi la lista (un cliente, uno stato) per ordinarli così.",
-      "tooManyTitle": "Troppi preventivi per questo ordine"
+      "tooMany": "Più di 2.000 offerte: restringi la lista (un cliente, uno stato) per ordinarle così.",
+      "tooManyTitle": "Troppe offerte per questo ordine"
     },
     "state": {
       "notClosed": "Non chiusi"
     },
     "row": {
-      "sendOnPage": "Invia dalla pagina del preventivo ›",
+      "sendOnPage": "Invia dalla pagina dell'offerta ›",
       "addTask": "Aggiungi attività…",
       "reply": "Rispondi a {customer}…"
     }
   },
   "newQuote": {
-    "title": "Nuovo preventivo",
+    "title": "Nuova offerta",
     "company": "Società che vende",
     "customer": "Cliente",
     "customerHint": "Nome, codice, partita IVA o codice fiscale.",
@@ -875,41 +875,41 @@
     "contact": "Contatto",
     "contactHint": "Se c'è, viene scelto il contatto per gli ordini.",
     "contactDefault": "Il predefinito del cliente",
-    "number": "Riceverà il numero {number} (salvo che un altro preventivo lo prenda prima).",
+    "number": "Riceverà il numero {number} (salvo che un'altra offerta lo prenda prima).",
     "numberDrawn": "Avrà un numero come {number}: le ultime cifre sono estratte a caso al salvataggio.",
     "numberLoading": "Lettura del prossimo numero…",
-    "numberUnknown": "Il numero viene dato quando il preventivo viene creato.",
+    "numberUnknown": "Il numero viene dato quando l'offerta viene creata.",
     "create": "Crea la bozza",
     "held": {
       "customer": "Prima scegli un cliente.",
-      "party": "Questo cliente è {status}: non gli si può fare un preventivo.",
-      "past": "Scegli prima il preventivo passato"
+      "party": "Questo cliente è {status}: non gli si può fare un'offerta.",
+      "past": "Scegli prima l'offerta passata"
     },
     "startFrom": "Parti da",
     "from": {
       "blank": "Vuoto",
-      "past": "Un preventivo passato"
+      "past": "Un'offerta passata"
     },
     "fromBody": {
       "blank": "Aggiungi i modelli nella scheda Righe.",
       "past": "Le righe vengono copiate per questo cliente, con le sue condizioni e i suoi prezzi di listino."
     },
     "createFrom": "Crea da {number}",
-    "pastSearch": "Preventivo passato",
-    "pastHint": "I preventivi di questo cliente; scrivi un numero per trovarne uno qualsiasi.",
+    "pastSearch": "Offerta passata",
+    "pastHint": "Le offerte di questo cliente; scrivi un numero per trovarne una qualsiasi.",
     "pastPlaceholder": "es. 2026-00012",
-    "pastNone": "Nessun preventivo trovato",
-    "pastFound_one": "{count} preventivo",
-    "pastFound_other": "{count} preventivi",
-    "pastLine": "Revisione {revision} · {lines} righe · {units} pezzi",
+    "pastNone": "Nessuna offerta trovata",
+    "pastFound_one": "{count} offerta",
+    "pastFound_other": "{count} offerte",
+    "pastLine": "Versione {revision} · {lines} righe · {units} pezzi",
     "pastOther": "Altro cliente"
   },
   "dup": {
     "title": "Duplica {number}",
-    "body": "Un nuovo preventivo in bozza con un numero suo, da oggi, con le righe copiate. Invii, link e approvazioni non vengono copiati.",
-    "version": "Revisione da copiare",
-    "versionCurrent": "Revisione {revision} (attuale)",
-    "versionOther": "Revisione {revision} · {status}",
+    "body": "Una nuova offerta in bozza con un numero suo, da oggi, con le righe copiate. Invii, link e approvazioni non vengono copiati.",
+    "version": "Versione da copiare",
+    "versionCurrent": "Versione {revision} (attuale)",
+    "versionOther": "Versione {revision} · {status}",
     "for": "Per",
     "same": "Lo stesso cliente · {name}",
     "sameBody": "Tiene condizioni, acconto, indirizzi, contatto e lingua.",
@@ -923,7 +923,7 @@
       "customer": "Scegli prima il cliente",
       "inactive": "Quel cliente non è attivo"
     },
-    "doneTitle": "{number} creato",
+    "doneTitle": "{number} creata",
     "doneBody_one": "{number} è una nuova bozza copiata da {source}, con {count} riga.",
     "doneBody_other": "{number} è una nuova bozza copiata da {source}, con {count} righe.",
     "droppedTitle_one": "{count} parte è stata lasciata fuori",

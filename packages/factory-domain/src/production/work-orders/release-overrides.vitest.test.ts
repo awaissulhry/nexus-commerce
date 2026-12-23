@@ -7,7 +7,7 @@ const blocked = (code: ReleaseCheck['code'], ...problems: { path: string; messag
 const ok = (code: ReleaseCheck['code']): ReleaseCheck => ({ code, state: 'OK', message: `${code} is ready.`, problems: [] })
 const gap = { path: 'cells/c-1/bom/l-9', message: 'BLK 56: line 9 (Leather) has no quantity for size 56.' }
 const size = { path: 'cells/c-2/size', message: 'BLK 60: the size is not in the style’s size range.' }
-const scope = { path: 'cells/c-3/scope', message: 'RED 52: not released yet (revision 2 is released for BLK in 50–54 only).' }
+const scope = { path: 'cells/c-3/scope', message: 'RED 52: not released yet (version 2 is released for BLK in 50–54 only).' }
 const unit = { path: 'cells/c-4/mtm', message: 'BLK 52 (made to measure for Test Rider): SEED-T-01 has no measurement template.' }
 const noCells = { path: 'checks/CELLS', message: 'The work order has no cells: add sizes from its order lines.' }
 
@@ -36,8 +36,8 @@ describe('which release stops a person may pass with a reason', () => {
     // owr-ov-b3 (BLOCKS B9): a DRAFT revision may be released first — with product.bom.release only; no revision, or an obsolete one, never.
     expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION/draft' })).toBe('REVISION_DRAFT')
     expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION' })).toBeNull()
-    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' })] }, { scope: true, revision: false }).hard).toHaveLength(1)
-    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' })] }, { scope: true, revision: true }).warnings).toEqual([{ code: 'REVISION_DRAFT', words: 'Revision 2 is DRAFT.', overridable: true }])
+    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Version 2 is DRAFT.' })] }, { scope: true, revision: false }).hard).toHaveLength(1)
+    expect(releaseOverrides({ checks: [blocked('REVISION', { path: 'checks/REVISION/draft', message: 'Version 2 is DRAFT.' })] }, { scope: true, revision: true }).warnings).toEqual([{ code: 'REVISION_DRAFT', words: 'Version 2 is DRAFT.', overridable: true }])
   })
 
   it('sorts a checklist: one warning per code (its words together), every other blocked problem hard', () => {

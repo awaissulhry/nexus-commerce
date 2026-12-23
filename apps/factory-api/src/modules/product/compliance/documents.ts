@@ -68,7 +68,7 @@ import {
  */
 
 const WITHDRAWN = (kind: DocumentKind, language: string, revision: number) =>
-  new InvalidStateError(`The ${DOCUMENT_WORDS[kind]} in ${language} for revision ${revision} was withdrawn; a withdrawn document takes no new version.`)
+  new InvalidStateError(`The ${DOCUMENT_WORDS[kind]} in ${language} for version ${revision} was withdrawn; a withdrawn document takes no new version.`)
 
 function mayUpload(context: RequestContext, companyId: string | null): void {
   assertMayWrite(context, DECLARATIONS_MANAGE, companyId)
@@ -134,7 +134,7 @@ export async function listDocuments(
     let revision: number | undefined
     if (query.revisionId !== undefined) {
       const found = await client.styleRevision.findFirst({ where: { id: query.revisionId, styleId }, select: { revision: true } })
-      if (!found) throw new ValidationError('The revision is not valid.', [{ path: 'querystring/revisionId', message: 'Not a revision of the style.' }])
+      if (!found) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
       revision = found.revision
     }
     const { facts } = await readDocuments(client, styleId, { kind: query.kind, language: query.language })
@@ -171,7 +171,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       await lockStyle(tx, styleId)
       const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_SELECT })
       const revision = await tx.styleRevision.findFirst({ where: { id: body.revisionId, styleId }, select: { id: true, revision: true, labelTemplateId: true } })
-      if (!revision) throw new ValidationError('The upload is not valid.', [{ path: 'body/revisionId', message: 'Not a revision of the style.' }])
+      if (!revision) throw new ValidationError('The upload is not valid.', [{ path: 'body/revisionId', message: 'Not a version of the style.' }])
       const announced = { revisionId: revision.id, originalName: body.originalName, sizeBytes: body.sizeBytes, sha256: body.sha256, ...(body.holdsBoth ? { holdsBothPapers: true } : {}) }
       // One file is one paper: the declaration given twice would open what waits for the other one. A PDF that really holds both papers passes
       // with somebody's word for it, kept in the history.
@@ -213,7 +213,7 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const maker = await readMaker(tx, current, label)
       if (!maker) {
         throw new InvalidStateError(
-          `The maker the document names is not known: set a garment label template on revision ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`,
+          `The maker the document names is not known: set a garment label template on version ${revision.revision}, or give the ${current.brandPartyId ? 'brand' : 'company'} its registered address (Reg. (EU) 2016/425 Annex IX 2).`,
         )
       }
       const id = newId()

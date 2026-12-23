@@ -30,7 +30,7 @@ export const PRODUCTION_INSTRUCTIONS_DEFINITIONS = definePermissions('production
   'instructions.manage': {
     risk: 'write',
     description:
-      'Write work instructions: make one for an operation (every style or one style revision), write a draft version with steps per language, critical points, safety notes, icons, the ticks the tablet asks, photos and videos; discard a draft, archive or restore an instruction, bring the typed step lines of the routings into first versions.',
+      'Write work instructions: make one for an operation (every style or one style version), write a draft version with steps per language, critical points, safety notes, icons, the ticks the tablet asks, photos and videos; discard a draft, archive or restore an instruction, bring the typed step lines of the routings into first versions.',
   },
   'instructions.approve': {
     risk: 'write',

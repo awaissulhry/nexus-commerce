@@ -179,7 +179,7 @@ export interface ShipmentDocuments {
 const copyOf = (shared: readonly SharedFile[], source: FileFacts | null): SharedFile | null =>
   source === null ? null : ([...shared].filter((file) => file.sha256 === source.sha256).sort((a, b) => a.availableAt.localeCompare(b.availableAt) || a.id.localeCompare(b.id))[0] ?? null)
 
-const styleLabel = (style: StyleOnShipment) => `${style.code}${style.revision === null ? '' : ` (revision ${style.revision})`}`
+const styleLabel = (style: StyleOnShipment) => `${style.code}${style.revision === null ? '' : ` (version ${style.revision})`}`
 
 /** The document of the chain's first language that has one, or null. */
 export function chooseDocument(chain: readonly string[], found: readonly DocOnFile[]): DocOnFile | null {
@@ -230,7 +230,7 @@ function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readon
   const none = { language: null, fallback: false, number: null, date: null, documentId: null, source: null, copy: null }
   if (!style.documentsRequired) return { ...base, ...none, state: 'NOT_REQUIRED', message: `${style.code} is not PPE: no ${words} travels with it.` }
   if (style.revision === null) {
-    return { ...base, ...none, state: 'MISSING', message: `The garments of ${style.code} come from a work order with no frozen style revision, so no ${words} can be chosen for them.` }
+    return { ...base, ...none, state: 'MISSING', message: `The garments of ${style.code} come from a work order with no frozen style version, so no ${words} can be chosen for them.` }
   }
   const chosen = chooseDocument(chain, style.onFile[kind])
   if (!chosen) {
@@ -238,7 +238,7 @@ function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readon
       ...base,
       ...none,
       state: 'MISSING',
-      message: `No signed ${words} of ${style.code} for revision ${style.revision} is on file in ${languagesText(chain)}: PPE is shipped only with it (${TRAVEL_LAW[kind]}).`,
+      message: `No signed ${words} of ${style.code} for version ${style.revision} is on file in ${languagesText(chain)}: PPE is shipped only with it (${TRAVEL_LAW[kind]}).`,
     }
   }
   const fallback = chosen.language !== wanted
@@ -266,7 +266,7 @@ function travelCheck(kind: DocumentKind, styles: readonly StyleOnShipment[], doc
   const own = documents.filter((document) => document.kind === kind && document.state !== 'NOT_REQUIRED')
   const missing = own.filter((document) => document.state === 'MISSING')
   if (missing.length > 0) {
-    const which = missing.map((document) => (document.style!.revision === null ? document.style!.code : `${document.style!.code} revision ${document.style!.revision}`)).join(', ')
+    const which = missing.map((document) => (document.style!.revision === null ? document.style!.code : `${document.style!.code} version ${document.style!.revision}`)).join(', ')
     return done(
       'BLOCKED',
       `The ${words} is not on file for ${which} (${TRAVEL_LAW[kind]}): PPE is shipped only with it.`,
@@ -362,7 +362,7 @@ const ORDER: Readonly<Record<LinkDocumentKind, number>> = { DDT: 0, DECLARATION_
 
 /** A document's title in words (the link page's card, the mail's list). */
 export function documentTitle(document: Pick<ShipmentDocument, 'kind' | 'number' | 'style' | 'language'>, locale: 'it' | 'en' = 'en'): string {
-  const style = document.style ? [document.style.code, document.style.revision === null ? null : `${locale === 'it' ? 'rev.' : 'revision'} ${document.style.revision}`].filter(Boolean).join(' ') : ''
+  const style = document.style ? [document.style.code, document.style.revision === null ? null : `${locale === 'it' ? 'versione' : 'version'} ${document.style.revision}`].filter(Boolean).join(' ') : ''
   const details = `${style ? `, ${style}` : ''}${document.language ? ` (${document.language})` : ''}`
   switch (document.kind) {
     case 'DDT':

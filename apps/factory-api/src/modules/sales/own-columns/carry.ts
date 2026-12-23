@@ -41,7 +41,7 @@ export async function carryOwnColumns(
  * column ids it put on (for the create's audit row).
  */
 export async function startWithLastColumns(tx: CommandTx, draft: { readonly id: string; readonly companyId: string; readonly partyId: string }, actorId: string, now: Date): Promise<string[]> {
-  const newest = await tx.orderLineColumnUse.findFirst({ where: { partyId: draft.partyId, seq: { lt: USE_OFF_FROM }, NOT: { portalOrderRequestId: draft.id } }, select: { salesOrderId: true, portalOrderRequestId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const newest = await tx.orderLineColumnUse.findFirst({ where: { partyId: draft.partyId, seq: { lt: USE_OFF_FROM }, OR: [{ portalOrderRequestId: null }, { portalOrderRequestId: { not: draft.id } }] }, select: { salesOrderId: true, portalOrderRequestId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
   if (!newest) return []
   const record = newest.salesOrderId ? { salesOrderId: newest.salesOrderId } : { portalOrderRequestId: newest.portalOrderRequestId }
   const uses = (await tx.orderLineColumnUse.findMany({ where: { partyId: draft.partyId, ...record }, select: { columnId: true, seq: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })).filter((use) => isUseOn(use.seq))

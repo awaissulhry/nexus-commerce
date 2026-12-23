@@ -57,7 +57,7 @@
     "INVOICE": "Fattura",
     "CREDIT_NOTE": "Nota di credito",
     "PROFORMA": "Proforma",
-    "QUOTE": "Preventivo",
+    "QUOTE": "Offerta",
     "ORDER_CONFIRMATION": "Conferma d’ordine",
     "DDT": "DDT",
     "PACKING_LIST": "Packing list",
@@ -120,7 +120,7 @@
         "file": "No"
       },
       "others": {
-        "paper": "Preventivo, ordine, packing list",
+        "paper": "Offerta, ordine, packing list",
         "must": "Azienda, cliente, numero, data, merce",
         "file": "No"
       }
@@ -282,8 +282,8 @@
       "legalName": "il nostro nome completo"
     },
     "quote": {
-      "number": "numero del preventivo",
-      "date": "data del preventivo",
+      "number": "numero dell'offerta",
+      "date": "data dell'offerta",
       "validUntil": "valido fino al"
     },
     "order": {

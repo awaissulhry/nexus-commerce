@@ -102,6 +102,16 @@ interface ViewContext {
 const key = (companyId: string, partyId: string) => `${companyId}|${partyId}`
 const day = (value: Date | null) => (value ? businessDate(value, 'UTC') : null)
 
+/** The customers with money on account that lies on nothing yet, as `customerKey`: they paid, and nobody placed it. */
+export const customerKey = (companyId: string, partyId: string): string => key(companyId, partyId)
+export async function unplacedOf(db: Reader, companyIds: string[], partyIds: string[]): Promise<Set<string>> {
+  const received = await db.payment.groupBy({ by: ['companyId', 'partyId'], where: { status: 'RECEIVED', partyId: { in: partyIds }, companyId: { in: companyIds } }, _sum: { amount: true } })
+  const allocated = await db.paymentAllocation.groupBy({ by: ['companyId', 'partyId'], where: { partyId: { in: partyIds }, companyId: { in: companyIds }, payment: { status: 'RECEIVED' } }, _sum: { amount: true } })
+  const refunded = await db.refund.groupBy({ by: ['companyId', 'partyId'], where: { partyId: { in: partyIds }, companyId: { in: companyIds }, paymentId: { not: null }, status: { in: ['DUE', 'PAID'] } }, _sum: { amount: true } })
+  const sumOf = (list: { companyId: string; partyId: string; _sum: { amount: number | null } }[], k: string) => list.find((entry) => key(entry.companyId, entry.partyId) === k)?._sum.amount ?? 0
+  return new Set(received.map((entry) => key(entry.companyId, entry.partyId)).filter((k) => sumOf(received, k) - sumOf(allocated, k) - sumOf(refunded, k) > 0))
+}
+
 async function viewContext(db: Reader, context: RequestContext, rows: readonly ReminderRow[]): Promise<ViewContext> {
   const companyIds = [...new Set(rows.map((row) => row.companyId))]
   const partyIds = [...new Set(rows.map((row) => row.partyId))]
@@ -115,11 +125,7 @@ async function viewContext(db: Reader, context: RequestContext, rows: readonly R
   for (const companyId of companyIds) settings.set(companyId, await settingsFor(db, companyId))
   const people = await peopleOf(db, rows.flatMap((row) => [row.createdById, row.approvedById, row.skippedById]))
   // Money on account not allocated yet (payments received − allocations − refunds of it): "a payment being processed?"
-  const received = await db.payment.groupBy({ by: ['companyId', 'partyId'], where: { status: 'RECEIVED', partyId: { in: partyIds }, companyId: { in: companyIds } }, _sum: { amount: true } })
-  const allocated = await db.paymentAllocation.groupBy({ by: ['companyId', 'partyId'], where: { partyId: { in: partyIds }, companyId: { in: companyIds }, payment: { status: 'RECEIVED' } }, _sum: { amount: true } })
-  const refunded = await db.refund.groupBy({ by: ['companyId', 'partyId'], where: { partyId: { in: partyIds }, companyId: { in: companyIds }, paymentId: { not: null }, status: { in: ['DUE', 'PAID'] } }, _sum: { amount: true } })
-  const sumOf = (list: { companyId: string; partyId: string; _sum: { amount: number | null } }[], k: string) => list.find((entry) => key(entry.companyId, entry.partyId) === k)?._sum.amount ?? 0
-  const unplaced = new Set(received.map((entry) => key(entry.companyId, entry.partyId)).filter((k) => sumOf(received, k) - sumOf(allocated, k) - sumOf(refunded, k) > 0))
+  const unplaced = await unplacedOf(db, companyIds, partyIds)
   const creditDrafts = new Set((invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { docType: 'TD04', status: 'DRAFT', creditOfId: { in: invoiceIds } }, select: { creditOfId: true } })).map((row) => row.creditOfId!))
   const contacts = new Set<string>()
   for (const partyId of partyIds) if ((await invoiceContactsOf(db, partyId)).length > 0) contacts.add(partyId)

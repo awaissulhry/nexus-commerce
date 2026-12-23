@@ -34,7 +34,7 @@ const BAND_SHEET = {
         nominal: null,
         tolerance: null,
         uom: 'cm',
-        spec: 'From the approved measurement spec, revision 2: 52 64 −0.5/+1.5 cm · 54 64.5 −0.5/+1.5 cm',
+        spec: 'From the approved measurement spec, version 2: 52 64 −0.5/+1.5 cm · 54 64.5 −0.5/+1.5 cm',
         values: [
           { id: uid('9531', 283), size: '52', sampleIndex: 1, measured: '63.400', nominal: '64.000', tolerance: '1.500', toleranceMinus: '0.500', tolerancePlus: '1.500', pass: false },
           { id: uid('9531', 284), size: '52', sampleIndex: 2, measured: '65.400', nominal: '64.000', tolerance: '1.500', toleranceMinus: '0.500', tolerancePlus: '1.500', pass: true },

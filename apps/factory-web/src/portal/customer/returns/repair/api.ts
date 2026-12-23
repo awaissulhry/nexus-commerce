@@ -71,7 +71,8 @@ export const repairSchema = z.object({
   opened: z.string(),
   version: z.number(),
   open: z.boolean(),
-  problem: z.string(),
+  /** Null: the words on file are not the customer's own. */
+  problem: z.string().nullable(),
   workWanted: z.string().nullable(),
   garment,
   steps: z.array(z.object({ stage: z.enum(STEP_CODES), state: z.enum(['DONE', 'CURRENT', 'WAITING', 'SKIPPED']), at: z.string().nullable() })),

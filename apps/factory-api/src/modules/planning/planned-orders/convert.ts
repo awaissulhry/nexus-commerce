@@ -86,8 +86,8 @@ async function previewProblems(db: Reader, office: OfficeContext, row: PlannedRo
   if (state) return [state]
   if (row.version !== version) problems.push(`It changed since it was read (now version ${row.version}): read it again.`)
   problems.push(...permissionProblems(office, row))
-  if (!facts.revision) problems.push('Its style has no released revision to make it to.')
-  else if (facts.revision.status === 'OBSOLETE') problems.push(`Revision ${facts.revision.revision}, which its order lines name, is OBSOLETE.`)
+  if (!facts.revision) problems.push('Its style has no released version to make it to.')
+  else if (facts.revision.status === 'OBSOLETE') problems.push(`Version ${facts.revision.revision}, which its order lines name, is OBSOLETE.`)
   const lines = await readOrderLines(db, demand.map((entry) => entry.orderLineId))
   for (const entry of demand) {
     const line = lines.get(entry.orderLineId)
@@ -103,7 +103,7 @@ async function previewProblems(db: Reader, office: OfficeContext, row: PlannedRo
     const party = facts.party
     if (!party || !party.roles.includes('SUBCONTRACTOR') || party.status !== 'ACTIVE') problems.push('Its workshop may not get work now (an ACTIVE party with the SUBCONTRACTOR role).')
     else if ((await workshopLocations(db, row.siteId, [party.id])).length === 0) problems.push(`${party.code} has no stock location on the site yet: create one (a location of kind SUBCONTRACTOR, owned by the workshop).`)
-    if (facts.steps.length === 0) problems.push('Its revision has none of the routing steps it sends out.')
+    if (facts.steps.length === 0) problems.push('Its version has none of the routing steps it sends out.')
   }
   return problems
 }

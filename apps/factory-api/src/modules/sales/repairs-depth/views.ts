@@ -4,13 +4,14 @@ import { stepsOf, type RepairStage } from '@nexus/factory-domain/sales/repairs/r
 import { answerHeld, customerNext, DEPTH_LIMITS, PHOTO_STAGES, type EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { privateStyleRefusal } from '@nexus/factory-domain/sales/samples/rules' // PR-1d: the brand wall's rule of a customer's styles
 import type { Place } from '../portal-returns/store'
+import { ownWordsOf } from './own-words'
 import { customerLines, dayOrNull, isoOrNull, LINE_COLUMNS, totalsOf, type Reader } from './store'
 
 /**
  * The customer's views of their repairs (B-W2b-342; follow-ups RR1:01, RR1:02): the portal's (as the person, in the
  * tenant's office scope) and a claim link's (as the tenant's system), both for the session's company and party only.
  * What the customer reads: the repair's number, kind, where it is (the stepper's steps and the next step as codes: the
- * pages say them in their own words), what they asked, the garment as they named it, their own photos (shared with
+ * pages say them in their own words), what they asked (their own words alone: ./own-words.ts), the garment as they named it, their own photos (shared with
  * them), where to send the garment, and the estimate once SENT (its lines and total in the price grain; never our cost,
  * an internal note, who in the office, a draft or a withdrawn revision). A held action is a code.
  */
@@ -30,6 +31,8 @@ export const CUSTOMER_REPAIR = {
   size: true,
   problem: true,
   workWanted: true,
+  returnLineId: true,
+  complaintId: true,
   receivedAt: true,
   repairedAt: true,
   shippedAt: true,
@@ -150,6 +153,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
   })
   const site = await db.site.findUnique({ where: { id: row.siteId }, select: { name: true, address: true } })
   const words = await garmentWords(db, [row], row.partyId)
+  const own = await ownWordsOf(db, row)
   const sums = totalsOf(lines)
   const address = asAddress(site?.address)
   return {
@@ -161,8 +165,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
     opened: toUtcIso(row.createdAt),
     version: row.version,
     open: row.stage !== 'SHIPPED' && row.stage !== 'CANCELLED',
-    problem: row.problem,
-    workWanted: row.workWanted,
+    ...own,
     garment: { ...words(row), size: row.size, serial: row.serial },
     steps: stepsOf(row.stage as RepairStage, events.map((event) => ({ stage: event.stage as RepairStage, at: event.at }))),
     next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null),

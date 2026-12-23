@@ -35,7 +35,7 @@ export const designScreen = defineDesignScreen<DocumentSendPreviewModel>({
     { id: 'ready', label: 'Ready (one warning)', model: both(), note: 'Blocking checks first, then warnings, then what passes; ⌘↵ sends.' },
     { id: 'blocked', label: 'Held by a blocking check', model: both(() => ({}), BLOCKING), note: 'Send is held with the first blocking check, in words; each has its Fix link.' },
     { id: 'checking', label: 'Checks still running', model: both(() => ({ checks: { status: 'loading' }, preview: { src: null, openHref: null, problem: null, fileName: 'x.pdf' } })) },
-    { id: 'bad-cc', label: 'A copy address that is not one', model: both(() => ({ fields: { cc: 'luca@squadra-fittizia.example.com, non-un-indirizzo', subject: 'Preventivo Q-2026-0142 v1', message: '' } })) },
+    { id: 'bad-cc', label: 'A copy address that is not one', model: both(() => ({ fields: { cc: 'luca@squadra-fittizia.example.com, non-un-indirizzo', subject: 'Offerta Q-2026-0142 v1', message: '' } })) },
     { id: 'sending', label: 'Sending', model: both(() => ({ sending: true })) },
     { id: 'sent', label: 'Sent', model: both(() => ({ result: { delivery: 'sent', ...sent } })) },
     { id: 'failed', label: 'The mail failed', model: both(() => ({ result: { delivery: 'failed', ...sent } })), note: 'Frozen and stored, but the mail did not leave: Send a new link.' },

@@ -156,7 +156,7 @@ describe('the traveller (MES-014)', () => {
     expect(paper.facts.map((fact) => [fact.label, fact.value])).toEqual([
       ['Stato', 'Rilasciato'],
       ['Modello', 'JKT-DEMO · Demo jacket'],
-      ['Revisione', '3'],
+      ['Versione', '3'],
       ['Stabilimento', 'A1 · Made-up plant'],
       ['Consegna', '20/11/2026'],
       ['Priorità', '5'],

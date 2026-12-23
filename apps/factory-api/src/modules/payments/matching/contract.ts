@@ -4,7 +4,7 @@ import { amountMinor, defineContract, id, input, output } from '@nexus/factory-d
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_MATCH_ITEMS } from '@nexus/factory-domain/payments/matching/match'
 import { MAX_WRITE_OFF_NOTE, WRITE_OFF_REASONS } from '@nexus/factory-domain/payments/write-offs/write-offs'
-import { LINE_PAYS } from '@nexus/factory-domain/payables/to-pay/rules'
+import { LINE_LEFT, LINE_PAYS } from '@nexus/factory-domain/payables/to-pay/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
@@ -16,7 +16,7 @@ const writeOff = input({ reason: z.enum(WRITE_OFF_REASONS), note: z.string().max
 /** Money out: the bank paid another amount than the supplier's invoice asks, and the person says that it is this one all the same. */
 const allTheSame = z.boolean().optional()
 /** `supplierInvoice`: money out, what became of the supplier's invoice it names (payables/to-pay/paid-by-bank); null: it names none. */
-const accepted = output({ matchId: id(), bankLineId: id(), version: z.number().int(), paymentId: id().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(LINE_PAYS).nullable() })
+const accepted = output({ matchId: id(), bankLineId: id(), version: z.number().int(), paymentId: id().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(LINE_PAYS).nullable(), /** That invoice: its number, and the day it is (or was already) said paid. */ invoice: output({ number: z.string(), paidOn: z.string().nullable() }).nullable() })
 
 export const acceptMatchContract = defineContract({
   params: input({ matchId: z.string() }),
@@ -43,7 +43,7 @@ export const chooseMatchContract = defineContract({
 
 export const acceptManyContract = defineContract({
   body: input({ companyId: id(), matches: z.array(input({ matchId: id(), version: z.number().int().min(1) })).min(1).max(50), writeOff: writeOff.optional() }),
-  response: { 200: output({ companyId: id(), accepted: z.array(accepted) }) },
+  response: { 200: output({ companyId: id(), accepted: z.array(accepted), /** Lines of suppliers that need a word first: accepted one by one. */ left: z.array(output({ matchId: id(), number: z.string(), why: z.enum(LINE_LEFT) })) }) },
 })
 
 export const reverseMatchContract = defineContract({

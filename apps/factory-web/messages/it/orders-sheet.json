@@ -57,12 +57,12 @@
     "ship": "Apri i DDT di {number}",
     "invoiceOne": "Apri la fattura {number}",
     "invoices": "Apri le fatture di {number}",
-    "quote": "Apri il preventivo {number}"
+    "quote": "Apri l'offerta {number}"
   },
   "held": {
     "invoices": "Serve il permesso delle fatture",
     "shipping": "Serve il permesso delle spedizioni",
-    "quotes": "Serve il permesso dei preventivi",
+    "quotes": "Serve il permesso delle offerte",
     "workorders": "Serve il permesso degli ordini di lavoro"
   },
   "invoiced": {
@@ -420,26 +420,26 @@
     },
     "byType": {
       "quote": {
-        "title_one": "Rispondi a {customer} su {count} preventivo",
-        "title_other": "Rispondi a {customer} su {count} preventivi",
-        "askTitle_one": "Chiedi a {customer} su {count} preventivo",
-        "askTitle_other": "Chiedi a {customer} su {count} preventivi",
-        "preview_one": "{customer} lo leggerà su {count} preventivo:",
-        "preview_other": "{customer} lo leggerà su {count} preventivi:",
-        "already_one": "Già pubblicato su {count} preventivo: {orders}",
-        "already_other": "Già pubblicato su {count} preventivi: {orders}",
-        "each": "La conversazione di ogni preventivo riceve il proprio messaggio; niente viene copiato tra i preventivi.",
+        "title_one": "Rispondi a {customer} su {count} offerta",
+        "title_other": "Rispondi a {customer} su {count} offerte",
+        "askTitle_one": "Chiedi a {customer} su {count} offerta",
+        "askTitle_other": "Chiedi a {customer} su {count} offerte",
+        "preview_one": "{customer} lo leggerà su {count} offerta:",
+        "preview_other": "{customer} lo leggerà su {count} offerte:",
+        "already_one": "Già pubblicato su {count} offerta: {orders}",
+        "already_other": "Già pubblicato su {count} offerte: {orders}",
+        "each": "La conversazione di ogni offerta riceve il proprio messaggio; niente viene copiato tra le offerte.",
         "your": "La vostra offerta {seq} ({number})",
         "result": {
-          "title_one": "Pubblicato su {count} preventivo: {customer} lo legge nella conversazione del preventivo.",
-          "title_other": "Pubblicato su {count} preventivi: {customer} lo legge nella conversazione di ogni preventivo.",
-          "label": "Ogni preventivo"
+          "title_one": "Pubblicato su {count} offerta: {customer} lo legge nella conversazione dell'offerta.",
+          "title_other": "Pubblicato su {count} offerte: {customer} lo legge nella conversazione di ogni offerta.",
+          "label": "Ogni offerta"
         },
         "todo": {
-          "hint": "{customer} vede «Rispondere al nostro messaggio» sotto Cosa vi aspetta. Ogni preventivo aspetta poi il cliente, qui e nella sua pagina, finché non risponde."
+          "hint": "{customer} vede «Rispondere al nostro messaggio» sotto Cosa vi aspetta. Ogni offerta aspetta poi il cliente, qui e nella sua pagina, finché non risponde."
         },
-        "portalOff": "{customer} non ha ancora il portale: scrivi per e-mail nella conversazione di ogni preventivo.",
-        "noFiles": "Niente file qui: un file appartiene a un solo preventivo, aggiungilo nella conversazione di quel preventivo."
+        "portalOff": "{customer} non ha ancora il portale: scrivi per e-mail nella conversazione di ogni offerta.",
+        "noFiles": "Niente file qui: un file appartiene a una sola offerta, aggiungilo nella conversazione di quell'offerta."
       },
       "request": {
         "title_one": "Rispondi a {customer} su {count} richiesta",
@@ -1013,7 +1013,7 @@
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
       "all": "Tutte le richieste",
-      "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e preventivi",
+      "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e offerte",
       "others": {
         "REQUEST_one": "{count} richiesta da rispondere",
         "REQUEST_other": "{count} richieste da rispondere",

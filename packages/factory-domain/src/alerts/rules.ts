@@ -366,7 +366,7 @@ export const ALERT_TEMPLATES = {
   'alerts.ORDER_LATE_RISK.FLOOR_SAYS.NO_DAY': { en: 'The floor says order {label} will be {days} days late. It has no promised day.', it: "Il reparto dice che l'ordine {label} sarà in ritardo di {days} giorni. Non ha un giorno promesso." },
   'alerts.HOLD_TOO_LONG': { en: '{label} has been on hold for {hours} hours (the rule says {threshold} h).', it: '{label} è bloccato da {hours} ore (la regola dice {threshold} h).' },
   'alerts.MATERIAL_SHORT': { en: 'Material {item} is short for released work order {label}.', it: "Il materiale {item} manca per l'ordine di lavoro rilasciato {label}." },
-  'alerts.APPROVAL_OVERDUE': { en: 'Quote {label} has waited {hours} hours for its approval.', it: 'Il preventivo {label} aspetta la sua approvazione da {hours} ore.' },
+  'alerts.APPROVAL_OVERDUE': { en: 'Quote {label} has waited {hours} hours for its approval.', it: 'L\'offerta {label} aspetta la sua approvazione da {hours} ore.' },
   // B-W2b-377: a request of the approval engine (its record in words as the label).
   'alerts.APPROVAL_OVERDUE.TASK': { en: 'The request {label} has waited {hours} hours for its approval.', it: 'La richiesta {label} aspetta la sua approvazione da {hours} ore.' },
   'alerts.PO_NOT_CONFIRMED': { en: 'Purchase order {label} is not confirmed {days} days after it was sent.', it: "L'ordine di acquisto {label} non è confermato {days} giorni dopo l'invio." },
@@ -404,7 +404,7 @@ export const ALERT_TEMPLATES = {
   // the accepted version was already priced under its floor (a yes let it through).
   'alerts.MARGIN_BELOW_FLOOR': { en: 'The margin of order {label}, as estimated now, is below its margin floor.', it: "Il margine dell'ordine {label}, stimato ora, è sotto il suo margine minimo." },
   'alerts.MARGIN_BELOW_FLOOR.FINAL': { en: 'The final margin of order {label} is below its margin floor.', it: "Il margine finale dell'ordine {label} è sotto il suo margine minimo." },
-  'alerts.MARGIN_BELOW_FLOOR.QUOTED': { en: 'The margin of order {label} is below its margin floor: its quote was approved below it.', it: "Il margine dell'ordine {label} è sotto il suo margine minimo: il suo preventivo era stato approvato sotto." },
+  'alerts.MARGIN_BELOW_FLOOR.QUOTED': { en: 'The margin of order {label} is below its margin floor: its quote was approved below it.', it: "Il margine dell'ordine {label} è sotto il suo margine minimo: la sua offerta era stata approvata sotto." },
   // B-W2b-GB02 (G146): {label} the quarter ("Q3 2026"), {dueOn} its F24 due day, {days} left (or late), {f24Code} its tax code.
   'alerts.STAMP_DUTY_DUE': { en: 'The stamp duty of {label} is due by {dueOn} ({days} days left): pay it by F24 (tax code {f24Code}) and record the payment.', it: "L'imposta di bollo del {label} scade il {dueOn} (mancano {days} giorni): pagala con F24 (codice tributo {f24Code}) e registra il pagamento." },
   'alerts.STAMP_DUTY_DUE.LATE': { en: 'The stamp duty of {label} was due by {dueOn}: {days} days late. Pay it by F24 (tax code {f24Code}) and record the payment.', it: "L'imposta di bollo del {label} scadeva il {dueOn}: {days} giorni di ritardo. Pagala con F24 (codice tributo {f24Code}) e registra il pagamento." },

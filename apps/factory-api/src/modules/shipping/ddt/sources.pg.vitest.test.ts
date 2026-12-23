@@ -237,7 +237,7 @@ describe("a repair's way back to its customer (REPAIR; LOG-116)", () => {
   it('issues it: the next number of the same series, no shipment, its source, the PDF in Italian with the reason in words', async () => {
     const before = await series()
     const allocated = await allocations(before.id)
-    const issued = await ok('warehouse', 'POST', sourceUrl('RepairOrder', repair()), { ...TYPED, remarks: 'Rientro senza riparazione: preventivo rifiutato.' }, 201)
+    const issued = await ok('warehouse', 'POST', sourceUrl('RepairOrder', repair()), { ...TYPED, remarks: 'Rientro senza riparazione: offerta rifiutata.' }, 201)
     S.repairDdt = issued.ddt.id
     expect(issued.ddt).toMatchObject({
       number: numbered(before.next),
@@ -263,7 +263,7 @@ describe("a repair's way back to its customer (REPAIR; LOG-116)", () => {
 
     const { download } = await ok('warehouse', 'GET', `/shipping/ddts/${S.repairDdt}/pdf`)
     const text = pdfFlatText((await app.inject({ method: 'GET', url: download.url })).rawPayload)
-    for (const words of [numbered(before.next), 'Riparazione', 'SEED-C1-R-7', 'Scatola di cartone', 'preventivo rifiutato']) expect(text).toContain(words)
+    for (const words of [numbered(before.next), 'Riparazione', 'SEED-C1-R-7', 'Scatola di cartone', 'offerta rifiutata']) expect(text).toContain(words)
     expect((await call('warehouse', 'POST', `/shipping/ddts/${S.repairDdt}/pdf`, {})).statusCode).toBe(200)
 
     const events = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'ddt.source_issued' AND subject = $1`, [repair()])

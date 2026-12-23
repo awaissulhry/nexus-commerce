@@ -199,7 +199,7 @@ export async function recordApproval(caller: CommandCaller, body: RecordBody, id
       const fits = labels.filter((label) => labelFitsApproval(label.companyId, companyId))
       if (fits.length === 0) {
         throw new ValidationError('The approval is not valid.', [
-          { path: 'body/templateKey', message: labels.length === 0 ? `There is no label ${templateKey} revision ${body.templateVersion}.` : `Label ${templateKey} revision ${body.templateVersion} is another company's: record the yes for its company.` },
+          { path: 'body/templateKey', message: labels.length === 0 ? `There is no label ${templateKey} version ${body.templateVersion}.` : `Label ${templateKey} version ${body.templateVersion} is another company's: record the yes for its company.` },
         ])
       }
     }

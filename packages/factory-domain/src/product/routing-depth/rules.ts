@@ -246,7 +246,7 @@ export function workCentresForCells(
   cellLabels: readonly string[],
 ): ReleaseCheck {
   if (routingSteps > 0 && leftOut.length > 0 && !kept.some((step) => step.scanRequired)) {
-    const message = `None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new revision, or the cells.`
+    const message = `None of the routing's scanned steps is for this work order's cells (${cellLabels.join(', ')}): the floor would have nothing to report. Change which sizes or colours the steps are for in a new version, or the cells.`
     return {
       code: 'WORK_CENTRES',
       state: 'BLOCKED',
@@ -394,19 +394,19 @@ export function endOfDays(previous: Pick<RevisionDays, 'effectiveFrom' | 'releas
 /** A revision takes effect on the day it is released: a draft planned for another day is refused at release, in words. */
 export function releaseDayRefusal(revision: number, planned: BusinessDate | null, today: BusinessDate): string | null {
   if (planned === null || planned === today) return null
-  return `Revision ${revision} is planned to take effect on ${planned}; a revision takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`
+  return `Version ${revision} is planned to take effect on ${planned}; a version takes effect on the day it is released (${today}). Release it on that day, or clear the planned day.`
 }
 
 /** "Revision 4 applies to new work orders since 2026-11-09; 3 work orders made before keep revision 3's routing." */
 export function effectivityWords(current: EffectiveDays | null, keeping: readonly { readonly revision: number; readonly workOrders: number }[]): Words {
   const kept = keeping.filter((entry) => entry.workOrders > 0)
-  const keptIt = kept.map((entry) => `${entry.workOrders} ${entry.workOrders === 1 ? 'ordine di lavoro fatto prima tiene' : 'ordini di lavoro fatti prima tengono'} il ciclo della revisione ${entry.revision}`).join('; ')
-  const keptEn = kept.map((entry) => `${entry.workOrders} work ${entry.workOrders === 1 ? 'order made before keeps' : 'orders made before keep'} revision ${entry.revision}'s routing`).join('; ')
+  const keptIt = kept.map((entry) => `${entry.workOrders} ${entry.workOrders === 1 ? 'ordine di lavoro fatto prima tiene' : 'ordini di lavoro fatti prima tengono'} il ciclo della versione ${entry.revision}`).join('; ')
+  const keptEn = kept.map((entry) => `${entry.workOrders} work ${entry.workOrders === 1 ? 'order made before keeps' : 'orders made before keep'} version ${entry.revision}'s routing`).join('; ')
   if (!current || current.from === null) {
-    return w(`Nessuna revisione vale per i nuovi ordini di lavoro.${keptIt ? ` ${keptIt}.` : ''}`, `No revision applies to new work orders.${keptEn ? ` ${keptEn}.` : ''}`)
+    return w(`Nessuna versione vale per i nuovi ordini di lavoro.${keptIt ? ` ${keptIt}.` : ''}`, `No version applies to new work orders.${keptEn ? ` ${keptEn}.` : ''}`)
   }
   return w(
-    `La revisione ${current.revision.revision} vale per i nuovi ordini di lavoro dal ${current.from}.${keptIt ? ` ${keptIt}.` : ''}`,
-    `Revision ${current.revision.revision} applies to new work orders since ${current.from}.${keptEn ? ` ${keptEn}.` : ''}`,
+    `La versione ${current.revision.revision} vale per i nuovi ordini di lavoro dal ${current.from}.${keptIt ? ` ${keptIt}.` : ''}`,
+    `Version ${current.revision.revision} applies to new work orders since ${current.from}.${keptEn ? ` ${keptEn}.` : ''}`,
   )
 }

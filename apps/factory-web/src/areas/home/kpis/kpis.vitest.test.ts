@@ -333,7 +333,7 @@ describe('the records behind a KPI (B-W2b-429 drills)', () => {
     const margin = drillView(marginDrill(false), en, 'en')
     expect(margin.columns.map((column) => column.id)).not.toContain('value')
     expect(margin.notes).toContain('Margin amounts need the cost rights too: percents only.')
-    expect(drillView(marginDrill(true), it_, 'it').groups[0]!.columns).toContain('Margine preventivato')
+    expect(drillView(marginDrill(true), it_, 'it').groups[0]!.columns).toContain('Margine a offerta')
     const hidden = drillView(supplyDrill(false), en, 'en')
     expect(hidden.groups.find((group) => group.id === 'shortages')!.empty).toBe('Shortages need the planning list, which your role does not include.')
   })

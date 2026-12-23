@@ -229,7 +229,7 @@ async function revisionFor(db: Reader, style: { id: string; code: string }, revi
   const revision = revisionId
     ? await db.styleRevision.findUnique({ where: { id: revisionId }, select: { id: true, styleId: true, revision: true, status: true } })
     : await db.styleRevision.findFirst({ where: { styleId: style.id, status: { not: 'OBSOLETE' } }, select: { id: true, styleId: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
-  if (revisionId && (!revision || revision.styleId !== style.id)) badBody('revisionId', `No such revision of style ${style.code}.`)
+  if (revisionId && (!revision || revision.styleId !== style.id)) badBody('revisionId', `No such version of style ${style.code}.`)
   if (!revision) refuse(noRevisionRefusal(style.code))
   refuse(revisionRefusal(revision!))
   return revision!

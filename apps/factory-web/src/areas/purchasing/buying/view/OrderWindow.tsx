@@ -7,13 +7,15 @@ import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { ORDER_HOWS, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { DateField, Textarea } from '../../../../lib/i18n/ds-parts'
+import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
-import { money } from '../../../_shared/buying/model'
+import { dayAt, money } from '../../../_shared/buying/model'
 import type { OrderThing } from '../api'
 import type { OrderWindowState } from '../order/use-order-window'
 import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, type OrderDraft, type WindowLine } from '../model'
 import { useBuyingWords } from '../words'
+import { NewSupplier } from './NewSupplier'
 import '../buying-now.css'
 
 export interface OrderWindowModel extends OrderWindowState {
@@ -22,6 +24,8 @@ export interface OrderWindowModel extends OrderWindowState {
   readonly seesCost: boolean
   /** The person sends orders; without it only "Save for later". */
   readonly maySend: boolean
+  /** The person writes down new suppliers. */
+  readonly mayAddSupplier: boolean
 }
 export interface OrderWindowActions {
   readonly onDraft: (next: Partial<OrderDraft>) => void
@@ -44,6 +48,7 @@ const HOW_ICON = { MAIL: Send, WHATSAPP: MessageCircle, PHONE: Phone } as const
  */
 export function OrderWindow({ model, actions }: { readonly model: OrderWindowModel; readonly actions: OrderWindowActions }) {
   const t = useBuyingWords()
+  const locale = useLocale()
   const { facts, draft } = model
   if (model.pick) return <PickSupplier model={model} actions={actions} />
   const ready = facts.status === 'ready' ? facts.value : null
@@ -98,7 +103,7 @@ export function OrderWindow({ model, actions }: { readonly model: OrderWindowMod
           {ready.held.length > 0 ? <Banner tone="warning" title={t('window.left', { count: ready.held.length })} /> : null}
           <Lines model={model} currency={ready.currency} actions={actions} />
           <div className="fw-bn-two">
-            <Field label={t('window.day')} hint={ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : undefined}>
+            <Field label={t('window.day')} hint={[ready.neededOn !== null && draft.needDate > ready.neededOn ? t('window.neededOn', { day: formatDate(dayAt(ready.neededOn), { locale }) }) : null, ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : null].filter(Boolean).join(' ') || undefined}>
               <DateField value={draft.needDate} min={model.today} clearable={false} disabled={model.kind === 'DRAFT'} onChange={(needDate) => actions.onDraft({ needDate })} />
             </Field>
             <Field label={t('window.word')} hint={ready.language === 'it' ? t('window.wordItalian') : t('window.wordEnglish')}>
@@ -272,7 +277,7 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
       width={520}
       icon={ShoppingCart}
       tone="violet"
-      title={t('window.new')}
+      title={pick.thing ? t('window.newFor', { thing: pick.thing }) : t('window.new')}
       subtitle={t('window.newHint')}
       // A sample order names its style and its round: it is made in a window of its own.
       more={
@@ -307,6 +312,7 @@ function PickSupplier({ model, actions }: { readonly model: OrderWindowModel; re
           ))}
         </ul>
         {pick.found.length === 0 && pick.q ? <p className="fw-bn-hint">{t('window.nobody')}</p> : null}
+        {model.mayAddSupplier ? <NewSupplier prefix={model.prefix} /> : null}
       </div>
     </WindowShell>
   )

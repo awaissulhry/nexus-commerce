@@ -46,7 +46,7 @@
     "subtitle": "Una copia va lì e dice da dove viene: record di {party}, o di nessun cliente.",
     "subtitleNone": "Una copia va lì e dice da dove viene.",
     "search": "Trova un record",
-    "searchHint": "Un ordine, un preventivo, una richiesta o un modello: il numero o il nome (almeno 3 caratteri).",
+    "searchHint": "Un ordine, un'offerta, una richiesta o un modello: il numero o il nome (almeno 3 caratteri).",
     "searching": "Ricerca dei record…",
     "tooShort": "Scrivi almeno 3 caratteri.",
     "empty": "Nessun record di questo cliente, o di nessun cliente, corrisponde.",

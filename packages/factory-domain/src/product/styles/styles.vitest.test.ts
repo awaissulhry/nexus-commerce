@@ -283,7 +283,7 @@ describe('revisions (A1 §2.5)', () => {
   it('numbers revisions and keeps one open draft, none on an archived style', () => {
     expect(nextRevisionNumber([])).toBe(1)
     expect(nextRevisionNumber([{ revision: 1, status: 'OBSOLETE' }, { revision: 2, status: 'RELEASED' }])).toBe(3)
-    expect(newRevisionRefusal('DRAFT', [{ revision: 1, status: 'DRAFT' }])).toMatch(/^Revision 1 is still a draft/)
+    expect(newRevisionRefusal('DRAFT', [{ revision: 1, status: 'DRAFT' }])).toMatch(/^Version 1 is still a draft/)
     expect(newRevisionRefusal('ARCHIVED', [])).toMatch(/archived/)
     expect(newRevisionRefusal('ACTIVE', [{ revision: 1, status: 'RELEASED' }])).toBeNull()
     expect(currentRevision([{ revision: 1, status: 'OBSOLETE' }, { revision: 2, status: 'RELEASED' }])).toEqual({ revision: 2, status: 'RELEASED' })

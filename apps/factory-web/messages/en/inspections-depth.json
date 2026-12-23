@@ -480,7 +480,7 @@
     "over": "over by {by} {uom}",
     "under": "under by {by} {uom}",
     "keys": "A value saves when you leave it; arrows move between the cells; an empty cell takes the value back.",
-    "mtm": "Made to measure: {garment} revision {revision}, size {size}.",
+    "mtm": "Made to measure: {garment} version {revision}, size {size}.",
     "mtmWithout": "No profile value for: {points}",
     "outHeading_one": "{count} value out of tolerance",
     "outHeading_other": "{count} values out of tolerance",

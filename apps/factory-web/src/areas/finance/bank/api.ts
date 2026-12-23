@@ -146,7 +146,10 @@ const importedSchema = planSchema.extend({ lineIds: z.array(z.string()), suggest
 export type Imported = z.infer<typeof importedSchema>
 
 /** `supplierInvoice`: what became of the supplier's invoice a line out names (paid with it, or why not); null: it names none. */
-const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), version: z.number().int(), paymentId: z.string().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(['PAID', 'PAID_BEFORE', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT']).nullable() })
+const acceptedSchema = z.object({ matchId: z.string(), bankLineId: z.string(), version: z.number().int(), paymentId: z.string().nullable(), recorded: z.boolean(), supplierInvoice: z.enum(['PAID', 'PAID_BEFORE', 'PAID_TWICE', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT']).nullable(), invoice: z.object({ number: z.string(), paidOn: z.string().nullable() }).nullable() })
+/** A supplier's line "accept all" left out: it needs a word first. */
+const leftSchema = z.object({ matchId: z.string(), number: z.string(), why: z.enum(['CLOSED_MONTH', 'AMOUNT']) })
+export type LeftOut = z.infer<typeof leftSchema>
 export type Accepted = z.infer<typeof acceptedSchema>
 
 const key = () => newIdempotencyKey()
@@ -192,10 +195,8 @@ export interface ChooseBody {
 export const chooseMatch = (api: ApiClient, lineId: string, body: ChooseBody): Promise<Accepted> =>
   api.post(`/payments/bank/lines/${encodeURIComponent(lineId)}/match`, { body, schema: acceptedSchema, idempotencyKey: key() })
 
-export const acceptMany = (api: ApiClient, companyId: string, matches: ReadonlyArray<Pick<BankMatch, 'id' | 'version'>>, writeOff?: WriteOffAsk): Promise<Accepted[]> =>
-  api
-    .post('/payments/bank/matches/accept', { body: { companyId, matches: matches.map((match) => ({ matchId: match.id, version: match.version })), ...(writeOff ? { writeOff } : {}) }, schema: z.object({ companyId: z.string(), accepted: z.array(acceptedSchema) }), idempotencyKey: key() })
-    .then((answer) => answer.accepted)
+export const acceptMany = (api: ApiClient, companyId: string, matches: ReadonlyArray<Pick<BankMatch, 'id' | 'version'>>, writeOff?: WriteOffAsk): Promise<{ accepted: Accepted[]; left: LeftOut[] }> =>
+  api.post('/payments/bank/matches/accept', { body: { companyId, matches: matches.map((match) => ({ matchId: match.id, version: match.version })), ...(writeOff ? { writeOff } : {}) }, schema: z.object({ companyId: z.string(), accepted: z.array(acceptedSchema), left: z.array(leftSchema) }), idempotencyKey: key() })
 
 export const reverseMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, reason: string, periodLockOverride?: PeriodLockOverride, sentKey?: string) =>
   api.post(`/payments/bank/matches/${encodeURIComponent(match.id)}/reverse`, {

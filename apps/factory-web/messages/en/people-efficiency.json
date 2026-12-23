@@ -88,7 +88,7 @@
       "scans": "Production scans and timing",
       "blocks": "Off-standard blocks",
       "days": "Attendance days",
-      "standards": "The standards of each routing revision"
+      "standards": "The standards of each routing version"
     },
     "exclusion": {
       "trainees": "Trainee days: on both sides of the line figures. Bundles a trainee worked on: from the operations.",
@@ -207,14 +207,14 @@
     "noHistory": "No decision yet.",
     "decision": "Decision",
     "proposed": "New standard, minutes per piece",
-    "changeNote": "This records what the standard should become. It changes with a new routing revision in Products, and rates follow only as the law allows.",
+    "changeNote": "This records what the standard should become. It changes with a new routing version in Products, and rates follow only as the law allows.",
     "law": "Civil Code art. 2101",
     "lawPlain": "Piece rates change only when working conditions change, and after notice.",
     "record": "Record decision",
-    "startRevision": "Start the new revision in Products",
+    "startRevision": "Start the new version in Products",
     "done": {
       "KEEP": "Kept: the standard stays and the operation leaves the queue.",
-      "CHANGE": "Recorded. The standard itself changes with a new revision.",
+      "CHANGE": "Recorded. The standard itself changes with a new version.",
       "INVESTIGATE": "Recorded: it stays on the queue until someone decides."
     },
     "proposedWas": "proposed {minutes}"

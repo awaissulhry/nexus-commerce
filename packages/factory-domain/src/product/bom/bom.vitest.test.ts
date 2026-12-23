@@ -201,8 +201,8 @@ describe('B-W2b-88 the operation that uses a line (BomLine.routingSeq)', () => {
     expect(planned(tied, { routingSeq: null }, protector).routingSeq).toBeNull()
     expect(routingSeqProblem(null, [])).toBeNull()
     expect(routingSeqProblem(20, [{ seq: 10 }, { seq: 20 }])).toBeNull()
-    expect(routingSeqProblem(30, [{ seq: 10 }, { seq: 20 }])).toBe("Step 30 is not in this revision's routing: choose one of its steps (10, 20).")
-    expect(routingSeqProblem(10, [])).toBe('This revision has no routing yet: add its operations first, then say which one uses the line.')
+    expect(routingSeqProblem(30, [{ seq: 10 }, { seq: 20 }])).toBe("Step 30 is not in this version's routing: choose one of its steps (10, 20).")
+    expect(routingSeqProblem(10, [])).toBe('This version has no routing yet: add its operations first, then say which one uses the line.')
   })
 
   it('travels with a new revision and shows in a compare', () => {
@@ -253,12 +253,12 @@ describe('what a draft BOM lacks before its release', () => {
 
   it('says when a revision cannot be edited, released or made obsolete (A1 §2.5)', () => {
     expect(editRefusal({ revision: 1, status: 'DRAFT' }, 'DRAFT')).toBeNull()
-    expect(editRefusal({ revision: 1, status: 'RELEASED' }, 'ACTIVE')).toBe('Revision 1 is released: its BOM is frozen. Copy it into a new draft to change it.')
+    expect(editRefusal({ revision: 1, status: 'RELEASED' }, 'ACTIVE')).toBe('Version 1 is released: its BOM is frozen. Copy it into a new draft to change it.')
     expect(editRefusal({ revision: 2, status: 'DRAFT' }, 'ARCHIVED')).toMatch(/archived/)
-    expect(releaseRefusal({ revision: 1, status: 'OBSOLETE' }, 'ACTIVE')).toBe('Revision 1 is obsolete: only a draft is released.')
+    expect(releaseRefusal({ revision: 1, status: 'OBSOLETE' }, 'ACTIVE')).toBe('Version 1 is obsolete: only a draft is released.')
     expect(releaseRefusal({ revision: 1, status: 'DRAFT' }, 'DRAFT')).toBeNull()
     expect(obsoleteRefusal({ revision: 1, status: 'DRAFT' }, 'ACTIVE')).toBeNull()
-    expect(obsoleteRefusal({ revision: 1, status: 'RELEASED' }, 'ACTIVE')).toMatch(/release the revision that replaces it/)
+    expect(obsoleteRefusal({ revision: 1, status: 'RELEASED' }, 'ACTIVE')).toMatch(/release the version that replaces it/)
     expect(obsoleteRefusal({ revision: 1, status: 'RELEASED' }, 'ARCHIVED')).toBeNull()
   })
 })

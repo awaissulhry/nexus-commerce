@@ -93,7 +93,8 @@ describe('what a press sends', () => {
   })
   it('the button and the message say exactly that', () => {
     const none = [ask(1)]
-    expect(sendKeyOf(none, answersOf(none, {}))).toEqual({ key: 'window.yesOne', params: {} })
+    expect(sendKeyOf(none, answersOf(none, {}))).toEqual({ key: 'window.yesTo', params: { name: 'Seed suit 1' } })
+    expect(sendKeyOf([ask(1, { name: null })], answersOf([ask(1, { name: null })], {})), 'nothing to name').toEqual({ key: 'window.yesOne', params: {} })
     expect(sendKeyOf(none, answersOf(none, ticked({}, 'ask-1')))).toBeNull()
     expect(sendKeyOf(three, answersOf(three, {}))).toEqual({ key: 'window.yesThese', params: { count: 3 } })
     const mixed = answersOf(three, worded({}, 'ask-1', 'x'))
@@ -117,6 +118,25 @@ describe('what one window asks', () => {
     // A design with no file shows nothing on a card: it is asked alone too.
     expect(stepsOf(kinds).map((step) => step.map((one) => one.id))).toEqual([['ask-2', 'ask-4'], ['ask-1'], ['ask-3'], ['ask-5'], ['ask-6']])
     expect(stepsOf([])).toEqual([])
+  })
+
+  it('a picture that is pressed is asked first and alone, whatever it is: the yes, the title and the button are for that one', () => {
+    const picture = [{ id: 'f', originalName: 'front.png', contentType: 'image/png' }]
+    const pdf = [{ id: 'd', originalName: 'drawing.pdf', contentType: 'application/pdf' }]
+    const asks = [ask(1, { files: picture, name: 'Seed suit' }), ask(2, { files: pdf, name: 'Seed jacket' }), ask(3, { kind: 'REPROMISE' }), ask(4, { files: picture, name: 'Seed gloves' })]
+    const ids = (pressed: string | null) => stepsOf(asks, pressed).map((step) => step.map((one) => one.id))
+    expect(ids(null)).toEqual([['ask-1', 'ask-4'], ['ask-2'], ['ask-3']])
+    expect(ids('ask-2'), 'a PDF').toEqual([['ask-2'], ['ask-1', 'ask-4'], ['ask-3']])
+    expect(ids('ask-3'), 'a question alone').toEqual([['ask-3'], ['ask-1', 'ask-4'], ['ask-2']])
+    expect(ids('ask-4'), 'one of the pictures that go together').toEqual([['ask-4'], ['ask-1'], ['ask-2'], ['ask-3']])
+    expect(ids('gone'), 'answered meanwhile').toEqual(ids(null))
+    for (const one of asks) {
+      const shown = stepsOf(asks, one.id)[0]!
+      expect(answersOf(shown, {}).map((answer) => answer.requestId)).toEqual([one.id])
+      expect(sendKeyOf(shown, answersOf(shown, {}))).toEqual(one.name ? { key: 'window.yesTo', params: { name: one.name } } : { key: 'window.yesOne', params: {} })
+    }
+    const long = [ask(9, { files: picture, name: 'A very long made-up name of a race suit for two seasons' })]
+    expect(sendKeyOf(long, answersOf(long, {}))!.params.name).toBe('A very long made-up name of…')
   })
 })
 

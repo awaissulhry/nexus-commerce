@@ -27,8 +27,10 @@ import { DESIGN_KINDS, DESIGN_RECORDS, designerPath, wordsOfDesign, type AskBody
 
 export const TOLD_MAX = 20
 
-/** The note; each reader reads their own language (factory-domain threads/two-languages). */
-export const DESIGN_READY_NOTE = twoLanguages({ it: 'La grafica è pronta. Guardala e mandala al cliente.', en: 'The design is ready. Look at it and send it to the customer.' })
+const READY = { it: 'La grafica è pronta. Guardala e mandala al cliente.', en: 'The design is ready. Look at it and send it to the customer.' }
+/** The note; each reader reads their own language (factory-domain threads/two-languages). The designer's own words stand before it in both. */
+export const designReadyNote = (words = ''): string => twoLanguages(words ? { it: `${words}\n\n${READY.it}`, en: `${words}\n\n${READY.en}` } : READY)
+export const DESIGN_READY_NOTE = designReadyNote()
 
 export async function designToOffice(request: FastifyRequest, body: AskBody, idempotencyKey?: string): Promise<{ readonly messageId: string; readonly told: number; readonly passId: string; readonly version: number } | null> {
   const context = requireContext(request)
@@ -58,7 +60,7 @@ export async function designToOffice(request: FastifyRequest, body: AskBody, ide
       direction: 'INTERNAL_NOTE',
       channel: 'APP',
       author: { kind: 'USER', id: context.actorId, name: author?.displayName ?? null },
-      bodyText: cleanBody(words ? `${words}\n\n${DESIGN_READY_NOTE}` : DESIGN_READY_NOTE),
+      bodyText: cleanBody(designReadyNote(words)),
       attachments,
       mentions: told,
     })

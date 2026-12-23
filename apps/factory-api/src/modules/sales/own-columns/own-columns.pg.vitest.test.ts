@@ -311,6 +311,14 @@ describe('owb-po-lms3: a new draft starts with the last order’s or draft’s o
 describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const quietOf = (recordId: string) => admin<{ eventKey: string; eventArgs: Json; authorKind: string; audience: string; direction: string }>(`SELECT m."eventKey", m."eventArgs", m."authorKind"::text AS "authorKind", m.audience::text AS audience, m.direction::text AS direction FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" IS NOT NULL ORDER BY m.at`, [recordId])
 
+  it('a new draft starts with the columns of the newest ORDER too, not only of the newest draft', async () => {
+    const fresh = await column('On the order only (made up)')
+    const used = (await ok(browsers.buyer, 'GET', `/portal/sales-orders/${order.id}`)).ownColumns.used.map((entry: Json) => entry.id)
+    await ok(browsers.buyer, 'PUT', `/portal/sales-orders/${order.id}/own-columns`, { columnIds: [...used, fresh.id] })
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up after an order' }, 201)
+    expect(made.request.ownColumns.used.map((entry: Json) => entry.id)).toContain(fresh.id)
+  })
+
   it('a column switched on on an order: ONE quiet line each, SYSTEM and shared, grouped in the feed, never unread', async () => {
     const readerId = newId()
     const officeReader = callerFor(h.database, { audience: 'office', tenantId: T, actorId: readerId, requestId: newId(), grants: [{ permissions: ['threads.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }] })

@@ -150,7 +150,7 @@ export async function officeSheet(caller: CommandCaller, styleId: string, query:
         ? await db.styleRevision.findFirst({ where: { id: query.revisionId, styleId }, select: { id: true } })
         : ((await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true }, orderBy: { revision: 'desc' } })) ??
           (await db.styleRevision.findFirst({ where: { styleId }, select: { id: true }, orderBy: { revision: 'desc' } })))
-    if (query.revisionId !== undefined && !revision) throw new NotFoundError('Revision not found.')
+    if (query.revisionId !== undefined && !revision) throw new NotFoundError('Version not found.')
     return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)
   })
   const bytes = await pictureBytes(caller, [read.front, read.back].filter((fileId): fileId is string => fileId !== null))

@@ -17,7 +17,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const SALES_MTM_DEFINITIONS = definePermissions('sales', {
   'mtm.record': {
     risk: 'write',
-    description: "Record a rider's measurements as a new revision (who measured, where, the privacy notice given) and keep a version of the made-to-measure worksheet and order form.",
+    description: "Record a rider's measurements as a new version (who measured, where, the privacy notice given) and keep a version of the made-to-measure worksheet and order form.",
   },
   'mtm.review': {
     risk: 'write',

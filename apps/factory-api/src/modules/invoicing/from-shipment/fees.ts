@@ -145,7 +145,7 @@ export async function changeFeeLinesFor(tx: CommandTx, context: RequestContext, 
     }
     if ('path' in vat) return { lines: [], left: [], problems: [vat] }
     lines.push({
-      core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Charge for the change of order ${fee.orderNumber} (revision ${fee.revision})` : `Spese per la modifica dell'ordine ${fee.orderNumber} (revisione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
+      core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Charge for the change of order ${fee.orderNumber} (version ${fee.revision})` : `Spese per la modifica dell'ordine ${fee.orderNumber} (versione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
       salesOrderLineId: null,
       size: null,
       ddtId: null,

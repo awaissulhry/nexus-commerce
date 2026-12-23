@@ -1,11 +1,14 @@
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { addDays } from '@nexus/factory-domain/planning/buy'
 import { orderChatText, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { purchaseOrderOpening } from '@nexus/factory-domain/purchasing/document'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { parsePrice } from '../../../lib/typed-price'
 import { decimalValue, phrase, type Phrase } from '../../_shared/buying/model'
 import type { BuyRequest } from '../requests/api'
-import type { OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
+import type { CameRow, OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
 
 /**
  * Buying's rules, without a page: the tabs, what a row says (why it is to buy, what is left, by when), the groups one press orders, the
@@ -109,8 +112,25 @@ export function groupsOf(rows: readonly BuyRequest[], today: string): BuyGroup[]
     .sort((a, b) => urgent(a) - urgent(b) || (a.supplier?.name ?? '').localeCompare(b.supplier?.name ?? ''))
 }
 
-/** The things ticked when the page opens: everything one press can order. */
-export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter(canOrder).map((row) => row.id)
+/**
+ * The things ticked when the page opens: everything one press can order, each thing once. What somebody asked for waits for a tick of its own
+ * while the app has the same on the list, or when something that brings it was ordered since; so does a thing the supplier was asked to send new.
+ */
+export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => canOrder(row) && alsoCounted(row, rows) === null && !row.asked?.orderedSince && row.replacement === null).map((row) => row.id)
+
+/**
+ * The lines of the list a window opens with for one material: what the app counted; else the one somebody asked for first. Never both: the thing
+ * would come twice. `short`: the person came from what the orders miss, so the shelf's line ("you want 20 always") stays on the list, and a line
+ * somebody asked for gets that number.
+ */
+export function linesOf(rows: readonly BuyRequest[], short: boolean, comma: boolean): { readonly rows: readonly BuyRequest[]; readonly typed: Readonly<Record<string, string>> } {
+  const counted = rows.filter((row) => row.kind === 'PLAN' || (!short && row.kind === 'REORDER'))
+  if (counted.length > 0) return { rows: counted, typed: {} }
+  const first = rows.find((row) => row.kind === 'ASKED')
+  if (!first) return { rows: [], typed: {} }
+  const left = short ? first.asked?.forOrders : null
+  return { rows: [first], typed: left ? { [lineKey({ kind: first.kind, id: first.refId }, first.item.id, first.colour?.id ?? null)]: asTyped(left, comma) } : {} }
+}
 
 /** The words of a row, a supplier or an order the search looks in. */
 export const matches = (row: BuyRequest, q: string): boolean => {
@@ -119,8 +139,19 @@ export const matches = (row: BuyRequest, q: string): boolean => {
   return [row.item.name, row.item.code, row.colour?.name, row.supplier?.name, row.asked?.requestedBy.name, row.asked?.reason, ...(row.plan?.orders.map((order) => order.number) ?? [])].some((text) => (text ?? '').toLowerCase().includes(asked))
 }
 
-/** When the newest plan behind these rows was counted; null: none of them comes from a plan. */
-export const countedAt = (rows: readonly BuyRequest[]): string | null => rows.flatMap((row) => (row.plan ? [row.plan.runStartedAt] : [])).sort().at(-1) ?? null
+/** When the app counted what is missing: of several plants the one it looked at longest ago, so that no plant hides behind another; null: never. */
+export const countedAt = (counted: readonly { readonly siteId: string; readonly at: string }[], sites: readonly { readonly id: string }[]): string | null => counted.filter((entry) => sites.some((site) => site.id === entry.siteId)).map((entry) => entry.at).sort()[0] ?? null
+
+/** The day of a moment, as the plants' clock says it. */
+export const dayOfCount = (at: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE }).format(new Date(at))
+/** Counted before yesterday: what is missing since then is not on the list, and a person must see that before they trust it. */
+export const countIsOld = (at: string | null, today: string): boolean => at !== null && dayOfCount(at) < addDays(today as BusinessDate, -1)
+
+/** What the app has on the list of the same thing for the same plant, for a line somebody asked for: both ordered, it comes twice. */
+export function alsoCounted(row: BuyRequest, rows: readonly BuyRequest[]): BuyRequest | null {
+  if (row.kind !== 'ASKED') return null
+  return rows.find((other) => other.kind !== 'ASKED' && other.siteId === row.siteId && other.item.id === row.item.id && (other.colour?.id ?? null) === (row.colour?.id ?? null)) ?? null
+}
 
 // ---- numbers typed by a person ----
 /** A quantity as typed ("12,5") in the way the server takes it; null: not a number above 0. */
@@ -142,6 +173,9 @@ export const priceAsTyped = (text: string | null | undefined, comma: boolean): s
   const [whole, fraction = ''] = plain.split('.')
   return `${whole}${comma ? ',' : '.'}${fraction.padEnd(2, '0')}`
 }
+
+/** A name that ends with a dot ("S.p.A.") at the end of a sentence: one dot is enough. */
+export const oneDot = (sentence: string): string => sentence.replace(/\.\.(?=\s|$)/g, '.')
 
 // ---- the window ----
 export interface WindowLine {
@@ -295,7 +329,8 @@ export function orderRefusal(error: unknown): Phrase {
 export const ORDERED_SHOWS = ['all', 'waits', 'late', 'today'] as const
 export type OrderedShow = (typeof ORDERED_SHOWS)[number]
 export const isLate = (row: OrderedRow): boolean => row.daysLate > 0
-export const comesToday = (row: OrderedRow, today: string): boolean => row.state !== 'NOT_SENT' && row.comes?.day === today
+/** Only what they said comes; a day we wanted and nobody answered to is a wish. */
+export const comesToday = (row: OrderedRow, today: string): boolean => row.state !== 'NOT_SENT' && row.comes?.from === 'THEY_SAID' && row.comes.day === today
 export const waitsForThem = (row: OrderedRow): boolean => row.state === 'WAITS_THEM'
 export function orderedShown(rows: readonly OrderedRow[], show: OrderedShow, today: string): OrderedRow[] {
   if (show === 'waits') return rows.filter(waitsForThem)
@@ -303,6 +338,9 @@ export function orderedShown(rows: readonly OrderedRow[], show: OrderedShow, tod
   if (show === 'today') return rows.filter((row) => comesToday(row, today))
   return [...rows]
 }
+
+/** What came lately and still asks something: its test, or the supplier's invoice (only for who reads those). */
+export const cameAsks = (row: Pick<CameRow, 'waitsTest' | 'invoice'>): readonly ('TEST' | 'INVOICE')[] => [...(row.waitsTest ? (['TEST'] as const) : []), ...(row.invoice === false ? (['INVOICE'] as const) : [])]
 
 /** The one tag of a row: what matters most about it now. */
 export function orderedTag(row: OrderedRow, today: string): { readonly key: string; readonly tone: 'neutral' | 'warning' | 'danger' | 'success' | 'info'; readonly params?: Record<string, number> } {

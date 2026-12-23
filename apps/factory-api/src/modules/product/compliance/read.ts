@@ -127,7 +127,7 @@ type LabelRow = Prisma.LabelTemplateGetPayload<{ select: typeof LABEL_SELECT }>
 export function chosenRevision(revisions: readonly RevisionRow[], askedId: string | undefined): RevisionRow | null {
   if (askedId !== undefined) {
     const asked = revisions.find((revision) => revision.id === askedId)
-    if (!asked) throw new ValidationError('The revision is not valid.', [{ path: 'querystring/revisionId', message: 'Not a revision of the style.' }])
+    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
     return asked
   }
   const newest = [...revisions].sort((a, b) => b.revision - a.revision)

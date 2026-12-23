@@ -70,7 +70,7 @@ describe('the size check against the graded spec (SZ1:01)', () => {
 
   it('refuses a typed nominal the spec sets otherwise, and types a size the spec has no value for', () => {
     const { problems } = resolveMeasurements([{ checkCode: 'CHEST_W', size: '52', measured: '58', nominal: '57', tolerance: '1' }], context)
-    expect(problems).toEqual([{ path: 'measurements/0/nominal', message: 'The measurement spec of revision 3 sets CHEST_W of size 52 at 58 ± 1 cm: nothing else is typed.' }])
+    expect(problems).toEqual([{ path: 'measurements/0/nominal', message: 'The measurement spec of version 3 sets CHEST_W of size 52 at 58 ± 1 cm: nothing else is typed.' }])
     const same = resolveMeasurements([{ checkCode: 'CHEST_W', size: '52', measured: '58', nominal: '58', tolerance: '1' }], context)
     expect(same.problems).toEqual([])
     const unknown = resolveMeasurements([{ pointCode: 'SLEEVE_LEN', size: '54', measured: '65' }], context)

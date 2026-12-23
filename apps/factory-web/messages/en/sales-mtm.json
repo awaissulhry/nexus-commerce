@@ -19,10 +19,10 @@
     "noTemplates": "Your roles do not show the measurement templates.",
     "noStyles": "Your roles do not show the styles library.",
     "review": {
-      "none": "No revision to review.",
-      "confirmed": "Revision {revision} is confirmed: its review does not change (a change is a new revision).",
-      "ownMeasures": "You measured this revision: someone else confirms it (nobody confirms their own measures).",
-      "notNow": "This revision cannot be reviewed now: read the record again."
+      "none": "No version to review.",
+      "confirmed": "Version {revision} is confirmed: its review does not change (a change is a new version).",
+      "ownMeasures": "You measured this version: someone else confirms it (nobody confirms their own measures).",
+      "notNow": "This version cannot be reviewed now: read the record again."
     },
     "fittings": {
       "notNow": "Fittings cannot be booked or recorded for this rider now."
@@ -51,8 +51,8 @@
     "conflict": "Someone changed this meanwhile: read it again, then try again.",
     "invalid": "The factory system refused this as it is: check what you typed.",
     "stepUp": "This needs a fresh authenticator code.",
-    "newerRevision": "A newer revision of these measures was recorded meanwhile: read the record again, then record yours.",
-    "alreadyMeasured": "This rider has measures of this garment type already: open their profile and record a new revision there.",
+    "newerRevision": "A newer version of these measures was recorded meanwhile: read the record again, then record yours.",
+    "alreadyMeasured": "This rider has measures of this garment type already: open their profile and record a new version there.",
     "noTemplate": "This product has no measurement template yet, so the measures cannot be checked. Choose the template at its product type, in the product settings."
   },
   "noAccess": {
@@ -90,7 +90,7 @@
     "empty": "No rider profiles yet",
     "emptyBody": "No riders yet: record a rider’s first measurements, or send a measurement link from a profile.",
     "showMore": "Show more",
-    "foot": "Each row is a rider’s newest revision of one garment type; older revisions stay on the profile.",
+    "foot": "Each row is a rider’s newest version of one garment type; older versions stay on the profile.",
     "copyMany_one": "Copy {count} rider",
     "copyMany_other": "Copy {count} riders",
     "copied_one": "{count} rider copied.",
@@ -136,7 +136,7 @@
     "fittings": "Fittings this week",
     "old": "Older than 12 months (re-measure)",
     "hint": {
-      "waiting": "Newest revisions the factory has not reviewed",
+      "waiting": "Newest versions the factory has not reviewed",
       "needMore": "The factory asked the rider or dealer for more",
       "outside": "Riders whose newest measures make a unit outside its style's certified range (— while made-to-measure has not started)",
       "fittings": "Riders with a fitting booked or done this week",
@@ -148,7 +148,7 @@
     "rider": "Rider",
     "customer": "Customer",
     "garment": "Garment type",
-    "revision": "Revision",
+    "revision": "Version",
     "takenOn": "Taken on",
     "takenBy": "Taken by",
     "baseSize": "Base size",
@@ -163,11 +163,11 @@
     "byLink": "Sent by link",
     "byOffice": "Measured by us",
     "old": "Re-measure",
-    "revisionValue": "Rev. {revision}",
+    "revisionValue": "Version {revision}",
     "menu": "Actions for {rider}",
     "open": "Open",
     "openNewTab": "Open in new tab",
-    "revision": "New revision",
+    "revision": "New version",
     "quote": "Use in a new quote",
     "worksheet": "Print worksheet",
     "openOrders_one": "{count} open order of {rider}: see it",
@@ -177,7 +177,7 @@
     "WAITING": "Waiting",
     "CONFIRMED": "Confirmed",
     "NEED_MORE": "Need more",
-    "title": "Review measurements · revision {revision}",
+    "title": "Review measurements · version {revision}",
     "sub": "{rider} · {garment} · measured by {by}",
     "flagged": "Points flagged by the plausibility checks",
     "outsideLine": "{value} is outside {range}: the measurer checked it and kept it.",
@@ -206,12 +206,12 @@
       "needMoreKept": "More was asked; the words are kept on the profile (not mailed)."
     },
     "problem": {
-      "conflict": "This revision changed meanwhile (reviewed, or a newer one): read it again."
+      "conflict": "This version changed meanwhile (reviewed, or a newer one): read it again."
     }
   },
   "live": {
-    "linkAnswered": "A measurement link was answered: a new revision waits for the factory review.",
-    "linkAnsweredHere": "The rider sent new measurements by the link: a new revision waits for the factory review."
+    "linkAnswered": "A measurement link was answered: a new version waits for the factory review.",
+    "linkAnsweredHere": "The rider sent new measurements by the link: a new version waits for the factory review."
   },
   "form": {
     "filled": "{filled} of {total} points filled",
@@ -234,7 +234,7 @@
     },
     "basicHint": "Optional; the certificate’s made-to-measure check asks the height",
     "problem": {
-      "required": "{point} is measured on every revision.",
+      "required": "{point} is measured on every version.",
       "number": "A number above 0 with at most 4 digits and 2 decimals (“102.5”).",
       "outside": "{point} {value} is outside {range}: check it, then tick “I checked it”.",
       "rule": "A rule of the template refuses {point} as typed: see the rules above.",
@@ -261,8 +261,8 @@
   },
   "new": {
     "title": "New measurements",
-    "sub": "A rider’s first measures for one garment type (revision 1).",
-    "save": "Save revision 1",
+    "sub": "A rider’s first measures for one garment type (version 1).",
+    "save": "Save version 1",
     "customer": "Customer",
     "customerHint": "A team, a dealer or a private rider",
     "customerSearch": "Search customers",
@@ -315,18 +315,18 @@
     "discard": "Discard"
   },
   "revision": {
-    "title": "New revision {revision}",
+    "title": "New version {revision}",
     "whose": "{rider} · {customer} · {garment}",
-    "save": "Save revision {revision}",
-    "noticeHint": "Kept from the newest revision unless another notice was given",
-    "saved": "Revision {revision} saved: it waits for the factory review."
+    "save": "Save version {revision}",
+    "noticeHint": "Kept from the newest version unless another notice was given",
+    "saved": "Version {revision} saved: it waits for the factory review."
   },
   "band": {
     "back": "Made-to-measure",
-    "revision": "Revision {revision} of {count}",
+    "revision": "Version {revision} of {count}",
     "more": "More actions",
     "review": "Review measurements",
-    "newRevision": "New revision",
+    "newRevision": "New version",
     "link": "Send a measurement link",
     "fitting": "Book a fitting",
     "quote": "Use in a new quote",
@@ -352,12 +352,12 @@
   },
   "meas": {
     "none": "No measurements yet",
-    "revisionPick": "Revision to read",
-    "revisionOption": "Revision {revision} · {date} · {review}",
-    "older": "An older revision: revision {revision} is the newest",
-    "compare": "Compare revisions",
-    "compareHeld": "One revision only: nothing to compare yet.",
-    "title": "Revision {revision}",
+    "revisionPick": "Version to read",
+    "revisionOption": "Version {revision} · {date} · {review}",
+    "older": "An older version: version {revision} is the newest",
+    "compare": "Compare versions",
+    "compareHeld": "One version only: nothing to compare yet.",
+    "title": "Version {revision}",
     "byLink": "Sent by the rider through the measurement link, {when}",
     "byOffice": "Recorded in the office",
     "viewOnly": "You can view, not change these measures.",
@@ -382,8 +382,8 @@
     "sub": "The factory confirms the measures or asks for more before the order goes on.",
     "confirm": "Confirm",
     "askMore": "Ask for more",
-    "notYet": "Not reviewed yet (revision {revision}).",
-    "by": "Revision {revision}: {name}, {when}",
+    "notYet": "Not reviewed yet (version {revision}).",
+    "by": "Version {revision}: {name}, {when}",
     "outside_one": "{count} point is outside its plausible range (checked by the measurer).",
     "outside_other": "{count} points are outside their plausible range (checked by the measurer).",
     "noAddress": "No address is known to mail “need more” to: the words are kept on the profile.",
@@ -392,12 +392,12 @@
     "broken_other": "{count} measures break a rule of the template: check them before you confirm."
   },
   "compare": {
-    "title": "Compare revisions",
+    "title": "Compare versions",
     "sub": "{changed} of {total} points differ",
     "before": "From",
     "after": "To",
     "point": "Point",
-    "revision": "Revision {revision}",
+    "revision": "Version {revision}",
     "difference": "Difference",
     "same": "Same",
     "onlyOne": "Only in one"
@@ -411,7 +411,7 @@
     "colourway": "Colourway",
     "colourwayPick": "Pick the colourway",
     "checking": "Checking…",
-    "pickFirst": "Pick a style allowing made-to-measure to check the newest revision against it.",
+    "pickFirst": "Pick a style allowing made-to-measure to check the newest version against it.",
     "noStyles": "No MTM style uses this garment type yet",
     "noStylesBody": "A style is flagged made to measure in Products › Products.",
     "off": "Not checked: made-to-measure has not started for {template}",
@@ -448,8 +448,8 @@
     "askByLink": "Ask for photos by link",
     "failed": "Couldn’t load the photos",
     "none": "No photos",
-    "noneBody": "No revision of {rider} came with photos. Send a measurement link with photos required.",
-    "revision": "Revision {revision}",
+    "noneBody": "No version of {rider} came with photos. Send a measurement link with photos required.",
+    "revision": "Version {revision}",
     "sent": "Sent {when} · {by}",
     "consent": "Consent: {notice}, ticked {when}",
     "deletedOn": "Deleted on {date}",
@@ -470,7 +470,7 @@
     "linkOpen": "{email}: made {made}, open until {until}, photos {photos}",
     "linkUsed": "{email}: made {made}, answered (photos {photos})",
     "linkRevoked": "{email}: made {made}, taken back",
-    "deleteTitle": "Deletion day of revision {revision}’s photos",
+    "deleteTitle": "Deletion day of version {revision}’s photos",
     "deleteDayLabel": "Delete the photos on",
     "deleteDayHint": "They are deleted that night; the measures stay.",
     "deleteReason": "Why",
@@ -505,8 +505,8 @@
       "change": "Change",
       "note": "Note"
     },
-    "forRevision": "For revision {revision}",
-    "noRevision": "No revision named",
+    "forRevision": "For version {revision}",
+    "noRevision": "No version named",
     "invited": "Sent {date}",
     "notInvited": "Not invited",
     "open": "Open",
@@ -514,30 +514,30 @@
     "results": "Outcomes",
     "noResults": "No outcome recorded",
     "noResultsBody": "Record what a fitting found: it fits, an alteration is needed, or it is remade.",
-    "fittedAt": "Fitted {when} on revision {revision}",
+    "fittedAt": "Fitted {when} on version {revision}",
     "line": "{order} line {seq}: {style} {colourway}",
     "sendAlteration": "Send to alteration",
-    "nameRevision": "Name revision {revision} as its new measures",
+    "nameRevision": "Name version {revision} as its new measures",
     "newMeasures": "New measures",
     "changes": "Changes asked per point",
     "alteration": "Alteration",
     "moved": "The date moved by its time: {from} → {to}",
     "days_one": "The alteration adds {count} day",
     "days_other": "The alteration adds {count} days",
-    "newRevision": "New measures: revision {revision}",
+    "newRevision": "New measures: version {revision}",
     "held": {
       "altered": "Already sent to alteration.",
       "noLine": "An alteration needs the order line fitted: record the outcome on the unit’s order line.",
       "notNow": "Not possible for this outcome now.",
-      "noNewer": "Record a new revision first (New revision), then name it here."
+      "noNewer": "Record a new version first (New version), then name it here."
     },
     "next": {
       "ok": "It fits: nothing more to do.",
       "alter": "Send it to alteration: the date moves by the days it adds.",
       "altered": "Alteration {number} is open: the repairs desk follows it.",
       "alterNoLine": "Alteration needed: record it on the unit’s order line to send it.",
-      "remakeMeasure": "Remade: record the new measures (New revision), then name them here; the remake order is made from the unit’s return.",
-      "remakeReturn": "Remade on revision {revision}: make the remake order from the unit’s return (Sales › Returns & repairs)."
+      "remakeMeasure": "Remade: record the new measures (New version), then name them here; the remake order is made from the unit’s return.",
+      "remakeReturn": "Remade on version {revision}: make the remake order from the unit’s return (Sales › Returns & repairs)."
     }
   },
   "apptKind": {
@@ -558,7 +558,7 @@
   },
   "book": {
     "title": "Book a fitting",
-    "sub": "{rider} · {garment} · revision {revision}",
+    "sub": "{rider} · {garment} · version {revision}",
     "when": "Date and time",
     "minutes": "How long",
     "minutesValue_one": "{count} minute",
@@ -606,7 +606,7 @@
     "invitedAt": "Invite sent {when}",
     "reminderOff": "No automatic reminder: switched off in Sales settings",
     "rider": "Rider",
-    "revision": "Revision",
+    "revision": "Version",
     "results": "Outcomes recorded",
     "closedAt": "Closed",
     "closedBy": "{when} by {name}",
@@ -651,7 +651,7 @@
   },
   "result": {
     "title": "Record outcome",
-    "sub": "{rider} · revision {revision}",
+    "sub": "{rider} · version {revision}",
     "appointment": "Fitting",
     "appointmentHint": "A booked fitting that has started is closed done with it",
     "noAppointment": "No appointment (fitted on the order line)",
@@ -669,7 +669,7 @@
     "days": "Days the alteration adds",
     "daysHint": "The unit’s date moves by them when it is sent to alteration",
     "daysNoLine": "Moves a date only with an order line",
-    "remakeHint": "A remake is made from the unit’s return; record the new measures as a new revision.",
+    "remakeHint": "A remake is made from the unit’s return; record the new measures as a new version.",
     "notes": "Notes",
     "save": "Record outcome",
     "held": {
@@ -680,7 +680,7 @@
     "problem": {
       "change": "A signed number with at most 4 digits and 2 decimals (“+2.0”).",
       "zero": "Not zero (leave it empty).",
-      "point": "{point}: the change cannot be taken (the revision has no measure there, or it is too large).",
+      "point": "{point}: the change cannot be taken (the version has no measure there, or it is too large).",
       "repairRight": "Sending to alteration needs the right to manage repairs."
     },
     "recorded": "Outcome recorded: {verdict}.",
@@ -689,14 +689,14 @@
       "moved": "Alteration {number} opened; the unit’s date moved from {from} to {to}.",
       "notMoved": "Alteration {number} opened; the unit’s date did not move (no order line date, lines fixed, or no right)."
     },
-    "named": "Revision {revision} is named as the new measures."
+    "named": "Version {revision} is named as the new measures."
   },
   "link": {
     "title": "Send a measurement link",
     "sub": "{rider} · {garment}",
-    "subPick": "Pick the rider; the link records a new revision of their newest measures.",
+    "subPick": "Pick the rider; the link records a new version of their newest measures.",
     "rider": "Rider",
-    "riderHint": "Its newest revision is the link’s record",
+    "riderHint": "Its newest version is the link’s record",
     "riderPick_one": "Pick the rider ({count})",
     "riderPick_other": "Pick the rider ({count})",
     "email": "Rider’s address",
@@ -724,7 +724,7 @@
       "fit": "How they like it to fit, posture and riding position.",
       "photosRequired": "Front, side and back photos (required).",
       "photosOptional": "Front, side and back photos (optional).",
-      "send": "Check and send: it comes back as a new revision for the factory review.",
+      "send": "Check and send: it comes back as a new version for the factory review.",
       "language": "In {language}."
     },
     "send": "Send link",
@@ -742,7 +742,7 @@
     "once": "Shown once: copy it now and pass it to the rider.",
     "copy": "Copy the link",
     "copied": "Copied",
-    "comesBack": "When the rider sends it, a new revision waits for the factory review here.",
+    "comesBack": "When the rider sends it, a new version waits for the factory review here.",
     "problem": {
       "noNotice": "The company has no public privacy notice in force: a measurement link cannot go out without it (Admin › Privacy & notices).",
       "conflict": "The link cannot be made now (the address is blocked, or the profile changed).",
@@ -751,7 +751,7 @@
   },
   "quote": {
     "title": "Use in a new quote",
-    "sub": "{rider} · {customer} · revision {revision}",
+    "sub": "{rider} · {customer} · version {revision}",
     "style": "Style",
     "styleHint": "A style flagged made to measure",
     "stylePick_one": "Pick the style ({count})",
@@ -778,13 +778,13 @@
   "repeat": {
     "title": "Repeat order from the latest profile",
     "sub": "{rider} · {garment}",
-    "latest": "The newest revision {revision}, measured {date} ({months} months ago), {review}.",
+    "latest": "The newest version {revision}, measured {date} ({months} months ago), {review}.",
     "waitsReview": "Its order waits for the factory review.",
     "old": "Measured {months} months ago: ask for a new measure first.",
     "anyway": "Order on these measures anyway",
     "from": "Copy the unit",
     "fromHint": "Its style, colourway and base size",
-    "after": "A new draft quote of the customer opens with the unit on the newest revision.",
+    "after": "A new draft quote of the customer opens with the unit on the newest version.",
     "create": "Create quote",
     "held": {
       "noEarlier": "No earlier unit to repeat: use it in a new quote.",
@@ -796,20 +796,20 @@
   },
   "orders": {
     "title": "Quotes and orders",
-    "sub": "Every made-to-measure line made to this rider, with the revision it was made to.",
+    "sub": "Every made-to-measure line made to this rider, with the version it was made to.",
     "none": "Not used yet",
     "noneBody": "Use the measures in a new quote.",
     "col": {
       "document": "Quote or order",
       "style": "Style",
       "baseSize": "Base size",
-      "revision": "Revision used",
+      "revision": "Version used",
       "status": "State",
       "at": "Made"
     },
     "quote": "Quote",
     "order": "Order",
-    "newer": "Revision {revision} is newer",
+    "newer": "Version {revision} is newer",
     "status": {
       "QUOTE": {
         "DRAFT": "Draft",
@@ -875,27 +875,27 @@
     "title": "History",
     "sub": "Everything that happened to this rider’s measures, newest first.",
     "none": "Nothing yet. The first change appears here.",
-    "recorded": "Revision {revision} recorded by {by}",
-    "sent": "Revision {revision} sent by the rider through the link",
+    "recorded": "Version {revision} recorded by {by}",
+    "sent": "Version {revision} sent by the rider through the link",
     "where": "At {place}",
-    "confirmed": "Revision {revision} confirmed by {by}",
-    "needMore": "More asked on revision {revision} by {by}",
-    "worksheet": "Worksheet version {version} kept (revision {revision})",
+    "confirmed": "Version {revision} confirmed by {by}",
+    "needMore": "More asked on version {revision} by {by}",
+    "worksheet": "Worksheet version {version} kept (version {revision} of the measures)",
     "by": "By {name}",
-    "quoteUnit": "Quote {number}: a unit on revision {revision}",
-    "orderUnit": "Order {number}: a unit on revision {revision}",
+    "quoteUnit": "Quote {number}: a unit on version {revision}",
+    "orderUnit": "Order {number}: a unit on version {revision}",
     "style": "{style} · {colourway}"
   },
   "sheet": {
     "noRight": "You cannot see this worksheet",
     "reading": "Reading the worksheet…",
     "failed": "Couldn’t load the worksheet",
-    "title": "Worksheet and order form · {rider} · {garment} · revision {revision}",
+    "title": "Worksheet and order form · {rider} · {garment} · version {revision}",
     "titleShort": "Worksheet and order form",
     "back": "Back to the rider profile",
     "version": "Version",
-    "versionOption": "Version {version} · revision {revision} · {when}",
-    "versionTag": "Version {version} · revision {revision}",
+    "versionOption": "Version {version} · measures version {revision} · {when}",
+    "versionTag": "Version {version} · measures version {revision}",
     "make": "Make the worksheet",
     "makeAgain": "Make it again",
     "print": "Print",

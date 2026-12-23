@@ -53,7 +53,7 @@ export const styleMachine = defineMachine<StyleStatus, StyleFacts>({
   name: 'style',
   states: STYLE_STATUSES,
   transitions: { DRAFT: ['ACTIVE', 'ARCHIVED'], ACTIVE: ['ARCHIVED'], ARCHIVED: ['DRAFT', 'ACTIVE'] },
-  guards: { ACTIVE: (facts) => (facts.releasedRevision ? [] : ['a released revision (its BOM, routing and label frozen)']) },
+  guards: { ACTIVE: (facts) => (facts.releasedRevision ? [] : ['a released version (its BOM, routing and label frozen)']) },
 })
 
 /** Where an archived style goes back to: ACTIVE when it has a released revision, else DRAFT. */

@@ -18,7 +18,7 @@ export const SALES_FITTINGS_DEFINITIONS = definePermissions('sales', {
   'fittings.manage': {
     risk: 'write',
     description:
-      'Book, move, close and cancel fittings, showroom visits and measuring sessions (the invite mailed to the rider), record what a fitting found per point of measure, and open its alteration or name the new measurement revision it led to.',
+      'Book, move, close and cancel fittings, showroom visits and measuring sessions (the invite mailed to the rider), record what a fitting found per point of measure, and open its alteration or name the new measurement version it led to.',
   },
 })
 

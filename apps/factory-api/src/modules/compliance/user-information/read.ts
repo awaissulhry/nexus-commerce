@@ -203,7 +203,7 @@ export async function leafletPacks(caller: CommandCaller, query: { readonly styl
   return caller.withClient(async (db) => {
     const style = await readVisibleStyle(db, context, query.styleId)
     const revision = await chosenRevision(db, style.id, query.revisionId)
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no revision.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version.`)
     const original = await db.complianceDocument.findFirst({ where: { styleId: style.id, kind: KIND, revision: revision.revision, origin: 'GENERATED', translationOfId: null }, select: { id: true, language: true, status: true } })
     return {
       style: { id: style.id, code: style.code, name: style.name },

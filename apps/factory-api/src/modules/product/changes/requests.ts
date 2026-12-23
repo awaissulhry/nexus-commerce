@@ -82,7 +82,7 @@ export async function createRequest(caller: CommandCaller, body: CreateRequestBo
     }
     if (body.revisionId) {
       const revision = await db.styleRevision.findUnique({ where: { id: body.revisionId }, select: { styleId: true } })
-      if (!revision || revision.styleId !== style.id) badBody('revisionId', 'No such revision of this style.')
+      if (!revision || revision.styleId !== style.id) badBody('revisionId', 'No such version of this style.')
     }
     return { style, workOrder, companyId: companyId! }
   })
@@ -189,7 +189,7 @@ export async function updateRequest(caller: CommandCaller, changeRequestId: stri
   if (fields.length === 0) badBody('version', 'Say what changes.')
   if (changes.revisionId) {
     const revision = await caller.withClient((db) => db.styleRevision.findUnique({ where: { id: changes.revisionId! }, select: { styleId: true } }))
-    if (!revision || revision.styleId !== seen.styleId) badBody('revisionId', 'No such revision of this style.')
+    if (!revision || revision.styleId !== seen.styleId) badBody('revisionId', 'No such version of this style.')
   }
   await command(caller, { name: 'product.changes.updateRequest', idempotencyKey, input: { changeRequestId, ...body }, record: { type: 'ChangeRequest', id: changeRequestId, expectedVersion: version } }, async (tools) => {
     const row = await tools.tx.changeRequest.findUniqueOrThrow({ where: { id: changeRequestId }, select: REQUEST_COLUMNS })
