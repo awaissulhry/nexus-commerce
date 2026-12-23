@@ -122,6 +122,9 @@ export function withdrawHeld(request: Pick<OfficeRequest, 'may' | 'status'>, can
   return null
 }
 
+/** What the confirm of taking back speaks of: a question that still waits goes whole; one that is over keeps its answer, only its files go back to the office. */
+export const takeBackWords = (request: Pick<OfficeRequest, 'status'> | undefined): 'withdraw' | 'filesBack' => (request !== undefined && request.status !== 'OPEN' ? 'filesBack' : 'withdraw')
+
 /** The API's refusal of an ask, as the dialog's words: at the field it points at, else one line. */
 export function askRefusal(error: unknown): { problems: Partial<Record<AskField, string>>; problem: string | null; reload?: boolean } {
   if (!isApiError(error)) return { problems: {}, problem: 'ask.problem.failed' }

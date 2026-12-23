@@ -28,6 +28,12 @@ describe('the colours an order sheet finds', () => {
     expect(await answersFor('B')).toEqual([none('Alpha teal'), none('ALPHA001'), [], none('No such colour')])
     expect(await answersFor('A')).toEqual([[], [], [], none('No such colour')])
   })
+  it('a customer beyond the person who sends the sheet reads as one nobody has', async () => {
+    const kept = { audience: 'office', tenantId: 'tenant', grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: ['party-B'] }] } as never
+    const row = (customer: string, index: number) => ({ rowNumber: index + 1, key: { order: `S-${index}`, style: 'JKT-01', colour: 'Black', size: '50' }, values: { customer, quantity: 1 } })
+    const told = (await orderImportAdapter.check!(client, ['A', 'NOPE'].map(row) as never, { companyId: 'co' } as never, kept)).map((issues) => issues.map((issue) => issue.message))
+    expect(told).toEqual([['No customer A in this company.'], ['No customer NOPE in this company.']])
+  })
   it('and those of the team a rider is of', async () => {
     expect((await answersFor('R')).slice(0, 2)).toEqual([[], []])
   })

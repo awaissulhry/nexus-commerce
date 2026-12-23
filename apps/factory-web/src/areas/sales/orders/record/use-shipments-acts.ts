@@ -1,6 +1,6 @@
 'use client'
 
-import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { Order } from '../api'
 // F-OS-101 (18-lead-settles L5): the deliveries READ stays (each Shipments row draws its delivery); its card "Delivered (from carrier)" went.
 import { readDeliveries, type Deliveries } from './shipments/delivered/api'
@@ -80,7 +80,7 @@ export function useShipmentsActs(input: {
   /* F-OP-119 */ readonly permissions: readonly string[]
   readonly reload: () => void
   /* F-OP-121 */ readonly api: ApiClient
-  /* F-OP-121 */ readonly setNotice: (notice: OrderRecordModel['notice']) => void
+  /* F-OP-121 */ readonly setNotice: Dispatch<SetStateAction<OrderRecordModel['notice']>>
   /** F-OS-303: a return or a complaint opened from the tab — the order's links (Complaints & returns) are read again. */
   readonly onCaseOpened?: () => void
   /** owr-s2-33 (W-14f): the subject the customer gave the order (the claim window's "<number> · <subject>"), null when none. */
@@ -155,15 +155,25 @@ export function useShipmentsActs(input: {
 
   // ---- F-OP-121: Create shipment… in place ----
   const shipping = useMemo(() => abilitiesOf(permissions), [permissions])
+  const made = useRef<string | null>(null)
   const created = useCallback(
     (shipment: Shipment, done: NewShipmentDone) => {
       reload()
       // F-OP-122: garments added to a DRAFT already there say so (how many, onto which shipment).
       const words: Phrase /* op-fx1: one phrase, either key */ = done.kind === 'joined' ? { key: 'ship.joined', params: { count: done.garments, number: shipment.number } } : { key: 'ship.created', params: { number: shipment.number } }
+      made.current = shipment.id
       setNotice({ tone: 'success', words, door: { href: `${prefix}/warehouse/shipments/${shipment.id}`, words: { key: 'ship.createdDoor' } } })
     },
     [prefix, reload, setNotice],
   )
+  // "Pack and ship it" is true of a draft only: packed (or cancelled) since, the sentence goes. The packing says itself what comes next.
+  const shipmentsNow = order?.chain.shipments
+  useEffect(() => {
+    const id = made.current
+    if (id === null || !shipmentsNow?.some((entry) => entry.id === id && entry.status !== 'DRAFT')) return
+    made.current = null
+    setNotice((now) => (now?.door?.href === `${prefix}/warehouse/shipments/${id}` ? null : now))
+  }, [shipmentsNow, prefix, setNotice])
   // The site's default carrier and service come from the API (blank here); who carries it: a carrier.
   const defaults = useCallback(() => ({ transportBy: 'CARRIER' as const, carrierCode: '', serviceCode: '' }), [])
   // owr-b-68 (BLOCKS D22): who may ship a batch style's garments before their release — the read lists them, Create asks why.

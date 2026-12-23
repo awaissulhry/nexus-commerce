@@ -116,6 +116,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
+  'notifications.mailbox.connectedLooks': { en: '{actor} connected the mailbox {title}: mails leave from it now, and the app looks there for letters that say “this mail did not arrive”', it: '{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»' },
   'notifications.mailbox.disconnected': { en: '{actor} disconnected the mailbox {title}: no mail leaves from it any more', it: '{actor} ha scollegato la casella {title}: da lì non parte più nessuna email' },
   'notifications.mailbox.paused': { en: '{actor} paused the mailbox {title}: mails wait', it: '{actor} ha messo in pausa la casella {title}: le email aspettano' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).
@@ -171,6 +172,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
   'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
+  // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
+  'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before

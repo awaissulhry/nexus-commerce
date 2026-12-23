@@ -8,6 +8,7 @@ import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
 import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
+import { UNNAMED_HURT } from './store'
 
 /**
  * An incident's own writes (B-W2b-125; design plant.incidents record "EditModeBar for safety roles", pop-up "Close incident"
@@ -151,6 +152,9 @@ export async function markSeen(caller: CommandCaller, incidentId: string, idempo
   return { ...result, replayed }
 }
 
+/** Who was hurt and is "a colleague, not named yet": the report to INAIL cannot name them, so the accident is not over. */
+const unnamedOf = (tx: CommandTx, incidentId: string) => tx.incidentPerson.count({ where: { incidentId, ...UNNAMED_HURT } })
+
 async function holds(tx: CommandTx, incidentId: string) {
   const [actionsOpen, filingsWaiting] = await Promise.all([
     tx.incidentAction.count({ where: { incidentId, status: 'OPEN' } }),
@@ -162,7 +166,7 @@ async function holds(tx: CommandTx, incidentId: string) {
 /** POST /safety/incidents/:id/close. */
 export function closeIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.closeIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)) }))
+    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)), unnamed: await unnamedOf(tools.tx, row.id) }))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CLOSED', closedAt: tools.now, closedById: actorIdOf(tools.context), version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.closeIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CLOSED' } })
     changed(tools, row, 'CLOSED', 'CLOSED')

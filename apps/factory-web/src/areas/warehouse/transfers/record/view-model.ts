@@ -43,6 +43,8 @@ export interface TransferRecordModel {
   lines: readonly Phrase[]
   /** A write is running (the band's buttons wait). */
   busy: boolean
+  /** "It left" was said here a moment ago: Undo stands. */
+  leftUndo: boolean
   /** Someone else changed it while it was open: when (a time) — the Reload banner. */
   stale: string | null
   cells: Readonly<Record<string, CellSave>>
@@ -65,6 +67,11 @@ export interface TransferRecordActions {
   onSaveTracking?: (patch: { trackingRef?: string | null; trackingUrl?: string | null; expectedOn?: string | null }) => void
   onDialog?: (dialog: RecordDialog | null) => void
   onShip?: () => void
+  /** Only its paper now: it leaves later. */
+  onPrepare?: () => void
+  /** It left, with the paper made before. */
+  onLeave?: () => void
+  onLeaveBack?: () => void
   onReceive?: () => void
   onSettle?: () => void
   onCancel?: () => void

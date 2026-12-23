@@ -131,14 +131,14 @@ export function demoTexts(options: { empty?: boolean; refused?: boolean } = {}):
 
 const BRAND = { id: BRANDS[0]!.id, code: BRANDS[0]!.code, name: BRANDS[0]!.tradeName ?? BRANDS[0]!.legalName }
 
-export function demoPrivateLabel(options: { brand?: boolean; ours?: boolean; others?: boolean; every?: boolean; stop?: PrivateLabelView['everyCustomer']['stop'] } = {}): PrivateLabelView {
+export function demoPrivateLabel(options: { only?: string; brand?: boolean; ours?: boolean; others?: boolean; every?: boolean; stop?: PrivateLabelView['everyCustomer']['stop'] } = {}): PrivateLabelView {
   const brand = options.brand ? BRAND : null
   return {
     style: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', companyId: COMPANY_ID, version: 9 },
     brand,
     soldUnderOurName: !!options.ours,
     shownTo: brand ? 'BRAND_ONLY' : options.every ? 'EVERY_CUSTOMER' : 'WHO_HAS_IT',
-    everyCustomer: { on: !!options.every, stop: brand ? 'BRAND' : (options.stop ?? null), portals: { count: 7, names: ['Moto Esempio Bologna (demo)', 'Racing Esempio (demo)'] } },
+    everyCustomer: { on: !!options.every, stop: brand ? 'BRAND' : (options.stop ?? null), portals: { count: 7, names: ['Moto Esempio Bologna (demo)', 'Racing Esempio (demo)'] }, only: options.only ? { name: options.only } : null },
     declarationSender: brand && !options.ours ? 'BRAND' : 'COMPANY',
     otherCustomers: options.others ? { openQuotes: 1, openOrders: 1, parties: [{ id: uid('6666', 9), code: 'CL-DEMO-07', name: 'Moto Esempio Bologna (demo)' }] } : { openQuotes: 0, openOrders: 0, parties: [] },
     warnings: [],

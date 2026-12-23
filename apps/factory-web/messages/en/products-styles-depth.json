@@ -271,7 +271,9 @@
         "BRAND": "It is made for one brand: only that brand sees it.",
         "DRAFT": "It is a draft: make it active first.",
         "ARCHIVED": "It is archived: nobody is offered it."
-      }
+      },
+      "only": "Until now only {name} has it. Is it theirs? Then give it their brand, not this tick.",
+      "onlyOne": "Until now only one customer has it. Is it theirs? Then give it their brand, not this tick."
     },
     "soldUnder": "Sold under our name",
     "soldToggle": "Sold under our name",

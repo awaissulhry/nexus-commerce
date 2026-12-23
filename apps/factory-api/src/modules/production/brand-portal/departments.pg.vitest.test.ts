@@ -307,6 +307,7 @@ describe('a piece that goes back to be mended', () => {
       still(await get('alpha', '/portal/production/board')),
       still(await get('alpha', '/portal/sales-orders/sheet?chip=ALL')),
       still(await get('alpha', `/portal/sales-orders/${A.order}`)),
+      still(await get('alpha', '/portal/pricing/prices')),
     ]
   }
   const steps = () => admin<{ id: string; seq: number }>('SELECT id::text, seq FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND "scanRequired" ORDER BY seq', [A.workOrder.id])
@@ -316,7 +317,7 @@ describe('a piece that goes back to be mended', () => {
     const id = newId()
     reported.push(id)
     return {
-      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now()))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
+      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now(), 'goodQuantity', (SELECT quantity FROM "Bundle" WHERE id = $2::uuid), 'scrapQuantity', 0, 'reworkQuantity', 0))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
       values: [id, bundleId, operationId, T],
     }
   }
@@ -340,6 +341,8 @@ describe('a piece that goes back to be mended', () => {
     try {
       await replica([move(basket, 'FORWARD', null, last)])
       const before = await pages()
+      const lineIn = async () => ((await get('alpha', '/portal/pricing/prices')).orders as Json[]).find((order) => order.id === A.order)!.lines.find((line: Json) => line.lineId === A.line).where.department
+      expect(await lineIn(), 'its Prices page says where the line is').not.toBeNull()
       // Back to the first step: the floor and the office read it there, the customer reads the same letters.
       await replica([move(basket, 'BACK', last, first)])
       expect((await where()).operationId, 'the floor knows where it is').toBe(first)

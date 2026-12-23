@@ -127,6 +127,7 @@
     "failed": "It was not made. Try again.",
     "lost": "No answer. Press again: it is never made twice.",
     "read": "The products could not be read.",
+    "lists": "The kinds and the sizes could not be read. Press again: they are read once more.",
     "kindFits": "This kind does not fit the copied product. Choose another kind.",
     "forbidden": "You may not make a product here."
   },

@@ -298,6 +298,21 @@ describe('the floor asks, the office answers', () => {
     await expect(admin(`SELECT 1 FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.reopenCall'`, [callId])).resolves.toHaveLength(1)
   })
 
+  it('a call that names no work has a row of its own, and the page still answers; solved, the row is gone', async () => {
+    const [type] = await admin<{ id: string }>(`SELECT id::text AS id FROM "HelpCallType" WHERE "siteId" = $1 AND code = 'MATERIAL' AND active LIMIT 1`, [A.siteA1])
+    const [station] = await admin<{ id: string; line: string | null }>(`SELECT id::text AS id, "lineId"::text AS line FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [A.siteA1])
+    const id = newId()
+    await admin(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "sentAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now())`, [id, A.tenant, A.siteA1, type!.id, station!.id, station!.line])
+    const own = async (session?: string) => ((await read(session)).rows as Json[]).filter((row) => row.kind === 'CALL')
+    const orders = ((await read('noCalls')).rows as Json[]).filter((row) => row.kind === 'ORDER').map((row) => row.key).sort()
+    expect(await own()).toEqual([expect.objectContaining({ key: `call:${id}`, orderId: null, number: null, reason: 'CALL', act: 'ANSWER', baskets: [], firsts: [], others: 0, workOrders: [], calls: [expect.objectContaining({ id, bundleId: null })] })])
+    // The orders stand beside it as before; who may not read calls is not told of one.
+    expect(((await read()).rows as Json[]).filter((row) => row.kind === 'ORDER').map((row) => row.key).sort()).toEqual(orders)
+    expect(await own('noCalls')).toEqual([])
+    await ok('manager', 'POST', `/production/calls/${id}/solve`, {})
+    expect(await own()).toEqual([])
+  })
+
   it('"will be late": the production manager may not answer it (403) and asks Sales instead; Sales gets one card, due today', async () => {
     const warning = newId()
     await admin(`INSERT INTO "FloorLateWarning" (id, "tenantId", "siteId", "workOrderId", days, reason, "updatedAt") VALUES ($1, $2, $3, $4, 2, 'MATERIAL', now())`, [warning, A.tenant, A.siteA1, A.wo1])

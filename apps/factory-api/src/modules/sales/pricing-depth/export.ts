@@ -6,7 +6,9 @@ import { SHEET_TYPES } from '@nexus/factory-domain/imports/job'
 import { PRICE_LIST_COLUMNS, priceListImporter, priceRecordValues } from '@nexus/factory-domain/sales/pricing-depth/importer'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { dayText, ENTRY_COLUMNS, priceOf } from '../pricelists/store'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { styleBrandWhere } from '../../product/styles/store'
+import { dayText, ENTRY_COLUMNS, priceOf, seenPrices } from '../pricelists/store'
 import { officeContextOf } from '../quotes/store'
 import { readVersionFor } from './store'
 // B-W2b-380 (XF6:04): the version's own row (style *) and the styles' size surcharges go in the file too.
@@ -32,10 +34,10 @@ export async function priceListExportFile(caller: CommandCaller, listId: string,
   const { list, version } = await readVersionFor(caller, listId, versionId)
   if (!heldGrains(actorOf(context)).has('price')) throw new ForbiddenError("A price list's file holds its prices: your role does not see prices.")
   const rows = await caller.withClient(async (client) => {
-    const entries = await client.priceListEntry.findMany({ where: { versionId }, select: ENTRY_COLUMNS })
+    const entries = await client.priceListEntry.findMany({ where: { versionId, ...seenPrices(actorOf(context)) }, select: ENTRY_COLUMNS })
     const breaks = await client.priceBreak.findMany({ where: { versionId, entryId: { not: null } }, select: { entryId: true, minQuantity: true, unitPrice: true, discountPct: true } })
     const parts = await versionPartsOf(client, [versionId])
-    const styles = new Map((await client.style.findMany({ where: { id: { in: [...new Set([...entries.map((entry) => entry.styleId), ...surchargedStyleIds(parts, versionId)])] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+    const styles = new Map((await client.style.findMany({ where: { AND: [{ id: { in: [...new Set([...entries.map((entry) => entry.styleId), ...surchargedStyleIds(parts, versionId)])] } }, styleBrandWhere(actorOf(context), PRICE_LISTS_VIEW)] }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
     const colourways = new Map((await client.colourway.findMany({ where: { id: { in: [...new Set(entries.flatMap((entry) => (entry.colourwayId ? [entry.colourwayId] : [])))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
     const styleRow = (entry: (typeof entries)[number]) => entry.colourwayId === null && entry.validFrom === null
     const prices = entries.map((entry) =>
@@ -54,7 +56,7 @@ export async function priceListExportFile(caller: CommandCaller, listId: string,
     // B-W2b-380: a style surcharged without such a price gets a row of its surcharges alone; the version's own row (style *)
     // when it has breaks of every price or surcharges of every style.
     const alone = surchargedStyleIds(parts, versionId)
-      .filter((styleId) => !entries.some((entry) => entry.styleId === styleId && styleRow(entry)))
+      .filter((styleId) => styles.has(styleId) && !entries.some((entry) => entry.styleId === styleId && styleRow(entry)))
       .map((styleId) => surchargesRowValues(list.code, styles.get(styleId) ?? '', versionId, styleId, parts))
     const own = versionRowValues(list.code, versionId, parts)
     const versionRow = own.breaks !== '-' || own.sizeSurcharges !== '-' ? [own] : []
