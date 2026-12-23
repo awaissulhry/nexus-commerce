@@ -70,6 +70,8 @@ const SESSIONS: Record<string, SessionContext> = {
   leader: office(['plant.view', 'plant.report', 'plant.requests.triage']),
   noCalls: office(TECHNICIAN.filter((permission) => !permission.startsWith('production.calls'))),
   viewer: office(['plant.view']),
+  techToday: office([...TECHNICIAN, 'home.view']),
+  leaderToday: office(['home.view', 'plant.view', 'plant.requests.triage', 'production.calls.view']),
   station: floor(['floor.work', 'plant.report'], idOf('worker:A1:operator'), A.sewTablet),
 }
 
@@ -165,6 +167,16 @@ describe('one row from broken to works again', () => {
     expect((await list('leader')).repairs.every((row) => row.acts.length === 0)).toBe(true)
     await no('leader', 'POST', `/plant/repairs/${request}/go`, {}, 403)
     await no('viewer', 'POST', `/plant/repairs/${request}/works-again`, { found: 'REPAIRED' }, 403)
+  })
+
+  it('on Today who only sorts the reports has a machine until a job is made of it; who repairs has it until somebody goes', async () => {
+    const rows = async (session: string) => ((await ok(session, 'GET', '/home/today?limit=200&kind=MACHINE_BROKEN')).items as Json[]).map((row) => row.record.id as string)
+    const withJob = (await list()).repairs.filter((row) => row.job !== null && row.requestId !== null && row.state === 'REPORTED').map((row) => row.requestId as string)
+    expect(withJob.length).toBeGreaterThan(0)
+    expect(await rows('techToday')).toEqual(expect.arrayContaining([request, ...withJob]))
+    const leader = await rows('leaderToday')
+    expect(leader).toContain(request)
+    for (const id of withJob) expect(leader).not.toContain(id)
   })
 
   it('"I go" says seen and on the way in one press; taking it back leaves the report as nobody had touched it', async () => {
