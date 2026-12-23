@@ -2293,6 +2293,8 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
     await leaderMoves('lots', two, 30, 'BACK')
     expect(await stateOf(two)).toEqual(['QUALITY', 'WAITS'])
     expect(await toRelease(inspection)).toBe(0)
+    const quantity = ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
+    expect([quantity.message, quantity.messageIt]).toEqual([expect.stringContaining('was sent back after this inspection'), expect.stringContaining('rimandato indietro')])
   })
 })
 
