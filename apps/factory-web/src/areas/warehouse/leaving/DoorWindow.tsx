@@ -283,7 +283,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       return (
         <section key={code} className="fw-door-line">
           <StopAnswer done={line.done} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)}>
-            {/* A label is bought on the packed shipment, with its price in sight; goods with no shipment yet are packed first. */}
+            {/* A label is bought on the packed shipment, beside its service and its weight; goods with no shipment yet are packed first. */}
             {waiting.map((item) =>
               item.id ? (
                 <Link key={item.id} className="nds-btn primary sm" href={`${prefix}/warehouse/shipments/${encodeURIComponent(item.id)}?tab=carrier`} onClick={onClose}>
