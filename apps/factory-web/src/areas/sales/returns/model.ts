@@ -1,4 +1,4 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf} from '@nexus/factory-domain/sales/returns/rules'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
 import { repairTurnOf, type RepairTurn } from '@nexus/factory-domain/sales/repairs/turn'
 import type { EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
