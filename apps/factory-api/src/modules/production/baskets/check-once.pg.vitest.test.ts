@@ -704,6 +704,9 @@ describe('at the bench: tick, tick, passed and released', () => {
     const past = (sql: string) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
     const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('way')])
     const [ours, theirs, employee] = [newId(), newId(), newId()]
+    const signed = BASKETS.way[1]!
+    await tickAll(signed)
+    await pressBench(signed)
     // The inspector is in one team, the order is with another one.
     await past(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ('${ours}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'Q-${run}', 'Made-up quality team'), ('${theirs}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', 'S-${run}', 'Made-up sewing team');
       UPDATE "Worker" SET "employeeId" = '${employee}' WHERE id = '${benchWorker}';
@@ -715,6 +718,12 @@ describe('at the bench: tick, tick, passed and released', () => {
       const seen = await home()
       expect(rowOf(seen)).toMatchObject({ code: basket.code, size: '50', check: { state: 'TO_CHECK' } })
       expect([seen.otherTeam, seen.onlyNamed]).toEqual([0, 0])
+      // Who signed one reads what became of it, though it stands at Packing now and is the other team's; one that another person signed and released stays shut.
+      const after = await basketRead(bench, signed)
+      expect([after.place.operationId, after.restricted, after.check.standing.release !== null]).toEqual([opOf('way', 40), null, true])
+      await past(`UPDATE "Inspection" SET "inspectorWorkerId" = '${A.operatorA1}' WHERE "bundleId" = '${signed.id}'`)
+      expect((await basketRead(bench, signed)).restricted).toBe('OTHER_TEAM')
+      await past(`UPDATE "Inspection" SET "inspectorWorkerId" = '${benchWorker}' WHERE "bundleId" = '${signed.id}'`)
       await past(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = '${order!.id}'`)
       expect((await basketRead(bench, basket)).restricted).toBe('RESTRICTED')
       const hidden = await home()
@@ -1140,7 +1149,7 @@ describe('who checks one basket after the other types the PIN once in ten minute
 
   beforeAll(async () => {
     await addLot('QUICK', ['H42'])
-    await sewnOrder('quick', await salesOrderLine(14, 'SO-QUICK'), 4, 'H42')
+    await sewnOrder('quick', await salesOrderLine(15, 'SO-QUICK'), 5, 'H42')
     const [one, two, three, four] = BASKETS.quick as [Json, Json, Json, Json]
     for (const basket of [one, two, three]) await tickAll(basket)
     await tickAll(four, ['ZIPS'])
@@ -1191,10 +1200,32 @@ describe('who checks one basket after the other types the PIN once in ten minute
     expect(refused.error.issues[1].message).toContain('Bring it back to Quality')
     await leaderMoves('quick', four, 30, 'BACK')
     expect((await basketRead(bench, four)).inspection).toBeNull()
+    // Brought back as the page says, and not checked yet.
+    expect((await report('pack', 'quick', four, 40, 409)).error.issues[0].path).toBe('refusal/NOT_CHECKED')
     await tickAll(four)
     await pressBench(four)
     expect((await basketRead(bench, four)).inspection).toBeNull()
     expect((await call('pack', 'GET', `/production/scans/card?code=${four.code}`)).json().hint?.code ?? null).not.toBe('NOT_CHECKED')
+  })
+
+  it('nothing is packed that nobody checked, wherever it stands: at Quality, back at the sewing to be mended, mended and not looked at again', async () => {
+    const [, , , , five] = BASKETS.quick as [Json, Json, Json, Json, Json]
+    const packed = async () => (await call('pack', 'POST', '/production/scans', { clientScanId: press(), code: five.code, workOrderOperationId: opOf('quick', 40), good: 1 })).json().error?.issues?.[0]?.path ?? 'taken'
+    // It stands at Quality: the ticket at the packing station says it before the press.
+    expect((await call('pack', 'GET', `/production/scans/card?code=${five.code}`)).json()).toMatchObject({ next: null, hint: { code: 'NOT_CHECKED' } })
+    expect(await packed()).toBe('refusal/NOT_CHECKED')
+    await tickAll(five)
+    const checked = await pressBench(five)
+    await as(bench, 'POST', `/production/baskets/${five.id}/release/undo`, { clientEventId: press(), releaseId: checked.release.id }, 201)
+    await leaderMoves('quick', five, 20, 'BACK')
+    expect(await packed()).toBe('refusal/NOT_CHECKED')
+    await report('sew1', 'quick', five, 20)
+    expect((await basketRead(bench, five)).place.operationId).toBe(opOf('quick', 30))
+    expect(await packed()).toBe('refusal/NOT_CHECKED')
+    // Looked at again: Packing asks only for its own points now.
+    await tickAll(five)
+    await pressBench(five)
+    expect(await packed()).not.toBe('refusal/NOT_CHECKED')
   })
 })
 
@@ -2588,6 +2619,8 @@ describe('a product that is checked on a sampling plan', () => {
     // Its ticket at the station: nothing to count or finish, and why, before anybody presses.
     const ticket = await as(bench, 'GET', `/production/scans/card?code=${waiting.code}`)
     expect(ticket).toMatchObject({ next: null, choose: [], hint: { code: 'WAITS_INSPECTION', message: expect.stringContaining(waiting.code) } })
+    // And Packing does not take it while it waits.
+    expect((await report('pack', 'plan', waiting, 40, 409)).error.issues[0].path).toBe('refusal/NOT_CHECKED')
   })
 
   it('names the check once it is open, and is back to "not started" when that one is cancelled', async () => {

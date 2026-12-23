@@ -234,6 +234,20 @@ describe('the scan at it', () => {
     await rules('STRICT', 'STRICT')
   })
 
+  it('a basket that never came to Quality is not packed, with extra work on it or without, also where a skipped step is only warned about', async () => {
+    await rules('WARN', 'WARN')
+    try {
+      const packed = async (id: string) => refusalOf(await no('op', 'POST', '/production/scans', report(id, ops.pack, 12, { kindReason: 'Made-up reason' }), 409))
+      const plain = await bundle()
+      expect(await packed(plain.id)).toBe('refusal/NOT_CHECKED')
+      // Sewn, and still not looked at.
+      await ok('op', 'POST', '/production/scans', report(plain.id, ops.sew, 12), 201)
+      expect(await packed(plain.id)).toBe('refusal/NOT_CHECKED')
+    } finally {
+      await rules('STRICT', 'STRICT')
+    }
+  })
+
   it('counts good garments only, and at most the bundle\'s own', async () => {
     const row = await bundle()
     const scrap = (await admin<{ code: string }>(`SELECT code FROM "ScrapReason" WHERE "tenantId" = $1 AND kind = 'SCRAP' ORDER BY code LIMIT 1`, [T]))[0]!.code

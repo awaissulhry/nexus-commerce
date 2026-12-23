@@ -56,6 +56,14 @@
   "measure": {
     "paper": "Su misura: le misure sono sul foglio nel cesto.",
     "noPaper": "Su misura: cerca il foglio con le misure. Non c'è? Chiedi al capo squadra.",
+    "show": "Mostra le misure",
+    "hide": "Nascondi le misure",
+    "height": "Altezza",
+    "startFirst": "Inizia questo cesto: poi le sue misure si aprono qui.",
+    "notConfirmed": "Non ancora confermate: chiedi al capo squadra prima di tagliare.",
+    "nameLeftOut": "(un nome è stato tolto)",
+    "offline": "Niente rete. Le misure sono sul foglio nel cesto.",
+    "failed": "Le misure non si aprono ora. Guarda il foglio nel cesto.",
     "base": "Il modello parte dalla taglia {size}."
   },
   "dept": {
