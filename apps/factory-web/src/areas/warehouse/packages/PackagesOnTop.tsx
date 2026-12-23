@@ -41,6 +41,7 @@ import { PackageCard, type CardActions } from './view/PackageCard'
 import { PackagesOff } from './view/PackagesOff'
 import { ChangeWindow, NoWindow, OtherPieceWindow, TakeBackWindow } from './view/windows'
 import type { PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
+import { SendPieces } from '../send-pieces/SendPieces'
 import { useOfficeWords } from './words'
 import './packages.css'
 
@@ -77,7 +78,7 @@ const NO_CUSTOMERS: readonly Customer[] = []
 
 type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'; readonly answer: readonly OfficePackage[]; readonly pack: readonly OfficePackage[] }
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
-const LIVE = new Set(['package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
+const LIVE = new Set(['shipment.part_sent', 'shipment.part_taken_back', 'package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
 function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOnTopProps) {
   const api = useOfficeApi()
@@ -100,6 +101,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const [payers, setPayers] = useState<Readonly<Record<string, PayerChoice>>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<Window | null>(null)
+  const [sending, setSending] = useState<{ readonly shipmentId: string; readonly packageId: string } | null>(null)
   const [other, setOther] = useState<{ readonly id: string; readonly line: OfficeLine } | null>(null)
   const [full, setFull] = useState<{ readonly id: string; readonly value: OfficeFull | null; readonly failed: boolean } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -272,7 +274,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} payer={payers[entry.id]} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} onPieces={session.permissions.includes('shipping.manage') ? (shipmentId, packageId) => setSending({ shipmentId, packageId }) : undefined} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {
@@ -357,6 +359,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
           onClose={() => setOther(null)}
         />
       ) : null}
+      {sending ? <SendPieces shipmentId={sending.shipmentId} packageId={sending.packageId} onClose={() => setSending(null)} onDone={() => (load(), onMoved?.())} /> : null}
       {open?.kind === 'new' ? (
         <NewPackageWindow words={words} customers={customers} customer={customer} pieces={pieces.value} known={pieces.known} failed={pieces.failed} draft={draft} busy={busy === 'new'} problem={problem} onCustomer={readFor} onDraft={setDraft} onMake={() => void make()} onClose={() => setOpen(null)} />
       ) : null}

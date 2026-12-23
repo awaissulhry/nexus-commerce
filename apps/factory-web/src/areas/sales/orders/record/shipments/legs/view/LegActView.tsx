@@ -53,8 +53,6 @@ export interface LegActViewModel {
   readonly refused: { readonly code: OwnRefusal } | null
   /** The customs papers of the way to the customer (the container's part), when it crosses a border. */
   readonly papers?: ReactNode
-  /** The papers of the law that are missing, each with who makes it: the act was refused for them. */
-  readonly law?: ReactNode
 }
 
 export interface LegActViewActions {
@@ -114,18 +112,12 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
             <p className="fw-leg-hint">{t('leg.sendOn.ddt')}</p>
           </>
         ) : null}
-        {model.law ? (
-          <>
-            <Banner tone="danger" title={t('leg.lawMissing')} />
-            {model.law}
-          </>
-        ) : null}
         {model.refused ? (
           <Banner tone="danger" title={t(`leg.refused.${model.refused.code}.title`)}>
             {t(`leg.refused.${model.refused.code}.body`)}{' '}
-            {model.ddtHref ? (
+            {model.ddtHref && model.refused.code === 'NO_SALE_DDT' ? (
               <Link className="fw-leg-link" href={model.ddtHref}>
-                {t(`leg.refused.${model.refused.code}.link`)}
+                {t('leg.refused.NO_SALE_DDT.link')}
               </Link>
             ) : null}
           </Banner>

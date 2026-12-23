@@ -1,23 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { useToast } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../../lib/session/session'
-import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../../../record-panels/i18n'
-import { stoppedOf } from '../../../../../warehouse/leaving/model'
-import type { OverrideWarning } from '../../../../../../lib/window-shell/override'
+import type { DoorDraft, Passed } from '../../../../../warehouse/leaving/door'
+import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
+import { useDoor } from '../../../../../warehouse/leaving/use-door'
+import { openPdfWhenMade } from '../../../../../warehouse/box-labels/open-pdf'
 import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
 import { countryName } from '../../../../../warehouse/papers-needed/model'
 import { getShipment } from '../../../../../warehouse/shipments/api'
 import { readProblem, writeProblem } from '../../../../../warehouse/shipments/model'
 import { shipmentHref, shipmentTabHref } from '../view/hrefs'
-import { forwardShipment, markArrived, type Leg } from './api'
-import { doneKeyOf, legRefusalOf, legsForAct, overridesSeen, pressPathOf, sendOnBody, shipRightsOf, warningsOf, type LegAct } from './model'
+import { forwardShipment, markArrived, newLabelsPdf, type Forwarded, type Leg } from './api'
+import { doneKeyOf, legRefusalOf, legsForAct, newLabelSaid, opensNewLabels, overridesSeen, pressPathOf, sendOnBody, shipRightsOf, type LegAct } from './model'
 import { useOrderLegs } from './use-legs'
 import { LegActView, type LegActViewModel } from './view/LegActView'
 
@@ -78,13 +78,10 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const [version, setVersion] = useState(0)
   const read = useOrderLegs(api, orderId, version)
   const [picked, setPicked] = useState<string | null>(shipmentId)
-  const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<LegActViewModel['writeProblem']>(null)
   const [refused, setRefused] = useState<LegActViewModel['refused']>(null)
   /** The papers of the law stop it: they are named with who makes them; or a reason passes them, asked once. */
-  const [lawMissing, setLawMissing] = useState(false)
-  const [ask, setAsk] = useState<{ readonly target: Leg; readonly overrides: readonly OrderWarningKind[]; readonly warnings: readonly OverrideWarning[] } | null>(null)
   // The one press at once happens once: while it runs nothing is drawn; refused or warned, the window is drawn with the words.
   const [atOnce, setAtOnce] = useState<'no' | 'running' | 'failed'>('no')
   // React runs an effect twice in development: the act must be sent once.
@@ -123,30 +120,51 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const leg = legs.find((entry) => entry.shipmentId === picked) ?? legs[0] ?? null
   const pickedFacts = leg ? (facts.get(leg.shipmentId) ?? null) : null
 
-  const run = async (target: Leg, overrides: readonly OrderWarningKind[], override?: OverrideInput) => {
+  // Asked at once (no window drawn): closing the question closes the act.
+  const door = useDoor({ busy, act: t('leg.sendOn.act'), who: 'later', onDismiss: () => (drawn ? undefined : onClose()) })
+  /** What became of the new box labels of this press. */
+  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[] } | null>(null)
+  // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
+  const sendOn = async (target: Leg, body: Parameters<typeof forwardShipment>[2]) => {
+    let answer: Forwarded | null = null
+    const forward = async () => (answer = await forwardShipment(api, target.shipmentId, body))
+    if (opensNewLabels(target)) {
+      try {
+        await openPdfWhenMade(async () => (await forward(), newLabelsPdf(api, target.shipmentId)), 'labels.pdf')
+        sent.current = { boxes: target.newLabel!.boxes, missing: [] }
+      } catch (error) {
+        // Not sent on: the question or the words of the refusal. Sent on without its paper: the boxes are said, and stand in red.
+        if (!answer) throw error
+        sent.current = { boxes: target.newLabel!.boxes, missing: target.newLabel!.missing }
+      }
+      return
+    }
+    await forward()
+    sent.current = (answer as Forwarded | null)?.newLabels ?? null
+  }
+  const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}, who: DoorDraft['who'] | null = null) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
     setRefused(null)
-    setLawMissing(false)
-    setAsk(null)
+    const all = [...new Set([...overrides, ...(passed.overrides ?? [])])]
     try {
       if (act === 'ARRIVED') await markArrived(api, target.shipmentId, target.version)
-      else await forwardShipment(api, target.shipmentId, { ...sendOnBody(target, overrides), ...(override ? { override } : {}) })
+      else await sendOn(target, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}), ...(who?.name.trim() ? { collectedBy: { name: who.name.trim(), ...(plateOf(who.plate) ? { plate: plateOf(who.plate) } : {}) } } : {}) })
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
-      toast(abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), 'success')
+      const label = act === 'SEND_ON' && sent.current ? newLabelSaid(sent.current.boxes, sent.current.missing) : null
+      const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null].filter(Boolean).join(' ')
+      toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
       onDone?.()
       onClose()
     } catch (error) {
-      setAtOnce((value) => (value === 'running' ? 'failed' : value))
-      const found = act === 'SEND_ON' ? warningsOf(error) : null
       const own = legRefusalOf(error)
-      const stopped = act === 'SEND_ON' ? stoppedOf(error) : null
-      if (found) setWarnings(found)
-      else if (stopped?.kind === 'papers') setLawMissing(true)
-      else if (stopped?.kind === 'ask') setAsk({ target, overrides, warnings: stopped.warnings })
-      else if (own) setRefused({ code: own })
+      const item = { id: target.shipmentId, number: facts.get(target.shipmentId)?.number ?? '', gone: true }
+      if (act === 'SEND_ON' && door.ask(error, item, (next, said) => void run(target, overrides, next, said.who), passed)) return
+      door.close()
+      setAtOnce((value) => (value === 'running' ? 'failed' : value))
+      if (own) setRefused({ code: own })
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -165,7 +183,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     void run(legs[0], act === 'SEND_ON' ? overridesSeen(legs[0], sawPayment) : [])
   }, [path]) // once, when the legs are read
 
-  if (!drawn) return null
+  if (!drawn) return door.window
 
   const docRef = leg && pickedFacts ? { id: leg.shipmentId, number: pickedFacts.number } : null
   const model: LegActViewModel = {
@@ -178,16 +196,15 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     leg,
     href: docRef && session.company ? shipmentHref(prefix, session.company.id, docRef) : null,
     ddtHref: docRef && session.company ? shipmentTabHref(prefix, session.company.id, docRef, 'documents') : null,
-    warnings,
+    warnings: null,
     busy,
     writeProblem: problem,
     refused,
     papers: act === 'SEND_ON' && leg?.border?.destination === 'EXPORT' ? <BorderPapers shipmentId={leg.shipmentId} prefix={prefix} /> : null,
-    law: lawMissing && leg ? <BorderPapers shipmentId={leg.shipmentId} prefix={prefix} law /> : null,
   }
   return (
     <>
-    <DoItAnywayWindow open={ask !== null} onClose={() => setAsk(null)} warnings={ask?.warnings ?? []} act={{ words: t('leg.sendOn.act'), busy, run: (override: OverrideInput) => (ask ? void run(ask.target, ask.overrides, override) : undefined) }} />
+    {door.window}
     <LegActView
       model={model}
       actions={{
@@ -196,13 +213,12 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
         },
         onPick: (id) => {
           setPicked(id)
-          setWarnings(null)
           setProblem(null)
           setRefused(null)
         },
         // In the window the person reads every yellow line before the press: they go on with it.
         onAct: () => {
-          if (leg) void run(leg, act === 'SEND_ON' ? overridesSeen(leg, true, warnings) : [])
+          if (leg) void run(leg, act === 'SEND_ON' ? overridesSeen(leg, true) : [])
         },
         onRetry: () => {
           setOrderProblem(null)

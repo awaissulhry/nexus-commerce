@@ -111,7 +111,9 @@
     "noRight": "Chiedi a Vendite, al responsabile di produzione o al magazzino di rispondere.",
     "packRight": "Chiedi al magazzino di prepararlo.",
     "PART_one": "{count} scatola su {all} è imballata.",
-    "PART_other": "{count} scatole su {all} sono imballate."
+    "PART_other": "{count} scatole su {all} sono imballate.",
+    "PIECES_one": "{count} capo è nel nostro magazzino, nella scatola {number}.",
+    "PIECES_other": "{count} capi sono nel nostro magazzino, nella scatola {number}."
   },
   "bench": {
     "title": "Il banco di imballaggio propone altro",
@@ -136,7 +138,8 @@
     "tooLate": "Troppo tardi",
     "again": "Riaprilo",
     "cancel": "Annulla",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "pieces": "Invia capi…"
   },
   "held": {
     "busy": "Un momento…",
@@ -261,7 +264,12 @@
     "courier": "Corriere",
     "day": "Parte il",
     "make_one": "Crealo con {count} pezzo",
-    "make_other": "Crealo con {count} pezzi"
+    "make_other": "Crealo con {count} pezzi",
+    "boxPieces_one": "{count} capo",
+    "boxPieces_other": "{count} capi. Oppure scegli i singoli capi qui sotto.",
+    "boxPart": "Non è più intera: scegli i singoli capi qui sotto.",
+    "there_one": "ce n’è {count}",
+    "there_other": "ce ne sono {count}"
   },
   "settings": {
     "title": "Pacchi chiesti dai clienti",

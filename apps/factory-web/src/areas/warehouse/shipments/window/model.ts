@@ -265,6 +265,9 @@ export function footOf(phase: Phase, input: { readonly held: boolean; readonly r
   return { act: null, more: null, planner }
 }
 
+/** What leaving asks about it, as the read says it (an older answer: the payment only). */
+export const leavingAsksOf = (shipment: { readonly paymentDue?: boolean | undefined; readonly leavingAsks?: readonly OrderWarningKind[] | undefined }): readonly OrderWarningKind[] => shipment.leavingAsks ?? (shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : [])
+
 /** ship.js shipModal `payWarn`: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue). */
 export const dueSeenOf = (phase: Phase, paymentDue: boolean | undefined): boolean => (phase === 'draft' || phase === 'packed') && paymentDue === true
 

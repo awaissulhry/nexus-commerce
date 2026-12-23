@@ -46,11 +46,13 @@ export interface FreightFacts {
   readonly orderCurrency: string
   /** The order's net value, minor units. */
   readonly orderNet: number
+  /** A piece of the order has no price yet: it is still to come, and the page says so. */
+  readonly priceToFollow?: boolean
   readonly parcels: number
 }
 
 /** Why the rule gives what it gives (for the screen's words and the audit). */
-export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
+export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'PRICE_TO_FOLLOW', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
 export type FreightBasis = (typeof FREIGHT_BASES)[number]
 
 export interface FreightByRule {
@@ -68,7 +70,8 @@ export function freightByRule(facts: FreightFacts): FreightByRule {
   if (facts.transportBy === 'RECIPIENT') return result(0, 'CUSTOMER_COLLECTS', 'The customer collects the goods: no freight is charged.')
   const incoterm = facts.incoterm?.trim().toUpperCase() ?? ''
   if (BUYER_CARRIAGE_INCOTERMS.includes(incoterm)) return result(0, 'BUYER_INCOTERM', `The customer's terms are ${incoterm}: it pays the carriage, so no freight is charged.`)
-  if (facts.orderNet <= 0) return result(0, 'NO_PRICE', 'The order has no price (it is still to come, or it is a replacement order): no freight is charged.')
+  if (facts.orderNet <= 0 && facts.priceToFollow) return result(0, 'PRICE_TO_FOLLOW', 'The price of the order is still to come: no freight is charged until it is there.')
+  if (facts.orderNet <= 0) return result(0, 'NO_PRICE', 'The order has no price, as a replacement order has none: no freight is charged.')
   const settings = facts.settings
   if (!settings) return result(null, 'NO_SETTINGS', 'The site has no shipping settings, so no freight rule: type the freight charged by hand.')
   if (settings.rule === 'NONE') return result(0, 'RULE_NONE', 'The site charges no freight by default.')

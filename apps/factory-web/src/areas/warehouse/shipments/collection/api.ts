@@ -39,8 +39,8 @@ const base = (shipmentId: string) => `/shipping/shipments/${encodeURIComponent(s
 /** GET …/collection (shipping.view). */
 export const readCollection = (api: ApiClient, shipmentId: string): Promise<Collection> => api.get(base(shipmentId), { schema: collectionSchema })
 
-/** PUT …/collection (shipping.manage), at the shipment's version. */
-export function recordCollection(api: ApiClient, shipmentId: string, body: CollectionWrite & { readonly version: number }, idempotencyKey: string): Promise<Collection> {
+/** PUT …/collection (shipping.manage), at the shipment's version (left out: as it stands now). */
+export function recordCollection(api: ApiClient, shipmentId: string, body: CollectionWrite & { readonly version?: number }, idempotencyKey: string): Promise<Collection> {
   return api.request('PUT', base(shipmentId), { body, schema: collectionSchema, idempotencyKey })
 }
 

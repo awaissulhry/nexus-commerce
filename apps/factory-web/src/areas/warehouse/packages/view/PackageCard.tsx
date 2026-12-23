@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass, Info, MapPin, MessageSquare, MoreHorizontal, Package, Pencil, RotateCcw, Send, Shirt, Truck, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Calendar, Check, Clock, Hand, Hourglass, Info, MapPin, MessageSquare, MoreHorizontal, Package, PackageOpen, Pencil, RotateCcw, Send, Shirt, Truck, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import { PAYER_CHOICES, type PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { goingOf, kindOf, mainOf, missingLines, packName, packingOf, payerOf, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
+import { goingOf, kindOf, mainOf, missingLines, packName, packingOf, payerOf, piecesToSend, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
 import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
@@ -49,11 +49,13 @@ export interface CardProps {
   readonly actions: CardActions
   /** "Pack…" as a window of the page; without it the button opens the shipment. */
   readonly onPack?: (shipmentId: string, name: string) => void
+  /** "Send pieces…": single pieces of a box in our warehouse leave with this package. */
+  readonly onPieces?: (shipmentId: string, packageId: string) => void
 }
 
 const TONE = { STOP: 'is-stop', BENCH: 'is-bench', ASKED: '', WAITS: 'is-waits', PACK: 'is-pack', OVER: '' } as const
 
-export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnswer, mayPack, late, marked, actions, onPack }: CardProps) {
+export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnswer, mayPack, late, marked, actions, onPack, onPieces }: CardProps) {
   const { t, day, at, isToday } = words
   const kind = kindOf(pack)
   const missing = missingLines(pack)
@@ -121,7 +123,7 @@ export function PackageCard({ words, prefix, pack, choices, payer, busy, mayAnsw
           <Info size={15} aria-hidden />
           <span>{footOf(words, pack, choices, mayAnswer, mayPack)}</span>
         </p>
-        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, unsaid: pack.payerAsk !== null && payerOf(pack, payer) === null, mayAnswer, mayPack, actions, onPack })}</div>
+        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, unsaid: pack.payerAsk !== null && payerOf(pack, payer) === null, mayAnswer, mayPack, actions, onPack, onPieces })}</div>
       </footer>
     </article>
   )
@@ -294,6 +296,8 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
       return !pack.answer ? t('foot.WAITS') : pack.answer.by ? t('card.sentBy', { name: pack.answer.by.name, at: at(pack.answer.at) }) : t('card.sentAt', { at: at(pack.answer.at) })
     case 'PACK': {
       const { by, now, packed, all } = packingOf(pack)
+      const single = piecesToSend(pack)
+      if (single && toPackOf(pack) === null) return mayPack ? t('foot.PIECES', { count: single.pieces, number: single.number }) : t('foot.packRight')
       return !mayPack ? t('foot.packRight') : by ? t('card.packing', { name: by }) : now ? t('card.packingHidden') : packed > 0 ? t('foot.PART', { count: packed, all }) : t('foot.PACK')
     }
     case 'OVER':
@@ -306,7 +310,7 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
   }
 }
 
-function actsOf({ words, prefix, pack, choices, held, unsaid, mayAnswer, mayPack, actions, onPack }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null; /** Nobody said yet who pays the transport: the answer waits for that one tap. */ readonly unsaid: boolean; readonly onPack: CardProps['onPack'] }): ReactNode {
+function actsOf({ words, prefix, pack, choices, held, unsaid, mayAnswer, mayPack, actions, onPack, onPieces }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null; /** Nobody said yet who pays the transport: the answer waits for that one tap. */ readonly unsaid: boolean; readonly onPack: CardProps['onPack']; readonly onPieces: CardProps['onPieces'] }): ReactNode {
   const { t } = words
   const kind = kindOf(pack)
   const here = toPackOf(pack)
@@ -322,10 +326,18 @@ function actsOf({ words, prefix, pack, choices, held, unsaid, mayAnswer, mayPack
     return shown.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" items={shown} triggerProps={{ 'aria-label': `${t('card.more')}: ${packName(t, pack)}` }} /> : null
   }
   const open: MenuItemDef | null = shipmentHref ? { id: 'open', label: t('act.open'), icon: <Package size={14} aria-hidden />, href: shipmentHref } : null
+  const waiting = piecesToSend(pack)
+  const pieces =
+    onPieces && mayPack && waiting ? (
+      <Button {...(here ? {} : { variant: 'primary' as const })} onClick={() => onPieces(waiting.shipmentId, pack.id)}>
+        <PackageOpen size={14} aria-hidden /> {t('act.pieces')}
+      </Button>
+    ) : null
   if (kind === 'PACK')
     return (
       <>
-        {onPack && mayPack && here ? (
+        {pieces}
+        {pieces && !here ? null : onPack && mayPack && here ? (
           <Button variant="primary" onClick={() => onPack(here.shipmentId, `${pack.party.name} · ${packName(t, pack)}`)}>
             <Package size={14} aria-hidden /> {t('act.pack')}
           </Button>

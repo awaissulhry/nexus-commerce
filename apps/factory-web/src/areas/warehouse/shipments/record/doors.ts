@@ -7,7 +7,6 @@ import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kind
 import { TRANSFER_REASON } from '../api'
 import type { DdtForm } from '../model'
 import type { Leg } from '../../../sales/orders/record/shipments/legs/api'
-import { warningsOf } from '../../../sales/orders/record/shipments/legs/model'
 
 /**
  * F-OS-203 (order SHIPMENTS tab, 10-design §7 D7; 18-lead-settles L3, L13; H3-B11) — the two new small windows of a shipment, pure:
@@ -87,13 +86,6 @@ export function withLegReason(form: DdtForm, leg: Pick<Leg, 'arrivedAt'> | null,
   // The leg arrived (or none): a transfer left over from before goes back to the usual reason.
   return form.reason === TRANSFER_REASON ? { ...form, reason: 'SALE' } : form
 }
-
-/**
- * Mark handed over refused with the payment warning (the base helper's 409 WARNINGS: a payment due before shipping is still open on an
- * order of the shipment): the kinds, said in a yellow line with no amount; "Ship it anyway" sends the same hand-over with them as
- * `overrides`. Null: another refusal (said as today).
- */
-export const handOverWarningsOf = (error: unknown): OrderWarningKind[] | null => warningsOf(error)
 
 /** The hand-over's act: "Mark handed over", or "Ship it anyway" once the warnings are read. */
 export const handOverGoKey = (warnings: readonly OrderWarningKind[] | null | undefined): { readonly ns: 'shipments' | 'ship-ways'; readonly key: string } =>
