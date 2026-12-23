@@ -477,7 +477,6 @@
     "wordsHint": "Il cliente le legge con la risposta. Nessun importo.",
     "priceWords": "Le parole contengono un importo. Toglilo: non tutti dal cliente vedono i prezzi.",
     "noRequest": "Questo passo non ha una richiesta di pagamento qui. Registra il pagamento in Finanza.",
-    "window": "{says}. Controlla prima la banca.",
     "failed": "Non è stato possibile rispondere all’avviso. Riprova.",
     "changed": "Questo avviso è stato risposto o cambiato nel frattempo: è stato riletto.",
     "busy": "Salvataggio…"
