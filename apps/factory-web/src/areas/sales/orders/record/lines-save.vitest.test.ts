@@ -42,6 +42,7 @@ describe('F-OL-03: the notice after a save and the fee of a priced change', () =
     // F-OC-304: where the ask really went — by e-mail, or in the portal only — said once it went.
     expect(savedNotice({ applied: [{ changeId: 'c', workOrderId: 'w', number: 'WO-00021', route: 'APPLY_TO_DRAFT' as never, reprint: false }], waiting: [] }, 'email', 'Brand Alpha')).toEqual({ key: 'changesTab.saved.changedEmail', params: { changed: 'WO-00021', customer: 'Brand Alpha' } })
     expect(savedNotice({ applied: [], waiting: [] }, 'portal', 'Brand Alpha')).toEqual({ key: 'changesTab.saved.plainPortal', params: { customer: 'Brand Alpha' } })
+    expect(savedNotice({ applied: [], waiting: [] }, 'afterYes', 'Brand Alpha')).toEqual({ key: 'changesTab.saved.plainAfterYes', params: { customer: 'Brand Alpha' } })
     const both = savedNotice({ applied: [{ changeId: 'c', workOrderId: 'w', number: null, route: 'APPLY_TO_DRAFT' as never, reprint: false }], waiting: [{ changeId: 'd', workOrderId: 'v', number: 'WO-00022', words: { it: 'x', en: 'x' } }] }, null)
     expect(both).toEqual({ key: 'save.done.both', params: { changed: 'WO-…', waits: 'WO-00022' } })
     for (const locale of LOCALES) {

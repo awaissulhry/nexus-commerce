@@ -3041,7 +3041,8 @@
       "until": "Finché non rispondono, la riga resta in Tocca a {customer}.",
       "go": "Chiedi a {customer}",
       "doneEmail": "Chiesto a {customer}: è partita un'e-mail a {email}, e il compito è nel suo portale.",
-      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio."
+      "donePortal": "Chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "doneAfterYes": "Prima risponde sul prezzo una seconda persona della fabbrica. A {customer} si chiede da solo, dopo il suo sì."
     },
     "menu": {
       "label": "Altro per questa riga",
@@ -3157,12 +3158,16 @@
       "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "plainAfterYes": "Salvato. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",
       "changedPortal": "Salvato · ordini di lavoro cambiati: {changed} · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "changedAfterYes": "Salvato · ordini di lavoro cambiati: {changed}. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "waitsEmail": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "waitsPortal": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "waitsAfterYes": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "bothEmail": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "bothPortal": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
+      "bothAfterYes": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
       "askedAlready": "{customer} è già stato interpellato: la richiesta aspetta in Tocca a {customer}."
     },
     "request": {

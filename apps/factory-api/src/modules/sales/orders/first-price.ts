@@ -5,7 +5,7 @@ import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
-import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { FIRST_PRICE_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { depositDueDaysOf, quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
@@ -34,7 +34,6 @@ import { dayOrNull, lockOrder, readLines, readOrder } from './store'
  *   the rules      a rule for a second person is asked; one still waiting for a yes on a part of the order is taken back first, the credit's too. The order goes on meanwhile; a no is told to who set the price
  * An order that still waits for our yes asks the credit and the rules with that yes, not here.
  */
-export const FIRST_PRICE_ACTION = 'orders.firstPrice'
 export const NOT_TO_FOLLOW = 'This line has a price already: change it as an amendment of the order.'
 
 const HERE: readonly string[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']

@@ -4,18 +4,19 @@ import { amendmentDiff } from '@nexus/factory-domain/sales/amendments/amendments
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
 import { samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { orderEndedWords, words, type RecordAdapter } from '../../../platform/approvals-out/adapter'
-import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 // B-W2b-309
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatDate, formatMoney } from '@nexus/factory-domain/documents/format'
 import { NO_PRICES_WORDS } from '../order-price/ask'
 import { pricesIn } from '../order-price/shown'
 import { diffView } from './amend'
-import { orderChangedAgain } from './ask-revised'
+import { priceYesOpen } from '../orders-depth/approval'
+import { withdrawPriceQuestions } from './ask-revised'
 import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { ASKED_FOR_ACTION, namedByAsk, openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
@@ -94,6 +95,12 @@ async function pricesOf(client: Client, lines: readonly SnapshotLine[], nameOf: 
   })
 }
 
+/** Our own second person is asked about the price first (or said no to it): the customer is not asked now. */
+async function secondFirst(client: Client, orderId: string): Promise<string | null> {
+  const open = await priceYesOpen(client, orderId)
+  return open && SECOND_FIRST_WORDS[open].en
+}
+
 export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
   recordType: RECORD,
   kinds: ['REVISED_ORDER'],
@@ -115,7 +122,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
           ? `${order.number} waits for no re-acceptance any more.`
           : order.status === 'CLOSED' || order.status === 'CANCELLED'
             ? `${order.number} is ${order.status.toLowerCase()}.`
-            : null
+            : await secondFirst(client, order.id)
     return { companyId: order.companyId, siteId: null, partyId: order.partyId, label: { it: `${order.number} · revisione ${row.revision}`, en: `${order.number} · revision ${row.revision}` }, held, thread: { type: 'SalesOrder', id: order.id } }
   },
   async fileRecords(client, recordId) {
@@ -185,9 +192,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const row = await tools.tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: request.recordId }, select: { orderId: true, revision: true } })
     // One order, one question: this version shows every price of the order (content) and its yes is a yes to them, so a question about the prices alone
     // (sales/order-price: on the order, or on the request it was made from) has nothing left to ask. Whoever asks, it is taken back here.
-    const requests = await tools.tx.portalOrderRequest.findMany({ where: { salesOrderId: row.orderId }, select: { id: true } })
-    const prices = await tools.tx.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', status: 'OPEN', recordId: { in: [row.orderId, ...requests.map((entry) => entry.id)] } }, select: { id: true } })
-    for (const ask of prices) await withdrawOpenInCancel(tools, ask.id, tools.context.audience === 'office' ? tools.context.actorId : null, orderChangedAgain(row.revision, 'en'))
+    await withdrawPriceQuestions(tools, row.orderId, row.revision, tools.context.audience === 'office' ? tools.context.actorId : null, 'en')
     const { waiting, putBack } = await waitingChangesOf(tools.tx, row.orderId, row.revision)
     const names = waiting.map((change) => change.revision).filter((revision) => !putBack.has(revision) && revision !== putBackNow)
     tools.audit({ action: ASKED_FOR_ACTION, recordType: 'SalesOrder', recordId: row.orderId, companyId: request.companyId, after: { approvalRequestId: request.id, amendmentId: request.recordId, revision: row.revision, names }, reason: askedForWords(names) })

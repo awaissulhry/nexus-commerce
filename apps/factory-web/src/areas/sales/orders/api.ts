@@ -1297,7 +1297,7 @@ export type Amendment = z.infer<typeof amendmentSchema>
 
 // owr-s2-9w G2 (walks 44, 50; the server's walk-gaps-contract.ts askAcceptanceState, #2313): whether "Ask <customer> to accept" applies
 // now, else why not in the server's words (optional: an older answer has none — no button).
-export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable(), /* owr-s2-16 (owr-s2-9c #2353): what holds it, as a code */ heldCode: z.enum(['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer']).nullable().optional().catch(null) })
+export const askAcceptanceStateSchema = z.object({ may: z.boolean(), held: z.string().nullable(), /* owr-s2-16 (owr-s2-9c #2353): what holds it, as a code */ heldCode: z.enum(['closed', 'nothingSaved', 'accepted', 'waiting', 'second', 'secondNo', 'noBuyer']).nullable().optional().catch(null) })
 export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string(), reapprovalNeededAt: instant.nullable(), amendments: z.array(amendmentSchema), askAcceptance: askAcceptanceStateSchema.optional().catch(undefined) })
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 
@@ -1311,7 +1311,7 @@ export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSi
 // latest change saved WITHOUT the tick asks the customer after all, the SAME re-acceptance the tick starts (the order waits, the
 // REVISED_ORDER request, its e-mail to the customer's buyer only). POST /sales/orders/:orderId/ask-acceptance { version } (orders.manage;
 // the server's walk-gaps-contract.ts askAcceptanceContract). No words of the office go with it: the server writes the question.
-const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
+const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string().nullable(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
 export type AskAcceptanceAnswer = z.infer<typeof askAcceptanceAnswerSchema>
 export function askOrderAcceptance(api: ApiClient, orderId: string, version: number): Promise<AskAcceptanceAnswer> {
   return api.post(`${orderPath(orderId)}/ask-acceptance`, { body: { version }, schema: askAcceptanceAnswerSchema, idempotencyKey: newIdempotencyKey() })

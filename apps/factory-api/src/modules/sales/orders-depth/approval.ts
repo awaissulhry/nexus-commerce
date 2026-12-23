@@ -1,4 +1,5 @@
-import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { pricesMoved, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
+import { FIRST_PRICE_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
@@ -63,6 +64,8 @@ export interface OrderApprovalPlan {
   readonly requesterId: string | null
   /** Who decides it by the rule; null: nobody but the asker. */
   readonly approver: { readonly roleId: string | null; readonly userId: string | null } | null
+  /** The facts the rules that hold ask about. */
+  readonly fields: readonly string[]
 }
 
 /** The SALES_ORDER rules on the order as it will be made (see the file's head). `requesterId`: who asks (default: the person acting). */
@@ -74,10 +77,10 @@ export async function planOrderApproval(tools: CommandTools, input: { readonly c
 export async function orderRuleOf(db: Reader, input: { readonly companyId: string; readonly shape: OrderShape; readonly requesterId: string | null; readonly actorId: string | null }, now: Date): Promise<OrderApprovalPlan> {
   const { requesterId } = input
   const rules = await db.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: RULE_COLUMNS })
-  if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null }
+  if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null, fields: [] }
   const askers = [...new Set([requesterId, input.actorId].filter((id): id is string => id !== null))]
   const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, now)
-  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null }
+  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null, fields: [...new Set(choice.matched.flatMap((rule) => parseCondition(rule.condition)?.rows.map((row) => row.field) ?? []))] }
 }
 
 /**
@@ -140,21 +143,33 @@ export async function priceWholeOf(db: Reader, orderId: string): Promise<string[
   return whole
 }
 
-/** The facts of that whole, as the rules for a second person read them. */
-export async function wholeShapeOf(db: Reader, orderId: string): Promise<OrderShape> {
-  const rows = await db.salesOrder.findMany({ where: { id: { in: await priceWholeOf(db, orderId) } }, select: { id: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+/** One order of the whole as it stood before a change of it: its sum and its lines of then. */
+export interface OrderBefore {
+  readonly orderId: string
+  readonly netAmount: number
+  readonly lines: readonly { readonly id: string; readonly kind: string; readonly quantity: number; readonly unitPrice: string }[]
+}
+
+/** The facts of that whole, as the rules for a second person read them; `was`: with this order of it as it stood before. */
+export async function wholeShapeOf(db: Reader, orderId: string, was?: OrderBefore): Promise<OrderShape> {
+  const found = await db.salesOrder.findMany({ where: { id: { in: await priceWholeOf(db, orderId) } }, select: { id: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  const rows = found.map((row) => (row.id === was?.orderId ? { ...row, netAmount: was.netAmount } : row))
   const own = rows.find((row) => row.id === orderId)
   if (!own) throw new NotFoundError('Sales order not found.')
-  const shape = await orderShapeOf(db, own)
-  const parts = await Promise.all(rows.filter((row) => row.id !== orderId).map((row) => orderShapeOf(db, row)))
+  const shapeOf = (row: (typeof rows)[number]) => orderShapeOf(db, row, row.id === was?.orderId ? was.lines : undefined)
+  const shape = await shapeOf(own)
+  const parts = await Promise.all(rows.filter((row) => row.id !== orderId).map(shapeOf))
   return { ...shape, netAmount: rows.reduce((sum, row) => sum + row.netAmount, 0), lines: [...shape.lines, ...parts.flatMap((part) => part.lines)] }
 }
 
-/** Who changed the order last since a no: the one who said it, and then set the price themselves, is not asked about it. */
+/** Who moved a price of the order last since a no: the one who said it, and then set the price themselves, is not asked about it. Another day or address is no price. */
 async function changedSince(db: Reader, task: PriceTask): Promise<string | null> {
   if (task.decidedAt === null) return null
-  const change = await db.salesOrderAmendment.findFirst({ where: { orderId: { in: await priceWholeOf(db, task.recordId) }, createdAt: { gt: task.decidedAt } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdById: true } })
-  return change?.createdById ?? null
+  const whole = await priceWholeOf(db, task.recordId)
+  const changes = await db.salesOrderAmendment.findMany({ where: { orderId: { in: whole }, createdAt: { gt: task.decidedAt } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { createdAt: true, createdById: true, before: true, after: true } })
+  const change = changes.find((row) => pricesMoved(row.before as unknown as OrderSnapshot, row.after as unknown as OrderSnapshot)) ?? null
+  const first = await db.auditLog.findFirst({ where: { action: FIRST_PRICE_ACTION, recordType: 'SalesOrder', recordId: { in: whole }, at: { gt: task.decidedAt } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, actorId: true } })
+  return (first && (change === null || first.at > change.createdAt) ? first.actorId : change?.createdById) ?? null
 }
 
 /** A rule on the money of an order that has no price yet: who is asked once the price is there. Null: no such rule. */
@@ -173,8 +188,13 @@ export async function askOrderApproval(tools: CommandTools, orderId: string, pla
 }
 
 /** The order's shape from its rows (the request's re-read, the record's read): the same facts the plan saw. */
-export async function orderShapeOf(db: Reader, order: { readonly id: string; readonly partyId: string; readonly currency: string; readonly netAmount: number; readonly priorityLevel: string; readonly quoteVersionId: string | null }): Promise<OrderShape> {
-  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { kind: true, quantity: true, unitPrice: true, priceSteps: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+export async function orderShapeOf(db: Reader, order: { readonly id: string; readonly partyId: string; readonly currency: string; readonly netAmount: number; readonly priorityLevel: string; readonly quoteVersionId: string | null }, was?: OrderBefore['lines']): Promise<OrderShape> {
+  const stored = await db.salesOrderLine.findMany({ where: { orderId: order.id, ...(was ? { id: { in: was.map((line) => line.id) } } : { takenOut: false }) }, select: { id: true, kind: true, quantity: true, unitPrice: true, priceSteps: true, quoteLineId: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+  // A price typed later takes the line's own steps away (the database): the list price it is a discount of still stands on its quote line.
+  const quoted = stored.flatMap((line) => (line.priceSteps === null && line.quoteLineId !== null ? [line.quoteLineId] : []))
+  const ofQuote = new Map((quoted.length === 0 ? [] : await db.quoteLine.findMany({ where: { id: { in: quoted } }, select: { id: true, priceSteps: true } })).map((line) => [line.id, line.priceSteps]))
+  const stepsOf = new Map(stored.map((line) => [line.id, line.priceSteps ?? (line.quoteLineId === null ? null : (ofQuote.get(line.quoteLineId) ?? null))]))
+  const lines = was ?? stored
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
   return {
     currency: order.currency,
@@ -182,7 +202,7 @@ export async function orderShapeOf(db: Reader, order: { readonly id: string; rea
     customerCode: party?.code ?? null,
     priorityLevel: order.priorityLevel as SalesOrderPriorityLevel,
     fromQuote: order.quoteVersionId !== null,
-    lines: lines.map((line) => ({ kind: line.kind, quantity: line.quantity, unitPrice: line.unitPrice.toString(), priceSteps: line.priceSteps as unknown })),
+    lines: lines.map((line) => ({ kind: line.kind, quantity: line.quantity, unitPrice: line.unitPrice.toString(), priceSteps: (stepsOf.get(line.id) ?? null) as unknown })),
   }
 }
 

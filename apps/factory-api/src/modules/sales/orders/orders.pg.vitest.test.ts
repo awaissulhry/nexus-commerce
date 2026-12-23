@@ -416,6 +416,29 @@ describe('an order that waits for a second person since it was made: their yes l
       await admin('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [ruleId])
     }
   })
+
+  it('a rule on the discount holds after the Confirm too: half of the list price typed at the lines asks, a little less does not', async () => {
+    const quote = await acceptedQuote(undefined, { depositPct: null, depositKind: null })
+    const made = await one<{ id: string; status: string }>('SELECT id, status::text AS status FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.versionId])
+    expect(made.status).toBe('CONFIRMED')
+    const ruleId = newId()
+    await admin(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: over 20 % off', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u."tenantId" = $2 AND u.email = 'olga.orders@seed-a.example.com'`, [ruleId, T.a, companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'discountPct', operator: 'gt', value: '20' }] })])
+    // The list price each line was offered from (made up past the rules of the quote).
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "QuoteLine" SET "priceSteps" = jsonb_build_array(jsonb_build_object('kind', 'LIST', 'unitPrice', "unitPrice"::text)) WHERE "versionId" = $1`, [quote.versionId])
+    await admin('SET session_replication_role = DEFAULT')
+    const lines = await admin<{ id: string; price: string }>('SELECT id, "unitPrice"::float8::text AS price FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [made.id])
+    const asked = async (share: number) => {
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [made.id])
+      await as(owner, 'POST', `/sales/orders/${made.id}/amendments`, { version, reason: 'Made-up: another price', askCustomer: false, lines: lines.map((line) => ({ id: line.id, unitPrice: String(Number(line.price) * share) })) }, 201)
+      return (await admin(`SELECT id FROM "ApprovalTask" WHERE "recordId" = $1 AND status = 'PENDING'`, [made.id])).length
+    }
+    try {
+      expect([await asked(0.9), await asked(0.5)]).toEqual([0, 1])
+    } finally {
+      await admin('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [ruleId])
+    }
+  })
 })
 
 describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed); the first promise never changes', () => {

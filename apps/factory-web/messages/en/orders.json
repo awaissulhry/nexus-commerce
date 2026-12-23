@@ -3041,7 +3041,8 @@
       "until": "Until they answer, the row waits under Waiting on {customer}.",
       "go": "Ask {customer}",
       "doneEmail": "Asked {customer}: an e-mail went to {email}, and the task is in its portal.",
-      "donePortal": "Asked in {customer}'s portal: no e-mail address on file."
+      "donePortal": "Asked in {customer}'s portal: no e-mail address on file.",
+      "doneAfterYes": "A second person of the factory answers about the price first. {customer} is asked by itself, after their yes."
     },
     "menu": {
       "label": "More for this row",
@@ -3157,12 +3158,16 @@
       "chargeWaitsYes": "Charge added · the total went up: the order now waits for {customer}'s yes. Ask {customer} on Changes › Customer's agreement.",
       "plainEmail": "Saved · asked {customer} by e-mail.",
       "plainPortal": "Saved · asked in {customer}'s portal: no e-mail address on file.",
+      "plainAfterYes": "Saved. A second person of the factory answers first; {customer} is asked after their yes.",
       "changedEmail": "Saved · {changed} changed · asked {customer} by e-mail.",
       "changedPortal": "Saved · {changed} changed · asked in {customer}'s portal: no e-mail address on file.",
+      "changedAfterYes": "Saved · {changed} changed. A second person of the factory answers first; {customer} is asked after their yes.",
       "waitsEmail": "Saved · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "waitsPortal": "Saved · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "waitsAfterYes": "Saved · waiting for production: {waits} — decide on this page. A second person of the factory answers first; {customer} is asked after their yes.",
       "bothEmail": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked {customer} by e-mail.",
       "bothPortal": "Saved · {changed} changed · waiting for production: {waits} — decide on this page · asked in {customer}'s portal: no e-mail address on file.",
+      "bothAfterYes": "Saved · {changed} changed · waiting for production: {waits} — decide on this page. A second person of the factory answers first; {customer} is asked after their yes.",
       "askedAlready": "{customer} is asked already: the ask waits under Waiting on {customer}."
     },
     "request": {
