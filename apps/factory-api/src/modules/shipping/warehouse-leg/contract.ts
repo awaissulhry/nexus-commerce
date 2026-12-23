@@ -48,7 +48,7 @@ export const forwardContract = defineContract({
       forwardedWithoutLabel: z.boolean(),
       version: z.number().int(),
       /** What became of the new labels (null: this press printed none): those that did not come out, and why. */
-      newLabels: output({ ...newLabels, problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable() }).nullable(),
+      newLabels: output({ ...newLabels, /** The boxes whose label this press sent to a printer. */ sent: z.array(id()), problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable() }).nullable(),
     }),
   },
 })

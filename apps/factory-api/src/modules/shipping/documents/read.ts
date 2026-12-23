@@ -183,22 +183,33 @@ export async function papersOnShipments(db: Reader, shipmentIds: readonly string
   // Nothing was ever taken back: each is what its source says.
   if (!papers.some((paper) => paper.status === 'REMOVED')) return none
   const documents = new Map((await db.complianceDocument.findMany({ where: { id: { in: [...new Set(papers.map((paper) => paper.recordId))] } }, select: { id: true, styleId: true, kind: true, language: true, revision: true, status: true } })).map((row) => [row.id, row]))
-  const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: on } }, select: { shipmentId: true, workOrderId: true } })
+  const papersBySha = new Map<string, (typeof papers)[number][]>()
+  for (const paper of papers) papersBySha.set(paper.sha256, [...(papersBySha.get(paper.sha256) ?? []), paper])
+  // A customer may have thousands of shipments: only the goods of those that carry such a paper are read, and each is looked up once.
+  const carrying = files.filter((file) => papersBySha.has(file.sha256))
+  const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: [...new Set(carrying.map((file) => file.recordId))] } }, select: { shipmentId: true, workOrderId: true }, distinct: ['shipmentId', 'workOrderId'] })
   const orders = new Map((await db.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true } })).map((order) => [order.id, order]))
   const revisions = new Map((await db.styleRevision.findMany({ where: { id: { in: [...new Set([...orders.values()].flatMap((order) => (order.styleRevisionId ? [order.styleRevisionId] : [])))] } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision]))
-  const goods = lines.flatMap((line) => {
+  /** By shipment and product: the revisions its goods were made to (null: nobody said which). */
+  const goods = new Map<string, Set<number | null>>()
+  for (const line of lines) {
     const order = orders.get(line.workOrderId)
-    return order ? [{ shipmentId: line.shipmentId, styleId: order.styleId, revision: order.styleRevisionId ? (revisions.get(order.styleRevisionId) ?? null) : null }] : []
-  })
-  const isFor = (shipmentId: string, document: { readonly styleId: string; readonly revision: number }) => goods.some((piece) => piece.shipmentId === shipmentId && piece.styleId === document.styleId && (piece.revision === null || piece.revision === document.revision))
+    if (!order) continue
+    const key = `${line.shipmentId} ${order.styleId}`
+    goods.set(key, (goods.get(key) ?? new Set<number | null>()).add(order.styleRevisionId ? (revisions.get(order.styleRevisionId) ?? null) : null))
+  }
+  const isFor = (shipmentId: string, document: { readonly styleId: string; readonly revision: number }): boolean => {
+    const made = goods.get(`${shipmentId} ${document.styleId}`)
+    return made !== undefined && (made.has(null) || made.has(document.revision))
+  }
   // The day it was taken back is in the history of the paper: the file's own row may be written again.
   const backs = await db.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: [...documents.keys()] }, action: 'product.compliance.takeBackDocumentFile' }, select: { at: true, after: true }, orderBy: { at: 'asc' } })
   const takenBack = new Map(backs.map((row) => [(row.after as { fileId?: string } | null)?.fileId, row.at]))
   const wrong: WrongPaper[] = []
   const standsFor = new Map<string, readonly string[]>()
-  for (const file of files) {
-    const its = papers.flatMap((paper) => {
-      const document = paper.sha256 === file.sha256 ? documents.get(paper.recordId) : undefined
+  for (const file of carrying) {
+    const its = papersBySha.get(file.sha256)!.flatMap((paper) => {
+      const document = documents.get(paper.recordId)
       return document && isFor(file.recordId, document) ? [{ paper, document }] : []
     })
     const stands = its.filter(({ paper, document }) => paper.status === 'AVAILABLE' && (document.status === 'ISSUED' || document.status === 'SUPERSEDED')).map(({ document }) => document.id)

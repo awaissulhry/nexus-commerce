@@ -10,7 +10,7 @@ import { MAX_ANSWER } from './model'
 import { overviewOf } from './overview/model'
 import { DesignWindowBody, designHeld, designWindowProblem, type DesignWindowModel } from './view/DesignWindow'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
-import { OverviewTab, waitRowsOf } from './view/OverviewTab'
+import { designWordsOf, OverviewTab, waitRowsOf } from './view/OverviewTab'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -64,6 +64,19 @@ const windowModel = (over: Partial<DesignWindowModel> = {}): DesignWindowModel =
   const record = waiting()
   return { state: 'ready', head: 'Your order 12 · Race suits 2027', lines: record.lines, sheets: null, step: 'look', words: '', name: '', held: null, problem: null, busy: false, ...over }
 }
+
+describe('whose yes a design waits for', () => {
+  it('who may say yes reads that it is theirs; who may only look reads the names of who may', () => {
+    const at = (designWaitsFor: string[] | null | undefined, locale: 'en' | 'it' = 'en') => designWordsOf({ designWaitsFor }, orderWords(locale))
+    expect([at(null), at(undefined)]).toEqual([null, null])
+    expect(at(['Bianca'])).toBe('The design waits for the yes of Bianca')
+    expect(at(['Bianca', 'Bruna'], 'it')).toBe('Il disegno aspetta il sì di Bianca o Bruna')
+    expect(at([])).toBe('The design waits for a yes of your company')
+    const record = waiting()
+    const model = modelOf({ ...record, order: { ...record.order, designWaitsFor: ['Bianca'] } })
+    expect(rowsOf(model).you.find((row) => row.id === 'design')?.text).toBe('The design waits for the yes of Bianca')
+  })
+})
 
 describe('H4 — the order read names the design approval; the notice and the row open the window', () => {
   it('the read keeps designApproval.requestId (the server sends it since owr-s2-2); an older answer without it still reads', () => {

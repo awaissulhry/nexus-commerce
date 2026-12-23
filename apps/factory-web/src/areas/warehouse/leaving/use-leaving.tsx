@@ -130,7 +130,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             // The note or a box label did not come out of a printer: both open as one PDF.
             if (made.left && ((made.note.id !== null && !made.note.printed) || (made.labels.due && !made.labels.printed))) open.push(row.id)
             if (made.left && made.labels.due && !made.labels.printed) labels = true
-            if (made.left && made.labels.printed) void newLabelsCame(api, row.id).then((word) => (word === 'LATE' ? toast(t('door.box.notOut', { number: row.number }), 'danger', { duration: 15_000 }) : undefined))
+            if (made.left && made.labels.printed) void newLabelsCame(api, row.id, made.labels.boxIds ?? []).then((word) => (word === 'LATE' ? toast(t('door.box.notOut', { number: row.number }), 'danger', { duration: 15_000 }) : undefined))
             if (made.left) gone.push(row)
             else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {

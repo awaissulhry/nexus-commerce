@@ -263,6 +263,10 @@ describe('Waiting for you', () => {
     expect(waits.rows.map((entry) => entry.kind)).toEqual(['question', 'prices', 'deposit'])
     expect(waits.rows.flatMap((entry) => ('href' in entry ? [entry.href] : []))).toEqual([`${PREFIX}/agreed-prices?year=2027`, `${PREFIX}/documents?deposit=d1`])
     expect(waits.count).toBe(2 + 1 + 3 + 1)
+    // Who may not change a line is not asked for its leather: the page behind it would only say no.
+    const open = readOf([row(23, { lines: [line(1, { material: null, toTell: ['leather'] })] })])
+    expect(homeWaitsOf({ orders: open, tasks: [], prefix: PREFIX, locale: 'en' }).rows.map((entry) => entry.kind)).toEqual(['detail'])
+    expect(homeWaitsOf({ orders: open, tasks: [], prefix: PREFIX, locale: 'en', mayTell: false }).rows).toEqual([])
     // One that waits with an answer already is said by nobody: its order does not count it again.
     expect(homeWaitsOf({ orders: readOf([row(14, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: [], asks: [], about: [UUID(214)], prefix: PREFIX, locale: 'en' })).toEqual({ looks: [], rows: [], count: 0 })
     // One deposit, one row: its task is the same thing. The task of another deposit, not in the list, stays.

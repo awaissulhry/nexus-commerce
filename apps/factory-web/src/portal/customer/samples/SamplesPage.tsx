@@ -284,7 +284,7 @@ function SamplesContainer() {
   }
 
   // ── the band ──
-  const waitingCount = read.value?.waiting?.length ?? 0
+  const waitingCount = read.value?.mayApprove ? (read.value.waiting?.length ?? 0) : 0
   usePortalBand({
     ...samplesBandOf({
       t,
@@ -322,6 +322,7 @@ function SamplesContainer() {
         now: Date.now(),
         prefix: frame.prefix,
         waiting: value ? value.waiting : [],
+        mayDecide: value?.mayApprove ?? true,
         styles: value?.styles ?? [],
         rounds,
         roundsTotal: value?.rounds.length ?? 0,

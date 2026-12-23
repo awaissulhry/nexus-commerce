@@ -125,7 +125,7 @@ const forwardedSchema = z.object({
   forwardedAt: z.string(),
   forwardedWithoutLabel: z.boolean(),
   version: z.number(),
-  newLabels: z.object({ boxes: z.number(), missing: z.array(z.object({ seq: z.number() })), problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable().optional() }).nullable().optional(),
+  newLabels: z.object({ boxes: z.number(), missing: z.array(z.object({ seq: z.number() })), sent: z.array(z.string()).optional(), problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable().optional() }).nullable().optional(),
 })
 export type Forwarded = z.infer<typeof forwardedSchema>
 

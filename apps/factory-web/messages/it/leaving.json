@@ -126,7 +126,8 @@
       "byHand": "L’indirizzo è stato corretto a mano",
       "saidHand": "Dici che l’indirizzo è stato corretto a mano. Resta nella cronologia.",
       "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola.",
-      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
+      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”.",
+      "nothing": "Ora qui non c’è nessuna etichetta da stampare. Vai avanti: l’app controlla di nuovo."
     },
     "pack": {
       "name": "Cartellino, foglio e busta",

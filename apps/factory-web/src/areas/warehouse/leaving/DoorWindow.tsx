@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, boxesToPrint, printerSays, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, printerSays, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { OpenPoints } from './view/OpenPoints'
 import '../pack-window/pack-window.css'
@@ -73,6 +73,8 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const turns = useRef(0)
   /** The goods whose labels opened as a PDF: they are to be printed yet. */
   const [opened, setOpened] = useState<readonly string[]>([])
+  /** The goods of which nothing was left to print here, and no printer said why: the next press asks the app anew. */
+  const [nothing, setNothing] = useState<readonly string[]>([])
   /** The boxes this window sent already, by their goods: both buttons mean them again until their label came out. */
   const kept = useRef<Readonly<Record<string, readonly string[]>>>({})
   useEffect(() => () => void (turns.current = -1), [])
@@ -100,7 +102,9 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       for (const { item, solved } of line.of) {
         if (solved) continue
         const chosen = async () => {
-          const boxes = boxesToPrint(await readBoxLabel(api, item.id), kept.current[item.id] ?? [])
+          const read = await readBoxLabel(api, item.id)
+          const boxes = boxesToPrint(read, kept.current[item.id] ?? [])
+          if (boxes.length === 0 && !allCameOut(read)) setNothing((now) => [...now, item.id])
           kept.current = { ...kept.current, [item.id]: boxes }
           return boxes
         }
@@ -219,7 +223,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       // What the printer says, only of goods of this line whose labels this window sent.
       const here = line.of.some(({ item, solved }) => !solved && draft.printed.includes(item.id)) ? atPrinter : 'no'
       const word = line.done ? line.of.map(({ item }) => draft.said[solvedKey(item, code)]?.code).find((said) => said !== undefined) : undefined
-      const doneWords = word === BOX_LABEL_BY_HAND ? 'door.box.saidHand' : word === BOX_LABEL_NEW_ON ? 'door.box.saidNew' : word !== undefined ? 'door.box.said' : line.of.some(({ item }) => opened.includes(item.id)) ? 'door.box.opened' : 'door.box.done'
+      const doneWords = word === BOX_LABEL_BY_HAND ? 'door.box.saidHand' : word === BOX_LABEL_NEW_ON ? 'door.box.saidNew' : word !== undefined ? 'door.box.said' : line.of.some(({ item }) => opened.includes(item.id)) ? 'door.box.opened' : line.of.some(({ item }) => nothing.includes(item.id)) ? 'door.box.nothing' : 'door.box.done'
       const pdf = (
         <Button key="pdf" size="sm" variant={here === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
           {t('door.box.pdf')}

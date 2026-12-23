@@ -1,5 +1,6 @@
 import { allTaken, firstPicked, lotOfPicks, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
 import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type ComputedResult, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
+import { numbersAtStart, stillReady } from '@nexus/factory-domain/quality/release/numbers'
 import { isFourEyesLoosening, type FourEyesRule, type ReleaseCheckCode, type SecondPersonReason } from '@nexus/factory-domain/quality/release/rules'
 import type { Lot } from '../_shared/lots'
 import type { IncomingRow, InlineKind, InlineRow, WorkOrderPlans } from './depth/api'
@@ -384,10 +385,17 @@ export interface ReleaseDraft {
 }
 
 export const releaseDraftOf = (cell: Pick<FinalCell, 'releasable' | 'readySerials'>): ReleaseDraft => ({
-  quantity: String(cell.releasable),
-  serialIds: cell.readySerials.slice(0, cell.releasable).map((serial) => serial.id),
+  quantity: String(cell.readySerials.length > 0 ? numbersAtStart(cell).length : cell.releasable),
+  serialIds: numbersAtStart(cell),
   note: '',
 })
+
+/** The draft when the garments were read again: a number that is gone (released by another person meanwhile) leaves it. */
+export function draftOfNow(draft: ReleaseDraft, cell: Pick<FinalCell, 'readySerials'> | undefined): ReleaseDraft {
+  if (!cell || draft.serialIds.length === 0) return draft
+  const serialIds = stillReady(draft.serialIds, cell.readySerials)
+  return { ...draft, serialIds, quantity: String(serialIds.length) }
+}
 
 /** Whether the style traces each garment by serial (the cell has serials ready, or the gate names serials). */
 export const isSerialCell = (cell: Pick<FinalCell, 'readySerials' | 'checks'>): boolean =>

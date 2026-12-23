@@ -64,6 +64,11 @@
   white-space: nowrap;
 }
 
+/* on a phone each line is a card: what is ordered stands there whole, its grade, thickness and tolerance too */
+.nds-cardlist :is(.fw-pso-what-title, .fw-pso-what > .fw-pso-sub) {
+  white-space: normal;
+}
+
 .fw-pso-what-title {
   font-weight: var(--nds-font-weight-semibold);
 }

@@ -38,7 +38,7 @@ describe('owb-po-lm5 — the top bar', () => {
     const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</button>', html.indexOf('fw-ptop-bell')))
     expect(bell).toContain('nds-tbtn-badge')
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
-    expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
+    expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger-strong\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
     // N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS portal ones
     // (measured, below the bell at the top edge), so no inline hint sits above the bar.

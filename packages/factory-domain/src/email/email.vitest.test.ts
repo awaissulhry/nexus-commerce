@@ -1,3 +1,4 @@
+import { mailLink, mailText, mailWords } from './page'
 import { describe, expect, it } from 'vitest'
 import { compose, formatExpiry } from './compose'
 import { footerOf, legalBlock, privacyNoticeUrl, type CompanyLegal } from './footer'
@@ -206,7 +207,9 @@ describe('compose', () => {
     expect(en.subject).toBe('New password for Nexus Factory')
     expect(en.text).toContain('Privacy notice (GDPR art. 13-14)')
     expect(() => compose({ template: 'auth.password_reset', recipientName: 'Eva', link: 'javascript:alert(1)', expiresAt }, context)).toThrow(/http/)
-    expect(formatExpiry(expiresAt, 'it')).toBe('31/10/26, 10:00 (Europe/Rome)')
+    expect(formatExpiry(expiresAt, 'it')).toBe('31/10/26, 10:00 (ora italiana)')
+    expect(formatExpiry(expiresAt, 'en')).toMatch(/ \(Italian time\)$/)
+    expect(formatExpiry(expiresAt, 'en', 'America/New_York')).toMatch(/ \(America\/New_York\)$/)
   })
 })
 
@@ -274,5 +277,30 @@ describe('the MIME message', () => {
 
   it('refuses a line break smuggled into a header value', () => {
     expect(() => buildMime({ ...base, to: ['a@example.com\r\nBcc: eve@example.com'] })).toThrow(/line break/)
+  })
+})
+
+describe('one look for every mail (./page)', () => {
+  const site = 'https://portal.example.com/privacy/1'
+  const words = (body: string) => mailWords(body, { site, label: 'Open the page' })
+  it('a line that is only a link of ours is the button, its address small below; the words around it stay', () => {
+    const html = words('Hello,\n\nOpen the link by 28 Dec:\nhttps://portal.example.com/l#token=abc\n\nThank you.')
+    expect(html).toBe(mailText('Hello,') + mailText('Open the link by 28 Dec:') + mailLink('https://portal.example.com/l#token=abc', 'Open the page') + mailText('Thank you.'))
+    expect(html.match(/<a /g)).toHaveLength(1)
+  })
+  it('words and a link of ours on one line: the words are the button', () => {
+    expect(words('Answer in the portal: https://portal.example.com/p/orders')).toBe(mailLink('https://portal.example.com/p/orders', 'Answer in the portal'))
+  })
+  it('a link of another site, a list, and a mail without our site stay words', () => {
+    for (const body of ['https://evil.example.net/l', 'Press here: https://portal.example.com.evil.example.net/x', '- Q-1: https://portal.example.com/a/1', 'https://portal.example.com/a b']) expect(words(body), body).toBe(mailText(body))
+    expect(mailWords('https://portal.example.com/l', null)).toBe(mailText('https://portal.example.com/l'))
+  })
+  it('every character is escaped, in the words, the button and the address', () => {
+    expect(words('<b>Look</b>: https://portal.example.com/l?a=1&b="x"')).not.toMatch(/<b>|&b=|"x"/)
+  })
+  it('the mail of a question has its own words on the button', () => {
+    const mail = compose({ template: 'thread.message', body: 'Hello,\nhttps://portal.example.com/l#token=abc', senderName: null, companyName: 'Seed A', attachmentNames: [], linkLabel: 'Look and answer' }, { company: COMPANY, locale: 'en', privacyUrl: site })
+    expect(mail.html).toContain('>Look and answer</a>')
+    expect(mail.text).toContain('https://portal.example.com/l#token=abc')
   })
 })

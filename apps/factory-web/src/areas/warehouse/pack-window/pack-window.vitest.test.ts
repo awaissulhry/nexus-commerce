@@ -6,7 +6,9 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
-import { doorStopsOf } from '../leaving/door'
+import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
+import { packVersion } from './version-now'
+import type { ApiClient } from '../../../lib/api/client'
 import { bodyWith, notMade, packRound, type PackWork } from './round'
 import type { FinishInput } from './api'
 
@@ -77,6 +79,16 @@ describe('more than one box', () => {
     expect(kept.boxes.map((box) => box.weight)).toEqual(['1.5', '2.5', '2.4'])
     expect(contentsOf(now, kept.boxes)[2]).toHaveProperty('jacket-L')
     expect(kept).toMatchObject({ kind: 'OUR_DRIVER', leaves: true })
+  })
+  it('a label printed at the door moved the shipment on: the press names the new version only while the boxes are the ones it shows', async () => {
+    const now = (boxes: typeof THREE_PACKED.boxes) => ({ get: () => Promise.resolve({ ...THREE_PACKED, shipment: { ...THREE_PACKED.shipment!, version: 9 }, boxes }) }) as unknown as ApiClient
+    const printed = { ...EMPTY_DRAFT, printed: ['sh-1'] }
+    const same = now(THREE_PACKED.boxes)
+    expect([await packVersion(same, printed, 'sh-1', THREE_PACKED, 4), await packVersion(same, EMPTY_DRAFT, 'sh-1', THREE_PACKED, 4), await packVersion(same, null, 'sh-1', THREE_PACKED, 4)]).toEqual([9, 4, 4])
+    // The phone closed box 3 with another weight meanwhile: the old version, and the server refuses it.
+    const other = now(THREE_PACKED.boxes.map((box) => (box.seq === 3 ? { ...box, grossWeightKg: '2.4000' } : box)))
+    expect(await packVersion(other, printed, 'sh-1', THREE_PACKED, 4)).toBe(4)
+    expect(await packVersion({ get: () => Promise.reject(new Error('offline')) } as unknown as ApiClient, printed, 'sh-1', THREE_PACKED, 4)).toBe(4)
   })
   it('never holds more than there is', () => {
     const boxes = putIn(anotherBox(FACTS, draft().boxes), draft().boxes[0]!.key, 'jacket-L', 99)

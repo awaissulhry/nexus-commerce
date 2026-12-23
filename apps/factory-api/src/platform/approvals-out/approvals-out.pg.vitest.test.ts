@@ -236,11 +236,12 @@ describe('a sample asked on an order, answered by link with changes and a marked
     // number (the seed's order may have none yet: "—"), never the office's series; the revision words of a revised order stay.
     const order = await one<{ number: string; customerSeq: number | null }>('SELECT number, "customerSeq" FROM "SalesOrder" WHERE id = $1', [pricing.money.sales.orderId])
     const mine = order.customerSeq === null ? '—' : `#${order.customerSeq}`
+    const named = order.customerSeq === null ? '—' : `your order ${order.customerSeq}`
     const receipt = textOf(lastMail('approvals.receipt', BRAND_QA)!.raw)
-    expect(receipt).toContain(`we received your answer on sample, ${mine}, for `)
+    expect(receipt).toContain(`we received your answer on sample, ${named}, for `)
     expect(receipt).not.toContain(order.number)
     const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.receipt' AND "recordId" = $1`, [requestId])
-    expect(subject.subject).toBe(`Receipt of your answer: sample — ${mine}`)
+    expect(subject.subject).toBe(`Receipt of your answer: sample — ${named.replace(/^y/, 'Y')}`)
     expect(message.bodyText.split('\n')[0]).toBe(`Sample · ${mine}`)
     expect(message.bodyText).not.toContain(order.number)
     // ---- end fix-pr-10
@@ -622,7 +623,7 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       // gh-s1-walk2-order (E16): the request mail — its subject and its text — names the customer's own number, never the office's.
       const mailed = lastMail('approvals.request', BRAND_QA)!
       const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.request' AND "recordId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'APPROVAL')`, [id])
-      expect(subject.subject, recordType).toContain(` — ${mine} — `)
+      expect(subject.subject, recordType).toContain(recordType === 'Quote' ? ` — Your quote ${quote.customerSeq} — ` : ` — Your order ${order.customerSeq} — `)
       expect(subject.subject, recordType).not.toContain(office)
       expect(textOf(mailed.raw), recordType).toContain(asked)
       expect(textOf(mailed.raw), recordType).not.toContain(office)

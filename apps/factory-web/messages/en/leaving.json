@@ -126,7 +126,8 @@
       "byHand": "The address was put right by hand",
       "saidHand": "You say the address was put right by hand. The history keeps it.",
       "opened": "The PDF is open. Print it and put it on the box.",
-      "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
+      "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”.",
+      "nothing": "There is no label to print here now. Go on: the app looks at it again."
     },
     "pack": {
       "name": "Tag, paper and bag",

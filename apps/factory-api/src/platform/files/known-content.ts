@@ -85,8 +85,9 @@ async function twinsOf(client: Reader, sha256: string, besides: readonly string[
 /** Those of these files that are the picture of an order or a sent order. */
 export async function picturesAmong(client: Reader, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const where = { where: { pictureFileId: { in: [...ids] } }, select: { pictureFileId: true } } as const
-  return new Set([...(await client.salesOrder.findMany(where)), ...(await client.portalOrderRequest.findMany(where))].flatMap((row) => (row.pictureFileId ? [row.pictureFileId] : [])))
+  const where = { pictureFileId: { in: [...ids] } }
+  const rows = [...(await client.salesOrder.findMany({ where, select: { pictureFileId: true } })), ...(await client.portalOrderRequest.findMany({ where, select: { pictureFileId: true } }))]
+  return new Set(rows.flatMap((row) => (row.pictureFileId ? [row.pictureFileId] : [])))
 }
 
 /** The copies that went with a question to another customer, of a picture that is nobody's but ours (a colour card, a leather): asking the next one is daily work. */

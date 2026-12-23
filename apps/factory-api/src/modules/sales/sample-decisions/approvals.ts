@@ -10,6 +10,7 @@ import type { CutStart } from '@nexus/factory-domain/sales/change-requests/rules
 import { OPEN_ORDER_STATUSES, type GateKind } from '@nexus/factory-domain/planning/milestones/rules'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools } from '../../../core/command'
+import { ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
 import { words, type ApprovalRecord, type RecordAdapter, type RecordReverseFacts, type RequestRef, type ReverseInput } from '../../../platform/approvals-out/adapter'
 import { readCuts } from '../change-requests/store'
 import { readRoundRow, type Reader } from '../samples/store'
@@ -201,7 +202,8 @@ export const SAMPLE_ROUND_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     if (!round) return null
     const waiting = await waitingRequest(client, 'SampleRound', round.id)
     const held = askRefusal({ number: round.number, stage: round.stage as SampleStage, partyId: round.partyId }, waiting)
-    return { companyId: round.companyId, siteId: null, partyId: round.partyId, label: roundWords(round), held: held?.message ?? null, thread: { type: SAMPLE_ROUND_RECORD, id: round.id } }
+    const order = round.partyId ? (await ordersOfRounds(client, round.partyId, [round.id])).get(round.id) : undefined
+    return { companyId: round.companyId, siteId: null, partyId: round.partyId, label: roundWords(round), held: held?.message ?? null, thread: { type: SAMPLE_ROUND_RECORD, id: round.id }, ...(order ? { order: { type: 'SalesOrder', id: order.id } } : {}) }
   },
   async fileRecords(client, recordId) {
     const round = await readRoundRow(client, recordId)

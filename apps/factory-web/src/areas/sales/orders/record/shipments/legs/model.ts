@@ -90,8 +90,9 @@ export function sendOnBody(leg: Pick<Leg, 'version'>, overrides: readonly OrderW
 export const opensNewLabels = (leg: Pick<Leg, 'newLabel'>): boolean => leg.newLabel != null && leg.newLabel.missing.length > 0 && !leg.newLabel.prints
 
 /** What the message says of them: put the new paper over the old one, or which boxes have none yet. */
-export function newLabelSaid(boxes: number, missing: readonly { readonly seq: number }[]): Said | null {
-  if (boxes === 0) return null
+/** `sent`: the boxes whose label the press sent to the printer there (absent: it opened as a PDF, or an older answer). None sent and none missing: each has its label already, and there is nothing to say. */
+export function newLabelSaid(boxes: number, missing: readonly { readonly seq: number }[], sent?: readonly string[]): Said | null {
+  if (boxes === 0 || (sent?.length === 0 && missing.length === 0)) return null
   return missing.length === 0 ? { key: 'leg.newLabel.over', params: { count: boxes } } : { key: 'leg.newLabel.missing', params: { count: missing.length, boxes: missing.map((box) => box.seq).join(', ') } }
 }
 

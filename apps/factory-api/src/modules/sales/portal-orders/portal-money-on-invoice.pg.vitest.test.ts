@@ -37,6 +37,7 @@ const companyA = seedUuid(NS, 'company:A')
 const P1 = seedUuid(NS, 'party:P1')
 const BUYER = 'bea.buyer@on-invoice.example.com'
 let buyer: Browser
+let monthlyOrders: readonly string[] = []
 let invoiced = ''
 let notInvoiced = ''
 
@@ -90,6 +91,7 @@ beforeAll(async () => {
   const terms = await buyer.get('/portal/terms?locale=en')
   expect((await buyer.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
   invoiced = monthly.salesOrderIds[0]
+  monthlyOrders = monthly.salesOrderIds
   const others = await admin<{ id: string }>(
     `SELECT so.id FROM "SalesOrder" so WHERE so."tenantId" = $1 AND so."partyId" = $2 AND so.status NOT IN ('CANCELLED', 'CLOSED') AND so.id <> ALL($3::uuid[])
        AND NOT EXISTS (SELECT 1 FROM "Invoice" i WHERE i."salesOrderId" = so.id AND i.status <> 'DRAFT') ORDER BY so.number LIMIT 1`,
@@ -126,6 +128,9 @@ describe('owr-s1-money: a step paid on the invoice is due from its invoice (P: t
     }
     const rest = async () => (await money()).plan.find((step: Json) => step.id === 'REST') as Json
     const invoice = (await money()).invoices.find((row: Json) => row.kind === 'INVOICE') as Json
+    // One bill for the month's orders: its whole sum stands on each of them, so it says for how many.
+    expect(monthlyOrders.length).toBeGreaterThan(1)
+    expect(invoice.orders).toBe(monthlyOrders.length)
     const termsDay = seedDay('2026-11-30')
     const dayOf = (day: string) => `UPDATE "Invoice" SET "paymentTerms" = jsonb_set("paymentTerms", '{installments,0,dueDate}', '"${day}"') WHERE id = '${invoice.id}'`
     expect(await rest()).toMatchObject({ kind: 'REST', due: termsDay, state: 'PART_PAID' })

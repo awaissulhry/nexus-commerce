@@ -20,6 +20,13 @@ type Client = FactoryClient | CommandTx
 /** The records labelled here. */
 export const SAMPLE_RECORDS: ReadonlySet<string> = new Set([SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD])
 
+/** The order of its customer a sample round is for: the one whose gate waits for it (the first, when two do), by round. The party's own orders only. */
+export async function ordersOfRounds(client: Client, partyId: string, roundIds: readonly string[]): Promise<Map<string, { readonly id: string; readonly customerSeq: number | null }>> {
+  if (roundIds.length === 0) return new Map()
+  const gates = await client.orderGate.findMany({ where: { sampleRoundId: { in: [...roundIds] }, salesOrder: { partyId } }, select: { sampleRoundId: true, salesOrder: { select: { id: true, customerSeq: true } } }, orderBy: [{ salesOrderId: 'desc' }] })
+  return new Map(gates.flatMap((gate) => (gate.sampleRoundId ? [[gate.sampleRoundId, gate.salesOrder] as const] : [])))
+}
+
 const present = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((value): value is string => value !== null))]
 
 export async function sampleLabelsOf(client: Client, partyId: string | null, records: readonly { readonly type: string; readonly id: string }[]): Promise<(type: string, id: string) => Words | null> {

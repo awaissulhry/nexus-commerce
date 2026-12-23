@@ -1,3 +1,4 @@
+import { wideStore } from '../store'
 import type { AdapterAccount } from '@nexus/factory-domain/ports/provider'
 import type { CommandCaller } from '../../../core/command'
 import { gatewayAccount, ProviderError, type Gateway } from '../../gateway/gateway'
@@ -38,10 +39,10 @@ export function multipartStorage(gateway: Gateway, adapters: FileStoreAdapters):
   }
 
   return Object.freeze({
-    start: (caller, accountId, target) =>
-      gateway.call(gatewayAccount(caller, accountId), { name: 'files.multipart_start', idempotent: false, request: { key: target.key, contentType: target.contentType } }, (call) =>
-        adapterFor(call.account).startMultipart(call, target),
-      ),
+    async start(caller, accountId, target) {
+      await wideStore(caller, accountId)
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.multipart_start', idempotent: false, request: { key: target.key, contentType: target.contentType } }, (call) => adapterFor(call.account).startMultipart(call, target))
+    },
     presignParts: (caller, accountId, targets) =>
       gateway.call(
         gatewayAccount(caller, accountId),
