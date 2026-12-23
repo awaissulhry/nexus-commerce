@@ -32,6 +32,7 @@ import type { CallsStripProps } from '../../calls/view/CallsStrip'
 import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
 import { DeviceHurtSaid } from '../../calls/view/DeviceHurtSaid'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
+import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
 
 /**
@@ -109,9 +110,9 @@ export interface FrameModel {
   /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
-  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
+  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string | null } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string | null; readonly unsent: TickState | null; readonly onceMore?: string | null; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -413,10 +414,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           </div>
         </div>
       </Modal>
-      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
+      <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog" help={false}>
         <div className="fw-floor-dialog-body">
           {hurtCard(false)}
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
+          {/* The card of a person hurt says the number itself. */}
+          {frame.deviceHurt ? null : <EmergencyLine />}
           <p className="fw-floor-dialog-line fw-floor-muted">{t(frame.deviceHurt ? 'frame.helpDialog.else' : 'frame.helpDialog.later')}</p>
           <div className="fw-floor-dialog-actions">
             <FloorButton size="lg" variant="primary" icon={<X />} onClick={() => send({ type: 'help', open: false })}>

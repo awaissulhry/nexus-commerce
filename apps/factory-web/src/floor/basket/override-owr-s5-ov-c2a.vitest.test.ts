@@ -16,6 +16,7 @@ import { BasketDock, type BasketDockModel } from './dock/BasketDock'
 import { basketRead, FRAME, STITCHING } from './fixtures'
 import { deptOf, dockOf, elsewhereOf, qualityOf, stepBarOf, viewOf } from './model'
 import { heldActOf, sendHeldAct } from './override'
+import { enteredOf } from '../tasks/lineview/api'
 import { BasketPageView, type BasketPageViewModel } from './page/view/BasketPageView'
 import { refusalWordsOf } from './refusal'
 import { STEPS_READY } from './steps'
@@ -135,8 +136,23 @@ describe('owr-s5-ov-c2a (C35) — the refused try and the override are ONE act: 
 
     const signed = office(() => ({ scan: { id: 'scan-77', serverTime: '2026-12-04T08:00:00.000Z' } }))
     const answer = await sendHeldAct(signed.api, held, { lead: { badgeCode: 'TL-0007' }, pin: PIN, reasonCode: 'EARLIER_LATE' })
-    expect(answer).toEqual({ ok: true, value: { scanId: 'scan-77' } })
+    expect(answer).toEqual({ ok: true, value: { scanId: 'scan-77', groupId: null, countAsked: false } })
     expect(signed.writes).toEqual([{ method: 'POST', path: '/production/guards/override', body: { report: { ...DONE_BODY, clientScanId: ID }, lead: { badgeCode: 'TL-0007', pin: PIN }, reasonCode: 'EARLIER_LATE' }, key: ID }])
+  })
+
+  it('a Done of a basket that had come back, with the PIN: the office moved it on and wrote no scan — the good end, and the Undo takes that move back', async () => {
+    const held = heldActOf('report', { clientScanId: ID, body: DONE_BODY }, refused('PREVIOUS_NOT_REPORTED'))!
+    const sign = { lead: { badgeCode: 'TL-0007' }, pin: PIN, reasonCode: 'EARLIER_LATE' }
+    const moved = await sendHeldAct(office(() => ({ scan: null, replayed: false, moved: true, to: 'op-30', movedGroupId: 'group-5', countAsked: false, override: null })).api, held, sign)
+    expect(moved).toEqual({ ok: true, value: { scanId: null, groupId: 'group-5', countAsked: false } })
+    // Something in it was bad: the new count is asked, the basket stays.
+    const asked = await sendHeldAct(office(() => ({ scan: null, replayed: false, moved: false, to: null, movedGroupId: null, countAsked: true, override: null })).api, held, sign)
+    expect(asked).toEqual({ ok: true, value: { scanId: null, groupId: null, countAsked: true } })
+  })
+
+  it('a Done entered for somebody else: with a report its Undo, without one the entry alone', () => {
+    expect(enteredOf({ scan: { id: 'scan-9', serverTime: '2026-12-04T08:00:00.000Z' } }, 'client-1')).toEqual({ scanId: 'scan-9', clientScanId: 'client-1' })
+    expect(enteredOf({ scan: null, movedGroupId: 'group-5' }, 'client-1')).toBeNull()
   })
 
   it('a Start refused NOT_QUALIFIED: the same Start again to /production/terminal/start/override, with the name picked, "Other" and its words', async () => {
@@ -147,7 +163,7 @@ describe('owr-s5-ov-c2a (C35) — the refused try and the override are ONE act: 
 
     const signed = office(() => TIMING)
     const answer = await sendHeldAct(signed.api, held, { lead: { workerId: 'w-lead-1' }, pin: PIN, reasonCode: 'OTHER', note: 'Covers the line today.' })
-    expect(answer).toEqual({ ok: true, value: { scanId: null } })
+    expect(answer).toEqual({ ok: true, value: { scanId: null, groupId: null, countAsked: false } })
     expect(signed.writes).toEqual([{ method: 'POST', path: '/production/terminal/start/override', body: { start: { ...START_BODY, clientScanId: ID }, lead: { workerId: 'w-lead-1', pin: PIN }, reasonCode: 'OTHER', note: 'Covers the line today.' }, key: ID }])
   })
 

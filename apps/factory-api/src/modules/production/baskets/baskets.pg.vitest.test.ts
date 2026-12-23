@@ -121,7 +121,7 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 // owr-s5-c15-fold (pin moved; C12, C13, C19): + `passes` (the passes given for the basket here, and what the reader may pass).
 // `check` (how the final check is done here, this reader's rights in it, the check that stands) is answered to who reads inspections only;
 // `sentBack` (what Quality said is wrong) to whoever may open the basket and mends it.
-const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'sentBack', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
+const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'inspection', 'helpsTeam', 'sentBack', 'countWaits', 'countRefused', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
 const BASKET_FIELDS = ['id', 'code', 'quantity', 'atStep', 'toMeasure', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
@@ -1256,7 +1256,7 @@ describe('owr-s5-24 step 9 (a) — `can.start` says what the START will do (W-93
 
   beforeAll(async () => {
     // The phone stands in no department here (earlier cases picked one): its pick never decides these cases.
-    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL, "placeToldAt" = NULL WHERE id = $1', [A.phoneSession])
     // A1 names workers: the team leader who moves the baskets back acknowledged the information notice too (the seeds: the operator only).
     await admin(
       'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
@@ -1444,7 +1444,7 @@ describe('owr-a-f8s — the board card: who set its step by hand, its next depar
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, $4, 'ACTIVE', now())`, [moverId, A.tenant, `f8s-mover-${run}@example.test`, MOVER])
     // The phone stands in no department (earlier cases picked one); the team leader who moves on the floor acknowledged the information
     // notice too (A1 names workers; the seeds: the operator only) — as owr-s5-24's cases above.
-    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL, "placeToldAt" = NULL WHERE id = $1', [A.phoneSession])
     await admin(
       'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
       [A.lead, A.operator],

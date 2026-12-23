@@ -132,7 +132,7 @@ describe('owr-s5-pr2a (C22) — the window over the Operation screen', () => {
     expect(html).toContain('data-window="open"')
     expect(html).toContain('Do it anyway?')
     expect(html).toContain('Another bundle runs on your name: it is paused first.')
-    expect(html).toContain('Helping another line')
+    expect(html).toContain('The other basket has to wait')
     expect(html).toContain('>Start<')
     expect(draw(createElement(OperationView, { model: model(null) }))).not.toContain('Do it anyway?')
     expect(draw(createElement(OperationView, { model: model({ warnings: [{ code: 'BUNDLE_RUNNING', words: 'x' }], words: 'Pulizia', busy: false }) }), 'it')).toContain('Procedere comunque?')

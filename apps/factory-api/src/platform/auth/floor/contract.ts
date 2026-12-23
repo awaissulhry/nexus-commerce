@@ -82,6 +82,8 @@ const sessionTimes = output({
    * started by a badge alone, or a PIN proved too long ago.
    */
   stepUpUntil: instant().nullable(),
+  /** Until when that PIN signs normal quality checks (./step-up.ts requireFloorCheckPin). Left out where it is not read: a sign-in, a switch. */
+  checkUntil: instant().nullable().optional(),
 })
 
 // ---- the floor (an enrolled device) ----
@@ -237,7 +239,7 @@ export const kioskCheckContract = defineContract({
 /** The signed-in worker proves their PIN again: signing acts and My day open until `stepUpUntil`. */
 export const floorStepUpContract = defineContract({
   body: input({ pin }),
-  response: { 200: output({ stepUpUntil: instant() }) },
+  response: { 200: output({ stepUpUntil: instant(), checkUntil: instant() }) },
 })
 
 // ---- the Office: devices ----

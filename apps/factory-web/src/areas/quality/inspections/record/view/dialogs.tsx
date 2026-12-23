@@ -355,7 +355,7 @@ export function ReleaseModal({
 
 // ---- the sampling plan ---------------------------------------------------------------------------------------------------------
 
-export function PlanModal({ open, draft, busy, problem, onDraft, onSave, onClose }: { open: boolean; draft: PlanDraft; busy?: boolean; problem?: string | null; onDraft: (draft: PlanDraft) => void; onSave: () => void; onClose: () => void }) {
+export function PlanModal({ open, byBasket = false, draft, busy, problem, onDraft, onSave, onClose }: { open: boolean; /** Its baskets are its lot: the number is not typed. */ byBasket?: boolean; draft: PlanDraft; busy?: boolean; problem?: string | null; onDraft: (draft: PlanDraft) => void; onSave: () => void; onClose: () => void }) {
   const t = useT('quality')
   const problems = planProblems(draft)
   const held = busy ? t('common.working') : problems.length > 0 ? t(problems[0]!) : null
@@ -385,7 +385,7 @@ export function PlanModal({ open, draft, busy, problem, onDraft, onSave, onClose
     >
       <div className="fw-q-form">
         <div className="fw-q-form-three">
-          {field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}
+          {byBasket ? null : field('lotSize', t('new.lotSize'), t('new.lotSizeHint'))}
           {field('sampleSize', t('new.sampleSize'), t('new.sampleSizeHint'))}
           {field('inspectionLevel', t('new.level'), t('new.levelHint'), 'text')}
         </div>

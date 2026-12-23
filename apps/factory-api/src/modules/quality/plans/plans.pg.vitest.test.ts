@@ -301,12 +301,12 @@ describe('approval by a second person (QHS-016)', () => {
     const made = await as(qa1, 'POST', '/quality/plans', { companyId: A.companyA, code: 'CUT-QA', stage: 'CUTTING', name: 'Cutting, by quality', startFrom: { kind: 'STARTER', code: 'CUT-PANELS' } }, 201)
     const planId = made.plan.id
     const draftId = made.current.id
-    expect(made.may.approveHeld).toBe('You wrote version 1: a second person approves it (QHS-016).')
+    expect(made.may.approveHeld).toBe('You wrote version 1: a second person approves it.')
     // Without a fresh code: the step-up first.
     const noCode = await qa1.browser.send('POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: made.current.version }, { headers: { 'idempotency-key': freshKey() } })
     expect(noCode.status).toBe(403)
     const own = await approve(qa1, planId, draftId, 409)
-    expect(own.error.issues[0]).toEqual({ path: 'refusal/AUTHOR', message: 'You wrote version 1: a second person approves it (QHS-016).' })
+    expect(own.error.issues[0]).toEqual({ path: 'refusal/AUTHOR', message: 'You wrote version 1: a second person approves it.' })
     // qa2 changes the draft: then qa2 is no second person either.
     const { version } = await as(qa2, 'GET', `/quality/plans/${planId}/versions/${draftId}`)
     await as(qa2, 'PUT', `/quality/plans/${planId}/versions/${draftId}`, { version: version.version, changeNote: 'Notches checked too.' })

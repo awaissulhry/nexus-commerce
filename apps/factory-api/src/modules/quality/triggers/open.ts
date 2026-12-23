@@ -5,7 +5,9 @@ import type { InspectionLevel } from '@nexus/factory-domain/quality/aql/iso2859'
 import type { Chip } from '@nexus/factory-domain/quality/plans/rules'
 import { acceptanceOf, aqlStored, levelText } from '@nexus/factory-domain/quality/aql/sampling'
 import { fixedSampling } from '@nexus/factory-domain/quality/final/plan'
-import { aqlText, lotFinishedCheck, planProblems, type SamplingPlan } from '@nexus/factory-domain/quality/final/rules'
+import type { LotBasket } from '@nexus/factory-domain/quality/final/lots'
+import type { Prisma } from '@nexus/factory-db'
+import { aqlText, planProblems, type SamplingPlan } from '@nexus/factory-domain/quality/final/rules'
 import { garmentsToInspect } from '@nexus/factory-domain/quality/queue/rules'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 import { dueAtOf, RECORD_KIND_WORDS, skipWords, type RecordKind, type SkipReason, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
@@ -14,7 +16,8 @@ import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/nu
 import { scanProgressOf } from '../../production/scans/progress'
 import { aqlPlanFor } from '../aql/chain'
 import { standingChecksOfBaskets } from '../final/basket-check'
-import { releasedPerCell } from '../final/store'
+import { lockFinalInspections, releasedPerCell } from '../final/store'
+import { atQuality, freeBaskets } from '../final/waits-inspection'
 import { holdOnInspection } from '../holds/checks'
 import type { BundleSubject, LotSubject, Subject, WorkshopSubject } from './facts'
 import { becauseWords, OPENED_ACTION, SKIPPED_ACTION, TRIGGER_RECORD, type PlanFacts, type TriggerRow } from './store'
@@ -57,9 +60,6 @@ export const lockIncomingSubject = (tx: Tx, subjectId: string) =>
 export const lockWorkOrderChecks = (tx: Tx, workOrderId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.inprocess-check', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
-/** B-W2b-213: one final inspection opened by rule at a time per work order (two packing reports never open two). */
-export const lockFinalSubject = (tx: Tx, workOrderId: string) =>
-  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.final-inspection', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
 /**
  * Somebody with the right let this work order go on without its first piece (HoldPass FIRST_PIECE; production/baskets/pass.ts): one
@@ -263,7 +263,7 @@ export async function openInProcess(tools: Tools, opening: Opening & { readonly 
  */
 export async function openFinal(tools: Tools, opening: Opening, subject: BundleSubject): Promise<Outcome> {
   const { tx, now } = tools
-  await lockFinalSubject(tx, subject.workOrderId)
+  await lockFinalInspections(tx, subject.workOrderId)
   const order = await tx.workOrder.findUnique({ where: { id: subject.workOrderId }, select: { id: true, number: true, status: true, siteId: true, companyId: true, styleId: true } })
   if (!order || !(RELEASE_STATUSES as readonly string[]).includes(order.status)) return skip(tools, opening, subject, 'WORK_ORDER_HELD')
   // B-W2a-F1's hook (wave 5's Inspection_awaits_hold): a work order on hold has its garments inspected after the hold.
@@ -275,10 +275,13 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
   const released = [...(await releasedPerCell(tx, cells.map((cell) => cell.id))).values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
   // Garments judged already wait for no inspection: those of an open one, and a basket passed whose release waits (a paper, a second person).
   // A basket that went back since its check waits for a new one: its check does not count here (quality/final/basket-check.ts).
-  const judged = await tx.inspection.findMany({ where: { workOrderId: order.id, OR: [{ status: 'OPEN' }, { status: 'PASSED', bundleId: { not: null }, releases: { none: {} } }] }, select: { id: true, status: true, bundleId: true, lotSize: true } })
+  const judged = await tx.inspection.findMany({ where: { workOrderId: order.id, OR: [{ status: 'OPEN' }, { status: 'PASSED', bundleId: { not: null }, releases: { none: {} } }] }, select: { id: true, status: true, bundleId: true, lotSize: true, lotBaskets: true } })
   const standing = await standingChecksOfBaskets(tx, [...new Set(judged.flatMap((row) => (row.status === 'PASSED' && row.bundleId ? [row.bundleId] : [])))].map((bundleId) => ({ bundleId, workOrderId: order.id })))
   const inOpen = judged.reduce((sum, row) => sum + (row.status === 'OPEN' || standing.get(row.bundleId!)?.inspectionId === row.id ? row.lotSize : 0), 0)
-  const waiting = garmentsToInspect({ finished, released, inOpenInspections: inOpen })
+  if (garmentsToInspect({ finished, released, inOpenInspections: inOpen }) < 1) return skip(tools, opening, subject, 'NOTHING_WAITING')
+  // It looks at the baskets that are there now and that no other inspection looks at; they are its lot.
+  const baskets = freeBaskets((await atQuality(tx, [order.id]))[0], judged.filter((row) => row.status === 'OPEN'))
+  const waiting = baskets.reduce((sum, basket) => sum + basket.garments, 0)
   if (waiting < 1) return skip(tools, opening, subject, 'NOTHING_WAITING')
   const version = await versionNow(tx, opening.plan)
   if (!version) return skip(tools, opening, subject, 'NO_APPROVED_VERSION')
@@ -294,8 +297,8 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
     plan = { lotSize: waiting, sampleSize: answer.plan.sampleSize, inspectionLevel: levelText(answer.plan.level as InspectionLevel), aqlMajor: aql('MAJOR'), aqlMinor: aql('MINOR'), acceptMajor: accept.acceptMajor, acceptMinor: accept.acceptMinor }
     profile = { id: answer.profile.id, codeLetter: answer.plan.codeLetter }
   }
-  // owr-ov-d1 (BLOCKS D2): a rule never passes a warning — a lot above the garments scanned as finished waits for a person.
-  if (planProblems(plan, { pieces }).length > 0 || lotFinishedCheck(plan.lotSize, finished) !== null) return skip(tools, opening, subject, 'NOTHING_WAITING')
+  // owr-ov-d1 (BLOCKS D2): a rule never passes a warning. Its lot is what stands in its baskets, so it is never above what was made.
+  if (planProblems(plan, { pieces }).length > 0) return skip(tools, opening, subject, 'NOTHING_WAITING')
   const id = newId()
   let number: string
   try {
@@ -315,6 +318,7 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
       workOrderId: order.id,
       number,
       lotSize: plan.lotSize,
+      lotBaskets: baskets.map(({ bundleId, garments }) => ({ bundleId, garments, at: now.toISOString() })) satisfies LotBasket[] as unknown as Prisma.InputJsonValue,
       sampleSize: plan.sampleSize,
       inspectionLevel: plan.inspectionLevel,
       aqlMajor: aqlText(plan.aqlMajor),
@@ -340,7 +344,7 @@ export async function openFinal(tools: Tools, opening: Opening, subject: BundleS
     recordId: id,
     companyId: order.companyId,
     siteId: order.siteId,
-    after: { number, workOrderId: order.id, subject: subject.key, planVersionId: version.id, plan: `${opening.plan.code} v${version.number}`, ...plan, aqlProfileId: profile?.id ?? null, codeLetter: profile?.codeLetter ?? null, status: 'OPEN', inspector: null, byRule: opening.rule.id, dueHours: opening.rule.dueHours },
+    after: { number, workOrderId: order.id, subject: subject.key, planVersionId: version.id, plan: `${opening.plan.code} v${version.number}`, ...plan, baskets: baskets.map((basket) => basket.code), aqlProfileId: profile?.id ?? null, codeLetter: profile?.codeLetter ?? null, status: 'OPEN', inspector: null, byRule: opening.rule.id, dueHours: opening.rule.dueHours },
   })
   return opened(tools, opening, subject, { recordType: 'Inspection', id, number })
 }

@@ -191,6 +191,7 @@ describe('owr-s5-pr2a — C12 / C13 / C19: the pass of a hold, for who may pass 
     expect(passReasonWords('Other (say why): The lining for this one came', 'it')).toBe('The lining for this one came')
     expect(passReasonWords('Counted again: the pieces are here: twice', 'it')).toBe('Ricontati: i pezzi ci sono: twice')
     expect(passReasonWords('Looked at it in the office.', 'ur')).toBe('Looked at it in the office.')
+    expect(passReasonWords('Quality is on the way', 'it')).toBe('La Qualità sta arrivando')
     const v = viewOf(basketRead({ passes: { given: [{ code: 'QUALITY_HOLD', reason: 'Other (say why): Seams checked again', at: '2026-12-04T09:00:00.000Z' }, { code: 'WORK_ORDER_ON_HOLD', reason: 'Helping another line', at: '2026-12-04T09:01:00.000Z' }], may: [] } }))!
     expect(passedOf(v, 'it')).toEqual([
       { key: 'QUALITY_HOLD:2026-12-04T09:00:00.000Z', kind: 'QUALITY_HOLD', reason: 'Seams checked again' },
@@ -292,7 +293,8 @@ describe('owr-s5-pr2a — the window and "Passed" on the page', () => {
     expect(html).toContain('data-window="open"')
     expect(html).toContain('Do it anyway?')
     expect(html).toContain('You are working on another basket: it is paused first.')
-    expect(html).toContain('Helping another line')
+    expect(html).toContain('The other basket has to wait')
+    expect(html).not.toContain('Helping another line')
     expect(html).toContain('>Start<')
     expect(html).not.toMatch(/BN-|Op \d/)
     const take = draw(createElement(BasketPageView, { model: page({ anyway: { warnings: [{ code: 'TAKE_OVER_RUNNING', words: tb('anyway.TAKE_OVER_RUNNING') }], act: 'takeOverRunning', busy: false } }), onAction: () => undefined }), 'it')

@@ -31,7 +31,7 @@ const greenChecks = (cell: string, room: number): Check[] => [
   ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).'),
   ok('LOTS', 'No material lot the work order took is on hold.'),
   ok('MAKER', 'Made by (from the floor\'s records): 4 people. You are not among them.'),
-  notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone (Owner answer Q1 (a)).'),
+  notNeeded('SECOND_PERSON', 'An inspector who made none of the garments releases alone.'),
 ]
 
 const cell = (label: string, extra: Partial<CellModel> = {}): CellModel => ({
@@ -84,7 +84,7 @@ const inspection = (extra: Partial<InspectionModel> = {}): InspectionModel => ({
   ...extra,
 })
 
-const openOrder = order({ inspections: [{ label: 'INS-D-2026-0008', status: 'OPEN' }], open: { label: 'INS-D-2026-0008', yours: true }, main: 'continue', cells: [cell('NERO 50', { releasable: 0, held: 'checks', checks: [open('INSPECTION', 'INS-D-2026-0008 is OPEN: only a PASSED inspection releases garments (QHS-058).', 'Sign the inspection first.'), ...greenChecks('NERO 50', 24).slice(2)] })] })
+const openOrder = order({ inspections: [{ label: 'INS-D-2026-0008', status: 'OPEN' }], open: { label: 'INS-D-2026-0008', yours: true }, main: 'continue', cells: [cell('NERO 50', { releasable: 0, held: 'checks', checks: [open('INSPECTION', 'INS-D-2026-0008 is OPEN: only a PASSED inspection releases garments.', 'Sign the inspection first.'), ...greenChecks('NERO 50', 24).slice(2)] })] })
 
 const base = (step: FinalViewModel['step'], extra: Partial<FinalViewModel> = {}): FinalViewModel => ({ frame: frame(), online: true, can: CAN, step, ...extra })
 
@@ -219,7 +219,7 @@ export const designScreen = defineDesignScreen<FinalViewModel>({
         quantity: 24,
         signing: false,
         refused: [
-          open('LABELS', 'NERO 52 has 10 garment label(s) printed and 0 garment(s) released: 24 can be released until 14 more label(s) are printed (QHS-051: labels before packing).', 'Print the garment labels first.'),
+          open('LABELS', 'NERO 52 has 10 garment label(s) printed and 0 garment(s) released: 24 can be released until 14 more label(s) are printed.', 'Print the garment labels first.'),
           open('DOCUMENTS', 'The signed DoC of revision 3 is not on file.', "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
         ],
       }),

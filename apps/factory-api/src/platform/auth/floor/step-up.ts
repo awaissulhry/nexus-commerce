@@ -15,6 +15,12 @@ import { floorSessionOf } from './authenticator'
  *                        proved in the last FLOOR_STEP_UP_VALID_MS. A session started by a badge alone never passes
  *                        before a step-up.
  *
+ *   requireFloorCheckPin   the same for ONE act only, the signature of a normal quality check (every point good, nothing passed with a reason): who checks
+ *                        one basket after the other types the PIN once in CHECK_PIN_VALID_MS, counted from the PIN and never from the last check. It
+ *                        is over at once when somebody else was on this device since, and with the session (signed out, the shift's end). Whatever
+ *                        throws goods away, a final inspection, a second person's yes or a reason asks as every signing act does. The screen says
+ *                        whose PIN it is and how long it holds (`checkUntil` of GET /floor/me), so nobody signs in another name.
+ *
  * Why a short window and not "once per session": a floor tablet is shared, and the step-up stands for "it is still
  * me at this tablet" at the moment of the act (anatomy 3.8: asked at the action, never at page load).
  */
@@ -33,6 +39,20 @@ export function floorSteppedUp(pinVerifiedAt: Date | null, now: Date): boolean {
   return until !== null && until.getTime() > now.getTime()
 }
 
+/** A proved PIN signs normal quality checks for 10 minutes. */
+export const CHECK_PIN_VALID_MS = 10 * 60_000
+
+/** Until when this session's PIN signs normal quality checks; null: it does not (none proved, too long ago, or somebody else was on the device since). */
+export async function floorCheckUntil(request: Pick<FastifyRequest, 'withClient'>, session: { readonly id: string; readonly deviceId: string; readonly pinVerifiedAt: Date | null }, now: Date): Promise<Date | null> {
+  const at = session.pinVerifiedAt
+  if (at === null) return null
+  const until = new Date(at.getTime() + CHECK_PIN_VALID_MS)
+  if (until.getTime() <= now.getTime()) return null
+  // A sign-in or a switch to another person of the crew: their session started, or was used, after this PIN.
+  const other = await request.withClient((client) => client.floorSession.findFirst({ where: { deviceId: session.deviceId, id: { not: session.id }, OR: [{ startedAt: { gt: at } }, { lastSeenAt: { gt: at } }] }, select: { id: true } }))
+  return other ? null : until
+}
+
 /** The step-up a signing act or My day needs: a 403 that names `stepUp` when no PIN was proved this recently. */
 export class FloorStepUpRequiredError extends DomainError {
   override name = 'FloorStepUpRequiredError'
@@ -44,4 +64,12 @@ export class FloorStepUpRequiredError extends DomainError {
 /** For a signing act's or My day's route, after its own checks. */
 export function requireFloorStepUp(auth: { readonly clock: Clock }, request: FastifyRequest): void {
   if (!floorSteppedUp(floorSessionOf(request).pinVerifiedAt, auth.clock.now())) throw new FloorStepUpRequiredError()
+}
+
+/** For the signature of a normal quality check, after the route's own checks. */
+export async function requireFloorCheckPin(auth: { readonly clock: Clock }, request: FastifyRequest): Promise<void> {
+  const session = floorSessionOf(request)
+  const now = auth.clock.now()
+  if (floorSteppedUp(session.pinVerifiedAt, now)) return
+  if ((await floorCheckUntil(request, { id: session.id, deviceId: session.device.id, pinVerifiedAt: session.pinVerifiedAt }, now)) === null) throw new FloorStepUpRequiredError()
 }
