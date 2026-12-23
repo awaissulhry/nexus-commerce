@@ -45,7 +45,9 @@
     "elsewhere_one": "{count} garment has a label from elsewhere.",
     "elsewhere_other": "{count} garments have a label from elsewhere.",
     "takenBack": "Taken back: the label is still to print.",
-    "lookedBack": "Taken back: the label is still to look at."
+    "lookedBack": "Taken back: the label is still to look at.",
+    "pdf_one": "{count} label is made as a PDF.",
+    "pdf_other": "{count} labels are made as a PDF."
   },
   "problem": {
     "failed": "No answer came. Try again.",
@@ -80,5 +82,9 @@
     "certificate": "Open the change",
     "label": "Open the label"
   },
-  "who": "Quality prints it here, or the packer on the phone: ask them."
+  "who": "Quality prints it here, or the packer on the phone: ask them.",
+  "file": {
+    "lost": "The labels are made, and the PDF did not come.",
+    "again": "Print the PDF"
+  }
 }

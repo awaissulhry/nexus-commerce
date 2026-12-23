@@ -40,12 +40,16 @@ export interface OwedCardModel {
   /** The line whose labels are printed now. */
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
-  readonly said: { readonly key: 'printed' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  readonly said: { readonly key: 'printed' | 'pdf' | 'again' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  /** Labels were made, and their PDF did not come. */
+  readonly file?: boolean
   readonly sheet: OwedSheet | null
 }
 
 export type OwedCardAction =
   | { readonly type: 'print'; readonly line: OwedLine }
+  /** The PDF of labels that were made did not come: it is brought again. */
+  | { readonly type: 'file' }
   | { readonly type: 'open'; readonly line: OwedLine; readonly act: OwedSheet['act'] }
   | { readonly type: 'garment'; readonly serialId: string }
   | { readonly type: 'quantity'; readonly quantity: number }
@@ -62,7 +66,7 @@ const nameOf = (line: OwedLine): string => `${line.style.name || line.style.code
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')
   const lines = model.read.lines.filter((line) => line.owed > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0)
-  if (lines.length === 0 && !model.said) return null
+  if (lines.length === 0 && !model.said && !model.file) return null
   const held = model.busy ? t('busy') : null
   return (
     <section className="fw-fo-card" aria-label={t('label')}>
@@ -141,6 +145,14 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
           </div>
         )
       })}
+      {model.file ? (
+        <div role="alert" className="fw-fo-line">
+          <span className="fw-fo-sub">{t('file.lost')}</span>
+          <FloorButton size="lg" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {t('file.again')}
+          </FloorButton>
+        </div>
+      ) : null}
       {model.said ? (
         <p role="status" className="fw-fo-sub">
           {t(`said.${model.said.key}`, { count: model.said.count })}

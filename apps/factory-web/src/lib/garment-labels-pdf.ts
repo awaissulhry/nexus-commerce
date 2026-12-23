@@ -1,14 +1,40 @@
 import type { ApiClient } from './api/client'
+import { isApiError } from './api/errors'
 import { printPdf } from './print-pdf'
+
+/** How long it waits before it asks once more for a file that did not come. */
+const ONCE_MORE = [800, 2500]
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+/** No answer, or the server was busy: worth asking again. A "no" stays a no. */
+const mayCome = (error: unknown): boolean => !isApiError(error) || error.status === 0 || error.status >= 500
 
 /**
  * Garment labels where no label printer can be added: the press counted them and answers which prints they are (`pdf`); this fetches them as ONE
- * file, every label on a page of its own size, and opens the browser's print window. It throws when the file does not come: the same press again
- * (the same key) counts nothing twice and brings the file. `true`: there was something to print.
+ * file, every label on a page of its own size, and opens the browser's print window. The fetch counts nothing, so it is asked again by itself when
+ * the connection broke. It throws when the file does not come at all. `true`: there was something to print.
  */
-export async function printGarmentLabels(api: ApiClient, entryIds: readonly string[] | undefined): Promise<boolean> {
+export async function printGarmentLabels(api: ApiClient, entryIds: readonly string[] | undefined, pauses: readonly number[] = ONCE_MORE): Promise<boolean> {
   if (!entryIds || entryIds.length === 0) return false
-  await api.get('/auth/csrf')
-  await printPdf(await api.bytes('/production/serials/labels/pdf', { method: 'POST', body: { entryIds } }))
-  return true
+  for (let turn = 0; ; turn++) {
+    try {
+      await api.get('/auth/csrf')
+      const file = await api.bytes('/production/serials/labels/pdf', { method: 'POST', body: { entryIds } })
+      await printPdf(file)
+      return true
+    } catch (error) {
+      const pause = pauses[turn]
+      if (pause === undefined || !mayCome(error)) throw error
+      await wait(pause)
+    }
+  }
+}
+
+/** The same, for a card with a press of its own for a file that did not come: what is still to be fetched, nothing when it came. */
+export async function labelsNotCome(api: ApiClient, entryIds: readonly string[] | undefined): Promise<readonly string[]> {
+  try {
+    await printGarmentLabels(api, entryIds)
+    return []
+  } catch {
+    return entryIds ?? []
+  }
 }

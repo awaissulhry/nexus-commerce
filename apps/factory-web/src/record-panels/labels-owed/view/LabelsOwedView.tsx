@@ -34,6 +34,8 @@ export interface LabelsOwedModel {
   /** Why a size did not print at the last press. */
   readonly waits: readonly OwedWait[]
   readonly problem: string | null
+  /** The labels were made, and their PDF did not come: a press brings it. */
+  readonly file?: boolean
   /** An order that was started without a label: the act that makes it, on the line. */
   readonly labelAct?: (styleId: string) => ReactNode
 }
@@ -41,6 +43,7 @@ export interface LabelsOwedModel {
 export type LabelsOwedAction =
   | { readonly type: 'print'; readonly line: OwedLine }
   | { readonly type: 'printAll' }
+  | { readonly type: 'file' }
   | { readonly type: 'open'; readonly line: OwedLine; readonly act: ElsewhereDraft['act'] }
   | { readonly type: 'draft'; readonly draft: ElsewhereDraft }
   | { readonly type: 'close' }
@@ -58,7 +61,7 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
   const t = useT(LABELS_OWED_NS)
   const { read, busy } = model
   const [whole, setWhole] = useState(false)
-  if (read.lines.length === 0) return null
+  if (read.lines.length === 0 && !model.file) return null
   const lines = whole ? read.lines : read.lines.slice(0, LINES_SHOWN)
   const all = printable(read.lines)
   const held = busy ? t('busy') : null
@@ -93,6 +96,14 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
         <span role="alert" className="fw-owed-why">
           {t(`problem.${model.problem}`)}
         </span>
+      ) : null}
+      {model.file ? (
+        <div role="alert" className="fw-owed-why">
+          {t('file.lost')}
+          <Button size="sm" variant="primary" heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {busy === 'file' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('file.again')}
+          </Button>
+        </div>
       ) : null}
     </OverviewCard>
   )
