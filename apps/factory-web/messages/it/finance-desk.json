@@ -306,6 +306,7 @@
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",
     "depositFirstPlain": "Prima la fattura d’acconto {number} riceve il suo numero. Questa fattura la toglie.",
     "depositKept": "Del loro acconto restano {amount} per la prossima fattura. L’e-mail lo dice.",
+    "depositNotHere": "{amount} del loro acconto non sono su questa fattura. L’e-mail lo dice.",
     "depositOver": "Hanno pagato {amount} in più di quanto chiede l’ordine. L’e-mail chiede: restituirli, o tenerli per il prossimo ordine?",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",

@@ -214,9 +214,13 @@ export interface PaidBefore {
   readonly amountMinor: MinorUnits
   /** False: this invoice cannot take it whole; it is said, and not taken off. */
   readonly takenOff: boolean
-  /** Not taken off, and no invoice comes after this one. */
-  readonly over?: boolean | undefined
+  /** Not taken off: what becomes of it (absent: it stays for the next invoice). */
+  readonly stays?: DepositStays | undefined
 }
+
+/** Money of a deposit that is on no invoice: it waits for the next one; no goods are left and all is paid, it is more than the orders ask; or it is not on an invoice that is still open. */
+export const DEPOSIT_STAYS = ['NEXT', 'OVER', 'NOT_HERE'] as const
+export type DepositStays = (typeof DEPOSIT_STAYS)[number]
 
 /** The totals, computed by the issuing module (one rounding point, A1 §2.1); the layout only prints them. */
 export interface DocumentTotals {
