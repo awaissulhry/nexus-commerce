@@ -1,5 +1,4 @@
 import { expect } from '@playwright/test'
-import { basketNameOf } from '../../../src/floor/basket/model'
 import { scan, scanUntil, signIn, signWithPin, tablet, tile, worker, WORKERS } from './floor'
 import { seen, type Flow } from './flow'
 import { answerOf, press } from './ui'
@@ -8,9 +7,9 @@ import { words } from './words'
 /**
  * The final inspection of the whole lot, by one who made none of it. The sewn baskets wait for it at quality; passed, it writes their Done there itself,
  * so their garments count as made and get their labels only then. `numbers`: the garments have their labels already, each with a number of its own.
- * `leaveOut`: this basket is not looked at now (the last letters of its code stand on the button). `round`: a second inspection of the order.
+ * `round`: a second inspection of the order, of what came since.
  */
-export async function inspectTheLot(flow: Flow, workOrder: { readonly id: string; readonly number: string }, { numbers = [], leaveOut, round = '' }: { readonly numbers?: readonly string[]; readonly leaveOut?: string; readonly round?: string } = {}): Promise<void> {
+export async function inspectTheLot(flow: Flow, workOrder: { readonly id: string; readonly number: string }, { numbers = [], round = '' }: { readonly numbers?: readonly string[]; readonly round?: string } = {}): Promise<void> {
   const device = await tablet(flow, 'QC')
   const { page } = device
   const bench = WORKERS.bench
@@ -27,12 +26,6 @@ export async function inspectTheLot(flow: Flow, workOrder: { readonly id: string
     await tile(page, 'Final inspection')
     await scanUntil(page, workOrder.number, page.getByText('You made none of these garments.'), { field: "Scan the work order's traveller" })
     await press(page.getByRole('button', { name: 'Start the inspection' }))
-    if (leaveOut) {
-      const basket = page.getByRole('group', { name: words('floor-final')('picks.title') }).getByRole('button', { name: new RegExp(`^${basketNameOf(leaveOut)}\\b`) })
-      await press(basket)
-      await expect(basket).toHaveAttribute('aria-pressed', 'false')
-      await flow.shot(page, 'inspection-leaves-one-out')
-    }
     await answerOf(page, 'POST', /^\/quality\/inspections$/, () => press(page.getByRole('button', { name: 'Open the inspection' })))
     // The bench on the plan (B-W2b-109): one section at a time; every answer is one record sent from the tablet.
     const record = (action: () => Promise<unknown>) => answerOf(page, 'POST', /^\/quality\/queue\/record$/, action)

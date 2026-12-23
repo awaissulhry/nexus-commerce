@@ -43,26 +43,27 @@ export default defineStage({
     })
     await flow.settle()
 
-    const baskets = await flow.step('its road is the inspection bench alone, so the garments are reported there first, basket by basket', async () => {
+    const manager = await flow.desk('manager')
+    const baskets = ((await flow.read(manager.page, `/production/bundles?workOrderId=${workOrder.id}`)).bundles as Record<string, any>[]).map((bundle) => ({ id: bundle.id as string, code: bundle.code as string }))
+    expect(new Set(baskets.map((basket) => basket.code)).size).toBe(PIECES)
+
+    /** Its road is the inspection bench alone, so a garment is reported there first. */
+    const report = async (codes: readonly string[]) => {
       const device = await tablet(flow, 'QC')
       const { page } = device
-      const manager = await flow.desk('manager')
-      const made = ((await flow.read(manager.page, `/production/bundles?workOrderId=${workOrder.id}`)).bundles as Record<string, any>[]).map((bundle) => ({ id: bundle.id as string, code: bundle.code as string }))
-      expect(new Set(made.map((basket) => basket.code)).size).toBe(PIECES)
       await signIn(flow, device, await worker(flow, 'qc'))
       await tile(page, 'Operation')
       const finish = page.getByRole('button', { name: /^Finish · 1 good/ })
-      for (const { code } of made) {
+      for (const code of codes) {
         await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })
         await press(finish)
         await drained(page)
       }
-      return made
-    })
-
-    const device = await tablet(flow, 'PACK')
-    const { page } = device
-    const numbers = await flow.step('the packer prints a label for each garment, each with its own number', async () => {
+    }
+    /** The labels of what is finished and has none, each with its own number, of its own basket. */
+    const label = async (count: number) => {
+      const device = await tablet(flow, 'PACK')
+      const { page } = device
       await signIn(flow, device, await worker(flow, 'packer'))
       await tile(page, 'Garment labels')
       await scanUntil(page, workOrder.number, page.getByRole('radio', { name: /^52\b/ }))
@@ -71,19 +72,20 @@ export default defineStage({
       // In a whole run there are two label printers by now: this label is a small one, the site's first printer holds it.
       const printer = page.getByRole('radiogroup', { name: 'Which label printer?' })
       if (await printer.isVisible()) await printer.getByRole('radio', { name: /LBL-01/ }).click()
-      const printed = await answerOf(page, 'POST', /^\/production\/serials\/work-orders\/[0-9a-f-]+\/labels$/, () => press(page.getByRole('button', { name: new RegExp(`^Print all \\(${PIECES}\\)`) })))
+      const printed = await answerOf(page, 'POST', /^\/production\/serials\/work-orders\/[0-9a-f-]+\/labels$/, () => press(page.getByRole('button', { name: new RegExp(`^Print all \\(${count}\\)`) })))
       expect(printed).toMatchObject({ tracking: 'SERIAL', refused: [] })
-      await flow.shot(page, 'serial-labels-printed')
       const serials = (printed.printed as Record<string, any>[]).flatMap((cell) => cell.serials as Record<string, any>[])
-      expect(new Set(serials.map((serial) => serial.bundleId)).size, 'each number goes with its own basket').toBe(PIECES)
-      // In the order the numbers were given: the first one is of the oldest basket.
-      return serials.map((serial) => ({ id: serial.id as string, serial: serial.serial as string, basket: baskets.find((basket) => basket.id === serial.bundleId)!.code }))
-    })
-    expect(new Set(numbers.map((number) => number.serial)).size, 'each garment has a number of its own').toBe(PIECES)
-    const [older, first, second] = numbers as [(typeof numbers)[number], (typeof numbers)[number], (typeof numbers)[number]]
+      expect(new Set(serials.map((serial) => serial.bundleId)).size, 'each number goes with its own basket').toBe(count)
+      return serials.map((serial) => ({ id: serial.id as string, serial: serial.serial as string }))
+    }
 
-    // The inspector takes two of the three baskets; the oldest one waits.
-    await inspectTheLot(flow, workOrder, { numbers: [first.serial, second.serial], leaveOut: older.basket })
+    await flow.step('two of the three garments are made', () => report(baskets.slice(1).map((basket) => basket.code)))
+    const [first, second] = (await flow.step('the packer prints a label for each of them, each with its own number', () => label(2))) as [{ id: string; serial: string }, { id: string; serial: string }]
+    await inspectTheLot(flow, workOrder, { numbers: [first.serial, second.serial] })
+    // The third one is made, and has its label, when the inspection of the others has passed: nobody looked at it.
+    await flow.step('the third garment is made', () => report([baskets[0]!.code]))
+    const [late] = (await flow.step('and gets its label, with a number of its own', () => label(1))) as [{ id: string; serial: string }]
+    expect(new Set([first.serial, second.serial, late.serial]).size, 'each garment has a number of its own').toBe(PIECES)
 
     await flow.step('the inspector files the papers of the law that this product does not have yet', async () => {
       const inspector = await flow.desk('inspector')
@@ -117,35 +119,34 @@ export default defineStage({
       await openRelease()
       // Every garment she looked at is picked; one tap leaves one here.
       for (const { serial } of [first, second]) await expect(pick(serial)).toHaveAttribute('aria-pressed', 'true')
-      await expect(pick(older.serial)).toHaveCount(0)
+      await expect(pick(late.serial)).toHaveCount(0)
       await press(pick(second.serial))
       await expect(pick(second.serial)).toHaveAttribute('aria-pressed', 'false')
       await flow.shot(bench.page, 'serial-release')
       const { release: made } = await release(1)
-      expect(await byNumber()).toEqual({ [older.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'MADE' })
+      expect(await byNumber()).toEqual({ [late.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'MADE' })
       await openRelease()
       await expect(pick(first.serial)).toHaveCount(0)
       await expect(pick(second.serial)).toHaveAttribute('aria-pressed', 'true')
       byApi('the release that no page offers: the number of the garment nobody looked at, named by hand')
       const office = await flow.desk('inspector')
-      const refused = await flow.write(office.page, 'POST', '/quality/releases', { inspectionId: made.inspectionId, workOrderSizeId: made.workOrderSizeId, quantity: 1, serialIds: [older.id] }, 409)
-      expect(JSON.stringify(refused)).toContain(`${older.serial} was not looked at in this inspection`)
+      const refused = await flow.write(office.page, 'POST', '/quality/releases', { inspectionId: made.inspectionId, workOrderSizeId: made.workOrderSizeId, quantity: 1, serialIds: [late.id] }, 409)
+      expect(JSON.stringify(refused)).toContain(`${late.serial} was not looked at in this inspection`)
       await release(1)
-      expect(await byNumber()).toEqual({ [older.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'RELEASED' })
+      expect(await byNumber()).toEqual({ [late.serial]: 'MADE', [first.serial]: 'RELEASED', [second.serial]: 'RELEASED' })
       await flow.shot(bench.page, 'serial-released')
     })
 
-    await inspectTheLot(flow, workOrder, { numbers: [older.serial], round: ' (the basket that waited)' })
-    await flow.step('inspected too, the oldest garment is released', async () => {
+    await inspectTheLot(flow, workOrder, { numbers: [late.serial], round: ' (the one that came later)' })
+    await flow.step('inspected too, the third garment is released', async () => {
       await openOrder()
       await openRelease()
-      await expect(pick(older.serial)).toHaveAttribute('aria-pressed', 'true')
+      await expect(pick(late.serial)).toHaveAttribute('aria-pressed', 'true')
       await release(1)
       expect(new Set(Object.values(await byNumber()))).toEqual(new Set(['RELEASED']))
     })
 
     // The inspector read each number off its label, so nobody is asked to look at these labels once more.
-    const manager = await flow.desk('manager')
     expect(await flow.read(manager.page, `/production/serials/owed?orderId=${order.id}`)).toMatchObject({ total: 0, toLook: 0 })
     await flow.settle()
   },
