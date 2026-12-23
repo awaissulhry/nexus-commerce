@@ -1,5 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { escapeHtml, footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
+import { mailLink } from '@nexus/factory-domain/email/page'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady, normalizeAddress } from '@nexus/factory-domain/email/rules'
@@ -27,6 +28,13 @@ const WORDS = {
   it: { hello: (name: string) => `Ciao ${name},`, open: 'Aprila nella fabbrica:', why: 'Ricevi questa e-mail subito per le tue scelte sulle notifiche (Home › Notifiche › Preferenze).' },
 } as const
 
+/** The mail of the news nobody can switch off (factory-domain preferences isAlwaysTold): the factory's own bank account. */
+const ALWAYS_WORDS = {
+  en: { subject: (label: string) => `${label}: the bank account changed`, open: 'Open the bank account', why: 'This mail always comes: it cannot be switched off.' },
+  it: { subject: (label: string) => `${label}: il conto bancario è cambiato`, open: 'Apri il conto bancario', why: 'Questa e-mail arriva sempre: non si può disattivare.' },
+} as const
+export const alwaysSubject = (locale: DigestLocale, label: string): string => ALWAYS_WORDS[locale].subject(label)
+
 export interface InstantMail {
   readonly person: { readonly id: string; readonly email: string; readonly displayName: string; readonly locale: DigestLocale }
   readonly companyId: string | null
@@ -36,6 +44,8 @@ export interface InstantMail {
   readonly link: string
   /** B-TH-080: the message it is about, cut for this reader (email-out/digest/message-text); null or left out: none. */
   readonly quote?: string | null
+  /** News nobody can switch off: it says so, with one button to the page where it is put right. */
+  readonly always?: boolean
 }
 
 /** Sends one instant mail; never throws for a refused send (FAILED with why), so the caller logs what happened. */
@@ -49,8 +59,12 @@ export async function sendInstantMail(caller: CommandCaller, runtime: EmailRunti
   const footer = footerOf(legal, privacyNoticeUrl(runtime.webOrigin, identity.companyId), mail.person.locale)
   // B-TH-080: the message quoted under the sentence.
   const quote = mail.quote ? [`“${mail.quote}”`, ''] : []
-  const text = [words.hello(mail.person.displayName), '', mail.sentence, '', ...quote, `${words.open} ${mail.link}`, '', words.why, '', footer.text].join('\n')
-  const html = `<p>${escapeHtml(words.hello(mail.person.displayName))}</p><p>${escapeHtml(mail.sentence)}</p>${mail.quote ? `<blockquote>${escapeHtml(mail.quote)}</blockquote>` : ''}<p>${escapeHtml(words.open)} <a href="${escapeHtml(mail.link)}">${escapeHtml(mail.link)}</a></p><p>${escapeHtml(words.why)}</p>${footer.html}`
+  // The news nobody can switch off says so, with one button; every other mail says why it came.
+  const always = mail.always ? ALWAYS_WORDS[mail.person.locale] : null
+  const why = always?.why ?? words.why
+  const text = [words.hello(mail.person.displayName), '', mail.sentence, '', ...quote, `${always ? `${always.open}:` : words.open} ${mail.link}`, '', why, '', footer.text].join('\n')
+  const way = always ? mailLink(mail.link, always.open) : `<p>${escapeHtml(words.open)} <a href="${escapeHtml(mail.link)}">${escapeHtml(mail.link)}</a></p>`
+  const html = `<p>${escapeHtml(words.hello(mail.person.displayName))}</p><p>${escapeHtml(mail.sentence)}</p>${mail.quote ? `<blockquote>${escapeHtml(mail.quote)}</blockquote>` : ''}${way}<p>${escapeHtml(why)}</p>${footer.html}`
   const from = fromLine(identity, null)
   const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)

@@ -19,7 +19,7 @@ import type { PartnerDraft, PartnerRule } from './types'
  *   a new day          the last day for the goods moved, while they are still with the customer
  *   rows changed       our last word about sending is no longer true: "now please send the goods back", or "send nothing back any more"
  *   our no             with the words the office wrote for the customer
- *   cancelled by us    only when they were told to send the goods
+ *   cancelled by us    with "do not send" when they were told to send; what we never told them of, nobody hears of
  *   keep it            every piece is credited without the goods
  *   here               "your return 4 is here: we look at it now", once the minutes of the warehouse's own Undo are over (hereNoticeWaitMs)
  *   after the check    what each piece gets, in customer words: when every piece that came is decided, and again only when the answer changed
@@ -147,10 +147,12 @@ export const RETURN_RULES: readonly PartnerRule[] = Object.freeze([
       const event = payload<{ returnId: string; from: string; to: string }>(salesEvents, 'return.status_changed', raw)
       if (event.to !== 'CANCELLED' || event.from !== 'AUTHORISED') return []
       const rma = await returnOf(tx, event.returnId)
-      if (rma?.status !== 'CANCELLED' || (await lastWordIsSend(tx, rma.id)) !== true) return []
+      const said = rma ? await lastWordIsSend(tx, rma.id) : null
+      if (rma?.status !== 'CANCELLED' || said === null) return []
       // Their own cancel is no news to them.
       if (await tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: rma.id, action: 'portalReturns.cancel' }, select: { id: true } })) return []
-      return told(rma, 'portal.return.cancelled', PORTAL_RETURNS_REQUEST)
+      // Who was told to send nothing waits for our next step: it does not come any more.
+      return told(rma, said ? 'portal.return.cancelled' : 'portal.return.called_off', PORTAL_RETURNS_REQUEST)
     },
   },
   {

@@ -252,8 +252,9 @@ export const events = [
   defineEvent({
     type: 'company.bank_details_changed',
     context: 'sales',
-    description: "A company's bank account (where deposits are paid) was set, changed or removed: who did it is in the audit row; the IBAN is shown masked.",
-    payload: z.strictObject({ companyId: z.uuid(), fields: z.array(z.string()), ibanBefore: z.string().nullable(), ibanAfter: z.string().nullable() }),
+    description: "A company's bank account (where every customer pays) was set, changed or removed. Every Owner is told at once (platform/notifications/rules/bank-account). The IBAN is shown masked.",
+    // The last four of the account's number (an IBAN's, or a number's outside the IBAN countries), and who did it: for the Owners' notice only, never live.
+    payload: z.strictObject({ companyId: z.uuid(), fields: z.array(z.string()), ibanBefore: z.string().nullable(), ibanAfter: z.string().nullable(), endsBefore: z.string().nullable().optional(), endsAfter: z.string().nullable().optional(), byId: z.uuid().nullable().optional() }),
     live: { permission: 'companies.bank.view', fields: ['companyId', 'fields', 'ibanBefore', 'ibanAfter'] },
   }),
   defineEvent({
