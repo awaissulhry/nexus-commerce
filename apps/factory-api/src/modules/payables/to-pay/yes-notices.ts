@@ -63,6 +63,7 @@ const ASKED = 'notifications.payables.yesAsked'
 /** What makes an invoice wait for a yes. */
 const ASKS = ['supplier_invoice.received', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved'] as const
 const openAsks = (context: RuleContext, invoiceId: string) => openNoticesOn(context.tx, { eventTypes: ASKS, messageKeys: [ASKED], recordType: RECORD, recordIds: [invoiceId] })
+const nameOf = async (context: RuleContext, partyId: string): Promise<string> => (await context.tx.party.findUnique({ where: { id: partyId }, select: { legalName: true } }))?.legalName ?? '—'
 const read = (context: RuleContext, raw: unknown) => context.tx.supplierInvoice.findUnique({ where: { id: (raw as Payload).supplierInvoiceId }, select: INVOICE_COLUMNS })
 
 export const SUPPLIER_INVOICE_YES_NOTICES: readonly FanOutRule[] = Object.freeze([
@@ -76,7 +77,7 @@ export const SUPPLIER_INVOICE_YES_NOTICES: readonly FanOutRule[] = Object.freeze
       if (people.length === 0) return []
       // One bell while it waits: whoever was told already is not told again.
       const told = new Set((await context.tx.notification.findMany({ where: { recordType: RECORD, recordId: invoice.id, messageKey: ASKED, doneAt: null, userId: { in: people.map((person) => person.id) } }, select: { userId: true } })).map((row) => row.userId))
-      const supplier = (await partyNames(context.tx, [invoice.partyId])).get(invoice.partyId) ?? '—'
+      const supplier = await nameOf(context, invoice.partyId)
       const drafts: Draft[] = []
       for (const person of people) {
         if (told.has(person.id)) continue
@@ -105,7 +106,7 @@ export const SUPPLIER_INVOICE_YES_NOTICES: readonly FanOutRule[] = Object.freeze
       const yes = invoice.status === 'APPROVED'
       const { acceptedByIds } = await preparationOf(context.tx, invoice.id)
       const { first } = await firstYesOf(context.tx, invoice)
-      const supplier = (await partyNames(context.tx, [invoice.partyId])).get(invoice.partyId) ?? '—'
+      const supplier = await nameOf(context, invoice.partyId)
       const by = yes ? invoice.approvedById : invoice.disputedById
       const drafts: Draft[] = []
       for (const userId of new Set([invoice.createdById, ...acceptedByIds, first?.byId ?? null])) {
