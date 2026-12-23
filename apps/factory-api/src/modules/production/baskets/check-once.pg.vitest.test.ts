@@ -15,6 +15,7 @@ import { seed as seedProduction } from '../../../../../../packages/factory-db/se
 import { seed as seedQuality } from '../../../../../../packages/factory-db/seed/quality'
 import { seedDepartmentId } from '../../../../../../packages/factory-db/seed/product'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { fakePrintRelay } from '../../../adapters/print-relay/fake'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -24,6 +25,7 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type T
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { printRelays, usePrintRelays } from '../../../platform/print/service'
 import { RELEASE_WAIT_RULES } from '../../quality/final/notices'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
 
@@ -1474,7 +1476,11 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
   const plan = () => ok('labels', 'GET', `/compliance/labels/standard?styleId=${A.style}&companyId=${A.companyA}&orderId=${orderId}`)
   const kindsOf = (answer: Json): string[] => (answer.asks as Json[]).map((ask) => (ask.kind === 'PAPER' ? `${ask.paper} ${ask.languages.join(' ')}` : ask.kind))
 
+  // The test's own print relay: a printer is added here without the whole process environment (FACTORY_REDIS_URL…).
+  afterAll(() => usePrintRelays(undefined))
+
   beforeAll(async () => {
+    usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'test' }) }))
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = '${A.style}'; COMMIT;`)
     await addLot('START', ['H18'])
     const line = await salesOrderLine(13, 'SO-START')
