@@ -18,7 +18,7 @@ import type { EmailRuntime } from '../../email-out/service'
  * row (record `User`, template `notifications.instant`, NO body) from the tenant's ready default NOTIFICATION identity (the
  * notification's company first), sent at once through deliverOutbound (suppression and identity checked again; FAKE SES
  * locally and in tests: no real mail leaves the machine). Never retried by a job: a failure is logged as the delivery's. Only the news nobody can
- * switch off is tried again until it went (./alarms.ts), the same row each time.
+ * switch off is tried again until it went (./alarms.ts), one row for each try.
  */
 
 export const INSTANT_TEMPLATE_KEY = 'notifications.instant'
@@ -60,8 +60,6 @@ export interface InstantMail {
   readonly quote?: string | null
   /** News nobody can switch off: it says so, with one button to the page where it is put right. */
   readonly always?: AlwaysToldKind | null
-  /** The mail that did not go before: this one goes again, no second row. */
-  readonly again?: string | null
 }
 
 /** Sends one instant mail; never throws for a refused send (FAILED with why), so the caller logs what happened. */
@@ -83,15 +81,9 @@ export async function sendInstantMail(caller: CommandCaller, runtime: EmailRunti
   const way = always ? mailLink(mail.link, always.open) : `<p>${escapeHtml(words.open)} <a href="${escapeHtml(mail.link)}">${escapeHtml(mail.link)}</a></p>`
   const html = `<p>${escapeHtml(words.hello(mail.person.displayName))}</p><p>${escapeHtml(mail.sentence)}</p>${mail.quote ? `<blockquote>${escapeHtml(mail.quote)}</blockquote>` : ''}${way}<p>${escapeHtml(why)}</p>${footer.html}`
   const from = fromLine(identity, null)
-  const outboundId = mail.again ?? newId()
+  const outboundId = newId()
   const emailMessageId = messageIdFor(outboundId, identity.domain)
   await command(caller, { name: 'email.queueSystem', input: { kind: templateKey, userId: mail.person.id } }, async ({ tx, now, audit }) => {
-    if (mail.again) {
-      const fresh = { status: 'QUEUED' as const, failedAt: null, failureCode: null, lastError: null, claimedUntil: null, identityId: identity.id, companyId: identity.companyId, fromAddress: from.address, fromName: from.name, to: [normalizeAddress(mail.person.email)], emailMessageId, updatedAt: now }
-      const { count } = await tx.emailOutbound.updateMany({ where: { id: mail.again, status: 'FAILED' }, data: fresh })
-      audit({ action: 'email.alarmAgain', recordType: 'EmailOutbound', recordId: outboundId, companyId: identity.companyId, after: { templateKey, status: count === 1 ? 'QUEUED' : null } })
-      return null
-    }
     await tx.emailOutbound.create({
       data: {
         id: outboundId,
@@ -120,5 +112,5 @@ export async function sendInstantMail(caller: CommandCaller, runtime: EmailRunti
     retry: false,
     build: async (row) => buildMime({ id: row.id, from: { name: row.fromName, address: row.fromAddress }, to: row.to, cc: [], replyTo: null, subject: row.subject, messageId: row.emailMessageId, inReplyTo: null, references: [], date: new Date(), text, html, automatic: true }),
   })
-  return delivered === 'sent' ? { outcome: 'SENT', outboundId, detail: null } : { outcome: 'FAILED', outboundId: always ? outboundId : null, detail: 'the mail could not be sent (a suppressed address, or the provider refused it)' }
+  return delivered === 'sent' ? { outcome: 'SENT', outboundId, detail: null } : { outcome: 'FAILED', outboundId: null, detail: 'the mail could not be sent (a suppressed address, or the provider refused it)' }
 }

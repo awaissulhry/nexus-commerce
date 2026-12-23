@@ -57,13 +57,10 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
   if (!tenantId) return { mailed: 0, pushed: 0 }
   const now = serverClock.now()
   const calls = new Map<string, { readonly id: string; readonly userId: string }[]>()
-  /** The mail of a try that did not go: the same one goes again. */
-  const before = new Map<string, string>()
   const rows = await caller.withClient(async (client) => {
     const made = await client.notification.findMany({ where: { eventId, partyId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, select: NOTIFICATION_COLUMNS })
-    const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true, outcome: true, emailOutboundId: true } }) : []
+    const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true, outcome: true } }) : []
     const done = new Set(delivered.filter((row) => !again || row.outcome === 'SENT').map((row) => `${row.notificationId}:${row.channel}`))
-    for (const row of delivered) if (again && row.channel === 'EMAIL' && row.emailOutboundId) before.set(row.notificationId, row.emailOutboundId)
     // A call for help rings by its own alarm (modules/production/calls/phone-ring), with its own words: here it only has its mail.
     const wanted: { row: (typeof made)[number]; kind: EventKind; email: boolean; push: boolean }[] = []
     const matrices = new Map<string, Awaited<ReturnType<typeof matrixOf>>>()
@@ -145,13 +142,13 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
       const sentence = sentenceOf({ ...row, params: paramsFor(row.params, person.grains) }, names, person.locale)
       let outcome: { outcome: 'SENT' | 'FAILED'; outboundId: string | null; detail: string | null }
       try {
-        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: (isAlwaysTold(row.messageKey) ? alwaysSubject(person.locale, row.recordLabel, alwaysToldKind(row.messageKey)) : `${row.recordLabel}: ${sentence}`).slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null, always: isAlwaysTold(row.messageKey) ? alwaysToldKind(row.messageKey) : null, again: before.get(row.id) ?? null })
+        outcome = await sendInstantMail(caller, email, { person: { id: row.userId, email: person.email, displayName: person.displayName, locale: person.locale }, companyId: row.companyId, subject: (isAlwaysTold(row.messageKey) ? alwaysSubject(person.locale, row.recordLabel, alwaysToldKind(row.messageKey)) : `${row.recordLabel}: ${sentence}`).slice(0, 200), sentence, link: `${email.webOrigin}${page}`, quote: quotes.get(row.id) ?? null, ...(isAlwaysTold(row.messageKey) ? { always: alwaysToldKind(row.messageKey) } : {}) })
       } catch {
         outcome = { outcome: 'FAILED', outboundId: null, detail: 'the mail could not be made' }
       }
       if (outcome.outcome === 'SENT') mailed += 1
-      // A second try that did not go either says nothing new, once its mail is known.
-      if (!again || outcome.outcome === 'SENT' || (outcome.outboundId && !before.has(row.id))) await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail, again ? `-again-${outcome.outcome}` : '')
+      // A second try that did not go either says nothing new.
+      if (!again || outcome.outcome === 'SENT') await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail, again ? '-again' : '')
     }
   }
   return { mailed, pushed }
@@ -160,7 +157,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
 /** One delivery row, in its own command keyed by the notification and the channel (a retry writes none twice). */
 async function logDelivery(caller: CommandCaller, notificationId: string, channel: 'EMAIL' | 'PUSH', outcome: 'SENT' | 'FAILED', outboundId: string | null, detail: string | null, time = ''): Promise<void> {
   await command(caller, { name: 'notifications.delivered', idempotencyKey: `notify-deliver-${notificationId}-${channel}${time}`, input: { notificationId, channel } }, async (tools) => {
-    await logDeliveries(tools.tx, [{ id: newId(), notificationId, outcome, emailOutboundId: outboundId, detail: outcome === 'SENT' ? null : detail }], tools.now, tools.context.requestId, channel)
+    await logDeliveries(tools.tx, [{ id: newId(), notificationId, outcome, emailOutboundId: outcome === 'SENT' ? outboundId : null, detail: outcome === 'SENT' ? null : detail }], tools.now, tools.context.requestId, channel)
     tools.audit({ recordType: 'Notification', recordId: notificationId, after: { channel, outcome, ...(outboundId ? { emailOutboundId: outboundId } : {}) } })
     return null
   })

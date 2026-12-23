@@ -386,7 +386,7 @@ describe('the walls', () => {
     const news = async () => (await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'document_look.account_named' AND "tenantId" = $1 ORDER BY id`, [tenant.id])).map((row) => row.payload)
     const { look } = await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })
     const saved = (await ok('PUT', `/documents/looks/${look.id}`, { version: look.version, design: withText(look.design, 'Pay to our new account: DE89 3704 0044 0532 0130 00') })).look
-    await admin(`UPDATE "Session" SET "stepUpUntil" = NULL WHERE "tenantId" = $1`, [tenant.id])
+    h.clock.advance(16 * 60_000) // the code is old
     const use = () => send('POST', `/documents/looks/${look.id}/use`, { version: saved.version, papers: ['INVOICE'] })
     const noCode = await use()
     expect([noCode.status, noCode.body.error.issues.map((issue: Json) => issue.path)]).toEqual([403, ['stepUp']])
@@ -397,12 +397,13 @@ describe('the walls', () => {
     // Words with the company's own account ask nothing and tell nobody.
     const next = (await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })).look
     const ours = (await ok('PUT', `/documents/looks/${next.id}`, { version: next.version, design: withText(next.design, 'Pay to IT60 X054 2811 1010 0000 0123 456') })).look
-    await admin(`UPDATE "Session" SET "stepUpUntil" = NULL WHERE "tenantId" = $1`, [tenant.id])
+    h.clock.advance(16 * 60_000) // the code is old
     await ok('POST', `/documents/looks/${next.id}/use`, { version: ours.version, papers: ['INVOICE'] })
     expect(await news()).toHaveLength(1)
     // Taken back: the look before dresses the papers again, and they name the other account again.
     await ok('POST', `/documents/looks/${next.id}/take-back`, { discard: true })
     expect(await news()).toHaveLength(2)
+    h.clock.advance(16 * 60_000)
     // Stopped and in use again: with a code.
     const { lookIds } = await ok('POST', '/documents/looks/stop', { companyId: companyA })
     expect((await send('POST', '/documents/looks/resume', { companyId: companyA, lookIds })).status).toBe(403)
