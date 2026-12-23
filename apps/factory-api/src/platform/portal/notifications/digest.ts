@@ -1,4 +1,4 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
@@ -14,7 +14,7 @@ import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { activeTenants, systemContext } from '../../outbox/system'
 import { partyReaders, type PartnerReader } from '../tasks/people'
 import { kindTopic } from './fan-out'
-import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
+import { logPartnerDeliveries, OWN_PAPER, sendPartnerMail, unsubscribeKeyFor } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): each item quotes the message we shared with the customer (never a note).
 import { partnerQuotes } from '../../email-out/digest/message-text'
 import { preferencesOf } from './settings'
@@ -49,7 +49,13 @@ export interface PartnerDigestResult {
 }
 
 /** No mail carried it yet. One that failed told the person nothing: the next day's summary takes what stood in it (one try a day). */
-const NOT_CARRIED = { none: { outcome: { not: 'FAILED' } } } as const
+export const NOT_CARRIED = {
+  OR: [
+    { deliveries: { none: { outcome: { not: 'FAILED' } } } },
+    // The paper's own mail was to say it, did not go, and the news that went in its place failed too (./fan-out mailPaperNewsAfterAll).
+    { deliveries: { some: { channel: 'EMAIL', outcome: 'FAILED' }, none: { outcome: { not: 'FAILED' }, NOT: { outcome: 'SKIPPED', detail: OWN_PAPER } } } },
+  ],
+} satisfies Prisma.NotificationWhereInput
 
 /** One tick over every active tenant (the cron's; tests call it with their clock). */
 export async function runPartnerDigests(options: PartnerDigestOptions): Promise<PartnerDigestResult> {
@@ -66,7 +72,7 @@ export async function runPartnerDigests(options: PartnerDigestOptions): Promise<
       // The parties with a portal ON and the people of each who were told something not mailed yet.
       const waiting = await caller.withClient((client) =>
         client.notification.findMany({
-          where: { partyId: { not: null }, readAt: null, doneAt: null, createdAt: { gt: new Date(now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: now }, deliveries: NOT_CARRIED },
+          where: { partyId: { not: null }, readAt: null, doneAt: null, createdAt: { gt: new Date(now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: now }, ...NOT_CARRIED },
           distinct: ['userId'],
           select: { userId: true, partyId: true, companyId: true },
           take: 5000,
@@ -99,7 +105,7 @@ async function digestOf(
     if (sentToday || (await client.notificationDelivery.findFirst({ where: { channel: 'EMAIL_DIGEST', at: { gte: input.dayStart }, notification: { userId: input.userId } }, select: { id: true } }))) return null
     const rows = await client.notification.findMany({
       // owr-s1-l48b: an item of a deleted chat group is not mailed (its door opens nothing; the row stays).
-      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: NOT_CARRIED, AND: [notOnGoneGroups(await goneGroupIds(client))] },
+      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, ...NOT_CARRIED, AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
       select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, createdAt: true, /* Those that are read here failed (NOT_CARRIED). */ deliveries: { select: { id: true }, take: 1 } },
