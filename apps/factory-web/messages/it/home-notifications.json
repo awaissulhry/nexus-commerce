@@ -484,6 +484,7 @@
         "customerAcceptedPrice": "{customer} ha accettato il prezzo di {record}",
         "customerRefusedPrice": "{customer} trova troppo alto il prezzo di {record}: ora tocca a noi",
         "cameIn": "{customer} ha inviato un ordine: {record}",
+        "priceNotAsked": "{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu",
         "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
         "remindPrice": "{record} di {customer} aspetta il prezzo",
         "remindDesign": "{record} di {customer} aspetta il design"
