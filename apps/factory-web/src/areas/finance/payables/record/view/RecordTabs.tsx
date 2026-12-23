@@ -483,8 +483,8 @@ export function PaymentTab({ invoice, model, actions, depth }: TabProps) {
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
   const installments = invoice.paymentTerms?.installments ?? []
   const credit = invoice.kind === 'CREDIT_NOTE'
-  // What its credit notes with a yes take off (paid: took off) stands between the invoice and what goes to the bank.
-  const off = invoice.credits.filter((row) => row.status === 'APPROVED' || row.status === 'PAID')
+  // What its credit notes with a yes take off (paid: what went off in that payment) stands between the invoice and what goes to the bank.
+  const off = invoice.credits.filter((row) => (invoice.status === 'PAID' ? row.wentWith : row.status === 'APPROVED'))
   const less = typeof invoice.transfer === 'number' && typeof invoice.grossTotal === 'number' && invoice.transfer !== invoice.grossTotal
   return (
     <div className="fw-fpy-pair">

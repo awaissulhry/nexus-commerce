@@ -1,3 +1,4 @@
+import { settledWithInvoice } from '../pay-with'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
@@ -77,10 +78,11 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
   return out
 }
 
-/** What left the bank for a paid invoice: what it asks, less the credit notes settled with it. */
-export async function wentOutFor(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'grossTotal' | 'withholdingAmount'>): Promise<number> {
-  const settled = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: { grossTotal: true, withholdingAmount: true } })
-  return Math.max(0, payableOf(invoice) - settled.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
+/** What left the bank for a paid invoice: what it asks, less the credit notes that went off in its payment (not one whose money came back alone). */
+export async function wentOutFor(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'status' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>): Promise<number> {
+  const settled = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: { id: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+  const withIt = await settledWithInvoice(db, invoice, settled)
+  return Math.max(0, payableOf(invoice) - settled.filter((credit) => withIt.has(credit.id)).reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
 }
 
 /** The claims a credit note may be for, the one whose sum fits first: of its supplier and company, for a credit, that no other credit note settles. */

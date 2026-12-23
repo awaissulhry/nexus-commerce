@@ -126,7 +126,7 @@ export const invoiceDetail = output({
   vatSummary: money.cost(z.array(vatRow)),
   paymentTerms: terms.nullable(),
   creditOf: output({ id: id(), number: z.string(), issueDate: businessDate() }).nullable(),
-  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES), /** What it takes off, above zero. */ amount: money.cost(z.number().int()) })),
+  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES), /** What it takes off, above zero. */ amount: money.cost(z.number().int()), /** It went off in the payment of this invoice. */ wentWith: z.boolean() })),
   /** An invoice: what goes to the bank now (paid: what went), its credit notes with a yes taken off. null: a credit note, or a voided one. */
   transfer: money.cost(z.number().int().nullable()),
   /** A credit note that is settled: with the payment of its invoice, or alone (its money came back, or somebody marked it). null: it is not settled. */

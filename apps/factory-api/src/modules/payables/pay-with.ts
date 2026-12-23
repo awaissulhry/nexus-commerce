@@ -175,14 +175,36 @@ async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: s
 /** The invoice's payment is taken back: the credit notes settled with it are open again too. */
 export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, reason: string): Promise<void> {
   if (invoice.kind !== 'INVOICE' || invoice.paidOn === null) return
-  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID', paidOn: invoice.paidOn, paymentRef: invoice.paymentRef }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
-  for (const credit of credits) {
+  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const withIt = await settledWithInvoice(tools.tx, invoice, credits)
+  for (const credit of credits.filter((entry) => withIt.has(entry.id))) {
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, before: { status: 'PAID' }, after: { status: 'APPROVED', takenOff: invoice.id } })
     said(tools, credit, null)
   }
 }
 
-/** Whether a settled credit note was settled with the payment of its invoice (the same day and words): it goes back with that payment, never alone. */
-export const settledWithInvoice = (credit: { readonly paidOn: Date | null; readonly paymentRef: string | null }, invoice: { readonly status: string; readonly paidOn: Date | null; readonly paymentRef: string | null } | null): boolean =>
-  invoice !== null && invoice.status === 'PAID' && invoice.paidOn?.getTime() === credit.paidOn?.getTime() && invoice.paymentRef === credit.paymentRef
+interface Settled {
+  readonly id: string
+  readonly paidOn: Date | null
+  readonly paymentRef: string | null
+}
+
+/**
+ * Which of these settled credit notes of an invoice went off in its payment (their ids): they go back with that payment, never alone. Their own
+ * history says it, not the day and the words: the supplier may send the money back on the same day with the same words. One without a history (it
+ * was brought in from another program) is asked by its day and its words.
+ */
+export async function settledWithInvoice(db: Reader, invoice: Settled & { readonly status: string }, credits: readonly Settled[]): Promise<Set<string>> {
+  if (invoice.status !== 'PAID' || credits.length === 0) return new Set()
+  const rows = await db.auditLog.findMany({ where: { recordType: RECORD, recordId: { in: credits.map((credit) => credit.id) }, action: 'payables.pay' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
+  const last = new Map(rows.map((row) => [row.recordId, (row.after ?? {}) as { takenOff?: unknown }]))
+  return new Set(
+    credits
+      .filter((credit) => {
+        const said = last.get(credit.id)
+        return said ? said.takenOff === invoice.id : invoice.paidOn?.getTime() === credit.paidOn?.getTime() && invoice.paymentRef === credit.paymentRef
+      })
+      .map((credit) => credit.id),
+  )
+}

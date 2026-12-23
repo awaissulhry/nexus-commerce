@@ -141,4 +141,31 @@ describe('a supplier’s credit note', () => {
     expect(await back(credit)).toMatchObject({ takenBack: true })
     expect((await row()).transfer).toBe(BILL - CREDIT)
   })
+
+  it('the invoice is paid whole and the money of the credit note comes back alone, before it or after it: the whole left the bank, and the page says so', async () => {
+    for (const first of ['invoice', 'credit'] as const) {
+      const invoice = await copy(`T-05${first === 'invoice' ? 10 : 11}`, 'INVOICE', BILL)
+      const note = await copy(`T-NC-05${first === 'invoice' ? 10 : 11}`, 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+      const steps = [() => payOne(invoice, { whole: true, bankOther: true, paymentRef: `T-CRO-${first}` }), () => payOne(note, { moneyBack: true, paymentRef: `T-IN-${first}` })]
+      for (const step of first === 'invoice' ? steps : steps.toReversed()) await step()
+      expect(await read(invoice)).toMatchObject({ status: 'PAID', transfer: BILL, credits: [{ id: note, status: 'PAID', wentWith: false }] })
+      expect(await read(note)).toMatchObject({ settled: 'ALONE' })
+    }
+  })
+
+  it('on one day with the same words: still alone; it goes back alone, and the invoice taken back leaves it closed', async () => {
+    const invoice = await copy('T-0520', 'INVOICE', BILL)
+    const note = await copy('T-NC-0520', 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+    const words = { paymentRef: 'BONIFICO' }
+    await payOne(note, { ...words, moneyBack: true })
+    await payOne(invoice, { ...words, bankOther: true })
+    expect([(await read(invoice)).transfer, (await read(note)).settled]).toEqual([BILL, 'ALONE'])
+    // The invoice's payment was wrong: only that one goes back. The money of the credit note is here and stays here.
+    expect(await back(invoice)).toMatchObject({ takenBack: true })
+    expect([(await stands(invoice)).status, (await stands(note)).status, (await read(invoice)).transfer]).toEqual(['APPROVED', 'PAID', BILL])
+    await payOne(invoice, { ...words, bankOther: true })
+    // The money did not come after all: said alone, taken back alone.
+    expect(await back(note)).toMatchObject({ takenBack: true })
+    expect([(await stands(invoice)).status, (await stands(note)).status]).toEqual(['PAID', 'APPROVED'])
+  })
 })
