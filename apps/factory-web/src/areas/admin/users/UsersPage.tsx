@@ -8,11 +8,12 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { whenRead } from '../../../lib/when-read'
 import { CallPhones } from '../../production/calls/phones/CallPhones'
-import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
+import { changeUser, createWorker, invite, issueBadge, listCompanies, listRoles, listUsers, listWorkers, resetPin, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
+import type { RevealModel } from '../shared/view/OneTimeReveal'
 import { FLOOR_BAR, OFFICE_BAR, tileAddressOf, usersQueryOf, type UsersAddress } from './bar' // N33
 import { endOfDay, isPartnerUser, PARTNER_TILES } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
@@ -45,6 +46,7 @@ export function UsersPage() {
     reactivate: held.has('users.reactivate'),
     deactivate: held.has('users.deactivate'),
     writeLetter: held.has('privacy.manage'),
+    credentials: held.has('workers.credentials'),
   }
   // N33: the list, its tile and its filter bar are the address (`bar.ts`), so a filtered list can be shared and Back works.
   const audience: Audience = params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office'
@@ -76,6 +78,10 @@ export function UsersPage() {
   const inviteLinks = useRef(new Map<string, string>())
   const inviteCodes = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
+  /** The first badge and PIN of the worker just added: each code is told once, the PIN after the badge. */
+  const [reveal, setReveal] = useState<RevealModel | null>(null)
+  const firstKeys = useRef<{ badge: string | null; pin: string | null }>({ badge: null, pin: null })
+  const signerPin = useRef<{ readonly pin: string | null } | null>(null)
   // "Add a worker" starts with the first site, so it opens when they are read.
   const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? whenRead<UsersDialog>('add-worker', sites) : null
 
@@ -136,6 +142,7 @@ export function UsersPage() {
     inviteLinks.current.clear()
     inviteCodes.current.clear()
     workerKey.current = null
+    firstKeys.current = { badge: null, pin: null }
     if (dialog) go({})
   }
 
@@ -204,6 +211,46 @@ export function UsersPage() {
     }
   }
 
+  /** "Make badge and first PIN" of the worker just added. */
+  const firstOf = async (kind: 'badge' | 'pin', made: SavedWorker): Promise<void> => {
+    setBusy(true)
+    setDialogProblem(null)
+    firstKeys.current[kind] ??= newIdempotencyKey()
+    const key = firstKeys.current[kind]!
+    try {
+      if (kind === 'badge') {
+        const answer = await guard('stepUp.sentence.badge', () => issueBadge(api, made.id, key))
+        // Who signs with the PIN gets one with the badge; the others' is made when the badge is printed.
+        signerPin.current = answer.signs ? { pin: answer.pin } : null
+        setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: made.displayName })
+      } else {
+        const answer = await guard('stepUp.sentence.pin', () => resetPin(api, made.id, key))
+        setReveal({ kind: 'pin', value: answer.pin, owner: made.displayName })
+      }
+      firstKeys.current[kind] = null
+      setWorkerMade({ ...made, ...(kind === 'badge' ? { badge: made.badge ?? { id: '', hint: '', issuedAt: '' } } : { hasPin: true }) })
+    } catch (error) {
+      if (!isStepUpCancelled(error)) setDialogProblem(problemKey(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const onRevealClose = (): void => {
+    const shown = reveal?.kind
+    setReveal(null)
+    if (!workerMade) return
+    if (shown === 'badge') {
+      const signer = signerPin.current
+      signerPin.current = null
+      if (!signer) return void firstOf('pin', workerMade)
+      setWorkerMade({ ...workerMade, hasPin: true })
+      return setReveal({ kind: 'pin', value: signer.pin, owner: workerMade.displayName })
+    }
+    setNotice({ key: 'users.worker.canSignIn', tone: 'success', params: { name: workerMade.displayName } })
+    closeDialog()
+    void load()
+  }
+
   /** A bulk run: one call per row, one after the other (one code covers them); its ONE notice; the list read again. */
   const runRows = async <T,>(rows: readonly T[], sentence: string, call: (row: T) => Promise<unknown>, done: (result: BulkResult<T>) => Notice): Promise<boolean> => {
     setBusy(true)
@@ -240,7 +287,7 @@ export function UsersPage() {
     {/* Which of these people's phones ring when somebody needs help. */}
     {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, reveal, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
           go({ audience: next, tile: 'all', f: '' })
@@ -270,6 +317,8 @@ export function UsersPage() {
         },
         onInvite,
         onAddWorker,
+        onFirstCodes: (kind) => (workerMade ? void firstOf(kind, workerMade) : undefined),
+        onRevealClose,
         onOfficeBulk,
         onFloorBulk,
         onBulkClose: () => setDialogProblem(null),

@@ -17,6 +17,7 @@ import { namesLine, type BulkReach } from '../../shared/reach'
 import { adminHref, EVERYWHERE, scopeReady, selectedAmong, shownOf } from '../../shared/model'
 import { BulkConfirm } from '../../shared/view/BulkConfirm'
 import { AdminMessages, BulkButton, FrameState, GrainChips, heldText, ListKeysHelp, ListSearch, NoticeBanner, PageHead, StepUp, useRoleWords } from '../../shared/view/parts'
+import { OneTimeReveal } from '../../shared/view/OneTimeReveal'
 import { ScopePicker } from '../../shared/view/ScopePicker'
 import { holdsOwner } from '../record/model'
 import {
@@ -78,6 +79,9 @@ export interface UsersActions {
   /** Resolve true when every invitation went out. */
   onInvite?: (draft: InviteDraft) => Promise<boolean>
   onAddWorker?: (draft: WorkerDraft) => Promise<boolean>
+  /** The first badge, or the first PIN alone, of the worker just added. */
+  onFirstCodes?: (kind: 'badge' | 'pin') => void
+  onRevealClose?: () => void
   /** A bulk action over the people it reaches, one call each; resolve true when the run finished (its notice says how). */
   onOfficeBulk?: (action: OfficeAction, users: readonly User[], reason: string) => Promise<boolean>
   onFloorBulk?: (action: FloorAction, workers: readonly Worker[], reason: string) => Promise<boolean>
@@ -404,6 +408,7 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
         onClose={closeBulk}
       />
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={own} selection />
+      <OneTimeReveal model={model.reveal ?? null} onClose={() => actions?.onRevealClose?.()} extra={model.reveal?.kind === 'badge' ? <p className="fw-adm-hint">{t('reveal.badge.printHint')}</p> : undefined} />
       <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />
     </div>
   )
@@ -661,6 +666,8 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
   const problems = workerProblems(draft)
   const ready = Object.keys(problems).length === 0
   const made = model.workerMade ?? null
+  // Who may give codes makes both here: the badge first, the PIN after it (alone, when only the badge went well).
+  const first = !made || !model.can.credentials ? null : !made.badge ? ('badge' as const) : !made.hasPin ? ('pin' as const) : null
   const submit = () => {
     setTried(true)
     if (ready && !model.busy) void actions?.onAddWorker?.(draft)
@@ -677,9 +684,15 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         footer={
           <>
             <Button onClick={onClose}>{t('common.close')}</Button>
-            <Button variant="primary" asChild>
-              <Link href={`${href(`/users/floor/${made.id}`)}?tab=badge`}>{t('users.worker.next')}</Link>
-            </Button>
+            {first ? (
+              <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => actions?.onFirstCodes?.(first)}>
+                {t(`users.worker.first.${first}`)}
+              </Button>
+            ) : (
+              <Button variant="primary" asChild>
+                <Link href={`${href(`/users/floor/${made.id}`)}?tab=badge`}>{t('users.worker.next')}</Link>
+              </Button>
+            )}
           </>
         }
       >
@@ -698,17 +711,24 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
               {t('users.worker.sameNameBody')}
             </Banner>
           ) : null}
-          <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
-          {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
-              reader only). */}
-          <SummaryTable
-            label={t('users.worker.madeBody')}
-            columns={[t('users.worker.step'), t('users.worker.how')]}
-            rows={[
-              { id: 'badge', cells: [t('users.worker.badgeStep'), t('users.worker.badgeHow')] },
-              { id: 'pin', cells: [t('users.worker.pinStep'), t('users.worker.pinHow')] },
-            ]}
-          />
+          {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
+          {first ? (
+            <p className="fw-adm-intro">{t(`users.worker.firstBody.${first}`, { name: made.displayName })}</p>
+          ) : (
+            <>
+              <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
+              {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
+                  reader only). */}
+              <SummaryTable
+                label={t('users.worker.madeBody')}
+                columns={[t('users.worker.step'), t('users.worker.how')]}
+                rows={[
+                  { id: 'badge', cells: [t('users.worker.badgeStep'), t('users.worker.badgeHow')] },
+                  { id: 'pin', cells: [t('users.worker.pinStep'), t('users.worker.pinHow')] },
+                ]}
+              />
+            </>
+          )}
         </div>
       </Modal>
     )

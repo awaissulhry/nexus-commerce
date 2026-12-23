@@ -781,6 +781,15 @@
       "pinStep": "Give a first PIN",
       "pinHow": "Badge & PIN › Reset PIN: a temporary PIN; the worker chooses their own at the first sign-in.",
       "next": "Open Badge & PIN",
+      "first": {
+        "badge": "Make badge and first PIN",
+        "pin": "Make the first PIN"
+      },
+      "firstBody": {
+        "badge": "{name} needs a badge and a first PIN to sign in on a tablet. Each is shown once: print the badge, then give the PIN.",
+        "pin": "{name} has a badge. The first PIN is still missing."
+      },
+      "canSignIn": "{name} can sign in on a tablet now",
       "languageOn": "{language} is switched on for {site}",
       "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
       "languageLetter": "Open the letter…",

@@ -781,6 +781,15 @@
       "pinStep": "Dai un primo PIN",
       "pinHow": "Badge e PIN › Azzera PIN: un PIN temporaneo; l'operatore sceglie il proprio al primo accesso.",
       "next": "Apri Badge e PIN",
+      "first": {
+        "badge": "Crea badge e primo PIN",
+        "pin": "Crea il primo PIN"
+      },
+      "firstBody": {
+        "badge": "Per accedere al tablet a {name} servono un badge e un primo PIN. Ognuno si vede una volta sola: stampa il badge, poi dai il PIN.",
+        "pin": "{name} ha un badge. Manca ancora il primo PIN."
+      },
+      "canSignIn": "{name} ora può accedere al tablet",
       "languageOn": "{language}: attivo a {site}",
       "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
       "languageLetter": "Apri la lettera…",
