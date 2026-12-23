@@ -253,6 +253,16 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     expect(pdf.status).toBe(200)
     expect(pdf.response.headers['content-type']).toBe('application/pdf')
     expect(pdf.response.rawPayload.subarray(0, 4).toString()).toBe('%PDF')
+    // The goods are looked at: a grade can still be put right, so the customer reads none before the decision, and then with it.
+    const line = await one<{ id: string }>('SELECT id FROM "ReturnLine" WHERE "returnId" = $1 ORDER BY seq LIMIT 1', [requested.id])
+    const force = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ReturnLine" SET ${sql} WHERE id = '${line.id}'; END $$`)
+    await force(`grade = 'UNUSABLE', "receivedQuantity" = 1`)
+    const looked = (await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return
+    expect(looked.progress.inspection).toEqual([])
+    expect(JSON.stringify(looked)).not.toContain('UNUSABLE')
+    await force(`disposition = 'REPAIR'`)
+    expect((await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return.progress.inspection).toEqual([expect.objectContaining({ received: 1, grade: expect.objectContaining({ code: 'UNUSABLE' }), outcome: expect.objectContaining({ code: 'REPAIR' }) })])
+    await force(`grade = NULL, disposition = NULL, "receivedQuantity" = 0`)
     // REFUSED: authorised twice (409 in words).
     await expect(authoriseReturn(officeCaller(), requested.id, { version: answer.return.version })).rejects.toThrow(/authorised only while it is requested/)
   })

@@ -163,6 +163,8 @@ export const listContract = defineContract({
           style: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           size: z.string().nullable(),
           problem: z.string(),
+          /** The return's line it repairs (null: by hand or from a complaint). */
+          returnLineId: id().nullable(),
           source: z.enum(['RETURN', 'COMPLAINT', 'HAND']),
           returnNumber: z.string().nullable(),
           complaintNumber: z.string().nullable(),

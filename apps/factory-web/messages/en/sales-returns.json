@@ -190,7 +190,8 @@
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
       "line": "Line {seq} cannot be decided so: check it."
     },
-    "repairNext": "After the decision, make the repair order from this line."
+    "repairNext": "After the decision, make the repair order from this line.",
+    "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -269,7 +270,8 @@
     "byCauseOpen": "By cause: known after the inspection",
     "now": {
       "COMPANY": "Us",
-      "CUSTOMER": "The customer"
+      "CUSTOMER": "The customer",
+      "DIFFERS": "It differs: see the cause of each garment"
     }
   },
   "grade": {
@@ -286,7 +288,12 @@
     "gradeOf": "Grade of line {seq}",
     "causeOf": "Cause of line {seq}",
     "noteOf": "What you found on line {seq}",
-    "noteHint": "For the office only. The customer does not read it."
+    "noteHint": "For the office only. The customer does not read it.",
+    "pickFor": "Pick a grade for line {seq}",
+    "nothingNew": "Nothing new yet",
+    "oneForAll": "{count} pieces, one grade for all of them.",
+    "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
+    "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more."
   },
   "held": {
     "authoriseFirst": "Authorise or reject the return first.",

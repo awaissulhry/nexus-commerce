@@ -241,6 +241,8 @@ export const returnSchema = z.object({
   inspectedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   statusReason: z.string().nullable(),
+  /** Who asked: the office, or the customer in the portal or by link (absent on an older answer). */
+  channel: z.enum(['OFFICE', 'PORTAL', 'LINK']).optional(),
   ownerId: z.string().nullable(),
   internalNote: z.string().nullable(),
   replacementOrder: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullable(),
@@ -270,7 +272,7 @@ export const returnSchema = z.object({
   actions: z.array(z.object({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean() })),
   /** B-W2b-16: what a close would leave behind (said in the close dialog before the click; the API's words are English). */
   closeWarnings: z.array(z.object({ code: z.enum(CLOSE_WARNING_CODES), seqs: z.array(z.number()), lineIds: z.array(z.string()) })).default([]),
-  policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY']).nullable() }),
+  policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   version: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -489,6 +491,7 @@ export const repairRowSchema = z.object({
   style: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   size: z.string().nullable(),
   problem: z.string(),
+  returnLineId: z.string().nullable().optional(),
   source: z.enum(['RETURN', 'COMPLAINT', 'HAND']),
   returnNumber: z.string().nullable(),
   complaintNumber: z.string().nullable(),
