@@ -46,7 +46,9 @@ export function guard(page: Window, document: Document, tell: { readonly said: (
   const press = (event: Event) => {
     event.stopImmediatePropagation()
     if (event.type !== 'pointerdown') return
-    const { clientX: x = 0, clientY: y = 0 } = event as PointerEvent
+    const { clientX: x = 0, clientY: y = 0, isPrimary } = event as PointerEvent
+    // A palm beside the finger is no press of its own.
+    if (isPrimary === false) return
     hands = pointerDown(hands, Date.now(), liesOn(event, HELPS), { x, y })
     tell.said(hands.said)
   }
