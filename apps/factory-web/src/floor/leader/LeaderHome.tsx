@@ -7,7 +7,7 @@ import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import { fetchTeam, type BasketTeam, type ForYouItem } from '../basket/api'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
-import { basketNameOf, basketPath } from '../basket/model'
+import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
 import { problemWordsOf, refusalWordsOf } from '../basket/refusal'
 import type { TaskProblem } from '../tasks/shared/task-api'
@@ -31,7 +31,7 @@ import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
 import { keepTeam, keptTeamOf } from './kept'
 import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter, MISSING_ID } from './model'
-import { teamToName, type ToName } from './day/to-name'
+import { nameOfRow, teamToName, type ToName } from './day/to-name'
 import { bringIntoView } from '../frame/into-view'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
@@ -435,7 +435,7 @@ export function LeaderHome() {
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
-      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: basketNameOf(naming.code) }), question: td('toName.who') }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
+      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: nameOfRow(naming) }), question: td('toName.who') }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover ? (
         <HandoverWindow

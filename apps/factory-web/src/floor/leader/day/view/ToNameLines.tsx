@@ -2,9 +2,8 @@ import { ShieldCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
-import { basketNameOf } from '../../../basket/model'
 import { DAY_NS } from '../model'
-import { TO_NAME_SHOWN, type ToName } from '../to-name'
+import { nameOfRow, TO_NAME_SHOWN, type ToName } from '../to-name'
 import './day.css'
 
 /** One line for each restricted order that nobody of Quality is named for; the press opens the list of who of Quality is here. View only. */
@@ -20,7 +19,7 @@ export function ToNameLines({ rows, onName }: { readonly rows: readonly ToName[]
             <ShieldCheck />
           </span>
           <span className="fw-dy-item-text">
-            <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : 'toName.title', { code: basketNameOf(row.code) })}</b>
+            <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : 'toName.title', { code: nameOfRow(row) })}</b>
             <span>{t(row.people.length === 0 ? 'toName.nobody' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
           </span>
           {row.people.length > 0 ? (
