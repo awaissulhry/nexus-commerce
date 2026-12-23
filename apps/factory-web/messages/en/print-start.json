@@ -8,7 +8,7 @@
     "notConfirmed": "Confirm the order first: then it waits for the print.",
     "designWaits": "The customer did not approve the design yet. You can print now.",
     "designWaitsWhy": "The history keeps that you went on.",
-    "designBefore": "The customer said yes to the picture before this one.",
+    "designBefore": "The customer was asked about the picture before this one.",
     "designBeforeWhy": "The work gets the new picture. Ask the customer again, or print now: the history keeps that you went on.",
     "first": {
       "MAKING": "{piece} is made first. The rest follows after the customer's yes.",
@@ -101,7 +101,7 @@
       "DESIGN_NO": "The customer said no to the design, or yes with a change. Nobody asked them again since.",
       "DRAWING_NOT_PRINTED": "The approved drawing is of the whole order: it does not print by itself.",
       "DESIGN_WAITS": "The customer has not approved the design yet.",
-      "DESIGN_BEFORE": "The customer said yes to the picture before this one.",
+      "DESIGN_BEFORE": "The customer was asked about the picture before this one.",
       "LEATHER_NOT_FOLLOWED": "The leather that was ordered is not the one that is cut.",
       "MADE_FOR": "A piece is cut to the measures of one person: look if they are the right ones.",
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",

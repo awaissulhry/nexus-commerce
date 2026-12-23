@@ -146,7 +146,11 @@ export const invoiceSchema = z.object({
   creditOf: z.object({ id: z.string(), number: z.string(), issueDate: z.string() }).nullable(),
   /** A credit note: the claim it settles, once somebody said which. */
   claim: z.object({ id: z.string(), number: z.string(), status: z.string() }).nullish(),
-  credits: z.array(z.object({ id: z.string(), number: z.string(), issueDate: z.string(), status: z.enum(INVOICE_STATUSES) })),
+  credits: z.array(z.object({ id: z.string(), number: z.string(), issueDate: z.string(), status: z.enum(INVOICE_STATUSES), /** What it takes off. */ amount: z.number().optional() })),
+  /** An invoice: what goes to the bank now (paid: what went), its credit notes with a yes taken off. */
+  transfer: z.number().nullable().optional(),
+  /** A settled credit note: with the payment of its invoice, or alone. */
+  settled: z.enum(['WITH_INVOICE', 'ALONE']).nullable().default(null),
   files: z.object({ xml: fileRef.nullable(), pdf: fileRef.nullable() }),
   registeredBy: person.nullable(),
   lines: z.array(lineSchema),
@@ -361,8 +365,8 @@ export const disputeInvoice = (api: ApiClient, invoiceId: string, version: numbe
 export const reopenInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string | null, key?: string) =>
   write(api, 'POST', at(invoiceId, '/reopen'), { version, ...(reason ? { reason } : {}) }, key)
 export const voidInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string, key?: string) => write(api, 'POST', at(invoiceId, '/void'), { version, reason }, key)
-export const payInvoice = (api: ApiClient, invoiceId: string, version: number, paidOn: string, paymentRef: string, key?: string) =>
-  write(api, 'POST', at(invoiceId, '/pay'), { version, paidOn, paymentRef }, key)
+export const payInvoice = (api: ApiClient, invoiceId: string, version: number, paidOn: string, paymentRef: string, key?: string, /** A credit note: the supplier sent its money back. */ moneyBack = false) =>
+  write(api, 'POST', at(invoiceId, '/pay'), { version, paidOn, paymentRef, ...(moneyBack ? { moneyBack } : {}) }, key)
 
 /** POST …/send-to-buyer: an internal note on the invoice's thread naming each line outside the tolerance. */
 export async function sendToBuyer(
