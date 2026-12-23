@@ -295,14 +295,15 @@ describe('B-CP-016: the office role "Factory designer" sees no money', () => {
     // owb- (plan.md § 5 D): R20 orders.view → orders.view.own and no sales.inquiries.view; R40 + product.drafts.edit; F3 + production.calls.answer.
     // owb-b8 (the Owner's pick (b) of 2026-11-28): + partners.approvals.ask (a design approval on an order it is on) — never .view.
     // owr- D11 line 1 (the Owner's yes on plan.md, 2026-11-29): + product.compliance.view (a product's Compliance tab, never the area).
-    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'partners.approvals.ask', 'product.bom.view', 'product.compliance.view', 'product.drafts.edit', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
+    // + product.materials.pick: the name, code and colours of a material, for one product (never the library: no price, no supplier, no stock).
+    expect([...designer.permissions].sort()).toEqual(['files.read', 'files.upload', 'home.view', 'orders.view.own', 'parties.view', 'partners.approvals.ask', 'product.bom.view', 'product.compliance.view', 'product.drafts.edit', 'product.materials.pick', 'product.styles.view', 'production.calls.answer', 'sales.samples.view', 'tasks.manage', 'threads.post', 'threads.read', 'views.save'])
     expect(designer.permissions).not.toContain('partners.approvals.view')
     for (const name of designer.permissions) expect(FACTORY_PERMISSIONS.isDeclared(name), name).toBe(true)
     // cp-fx6: templateProblems checks a whole set, which always holds the owner (as above: [owner, …]); the designer adds no problem.
     expect(templateProblems([templateOf('owner')!, designer])).toEqual([])
     // Never a money permission, never a write of an order, a quote or a price; never measurement sheets (body data).
     expect(designer.permissions.filter((name) => name.startsWith('money.'))).toEqual([])
-    for (const name of ['orders.manage', 'quotes.view', 'quotes.manage', 'pricelists.view', 'sales.measurements.view', 'product.materials.cost', 'costing.view', 'invoices.view', 'payments.view']) expect(designer.permissions, name).not.toContain(name)
+    for (const name of ['orders.manage', 'quotes.view', 'quotes.manage', 'pricelists.view', 'sales.measurements.view', 'product.materials.view', 'product.materials.manage', 'product.materials.cost', 'inventory.view', 'purchasing.view', 'costing.view', 'invoices.view', 'payments.view']) expect(designer.permissions, name).not.toContain(name)
     // owb-: never every order, never Incoming, never a style release, archive or the size scales, never printing or shipping from the template.
     for (const name of ['orders.view', 'sales.inquiries.view', 'product.styles.manage', 'product.bom.manage', 'product.bom.release', 'production.print.start', 'shipping.manage', 'workorders.view']) expect(designer.permissions, name).not.toContain(name)
   })

@@ -113,6 +113,7 @@
     "otherUnit": "It is counted in another unit. Take this one out and add the new one.",
     "noColour": "No colour yet",
     "colourOf": "Colour of {name}",
+    "askNew": "Ask the office to add it to the materials.",
     "leather": {
       "title": "A customer can pick {leather}, and this list does not change",
       "cut": "{cut} is cut then. Set its leathers under",

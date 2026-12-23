@@ -361,7 +361,7 @@ export const techPackPdfView = output({
 })
 export type TechPackPdfView = z.output<typeof techPackPdfView>
 
-export const versionsView = output({ versions: z.array(techPackVersion.extend({ fileId: id() })) })
+export const versionsView = output({ versions: z.array(techPackVersion) })
 
 /** A scanned or typed QR (PRD-138): which version the page is, and whether a newer one exists. */
 export const scanView = output({

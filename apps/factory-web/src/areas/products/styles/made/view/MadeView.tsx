@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import type { BomLine, BomView, MaterialRow, RoutingView, StyleView } from '../../api'
+import type { BomLine, BomView, FoundMaterial, RoutingView, StyleView } from '../../api'
 import { onlyMaterial, typedMaterial, unitsFor } from '../../bom/materials-model'
 import type { PatternFileView } from '../../record/files-w2b/api'
 import type { Part } from '../../record/record-model'
@@ -42,7 +42,9 @@ export interface MadeModel {
   readonly departments: readonly Department[]
   /** The ready routes; null: not asked yet. */
   readonly templates: readonly RouteTemplate[] | null
-  readonly found: readonly MaterialRow[] | null
+  readonly found: readonly FoundMaterial[] | null
+  /** false: this person adds no material to the library. */
+  readonly makesMaterials?: boolean
   /** The colours of the material picked in "Add a material"; null: none is picked, or they are being read. */
   readonly colours: { readonly itemId: string; readonly colours: readonly MaterialColour[] } | null
   readonly selected: string | null
@@ -534,7 +536,7 @@ function NotFound({ model, name }: { model: MadeModel; name: string }) {
   if (name.trim().length < 2 || model.found?.length !== 0) return null
   return (
     <p className="fw-md-hint">
-      {t('materials.notFound')} <Link href={`${model.prefix}/products/materials?new=1`}>{t('materials.makeNew')}</Link>
+      {t('materials.notFound')} {model.makesMaterials === false ? t('materials.askNew') : <Link href={`${model.prefix}/products/materials?new=1`}>{t('materials.makeNew')}</Link>}
     </p>
   )
 }
@@ -631,7 +633,10 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
       </label>
       {colours.length > 0 && (
         <label>
-          <span>{t('materials.col.colour')}</span>
+          <span>
+            {t('materials.col.colour')}
+            {colour?.hex ? <i className="fw-md-dot" style={{ background: colour.hex }} aria-hidden /> : null}
+          </span>
           <ColourSelect label={t('materials.col.colour')} colours={colours} value={colour?.id ?? null} onPick={setColourId} />
         </label>
       )}

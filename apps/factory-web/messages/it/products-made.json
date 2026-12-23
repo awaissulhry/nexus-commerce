@@ -113,6 +113,7 @@
     "otherUnit": "Si conta in un’altra unità. Togli questo e aggiungi il nuovo.",
     "noColour": "Ancora nessun colore",
     "colourOf": "Colore di {name}",
+    "askNew": "Chiedi all’ufficio di aggiungerlo ai materiali.",
     "leather": {
       "title": "Un cliente può scegliere {leather}, e questa lista non cambia",
       "cut": "Allora si taglia {cut}. Imposta le sue pelli in",
