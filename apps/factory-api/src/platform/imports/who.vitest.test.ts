@@ -16,6 +16,18 @@ const grant = (permissions: readonly Permission[], over: Partial<Grant> = {}): G
 const person = (...grants: Grant[]): Actor => ({ audience: 'office', tenantId: newId(), userId: ME, grants })
 const SOME = { parties: [newId()] }
 
+/**
+ * Whose record a row names: each importer asks it in one of these ways, so a person kept to some customers reads and writes no other one's
+ * records with a sheet of their own. A new importer stands in none of them, and the test below fails until somebody has thought of it.
+ */
+const ASKED_AT_THE_START: readonly string[] = ['compliance.substanceRules', 'inventory.locations', 'inventory.opening', 'parties.parties', 'product.commerceStyles', 'sales.portalOrderLines']
+/** The importer asks each row whether its record is one of theirs; its own tests say how. */
+const ASKED_AT_EACH_ROW: readonly string[] = [
+  'fields.customers', 'fields.employees', 'fields.lots', 'fields.materials', 'fields.orders', 'fields.purchaseOrders', 'fields.quotes', 'fields.styles', 'fields.suppliers', 'fields.teams', 'fields.workOrders',
+  'inventory.hideList', 'product.bom', 'purchasing.supplierPrices', 'sales.orders',
+]
+/** A row names a record that has a site or a company and no customer of its own, on its page as in its sheet. */
+const AS_ITS_PAGE: readonly string[] = ['planning.itemParameters', 'purchasing.packingList', 'sales.priceLists']
 /** The importers whose records name no customer: a person kept to some customers sees the plans they could have made. Every other one is closed to them. */
 const NAME_NO_CUSTOMER: readonly string[] = ['compliance.substances', 'people.employees', 'plant.machines', 'product.gradeRules', 'product.materials', 'product.operations', 'product.pointsOfMeasure']
 
@@ -55,6 +67,18 @@ describe('who sees the plan of an import', () => {
       expect(maySeeImport(keeper, adapter, mine), name).toBe(true)
     }
     expect(opened.sort()).toEqual([...NAME_NO_CUSTOMER].sort())
+  })
+
+  it('every importer says whose record a row names: at its start, at each row, as its page, or that it names no customer', () => {
+    const groups = [NAME_NO_CUSTOMER, ASKED_AT_THE_START, ASKED_AT_EACH_ROW, AS_ITS_PAGE]
+    expect(IMPORTERS.map((adapter) => adapter.importer.key).filter((key) => groups.filter((group) => group.includes(key)).length !== 1)).toEqual([])
+    for (const adapter of IMPORTERS) {
+      const name = adapter.importer.key
+      const run: Permission[] = ['imports.view', 'imports.run', adapter.permission, adapter.viewPermission]
+      const refused = startHeld(adapter, person(grant(run, SOME)), A, []).refusals.length > 0
+      expect(refused, name).toBe(ASKED_AT_THE_START.includes(name))
+      if (ASKED_AT_EACH_ROW.includes(name)) expect(adapter.check!.length, `${name}: its check is asked for whom`).toBeGreaterThanOrEqual(4)
+    }
   })
 
   it('an importer that says nothing is closed to who is kept to some customers, and one that says it names none is asked its start', () => {
