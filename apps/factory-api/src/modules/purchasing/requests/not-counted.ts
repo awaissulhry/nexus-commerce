@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { SMALL_THINGS, uncountedOf } from '@nexus/factory-domain/planning/mrp/counted'
+import { uncountedOf } from '@nexus/factory-domain/planning/mrp/counted'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { COUNTED_ITEM } from '../../planning/counted'
+import { COUNTED_ITEM, MAY_BE_UNCOUNTED } from '../../planning/counted'
 import { officeContextOf, quantityText } from '../store'
 import { latestRuns } from './build'
 
@@ -29,7 +29,7 @@ export async function notCountedToBuy(caller: CommandCaller, query: { readonly s
     const runs = (await latestRuns(client, query.siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }) && reachesEveryParty(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }))
     const things = new Map<string, string>()
     const stopped = new Map<string, { id: string; name: string; quantity: string; uom: string }>()
-    const small = runs.length === 0 ? [] : await client.item.findMany({ where: { kind: { in: [...SMALL_THINGS] }, status: 'ACTIVE', bomLines: { some: { revision: { status: 'RELEASED' } } } }, select: COUNTED_ITEM, orderBy: { name: 'asc' }, take: 500 })
+    const small = runs.length === 0 ? [] : await client.item.findMany({ where: { AND: [MAY_BE_UNCOUNTED, { status: 'ACTIVE', bomLines: { some: { revision: { status: 'RELEASED' } } } }] }, select: COUNTED_ITEM, orderBy: { name: 'asc' }, take: 500 })
     for (const run of runs) {
       const rules = await client.itemPlanning.findMany({ where: { siteId: run.siteId, itemId: { in: small.map((item) => item.id) } }, select: { itemId: true, method: true, safetyStock: true } })
       const uncounted = uncountedOf(small, rules)
