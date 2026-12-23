@@ -11,7 +11,9 @@ import { serverClock } from '../../../core/time'
 import { rolesThatMay, type NamedRole } from '../../../platform/auth/roles/who'
 import { KEEPS_ROLES, officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { countryOf } from '../../compliance/gates/facts'
-import { missingFor, stockCoverOf, stockNeedsOf } from '../../planning/readiness/missing'
+import { lyingAt } from '../../inventory/stock-now/lying'
+import { coversOf } from '../../planning/readiness/cover'
+import { missingFor } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS } from '../../planning/store'
 import { certificatesMissing } from '../../sales/confirm/ahead'
@@ -24,8 +26,8 @@ import { openAsksOf, STANDING_PRINT } from './store'
  *
  *   CERTIFICATE   a product lacks what the law asks         who keeps the certificates
  *   PRODUCT       a product has no released version         who releases products
- *   MATERIAL      a material is short, nobody ordered it and none  who buys
- *                 of it is here on hold
+ *   MATERIAL      a material is short and still to buy (planning/readiness/cover),  who buys
+ *                 or it stands on an order that nobody sent yet (`written`); one row for each plant
  *   CUSTOMER_ASKS the customer asked for something else and nobody settled it: who answers it (each kind of wish has its own right). They have the
  *                 wish on Today already, so it is said here only to who starts the work.
  *
@@ -55,7 +57,9 @@ export interface PrintNeedRow {
   readonly on: { readonly id: string; readonly name: string }
   /** CUSTOMER_ASKS: the wish in both languages (`on` is the wish); null: the kind says it. */
   readonly said: Words | null
-  /** MATERIAL: how much nobody ordered yet, with its unit. */
+  /** MATERIAL: it stands on this order of ours, which did not go to the supplier yet; null: nobody ordered it. */
+  readonly written: { readonly id: string; readonly number: string } | null
+  /** MATERIAL: how much of it is not on its way, with its unit. */
   readonly amount: { readonly quantity: string; readonly uom: string } | null
   readonly orders: { id: string; number: string }[]
   readonly count: number
@@ -103,7 +107,7 @@ export async function printNeeds(caller: CommandCaller): Promise<{ rows: PrintNe
       for (const ask of asks.get(order.id) ?? []) {
         answers.set(ask.id, ASK_RULES[ask.kind].answeredWith)
         const maySolve = can(actor, ASK_RULES[ask.kind].answeredWith, { companyId: order.companyId, partyId: order.partyId })
-        rows.push({ kind: 'CUSTOMER_ASKS', on: { id: ask.id, name: '' }, said: askWords(ask), amount: null, orders: [{ id: order.id, number: order.number }], count: 1, stopsPrint: stops('CUSTOMER_ASKS'), maySolve, solvedBy: [] })
+        rows.push({ kind: 'CUSTOMER_ASKS', on: { id: ask.id, name: '' }, said: askWords(ask), written: null, amount: null, orders: [{ id: order.id, number: order.number }], count: 1, stopsPrint: stops('CUSTOMER_ASKS'), maySolve, solvedBy: [] })
       }
     }
     for (const kind of SOLVED) {
@@ -142,9 +146,9 @@ type Thing = Omit<PrintNeedRow, 'maySolve' | 'solvedBy'>
 
 /** One row for a thing, with every order that waits for it. */
 class Rows {
-  private readonly found = new Map<string, { readonly row: Omit<Thing, 'orders' | 'count' | 'amount' | 'stopsPrint' | 'said'>; amount: PrintNeedRow['amount']; readonly orders: Map<string, string> }>()
-  add(kind: Solved, on: PrintNeedRow['on'], order: Pick<OrderRow, 'id' | 'number'>, amount: PrintNeedRow['amount'] = null): void {
-    const known = this.found.get(on.id) ?? { row: { kind, on }, amount: null, orders: new Map<string, string>() }
+  private readonly found = new Map<string, { readonly row: Pick<Thing, 'kind' | 'on' | 'written'>; amount: PrintNeedRow['amount']; readonly orders: Map<string, string> }>()
+  add(kind: Solved, on: PrintNeedRow['on'], order: Pick<OrderRow, 'id' | 'number'>, amount: PrintNeedRow['amount'] = null, written: PrintNeedRow['written'] = null): void {
+    const known = this.found.get(on.id) ?? { row: { kind, on, written }, amount: null, orders: new Map<string, string>() }
     known.orders.set(order.id, order.number)
     if (amount) known.amount = known.amount && known.amount.uom === amount.uom ? { ...amount, quantity: new Dec(known.amount.quantity).plus(amount.quantity).toFixed() } : amount
     this.found.set(on.id, known)
@@ -175,24 +179,34 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
   },
   async MATERIAL(client, orders) {
     const rows = new Rows()
+    const sites = new Map<string, string>()
     const numbers = new Map(orders.map((order) => [order.id, order]))
     if (numbers.size === 0) return []
     for (const site of await client.site.findMany({ where: { status: 'ACTIVE', companyId: { in: [...new Set(orders.map((order) => order.companyId))] } }, select: SITE_COLUMNS, orderBy: { code: 'asc' } })) {
       const live = await livePlanOf(client, site)
-      const needs = stockNeedsOf(live)
       // What is still to buy of it for all the orders of the site: goods that are here and wait for their test are not ordered a second time.
+      const covers = coversOf(live, await lyingAt(client, site.id, { itemId: { in: [...new Set(live.plan.requirements.map((line) => line.itemId))] } }))
       const left = new Map<string, Decimal>()
       for (const answer of await missingFor(client, site, { orderIds: [...numbers.keys()] }, live)) {
         if (!answer.planned || !answer.orderId) continue
         for (const row of answer.materials) {
           const key = `${row.item.id}|${row.colour?.id ?? ''}`
-          const toBuy = left.get(key) ?? new Dec(stockCoverOf(live, key, needs.get(key)?.missing ?? '0')?.toBuy ?? '0')
-          const quantity = Dec.min(toBuy, row.toOrder)
-          left.set(key, toBuy.minus(quantity))
-          if (quantity.gt(0)) rows.add('MATERIAL', { id: `${row.item.id}${row.colour ? `:${row.colour.id}` : ''}`, name: [row.item.name, row.colour?.name].filter(Boolean).join(' · ') }, numbers.get(answer.orderId)!, { quantity: quantity.toFixed(4), uom: row.uom })
+          const cover = covers.get(key)
+          if (!cover) continue
+          // Somebody wrote the order and did not send it: said, or it is forgotten. One that waits for a yes waits for that person.
+          const written = new Dec(cover.toBuy).gt(0) ? null : (cover.orders.find((order) => !order.waitsYes) ?? null)
+          const open = left.get(key) ?? new Dec(written ? cover.written : cover.toBuy)
+          const quantity = Dec.min(open, row.toOrder)
+          left.set(key, open.minus(quantity))
+          const name = [row.item.name, row.colour?.name].filter(Boolean).join(' · ')
+          if (quantity.gt(0)) rows.add('MATERIAL', { id: [row.item.id, row.colour?.id ?? '', site.id].join(':'), name }, numbers.get(answer.orderId)!, { quantity: quantity.toFixed(4), uom: row.uom }, written ? { id: written.id, number: written.number } : null)
         }
       }
+      for (const row of rows.all()) sites.set(row.on.id, sites.get(row.on.id) ?? site.name)
     }
-    return rows.all()
+    // Two plants miss the same thing: each buys its own, so each has its row and its name.
+    const thing = (id: string): string => id.slice(0, id.lastIndexOf(':'))
+    const all = rows.all()
+    return all.map((row) => (all.some((other) => other !== row && thing(other.on.id) === thing(row.on.id)) ? { ...row, on: { ...row.on, name: `${row.on.name} · ${sites.get(row.on.id)}` } } : row))
   },
 }

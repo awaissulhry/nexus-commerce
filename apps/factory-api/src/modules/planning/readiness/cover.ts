@@ -1,0 +1,35 @@
+import { onlyWaits } from '@nexus/factory-domain/inventory/stock-now/rows'
+import { coverOf, usefulPurchasesOf, type MissingCover } from '@nexus/factory-domain/planning/readiness/missing'
+import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import type { Lying } from '../../inventory/stock-now/lying'
+import { stockNeedsOf } from './missing'
+import type { LivePlan } from './service'
+
+/**
+ * WHAT IS STILL TO BUY of a material a site misses: THE one answer (factory-domain planning/readiness/missing coverOf says what each part means)
+ * for Stock, Today, the list "To buy" and the order window, so no page asks to buy what another page says is here or on its way.
+ *
+ *   coversOf(live, lying)   by `<item>|<colour or nothing>`, from the site's plan counted now and what lies there now (inventory/stock-now/lying)
+ *
+ * Reads nothing itself; a material that misses nothing has no entry.
+ */
+export function coversOf(live: LivePlan, lying: readonly Lying[]): Map<string, MissingCover> {
+  const waits = new Map<string, Decimal>()
+  for (const part of lying) {
+    if (part.place.away || part.lot?.ownerPartyId != null || !onlyWaits(part.hold?.why ?? null)) continue
+    const key = `${part.balance.itemId}|${part.balance.itemColourId ?? ''}`
+    waits.set(key, (waits.get(key) ?? ZERO).plus(part.balance.onHand))
+  }
+  const orders = new Map(live.inputs.purchases.map((line) => [line.purchaseOrderLineId, { id: line.purchaseOrderId, status: line.purchaseOrderStatus }]))
+  const purchases = new Map<string, ReturnType<typeof usefulPurchasesOf>>()
+  for (const [index, line] of live.plan.requirements.entries()) {
+    const key = `${line.itemId}|${line.itemColourId ?? ''}`
+    purchases.set(key, [...(purchases.get(key) ?? []), ...usefulPurchasesOf(live.plan.netting[index]!.pegging, (id) => orders.get(id))])
+  }
+  const covers = new Map<string, MissingCover>()
+  for (const [key, need] of stockNeedsOf(live)) {
+    const cover = coverOf({ missing: need.missing, waits: (waits.get(key) ?? ZERO).toFixed(4), purchases: purchases.get(key) ?? [], today: live.today })
+    if (cover) covers.set(key, cover)
+  }
+  return covers
+}

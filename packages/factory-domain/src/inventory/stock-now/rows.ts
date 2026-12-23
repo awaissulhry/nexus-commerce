@@ -19,6 +19,8 @@ export type StockShow = (typeof STOCK_SHOWS)[number]
 /** Why stock is on hold, the first that is true: its test is not good or not here, somebody put it aside, it lies on the hold shelf. */
 export const HOLD_WHYS = ['TEST_FAILED', 'TEST_WAITS', 'REJECTED', 'HOLD', 'NOT_GOOD', 'CHECK'] as const
 export type HoldWhy = (typeof HOLD_WHYS)[number]
+/** On hold and still expected to be good: only its test or its check is missing. What is bad, or was put aside, helps no order. */
+export const onlyWaits = (why: HoldWhy | null): boolean => why === 'TEST_WAITS' || why === 'CHECK'
 
 export interface LotState {
   readonly qualityStatus: string

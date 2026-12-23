@@ -12,7 +12,9 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { uncountedItems } from '../../planning/counted'
-import { stockCoverOf, stockNeedsOf } from '../../planning/readiness/missing'
+import { coversOf } from '../../planning/readiness/cover'
+import { coverView } from '../../planning/readiness/cover-contract'
+import { stockNeedsOf } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { onBuyersList, type OnBuyersList } from '../../purchasing/requests/listed'
@@ -27,12 +29,12 @@ import { lyingAt, type Lying } from './lying'
  * material and colour a site holds or its orders miss, WHERE it lies first, then how much there is, how much the open orders need, and what
  * is missing or free. The needs come from the site's plan computed now (planning/readiness: the one count every page uses). What waits for a
  * test or a decision is a row of its own, never inside a number somebody could give out; a customer's own material too. Finished pieces with
- * the orders they were made for. What is missing says how much of it is here on hold, is ordered already, and is still to buy, and whether the
- * buyer has it on the list: nobody buys it a second time. No value, no price: nothing here needs the cost right, and nothing of it is sent.
+ * the orders they were made for. What is missing says what stands behind it (planning/readiness/cover) and whether the buyer has it on the list:
+ * nobody buys it a second time. No value, no price: nothing here needs the cost right, and nothing of it is sent.
  */
 
 /** What stands behind a missing thing, and what the buyer has of it already. */
-export type Cover = MissingCover & { readonly buyer: OnBuyersList | null }
+export type Cover = Omit<MissingCover, 'orders'> & { readonly orders: MissingCover['orders'][number][]; readonly buyer: OnBuyersList | null }
 
 export interface StockNowRow {
   readonly key: string
@@ -128,6 +130,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
   const live = await livePlanOf(client, site)
   const needs = stockNeedsOf(live)
   const lying = await lyingAt(client, site.id)
+  const covers = coversOf(live, lying)
   const reserved = await reservedOf(client, site.id)
   const wanted = [...needs].filter(([, need]) => new Dec(need.forOrders).gt(0)).map(([key]) => key)
   const items = new Map((await client.item.findMany({ where: { id: { in: unique([...lying.map((part) => part.balance.itemId), ...wanted.map((key) => key.split('|')[0])]) } }, select: ITEM })).map((row) => [row.id, row]))
@@ -152,7 +155,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
     const hold = parts[0]?.hold ?? null
     const own = hold === null && ownerId === ''
     const need = own ? needs.get(`${itemId}|${colourId}`) : undefined
-    const cover = need ? stockCoverOf(live, `${itemId}|${colourId}`, need.missing) : null
+    const cover = need ? covers.get(`${itemId}|${colourId}`) : undefined
     const here = parts.filter((part) => !part.place.away)
     const { place, places, there } = placeOfMost(here)
     const away = placeOfMost(parts.filter((part) => part.place.away)).there
@@ -180,7 +183,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
       lot: lots.length === 1 ? { id: lots[0]!, code: here.find((part) => part.lot)!.lot!.code } : null,
       forOrders: own && item.kind !== 'FINISHED' && !uncounted.has(itemId) ? (need?.forOrders ?? quantityText(ZERO)) : null,
       missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
-      cover: cover ? { ...cover, buyer: listed.get(`${itemId}|${colourId}`) ?? null } : null,
+      cover: cover ? { ...coverView(cover), buyer: listed.get(`${itemId}|${colourId}`) ?? null } : null,
       free: own && item.kind !== 'FINISHED' ? freeHere(need?.free ?? null, there, reserved.get(`${itemId}|${colourId}`) ?? ZERO) : null,
       firstShort: need?.firstShort ? { orderId: need.firstShort.orderId, orderNumber: need.firstShort.orderNumber, day: need.firstShort.day } : null,
       madeFor: orders,

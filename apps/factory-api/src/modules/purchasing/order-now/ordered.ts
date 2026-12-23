@@ -3,7 +3,7 @@ import { can, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-d
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
-import { usabilityOf } from '@nexus/factory-domain/planning/usable'
+import { holdWhyOf, onlyWaits } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { OPEN_CLAIM_STATUSES } from '@nexus/factory-domain/purchasing/claims/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -58,7 +58,7 @@ async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOr
   const posted = { status: 'POSTED', postedAt: { gte: since } } as const satisfies Prisma.GoodsReceiptWhereInput
   const rows = await client.purchaseOrder.findMany({
     where: { AND: [where, { status: { in: ['RECEIVED', 'CLOSED'] }, goodsReceipts: { some: posted } }] },
-    select: { id: true, number: true, companyId: true, partyId: true, party: { select: { legalName: true, tradeName: true } }, lines: THINGS, goodsReceipts: { where: { status: 'POSTED' }, orderBy: { postedAt: 'desc' }, select: { postedAt: true, lines: { select: { lots: { select: { qualityStatus: true, requiresCrViTest: true, crViStatus: true } } } } } } },
+    select: { id: true, number: true, companyId: true, partyId: true, party: { select: { legalName: true, tradeName: true } }, lines: THINGS, goodsReceipts: { where: { status: 'POSTED' }, orderBy: { postedAt: 'desc' }, select: { postedAt: true, lines: { select: { lots: { select: { qualityStatus: true, requiresCrViTest: true, crViStatus: true, qualityNote: true } } } } } } },
   })
   const lately = rows.sort((a, b) => b.goodsReceipts[0]!.postedAt!.getTime() - a.goodsReceipts[0]!.postedAt!.getTime()).slice(0, LATELY)
   const lines = new Map(lately.flatMap((order) => order.lines.map((line) => [line.id, order.id] as const)))
@@ -71,11 +71,8 @@ async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOr
     things: order.lines.length,
     first: firstOf(order.lines),
     cameOn: businessDate(order.goodsReceipts[0]!.postedAt!),
-    // Nobody may use it before its test is good.
-    waitsTest: order.goodsReceipts.some((receipt) => receipt.lines.some((line) => line.lots.some((lot) => {
-      const use = usabilityOf(lot)
-      return !use.usable && use.held
-    }))),
+    // Nobody may use it before its test is good; what was found bad waits for no test.
+    waitsTest: order.goodsReceipts.some((receipt) => receipt.lines.some((line) => line.lots.some((lot) => onlyWaits(holdWhyOf({ ...lot, noted: lot.qualityNote !== null }, { byHold: false, atHoldPlace: false }))))),
     invoice: can(actor, PAYABLES_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? withInvoice.has(order.id) : null,
   }))
 }

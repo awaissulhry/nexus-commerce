@@ -99,6 +99,7 @@ describe('what stops a request', () => {
     expect(holdOf(facts())).toBeNull()
     expect(holdOf(facts({ supplier: { name: 'Conceria Uno', roles: ['SUPPLIER'], status: 'PROSPECT' } }))).toBeNull() // drafted, not sent
     expect(holdOf(facts({ status: 'CONVERTED' }))?.code).toBe('NOT_OPEN')
+    expect(holdOf(facts({ needed: false, planned: true }))).toMatchObject({ code: 'NOT_NEEDED', message: 'It is here, on its way, or on an order that did not go yet: nothing to buy.' })
     expect(holdOf(facts({ status: 'SET_ASIDE' }))?.message).toBe('It was set aside: open it again first.')
     expect(holdOf(facts({ status: 'WAITING_APPROVAL' }))?.code).toBe('WAITING_APPROVAL')
     expect(holdOf(facts({ material: { code: 'LEA-01', active: false } }))?.code).toBe('MATERIAL_ARCHIVED')

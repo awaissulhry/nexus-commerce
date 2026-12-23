@@ -73,7 +73,7 @@ export const orderWindowContract = defineContract({
 
 /** "+ Another thing": what this supplier sells us first, then our other materials. */
 export const thingsContract = defineContract({
-  querystring: input({ companyId: id(), supplierId: id(), q: z.string().trim().max(60).optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+  querystring: input({ companyId: id(), supplierId: id(), q: z.string().trim().max(60).optional(), /** This one thing, whatever it is called. */ itemId: id().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
   response: { 200: output({ things: z.array(output({ ...thing, /** The supplier sells it to us. */ sold: z.boolean() })) }) },
 })
 

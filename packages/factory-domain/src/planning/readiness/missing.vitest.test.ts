@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pegMaterial, type DemandPart } from '../mrp/net'
-import { coverOf, freeOf, missingOf, stockNeedOf } from './missing'
+import { coverOf, freeOf, missingOf, stockNeedOf, usefulPurchasesOf, type CoverPurchase } from './missing'
 
 /** "Needs 9 m², there is 5.5, comes Monday": the one count of what is missing, over the plan's own sharing-out. */
 const TODAY = '2026-12-22'
@@ -74,23 +74,33 @@ describe('one row of the stock', () => {
 })
 
 describe('what stands behind a missing thing', () => {
-  const every = () => true
+  const NONE = { onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: '0.0000' }
+  const line = (over: Partial<CoverPurchase> = {}): CoverPurchase => ({ orderId: 'po-1', orderNumber: 'SEED-PO-0031', status: 'CONFIRMED', quantity: '9', day: '2026-12-28', ...over })
+  const cover = (missing: string, purchases: readonly CoverPurchase[] = [], waits = '0') => coverOf({ missing, waits, purchases, today: TODAY })
+
   it('nothing here and nothing ordered: all of it is to buy', () => {
-    expect(coverOf('3.5', answer(peg(), facts(), every))).toEqual({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: '3.5000' })
-    expect(coverOf('4', null)).toMatchObject({ toBuy: '4.0000' })
-    expect(coverOf('0', null)).toBeNull()
+    expect(cover('3.5')).toEqual({ ...NONE, toBuy: '3.5000' })
+    expect(cover('0', [line()])).toBeNull()
   })
 
-  it('what is here on hold is not bought a second time', () => {
-    const held = peg({ stock: [stock('5.5', 'lot-1')], lotOf: () => ({ qualityStatus: 'QUARANTINE', requiresCrViTest: true, crViStatus: 'PENDING' }) as never })
-    expect(coverOf('9', answer(held, facts(), every))).toMatchObject({ onHold: '5.5000', comes: '0.0000', toBuy: '3.5000' })
-    const more = peg({ stock: [stock('20', 'lot-1')], lotOf: () => ({ qualityStatus: 'QUARANTINE', requiresCrViTest: false, crViStatus: 'NOT_REQUIRED' }) as never })
-    expect(coverOf('9', answer(more, facts(), every))).toMatchObject({ onHold: '9.0000', toBuy: '0.0000' })
+  it('what waits here for its test is not bought a second time', () => {
+    expect(cover('9', [], '5.5')).toEqual({ ...NONE, onHold: '5.5000', toBuy: '3.5000' })
+    expect(cover('9', [line()], '20')).toEqual({ ...NONE, onHold: '9.0000' })
   })
 
-  it('what is ordered comes, with the day all of it is here; a draft is still to buy', () => {
-    expect(coverOf('3.5', answer(peg({ purchases: [purchase()] }), facts(), every))).toMatchObject({ comes: '3.5000', comesOn: '2026-12-28', late: false, toBuy: '0.0000' })
-    expect(coverOf('3.5', answer(peg({ purchases: [purchase({ purchaseOrderStatus: 'DRAFT' })] }), facts('DRAFT'), every))).toMatchObject({ comes: '0.0000', comesOn: null, toBuy: '3.5000' })
-    expect(coverOf('3.5', answer(peg({ purchases: [purchase({ dueDate: '2026-12-01' })] }), facts('CONFIRMED', '2026-12-01'), every))).toMatchObject({ comes: '3.5000', late: true, toBuy: '0.0000' })
+  it('what is ordered comes, also after the day it is needed; the days that are over are late', () => {
+    expect(cover('9', [line({ quantity: '7', day: '2027-01-20' }), line({ orderId: 'po-2', orderNumber: 'SEED-PO-0032', quantity: '1', day: '2026-12-20' })])).toEqual({ ...NONE, comes: '8.0000', comesOn: '2027-01-20', late: '1.0000', toBuy: '1.0000' })
+  })
+
+  it('an order nobody sent, or that waits for a yes, stands behind it with its number; what is sent counts first', () => {
+    expect(cover('9', [line({ status: 'DRAFT' })])).toEqual({ ...NONE, written: '9.0000', orders: [{ id: 'po-1', number: 'SEED-PO-0031', waitsYes: false }] })
+    expect(cover('9', [line({ status: 'PENDING_APPROVAL', day: '2026-12-23' }), line({ orderId: 'po-2', orderNumber: 'SEED-PO-0032', quantity: '4' })])).toEqual({ ...NONE, comes: '4.0000', comesOn: '2026-12-28', written: '5.0000', orders: [{ id: 'po-1', number: 'SEED-PO-0031', waitsYes: true }] })
+  })
+
+  it('of the open lines it takes what the plan counted and what comes too late, never what nobody needs', () => {
+    const status = (id: string) => (id === 'pl-1' ? { id: 'po-1', status: 'SENT' } : undefined)
+    expect(usefulPurchasesOf(peg({ purchases: [purchase()] }), status)).toEqual([{ orderId: 'po-1', orderNumber: 'SEED-PO-0031', status: 'SENT', quantity: '3.5000', day: '2026-12-28' }])
+    expect(usefulPurchasesOf(peg({ purchases: [purchase({ dueDate: '2027-01-20' })] }), status)).toMatchObject([{ quantity: '10.0000', day: '2027-01-20' }])
+    expect(usefulPurchasesOf(peg({ stock: [stock('9')], purchases: [purchase()] }), status)).toEqual([])
   })
 })

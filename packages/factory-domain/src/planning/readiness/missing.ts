@@ -198,33 +198,72 @@ export function stockNeedOf(pegging: MaterialPegging): StockNeed {
   return { forOrders: q(needed), missing: q(atLeastZero(needed.minus(there))), free: freeOf(pegging), firstShort }
 }
 
-/** Of what is missing: what stands here and waits for a test, what is ordered already, and what somebody still has to buy. */
+/** An open purchase line of the material, with what of it the open orders can use. */
+export interface CoverPurchase {
+  readonly orderId: string
+  readonly orderNumber: string
+  readonly status: string
+  readonly quantity: string
+  readonly day: BusinessDate
+}
+/**
+ * What stands behind a missing thing, told once for every page that says it is to buy (Stock, Today, the list "To buy", the order window):
+ *
+ *   onHold    here, and it waits for its test or its check. Goods that are BAD (failed, rejected, not good, put aside) cover nothing.
+ *   comes     on an order that went to the supplier, also when it comes after the day it is needed: late is asked for, never bought again
+ *   written   on an order that did not go yet (a draft, or it waits for a yes), with the orders
+ *   toBuy     the rest: nobody did anything about it
+ */
 export interface MissingCover {
   readonly onHold: string
   readonly comes: string
-  /** The day all of `comes` is here; null: a day of it is not known. */
+  /** The day all of `comes` is here. */
   readonly comesOn: BusinessDate | null
-  /** A part of `comes` is past its day. */
-  readonly late: boolean
+  /** How much of `comes` is past its day. */
+  readonly late: string
+  readonly written: string
+  readonly orders: readonly { readonly id: string; readonly number: string; readonly waitsYes: boolean }[]
   readonly toBuy: string
 }
-/** Goods on hold count first: they are here. What is only a draft order is not on its way, so it is still to buy. Null: nothing is missing. */
-export function coverOf(missing: string, material: Pick<MissingMaterial, 'onHold' | 'onTheWay' | 'arrivals'> | null): MissingCover | null {
-  let left = decimalOf(missing)
+const NOT_SENT: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
+
+/** Null: nothing is missing. */
+export function coverOf(input: { readonly missing: string; readonly waits: string; readonly purchases: readonly CoverPurchase[]; readonly today: BusinessDate }): MissingCover | null {
+  let left = decimalOf(input.missing)
   if (!left.gt(0)) return null
-  const part = (of: string): Decimal => {
+  const take = (of: string): Decimal => {
     const amount = decimalOf(of).gt(left) ? left : atLeastZero(decimalOf(of))
     left = left.minus(amount)
     return amount
   }
-  const onHold = part(material?.onHold ?? '0')
-  const comes = part(material?.onTheWay ?? '0')
-  const ordered = comes.gt(0) ? (material?.arrivals ?? []).filter((arrival) => !arrival.draft) : []
-  return {
-    onHold: q(onHold),
-    comes: q(comes),
-    comesOn: ordered.length > 0 && ordered.every((arrival) => arrival.day !== null) ? ordered.map((arrival) => arrival.day!).sort().at(-1)! : null,
-    late: ordered.some((arrival) => arrival.overdue),
-    toBuy: q(left),
+  const onHold = take(input.waits)
+  let comes = ZERO
+  let late = ZERO
+  let comesOn: BusinessDate | null = null
+  let written = ZERO
+  const orders = new Map<string, MissingCover['orders'][number]>()
+  const byDay = [...input.purchases].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.orderNumber.localeCompare(b.orderNumber)))
+  for (const line of byDay.filter((entry) => !NOT_SENT.includes(entry.status))) {
+    const amount = take(line.quantity)
+    if (!amount.gt(0)) continue
+    comes = comes.plus(amount)
+    comesOn = line.day
+    if (line.day < input.today) late = late.plus(amount)
   }
+  for (const line of byDay.filter((entry) => NOT_SENT.includes(entry.status))) {
+    const amount = take(line.quantity)
+    if (!amount.gt(0)) continue
+    written = written.plus(amount)
+    orders.set(line.orderId, { id: line.orderId, number: line.orderNumber, waitsYes: line.status === 'PENDING_APPROVAL' })
+  }
+  return { onHold: q(onHold), comes: q(comes), comesOn, late: q(late), written: q(written), orders: [...orders.values()], toBuy: q(left) }
+}
+
+/** What a material's open purchase lines bring its open orders: what the plan counted, and what comes after the day it is needed. */
+export function usefulPurchasesOf(pegging: MaterialPegging, orderOf: (purchaseOrderLineId: string) => { readonly id: string; readonly status: string } | undefined): CoverPurchase[] {
+  return pegging.purchases.flatMap(({ line, counted, notCounted, why }) => {
+    const order = orderOf(line.purchaseOrderLineId)
+    const quantity = decimalOf(counted).plus(why === 'TOO_LATE' ? decimalOf(notCounted) : ZERO)
+    return order && quantity.gt(0) ? [{ orderId: order.id, orderNumber: line.purchaseOrderNumber, status: order.status, quantity: q(quantity), day: line.dueDate }] : []
+  })
 }

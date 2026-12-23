@@ -205,8 +205,10 @@ export interface HoldFacts {
   readonly status: RequestStatus
   /** PLAN: its run is still the site's latest DONE one. */
   readonly latest: boolean
-  /** REORDER: the stock is still at or below the reorder point (below the minimum). */
+  /** REORDER: the stock is still at or below the reorder point (below the minimum). PLAN: something of it is still to buy now. */
   readonly needed: boolean
+  /** A line of the plan (`needed` says it in other words). */
+  readonly planned?: boolean
   readonly material: { readonly code: string; readonly active: boolean }
   readonly supplier: {
     readonly name: string
@@ -225,6 +227,7 @@ export const notApprovedWords = (supplierName: string, materialCode: string): st
 /** Why the request cannot be drafted into a purchase order now; null when it can. */
 export function holdOf(facts: HoldFacts): RequestHold | null {
   if (!facts.latest) return { code: 'PLAN_REPLACED', message: 'A newer plan replaced this one: draft the lines of the latest plan.' }
+  if (!facts.needed && facts.planned) return { code: 'NOT_NEEDED', message: 'It is here, on its way, or on an order that did not go yet: nothing to buy.' }
   if (!facts.needed) return { code: 'NOT_NEEDED', message: 'The stock is above its reorder level now (the reorder point, or the minimum): nothing to buy.' }
   // B-W2b-332: an ASKED request whose yes is awaited.
   if (facts.status === 'WAITING_APPROVAL') return { code: 'WAITING_APPROVAL', message: 'It waits for a yes first: it can be drafted once it is approved.' }

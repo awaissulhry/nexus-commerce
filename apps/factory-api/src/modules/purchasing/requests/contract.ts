@@ -8,6 +8,7 @@ import { MAX_CONVERT, REORDER_METHODS, REQUEST_HOLDS, REQUEST_KINDS, REQUEST_STA
 import { SOURCE_PREFERENCES } from '@nexus/factory-domain/purchasing/sources/sources'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { PURCHASE_REQUEST_SOURCES, PURCHASE_REQUEST_STATUSES } from '@nexus/factory-domain/purchasing/ask-to-buy/ask-to-buy'
+import { coverFields } from '../../planning/readiness/cover-contract'
 
 /**
  * Requests to buy (B-W2a-10; SCM-034, SCM-036; design purchasing.requests "Requests to buy": tiles, the queue, the
@@ -63,6 +64,8 @@ const requestView = output({
   /** Why it cannot be drafted now; null: it can. */
   hold: output({ code: z.enum(REQUEST_HOLDS), message: z.string() }).nullable(),
   warnings: z.array(output({ code: z.enum(REQUEST_WARNINGS), message: z.string() })),
+  /** What stands behind the same thing for the orders of the site now (planning/readiness/cover); null: they miss none, the row is decided, or the reader does not reach every customer. */
+  cover: output(coverFields).nullable(),
   plan: output({
     runId: id(),
     runStatus: z.string(),
@@ -75,6 +78,8 @@ const requestView = output({
     heldStock: z.string(),
     onOrder: z.string(),
     netQuantity: z.string(),
+    /** Of it, what is still to buy now, base unit; null: a firm order, or a line that is decided. */
+    toBuy: z.string().nullable(),
     suggestedQuantity: z.string(),
     suggestedUom: z.enum(UOMS),
     orders: z.array(output({ id: id(), number: z.string() })),
@@ -111,6 +116,10 @@ const requestView = output({
     /** What was asked, in the unit asked (the queue's quantity is what it buys). */
     quantity: z.string(),
     uom: z.enum(UOMS),
+    /** Something that brings the same was ordered after it was asked for; `orders`: which, for a reader who reaches every customer. */
+    orderedSince: output({ orders: z.array(output({ id: id(), number: z.string() })) }).nullable(),
+    /** What the orders still miss of it now, in the unit of `quantity`; null: nothing, or the reader does not reach every customer. */
+    forOrders: z.string().nullable(),
     workOrder: output({ id: id(), number: z.string() }).nullable(),
     shortage: output({ word: z.enum(['NOT_ENOUGH', 'DELAYED']), short: z.string(), uom: z.string(), needDate: z.string(), runId: z.string().nullable(), workOrderNumber: z.string() }).nullable(),
     approvalTaskId: id().nullable(),
@@ -148,7 +157,7 @@ export const listRequestsContract = defineContract({
     cursor: z.string().min(1).max(60).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
   }),
-  response: { 200: output({ asOf: instant(), requests: z.array(requestView), matching: z.number().int(), /* N33: with `group`, how many rows each group holds in all (a supplier's id, '' for none; a need week) */ groups: z.record(z.string(), z.number().int()).optional(), nextCursor: z.string().nullable() }) },
+  response: { 200: output({ asOf: instant(), requests: z.array(requestView), matching: z.number().int(), /* N33: with `group`, how many rows each group holds in all (a supplier's id, '' for none; a need week) */ groups: z.record(z.string(), z.number().int()).optional(), nextCursor: z.string().nullable(), /** When the app last counted what is missing, for each site the reader reaches: a list that is empty says nothing about an old count. */ counted: z.array(output({ siteId: id(), at: instant() })) }) },
 })
 
 export const requestCountsContract = defineContract({
