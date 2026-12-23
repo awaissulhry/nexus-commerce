@@ -392,12 +392,14 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
   const left = model.rows.reduce((sum, row) => sum + Math.max(0, row.quantity - row.packed - row.saved), 0)
   const open = page.bench.cartons.find((carton) => carton.id === model.openBoxId)
   const arrow = model.rtl ? <ArrowLeft /> : <ArrowRight />
+  // One blue button: while the office does not know that this one is packed, that press comes first.
+  const last = stage === 'packed' && page.box.status === 'DRAFT' && page.box.waits === null && !model.done?.settling
   const next = model.next ? (
-    <FloorButton size="lg" variant="primary" block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
+    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
       {t('done.next', { customer: model.next.customer })}
     </FloorButton>
   ) : (
-    <FloorButton size="lg" variant="primary" block className="fw-px-go" icon={<List />} onClick={() => onAction({ type: 'home' })}>
+    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={<List />} onClick={() => onAction({ type: 'home' })}>
       {t('done.list')}
     </FloorButton>
   )

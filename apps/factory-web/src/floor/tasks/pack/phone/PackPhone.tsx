@@ -132,6 +132,7 @@ export function PackPhone() {
   const pressKey = useRef<string | null>(null)
   /** The box that press closes. */
   const pressBox = useRef<string | null>(null)
+  const [weighBox, setWeighBox] = useState<string | null>(null)
   /** The weight that press was made with. */
   const pressKg = useRef<string | null>(null)
   /** The press is on its way: what the page reads meanwhile is half of it, so it waits for the answer. */
@@ -360,6 +361,9 @@ export function PackPhone() {
 
   // The last scan opens the weight by itself (a paper of the law that is missing: the packer goes on with the next box first).
   const openBox = page ? openBoxOf(page.bench, picked) : null
+  /** The box the weight window is for: the open one, or a closed one that was never weighed (the office does not know it packed before). */
+  const weighed = (weighBox ? page?.bench.cartons.find((carton) => carton.id === weighBox) : null) ?? openBox
+  const bare = page?.bench.cartons.filter((carton) => carton.closed && carton.grossWeightKg === null).sort((a, b) => a.seq - b.seq)[0] ?? null
   const fullKey = stage === 'full' && openBox && !page?.box.paper ? `${openBox.id}|${openBox.garments}` : null
   useEffect(() => {
     if (fullKey && weightLeft.current !== fullKey) setWeight((before) => (before.open ? before : { open: true, busy: false, problem: null }))
@@ -472,12 +476,14 @@ export function PackPhone() {
   }
 
   const close = async (body: CloseBody) => {
-    if (!shipmentId || !openBox || weight.busy) return
+    if (!shipmentId || !weighed || weight.busy) return
     const id = shipmentId
-    const boxNo = openBox.seq
+    const boxNo = weighed.seq
     pressKey.current ??= newIdempotencyKey()
-    const boxId = openBox.id
-    pressBox.current = boxId
+    const boxId = weighed.id
+    // A box that is closed already says nothing of whether this press arrived.
+    const watched = weighed.closed ? null : boxId
+    pressBox.current = watched
     pressKg.current = body.grossWeightKg
     pressing.current = true
     setWeight((before) => ({ ...before, busy: true, problem: null }))
@@ -496,10 +502,11 @@ export function PackPhone() {
       }
       setWeight({ open: true, busy: false, problem: wordsOf(answer.problem) })
       // Perhaps only the answer was lost: what the office holds says it. A refusal too, when an earlier press had closed the box.
-      pressBox.current = boxId
+      pressBox.current = watched
       return void read()
     }
     pressKey.current = pressBox.current = null
+    setWeighBox(null)
     setPicked(null)
     feedback('success')
     const value = answer.value
@@ -626,6 +633,7 @@ export function PackPhone() {
         return setWeight({ open: true, busy: false, problem: null })
       case 'weightClose':
         weightLeft.current = fullKey
+        setWeighBox(null)
         return setWeight((before) => ({ ...before, open: false }))
       case 'close':
         return void close(action.body)
@@ -702,6 +710,10 @@ export function PackPhone() {
             setJobs((before) => ({ ...before, [action.boxId]: { id: null, status: 'PDF', problem: false, at: Date.now() } }))
           } else if (!failed(answer.problem)) setNotes([wordsOf(answer.problem)])
         })
+      case 'weighBare':
+        if (!bare) return
+        setWeighBox(bare.id)
+        return setWeight({ open: true, busy: false, problem: null })
       case 'printNote':
       case 'printCourier':
       case 'markPacked': {
@@ -767,9 +779,9 @@ export function PackPhone() {
         said,
         use: use?.fits === 'SAME' || use?.fits === 'OTHER' ? use.fits : null,
         choose: choosing !== null,
-        resting: busy || (weight.open && openBox !== null) || other.line !== null || takeOutRow !== null || courier.open || photo.open,
+        resting: busy || (weight.open && weighed !== null) || other.line !== null || takeOutRow !== null || courier.open || photo.open,
         next: boxes && shipmentId ? nextBox(boxes.toPack, shipmentId) : null,
-        weight: { open: weight.open && openBox !== null, ...(page ? boxNow(page, openBox, kept) : { pieces: 0, all: false }), types: page?.bench.packagingTypes ?? [], suggestedId: openBox?.packagingType?.id ?? page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
+        weight: { open: weight.open && weighed !== null, ...(page ? boxNow(page, weighed, kept) : { pieces: 0, all: false }), types: page?.bench.packagingTypes ?? [], suggestedId: weighed?.packagingType?.id ?? page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
         other,
         takeOut: takeOutRow,
         courier,
@@ -784,6 +796,7 @@ export function PackPhone() {
               online,
               busy: busy ? t('box.wait') : null,
               settling,
+              bare: bare?.seq ?? null,
               rtl: floorLocale === 'ur',
               locale: floorLocale,
               notes,

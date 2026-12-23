@@ -1,4 +1,5 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
 import type { CommandCaller } from '../../../core/command'
@@ -84,7 +85,7 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
   const { caller } = callers
   const { system, shipment: box } = await phoneShipment(caller, shipmentId)
   await assertPacks(caller, shipmentId)
-  await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
+  const { at } = await packCommand<{ at?: string }>(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
     const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
     const labelled = (await tools.tx.parcel.count({ where: { shipmentId: shipment.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })) > 0
     const refusal = parcel === null ? 'NOT_CLOSED' : openAgainRefusal({ status: shipment.status, closed: parcel.cartonNumber !== null, note: (await liveDdtOf(tools.tx, shipment.id)) !== null, courierLabel: labelled })
@@ -92,8 +93,9 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
     if (shipment.status === 'PACKED') await moveInCommand(tools, shipment, 'PACKED', 'DRAFT')
     await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
+    return { at: toUtcIso(tools.now) }
   })
-  await takeBackLabels(callers, box, [parcelId], { key })
+  await takeBackLabels(callers, box, [parcelId], at)
   await reopenBaskets(caller, system, parcelId, key)
   // Who opens it again packs it: a packed box still names the one who packed it.
   await openBox(caller, shipmentId, true, `${key}.packer`)

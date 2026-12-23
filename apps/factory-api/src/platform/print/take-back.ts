@@ -3,8 +3,9 @@ import { TAKEN_BACK } from './rules'
 
 /**
  * Print jobs that still wait (QUEUED) taken back: what they print is not good any more, or it was printed another way. No printer has seen
- * them, so nothing comes out later. FAILED with the words TAKEN_BACK, and "retry" refuses those (jobs.ts retryJob). A job that is SENT can
- * not be called back: whoever asks says so on their screen. The caller is the office's or the tenant's system one (the floor's database role
+ * them, so nothing comes out later. FAILED with the words TAKEN_BACK, and "retry" refuses those (jobs.ts retryJob). One the worker hands over in
+ * this very moment stays taken back, and keeps the relay's id when the relay took it: it may come out. A job that is SENT can not be called
+ * back: whoever asks says so on their screen. The caller is the office's or the tenant's system one (the floor's database role
  * changes no print job) and has checked who may do it. Answers the ones it took back.
  */
 export async function takeBackJobs(caller: CommandCaller, jobIds: readonly string[], idempotencyKey?: string): Promise<readonly string[]> {

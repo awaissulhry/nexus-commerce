@@ -89,15 +89,21 @@ function DayFlag({ row, today, t }: { readonly row: BoxRow; readonly today: stri
 }
 
 /** The one thing to know before the box is opened. */
+/** What holds the box, and beside it a label that has to print: such a box would leave with none, or with an old address on it. Its page has the button. */
 function StateFlagOf({ row, t }: { readonly row: BoxRow; readonly t: Translate }) {
-  // Before anything else: such a box would leave with no label, or with an old address on it. The box's page has the button.
-  if (row.labelsDue.length > 0) {
-    return (
-      <ToneFlag tone="red" icon={<Printer />}>
-        {t('home.labelsDue', { count: row.labelsDue.length, boxes: row.labelsDue.join(', ') })}
-      </ToneFlag>
-    )
-  }
+  return (
+    <>
+      <HoldsOf row={row} t={t} />
+      {row.labelsDue.length > 0 ? (
+        <ToneFlag tone="red" icon={<Printer />}>
+          {t('home.labelsDue', { count: row.labelsDue.length, boxes: row.labelsDue.join(', ') })}
+        </ToneFlag>
+      ) : null}
+    </>
+  )
+}
+
+function HoldsOf({ row, t }: { readonly row: BoxRow; readonly t: Translate }) {
   if (row.hold) {
     return (
       <ToneFlag tone="red" icon={<Pause />}>
@@ -182,7 +188,7 @@ function BoxLine({ row, today, t, now, rtl, onOpen }: { readonly row: BoxRow; re
         {row.contents.length === 1 && piece?.size && !isSizeCode(piece.size) ? <bdi className="fw-bkc-size">{piece.size}</bdi> : null}
         <span className="fw-bkc-chips fw-px-chips">
           <DayFlag row={row} today={today} t={t} />
-          {packed && !row.paper && row.labelsDue.length === 0 ? null : <StateFlagOf row={row} t={t} />}
+          <StateFlagOf row={row} t={t} />
         </span>
       </span>
       {row.contents.length === 1 && isSizeCode(row.contents[0]!.size) ? (

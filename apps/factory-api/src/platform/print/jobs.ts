@@ -320,16 +320,25 @@ export class PrintRetryError extends Error {
 
 type Moved = { status: 'SENT'; relayJobId: string } | { status: 'QUEUED' | 'FAILED'; error: string }
 
-/** One move of a dispatched job, its audit row and its event (print.markSent, print.recordAttempt, print.fail). */
-async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, causationId?: string): Promise<void> {
+/**
+ * One move of a dispatched job, its audit row and its event (print.markSent, print.recordAttempt, print.fail). False: the job was taken back
+ * while it was handed over (take-back.ts), and it stays so, whatever the relay answered: never queued again, never "sent".
+ */
+async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, causationId?: string): Promise<boolean> {
   const name = moved.status === 'SENT' ? 'print.markSent' : moved.status === 'FAILED' ? 'print.fail' : 'print.recordAttempt'
-  await command(
+  const { result } = await command(
     caller,
     { name, input: { jobId: job.id, attempt: job.attempts + 1 }, ...(causationId ? { causationId } : {}), record: { type: 'PrintJob', id: job.id } },
     async ({ tx, audit, emit, now }) => {
       // The move and its time in one update (the guard trigger wants a SENT job's sentAt with it), checked on the row
       // the record guard has locked.
-      const current = await tx.printJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } })
+      const current = await tx.printJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true, lastError: true } })
+      if (current.status === 'FAILED' && current.lastError === TAKEN_BACK) {
+        // The relay has it already: that stays on the row, so a screen can say that it may still come out.
+        if (moved.status === 'SENT') await tx.printJob.update({ where: { id: job.id }, data: { relayJobId: moved.relayJobId, sentAt: now }, select: { id: true } })
+        audit({ recordType: 'PrintJob', recordId: job.id, companyId: job.companyId, siteId: job.siteId, after: { status: 'FAILED', lastError: TAKEN_BACK, atTheRelay: moved.status === 'SENT' } })
+        return { jobId: job.id, status: current.status, moved: false }
+      }
       if (moved.status !== current.status) assertTransition(printJobMachine, current.status, moved.status)
       const data: Prisma.PrintJobUpdateInput =
         moved.status === 'SENT'
@@ -345,9 +354,10 @@ async function recordDispatch(caller: CommandCaller, job: JobRow, moved: Moved, 
         after: { status: row.status, attempts: row.attempts, relayJobId: row.relayJobId, lastError: row.lastError },
       })
       emit({ type: 'print.job_changed', subject: job.id, companyId: row.companyId, siteId: row.siteId, payload: { jobId: job.id, printerId: row.printerId, status: row.status, attempts: row.attempts } })
-      return { jobId: job.id, status: row.status }
+      return { jobId: job.id, status: row.status, moved: true }
     },
   )
+  return result.moved
 }
 
 /**
@@ -367,20 +377,18 @@ export async function dispatchJob(tools: DispatchTools, caller: CommandCaller, j
 
   const relay = tools.relays.relayFor(job.printer.relay)
   const fail = async (error: string): Promise<DispatchOutcome> => {
-    await recordDispatch(caller, job, { status: 'FAILED', error }, tools.causationId)
-    return 'failed'
+    return (await recordDispatch(caller, job, { status: 'FAILED', error }, tools.causationId)) ? 'failed' : 'skipped'
   }
   if (job.printer.mode === 'PDF') return fail('This printer prints from the browser as a PDF: print the PDF there.')
   if (!relay) return fail('No print relay serves this printer here.')
   try {
     if (job.printer.status !== 'ACTIVE') throw new PrintRetryError(`The printer is ${job.printer.status.toLowerCase()}.`)
     const submission = await relay.submit(await relayJobOf(tools, caller, job))
-    await recordDispatch(caller, job, { status: 'SENT', relayJobId: submission.relayJobId }, tools.causationId)
-    return 'sent'
+    return (await recordDispatch(caller, job, { status: 'SENT', relayJobId: submission.relayJobId }, tools.causationId)) ? 'sent' : 'skipped'
   } catch (error) {
     const message = error instanceof PrintRetryError ? error.message : relayMessage(error)
     if (isFinalRelayError(error) || job.attempts + 1 >= MAX_PRINT_ATTEMPTS) return fail(message)
-    await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId)
+    if (!(await recordDispatch(caller, job, { status: 'QUEUED', error: message }, tools.causationId))) return 'skipped'
     throw new PrintRetryError(message)
   }
 }
@@ -430,7 +438,9 @@ export async function applyRelayReport(caller: CommandCaller, report: { jobId: s
   if (context.audience !== 'system' && context.audience !== 'office') throw new ForbiddenError()
   if (!isUuid(report.jobId)) throw new NotFoundError('Print job not found.')
   const { result } = await command(caller, { name: 'print.relayReport', input: report, record: { type: 'PrintJob', id: report.jobId } }, async ({ tx, audit, emit, now }) => {
-    const current = await tx.printJob.findUniqueOrThrow({ where: { id: report.jobId }, select: { status: true } })
+    const current = await tx.printJob.findUniqueOrThrow({ where: { id: report.jobId }, select: COMMON })
+    // One that was taken back when the relay had it already: what became of it changes nothing.
+    if (current.status === 'FAILED' && current.lastError === TAKEN_BACK) return jobView(current)
     assertTransition(printJobMachine, current.status, report.outcome)
     const data: Prisma.PrintJobUpdateInput =
       report.outcome === 'PRINTED'

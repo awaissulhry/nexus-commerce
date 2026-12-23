@@ -3,6 +3,7 @@ import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cartonMarks, DEFAULT_MARK_ROWS, type CartonMarks, type MarkAddress } from '@nexus/factory-domain/shipping/cartons/marks'
 import { countKnown } from '@nexus/factory-domain/shipping/cartons/rules'
 import { markValuesOf, netWeightKg, type MarkTemplate } from '@nexus/factory-domain/shipping/packaging/rules'
@@ -141,7 +142,7 @@ async function recordMarks(
   fingerprints: ReadonlyMap<string, string>,
   spec: { name: 'shipping.printMarks' | 'shipping.marksPdf'; idempotencyKey: string | undefined; input: object },
   jobsFor: (tools: CommandTools) => Promise<{ jobId: string; parcelId: string }[]>,
-): Promise<{ jobs: { jobId: string; parcelId: string }[] }> {
+): Promise<{ jobs: { jobId: string; parcelId: string }[]; /** The moment of it: labels older than that are not good any more. */ at?: string }> {
   const { result } = await command(caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: { shipmentId: shipment.id, ...spec.input }, record: { type: 'Shipment', id: shipment.id } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     assertPrintable(askedOf(tools.context, current))
@@ -162,7 +163,7 @@ async function recordMarks(
     }
     tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code })), jobs: jobs.map((job) => job.jobId) } })
     tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, status: current.status, change: 'parcels', partyId: shipment.partyId /* B-SA-004 */ } })
-    return { jobs }
+    return { jobs, at: toUtcIso(tools.now) }
   })
   return result
 }
@@ -243,8 +244,8 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
     return jobs
   })
   // An older label of these boxes that still waits at a printer: only the new one comes out.
-  await takeBackLabels(callers, shipment, made.jobs.map((job) => job.parcelId), { except: made.jobs.map((job) => job.jobId), key: idempotencyKey })
-  return made
+  await takeBackLabels(callers, shipment, made.jobs.map((job) => job.parcelId), made.at)
+  return { jobs: made.jobs }
 }
 
 /** shipping.pack: the cartons' marks as one PDF (any printer); recorded as printed. */
@@ -256,9 +257,9 @@ export async function marksPdfOf(callers: { caller: CommandCaller; system: (tena
   const marked = await marksOf(readerOf(caller, callers.system), shipment, bench, cartons)
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
   const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
-  await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
+  const { at } = await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
   // The label on paper is this one: what still waits at a label printer does not come out as well.
-  await takeBackLabels(callers, shipment, marked.map((entry) => entry.parcelId), { key: idempotencyKey })
+  await takeBackLabels(callers, shipment, marked.map((entry) => entry.parcelId), at)
   const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1, art)
   const fileName = marked.length === 1 ? `${marked[0]!.marks.code.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` : `${shipment.number.replace(/[^A-Za-z0-9._-]/g, '_')}-marks.pdf`
   return { pdf, fileName }

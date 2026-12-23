@@ -310,6 +310,10 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(line([1])).toContain('Print the label of box 1')
     expect(line([1, 3])).toContain('Print the labels of boxes 1, 3')
     expect(line([])).not.toContain('Print the label')
+    // On hold, or without its paper: the row says both, what holds it first.
+    const both = draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, hold: 'CREDIT', labelsDue: [1] }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(both.indexOf('On hold')).toBeGreaterThan(-1)
+    expect(both.indexOf('On hold')).toBeLessThan(both.indexOf('Print the label of box 1'))
     expect(html('label-old')).toContain('This label is not good any more')
     expect(html('label-old')).toContain('>Print<')
     expect(html('label-old')).not.toContain('It did not print')
@@ -320,6 +324,17 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('full')).not.toContain('This box had a label')
     // At the printer already: it can not be called back.
     expect(html('opened-again-sent')).toContain('Throw it away, also if it comes out only now')
+  })
+  it('two labels may come out: the page says which one is right', () => {
+    expect(html('two-labels')).toMatch(/Two labels may come out: put on the one that says [\d.]+ kg/)
+    expect(html('done')).not.toContain('Two labels')
+  })
+  it('a closed box without a weight is weighed first; the next box is not a second blue button', () => {
+    expect(html('not-weighed')).toContain('Box 1 has no weight yet')
+    expect(html('not-weighed')).toContain('Weigh box 1')
+    expect(html('not-weighed')).not.toContain('It is packed')
+    const blue = (id: string) => (html(id).match(/nds-floor-btn primary/g) ?? []).length
+    expect([blue('not-weighed'), blue('not-marked'), blue('done')]).toEqual([1, 1, 1])
   })
   it('a label made as a PDF asks whether it is on the box, and makes the PDF again', () => {
     expect(html('label-pdf')).toContain('Made as a PDF. Is it on the box?')

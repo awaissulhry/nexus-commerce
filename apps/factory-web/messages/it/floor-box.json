@@ -216,6 +216,8 @@
     "printing": "In stampa…",
     "printed": "Stampata",
     "madePdf": "Fatta come PDF. È sul collo?",
+    "two": "Possono uscire due etichette: metti quella con {kg} kg.",
+    "twoPlain": "Possono uscire due etichette: la più vecchia non vale.",
     "slow": "Aspetta alla stampante. È accesa?",
     "sent": "Inviata alla stampante. Non è uscito niente? Stampala di nuovo.",
     "old": "Questa etichetta non vale più. Stampane una nuova e mettila sopra la vecchia.",
@@ -265,6 +267,9 @@
     "tell": "L'ufficio non sa ancora che è imballato",
     "tellHow": "Tutti i colli sono chiusi. Premi una volta, poi l'ufficio spedisce.",
     "tellDo": "È imballato",
+    "bare": "Il collo {box} non ha ancora un peso",
+    "bareHow": "Pesalo. Poi l'ufficio sa che è imballato.",
+    "bareDo": "Pesa il collo {box}",
     "why": {
       "validation_failed": "Non è stata stampata: qui non c'è una stampante di etichette, o le etichette sono troppo piccole. Fai un PDF.",
       "invalid_state": "Non è stata stampata: la stampante ora non prende niente. Fai un PDF, o riprova dopo.",
