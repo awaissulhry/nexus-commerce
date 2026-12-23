@@ -85,7 +85,9 @@ export function LineRoster({ line, model, actions }: { line: DraftViewCustomLine
           </Button>
         )}
       </div>
-      {people.length > 0 ? (
+      {line.peopleHidden ? (
+        <p className="fw-od-quiet">{t('draftPage.roster.hidden', { count: people.length })}</p>
+      ) : people.length > 0 ? (
         <SummaryTable
           label={title}
           density="roomy"

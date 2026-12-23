@@ -87,7 +87,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, readsPeople, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
@@ -429,6 +429,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
+  // Who the people of a row are: the customer itself; in the office who may read them (readsPeople).
+  const namesShown = writer.door === 'portal' || readsPeople(writer.actor, { companyId: row.companyId, partyId: row.partyId })
   const sheetLines = sheetLinesOf(stored)
   // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
   const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
@@ -452,7 +454,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   }
   const customViews = custom.map((line) => {
     const now = customPriceNow(line)
-    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf, namesShown), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
   })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))

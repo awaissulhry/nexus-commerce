@@ -253,6 +253,15 @@ describe('⌘D copies what the row shows — a person’s row of a roster keeps 
   const roster = describedLine({ key: 'r-roster', description: 'Giacca squadra, nome sul petto', colourText: null, style: SUIT, colourway: RED, garmentType: { ...MTM_TYPES[1]! }, quantity: null, sizes: [], byPerson: true, pieces: 1, people: [mario], note: 'Logo dietro', sizing: 'STANDARD', choices: MATERIAL, shipTo: HOTEL })
   const rowsOf = (line = roster) => draftGridLinesOf({ ...request, lines: [], customLines: [line], ownColumns: { used: [], values: { [line.id]: { 'c-team': { columnId: 'c-team', value: 'Home', version: 1 } } } } }, STYLES, 'en')
 
+  it('people this reader may not read: one row for all of them, with how many they are; nothing in it is asked or typed', () => {
+    const counted = { ...roster, pieces: 3, peopleHidden: true, people: [1, 2, 3].map((seq) => ({ ...mario, id: `p-${seq}`, seq, name: '', number: null, size: null, note: null })) }
+    for (const sizing of ['STANDARD', 'MADE_TO_MEASURE'] as const) {
+      const rows = rowsOf({ ...counted, sizing, people: counted.people.map((person) => ({ ...person, measureBy: sizing === 'STANDARD' ? ('SIZE' as const) : ('LATER' as const) })) })
+      expect(rows.map((row) => [row.pieces, row.peopleHidden, row.person, row.peopleOpen, row.unnamed])).toEqual([[3, 3, null, false, []]])
+    }
+    expect(rowsOf().map((row) => row.peopleHidden)).toEqual([null])
+  })
+
   it('the fault: a person’s row is copied as the ROW (its size and its piece), not as the line (the line’s copy has no people, so no size)', () => {
     const [row] = rowsOf()
     expect(row).toMatchObject({ byPerson: true, person: { name: 'Mario Esempio' }, size: '50', pieces: 1, lineSize: null })
