@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { PLANNING_ITEMS_MANAGE } from '@nexus/factory-domain/planning/settings/permissions'
 import { itemPlanningProblems, mergeItemPlanning, REORDER_METHODS, type ItemPlanningPatch, type ItemPlanningValues } from '@nexus/factory-domain/planning/settings/items'
@@ -57,7 +58,8 @@ function refuse(problems: readonly Issue[], message: string): void {
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems)
 }
 
-export const readItem = (db: Reader, itemId: string): Promise<ItemRow | null> => db.item.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
+/** The item; null for another customer's product, as on the page (`reader`: who asks). */
+export const readItem = (db: Reader, itemId: string, reader: Actor): Promise<ItemRow | null> => db.item.findFirst({ where: { AND: [{ id: itemId }, itemBrandWhere(reader, PLANNING_VIEW)] }, select: ITEM_SELECT })
 
 /** An ACTIVE item the site may plan: of its company, or of every company. */
 export function assertItemAt(item: ItemRow | null, site: SiteRow, path = 'body/itemId'): asserts item is ItemRow {
@@ -101,7 +103,7 @@ async function rowFor(caller: CommandCaller, itemPlanningId: string, permission:
     ? await caller.withClient(async (client) => {
         const row = await readItemPlanning(client, itemPlanningId)
         const site = row ? await client.site.findUnique({ where: { id: row.siteId }, select: SITE_COLUMNS }) : null
-        return row && site ? { row, site } : null
+        return row && site && (await readItem(client, row.itemId, actorOf(context))) ? { row, site } : null
       })
     : null
   assertMayAt(context, permission, found ? { companyId: found.site.companyId, siteId: found.site.id } : null, 'Item parameters')
@@ -174,7 +176,7 @@ export async function listItemParameters(caller: CommandCaller, query: ListItemP
 /** planning.view: one row, with the item's own terms. */
 export async function getItemParameters(caller: CommandCaller, itemPlanningId: string) {
   const { row } = await rowFor(caller, itemPlanningId, PLANNING_VIEW)
-  const item = await caller.withClient((client) => readItem(client, row.itemId))
+  const item = await caller.withClient((client) => readItem(client, row.itemId, actorOf(officeContextOf(caller))))
   return { parameters: itemParametersViewOf(row), defaults: itemDefaultsOf(item!) }
 }
 
@@ -183,7 +185,7 @@ export async function reorderRules(caller: CommandCaller, siteId: string) {
   const site = await siteFor(caller, siteId, PLANNING_VIEW)
   return caller.withClient(async (client) => {
     const rows = await client.itemPlanning.findMany({
-      where: { siteId: site.id, method: { in: [...REORDER_METHODS] } },
+      where: { siteId: site.id, method: { in: [...REORDER_METHODS] }, item: { is: itemBrandWhere(actorOf(officeContextOf(caller)), PLANNING_VIEW) } },
       select: ITEM_PLANNING_SELECT,
       orderBy: [{ item: { code: 'asc' } }, { id: 'asc' }],
       take: 2000,
@@ -209,7 +211,7 @@ export async function createItemParameters(caller: CommandCaller, body: CreateIt
   const ruled = mergeItemRules(null, rulePatchOf(body))
   assertMayPlanLevel(context, site, null, ruled.values)
   const { result } = await command(caller, { name: 'planning.createItemParameters', idempotencyKey, input: body }, async (tools) => {
-    const item = await readItem(tools.tx, body.itemId)
+    const item = await readItem(tools.tx, body.itemId, actorOf(context))
     assertItemAt(item, site)
     refuseRules(ruled.values, item.kind)
     if (itemColourId !== null && !item.colours.some((colour) => colour.id === itemColourId)) {
@@ -257,7 +259,7 @@ export async function editItemParameters(caller: CommandCaller, itemPlanningId: 
       const from = itemPlanningValuesOf(before)
       const next = mergeItemPlanning(from, patchOf(body))
       refuse(itemPlanningProblems(next.values), 'The item parameters cannot be saved this way.')
-      const item = await readItem(tools.tx, before.itemId)
+      const item = await readItem(tools.tx, before.itemId, actorOf(officeContextOf(caller)))
       refuse(await factProblems(tools.tx, site, item!, before.itemColourId, next.values, from), 'The item parameters name what cannot be used.')
       // B-W2b-318: the rules at the version locked.
       const fromRules = itemRulesOf(before)

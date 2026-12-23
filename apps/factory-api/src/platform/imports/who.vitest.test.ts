@@ -24,10 +24,10 @@ const ASKED_AT_THE_START: readonly string[] = ['compliance.substanceRules', 'inv
 /** The importer asks each row whether its record is one of theirs; its own tests say how. */
 const ASKED_AT_EACH_ROW: readonly string[] = [
   'fields.customers', 'fields.employees', 'fields.lots', 'fields.materials', 'fields.orders', 'fields.purchaseOrders', 'fields.quotes', 'fields.styles', 'fields.suppliers', 'fields.teams', 'fields.workOrders',
-  'inventory.hideList', 'product.bom', 'purchasing.supplierPrices', 'sales.orders', 'sales.priceLists',
+  'inventory.hideList', 'planning.itemParameters', 'product.bom', 'purchasing.supplierPrices', 'sales.orders', 'sales.priceLists',
 ]
 /** A row names a record that has a site or a company and no customer of its own, on its page as in its sheet. */
-const AS_ITS_PAGE: readonly string[] = ['planning.itemParameters', 'purchasing.packingList']
+const AS_ITS_PAGE: readonly string[] = ['purchasing.packingList']
 /** The importers whose records name no customer: a person kept to some customers sees the plans they could have made. Every other one is closed to them. */
 const NAME_NO_CUSTOMER: readonly string[] = ['compliance.substances', 'people.employees', 'plant.machines', 'product.gradeRules', 'product.materials', 'product.operations', 'product.pointsOfMeasure']
 

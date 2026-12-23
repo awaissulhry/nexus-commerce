@@ -65,7 +65,7 @@ describe('N33: the filter bar above the transfers', () => {
 
   it('an old link is read into the bar (the stock list’s "in transit from this site" too)', () => {
     expect(TRANSFER_BAR.term(at(`from=${a}&tile=IN_TRANSIT`))).toBe(`from:${a}`)
-    expect(TRANSFER_BAR.term(at(`status=DRAFT&to=${b}&f=differences:true`))).toBe(`differences:true;status:DRAFT;to:${b}`)
+    expect(TRANSFER_BAR.term(at(`status=DRAFT&to=${b}&f=differences:true`))).toBe(`differences:true;status:DRAFT,PREPARED;to:${b}`)
   })
 
   it('the bar’s states are the column’s words; an old `?status=RECEIVED` link still finds the received ones, closed or not', () => {

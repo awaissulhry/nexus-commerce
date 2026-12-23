@@ -208,8 +208,8 @@ export function reportHeldFirst(can: IncidentsCan, companyId: string | null): st
 export const filingsWaiting = (record: Pick<IncidentRecord, 'inail'>): number => record.inail.deadlines.filter((deadline) => deadline.status === 'WAITING_CERTIFICATE' || deadline.status === 'DUE').length
 export const actionsOpen = (record: Pick<IncidentRecord, 'actions'>): number => record.actions.filter((action) => action.status === 'OPEN').length
 
-/** Close (design pop:close "Held while actions are open or a filing is due"). */
-function endHeld(record: IncidentRecord): string | null {
+/** Cancel (a report made by mistake, with the reason): held while actions are open or a filing is due. */
+export function cancelHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
@@ -217,17 +217,15 @@ function endHeld(record: IncidentRecord): string | null {
   return null
 }
 
-/** Closing asks what is still owed to INAIL too; a cancel gives its reason instead. */
-export const closeHeld = (record: IncidentRecord): string | null => endHeld(record) ?? (record.inail.question ? `refusal.OWES_${record.inail.question}` : null)
+/** Close (design pop:close): held as the cancelling is, while somebody who was hurt is not named, and while INAIL is still owed an answer. */
+export const closeHeld = (record: IncidentRecord): string | null =>
+  cancelHeld(record) ?? (record.people.unnamed > 0 ? 'refusal.PERSON_NOT_NAMED' : record.inail.question ? `refusal.OWES_${record.inail.question}` : null)
 
 export function reopenHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'CLOSED') return 'held.notClosed'
   return null
 }
-
-/** Cancel (a report made by mistake, with the reason): held as close is. */
-export const cancelHeld = (record: IncidentRecord): string | null => endHeld(record)
 
 /** Edit the report (EditModeBar for the safety roles): manage, while OPEN. */
 export function editHeld(record: IncidentRecord): string | null {

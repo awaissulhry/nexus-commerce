@@ -1,4 +1,4 @@
-import { RULE_LIMITS, type RetentionAction } from '@nexus/factory-domain/privacy/retention/retention'
+import { leastMonthsOf, RULE_LIMITS, type RetentionAction } from '@nexus/factory-domain/privacy/retention/retention'
 import type { StepUpModel } from '../../shared/model'
 import type { Read } from '../model'
 import type { Phrase } from '../requests/model'
@@ -95,6 +95,7 @@ export function ruleDraftHeld(draft: RuleDraft, types: readonly RetentionType[],
   if (type && !type.companyScoped && draft.companyId) return 'dp.ret.form.held.group'
   const months = monthsOf(draft)
   if (months === null || months < RULE_LIMITS.minMonths || months > RULE_LIMITS.maxMonths) return 'dp.ret.form.held.months'
+  if (months < leastMonthsOf(draft.recordType)) return 'dp.ret.form.held.law'
   if (type && type.actions.length === 0) return 'dp.ret.form.held.noAction'
   if (!draft.thenAction || (type && !type.actions.includes(draft.thenAction))) return 'dp.ret.form.held.action'
   const reason = draft.legalReason.trim()

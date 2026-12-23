@@ -188,7 +188,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   /** The shipments that left with a paper taken back here, in words. */
   const [wentOut, setWentOut] = useState<string | null>(null)
   const [addingPapers, setAddingPapers] = useState(false)
-  const leftWith = (went: Parameters<typeof wentOutWords>[0]) => wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
+  const leftWith = (went: Parameters<typeof wentOutWords>[0], how: 'said' | 'saidBefore' = 'said'): string | null => {
+    const shipments = wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
+    return shipments === null ? null : t(`compliance.docs.wentOut.${how}`, { shipments })
+  }
   const [typeChanges, setTypeChanges] = useState<Part<StyleTypeChanges>>({ status: 'idle' })
   const [taskPeople, setTaskPeople] = useState<PanelRead<readonly Assignable[]> | null>(null)
   const [cost, setCost] = useState<Part<CostSheetView>>({ status: 'idle' })
@@ -1160,12 +1163,14 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             run(async () => {
               if (!revisionId) return
               const sha256 = await sha256Of(file)
+              let before: string | null = null
               // One PDF for both papers: the same file, once for each of them.
               for (const paper of both ? ([kind, kind === 'USER_INFORMATION' ? 'DECLARATION_OF_CONFORMITY' : 'USER_INFORMATION'] as const) : [kind]) {
                 const announced = await announceDocument(api, styleId, { revisionId, kind: paper, language, number: paper === kind ? number : null, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256, ...(both ? { holdsBoth: true } : {}) })
                 await putToStore(announced.upload, file)
-                await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+                before ??= leftWith(await confirmDocument(api, styleId, announced.documentId, announced.fileId), 'saidBefore')
               }
+              setWentOut(before)
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
           onTellCompliance: (draft) =>

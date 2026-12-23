@@ -525,7 +525,9 @@
     "WHERE_OTHER_SITE": "La postazione o la macchina deve essere di questo sito.",
     "CALL_HAS_REPORT": "Questa chiamata ha già la sua segnalazione.",
     "HAS_OTHER_CALL": "Questa segnalazione viene da un’altra chiamata.",
-    "CALL_OPEN": "La chiamata è ancora aperta: prima ci va qualcuno."
+    "CALL_OPEN": "La chiamata è ancora aperta: prima ci va qualcuno.",
+    "REFUSED_REPORT_DONE": "Qualcuno è arrivato prima di te: questa segnalazione è già stata fatta o archiviata.",
+    "PERSON_NOT_NAMED": "Resta aperto finché una persona ferita non ha un nome: indica prima chi era."
   },
   "reopen": {
     "body": "Torna aperto: azioni e denunce si possono cambiare.",
@@ -692,7 +694,8 @@
     "ownPhone": "Da un telefono personale"
   },
   "hurtCall": {
-    "title": "{count, plural, one {Una chiamata per una persona ferita è senza segnalazione} other {# chiamate per una persona ferita sono senza segnalazione}}",
+    "title_one": "Una chiamata per una persona ferita è senza segnalazione",
+    "title_other": "{count} chiamate per una persona ferita sono senza segnalazione",
     "calledAt": "Chiamata del {at} · {place}",
     "called": "Chiamata del {at}",
     "late": "In ritardo",
@@ -747,5 +750,24 @@
     "byHand": "Non è nell'elenco del personale",
     "save": "Salva il nome",
     "said": "Scritto: {name}."
+  },
+  "refused": {
+    "title_one": "Una segnalazione dal reparto non è arrivata",
+    "title_other": "{count} segnalazioni dal reparto non sono arrivate",
+    "sentAt": "Inviata il {at}",
+    "fromTablet": "Da un tablet",
+    "hurt": "Dice chi si è fatto male o era presente",
+    "thrownAway": "Eliminata dal dispositivo, nessuno della sicurezza l’ha letta",
+    "open": "Leggila",
+    "make": "Fai la segnalazione",
+    "noneOf": "Nessuna segnalazione da quella inviata il {at}",
+    "reason": {
+      "HERE_ALREADY": "È già qui",
+      "MISTAKE": "È stata inviata per errore"
+    },
+    "saidAway": "Archiviata: non se ne fa una segnalazione.",
+    "windowTitle": "Una segnalazione non arrivata",
+    "sender": "Inviata da",
+    "why": "Perché non è stata accettata"
   }
 }

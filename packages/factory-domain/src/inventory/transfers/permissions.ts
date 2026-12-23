@@ -11,6 +11,8 @@ import { definePermissions } from '../../auth/permissions/registry'
  *                      the SENDING site and its company; receive what arrived and settle a difference: against the
  *                      RECEIVING site and its company. Reading transfers (the list, a transfer, the DDT's PDF) is
  *                      inventory.stock.view at either site.
+ *   transfers.hand     who loads and unloads the van, on the floor, at the device's own site: "It came" of a transfer on its way to it, and "It
+ *                      left" ONLY of a transfer whose paper the office made before. No number, no line, no difference; their own press back.
  */
 export const INVENTORY_TRANSFERS_DEFINITIONS = definePermissions('inventory', {
   'transfers.manage': {
@@ -18,15 +20,28 @@ export const INVENTORY_TRANSFERS_DEFINITIONS = definePermissions('inventory', {
     description:
       'Transfers between sites: draft one with its lines, ship it with its DDT (the goods go to the transit place), cancel a draft; at the receiving site, receive what arrived and settle a difference (written off, claimed from the carrier, or sent back).',
   },
+  'transfers.hand': {
+    risk: 'write',
+    description:
+      'On the warehouse’s phone, at its own site: say that a transfer between sites came, and that one left whose paper the office made before; take back one’s own press. It makes no paper, no number and no line.',
+  },
 })
 
 export const INVENTORY_TRANSFERS_MANAGE = 'inventory.transfers.manage' satisfies Permission
-export const INVENTORY_TRANSFERS_PERMISSIONS: readonly Permission[] = Object.freeze([INVENTORY_TRANSFERS_MANAGE])
+export const INVENTORY_TRANSFERS_HAND = 'inventory.transfers.hand' satisfies Permission
+export const INVENTORY_TRANSFERS_PERMISSIONS: readonly Permission[] = Object.freeze([INVENTORY_TRANSFERS_MANAGE, INVENTORY_TRANSFERS_HAND])
+/** What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): at its own site. */
+export const INVENTORY_TRANSFERS_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([INVENTORY_TRANSFERS_HAND])
 
 /**
- * The role templates that hold it (design warehouse.transfers: the warehouse and shipping office). Office only; the Owner
+ * The office's role templates that hold transfers.manage (design warehouse.transfers: the warehouse and shipping office). Office only; the Owner
  * from every(). One line per template, merged in auth/roles/templates.ts.
  */
 export const TRANSFERS_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   warehouse: [INVENTORY_TRANSFERS_MANAGE],
+})
+/** On the floor: who takes in a delivery today (inventory.receive) takes in, and sends off, a pallet of our own. */
+export const TRANSFERS_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
+  operator: [INVENTORY_TRANSFERS_HAND],
+  team_leader: [INVENTORY_TRANSFERS_HAND],
 })

@@ -9,6 +9,10 @@
   "reading": "Reading the box labels",
   "live": "Live picture of the label",
   "liveNote": "Live picture · sample data",
+  "stranger": {
+    "not": "The name of the product is not on it. A stranger on the way does not read which product is in the box.",
+    "reads": "The name of the product is on it. Every stranger on the way reads which product is in the box."
+  },
   "partOf": "{text}. Change this part.",
   "tooMuch": "This is more than the label holds: the last rows may be left out. Take something off, or make a row small.",
   "newForAll": "No label is set up yet. This is what prints today; Save keeps your changes.",

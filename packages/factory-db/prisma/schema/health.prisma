@@ -258,6 +258,8 @@ enum ProtectedRecordType {
   /// The words, the answer, the files and the caller of a closed call for a hurt person (HelpCall). It names no employee: whose data it is
   /// the call says, and once the call is erased after its term nobody does.
   HURT_CALL
+  /// A report of an accident that was refused on its way from the floor: who was hurt, who sent it and the words. No employee stands here.
+  REFUSED_REPORT
 }
 
 /// What of a protected record was seen.

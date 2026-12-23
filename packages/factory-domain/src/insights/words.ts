@@ -266,6 +266,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INAIL_DEADLINE.NOBODY': 'Accident {number}, lost days: write who was hurt, and how many days they stay away.',
   'INAIL_DEADLINE.CERTIFICATE_AND_DAYS': 'Accident {number}: one report waits for the medical certificate, and for another person write how many days they stay away. 0 is an answer.',
   'INAIL_DEADLINE.NORMAL': 'Accident {number}: the report of the 24 hours is sent. INAIL may want the normal report too: write it there, or that it is not needed.',
+  'INAIL_DEADLINE.NOT_NAMED': 'Accident {number}: somebody who was hurt has no name yet. Say who it was.',
+  'INAIL_DEADLINE.NOT_NAMED.blocks': 'It cannot be closed before, and a report to INAIL needs the name.',
   'INAIL_DEADLINE.NORMAL.blocks': 'Ask your safety consultant. The answer stays with the accident.',
   'INAIL_DEADLINE.CERTIFICATE': 'Accident {number}: the report to INAIL waits for the medical certificate. Write when it came.',
   'INAIL_DEADLINE.CERTIFICATE.blocks': 'The 48 hours for the report count from the certificate.',
@@ -284,6 +286,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
+  'PAPER_MISSING.box.DECLARATION': 'Box {number} for {customer} is packed and can not leave: the EU declaration of {style} is missing.',
+  'PAPER_MISSING.box.USER_INFORMATION': 'Box {number} for {customer} is packed and can not leave: the paper for the user of {style} is missing.',
+  'PAPER_MISSING.box.BOTH': 'Box {number} for {customer} is packed and can not leave: the EU declaration and the paper for the user of {style} are missing.',
+  'PAPER_MISSING.box.pieces': 'Pieces in the box: {pieces}.',
+  'PAPER_MISSING.box.more': 'Pieces in the box: {pieces}. More packed boxes that wait for it: {more}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
@@ -612,8 +619,13 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 }
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string }): RowWords {
-  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+  const { box, moreBoxes = 0, papers, style } = facts
+  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  return {
+    sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),
+    blocks: moreBoxes === 0 ? phrase('PAPER_MISSING.box.pieces', { pieces: box.pieces }) : phrase('PAPER_MISSING.box.more', { pieces: box.pieces, more: moreBoxes }),
+  }
 }
 
 /** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */
@@ -653,9 +665,9 @@ export function inailDeadlineWords(facts: { readonly number: string; readonly du
 }
 
 /** What is missing before the hours of a report to INAIL can run (the days of absence, who was hurt, the medical certificate), or after a fatal accident's. */
-export type InailMissing = 'NO_DAYS' | 'NOBODY' | 'CERTIFICATE' | 'CERTIFICATE_AND_DAYS' | 'NORMAL'
+export type InailMissing = 'NO_DAYS' | 'NOBODY' | 'CERTIFICATE' | 'CERTIFICATE_AND_DAYS' | 'NORMAL' | 'NOT_NAMED'
 export function inailMissingWords(missing: InailMissing, number: string): RowWords {
-  return { sentence: phrase(`INAIL_DEADLINE.${missing}`, { number }), blocks: phrase(missing === 'CERTIFICATE' || missing === 'NORMAL' ? `INAIL_DEADLINE.${missing}.blocks` : 'INAIL_DEADLINE.NO_DAYS.blocks') }
+  return { sentence: phrase(`INAIL_DEADLINE.${missing}`, { number }), blocks: phrase(missing === 'CERTIFICATE' || missing === 'NORMAL' || missing === 'NOT_NAMED' ? `INAIL_DEADLINE.${missing}.blocks` : 'INAIL_DEADLINE.NO_DAYS.blocks') }
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */

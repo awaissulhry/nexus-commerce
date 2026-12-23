@@ -7,6 +7,7 @@ import { buttonsOf, drawnCard, PRESS_PAUSE_MS, pressCard, savedCard, shownCalls,
  * press, however fast or slow the phone is; nobody closes the call of a hurt person by a trembling hand.
  */
 const call = (hurt: boolean, mine = false): CallForMe => ({
+  emergency: null,
   id: 'c',
   status: 'SENT',
   type: { code: hurt ? 'SAFETY' : 'TEAM_LEADER', kind: 'OTHER', labelIt: 'x', labelEn: 'x', labelI18n: {} },

@@ -13,6 +13,7 @@
 -- REDEFINED whole, every rule not named here carried over word for word (their triggers stay as they are):
 --   factory_approval_request_guard       (..._order_price_ask_guards)
 --   factory_refuse_audit_change          (..._privacy_erasure_w2b_guards; it guards other ledgers too: for them nothing changes)
+--   factory_retention_rule_guard         (..._privacy_integration_w2b_guards)
 
 -- =====================================================================================================================
 -- Whether an UPDATE is the retention sweep's: the two columns of the proof as they were or NULL, at least one made NULL, everything else as it
@@ -223,6 +224,8 @@ BEGIN
   -- owr-ov-a39a48 (BLOCKS A48): a revised order or a design proof is the customer's own word: the office records the answer the
   -- customer gave it (by mail, on a PDF) only when the command passed OWN_WORD with a reason (the override kit).
   IF NEW."decidedForPartyById" IS NOT NULL AND NEW."kind"::text = ANY (own_word_kinds) AND NOT (NEW."kind"::text = ANY (never_decided_kinds))
+     -- Asked when it is written down, not each time the row is touched later: the sweep that empties its proof passes no warning.
+     AND (TG_OP = 'INSERT' OR OLD."status"::text = 'OPEN')
      AND NOT "factory_override_allows"('OWN_WORD') THEN
     RAISE EXCEPTION 'links: approval request % is the customer''s own word (a revised order or a proof): it is decided for its party only past the OWN_WORD warning, with a reason', NEW."id"
       USING ERRCODE = 'check_violation';
@@ -329,3 +332,56 @@ END
 $$;
 REVOKE ALL ON FUNCTION "factory_link_proof_emptied"(uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_link_proof_emptied"(uuid[]) TO "factory_runtime";
+
+-- =====================================================================================================================
+-- A keeping rule (..._privacy_integration_w2b_guards, whole) + the least time of the proof of an answer.
+CREATE OR REPLACE FUNCTION "factory_retention_rule_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW IS NOT DISTINCT FROM OLD THEN
+      RETURN NEW;
+    END IF;
+    IF (NEW."id", NEW."companyId", NEW."key", NEW."recordType", NEW."createdAt", NEW."createdById")
+       IS DISTINCT FROM (OLD."id", OLD."companyId", OLD."key", OLD."recordType", OLD."createdAt", OLD."createdById") THEN
+      RAISE EXCEPTION 'privacy: the company, the key, the record type and the creation of retention rule % never change', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD."applyOn" AND NEW."applyOn" AND (NEW."applyOnAt", NEW."applyOnById") IS DISTINCT FROM (OLD."applyOnAt", OLD."applyOnById") THEN
+      RAISE EXCEPTION 'privacy: retention rule % was switched on at % by %; that stays while it is on', OLD."id", OLD."applyOnAt", OLD."applyOnById"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  IF NOT "factory_privacy_ops_table_ok"(NEW."recordType") THEN
+    RAISE EXCEPTION 'privacy: retention rule % is for a record type that is a table of the database (a model name), not %', NEW."id", NEW."recordType"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT "factory_privacy_ops_key_ok"(NEW."key", concat('retention:', NEW."recordType", ':', coalesce(NEW."companyId"::text, 'all'))) THEN
+    RAISE EXCEPTION 'privacy: the key of retention rule % is retention:<record type>:<company or all> (each record type once per company and once for all)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."keepMonths" NOT BETWEEN 1 AND 1200 THEN
+    RAISE EXCEPTION 'privacy: retention rule % keeps a record 1 to 1200 months (not %)', NEW."id", NEW."keepMonths"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- 2026-12-23: the proof of an answer is kept as long as the paper it decided (c.c. art. 2220: ten years; factory-domain LEAST_KEEP_MONTHS).
+  IF NEW."recordType" IN ('ApprovalRequest', 'LinkEvidence') AND NEW."keepMonths" < 120 THEN
+    RAISE EXCEPTION 'privacy: retention rule % keeps the proof of an answer 120 months or more (not %)', NEW."id", NEW."keepMonths"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT "factory_recall_words_ok"(NEW."legalReason", 1000, true) OR char_length(btrim(NEW."legalReason")) < 3 THEN
+    RAISE EXCEPTION 'privacy: retention rule % names its legal reason in 3 to 1000 characters', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (NEW."applyOn" AND (NEW."applyOnAt" IS NULL OR NEW."applyOnById" IS NULL))
+     OR (NOT NEW."applyOn" AND (NEW."applyOnAt" IS NOT NULL OR NEW."applyOnById" IS NOT NULL))
+     OR NOT "factory_recall_not_future"(NEW."applyOnAt") THEN
+    RAISE EXCEPTION 'privacy: retention rule % names when and by whom it was switched on exactly while it is on (GATE-PRIVACY)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."applyOn" AND NOT NEW."active" THEN
+    RAISE EXCEPTION 'privacy: retention rule % is switched off, so it is not applied either (switch it on again first)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;

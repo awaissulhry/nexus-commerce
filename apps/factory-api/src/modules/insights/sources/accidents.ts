@@ -7,6 +7,7 @@ import { SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/pe
 import { countdownOf, fatalDueAtOf } from '@nexus/factory-domain/safety/incidents/rules'
 import { deadlineWords } from '../../safety/incidents/notices'
 import { HURT_FACTS, questionOfRow, runsUnwritten } from '../../safety/incidents/owed'
+import { UNNAMED_HURT } from '../../safety/incidents/store'
 import { capped, SOURCE_LIMIT, type Source, type SourceInput } from './common'
 
 /**
@@ -65,12 +66,13 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
       take,
       select: { status: true, dueAt: true, createdAt: true, incident: { select: ACCIDENT } },
     }),
-    // What "Close" asks too (safety/incidents/owed.ts): of an accident with lost days, or a fatal one, that somebody still works on.
+    // What "Close" asks too (safety/incidents/owed.ts and the names): of an accident with lost days, or a fatal one, that somebody still works
+    // on, and of any other whose hurt person has no name yet.
     asked: await db.incident.findMany({
-      where: { AND: [placed(viewer), { kind: 'INJURY', status: 'OPEN', severity: { in: ['LOST_DAYS', 'FATAL'] } }] },
+      where: { AND: [placed(viewer), { kind: 'INJURY', status: 'OPEN', OR: [{ severity: { in: ['LOST_DAYS', 'FATAL'] } }, { severity: { not: null }, people: { some: UNNAMED_HURT } }] }] },
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
       take,
-      select: { ...ACCIDENT, kind: true, severity: true, people: HURT_FACTS },
+      select: { ...ACCIDENT, kind: true, severity: true, people: HURT_FACTS, _count: { select: { people: { where: UNNAMED_HURT } } } },
     }),
   }))
   const rows = new Map<string, AttentionCandidate>()
@@ -86,7 +88,7 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
   }
   const missing = (accident: Accident, state: InailMissing, since: Date) =>
     // Waiting for a doctor's paper is nobody's delay, and the normal report after a fatal accident's is a question to a specialist: not red.
-    add(accident, { state, severity: state === 'CERTIFICATE' || state === 'NORMAL' ? 'MEDIUM' : 'HIGH', ...inailMissingWords(state, accident.number), due: null, since, condition: [state] })
+    add(accident, { state, severity: state === 'CERTIFICATE' || state === 'NORMAL' || state === 'NOT_NAMED' ? 'MEDIUM' : 'HIGH', ...inailMissingWords(state, accident.number), due: null, since, condition: [state] })
 
   for (const row of filings) if (row.status === 'DUE' && row.dueAt) running(row.incident, row.dueAt, row.createdAt, false)
   const waits = new Set(filings.filter((row) => row.status === 'WAITING_CERTIFICATE').map((row) => row.incident.id))
@@ -99,5 +101,6 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
     else if (question === 'NORMAL' && !waits.has(row.id)) missing(row, 'NORMAL', row.reportedAt)
   }
   for (const row of filings) if (row.status === 'WAITING_CERTIFICATE') missing(row.incident, 'CERTIFICATE', row.createdAt)
+  for (const row of asked) if (row._count.people > 0) missing(row, 'NOT_NAMED', row.reportedAt)
   return { kind: 'INAIL_DEADLINE', candidates: [...rows.values()], complete: filings.length < take && asked.length < take }
 }

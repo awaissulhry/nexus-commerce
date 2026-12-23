@@ -172,17 +172,14 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     fresh()
     setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(injured), incident?.inail.question === 'WHOSE', injured.filter((person) => person.involvement === 'INJURED').length), busy: false, problem: null, done: [] })
   }
-  // Another page's button opens exactly this window (`?who=1`): the people are opened (recorded), then the one without a name.
+  // Another page's button leads to exactly this window (`?who=1`): the note first, as before every opening of the people; a link opens nothing itself.
   const asksWho = params.get('who') === '1'
   const whoAsked = useRef(false)
   useEffect(() => {
     if (!asksWho || whoAsked.current || !incident || !incident.canPeople || incident.status !== 'OPEN') return
     whoAsked.current = true
-    void openPeopleNow().then((opened) => {
-      const unnamed = opened ? firstWithoutRecord(opened) : null
-      if (unnamed) setWho({ person: unnamed, then: null })
-    })
-  })
+    setDialog({ kind: 'peopleNote', then: 'who' })
+  }, [asksWho, incident])
 
   // Today's button opens the filing itself (`?file=1`), recorded in the same way.
   const asksFile = params.get('file') === '1'
@@ -197,6 +194,11 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
   const confirmNote = async () => {
     const then = dialog?.kind === 'peopleNote' ? dialog.then : 'filings'
     setDialog(null)
+    if (then === 'who') {
+      const unnamed = firstWithoutRecord((people.state === 'open' ? people.value : await openPeopleNow()) ?? [])
+      if (unnamed) setWho({ person: unnamed, then: null })
+      return
+    }
     const [openedFilings, openedPeople] = await Promise.all([filings.state === 'open' ? Promise.resolve(filings.value) : openFilingsNow(), people.state === 'open' ? Promise.resolve(people.value) : openPeopleNow()])
     if (then !== 'filings' || !openedFilings) return
     openFiling(openedFilings, openedPeople ?? [])

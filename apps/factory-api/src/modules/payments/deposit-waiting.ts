@@ -39,8 +39,9 @@ export async function orderInvoicesOpen(db: CommandTx, input: { readonly company
 /** Of these credit notes, those that say the invoice was wrong: only then its goods are to be invoiced again (not after a return or a lower price). */
 async function creditedForAnError(db: CommandTx, creditIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (creditIds.length === 0) return new Set()
-  const rows = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...creditIds] }, after: { path: ['reason'], equals: 'BILLING_ERROR' } }, select: { recordId: true } })
-  return new Set(rows.map((row) => row.recordId!))
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...creditIds] }, after: { path: ['reason'], equals: 'BILLING_ERROR' } }, select: { recordId: true, after: true } })
+  // One for an amount corrects a price: its pieces stay invoiced.
+  return new Set(rows.flatMap((row) => ((row.after as { mode?: string } | null)?.mode === 'AMOUNT' ? [] : [row.recordId!])))
 }
 
 /** What the invoices of these orders' deposits say that no invoice of the goods took off yet, VAT included. `all`: a draft that takes it off counts too. */
@@ -50,15 +51,24 @@ export async function depositInvoicesLeft(db: CommandTx, orderIds: readonly stri
 }
 
 /**
- * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
- * again with the same sums), and takes no money until then.
+ * The invoices a person took this deposit's money off again, one step back: it does not go onto them by itself any more. (Their reversal gave
+ * the money back to the deposit; a payment taken back as a whole gives nothing back and is not remembered.)
  */
-export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: string | null; readonly companyId: string; readonly partyId: string }): Promise<GoodsInvoiced | null> {
+export async function notOntoOf(db: CommandTx, depositRequestId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.paymentAllocation.findMany({ where: { depositRequestId, amount: { gt: 0 }, carriedFrom: { invoiceId: { not: null } } }, select: { carriedFrom: { select: { invoiceId: true } } } })
+  return new Set(rows.map((row) => row.carriedFrom!.invoiceId!))
+}
+
+/**
+ * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
+ * again with the same sums), and takes no money until then. `notOnto`: invoices this money does not go onto.
+ */
+export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: string | null; readonly companyId: string; readonly partyId: string }, notOnto: ReadonlySet<string> = new Set()): Promise<GoodsInvoiced | null> {
   if (!order.orderId) return null
   const orderId = order.orderId
   const invoices = await db.invoice.findMany({
     where: { companyId: order.companyId, buyerPartyId: order.partyId, docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, ...ofOrder(orderId) },
-    select: { id: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: { in: ['GOODS', 'SERVICE'] } }, select: { kind: true, quantity: true, netAmount: true, salesOrderLineId: true } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, grossTotal: true } } },
+    select: { id: true, status: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: { in: ['GOODS', 'SERVICE'] } }, select: { kind: true, quantity: true, netAmount: true, salesOrderLineId: true } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, grossTotal: true } } },
   })
   if (invoices.length === 0) return null
   const wrong = await creditedForAnError(db, invoices.flatMap((invoice) => invoice.credits.map((credit) => credit.id)))
@@ -82,7 +92,7 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
   )
   // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
   const waiting = await depositInvoicesLeft(db, [orderId], 'issued')
-  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
+  return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).filter((invoice) => !notOnto.has(invoice.id)).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting), refused: invoices.some((invoice) => invoice.status === 'REJECTED') }
 }
 
 /** Whether every piece of an order that will be sent is gone (fees are never sent). */
@@ -123,7 +133,7 @@ export async function depositPlacesOf(db: CommandTx, depositRequestId: string): 
     payments: live.map((row) => ({ paymentId: row.paymentId, allocationId: row.id, paidOn: row.payment.receivedOn.toISOString().slice(0, 10), writtenAt: row.payment.createdAt, amount: row.amount })),
     invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
     goodsLeftAt: await goodsLeftAt(db, request.orderId),
-    goods: await goodsInvoicedOf(db, request),
+    goods: await goodsInvoicedOf(db, request, await notOntoOf(db, depositRequestId)),
     noneNow: await noDepositInvoiceNow(db, request, serverClock.now()),
   })
 }

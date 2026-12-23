@@ -613,6 +613,16 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
     await wipe(id)
   })
 
+  it('a small injury whose person has no name yet asks who it was, until they are named', async () => {
+    const id = await accident('SEED-INC-T8')
+    await judge(id, 'FIRST_AID')
+    const who = await person(id)
+    expect(await stateOf('safety', id)).toEqual([])
+    await force(`UPDATE "IncidentPerson" SET "employeeId" = NULL, colleague = true, "outsideName" = 'A colleague' WHERE id = $1`, [who])
+    expect(await stateOf('safety', id)).toEqual([['NOT_NAMED', 'INAIL_DEADLINE.NOT_NAMED', 'MEDIUM']])
+    await wipe(id)
+  })
+
   it('a fatal accident has its 24 hours from the accident, also while nobody wrote whose report it is', async () => {
     const id = await accident('SEED-INC-T5')
     await judge(id, 'FATAL')

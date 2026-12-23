@@ -172,6 +172,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
   'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
   'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
+  // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
+  'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.fatalOpen': { en: 'Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}' },
   'notifications.safety.fatalOpenLate': { en: 'Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}' },

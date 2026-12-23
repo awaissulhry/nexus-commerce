@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -235,6 +236,12 @@ describe('the mass cost update (FIN-022)', () => {
     expect(base).toMatchObject({ comparable: true })
     expect(num(base.marginAfter)).toBeLessThan(num(base.marginBefore))
     expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/)
+
+    // A price of a material is every customer's: who is kept to some customers neither sees nor applies it.
+    const kept = async (parties: string[]) => sql('UPDATE "RoleAssignment" SET "partyIds" = $2 WHERE "userId" = $1', [people.finance!.id, parties])
+    await kept([newId()])
+    expect((await call('finance', 'POST', '/costing/mass-updates/preview', { changes: [{ itemId: lining, newPrice }] })).body.error).toMatchObject({ code: 'forbidden', message: EVERY_PARTY_WORDS.en })
+    await kept([])
 
     const apply = { changes: [{ itemId: lining, newPrice }], previewHash: preview.previewHash, leaveOutMissing: true, note: 'Made-up lining increase' }
     const held = await call('finance', 'POST', '/costing/mass-updates/apply', apply)

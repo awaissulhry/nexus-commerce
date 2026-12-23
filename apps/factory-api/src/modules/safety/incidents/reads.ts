@@ -15,7 +15,7 @@ import { emergencyOf, siteEmergencyNumber } from '../../../platform/auth/floor/e
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
-import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isOwnPhone, isoOrNull, peopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
+import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isOwnPhone, isoOrNull, peopleCounts, type PeopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
 import { actionsOf } from './actions'
 import { photosOf } from './files'
 import { questionOf } from './owed'
@@ -75,6 +75,9 @@ function cursorWhere(cursor: string | undefined): Prisma.IncidentWhereInput {
 }
 
 /** The list row everyone with the view sees. */
+/** The list says how many, never whether somebody is not named yet: that is asked in the record. */
+const listedPeople = (counts: PeopleCounts | undefined) => ({ count: counts?.count ?? 0, injured: counts?.injured ?? 0 })
+
 function rowOf(row: IncidentRow, extra: { people: { count: number; injured: number }; actions: { open: number; overdue: number }; inail: ReturnType<typeof inailSummaryOf>; photos: number }) {
   return {
     id: row.id,
@@ -129,7 +132,7 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
     const last = page[page.length - 1]
     return {
       now: now.toISOString(),
-      incidents: page.map((row) => rowOf(row, { people: people.get(row.id) ?? { count: 0, injured: 0 }, actions: actions.get(row.id) ?? { open: 0, overdue: 0 }, inail: inailSummaryOf(deadlines.get(row.id) ?? []), photos: photos.get(row.id) ?? 0 })),
+      incidents: page.map((row) => rowOf(row, { people: listedPeople(people.get(row.id)), actions: actions.get(row.id) ?? { open: 0, overdue: 0 }, inail: inailSummaryOf(deadlines.get(row.id) ?? []), photos: photos.get(row.id) ?? 0 })),
       nextCursor: rows.length > limit && last ? `${last.occurredAt.toISOString()}|${last.id}` : null,
       canReport: holds(actorOf(context), SAFETY_INCIDENTS_REPORT),
     }
@@ -190,7 +193,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
       if (device) devices.set(row.deviceId, { name: device.name, ownPhone: isOwnPhone(device) })
     }
     const request = row.maintenanceRequestId ? await db.maintenanceRequest.findUnique({ where: { id: row.maintenanceRequestId }, select: { id: true, status: true, unsafe: true } }) : null
-    const count = people.get(row.id) ?? { count: 0, injured: 0 }
+    const count = people.get(row.id) ?? { count: 0, injured: 0, unnamed: 0 }
     const { question } = await questionOf(db, row.id)
     const canManage = may(context, SAFETY_INCIDENTS_MANAGE, row)
     const canPeople = may(context, SAFETY_INCIDENTS_PEOPLE, row)

@@ -13,7 +13,7 @@ import { liveDdtOf } from '../ddt/store'
 import { openBox, whoPacks } from '../packages/packer'
 import { moveInCommand, packCommand } from '../packing/packing'
 import { finishBaskets, reopenBaskets, type BasketsFinished } from './baskets'
-import { phoneBox, phoneShipment } from './read'
+import { phoneBox, phoneShipment, pieceWaits } from './read'
 
 /**
  * "Close and print": one press ends a box. It is closed with its weight and its packaging, its label with the QR code goes to the label
@@ -46,13 +46,13 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
   const { system } = await phoneShipment(caller, shipmentId)
   await assertPacks(caller, shipmentId)
   // A piece of the customer's package that joins later goes into another box: this box's label then says no count.
-  const more = (await phoneBox(callers, shipmentId)).box.waits !== null
+  const more = await pieceWaits(caller, shipmentId)
   const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}), ...(body.size ? { size: body.size } : {}), ...(more ? { more } : {}) }, `${key}.close`)
   const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
-  const waits = (await phoneBox(callers, shipmentId)).box.waits
+  const waits = await pieceWaits(caller, shipmentId)
   let packed = bench.shipment.status === 'PACKED'
   let problem: string | null = null
-  if (!packed && waits === null && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
+  if (!packed && !waits && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
     try {
       // The labels are printed here: this box's when it closed, the earlier ones' below.
       await finishBox(deps, callers, shipmentId, { print: false }, `${key}.finish`)

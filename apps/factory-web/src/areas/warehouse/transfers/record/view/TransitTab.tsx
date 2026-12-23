@@ -54,7 +54,7 @@ export function TransitTab({ transfer, model, actions }: { transfer: TransferVie
                 { label: t('transit.by'), value: ddt.transportBy === 'CARRIER' && ddt.carrier ? `${t('transport.CARRIER')} · ${ddt.carrier.name}` : t(`transport.${ddt.transportBy}`) },
               ]}
             />
-            <p className="fw-trf-hint">{t('transit.frozen')}</p>
+            <p className="fw-trf-hint">{transfer.prepared ? t('transit.waits') : t('transit.frozen')}</p>
             <div className="fw-trf-actions">
               <Button size="sm" variant="secondary" heldReason={ddt.fileId ? (offline ? t('held.offline') : null) : t('held.pdfMissing')} onClick={() => actions?.onOpenDdt?.()} aria-keyshortcuts="p">
                 <FileText size={14} aria-hidden /> {t('transit.print')}

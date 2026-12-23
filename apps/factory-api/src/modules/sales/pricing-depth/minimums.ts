@@ -9,7 +9,7 @@ import { minimumProblems, type MinimumAction, type MinimumChange, type MinimumPe
 import { StaleVersionError, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { optionalStyleWall, styleBrandWhere } from '../../product/styles/store'
-import { assertMayChangeList, mayOnList } from '../pricelists/store'
+import { assertMayChangeList, mayOnList, priceListWall } from '../pricelists/store'
 import { officeContextOf } from '../quotes/store'
 import { invalid, MINIMUM_COLUMNS, minimumViewsOf, type MinimumRecord } from './store'
 
@@ -30,6 +30,9 @@ import { invalid, MINIMUM_COLUMNS, minimumViewsOf, type MinimumRecord } from './
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
+/** A rule of a price list is for who sees that list. */
+const listWall = (actor: Parameters<typeof priceListWall>[0]): Prisma.MoqRuleWhereInput => ({ OR: [{ priceListId: null }, { priceList: { is: priceListWall(actor) } }] })
+
 export interface MinimumsQuery {
   readonly companyId?: string | undefined
   readonly priceListId?: string | undefined
@@ -47,7 +50,7 @@ export async function listMinimums(caller: CommandCaller, query: MinimumsQuery) 
     ...(query.styleId ? { styleId: query.styleId } : {}),
   }
   return caller.withClient(async (client) => {
-    const walled: Prisma.MoqRuleWhereInput = { AND: [where, optionalStyleWall(actorOf(context), PRICE_LISTS_VIEW)] } // op-fx10: the brand wall
+    const walled: Prisma.MoqRuleWhereInput = { AND: [where, optionalStyleWall(actorOf(context), PRICE_LISTS_VIEW), listWall(actorOf(context))] } // op-fx10: the brand wall
     const rows = (await client.moqRule.findMany({ where: walled, select: MINIMUM_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1000 })).filter((row) => mayOnList(context, PRICE_LISTS_VIEW, row.companyId))
     return { minimums: await minimumViewsOf(client, rows) }
   })
@@ -56,7 +59,7 @@ export async function listMinimums(caller: CommandCaller, query: MinimumsQuery) 
 async function readMinimumFor(caller: CommandCaller, ruleId: string): Promise<MinimumRecord> {
   // op-fx10: a rule of a style the person does not reach (another customer's private label) is not found, as an unknown one.
   const wall = optionalStyleWall(actorOf(officeContextOf(caller)), PRICE_LISTS_VIEW)
-  const row = isUuid(ruleId) ? await caller.withClient((client) => client.moqRule.findFirst({ where: { AND: [{ id: ruleId }, wall] }, select: MINIMUM_COLUMNS })) : null
+  const row = isUuid(ruleId) ? await caller.withClient((client) => client.moqRule.findFirst({ where: { AND: [{ id: ruleId }, wall, listWall(actorOf(officeContextOf(caller)))] }, select: MINIMUM_COLUMNS })) : null
   if (!row || !mayOnList(officeContextOf(caller), PRICE_LISTS_VIEW, row.companyId)) throw new NotFoundError('Minimum order quantity not found.')
   return row
 }
@@ -111,7 +114,7 @@ async function subjectIssues(tx: CommandTx, companyId: string | null, body: Pick
     if (!item || !ofCompany(item.companyId) || (item.kind as string) === 'FINISHED') issues.push({ path: 'itemId', message: companyId === null ? 'A minimum of every company is about a material of every company.' : "Not a material of the rule's company." })
   }
   if (body.priceListId) {
-    const list = isUuid(body.priceListId) ? await tx.priceList.findUnique({ where: { id: body.priceListId }, select: { companyId: true, currency: true, status: true } }) : null
+    const list = isUuid(body.priceListId) ? await tx.priceList.findFirst({ where: { AND: [{ id: body.priceListId }, priceListWall(actorOf(context))] }, select: { companyId: true, currency: true, status: true } }) : null
     if (!list || !ofCompany(list.companyId) || (companyId === null && list.companyId !== null)) issues.push({ path: 'priceListId', message: "Not a price list of the rule's company or of every company." })
     else if (body.surchargeAmount && body.currency && body.currency !== list.currency) issues.push({ path: 'currency', message: `The surcharge is in the list's currency (${list.currency}).` })
   }

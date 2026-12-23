@@ -93,6 +93,8 @@ export const checkInvoiceContract = defineContract({
       paidBefore: money.price(z.number().int()),
       /** What they paid before that this invoice does not take: it stays for the next one. */
       depositKept: money.price(z.number().int()),
+      /** No invoice comes after this one: what stays is more than the order asks. */
+      depositIsOver: z.boolean(),
       depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),

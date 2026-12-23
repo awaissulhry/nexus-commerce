@@ -42,7 +42,7 @@ function useSubmitKey(held: boolean, onSubmit?: () => void) {
   }, [held, onSubmit])
 }
 
-function Footer({ onClose, submit, held, onSubmit, tone = 'primary' }: { onClose?: () => void; submit: string; held: string | null; onSubmit?: () => void; tone?: 'primary' | 'danger' }) {
+function Footer({ onClose, submit, held, onSubmit, tone = 'primary', other }: { onClose?: () => void; submit: string; held: string | null; onSubmit?: () => void; tone?: 'primary' | 'danger'; /** Another way to end it, beside the main one. */ other?: { readonly label: string; readonly onPick?: () => void } }) {
   const { t } = useWords()
   return (
     <>
@@ -50,6 +50,11 @@ function Footer({ onClose, submit, held, onSubmit, tone = 'primary' }: { onClose
       <Button size="sm" variant="secondary" onClick={onClose}>
         {t('common.cancel')}
       </Button>
+      {other && (
+        <Button size="sm" variant="secondary" heldReason={held} onClick={other.onPick}>
+          {other.label}
+        </Button>
+      )}
       <Button size="sm" variant={tone} heldReason={held} onClick={onSubmit} aria-keyshortcuts="Meta+Enter">
         {submit}
         <span className="fw-trf-keys" aria-hidden>
@@ -88,10 +93,10 @@ function ShipDialog({ transfer, model, dialog, actions }: { transfer: TransferVi
   useSubmitKey(!!heldText, actions?.onShip)
   const lines = transfer.lines
   return (
-    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('ship.title', { number: transfer.number })} size="lg" footer={<Footer onClose={() => actions?.onDialog?.(null)} submit={t('ship.submit')} held={heldText} onSubmit={actions?.onShip} />}>
+    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('ship.title', { number: transfer.number })} size="lg" footer={<Footer onClose={() => actions?.onDialog?.(null)} submit={t('ship.submit')} held={heldText} onSubmit={actions?.onShip} other={{ label: t('ship.paperOnly'), onPick: actions?.onPrepare }} />}>
       <div className="fw-trf-form">
         <Banner tone="info" title={t('ship.what', { count: lines.length, place: transfer.transit.code })}>
-          {t('ship.never')}
+          {t('ship.never')} {t('ship.paperOnlyHint')}
         </Banner>
         <div className="fw-trf-form-grid">
           <Field label={t('ship.reason')} hint={transfer.interCompany ? t('ship.reasonInter') : t('ship.reasonHint')}>
@@ -349,7 +354,7 @@ function CancelDialog({ transfer, model, dialog, actions }: { transfer: Transfer
   return (
     <Modal open onClose={() => actions?.onDialog?.(null)} title={t('cancel.title', { number: transfer.number })} size="md" footer={<Footer onClose={() => actions?.onDialog?.(null)} submit={t('cancel.submit')} held={heldText} onSubmit={actions?.onCancel} tone="danger" />}>
       <div className="fw-trf-form">
-        <p className="fw-trf-text">{t('cancel.body')}</p>
+        <p className="fw-trf-text">{transfer.prepared ? t('cancel.bodyPaper', { ddt: transfer.ddt?.number ?? '' }) : t('cancel.body')}</p>
         <Field label={t('cancel.reason')} required>
           <Textarea value={dialog.reason} rows={3} honourRows maxLength={500} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value })} />
         </Field>

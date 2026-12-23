@@ -7,7 +7,10 @@ import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { listPriceText } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { pctText, type BreakRow, type MinimumAction, type MinimumPer, type MinimumRule, type SurchargeRow } from '@nexus/factory-domain/sales/pricing-depth/rules'
 import type { CommandCaller } from '../../../core/command'
-import { dayText, readListFor, VERSION_COLUMNS, type ListRow, type ListVersionRow } from '../pricelists/store'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { styleBrandWhere } from '../../product/styles/store'
+import { dayText, readListFor, seenPrices, VERSION_COLUMNS, type ListRow, type ListVersionRow } from '../pricelists/store'
 import type { Reader } from '../quotes/store'
 
 /**
@@ -138,14 +141,16 @@ export const surchargeViewOf = (row: SurchargeRecord, style: Label | null) => ({
  * surcharges (every style, or one), and the own surcharges of the styles it prices (whatever list prices them: read
  * here, kept per style).
  */
-export async function rulesViewOf(db: Reader, list: ListRow, version: ListVersionRow) {
-  const breaks = await breaksOf(db, [version.id])
-  const surcharges = await surchargesOf(db, [version.id], [])
-  const entries = await db.priceListEntry.findMany({ where: { versionId: version.id }, select: { id: true, styleId: true, colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
+export async function rulesViewOf(db: Reader, actor: Actor, list: ListRow, version: ListVersionRow) {
+  const all = await surchargesOf(db, [version.id], [])
+  const reached = new Set((await db.style.findMany({ where: { AND: [{ id: { in: all.flatMap((row) => (row.styleId ? [row.styleId] : [])) } }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true } })).map((row) => row.id))
+  const surcharges = all.filter((row) => row.styleId === null || reached.has(row.styleId))
+  const entries = await db.priceListEntry.findMany({ where: { versionId: version.id, ...seenPrices(actor) }, select: { id: true, styleId: true, colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
   const styleIds = [...new Set(entries.map((entry) => entry.styleId))]
   const own = await surchargesOf(db, [], styleIds)
   const labels = await labelsOf(db, [...styleIds, ...surcharges.flatMap((row) => (row.styleId ? [row.styleId] : []))], entries.flatMap((entry) => (entry.colourwayId ? [entry.colourwayId] : [])))
   const entryOf = new Map(entries.map((entry) => [entry.id, entry]))
+  const breaks = (await breaksOf(db, [version.id])).filter((row) => row.entryId === null || entryOf.has(row.entryId))
   return {
     list: { id: list.id, code: list.code, currency: list.currency, showDiscount: list.showDiscount },
     version: { id: version.id, revision: version.revision, status: version.status, version: version.version, updatedAt: toUtcIso(version.updatedAt) },

@@ -208,6 +208,10 @@ export const INCIDENT_REFUSALS = [
   'CALL_HAS_REPORT',
   'HAS_OTHER_CALL',
   'CALL_OPEN',
+  // A report that was refused on its way from the floor: it became a report, or was put away, once.
+  'REFUSED_REPORT_DONE',
+  // Somebody who was hurt is still "a colleague, not named yet".
+  'PERSON_NOT_NAMED',
 ] as const
 export type IncidentRefusalCode = (typeof INCIDENT_REFUSALS)[number]
 export interface IncidentRefusal {
@@ -263,6 +267,8 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   CALL_HAS_REPORT: 'This call has its report already.',
   HAS_OTHER_CALL: 'This report came from another call.',
   CALL_OPEN: 'The call is still open: first somebody goes there.',
+  REFUSED_REPORT_DONE: 'Somebody was here before you: this report was made already, or put away.',
+  PERSON_NOT_NAMED: 'It stays open while somebody who was hurt is not named: say who it was first.',
 })
 
 export const refusalOf = (code: IncidentRefusalCode, field?: string): IncidentRefusal => ({ code, message: REFUSAL_WORDS[code], ...(field ? { field } : {}) })
@@ -321,11 +327,15 @@ export const KIND_WORDS: Readonly<Record<IncidentKind, { readonly en: string; re
 
 // ---- closing -----------------------------------------------------------------------------------------------------------
 
-/** Close (null: it may close). The guard holds the same of the actions and the filings; what is still owed to INAIL (`question`) is asked here. A cancel gives none: it says its reason. */
-export function closeRefusal(facts: { readonly status: IncidentStatus; readonly actionsOpen: number; readonly filingsWaiting: number; readonly question?: 'NOBODY' | 'WHOSE' | 'DAYS' | 'NORMAL' | null }): IncidentRefusal | null {
+/**
+ * Close (null: it may close). The guard holds the same of the actions, the filings and the names. `unnamed`: people who were hurt and are not named
+ * yet; `question`: what is still owed to INAIL (./owed.ts). Both hold a closing only: a report cancelled as a mistake gives its reason instead.
+ */
+export function closeRefusal(facts: { readonly status: IncidentStatus; readonly actionsOpen: number; readonly filingsWaiting: number; readonly unnamed?: number; readonly question?: 'NOBODY' | 'WHOSE' | 'DAYS' | 'NORMAL' | null }): IncidentRefusal | null {
   if (facts.status !== 'OPEN') return refusalOf('NOT_OPEN')
   if (facts.actionsOpen > 0) return refusalOf('ACTIONS_OPEN')
   if (facts.filingsWaiting > 0) return refusalOf('FILING_WAITING')
+  if ((facts.unnamed ?? 0) > 0) return refusalOf('PERSON_NOT_NAMED')
   if (facts.question) return refusalOf(`OWES_${facts.question}`)
   return null
 }

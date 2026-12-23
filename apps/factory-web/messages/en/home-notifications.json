@@ -336,7 +336,8 @@
         "fatalOpen": "Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}",
         "fatalOpenLate": "Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}",
         "hurtCallReport": "{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}",
-        "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}"
+        "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}",
+        "reportRefused": "{record}: a report of an accident did not arrive ({title}). Read it and make the report"
       },
       "files": {
         "expiryDue": "{kind} on {record} expires on {title}"
