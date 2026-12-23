@@ -174,7 +174,8 @@ export async function teamHome(caller: CommandCaller) {
     const givenTo = givenRowsOf(gives, placed)
     // The team's own restricted baskets at their final check: nobody opens them but who is named (./named-checks.ts).
     const restricted = own.filter((fact) => fact.restricted && !fact.ready && !fact.onHold)
-    const checkHere = await atTheCheck(db, restricted)
+    // At the step, or past it with its release waiting, or taken past it by hand: the order's own final check looks at those too.
+    const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
     const toName = await namedChecks(db, { tenantId: context.tenantId, siteId: context.siteId, baskets: restricted.filter((fact) => checkHere.has(fact.bundleId)), gives, namesWorkers: subject === 'WORKER', now })
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()

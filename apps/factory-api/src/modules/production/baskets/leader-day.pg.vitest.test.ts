@@ -290,6 +290,20 @@ describe('the leader’s day: the read', () => {
         expect(await toName()).toEqual([{ bundleId: one.id, code: one.code, people: [{ key: A.second, name: expect.any(String) }] }])
         // The wall: until they are named they read that only a named person opens it.
         expect(await ok('checker', 'GET', `/production/baskets/${one.id}`)).toMatchObject({ restricted: 'RESTRICTED', picture: null })
+        // The final check of the whole order asks the same question: no row in the list, not opened, not started, and it says who names them.
+        const closed = { statusCode: 409, codes: ['refusal/NAMED_ONLY', 'fix'] }
+        const said = async (method: 'GET' | 'POST', url: string, body?: Json) => {
+          const response = await call('checker', method, url, body)
+          return { statusCode: response.statusCode, codes: ((response.json() as Json).error?.issues ?? []).map((issue: Json) => issue.path) }
+        }
+        const start = { workOrderId: A.wo1, lotSize: 2, basketIds: [one.id], sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }
+        const list = async () => (await ok('checker', 'GET', '/quality/final/work-orders')) as Json
+        expect(await list()).toMatchObject({ workOrders: [], onlyNamed: 1 })
+        expect(await said('GET', `/quality/final/work-orders/${A.wo1}`)).toEqual(closed)
+        expect(await said('POST', '/quality/inspections', start)).toEqual(closed)
+        const number = (await admin<{ number: string }>('SELECT number FROM "WorkOrder" WHERE id = $1', [A.wo1]))[0]!.number
+        const scanned = await ok('checker', 'GET', `/quality/queue/scan?code=${encodeURIComponent(number)}`)
+        expect(JSON.stringify(scanned)).toContain('riservato')
         // A give to a team mate who checks nothing names nobody.
         await give('lead', A.operator, [one.id], ['NOT_QUALIFIED'])
         expect(await toName()).toHaveLength(1)
@@ -301,10 +315,22 @@ describe('the leader’s day: the read', () => {
         expect(await toName()).toEqual([])
         expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBeNull()
         expect((await ok('checker', 'GET', `/production/baskets/${early.id}`)).restricted).toBe('RESTRICTED')
+        // Named, the order's check opens and an inspection starts.
+        expect((await list()).workOrders).toMatchObject([{ id: A.wo1 }])
+        expect((await said('GET', `/quality/final/work-orders/${A.wo1}`)).statusCode).toBe(200)
+        const begun = await call('checker', 'POST', '/quality/inspections', start)
+        expect(begun.statusCode, begun.body).toBe(201)
+        const inspectionId = (begun.json() as Json).inspection.id as string
         // The name was for the day: on the next one the leader is asked again.
         await replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 3 WHERE $1 = ANY("bundleIds")`, [one.id])
         expect(await toName()).toHaveLength(1)
         expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBe('RESTRICTED')
+        // Also for the inspection that is open already: it is neither read nor signed until the leader names somebody, with the one press.
+        expect(await said('GET', `/quality/inspections/${inspectionId}`)).toEqual(closed)
+        expect(await said('POST', `/quality/inspections/${inspectionId}/decide`, { result: 'PASS', version: 1 })).toEqual(closed)
+        await give('lead', A.second, [one.id])
+        expect((await said('GET', `/quality/inspections/${inspectionId}`)).statusCode).toBe(200)
+        expect(await toName()).toEqual([])
         // Another team's leader hears nothing of it.
         expect(await day('otherSite')).toBeNull()
       } finally {
