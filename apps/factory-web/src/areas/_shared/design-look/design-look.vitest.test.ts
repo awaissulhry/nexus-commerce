@@ -8,6 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { DESIGNER_CONTACT_NS } from '../../../lib/designer-contact/model'
 import { isPdfFile } from '../../../lib/pdf/file-picture'
+import { noToThisPicture } from './next-design'
 import { inItsPlace, onlyReplaces } from './replaces'
 import { DesignLookWindow, lookHeldKey, type DesignFile, type DesignLookModel } from './view/DesignLookWindow'
 
@@ -53,6 +54,14 @@ describe('the look', () => {
   })
   it('no file, one still read and one that cannot be read: it does not go, and says why', () => {
     expect((['none', 'reading', 'failed'] as const).map(lookHeldKey)).toEqual(['look.none', 'look.reading', 'look.failed'])
+  })
+})
+
+describe('the customer said no to this picture', () => {
+  it('is said while that no stands: not of a picture before, and not of an answer that the office took back', () => {
+    const no = { kind: 'ARTWORK', status: 'REFUSED', createdAt: '2026-11-01T00:00:00Z', answer: { at: '2026-11-02T00:00:00Z' } }
+    const said = (extra: object) => noToThisPicture([{ ...no, ...extra }] as never)
+    expect([said({}), said({ reversed: null }), said({ pictureBefore: true }), said({ reversed: { at: '2026-11-03T00:00:00Z' } })]).toEqual(['2026-11-02T00:00:00Z', '2026-11-02T00:00:00Z', null, null])
   })
 })
 

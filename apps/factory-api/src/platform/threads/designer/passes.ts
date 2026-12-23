@@ -83,7 +83,7 @@ async function viewsOf(client: Client, context: OfficeContext, rows: readonly Ro
   const changeIds = rows.flatMap((row) => (row.kind === 'SHOWN' && row.approvalRequestId ? [row.approvalRequestId] : []))
   const changes = new Map((changeIds.length > 0 ? await client.approvalRequest.findMany({ where: { id: { in: changeIds } }, select: { id: true, status: true, answer: true } }) : []).map((row) => [row.id, row]))
   const sentIds = rows.flatMap((row) => (row.kind === 'DESIGN' && row.state === 'SENT' && row.approvalRequestId ? [row.approvalRequestId] : []))
-  const asked = new Map((sentIds.length > 0 ? await client.approvalRequest.findMany({ where: { id: { in: sentIds } }, select: { id: true, version: true, status: true, typedName: true, answeredAt: true } }) : []).map((row) => [row.id, row]))
+  const asked = new Map((sentIds.length > 0 ? await client.approvalRequest.findMany({ where: { id: { in: sentIds } }, select: { id: true, version: true, status: true, typedName: true, answeredAt: true, reversedAt: true } }) : []).map((row) => [row.id, row]))
   const actor = actorOf(context)
   const maySend = place.mayPass && can(actor, ORDERS_MANAGE, place.scope) && can(actor, PARTNERS_APPROVALS_ASK, place.scope)
   const newest = await currentPictures(client, rows.flatMap((row) => (row.kind === 'DESIGN' && row.state === 'WAITS' ? row.attachmentFileIds.slice(0, 1) : [])))
@@ -112,7 +112,7 @@ async function viewsOf(client: Client, context: OfficeContext, rows: readonly Ro
       sentMessageId: row.sentMessageId,
       change: change ? { requestId: change.id, status: change.status, words: change.answer } : null,
       design: order && kind === 'DESIGN' && state === 'WAITS' ? { ...order, fileId: newest.get(row.attachmentFileIds[0] ?? '') ?? row.attachmentFileIds[0] ?? order.fileId } : null,
-      approval: request ? { requestId: request.id, version: request.version, status: told ? request.status : 'OPEN', by: office ? request.typedName : null, at: told && request.answeredAt ? toUtcIso(request.answeredAt) : null, takeBack: maySend && request.status === 'OPEN' } : null,
+      approval: request ? { requestId: request.id, version: request.version, status: !told ? 'OPEN' : request.reversedAt !== null ? 'BACK' : request.status, by: office && request.reversedAt === null ? request.typedName : null, at: told && request.answeredAt ? toUtcIso(request.reversedAt ?? request.answeredAt) : null, takeBack: maySend && request.status === 'OPEN' } : null,
       at: toUtcIso(row.createdAt),
       moved: movedAt && !waits ? { at: toUtcIso(movedAt), by: by ? (names.get(by) ?? null) : null, words: row.movedWords, stopped: state === 'DECLINED' && row.movedActId !== null } : null,
       may: {
@@ -155,14 +155,15 @@ async function openChanges(client: Client, at: Place, partyId: string): Promise<
   const rows = await client.approvalRequest.findMany({
     where: { partyId, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [...orders, ...(lines.length === 0 ? [] : [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }])] },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { id: true, recordType: true, recordId: true, status: true, answer: true, answeredAt: true, createdAt: true },
+    select: { id: true, recordType: true, recordId: true, status: true, answer: true, answeredAt: true, createdAt: true, reversedAt: true },
   })
   const newest = new Map<string, (typeof rows)[number]>()
   for (const row of rows) {
     const of = row.recordType === 'SalesOrderLine' ? row.recordId : 'order'
     if (!newest.has(of) && row.status !== 'WITHDRAWN') newest.set(of, row)
   }
-  return [...newest.values()].filter((row) => row.status === 'REFUSED' || row.status === 'APPROVED_WITH_CHANGES').map((row) => ({ requestId: row.id, words: row.answer, at: row.answeredAt ?? row.createdAt }))
+  // An answer that the office took back asks for no change any more.
+  return [...newest.values()].filter((row) => row.reversedAt === null && (row.status === 'REFUSED' || row.status === 'APPROVED_WITH_CHANGES')).map((row) => ({ requestId: row.id, words: row.answer, at: row.answeredAt ?? row.createdAt }))
 }
 
 /** The designers who work on this order: the ones a word may be passed to. */
@@ -376,7 +377,7 @@ export async function showToDesigner(caller: CommandCaller, at: Place, body: { r
       // The customer's answer to a design is its message too: passed on, the design desk and the approvals say the change.
       return { place, threadId: message.threadId, messageId: message.id, approvalRequestId: await requestOfAnswer(client, { messageId: message.id, partyId: place.partyId }) }
     }
-    const request = await client.approvalRequest.findFirst({ where: { id: body.approvalRequestId!, partyId: place.partyId, kind: { in: ['ARTWORK', 'PROOF'] }, status: { in: ['REFUSED', 'APPROVED_WITH_CHANGES'] } }, select: { id: true } })
+    const request = await client.approvalRequest.findFirst({ where: { id: body.approvalRequestId!, partyId: place.partyId, kind: { in: ['ARTWORK', 'PROOF'] }, status: { in: ['REFUSED', 'APPROVED_WITH_CHANGES'] }, reversedAt: null }, select: { id: true } })
     if (!request) throw notTheirs()
     const answer = await answerMessageOf(client, request.id, at)
     return { place, threadId: answer?.threadId ?? null, messageId: answer?.id ?? null, approvalRequestId: request.id }
@@ -405,7 +406,7 @@ async function answerMessageOf(client: Client, requestId: string, at: Place): Pr
 
 /** The design this message answers with a change; null: it is no such answer. */
 async function requestOfAnswer(client: Client, input: { readonly messageId: string; readonly partyId: string }): Promise<string | null> {
-  const changes = await client.approvalRequest.findMany({ where: { partyId: input.partyId, kind: { in: ['ARTWORK', 'PROOF'] }, status: { in: ['REFUSED', 'APPROVED_WITH_CHANGES'] } }, orderBy: [{ answeredAt: 'desc' }, { id: 'desc' }], take: PASSES_MAX, select: { id: true } })
+  const changes = await client.approvalRequest.findMany({ where: { partyId: input.partyId, kind: { in: ['ARTWORK', 'PROOF'] }, status: { in: ['REFUSED', 'APPROVED_WITH_CHANGES'] }, reversedAt: null }, orderBy: [{ answeredAt: 'desc' }, { id: 'desc' }], take: PASSES_MAX, select: { id: true } })
   if (changes.length === 0) return null
   const settled = await client.auditLog.findFirst({ where: { action: SETTLE_ACTION, recordType: 'ApprovalRequest', recordId: { in: changes.map((row) => row.id) }, after: { path: ['messageId'], equals: input.messageId } }, select: { recordId: true } })
   return settled?.recordId ?? null

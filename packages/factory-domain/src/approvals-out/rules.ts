@@ -207,6 +207,12 @@ function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale
   }
 }
 
+/** What was answered and signed, without what happens next: what is left to say of an answer that was put back. */
+export const answeredWords = (decided: string, kind: ApprovalKind, status: ApprovalStatus, locale: ApprovalLocale): string => {
+  const next = ` ${nextWords(kind, status !== 'REFUSED', locale)}`
+  return decided.endsWith(next) ? decided.slice(0, -next.length) : decided
+}
+
 /** The answer as the partner reads it afterwards: "Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting." */
 export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale): string {
   if (!isAnswered(status) || answeredAt === null) return stateWords(status, locale)
@@ -393,7 +399,7 @@ export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalSta
   return `${stateWords(status, locale)} — ${decidedForPartyWords(clean(reason).replace(/[.!?…\s]+$/u, ''), locale)}. ${nextWords(kind, status !== 'REFUSED', locale)}`
 }
 
-/** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it). */
+/** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it; `answeredWords`: without "We go ahead"). */
 export const withReversalWords = (decided: string, reason: string | null, locale: ApprovalLocale): string => (reason === null ? decided : `${decided} ${reversedWords(reason, locale)}`)
 
 

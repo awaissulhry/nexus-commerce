@@ -12,7 +12,7 @@ import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, revers
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
 import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
-import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, withReversalWords } from './rules'
+import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, answeredWords, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
 // owb-b8
 import type { Actor } from '../core/permissions'
@@ -239,8 +239,10 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(reverseVerdict(facts({ kind: 'REPROMISE', recordType: REPROMISE_RECORD, sampleKind: null, passedGate: false, cut: { day: '2026-10-12', leather: true } }))).toMatchObject({ possible: true, effects: ['ASK_AGAIN'] })
     expect(reverseVerdict(facts({ kind: 'COUNTER_OFFER', recordType: COUNTER_OFFER_RECORD, sampleKind: null, passedGate: false, applied: true }))).toMatchObject({ possible: false, code: 'APPLIED' })
     expect(reverseVerdict(facts({ kind: 'COUNTER_OFFER', recordType: COUNTER_OFFER_RECORD, sampleKind: null, passedGate: false, applied: false }))).toMatchObject({ possible: true, effects: ['MARK_ONLY'] })
+    // The design of an order is asked again; a product's own artwork is only marked.
+    for (const recordType of ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']) expect(reverseVerdict(facts({ kind: 'ARTWORK', recordType, sampleKind: null, passedGate: false })), recordType).toMatchObject({ possible: true, effects: ['DESIGN_ASK_AGAIN'], words: { en: 'The answer counts no more: the design is asked again.' } })
     expect(reverseVerdict(facts({ kind: 'ARTWORK', recordType: 'Style', sampleKind: null, passedGate: false }))).toMatchObject({ possible: true, effects: ['MARK_ONLY'] })
-    expect(REVERSE_EFFECTS).toHaveLength(5)
+    expect(REVERSE_EFFECTS).toHaveLength(6)
   })
 
   it('declares decided_for_party and reversed: ids, kinds and the decision only — never the reason, the typed name or a person', () => {
@@ -291,6 +293,11 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
     expect(decidedForPartyPageWords('SAMPLE', 'OPEN', 'x', 'en')).toBe('Waiting for the answer')
     expect(en).not.toMatch(/signed by/)
     expect(withReversalWords(en, null, 'en')).toBe(en)
+    // Of an answer that was put back, only what was signed is left: never "We go ahead".
+    const signed = decidedWords('ARTWORK', 'APPROVED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'en')
+    expect(signed).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. We go ahead with what you approved.')
+    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: Wrong photos sent.')
+    expect(answeredWords(decidedWords('SAMPLE', 'REFUSED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'it'), 'SAMPLE', 'REFUSED', 'it')).toBe('Rifiutato — firmato da Made-up Buyer alle 10:42 del 3 nov.')
     expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: Wrong photos sent.')
     expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: Foto sbagliate.')
   })

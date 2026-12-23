@@ -339,6 +339,12 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await sees()).not.toContain('Made-up Buyer')
     // Every other word of the customer stays the office's.
     expect(await sees()).not.toContain('CUSTOMERWORDS')
+    // The office takes that no back: it asks for no change any more, and nobody draws it again. The office reads why; the designer never read the no.
+    await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET "reversedAt" = now(), "reversedById" = $2, "reverseReason" = 'Made-up: it was about another picture' WHERE id = $1`, values: [request.id, designerId] }])
+    expect((await went(sales)).approval).toMatchObject({ status: 'BACK', by: null, takeBack: false })
+    expect((await went(designer)).approval).toMatchObject({ status: 'OPEN', at: null })
+    expect((await ok(designer.get('/design-desk'))).approvals).toEqual([])
+    await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET "reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL WHERE id = $1`, values: [request.id] }])
   })
 
   it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
