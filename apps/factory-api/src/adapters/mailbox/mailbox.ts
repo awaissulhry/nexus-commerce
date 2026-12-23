@@ -163,7 +163,7 @@ export function fakeMailbox(ses: FakeSes): MailboxAdapter {
         const failed = addresses.flatMap((address) => (address.startsWith('wrong') ? [{ address, code: '5.1.1' }] : address.startsWith('full') ? [{ address, code: '5.2.2' }] : []))
         return failed.length > 0 ? [{ mailId, own: true, report: { failed, later: 0 } }] : []
       })
-      const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, skipped: 0, stuck: null, at: { validity: 1, uid: 0 } }
+      const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, skipped: 0, stuck: null, mailboxRefuses: false, at: { validity: 1, uid: 0 } }
       call.answer({ response: countsOf(letters) })
       return letters
     },

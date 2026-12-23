@@ -259,6 +259,7 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
     let done = 0
     /** The letter that was refused now. */
     let refused: ReturnedLetters['stuck'] = null
+    let mailboxRefuses = false
     for (const [index, uid] of uids.entries()) {
       const one = await letter(talk, uid, ask, visit.own).catch((error: unknown) => {
         if (error instanceof NotNow) return null
@@ -266,7 +267,10 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
       })
       if (one === null) {
         // Two of them: it is the mailbox, not the letter. The place stays before the first one.
-        if (refused) break
+        if (refused) {
+          mailboxRefuses = true
+          break
+        }
         const times = ask.stuck?.uid === uid && ask.after?.validity === validity ? ask.stuck.times + 1 : 1
         refused = { uid, times }
         if (times < MAX_TIMES_REFUSED) break
@@ -281,7 +285,7 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
       done = index + 1
     }
     await talk.say('LOGOUT').catch(() => null)
-    return { ...out, letters: done, stuck: refused, at: { validity, uid: uids[done - 1] ?? from - 1 } }
+    return { ...out, letters: done, stuck: refused, mailboxRefuses, at: { validity, uid: uids[done - 1] ?? from - 1 } }
   } catch (error) {
     if (error instanceof ImapError) throw error
     throw new ImapError(step, `${step}: ${(error as NodeJS.ErrnoException).code ?? 'failed'}`, (error as NodeJS.ErrnoException).code ?? 'OTHER')

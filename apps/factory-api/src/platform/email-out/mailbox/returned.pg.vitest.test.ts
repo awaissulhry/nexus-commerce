@@ -327,13 +327,16 @@ describe('the reading door does not open', () => {
     }
     expect(await no()).toEqual([null, 1])
     expect(await no()).toEqual([null, 2])
-    // It lets us in and gives not one letter: a no too, and the place stays.
-    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: '<by-hand-9@seed-a.example>', address: 'x@customer.example' }))])
+    // It lets us in and refuses its letters: one alone keeps its place and is no no; the next one refused too is one.
+    const made = (id: string) => letter(returnedLetter({ mailId: `<by-hand-${id}@seed-a.example>`, address: 'x@customer.example' }))
+    mailbox.reset([...mailbox.letters, made('8'), made('9')])
     mailbox.noAt = 'ALL'
     const before = await kept()
-    await rows(`UPDATE "IntegrationAccount" SET settings = jsonb_set(settings, '{returned,noes}', '1') WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [a.id])
-    await look()
-    expect(await kept()).toMatchObject({ noes: 2, uid: before.uid, stuck: { times: 1 }, problem: null })
+    for (const [times, noes] of [[1, 0], [2, 0], [3, 1], [4, 2]] as const) {
+      await look()
+      const after = await kept()
+      expect([after.stuck?.times, after.noes, after.problem, after.uid, after.validity]).toEqual([times, noes, null, before.uid, before.validity])
+    }
     // It answers again: counted anew, also when nothing came.
     mailbox.reset([])
     await look()

@@ -11,9 +11,9 @@
  *   4. import the door itself: only its adapter (adapters/mailbox/mailbox.ts) does, whose calls run inside the gateway.
  * Bad words can be written in another way; so three short lists of what is ALLOWED hold it too:
  *   5. SOCKETS: who may open a connection of their own (node:net, node:tls). Every other file has only the gateway's web calls;
- *   6. no package.json of the factory holds a package that reads mail;
- *   7. THE_WALL: what the door gives to others and every sentence it may say, word for word as they stand in imap.ts, and one place where
- *      it writes to the mailbox. Whoever changes the wall changes it in two files, and a reader looks at it.
+ *   6. no package.json of the factory, nor the whole project's, holds a package that reads mail (also the general ones of a mail service);
+ *   7. THE_WALL: what the door gives to others and every sentence it may say, word for word as they stand in imap.ts, one place where it
+ *      writes to the mailbox, and before it the line that refuses every other sentence. Whoever changes the wall changes it in two files, and a reader looks at it.
  * What no guard sees: a name put together from pieces while the program runs. A reader does.
  * Scanned: apps/factory-api/src, packages/factory-db/{src,seed}, packages/factory-domain/src, packages/db-kit/src. Not scanned: tests and
  * test support (`testing.ts`, `testing/`), which play the mail service; generated code and build output. For 5 test support, the scripts
@@ -36,11 +36,13 @@ const SOCKETS = new Set(['apps/factory-api/src/adapters/clamav/clamd.ts', DOOR, 
 const SOCKET_ROOTS = ['apps/factory-api', 'apps/factory-web', 'packages/factory-db', 'packages/factory-domain', 'packages/db-kit']
 const SOCKET = /^(?:node:)?(?:net|tls)$/
 /** 6. */
-const PACKAGES = ['apps/factory-api', 'apps/factory-web', 'packages/factory-db', 'packages/factory-domain', 'packages/db-kit']
+const PACKAGES = ['', 'apps/factory-api', 'apps/factory-web', 'packages/factory-db', 'packages/factory-domain', 'packages/db-kit']
 /** 7. The door as a reader approved it. */
 const THE_WALL = {
   exports: ['ImapStep', 'ImapError', 'READING_SERVERS', 'ImapVisit', 'LETTERS_A_LOOK', 'lookForReturned'],
   servers: "Object.freeze({ GMAIL: { host: 'imap.gmail.com', port: 993 } })",
+  /** The first thing say() does. */
+  asks: "if (!ALLOWED.some((allowed) => allowed.test(command))) throw new Error('This is not a thing the app may say to a mailbox.')",
   sentences: [
     String.raw`/^LOGIN "(?:[^"\\\r\n]|\\["\\])+" "(?:[^"\\\r\n]|\\["\\])+"$/`,
     String.raw`/^EXAMINE INBOX$/`,
@@ -56,7 +58,7 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'generated', '.next', 'testin
 const CODE = /\.(?:[cm]?[jt]s|tsx)$/
 const NOT_CODE = /\.d\.ts$|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)testing\.[cm]?[jt]s$/
 
-const CLIENT = /^(?:imapflow|node-imap|imap|imap-simple|emailjs-imap-client|@zone-eu\/.*|poplib|node-pop3|yapople|@googleapis\/gmail)$/
+const CLIENT = /^(?:imapflow|node-imap|imap|imap-simple|emailjs-imap-client|@zone-eu\/.*|poplib|node-pop3|yapople|@googleapis\/gmail|googleapis|@microsoft\/microsoft-graph-client|mail-listener\d*|emailengine-app)$/
 const SERVER = /\b(?:imaps?|pop3?s?)(?:[.-][a-z0-9-]+)*\.[a-z]{2,}\b|\bimaps?:\/\/|\bpop3s?:\/\//i
 const INTERFACE = /gmail\.googleapis\.com|\/gmail\/v1|graph\.microsoft\.com|mail\.google\.com\/?$/i
 const WORD = /^LOGIN "|\bEXAMINE \S|\bSELECT INBOX\b|\bUID (?:FETCH|SEARCH|STORE|COPY|MOVE)\b|\bBODY(?:\.PEEK)?\[/
@@ -131,7 +133,7 @@ function packages(dir) {
   const { dependencies = {}, devDependencies = {}, optionalDependencies = {}, peerDependencies = {} } = JSON.parse(readFileSync(path, 'utf8'))
   for (const [name, version] of Object.entries({ ...peerDependencies, ...optionalDependencies, ...devDependencies, ...dependencies })) {
     // `"other": "npm:imapflow@1"` is the same package under another name.
-    if ([name, String(version)].some((word) => CLIENT.test(word) || /imap|pop3|mailparser|gmail|nylas/i.test(word))) violations.push(`${dir}/package.json  holds ${name}, which reads mail; a mailbox is read only by ${DOOR}`)
+    if ([name, String(version)].some((word) => CLIENT.test(word) || /imap|pop3|mailparser|mail-listener|emailengine|microsoft-graph|googleapis|gmail|nylas/i.test(word))) violations.push(`${dir ? `${dir}/` : ''}package.json  holds ${name}, which reads mail; a mailbox is read only by ${DOOR}`)
   }
 }
 
@@ -140,14 +142,15 @@ function wall() {
   const path = join(ROOT, DOOR)
   if (!existsSync(path)) return
   const source = sourceOf(path)
-  const found = { exports: [], servers: null, sentences: null, writes: 0 }
+  const found = { exports: [], servers: null, sentences: null, asks: null, writes: [] }
   const visit = (node) => {
     const exported = ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
     if (ts.isExportDeclaration(node) || ts.isExportAssignment(node)) found.exports.push(node.getText(source))
     else if (exported) found.exports.push(...(ts.isVariableStatement(node) ? node.declarationList.declarations.map((one) => one.name.getText(source)) : [node.name?.getText(source) ?? 'default']))
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'READING_SERVERS') found.servers = node.initializer?.getText(source) ?? null
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'ALLOWED' && node.initializer && ts.isArrayLiteralExpression(node.initializer)) found.sentences = node.initializer.elements.map((one) => one.getText(source))
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && /^(?:write|end|pipe|cork)$/.test(node.expression.name.text)) found.writes++
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && /^(?:write|end|pipe|cork)$/.test(node.expression.name.text)) found.writes.push(node)
+    if (ts.isMethodDeclaration(node) && node.name.getText(source) === 'say') found.asks = { first: node.body?.statements[0]?.getText(source) ?? null, body: node }
     ts.forEachChild(node, visit)
   }
   visit(source)
@@ -155,7 +158,8 @@ function wall() {
   if (found.exports.join() !== THE_WALL.exports.join()) differs('what it gives to others is')
   if (found.servers !== THE_WALL.servers) differs('the servers it reads are')
   if (found.sentences?.join('\n') !== THE_WALL.sentences.join('\n')) differs('the sentences it may say are')
-  if (found.writes !== 1) differs('the places where it writes to the mailbox (one) are')
+  if (found.writes.length !== 1 || !found.asks || found.writes[0].pos < found.asks.body.pos || found.writes[0].end > found.asks.body.end) differs('the places where it writes to the mailbox (one, in say) are')
+  if (found.asks?.first !== THE_WALL.asks) differs('the line that refuses every other sentence is')
 }
 
 for (const file of SOCKET_ROOTS.flatMap((dir) => codeFiles(join(ROOT, dir), { skip: new Set(['node_modules', 'dist', 'generated', '.next', '.next-walk']), not: /\.d\.ts$|\.(?:test|spec)\.[cm]?[jt]sx?$/ }))) sockets(file)

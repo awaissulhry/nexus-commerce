@@ -156,15 +156,15 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
     if (wrongKey || (error instanceof GatewayCallFailed && problem === 'NOT_NOW')) await saidNo(caller, settings, mailbox, problem, wrongKey)
     return true
   }
-  // It let us in and then gave not one letter: a no like any other.
-  if (letters.letters === 0 && letters.stuck) {
+  // It let us in and then refused one letter after the other: a no like any other.
+  if (letters.mailboxRefuses) {
     options.log.info({ tenantId, problem: 'NOT_NOW' }, 'nobody could look for mails that came back')
     await saidNo(caller, settings, mailbox, 'NOT_NOW', false, { ...letters.at, stuck: letters.stuck })
     return true
   }
   // Nothing came: nothing is written but the ledger's row of the look.
   let counts: Awaited<ReturnType<typeof apply>> | null = null
-  if (letters.letters > 0 || kept.stuck || kept.noes > 0) {
+  if (letters.letters > 0 || letters.stuck || kept.stuck || kept.noes > 0) {
     ;({ result: counts } = await runCommand(caller, { name: 'email.returned', input: { accountId: mailbox.id, letters: letters.letters } }, async (tools) => {
       const done = await apply(tools, mailbox, letters)
       const current = await mailboxOf(tools.tx)
