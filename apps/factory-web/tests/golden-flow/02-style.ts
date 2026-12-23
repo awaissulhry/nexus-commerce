@@ -37,7 +37,7 @@ export default defineStage({
       const made = await answerOf(page, 'POST', /^\/product\/styles$/, () => press(form.getByRole('button', { name: NEW('make'), exact: true })))
       expect(made.style).toMatchObject({ code: STYLE.autoCode, name: STYLE.name, productType: 'JACKET', brand: { id: flow.state.party.id } })
       await page.waitForURL(/\/products\/styles\/[0-9a-f-]{36}/)
-      await expect(page.getByText('Rev 1 draft').first()).toBeVisible()
+      await expect(page.getByText(words('products')('list.rev.draft', { revision: 1 })).first()).toBeVisible()
       return made.style as Record<string, any>
     })
     flow.state.style = { id: style.id, code: style.code }
