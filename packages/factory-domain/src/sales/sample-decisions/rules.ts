@@ -198,21 +198,21 @@ export function fitRefusal(round: { readonly number: string; readonly stage: Sam
 }
 
 export const noSpecRefusal = (revision: number): DecisionRefusal =>
-  refusal('NO_SPEC', `Revision ${revision} has no measurement spec: start one (Products › Styles › Sizes & measurements) before measuring the fit against it.`)
+  refusal('NO_SPEC', `Version ${revision} has no measurement spec: start one (Products › Styles › Sizes & measurements) before measuring the fit against it.`)
 
 export const pointRefusal = (code: string, size: string, revision: number): DecisionRefusal =>
-  refusal('POINT_NOT_IN_SPEC', `The measurement spec of revision ${revision} has no value for ${code} in size ${size}: add it to the spec first.`)
+  refusal('POINT_NOT_IN_SPEC', `The measurement spec of version ${revision} has no value for ${code} in size ${size}: add it to the spec first.`)
 
 /** A fit comment about a point names one of the revision spec's points. */
 export const specPointRefusal = (code: string, revision: number): DecisionRefusal =>
-  refusal('POINT_NOT_IN_SPEC', `${code} is not a point of the measurement spec of revision ${revision}: comment on one of its points, or on a body area.`)
+  refusal('POINT_NOT_IN_SPEC', `${code} is not a point of the measurement spec of version ${revision}: comment on one of its points, or on a body area.`)
 
 /**
  * B-W2b-284: a point id that is none of the spec's points (an unknown id too: SampleMeasurement / SampleComment.pointOfMeasureId
  * are foreign keys since W2b-5 wave 34, so the module reads the points from the spec alone, no library look-up of its own).
  */
 export const notASpecPointRefusal = (revision: number): DecisionRefusal =>
-  refusal('POINT_NOT_IN_SPEC', `That point of measure is not in the measurement spec of revision ${revision}: pick one of its points.`)
+  refusal('POINT_NOT_IN_SPEC', `That point of measure is not in the measurement spec of version ${revision}: pick one of its points.`)
 
 export const sizeRefusal = (size: string, number: string): DecisionRefusal => refusal('SIZE_NOT_IN_ROUND', `Size ${size} is not made in sample round ${number}: measure one of its sizes.`)
 

@@ -346,7 +346,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         costAmount: asMoney('cost', line.costAmount),
         costComplete: line.costAmount !== null,
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.
-        costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', message: 'The style has no revision to cost it from.' }] : snapshotMissing(line.costSnapshot),
+        costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', message: 'The style has no version to cost it from.' }] : snapshotMissing(line.costSnapshot),
         costSnapshot: asMoney('cost', (line.costSnapshot ?? null) as Record<string, unknown> | null),
         marginAmount: marginAmount(line.marginAmount),
         marginPct: asMoney('margin', decimal(line.marginPct)),

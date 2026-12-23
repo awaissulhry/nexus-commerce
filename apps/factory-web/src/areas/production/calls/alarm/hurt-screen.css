@@ -120,7 +120,17 @@
 
   .fw-hurt {
     align-content: start;
-    padding-top: clamp(var(--nds-space-8), 8vh, 96px);
+    padding-top: var(--nds-space-12);
+  }
+
+  /* Its place is taken by the two buttons under the title, so the answer does not come down to the keyboard. */
+  .fw-hurt-icon {
+    display: none;
+  }
+
+  .fw-hurt-touch.fw-hurt-others {
+    margin-top: 0;
+    margin-bottom: clamp(0px, 3vh, 32px);
   }
 
   .fw-hurt-touch {

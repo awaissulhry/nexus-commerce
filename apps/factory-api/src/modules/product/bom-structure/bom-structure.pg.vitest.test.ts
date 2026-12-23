@@ -167,7 +167,7 @@ describe('the structure of a draft BOM (PRD-077, PRD-078, PRD-087)', () => {
     const added = (await ok('maker', 'POST', `${revisionUrl(S.linerStyleId, linerDraft.revision.id)}/bom/lines`, { version: linerDraft.revision.version, itemId: S.itemIds.linerComponent, qty: '1', uom: 'PCS' }, 201)).bom
     const componentLine = added.lines.find((line: Json) => line.item.id === S.itemIds.linerComponent)
     error = await refused('maker', 'PUT', `${revisionUrl(S.linerStyleId, linerDraft.revision.id)}/bom/lines/${componentLine.id}/structure`, { version: added.revision.version, subAssembly: { styleId: S.jacketStyleId, revisionId: S.jacketRevisionId } }, 400)
-    expect(error.issues).toEqual([{ path: 'body/subAssembly', message: 'Line 30 cannot take SEED-JKT-05 revision 1: SEED-LNR-01 would be inside its own sub-assemblies (a circle).' }])
+    expect(error.issues).toEqual([{ path: 'body/subAssembly', message: 'Line 30 cannot take SEED-JKT-05 version 1: SEED-LNR-01 would be inside its own sub-assemblies (a circle).' }])
     // The liner's draft copy kept its sections (B-W2b-211's columns travel with W1's copy).
     expect((await structureOf(S.linerStyleId, linerDraft.revision.id)).lines.map((line: Json) => [line.seq, line.section, line.filed])).toEqual([
       [10, 'LINING', true],
@@ -193,7 +193,7 @@ describe('the structure of a draft BOM (PRD-077, PRD-078, PRD-087)', () => {
         code: 'SUB_ASSEMBLY_NOT_RELEASED',
         severity: 'BLOCKER',
         cell: { lineId: S.bomLineIds.liner, column: 'subAssembly', size: null, colourwayId: null, alternateId: null, stepId: null },
-        message: 'Line 40 (SEED-CMP-500): it takes sub-assembly SEED-LNR-01 revision 2, which is a draft. Release SEED-LNR-01 revision 2 first, or take its released revision (no draft part under a released parent).',
+        message: 'Line 40 (SEED-CMP-500): it takes sub-assembly SEED-LNR-01 version 2, which is a draft. Release SEED-LNR-01 version 2 first, or take its released version (no draft part under a released parent).',
       }),
     ])
     const error = await refused('maker', 'POST', `${url}/release`, { version: structure.revision.version }, 409)

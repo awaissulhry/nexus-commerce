@@ -107,7 +107,7 @@ describe('F-OM T.1: the Money lane\'s gallery cases', () => {
   // ---- F-OM-fx5w (fix wave 4, the walk 31-A's N1): no deposit needed, a priced change's extra deposit open ----
   it('N1: the head, Totals and Payments agree — the extra deposit is money to collect, production does not wait for it', () => {
     const text = textOf(draw('om-extra-no-deposit'))
-    expect(text).toContain('open (change rev 1)')
+    expect(text).toContain('open (change version 1)')
     expect(text).toContain('Not needed · extra')
     expect(text).toContain('next: the extra deposit')
     expect(text).not.toContain('Nothing to collect yet')

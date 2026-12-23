@@ -55,8 +55,8 @@ export async function templateChecks(request: FastifyRequest, templateId: string
     let revisionId: string | null = null
     if (query.styleRevisionId !== undefined) {
       const revision = isUuid(query.styleRevisionId) ? await db.styleRevision.findUnique({ where: { id: query.styleRevisionId }, select: { id: true, styleId: true } }) : null
-      if (!revision) throw invalid('querystring/styleRevisionId', 'No such style revision.')
-      if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style revision is another style's.")
+      if (!revision) throw invalid('querystring/styleRevisionId', 'No such style version.')
+      if (styleId !== null && styleId !== revision.styleId) throw invalid('querystring/styleId', "The style version is another style's.")
       styleId = revision.styleId
       revisionId = revision.id
     }
@@ -66,7 +66,7 @@ export async function templateChecks(request: FastifyRequest, templateId: string
       revisionId ??= workOrder.styleRevisionId
     }
     styleId ??= template.styleId
-    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its revisions or a work order.')
+    if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.')
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: RULE_STYLE_SELECT }) : null
     if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.')
     if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`)

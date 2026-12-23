@@ -42,7 +42,7 @@ export const designScreen = defineDesignScreen<DocumentSendPreviewModel>({
   cases: [
     { id: 'outside-range', label: 'Held: a unit outside the certified range; another waits for the review', model: both([check('MTM_OUTSIDE_RANGE', 'BLOCKS', L1), check('MTM_NOT_CONFIRMED', 'WARNING', L1)]), note: 'Send is held with the first blocking check, in words of its unit; Open the rider profile goes to the profile.' },
     { id: 'not-started', label: 'Held: made-to-measure has not started for the template (the off state in words)', model: both([check('MTM_NOT_STARTED', 'BLOCKS', L1)]) },
-    { id: 'older-revision', label: 'Warnings: made to an older revision; measures older than 12 months', model: both([check('MTM_NOT_LATEST', 'WARNING', L2), check('MTM_OLD_MEASURES', 'WARNING', L2)]) },
+    { id: 'older-revision', label: 'Warnings: made to an older version; measures older than 12 months', model: both([check('MTM_NOT_LATEST', 'WARNING', L2), check('MTM_OLD_MEASURES', 'WARNING', L2)]) },
     { id: 'no-right', label: 'A person who may not see measurements: the words, no link', model: both([check('MTM_NOT_CONFIRMED', 'WARNING', L1)], { mayOpen: false }) },
     { id: 'units-unread', label: 'The units could not be read: the general words, no link', model: both([check('MTM_NOT_CONFIRMED', 'WARNING', L1)], { units: null }) },
   ],

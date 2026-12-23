@@ -150,7 +150,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'filtered', label: 'Filters as chips: confirmed, garment type JACKET, a search', model: list({ address: at({ view: 'confirmed', garment: 'JACKET', q: 'Uno' }), rows: { items: ROWS.filter((row) => row.review.status === 'CONFIRMED' && row.garmentType === 'JACKET'), more: false, problem: null, matching: 2 } }) },
     { id: 'many', label: 'Many riders: Show more (48 of 120)', model: list({ rows: { items: MANY_ROWS, more: true, problem: null, matching: 120 } }) },
     { id: 'selection', label: 'Selection: Copy 2 riders', model: list({ selected: [ROWS[0]!.id, ROWS[1]!.id] }) },
-    { id: 'live-updates', label: 'Live: a measurement link answered (a new revision waits for review) and 2 updates behind Show', model: list({ updates: 2, notice: { key: 'live.linkAnswered', tone: 'info' } }) },
+    { id: 'live-updates', label: 'Live: a measurement link answered (a new version waits for review) and 2 updates behind Show', model: list({ updates: 2, notice: { key: 'live.linkAnswered', tone: 'info' } }) },
     { id: 'keyboard', label: 'Keyboard: j / k on the rows, x selects, c opens New measurements; the keys in the footer icon', model: list({ focusRow: 1, keysOpen: true }) },
     { id: 'new', label: 'New measurements: customer, rider, garment type first (Save held with why)', model: list({ measurements: newDialog() }) },
     { id: 'new-filled', label: 'New measurements filled: chest 141 cm outside 70–130 cm asked again ("I checked it")', model: list({ measurements: filled }) },

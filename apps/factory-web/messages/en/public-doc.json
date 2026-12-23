@@ -30,10 +30,10 @@
   },
   "declaration": {
     "heading": "Declaration of conformity",
-    "revision": "Style revision {revision}",
+    "revision": "Style version {revision}",
     "forBatches": "It covers the batches made from {from} to {to}.",
     "forBatchesOne": "It covers the batches made in {month}.",
-    "earlier": "A later revision of this product has its own declaration since {month}. This one stays valid for the batches made before.",
+    "earlier": "A later version of this product has its own declaration since {month}. This one stays valid for the batches made before.",
     "language": "Language",
     "languageHint": "Every language the declaration is published in.",
     "number": "Declaration number",
@@ -91,12 +91,12 @@
     "openNamed": "Open {name}",
     "downloadNamed": "Download {name}",
     "care": "Care",
-    "none": "The user information for this revision is not published here yet. It comes with the product."
+    "none": "The user information for this version is not published here yet. It comes with the product."
   },
   "versions": {
     "heading": "Earlier versions",
     "hint": "Older declarations stay here for the batches they cover.",
-    "summary": "Revision {revision}",
+    "summary": "Version {revision}",
     "issued": "issued on {date}",
     "batches": "batches made from {from} to {to}",
     "batchesOne": "batches made in {month}",

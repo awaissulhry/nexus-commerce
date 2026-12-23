@@ -212,7 +212,7 @@ describe('the order on RecordFrame', () => {
       const html = draw('th-228-made-from', locale)
       expect(html).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000041')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0041 — Open' : 'Creato da INQ-2026-0041 — Apri')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza preventivo)')
+      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza offerta)')
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Typed by the office' : "Inserito dall'ufficio")
     }
     const reading = textOf(draw('th-228-made-from-reading'))
@@ -948,7 +948,7 @@ describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; 
     expect(view_.match(/notMoney/g)?.length).toBe(3)
     for (const kept of ["{order.customerRef && <Tag tone=\"neutral\">{t('record.customerRef', { ref: order.customerRef })}</Tag>}", "{!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone=\"neutral\">{t('record.typed')}</Tag>}", '{model.depth && <DepthPills model={model.depth} />}', '{model.reviewBanner}', '<RequestBandNotices order={order} model={model} />']) expect(view_, kept).toContain(kept)
     // The customer PO tag still drawn on Overview (the band serves every tab).
-    expect(textOf(draw('overview'))).toContain('Customer PO PO-ESEMPIO-88')
+    expect(textOf(draw('overview'))).toContain("Customer's order number PO-ESEMPIO-88")
   })
 
   it('W07\'s follow-up: "Record a shipment made elsewhere…" is mounted ONCE, by the page — the band\'s ⋯ opens it on every tab', () => {

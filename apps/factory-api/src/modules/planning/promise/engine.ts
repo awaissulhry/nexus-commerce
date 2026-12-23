@@ -331,9 +331,9 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     if (revision && !routingCache.has(revision.id)) routingCache.set(revision.id, await readRouting(db, revision.id))
     const routing = revision ? routingCache.get(revision.id)! : []
     const warnings: PromiseWarning[] = []
-    if (!revision) warnings.push({ code: 'NO_RELEASED_BOM', words: `${facts.style.code} has no released revision: no material or routing is counted.` })
-    else if (routing.length === 0) warnings.push({ code: 'NO_ROUTING', words: `Revision ${revision.revision} of ${facts.style.code} has no routing: the make time is not counted.` })
-    if (revision && revision.status !== 'RELEASED') warnings.push({ code: 'REVISION_NOT_RELEASED', words: `Revision ${revision.revision} of ${facts.style.code} is ${revision.status}: the date counts its BOM and routing, and it must be released before work can start.` })
+    if (!revision) warnings.push({ code: 'NO_RELEASED_BOM', words: `${facts.style.code} has no released version: no material or routing is counted.` })
+    else if (routing.length === 0) warnings.push({ code: 'NO_ROUTING', words: `Version ${revision.revision} of ${facts.style.code} has no routing: the make time is not counted.` })
+    if (revision && revision.status !== 'RELEASED') warnings.push({ code: 'REVISION_NOT_RELEASED', words: `Version ${revision.revision} of ${facts.style.code} is ${revision.status}: the date counts its BOM and routing, and it must be released before work can start.` })
     prepared.push({ ask, facts, colourway, revision, routing, sizes: ask.sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity, fromStock: 0, toMake: entry.quantity, stockDate: null, state: null, certificate: null })), warnings })
   }
 

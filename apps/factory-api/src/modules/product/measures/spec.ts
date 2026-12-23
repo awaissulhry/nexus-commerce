@@ -67,7 +67,7 @@ function recordChange(tools: CommandTools, locked: Pick<LockedSpec, 'style' | 'r
 }
 
 const clashed = (error: unknown): never => {
-  if (isUniqueViolation(error)) throw new ConflictError('Another change wrote the same cell or started a spec of this revision at the same time: load the spec again.')
+  if (isUniqueViolation(error)) throw new ConflictError('Another change wrote the same cell or started a spec of this version at the same time: load the spec again.')
   throw error
 }
 
@@ -113,7 +113,7 @@ export async function startSpec(caller: CommandCaller, styleId: string, revision
     if (refusal) throw new InvalidStateError(refusal)
     await requireEditRule(tx, styleId, 'DRAFT')
     const live = await readLiveSpec(tx, revisionId)
-    if (live) throw new ConflictError(`Revision ${revision.revision} has a measurement spec already (${live.status.toLowerCase()}): archive it before starting another.`)
+    if (live) throw new ConflictError(`Version ${revision.revision} has a measurement spec already (${live.status.toLowerCase()}): archive it before starting another.`)
     const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const baseSize = (body.baseSize ?? style.baseSize ?? style.sizes[0] ?? '').toUpperCase()
     const problems: Issue[] = []

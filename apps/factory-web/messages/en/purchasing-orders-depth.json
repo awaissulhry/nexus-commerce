@@ -92,7 +92,7 @@
       "note": "Delivery {n}: the note is too long.",
       "sum": "The deliveries add up to {total}; the line is {quantity}.",
       "ended": "The line is cancelled or closed short: its deliveries change no more.",
-      "sent": "The order was sent: the days asked change only with a new revision (Change)."
+      "sent": "The order was sent: the days asked change only with a new version (Change)."
     },
     "refused": {
       "day": "A delivery’s day was refused: it is past or on the same day as another.",
@@ -243,7 +243,7 @@
       "count": "Rolls: a whole number from 1 to 9999.",
       "length": "Length: a number of metres above 0 (two decimals).",
       "width": "Width: a number of centimetres above 0 (two decimals).",
-      "sent": "The order was sent: its lines change only with a new revision."
+      "sent": "The order was sent: its lines change only with a new version."
     },
     "refused": {
       "rolls": "The rolls were refused: check the count, length and width.",

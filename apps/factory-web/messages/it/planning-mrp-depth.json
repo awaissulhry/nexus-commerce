@@ -15,7 +15,7 @@
     "SUBCONTRACT": "Terzista"
   },
   "sizeGroup": "taglie {group}",
-  "revision": "revisione {revision}",
+  "revision": "versione {revision}",
   "pieces_one": "{count} capo",
   "pieces_other": "{count} capi",
   "sizes": {
@@ -127,7 +127,7 @@
   "held": {
     "converted": "È già stato creato.",
     "noDemand": "Non produce nessuna riga d'ordine (magazzino): un ordine di lavoro nasce dalle righe d'ordine.",
-    "noRevision": "Il suo modello non ha una revisione rilasciata con cui produrlo.",
+    "noRevision": "Il suo modello non ha una versione rilasciata con cui produrlo.",
     "other": "Ora non si può creare: apri il modello o l'ordine per vedere perché.",
     "noRight": "Il tuo ruolo non può creare né cambiare gli ordini pianificati.",
     "noConvert": "Il tuo ruolo non può creare gli ordini pianificati.",
@@ -177,7 +177,7 @@
     "partyId": "Terzista",
     "operationSeqs": "Fasi",
     "kitDueAt": "Partenza del kit",
-    "styleRevisionId": "Revisione",
+    "styleRevisionId": "Versione",
     "other": "Un altro campo"
   },
   "convert": {
@@ -203,7 +203,7 @@
     },
     "now": "Pianificato: {sizes} · {start} → {due}",
     "next": {
-      "MAKE": "Ordine di lavoro in bozza · revisione {revision} · {pieces} capi · consegna {due}",
+      "MAKE": "Ordine di lavoro in bozza · versione {revision} · {pieces} capi · consegna {due}",
       "SUBCONTRACT": "Da {workshop} · fasi {steps} · il kit parte {kit}",
       "unknown": "Creato"
     },
@@ -380,7 +380,7 @@
       "undatedOrderLines": "Righe d'ordine senza data",
       "madeToMeasure": "Capi su misura",
       "notPlaced": "Senza stabilimento",
-      "revisions": "Revisioni",
+      "revisions": "Versioni",
       "materials": "Materiali",
       "workOrders": "Ordini di lavoro",
       "workOrderCells": "Celle degli ordini di lavoro",

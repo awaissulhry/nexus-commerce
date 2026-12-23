@@ -156,7 +156,11 @@ describe('owr-b-32 32.4 — the floor window’s head and paddings: the design�
     expect(ruleOf(`${WINDOW} > .nds-modal-b`)).toContain('padding: 18px 20px;')
     expect(ruleOf(`${WINDOW} > .nds-modal-b:last-child`)).toContain('border-bottom: 0;')
     const at = css.indexOf('.nds-backdrop.sheet > .nds-modal.fw-floor-dialog {')
-    expect(at).toBeGreaterThan(css.lastIndexOf('@media (max-width: 719px) {'))
+    // It stands in a phone block: one opens before it and does not end in between.
+    const before = css.slice(0, at)
+    const opens = before.lastIndexOf('@media (max-width: 719px) {')
+    expect(opens).toBeGreaterThan(-1)
+    expect(before.slice(opens)).not.toContain('\n}')
     expect(css.slice(at, css.indexOf('}', at))).toContain('border-bottom: 0;')
   })
 

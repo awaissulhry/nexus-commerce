@@ -24,7 +24,7 @@ describe('the values of a revision', () => {
     const result = measuredValuesOf({ chest: 'abc', neck: '40', shoe: '44' }, POINTS)
     expect(result.problems.map((problem) => problem.path).sort()).toEqual(['body/measurements/chest', 'body/measurements/neck', 'body/measurements/shoe', 'body/measurements/waist'])
     expect(result.problems.find((problem) => problem.path.endsWith('/neck'))!.message).toContain('archived')
-    expect(result.problems.find((problem) => problem.path.endsWith('/waist'))!.message).toBe('Waist is measured on every revision.')
+    expect(result.problems.find((problem) => problem.path.endsWith('/waist'))!.message).toBe('Waist is measured on every version.')
   })
 
   it('asks a value outside its plausible range again until the person confirms it', () => {
@@ -59,13 +59,13 @@ describe('the factory review (SAL-292)', () => {
 
   it('lets someone else confirm, and the measurer ask for more of their own measures', () => {
     expect(reviewRefusal(facts, 'CONFIRM', 'reviewer', now)).toBeNull()
-    expect(reviewRefusal(facts, 'CONFIRM', 'measurer', now)).toBe('You measured this revision: someone else confirms it (nobody confirms their own measures).')
+    expect(reviewRefusal(facts, 'CONFIRM', 'measurer', now)).toBe('You measured this version: someone else confirms it (nobody confirms their own measures).')
     expect(reviewRefusal(facts, 'NEED_MORE', 'measurer', now)).toBeNull()
   })
 
   it('refuses a confirmed review, an older revision, a review before the measures or the send', () => {
     expect(reviewRefusal({ ...facts, status: 'CONFIRMED' }, 'NEED_MORE', 'reviewer', now)).toContain('is confirmed')
-    expect(reviewRefusal({ ...facts, revision: 1 }, 'CONFIRM', 'reviewer', now)).toBe('Revision 1 is not the newest (revision 2 is): review the newest.')
+    expect(reviewRefusal({ ...facts, revision: 1 }, 'CONFIRM', 'reviewer', now)).toBe('Version 1 is not the newest (version 2 is): review the newest.')
     expect(reviewRefusal(facts, 'CONFIRM', 'reviewer', at('2026-03-01T09:00:00Z'))).toContain('reviewed after that')
     expect(reviewRefusal({ ...facts, measuredByUserId: null, submittedAt: at('2026-03-05T08:00:00Z') }, 'CONFIRM', 'reviewer', now)).toContain('once it has been sent')
     expect(reviewRefusal({ ...facts, status: 'NEED_MORE', reviewedAt: at('2026-03-03T08:00:00Z') }, 'NEED_MORE', 'reviewer', now)).toContain('no earlier than its last review')
@@ -108,7 +108,7 @@ describe('made-to-measure started (GATE-MTM, PRD-017) and a unit’s findings', 
       ['MTM_NOT_LATEST', 'WARNING'],
       ['MTM_OLD_MEASURES', 'WARNING'],
     ])
-    expect(findings[1]!.message).toBe('Line 20 (MADE-JKT BLK): revision 1 waits for the factory review; the order waits for the review.')
+    expect(findings[1]!.message).toBe('Line 20 (MADE-JKT BLK): version 1 waits for the factory review; the order waits for the review.')
     expect(findings[3]!.message).toBe('Line 20 (MADE-JKT BLK): measured on 2025-01-10, 13 months ago: ask for a new measure.')
     const clean = unitFindings({ ...unit, blocks: [], template: { ...on, rulesOn: false }, profile: { ...unit.profile, revision: 2, reviewStatus: 'CONFIRMED', takenOn: '2026-01-10' } })
     expect(clean.map((finding) => finding.code)).toEqual(['MTM_NOT_STARTED'])
@@ -145,8 +145,8 @@ describe('the worksheet and order form (SAL-303)', () => {
   it('prints the facts, the measures with a column for the fitting, the order form and the signatures; never a price', () => {
     const report = worksheetReport(input)
     expect(report.title).toBe('Made-to-measure worksheet and order form')
-    expect(report.facts.map((fact) => fact.label)).toEqual(['Customer', 'Rider', 'Garment', 'Revision', 'Measured on', 'Measured by', 'Our fitter', 'Where', 'Base size', 'Factory review', 'Version', 'Printed on'])
-    expect(report.sections.map((section) => section.heading)).toEqual(['Measures', 'Fit notes', 'Order form: made-to-measure units on this revision', 'Signatures'])
+    expect(report.facts.map((fact) => fact.label)).toEqual(['Customer', 'Rider', 'Garment', 'Version of the measures', 'Measured on', 'Measured by', 'Our fitter', 'Where', 'Base size', 'Factory review', 'Version', 'Printed on'])
+    expect(report.sections.map((section) => section.heading)).toEqual(['Measures', 'Fit notes', 'Order form: made-to-measure units on this version of the measures', 'Signatures'])
     expect(report.sections[0]!.table!.rows).toEqual([
       ['Chest (chest)', '102.5 cm', '70–150 cm', ''],
       ['Height (height)', '178 cm', '-', ''],

@@ -101,7 +101,7 @@
     "stops": "While a hold is in force, new orders of this customer wait until it is released. Running orders go on and ship.",
     "waiting_one": "{count} accepted quote waits for its order",
     "waiting_other": "{count} accepted quotes wait for their order",
-    "quoteRev": "{number} rev. {revision}",
+    "quoteRev": "{number} v{revision}",
     "waitingHint": "After the release, make the order from the quote (Sales › Orders).",
     "history": "Released holds",
     "system": "the system",

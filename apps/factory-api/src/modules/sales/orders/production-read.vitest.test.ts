@@ -530,7 +530,7 @@ describe('B-OC-002 / B-OC-004: a refused revision by its number; when an approva
     expect(blockerWordsOf({ kind: 'APPROVAL', ref: { type: 'ApprovalRequest', id: 'a-revised' } }, kinds)).toEqual({ en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" })
     const refused = { kind: 'REVISION_REFUSED' as const, ref: { type: 'SalesOrderAmendment', id: 'am-2' } }
     expect(blockerWordsOf(refused, kinds, new Map([['am-2', 2]]))).toEqual(revisionRefusedWords(2))
-    expect(revisionRefusedWords(2)).toEqual({ en: 'The customer said no to revision 2 · decide: restore or change again', it: 'Il cliente ha detto no alla revisione 2 · decidi: ripristina o cambia di nuovo' })
+    expect(revisionRefusedWords(2)).toEqual({ en: 'The customer said no to version 2 · decide: restore or change again', it: 'Il cliente ha detto no alla versione 2 · decidi: ripristina o cambia di nuovo' })
     // Its number not read: the plain words (no number made up).
     expect(blockerWordsOf(refused, kinds)).toEqual(BLOCKER_WORDS.REVISION_REFUSED)
   })

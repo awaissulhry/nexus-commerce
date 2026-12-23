@@ -7,6 +7,7 @@ import { serverClock } from '../../../core/time'
 import { atPrinter, boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { shipmentMarkTemplate } from '../cartons/template'
+import { notePrintOf } from '../ddt/note-print'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
 import { newLabelsOf } from '../warehouse-leg/new-labels'
@@ -47,12 +48,14 @@ async function view(db: CommandTx, shipment: ShipmentHeader) {
   const due = await dueOf(db, shipment)
   const boxes = (await readBench(db, shipment.id)).parcels
   const said = await atPrinter(db, shipment.number, boxes)
+  const note = await notePrintOf(db, shipment.id, serverClock.now())
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version },
     editable: editable(shipment),
     values: perShipmentRowsOf(template?.rows ?? []).map((row) => ({ rowId: row.id, name: row.name, value: values[row.id] ?? null })),
     due: due.map((parcel) => ({ parcelId: parcel.id, number: parcel.seq })),
     prints: boxes.flatMap((box) => (said.has(box.id) ? [{ parcelId: box.id, state: said.get(box.id)! }] : [])),
+    note: note && { number: note.number, state: note.state },
   }
 }
 

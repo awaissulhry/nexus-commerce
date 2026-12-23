@@ -32,7 +32,7 @@ const raw = buildMime({
   to: ['buyer@example.com'],
   cc: [],
   replyTo: 'r-abcdefghijklmnopqrstuvwxyz@reply.esempio.example.com',
-  subject: 'Preventivo',
+  subject: 'Offerta',
   messageId: '<01a18208-e882-70ce-8bb6-0d4afb932bc4@esempio.example.com>',
   inReplyTo: null,
   references: [],

@@ -53,7 +53,7 @@ export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: read
   const unit = units[0]!.line
   // owr-ov-bmig (BLOCKS B4): the print makes a unit with no profile all the same (its measures in the order's files): its release
   // check names it, a MEASUREMENTS warning passed with a reason (the cell and release guards read the same code).
-  if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile revision.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile revision.` }])
+  if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile version.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile version.` }])
   return unit
 }
 
@@ -132,12 +132,12 @@ export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | 
     }
     if (unit.refusal) problems.push({ path: `cells/${unit.cellId}/mtm`, message: `${unit.label} (made to measure for ${unit.riderName}): ${unit.refusal}` })
     if (unit.review !== 'CONFIRMED') {
-      problems.push({ path: `cells/${unit.cellId}/measures`, message: `${unit.label}: ${unit.riderName}'s ${unit.garmentType} measures (revision ${unit.revision}) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure).` })
+      problems.push({ path: `cells/${unit.cellId}/measures`, message: `${unit.label}: ${unit.riderName}'s ${unit.garmentType} measures (version ${unit.revision}) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure).` })
     }
   }
   if (problems.length === 0) {
     if (base.state !== 'OK') return base
-    const made = units.map((unit) => `${unit.label} for ${unit.riderName}, ${unit.garmentType} revision ${unit.revision}`).join('; ')
+    const made = units.map((unit) => `${unit.label} for ${unit.riderName}, ${unit.garmentType} version ${unit.revision}`).join('; ')
     return { ...base, message: `${base.message} Made to measure (${made}), the measures confirmed by the factory review.` }
   }
   const message = base.state === 'BLOCKED' ? `${base.message} ${problems.map((problem) => problem.message).join(' ')}` : problems.map((problem) => problem.message).join(' ')

@@ -46,7 +46,7 @@ export interface CustomRecord {
 
 export const CUSTOM_RECORDS: readonly CustomRecord[] = Object.freeze([
   { key: 'CUSTOMER', model: 'Party', labelIt: 'Cliente', labelEn: 'Customer', view: 'parties.view', edit: 'parties.manage', listKey: 'sales.customers', importer: 'fields.customers', keyColumn: 'code', portal: true },
-  { key: 'QUOTE', model: 'Quote', labelIt: 'Preventivo', labelEn: 'Quote', view: 'quotes.view', edit: 'quotes.manage', listKey: 'sales.quotes', importer: 'fields.quotes', keyColumn: 'number', portal: true },
+  { key: 'QUOTE', model: 'Quote', labelIt: 'Offerta', labelEn: 'Quote', view: 'quotes.view', edit: 'quotes.manage', listKey: 'sales.quotes', importer: 'fields.quotes', keyColumn: 'number', portal: true },
   { key: 'ORDER', model: 'SalesOrder', labelIt: 'Ordine', labelEn: 'Order', view: ORDERS_VIEW, edit: ORDERS_MANAGE, listKey: 'sales.orders', importer: 'fields.orders', keyColumn: 'number', portal: true },
   { key: 'STYLE', model: 'Style', labelIt: 'Modello', labelEn: 'Style', view: 'product.styles.view', edit: 'product.styles.manage', listKey: 'products.styles', importer: 'fields.styles', keyColumn: 'code', portal: false },
   { key: 'MATERIAL', model: 'Item', labelIt: 'Materiale', labelEn: 'Material', view: 'product.materials.view', edit: 'product.materials.manage', listKey: 'products.materials', importer: 'fields.materials', keyColumn: 'code', portal: false },

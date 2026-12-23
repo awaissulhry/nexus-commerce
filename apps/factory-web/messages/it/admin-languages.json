@@ -13,7 +13,7 @@
     },
     "documents": {
       "title": "Lingue dei documenti e delle e-mail",
-      "intro": "Preventivi, ordini fornitore, DDT, fatture e le loro e-mail escono in italiano o in inglese: nella lingua scritta sulla scheda del cliente o del fornitore. Chi legge un'altra lingua li riceve in inglese. Qui sotto, la lingua di ogni società.",
+      "intro": "Offerte, ordini fornitore, DDT, fatture e le loro e-mail escono in italiano o in inglese: nella lingua scritta sulla scheda del cliente o del fornitore. Chi legge un'altra lingua li riceve in inglese. Qui sotto, la lingua di ogni società.",
       "label": "La lingua di ogni società",
       "pickFor": "Lingua di {name}",
       "noCompany": "Nessuna società attiva."

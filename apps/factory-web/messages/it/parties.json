@@ -78,7 +78,7 @@
   },
   "customers": {
     "contactRoleHint": {
-      "ORDERS": "Riceve preventivi, conferme d’ordine e i loro link",
+      "ORDERS": "Riceve offerte, conferme d’ordine e i loro link",
       "INVOICES": "Riceve fatture, richieste di acconto e pagamenti",
       "QUALITY": "Riceve certificati, rapporti di prova e reclami",
       "DESIGN": "Schede tecniche e campioni",
@@ -86,7 +86,7 @@
       "RIDER": "Indossa un capo su misura"
     },
     "step": {
-      "none": "Niente in sospeso: si può preventivare, ordinare e fatturare."
+      "none": "Niente in sospeso: si possono fare offerte, ordini e fatture."
     },
     "title": "Clienti",
     "intro": "Chi compra da noi — aziende, marchi e piloti — con ciò che serve alla fattura elettronica e la prova VIES per le vendite UE non imponibili.",
@@ -103,7 +103,7 @@
     },
     "new": {
       "action": "Nuovo marchio…",
-      "noTaxNote": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura."
+      "noTaxNote": "Ancora nessun dato fiscale: offerte e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura."
     },
     "keys": {
       "new": "Nuovo marchio"
@@ -112,9 +112,9 @@
       "titleOne": "Archiviare {name}?",
       "titleMany_one": "Archiviare {count} cliente?",
       "titleMany_other": "Archiviare {count} clienti?",
-      "reach1": "Non compare più nella scelta del cliente di preventivi e ordini."
+      "reach1": "Non compare più nella scelta del cliente di offerte e ordini."
     },
-    "blockedBanner": "Bloccato dal {date}: niente nuovi preventivi, ordini o spedizioni.",
+    "blockedBanner": "Bloccato dal {date}: niente nuove offerte, ordini o spedizioni.",
     "activate": "Attiva",
     "tab": {
       "work": "Lavori",
@@ -134,18 +134,18 @@
     },
     "side": {
       "contacts": "Contatti principali",
-      "noContacts": "Ancora nessuno riceve preventivi o fatture."
+      "noContacts": "Ancora nessuno riceve offerte o fatture."
     },
     "address": {
       "emptyBody": "Le fatture riportano la sede legale; le consegne vanno all’indirizzo di consegna predefinito."
     },
     "contacts": {
       "empty": "Nessun contatto",
-      "emptyBody": "Aggiungi chi ordina: preventivi e conferme vanno a questa persona.",
+      "emptyBody": "Aggiungi chi ordina: offerte e conferme vanno a questa persona.",
       "addFirst": "Aggiungi chi ordina"
     },
     "identity": {
-      "none": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso. Aggiungilo prima della prima fattura."
+      "none": "Ancora nessun dato fiscale: offerte e ordini funzionano lo stesso. Aggiungilo prima della prima fattura."
     },
     "openSheet": "Apri in Vendite › Ordini",
     "requirementsLabel": "Requisiti in vigore",
@@ -243,14 +243,14 @@
           "drafts_one": "{count} bozza",
           "drafts_other": "{count} bozze",
           "toAnswer": "{count} da rispondere",
-          "openQuotes_one": "{count} preventivo aperto",
-          "openQuotes_other": "{count} preventivi aperti",
+          "openQuotes_one": "{count} offerta aperta",
+          "openQuotes_other": "{count} offerte aperte",
           "orderWaits_one": "{count} accettato, l'ordine aspetta",
           "orderWaits_other": "{count} accettati, l'ordine aspetta"
         },
         "info": "Cosa dicono questi numeri",
         "sum": "Ogni ordine sta in un solo gruppo: i sette, sommati, fanno tutti gli ordini.",
-        "beforeNote": "Bozze, richieste e preventivi vengono prima dell'ordine: non entrano mai in questi numeri."
+        "beforeNote": "Bozze, richieste e offerte vengono prima dell'ordine: non entrano mai in questi numeri."
       },
       "none": {
         "NOT_SENT": "Nessun ordine di {customer} aspetta di andare in fabbrica ora.",
@@ -289,7 +289,7 @@
       }
     },
     "quotesTab": {
-      "quotes": "Preventivi"
+      "quotes": "Offerte"
     },
     "drafts": {
       "col": {
@@ -374,7 +374,7 @@
       },
       "mtm": {
         "label": "Bozze su misura",
-        "onHint": "Le persone di {customer} possono aggiungere righe su misura alle bozze del portale (accettata, una bozza così diventa prima un preventivo).",
+        "onHint": "Le persone di {customer} possono aggiungere righe su misura alle bozze del portale (accettata, una bozza così diventa prima un'offerta).",
         "offHint": "Le righe su misura sono chiuse nelle bozze del portale di {customer}: ce le chiedono nei messaggi."
       }
     },
@@ -430,7 +430,7 @@
       "linked": {
         "title": "Record collegati",
         "orders": "Ordini",
-        "quotes": "Preventivi",
+        "quotes": "Offerte",
         "incoming": "In arrivo",
         "samples": "Campionature",
         "repairs": "Riparazioni",
@@ -587,12 +587,12 @@
   "quoteStatus": {
     "DRAFT": "Bozza",
     "PENDING_APPROVAL": "In attesa di approvazione",
-    "APPROVED": "Approvato",
-    "SENT": "Inviato",
-    "ACCEPTED": "Accettato",
-    "DECLINED": "Rifiutato",
-    "EXPIRED": "Scaduto",
-    "CANCELLED": "Annullato"
+    "APPROVED": "Approvata",
+    "SENT": "Inviata",
+    "ACCEPTED": "Accettata",
+    "DECLINED": "Rifiutata",
+    "EXPIRED": "Scaduta",
+    "CANCELLED": "Annullata"
   },
   "orderStatus": {
     "CONFIRMED": "Confermato",
@@ -809,7 +809,7 @@
   },
   "archive": {
     "reach": "Cosa fa",
-    "reach2": "Preventivi, ordini e fatture già fatti la conservano.",
+    "reach2": "Offerte, ordini e fatture già fatti la conservano.",
     "reversal": "Annulla: Riattiva sulla scheda.",
     "goOne": "Archivia",
     "goMany_one": "Archivia {count}",
@@ -825,7 +825,7 @@
     "kinds": "A cosa serve",
     "newTitle": "Aggiungi un indirizzo",
     "editTitle": "Modifica indirizzo",
-    "sentKeepCopy": "Cambiare un indirizzo non cambia preventivi, ordini o documenti già inviati: conservano la loro copia.",
+    "sentKeepCopy": "Cambiare un indirizzo non cambia offerte, ordini o documenti già inviati: conservano la loro copia.",
     "defaultBillTo": "Indirizzo di fatturazione predefinito",
     "defaultShipTo": "Indirizzo di consegna predefinito",
     "archive": "Archivia",
@@ -1064,7 +1064,7 @@
     "save": "Salva il modulo"
   },
   "numbers": {
-    "openQuotes": "Preventivi aperti",
+    "openQuotes": "Offerte aperte",
     "thisYear": "Ordinato nel {year}",
     "ordersHint": "Ordini non annullati",
     "reading": "Lettura…"
@@ -1083,12 +1083,12 @@
     "won": "Vinti",
     "lost": "Persi",
     "all": "Tutti",
-    "quote": "Preventivo",
+    "quote": "Offerta",
     "order": "Ordine",
-    "noQuotesRight": "I preventivi non sono mostrati: il tuo ruolo non vede i preventivi.",
-    "failed": "Caricamento di preventivi e ordini non riuscito",
+    "noQuotesRight": "Le offerte non sono mostrate: il tuo ruolo non vede le offerte.",
+    "failed": "Caricamento di offerte e ordini non riuscito",
     "empty": "Niente qui.",
-    "emptyOpen": "Nessun preventivo o ordine aperto.",
+    "emptyOpen": "Nessuna offerta o ordine aperto.",
     "more": "Qui sono mostrati solo i 200 più recenti.",
     "col": {
       "type": "Tipo",
@@ -1099,7 +1099,7 @@
       "promise": "Promessa",
       "validUntil": "Valido fino al"
     },
-    "titleQuotes": "Preventivi",
+    "titleQuotes": "Offerte",
     "titleOrders": "Ordini"
   },
   "pos": {

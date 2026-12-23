@@ -39,7 +39,7 @@ describe('sample rounds (B-W2b-246)', () => {
 
   it('keeps the revision pinned once out of REQUESTED; a closed round changes no more', () => {
     expect(roundEditRefusal({ number: 'SR-1', stage: 'REQUESTED', revision: 2 }, ['revisionId'])).toBeNull()
-    expect(roundEditRefusal({ number: 'SR-1', stage: 'IN_MAKING', revision: 2 }, ['revisionId'])?.message).toContain('made from revision 2 (pinned)')
+    expect(roundEditRefusal({ number: 'SR-1', stage: 'IN_MAKING', revision: 2 }, ['revisionId'])?.message).toContain('made from version 2 (pinned)')
     expect(roundEditRefusal({ number: 'SR-1', stage: 'IN_MAKING', revision: 2 }, ['cells', 'dueDate'])).toBeNull()
     expect(roundEditRefusal({ number: 'SR-1', stage: 'CANCELLED', revision: 2 }, ['dueDate'])?.code).toBe('ROUND_CLOSED')
   })

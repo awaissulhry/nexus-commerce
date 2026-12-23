@@ -180,7 +180,7 @@ export async function unitsOf(db: Reader, profileIds: readonly string[]) {
       const version = versions.find((row) => row.id === line.versionId)
       const quote = version ? quotes.find((row) => row.id === version.quoteId) : undefined
       if (!version || !quote) return []
-      return [{ kind: 'QUOTE' as const, lineId: line.id, documentId: quote.id, number: version.revision > 1 ? `${quote.number} rev ${version.revision}` : quote.number, status: version.status as string, profileId: line.measurementProfileId!, revision: profiles.get(line.measurementProfileId!) ?? 0, style: { id: line.styleId, code: styles.get(line.styleId) ?? '' }, colourway: { id: line.colourwayId, code: colourways.get(line.colourwayId) ?? '' }, baseSize: line.baseSize, at: toUtcIso(line.createdAt), when: line.createdAt }]
+      return [{ kind: 'QUOTE' as const, lineId: line.id, documentId: quote.id, number: version.revision > 1 ? `${quote.number} v${version.revision}` : quote.number, status: version.status as string, profileId: line.measurementProfileId!, revision: profiles.get(line.measurementProfileId!) ?? 0, style: { id: line.styleId, code: styles.get(line.styleId) ?? '' }, colourway: { id: line.colourwayId, code: colourways.get(line.colourwayId) ?? '' }, baseSize: line.baseSize, at: toUtcIso(line.createdAt), when: line.createdAt }]
     }),
     ...orderLines.flatMap((line) => {
       const order = orders.find((row) => row.id === line.orderId)

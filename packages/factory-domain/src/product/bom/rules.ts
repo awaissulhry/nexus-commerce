@@ -330,7 +330,7 @@ export function planLine(current: BomLineFields | null, change: LineChange, mate
 export function routingSeqProblem(routingSeq: number | null, steps: readonly { readonly seq: number }[]): string | null {
   if (routingSeq === null) return null
   if (!steps.some((step) => step.seq === routingSeq)) {
-    return steps.length === 0 ? 'This revision has no routing yet: add its operations first, then say which one uses the line.' : `Step ${routingSeq} is not in this revision's routing: choose one of its steps (${steps.map((step) => step.seq).join(', ')}).`
+    return steps.length === 0 ? 'This version has no routing yet: add its operations first, then say which one uses the line.' : `Step ${routingSeq} is not in this version's routing: choose one of its steps (${steps.map((step) => step.seq).join(', ')}).`
   }
   return null
 }
@@ -432,7 +432,7 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
     }
   }
   if (revision.plannedHideYieldPct === null && lines.some((line) => materials.get(line.itemId)?.kind === 'LEATHER')) {
-    warn('NO_PLANNED_HIDE_YIELD', "The revision has leather but no planned hide yield: cutting compares the real yield with it.")
+    warn('NO_PLANNED_HIDE_YIELD', "The version has leather but no planned hide yield: cutting compares the real yield with it.")
   }
   return { blockers, warnings }
 }
@@ -441,15 +441,15 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
 
 /** Why the BOM of this revision cannot be changed now (a 409), or null. */
 export function editRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: its BOM is frozen. Copy it into a new draft to change it.`
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its BOM is frozen. Copy it into a new draft to change it.`
   if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its BOM.'
   return null
 }
 
 /** Why this revision cannot be released now (a 409; the BOM's blockers come on top), or null. */
 export function releaseRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: only a draft is released.`
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before releasing a revision.'
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: only a draft is released.`
+  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before releasing a version.'
   return null
 }
 
@@ -458,9 +458,9 @@ export function releaseRefusal(revision: { readonly revision: number; readonly s
  * only while the style is not active (an active style is sold from it: release its replacement instead).
  */
 export function obsoleteRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status === 'OBSOLETE') return `Revision ${revision.revision} is obsolete already.`
+  if (revision.status === 'OBSOLETE') return `Version ${revision.revision} is obsolete already.`
   if (revision.status === 'RELEASED' && styleStatus === 'ACTIVE') {
-    return `Revision ${revision.revision} is the active style's current specification: release the revision that replaces it, or archive the style first.`
+    return `Version ${revision.revision} is the active style's current specification: release the version that replaces it, or archive the style first.`
   }
   return null
 }

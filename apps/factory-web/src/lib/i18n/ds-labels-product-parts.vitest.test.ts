@@ -127,7 +127,7 @@ describe('the B-W2b-207 parts’ words in the ds-words catalogue', () => {
           value: { combinator: 'or', rows: [{ id: 'a', field: 'm', operator: 'lt', value: '20' }, { id: 'b', field: null, operator: null, value: null }] },
           onChange: () => {},
           onApply: () => {},
-          lead: 'Un preventivo va approvato quando',
+          lead: 'Un\'offerta va approvata quando',
           labels: IT.ruleBuilder,
         }),
       ),
@@ -135,7 +135,7 @@ describe('the B-W2b-207 parts’ words in the ds-words catalogue', () => {
       renderToStaticMarkup(createElement(GarmentZoneMap, { zones: [{ id: 'CHEST', label: 'Petto' }, { id: 'LINING', label: 'Fodera' }], value: 'CHEST', onChange: () => {}, label: 'Dove', marks: [{ zone: 'CHEST', value: 3 }], labels: IT.garmentZoneMap })),
     ].join('')
     for (const word of ['Rev 3 a confronto con Rev 4', '1 aggiunta · 1 modificata', 'Assente in Rev 3', 'Taglia M: da 1,2 a 1,25, +0,05', 'Mostra 1 riga invariata', 'Usa come nota di modifica',
-      'Un preventivo va approvato quando il margine è sotto 20 % o (la condizione 2 non è completa)', 'Condizione 2: scegli cosa controlla', 'Almeno una (O)',
+      'Un&#x27;offerta va approvata quando il margine è sotto 20 % o (la condizione 2 non è completa)', 'Condizione 2: scegli cosa controlla', 'Almeno una (O)',
       'Base M: 59 cm', 'Cambiano 2 valori', 'S: mancante → 56,5 cm', 'Riempi', 'Zona: Petto', 'Zone segnate', 'Giacca, dietro'])
       expect(html).toContain(word)
     expect(html).not.toMatch(/compared with|Not in Rev|Per size|Show 1|Use as change|is under|Condition 2|Any of them|values change|missing|Zone: |Marked zones|Jacket, back/)

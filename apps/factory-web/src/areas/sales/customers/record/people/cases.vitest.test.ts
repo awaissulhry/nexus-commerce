@@ -149,7 +149,7 @@ describe('F-CA T.1: the People tab\'s gallery cases (SCR-033, ids ca-*)', () => 
     ['ca-win-team-move', ['Change the team of Pilota Seed', 'To Seed Corse Due'], ['Cambia la squadra di Pilota Seed', 'In Seed Corse Due']],
     ['ca-win-team-off', ['Pilota Seed stays a customer of its own, with its orders and measurements.'], ['Pilota Seed resta un cliente a sé, con i suoi ordini e le sue misure.']],
     ['ca-win-archive-contact', ['Archive Giada Seed?', 'Still signs in to the portal'], ['Archiviare Giada Seed?', 'Accede ancora al portale']],
-    ['ca-win-archive-address', ['Archive “Officina”?', 'The default for deliveries: after this there is none', 'Named on 1 draft quote'], ['Archiviare “Officina”?', 'Il predefinito per le consegne', 'Indicato su 1 preventivo in bozza']],
+    ['ca-win-archive-address', ['Archive “Officina”?', 'The default for deliveries: after this there is none', 'Named on 1 draft quote'], ['Archiviare “Officina”?', 'Il predefinito per le consegne', 'Indicato su 1 offerta in bozza']],
   ]
   for (const locale of LOCALES) {
     it(`${locale} · each window's inside says what it is`, () => {

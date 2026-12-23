@@ -30,7 +30,7 @@ export async function createRevision(caller: CommandCaller, styleId: string, bod
   assertMayOverrideEditRule(context, seen.companyId, body.override) // owr-s4-eb (E12)
 
   const { result } = await command(caller, { name: 'product.styles.createRevision', idempotencyKey, input: { styleId, ...body } }, async (tools) => createRevisionInCommand(tools, styleId, body)).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.')
     throw error
   })
   return result

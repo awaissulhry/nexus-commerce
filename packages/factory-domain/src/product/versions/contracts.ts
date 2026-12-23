@@ -20,7 +20,7 @@ const person = output({ id: id(), name: z.string() })
 
 export const revisionRef = output({ id: id(), revision: z.number().int(), status: z.enum(REVISION_STATUSES) })
 
-/** A revision as a compare's head: VersionCompare's `{ label, note }` ("Rev 2", "RELEASED 2026-11-20") and its facts. */
+/** A revision as a compare's head: VersionCompare's `{ label, note }` ("v2", "RELEASED 2026-11-20") and its facts. */
 export const revisionHead = revisionRef.extend({
   label: z.string(),
   note: z.string(),

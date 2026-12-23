@@ -4,8 +4,8 @@
     "reason": "Le misure di un capo su misura non sono ancora confermate: l’ordine prosegue da solo appena il controllo della fabbrica le conferma.",
     "unit": "Riga {seq} · {style} {colourway} · {rider}",
     "review": {
-      "WAITING": "Misure {garment}, revisione {revision}: in attesa del controllo",
-      "NEED_MORE": "Misure {garment}, revisione {revision}: sono state chieste altre misure al pilota (si controlla la revisione successiva)"
+      "WAITING": "Misure {garment}, versione {revision}: in attesa del controllo",
+      "NEED_MORE": "Misure {garment}, versione {revision}: sono state chieste altre misure al pilota (si controlla la versione successiva)"
     },
     "open": "Apri il controllo",
     "held": {
@@ -28,15 +28,15 @@
   "fix": {
     "open": "Apri il profilo del pilota",
     "MTM_NOT_STARTED": "Riga {seq} ({rider}): il su misura non è avviato per {garment}, o il modello non è su misura. Il profilo del pilota dice dove si avvia.",
-    "MTM_OUTSIDE_RANGE": "Riga {seq} ({rider}): le misure (revisione {revision}) sono fuori dalla gamma certificata del modello base: le rivede un modellista.",
-    "MTM_NOT_CONFIRMED": "Riga {seq} ({rider}): la fabbrica non ha ancora confermato le misure {garment} (revisione {revision}): l’ordine attenderà il controllo.",
-    "MTM_NOT_LATEST": "Riga {seq} ({rider}): fatto sulla revisione {revision}, ma il pilota ha misure più recenti (revisione {latest}): sposta il capo sulla revisione più recente.",
+    "MTM_OUTSIDE_RANGE": "Riga {seq} ({rider}): le misure (versione {revision}) sono fuori dalla gamma certificata del modello base: le rivede un modellista.",
+    "MTM_NOT_CONFIRMED": "Riga {seq} ({rider}): la fabbrica non ha ancora confermato le misure {garment} (versione {revision}): l’ordine attenderà il controllo.",
+    "MTM_NOT_LATEST": "Riga {seq} ({rider}): fatto sulla versione {revision}, ma il pilota ha misure più recenti (versione {latest}): sposta il capo sulla versione più recente.",
     "MTM_OLD_MEASURES": "Riga {seq} ({rider}): le misure {garment} hanno più di 12 mesi: chiedi al pilota una nuova misura.",
     "general": {
       "MTM_NOT_STARTED": "Il modello di un capo su misura non è su misura, o il su misura non è avviato per il suo modello di misure.",
       "MTM_OUTSIDE_RANGE": "Un capo su misura è fuori dalla gamma certificata del modello base: lo rivede un modellista.",
       "MTM_NOT_CONFIRMED": "La fabbrica non ha ancora confermato le misure di un pilota: l’ordine attende il controllo.",
-      "MTM_NOT_LATEST": "Un capo su misura è fatto su una revisione vecchia: il pilota ha misure più recenti.",
+      "MTM_NOT_LATEST": "Un capo su misura è fatto su una versione vecchia: il pilota ha misure più recenti.",
       "MTM_OLD_MEASURES": "Le misure di un pilota hanno più di 12 mesi: chiedi una nuova misura.",
       "MTM_NOT_COMPARED": "Alcune misure di un pilota non sono state confrontate con il certificato."
     },
@@ -45,9 +45,9 @@
   "remake": {
     "title": "Rifacimento di un capo su misura",
     "unit": "{order} riga {seq}: {style} {colourway}, taglia base {size}",
-    "madeTo": "Fatto sulla revisione {revision} delle misure del pilota",
-    "remakeToSame": "Il rifacimento si fa sulla stessa revisione ({revision})",
-    "remakeToNewer": "Il rifacimento si fa sulla revisione più recente del pilota ({revision})",
+    "madeTo": "Fatto sulla versione {revision} delle misure del pilota",
+    "remakeToSame": "Il rifacimento si fa sulla stessa versione ({revision})",
+    "remakeToNewer": "Il rifacimento si fa sulla versione più recente del pilota ({revision})",
     "review": {
       "WAITING": "in attesa del controllo della fabbrica",
       "CONFIRMED": "confermata dal controllo della fabbrica",

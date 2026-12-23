@@ -4,7 +4,7 @@
  * elsewhere), Production (ready, who supervises, ask for an update), the chat (who answers).
  */
 export const BAND_ROWS = ['promise', 'lines', 'stop', 'split', 'copyQuote', 'step', 'takeBack'] as const
-export const FACTS_ROWS = ['shipTo', 'depth-priority', 'depth-season', 'portal', 'planning', 'quote', 'copy', 'mark'] as const
+export const FACTS_ROWS = ['customerRef', 'shipTo', 'depth-priority', 'depth-season', 'portal', 'planning', 'quote', 'copy', 'mark'] as const
 
 interface Row {
   readonly id: string

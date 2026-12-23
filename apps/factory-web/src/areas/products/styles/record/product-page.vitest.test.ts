@@ -601,7 +601,7 @@ describe('owr-f1-b — StyleRecord loadParts: one quiet retry of a refused (429)
 
   it('another revision chosen during the wait: the old read is not asked again and never settles (the newer read owns the part)', async () => {
     const { waits, later } = clock()
-    const { read, calls } = reader([limited(), 'old revision'])
+    const { read, calls } = reader([limited(), 'old version'])
     let inView = true
     const answer = readOnceMore(read, () => inView, later)
     await settled(answer)

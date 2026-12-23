@@ -31,8 +31,8 @@ export default defineIndexer({
       partyId: row.style?.brandPartyId ?? null,
       number: row.code,
       title: row.name,
-      // Its revision ("Rev. 2", read alike in Italian and English), then the style it is made for.
-      subtitle: [`Rev. ${row.revision}`, row.style ? `${row.style.code} ${row.style.name}` : null].filter(Boolean).join(' · '),
+      // Its revision ("v2", read alike in Italian and English), then the style it is made for.
+      subtitle: [`v${row.revision}`, row.style ? `${row.style.code} ${row.style.name}` : null].filter(Boolean).join(' · '),
       status: row.status,
       words: [row.style?.code, row.style?.name],
     }))

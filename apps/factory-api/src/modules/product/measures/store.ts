@@ -345,7 +345,7 @@ export async function lockSpec(tools: CommandTools, styleId: string, revisionId:
   if (revisionRefusal) throw new InvalidStateError(revisionRefusal)
   await requireEditRule(tx, styleId, 'DRAFT')
   const live = await readLiveSpec(tx, revisionId)
-  if (!live) throw new NotFoundError(`Revision ${revision.revision} has no measurement spec: start one first.`)
+  if (!live) throw new NotFoundError(`Version ${revision.revision} has no measurement spec: start one first.`)
   const [locked] = await tx.$queryRaw<{ version: number; status: string }[]>`SELECT "version", "status"::text AS "status" FROM "MeasurementSpec" WHERE "id" = ${live.id}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Measurement spec not found.')
   if (locked.version !== expectedVersion) throw new StaleVersionError('MeasurementSpec', live.id, locked.version, expectedVersion)

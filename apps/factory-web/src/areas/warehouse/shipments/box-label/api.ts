@@ -13,6 +13,8 @@ export const boxLabelSchema = z.object({
   due: z.array(z.object({ parcelId: z.string(), number: z.number() })),
   /** What the printer said of each box's last label. */
   prints: z.array(z.object({ parcelId: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) })).optional(),
+  /** The same of the delivery note at the paper printer; null: there is none, or nobody sent it there (absent on an older server). */
+  note: z.object({ number: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) }).nullable().optional(),
 })
 export type BoxLabel = z.infer<typeof boxLabelSchema>
 

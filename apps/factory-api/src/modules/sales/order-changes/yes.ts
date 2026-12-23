@@ -119,8 +119,8 @@ export async function readChangeSubject(db: Reader, orderId: string): Promise<Ap
   return {
     companyId: order.companyId,
     siteId: null,
-    label: `${order.number} · revision ${change.revision}`,
-    summary: `${order.number} for ${customer}: revision ${change.revision} changed ${lines} (${pieces >= 0 ? '+' : ''}${pieces} pieces)${priced ? ', priced' : ''}, asks a yes again`.slice(0, 500),
+    label: `${order.number} · version ${change.revision}`,
+    summary: `${order.number} for ${customer}: version ${change.revision} changed ${lines} (${pieces >= 0 ? '+' : ''}${pieces} pieces)${priced ? ', priced' : ''}, asks a yes again`.slice(0, 500),
     facts: await changeFactsFor(db, order, change),
     snapshot: {
       orderId,

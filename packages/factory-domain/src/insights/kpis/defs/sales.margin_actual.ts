@@ -14,7 +14,7 @@ export default defineKpi({
     nameIt: "Margine effettivo sullo spedito",
     nameEn: "Actual margin on shipments",
     definitionIt:
-      "L'imponibile dei capi partiti nel periodo meno il loro costo del venduto registrato alla spedizione, sull'imponibile. Contano gli stessi capi del margine preventivato (con un costo all'ordine): la differenza è quanto si è guadagnato o perso dal preventivo. Per ordine, cliente e modello nel dettaglio.",
+      "L'imponibile dei capi partiti nel periodo meno il loro costo del venduto registrato alla spedizione, sull'imponibile. Contano gli stessi capi del margine a offerta (con un costo all'ordine): la differenza è quanto si è guadagnato o perso dall'offerta. Per ordine, cliente e modello nel dettaglio.",
     definitionEn:
       "The net amount of the garments that left in the period less their cost of goods sold posted at shipment, over the net amount. The same garments as the quoted margin's count (with a cost at order): the difference is what was gained or lost since the quote. By order, customer and style in the detail.",
     formulaIt: "Σ (imponibile − costo del venduto) ÷ Σ imponibile dei capi partiti × 100",

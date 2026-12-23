@@ -110,7 +110,7 @@ describe('push to phones (PLT-140, PLT-152)', () => {
     const withPrice = pushMessageOf(notification, { locale: 'en', grains: new Set(['price']) }, names, '/w/A/home/notifications?open=x')
     expect(withPrice).toEqual({ v: 1, title: 'Q-2026-0042', body: 'Marco asks you to approve quote Q-2026-0042 (EUR 1234.56)', url: '/w/A/home/notifications?open=x', tag: `Quote:${notification.recordId}`, notificationId: notification.id })
     const without = pushMessageOf(notification, { locale: 'it', grains: new Set(['cost']) }, names, '/w/A/home/notifications?open=x')
-    expect(without.body).toBe('Marco ti chiede di approvare il preventivo Q-2026-0042')
+    expect(without.body).toBe('Marco ti chiede di approvare l\'offerta Q-2026-0042')
     expect(JSON.stringify(without)).not.toMatch(/1234|EUR/)
     expect(testPushOf('en', '/w/A/home/notifications').title).toBe('Push is on')
     expect([pushOutcomeOf(201), pushOutcomeOf(404), pushOutcomeOf(410), pushOutcomeOf(429), pushOutcomeOf(500)]).toEqual(['SENT', 'GONE', 'GONE', 'FAILED', 'FAILED'])

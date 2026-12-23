@@ -150,7 +150,7 @@ export async function sheetOf(caller: CommandCaller, inspectionId: string, query
       const { nominal, tolerance, uom } = point
       const bySize = point.source === 'SPEC' ? specOf(point.pointCode).map((cell) => ({ size: cell.size, nominal: cell.nominal, tolerance: cell.tolerance, toleranceMinus: cell.band?.minus ?? null, tolerancePlus: cell.band?.plus ?? null /* B-W2b-283 */, words: cell.words })) : []
       if (point.source === 'SPEC') {
-        const head = lang(language) === 'it' ? `Dalla specifica di misura approvata, revisione ${graded!.spec!.revision}` : `From the approved measurement spec, revision ${graded!.spec!.revision}`
+        const head = lang(language) === 'it' ? `Dalla specifica di misura approvata, versione ${graded!.spec!.revision}` : `From the approved measurement spec, version ${graded!.spec!.revision}`
         return { pointCode: point.pointCode, checkCode: point.checkCode, label: point.label, size: point.size, source: point.source, nominal, tolerance, uom, bySize, spec: `${head}: ${bySize.map((cell) => `${cell.size} ${cell.words}`).join(' · ')}`, values: values.map(valueView) }
       }
       return {

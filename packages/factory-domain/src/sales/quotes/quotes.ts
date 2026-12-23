@@ -646,9 +646,9 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
     if (line.fee) return
     // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost; with no cost at all, a WARNING (the margin rule asks an approver).
     if (line.costStandard === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}) is costed from the product's standard cost: an estimate until its cost sheet is complete.`, line.id)
-    else if (line.costRevision === null) add('NO_COST_REVISION', 'WARNING', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}): the style has no revision to cost it from. The margin is not known: an approver decides.`, line.id)
+    else if (line.costRevision === null) add('NO_COST_REVISION', 'WARNING', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}): the style has no version to cost it from. The margin is not known: an approver decides.`, line.id)
     else if (line.costMissing.length > 0) add('COST_INCOMPLETE', 'WARNING', `${at}/cost`, `Line ${line.seq} (${line.label}): the cost is incomplete — ${line.costMissing.join('; ')} The margin is not known: an approver decides.`, line.id)
-    else if (line.costRevision === 'DRAFT') add('COST_ESTIMATE', 'INFO', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}) is costed from a draft revision: an estimate until the style is released.`, line.id)
+    else if (line.costRevision === 'DRAFT') add('COST_ESTIMATE', 'INFO', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}) is costed from a draft version: an estimate until the style is released.`, line.id)
     for (const certificate of line.certificates) {
       if (certificate.reasons.length > 0) add('CERTIFICATE', 'WARNING', `${at}/sizes/${certificate.size}`, `Line ${line.seq} (${line.label}), size ${certificate.size}: not covered by a valid certificate — ${certificate.reasons.join('; ')}`, line.id, certificate.size)
     }

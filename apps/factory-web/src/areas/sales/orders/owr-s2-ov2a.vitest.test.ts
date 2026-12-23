@@ -77,7 +77,7 @@ describe('owr-s2-ov2a A8 / A12: the ONE "Do it anyway…" window over the Confir
     for (const locale of LOCALES) {
       const f = flow(locale)
       for (const key of ['cf.noDate', 'cf.noDateHint', 'cf.asQuote', 'cf.promiseEmpty']) expect(f(key), `${locale} ${key}`).not.toBe(key)
-      expect(json(`../../../../messages/${locale}/order-draft.json`).cf.quote, locale).toMatch(locale === 'en' ? /as a quote, or as an order/ : /come preventivo, o come ordine/)
+      expect(json(`../../../../messages/${locale}/order-draft.json`).cf.quote, locale).toMatch(locale === 'en' ? /as a quote, or as an order/ : /come offerta, o come ordine/)
     }
   })
 })

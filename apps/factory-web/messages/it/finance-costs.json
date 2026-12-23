@@ -32,7 +32,7 @@
   "more": {
     "label": "Altro",
     "table": "La tabella grande",
-    "tableNote": "Tutte le colonne: al preventivo, ora, finora",
+    "tableNote": "Tutte le colonne: all'offerta, ora, finora",
     "rows": "Mostra altri",
     "short": "Torna all’elenco breve"
   },
@@ -71,7 +71,7 @@
     "add": "Aggiungi un costo…",
     "goal": "Obiettivo…",
     "whole": "Tutto su questo ordine",
-    "wholeNote": "Dal preventivo a ora, ogni riga, ogni ordine di lavoro, i documenti",
+    "wholeNote": "Dall'offerta a ora, ogni riga, ogni ordine di lavoro, i documenti",
     "notBooked": "{number} è finito, ma non è registrato niente per: {parts}."
   },
   "add": {
@@ -111,8 +111,8 @@
     "averageHint": "Tutti gli ordini qui, come previsto ora",
     "unknown_one": "{count} ordine ha un costo non noto",
     "unknown_other": "{count} ordini hanno un costo non noto",
-    "lost": "In meno del preventivo",
-    "lostHint": "Dai preventivi a ora",
+    "lost": "In meno dell'offerta",
+    "lostHint": "Dalle offerte a ora",
     "orders": "Ordini",
     "customer": "Per cliente",
     "product": "Per prodotto"

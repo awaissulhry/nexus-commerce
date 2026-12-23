@@ -223,8 +223,8 @@ export interface ApprovalReach {
 export function approvalConsequences(next: MaterialApproval, reach: ApprovalReach): string[] {
   if (next !== 'BLOCKED') return []
   const words: string[] = ['No new BOM line takes it.']
-  if (reach.draftRevisions > 0) words.push(`${reach.draftRevisions} draft revision(s) naming it cannot be released until it is replaced or approved again.`)
-  if (reach.releasedRevisions > 0) words.push(`${reach.releasedRevisions} released revision(s) keep it as they are${reach.openWorkOrders > 0 ? `, and their ${reach.openWorkOrders} open work order(s) go on` : ''}.`)
+  if (reach.draftRevisions > 0) words.push(`${reach.draftRevisions} draft version(s) naming it cannot be released until it is replaced or approved again.`)
+  if (reach.releasedRevisions > 0) words.push(`${reach.releasedRevisions} released version(s) keep it as they are${reach.openWorkOrders > 0 ? `, and their ${reach.openWorkOrders} open work order(s) go on` : ''}.`)
   return words
 }
 
