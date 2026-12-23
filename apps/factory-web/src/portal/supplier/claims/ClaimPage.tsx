@@ -66,11 +66,23 @@ function ClaimContainer({ id }: { readonly id: string }) {
   }, [allowed, load])
   usePortalLive({ onChange: (change) => (change.fields.supplierClaimId === id || change.type.startsWith('partner_task.') ? void load() : undefined), onReconnect: () => void load() }, allowed)
 
-  const answer = useClaimAnswer(id, words, (next) => {
-    if (next) setClaim(next)
-    else void load()
-    frame.refreshTasks()
-  })
+  /** The window of an answer that waits to go: Undo and a refusal open it again as it was. */
+  const kept = useRef<Window | null>(null)
+  const answer = useClaimAnswer(
+    id,
+    words,
+    (next) => {
+      if (next) {
+        kept.current = null
+        setClaim(next)
+      } else void load()
+      frame.refreshTasks()
+    },
+    () => {
+      setWindow(kept.current)
+      kept.current = null
+    },
+  )
 
   const shown = claim?.files.filter((file) => file.ready && isPicture(file)) ?? []
   const asked = shown.map((file) => file.id).join(' ')
@@ -86,7 +98,10 @@ function ClaimContainer({ id }: { readonly id: string }) {
   const held = frame.me.preview ? t('held.preview') : offline ? t('held.offline') : null
   const press = (kind: ClaimAnswer) => {
     if (!claim || held || answer.now.state === 'soon' || answer.now.state === 'going') return
-    if (!asksMore(kind)) return answer.press(bodyOf(claim.version, kind, null, []))
+    if (!asksMore(kind)) {
+      kept.current = null
+      return answer.press(bodyOf(claim.version, kind, null, []))
+    }
     setWindow((now) => now ?? { draft: { answer: kind as Draft['answer'], by: '', words: '' }, picked: [], busy: false, pressed: false, problem: null })
   }
   const add = (chosen: readonly File[]) => {
@@ -115,6 +130,7 @@ function ClaimContainer({ id }: { readonly id: string }) {
     } catch (error) {
       return setWindow({ ...now, problem: refusalOf(error).again ? 'window.lostFile' : refusalOf(error).key })
     }
+    kept.current = { ...now, busy: false, problem: null }
     setWindow(null)
     answer.press(bodyOf(claim.version, now.draft.answer, now.draft, ids))
   }

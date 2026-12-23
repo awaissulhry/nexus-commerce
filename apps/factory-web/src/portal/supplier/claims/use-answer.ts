@@ -12,10 +12,14 @@ import type { ClaimWords } from './words'
 
 /**
  * The answer to a claim cannot be taken back once we have it, so the press waits here for ten seconds with Undo and goes then. It goes at once when
- * the page is left, closed or put away on a phone, so an answer that was given is never lost. The same answer keeps its key: pressed again after a lost
+ * the page is left or closed, and on a phone when it is put away, so an answer that was given is never lost; the browser finishes the call by itself. On a
+ * computer another tab may be looked at meanwhile. The same answer keeps its key: pressed again after a lost
  * connection it is the same answer.
  */
 export type AnswerState = { readonly state: 'idle' } | { readonly state: 'soon' | 'going' } | { readonly state: 'failed'; readonly key: string; readonly again: boolean }
+
+/** A phone or a tablet ends a page that is put away, often without a word. */
+const putAway = (): boolean => window.matchMedia('(pointer: coarse)').matches
 
 interface Waiting {
   readonly body: AnswerBody
@@ -24,7 +28,7 @@ interface Waiting {
   readonly bar: UndoHandle
 }
 
-export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (claim: Claim | null) => void): { readonly now: AnswerState; readonly press: (body: AnswerBody) => void; readonly again: () => void } {
+export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (claim: Claim | null) => void, /** It did not go: taken back, or refused. */ onBack: () => void): { readonly now: AnswerState; readonly press: (body: AnswerBody) => void; readonly again: () => void } {
   const api = usePortalApi()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -32,8 +36,8 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
   const waiting = useRef<Waiting | null>(null)
   const last = useRef<{ readonly body: AnswerBody; readonly key: string } | null>(null)
   const here = useRef(true)
-  const said = useRef({ words, onAnswered })
-  said.current = { words, onAnswered }
+  const said = useRef({ words, onAnswered, onBack })
+  said.current = { words, onAnswered, onBack }
 
   const send = useCallback(
     async (body: AnswerBody, key: string) => {
@@ -45,7 +49,10 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
         said.current.onAnswered(claim)
       } catch (error) {
         const refused = refusalOf(error)
-        if (here.current) setNow({ state: 'failed', ...refused })
+        if (here.current) {
+          setNow({ state: 'failed', ...refused })
+          if (!refused.again) said.current.onBack()
+        }
         else toast(said.current.words.t('problem.left'), 'danger')
         if (!refused.again) said.current.onAnswered(null)
       }
@@ -65,7 +72,7 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
 
   useEffect(() => {
     here.current = true
-    const hidden = () => (document.visibilityState === 'hidden' ? flush() : undefined)
+    const hidden = () => (document.visibilityState === 'hidden' && putAway() ? flush() : undefined)
     document.addEventListener('visibilitychange', hidden)
     window.addEventListener('pagehide', flush)
     return () => {
@@ -93,6 +100,7 @@ export function useClaimAnswer(claimId: string, words: ClaimWords, onAnswered: (
           waiting.current = null
           clearTimeout(entry.timer)
           setNow({ state: 'idle' })
+          said.current.onBack()
           return Promise.resolve('undone' as const)
         },
       })

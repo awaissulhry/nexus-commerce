@@ -58,6 +58,11 @@
     "ourCode": "our code {code}",
     "yourLot": "your lot {lot}",
     "yourHide": "your hide {hide}",
+    "before": {
+      "CREDIT": "You had said: yes, a credit note.",
+      "REPLACEMENT": "You had said: yes, new goods.",
+      "NO": "You had said no."
+    },
     "saidAt": "You answered on {at}.",
     "quote": "“{words}”",
     "missing": "This claim is not here",

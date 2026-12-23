@@ -1,11 +1,12 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { portalNavFor, portalPlace, recordPageOf } from '../../shell/nav/portal-nav'
-import { claimSchema, claimsSchema, type Claim } from './api'
+import { answerClaim, claimSchema, claimsSchema, fetchClaim, type Claim } from './api'
 import { claimBandOf, workListOf, workTabsOf } from './band'
 import { claimOf } from './fixtures'
 import { answersFor, bodyOf, fileProblem, goesSoon, missingIn, NS, readsClaims, refusalOf, showOf, standsAt } from './model'
@@ -55,6 +56,17 @@ describe('what the answers ask', () => {
   })
 })
 
+describe('the last call of a page that is closed', () => {
+  it('is finished by the browser: the answer asks for it, a read does not', async () => {
+    const calls: RequestInit[] = []
+    const answer = { ...claimOf({ state: 'YOU_SAID_YES' }) }
+    const api = createApiClient({ baseUrl: 'http://api.example', fetch: async (_url, init) => (calls.push(init ?? {}), new Response(JSON.stringify({ claim: answer }), { status: 200 })) })
+    await answerClaim(api, answer.id, { version: 3, answer: 'CREDIT' }, 'key-1')
+    await fetchClaim(api, answer.id)
+    expect(calls.map((call) => call.keepalive ?? false)).toEqual([true, false])
+  })
+})
+
 describe('the page of a claim', () => {
   for (const locale of ['en', 'it'] as const) {
     it(`${locale}: every state says itself with no word missing`, () => {
@@ -62,7 +74,7 @@ describe('the page of a claim', () => {
       const answered = (said: 'CREDIT' | 'REPLACEMENT' | 'NO', by: string | null = null) => ({ said, by, words: null, at: '2027-01-13T10:00:00.000Z' })
       for (const claim of [
         claimOf(),
-        claimOf({ asked: 'REPLACEMENT', askedAgain: true, goodsBack: true, returnNote: { number: 'DDT 9', day: '2027-01-14' } }),
+        claimOf({ asked: 'REPLACEMENT', askedAgain: true, answer: answered('NO'), goodsBack: true, returnNote: { number: 'DDT 9', day: '2027-01-14' } }),
         claimOf({ state: 'YOU_SAID_YES', answer: answered('CREDIT') }),
         claimOf({ state: 'YOU_SAID_YES', answer: answered('REPLACEMENT', '2027-02-01') }),
         claimOf({ state: 'YOU_SAID_NO', answer: answered('NO') }),
@@ -80,6 +92,10 @@ describe('the page of a claim', () => {
     const text = textOf(draw(page(claimOf())))
     for (const said of ['your code NAP-77', 'your lot L-5', 'your hide 12', 'our code MAT-002', 'Two scratches of 10 cm.', 'DDT 118', 'PO-2027-0011', 'Our claim letter (PDF)', '42.5']) expect(text).toContain(said)
     expect(text).not.toContain('MAT-001')
+  })
+  it('asked again after a no: the answer of before stands beside the question', () => {
+    const text = textOf(draw(page(claimOf({ askedAgain: true, answer: { said: 'NO', by: null, words: 'It was cut already.', at: '2027-01-13T10:00:00.000Z' } }))))
+    for (const said of ['We read your answer and ask you again', 'You had said no.', '“It was cut already.”', 'Yes, a credit note']) expect(text).toContain(said)
   })
   it('who may not answer reads who can, and gets no button', () => {
     const html = draw(page(claimOf({ canAnswer: false }), { others: 'Ask Rita Example.' }))
