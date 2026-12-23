@@ -44,7 +44,8 @@ export async function benchOf(caller: CommandCaller, query: BenchQuery) {
       // customer of its own site).
       workOrderWhere(actorOf(context), QUALITY_INSPECTIONS_VIEW),
       context.audience === 'floor' ? { siteId: context.siteId } : {},
-      number ? { number } : { status: { in: ['IN_PROGRESS', 'COMPLETED'] } },
+      // A garment that came back has its own check, on its repair: it is released to nobody.
+      number ? { number } : { status: { in: ['IN_PROGRESS', 'COMPLETED'] }, kind: { not: 'REPAIR' } },
     ],
   }
   const found = await caller.withClient((db) =>
@@ -52,7 +53,7 @@ export async function benchOf(caller: CommandCaller, query: BenchQuery) {
       where,
       orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }, { number: 'asc' }],
       take: number ? 5 : CANDIDATES,
-      select: { id: true, number: true, batchNumber: true, status: true, siteId: true, dueDate: true, priority: true, styleId: true },
+      select: { id: true, number: true, batchNumber: true, status: true, siteId: true, dueDate: true, priority: true, styleId: true, kind: true },
     }),
   )
   // A restricted order this person is not named for is no row: how many wait is said, so that nobody reads "nothing to check" (./named-only.ts).
@@ -86,7 +87,7 @@ export async function benchOf(caller: CommandCaller, query: BenchQuery) {
       const [waiting] = await atQuality(db, [order.id])
       const counts = await releasedPerCell(db, cells.map((cell) => cell.id))
       const released = [...counts.values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
-      const ready = (RELEASE_STATUSES as readonly string[]).includes(order.status) && finished !== null && finished > released
+      const ready = order.kind !== 'REPAIR' && (RELEASE_STATUSES as readonly string[]).includes(order.status) && finished !== null && finished > released
       if (!number && !ready) continue
       rows.push({
         id: order.id,

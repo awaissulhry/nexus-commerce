@@ -4,13 +4,17 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import type { Order } from '../../api'
 import { printStartPreview, readPrintMaterials, type MaterialsRead, type PrintPreview } from '../print/api'
-import { missingRowsOf, saysWhatIsMissing, type BeforePrint } from './model'
+import { checkDoorsOf, missingRowsOf, saysWhatIsMissing, type BeforePrint } from './model'
+import { materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
+
+const NOBODY: readonly string[] = Object.freeze([])
 
 /**
  * What the first print of an order still waits for, read ONCE for its page: the list on top, the next step, the band's button and what waits
  * all say this one answer. Null: the order is not confirmed, or it printed already.
  */
-export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: boolean, hearsWaits = true): BeforePrint | null {
+export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: boolean, hearsWaits = true, permissions: readonly string[] = NOBODY): BeforePrint | null {
+  const doors = useMemo(() => checkDoorsOf(permissions), [permissions])
   const [preview, setPreview] = useState<PrintPreview | null>(null)
   const [materials, setMaterials] = useState<MaterialsRead | null>(null)
   const [checks, setChecks] = useState<BeforePrint['checks']>('reading')
@@ -41,7 +45,7 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   }, [asks, mayPrint])
   return useMemo(() => {
     if (!asks || order === null) return null
-    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, { ...(materials ? { planned: materials.planned, short: materials.missing.length } : {}), hearsWaits })
-    return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length }
-  }, [asks, order, preview, materials, checks, mayPrint, hearsWaits])
+    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, { ...(materials ? { planned: materials.planned, short: materials.missing.length, materialSolver: materialSolverOf(materials.missing) } : {}), hearsWaits })
+    return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length, doors }
+  }, [asks, order, preview, materials, checks, mayPrint, hearsWaits, doors])
 }

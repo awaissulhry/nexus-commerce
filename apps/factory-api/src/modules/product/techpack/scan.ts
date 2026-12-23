@@ -7,6 +7,7 @@ import { formatTechPackCode, readTechPackCode, scanVerdict, techPackCodeHex, typ
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf } from '../bom/store'
+import { styleScope } from '../styles/store'
 
 /**
  * The QR to the current version (B-W2b-230; PRD-138): GET /product/tech-packs/scan/:code (office, product.styles.view over
@@ -30,8 +31,9 @@ export async function scanTechPack(caller: CommandCaller, raw: string): Promise<
     if (!documentId) throw notFound()
     const printed = await client.generatedDocument.findUniqueOrThrow({ where: { id: documentId }, select: { id: true, recordId: true, version: true, layout: true, language: true, fingerprint: true, createdAt: true } })
     const revision = await client.styleRevision.findUnique({ where: { id: printed.recordId }, select: { id: true, styleId: true, revision: true, status: true } })
-    const style = revision ? await client.style.findUnique({ where: { id: revision.styleId }, select: { id: true, code: true, companyId: true } }) : null
-    if (!revision || !style || !can(actorOf(context), 'product.styles.view', style.companyId === null ? {} : { companyId: style.companyId })) throw notFound()
+    const style = revision ? await client.style.findUnique({ where: { id: revision.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } }) : null
+    // The brand wall: a page of another customer's product is not found, as an unknown code (what the product's own page answers).
+    if (!revision || !style || !can(actorOf(context), 'product.styles.view', styleScope(style))) throw notFound()
     const revisions = await client.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, revision: true, status: true } })
     const rows = await client.generatedDocument.findMany({
       where: { recordType: 'StyleRevision', recordId: { in: revisions.map((row) => row.id) }, kind: 'TECH_PACK' },

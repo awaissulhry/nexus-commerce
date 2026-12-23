@@ -121,6 +121,11 @@ describe('OP-2 not read', () => {
     // Another person still reads it as new: a mark is the person's own.
     expect(await sheetRow('priced', w.ids.so1)).toMatchObject({ unread: true, news: { newFiles: 1 } })
     expect(await marksOf('priced')).toEqual([])
+    // Invited long ago, they began a moment ago: what came before that is not new to them, on this list as in their chats.
+    const invitation = newId()
+    await w.planted([{ sql: `INSERT INTO "Invitation" (id, "tenantId", "userId", email, "tokenHash", "expiresAt", "acceptedAt") VALUES ($1, $2, $3, 'made-up.invited@example.com', $4, now() + interval '5 days', now())`, values: [invitation, w.tenant, w.people['priced' as OfficeKey], `made-up-${invitation}`] }])
+    expect(await sheetRow('priced', w.ids.so1)).toMatchObject({ unread: false, news: { newFiles: 0 } })
+    await w.planted([{ sql: `DELETE FROM "Invitation" WHERE id = $1`, values: [invitation] }])
     // A personal mark: no audit row, no event.
     expect({ audit: await count('AuditLog'), events: await count('OutboxEvent') }).toEqual(before)
   })
