@@ -55,6 +55,12 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office(['payments.view', 'payments.bank.view', 'money.price']),
   matcher: office(['payments.view', 'payments.bank.view', 'payments.bank.match', 'money.price']),
   blind: office(['payments.view', 'payments.bank.view']),
+  /** Pays the suppliers; `payer` says too what the bank's lines are, `teller` only that an invoice is paid. */
+  payer: office(['payables.view', 'payables.pay', 'payables.proposals.manage', 'payments.bank.view', 'payments.bank.match', 'money.cost', 'money.price', 'purchasing.view']),
+  teller: office(['payables.view', 'payables.pay', 'money.cost']),
+  /** Matches the bank's lines and pays the suppliers; `watcher` matches lines and sees the invoices, and pays nobody. */
+  both: office([...FINANCE, 'payables.view', 'payables.pay', 'money.cost']),
+  watcher: office(['payments.view', 'payables.view', 'payments.bank.view', 'payments.bank.match', 'money.cost', 'money.price']),
   /** gh-c WS-PA-1: the finance rights over the customer P1 only (never every customer). */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [A.P1] }] },
 }
@@ -431,5 +437,311 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     expect(line.suggestions.some((entry: Json) => entry.items.some((item: Json) => item.id === invoice1.id))).toBe(false)
     const tiles = await ok('finance', 'GET', `/payments/bank/lines/counts?companyId=${A.company}`)
     expect(tiles).toMatchObject({ oldAfterDays: 7, lastStatementOn: TODAY })
+  })
+})
+
+describe("a supplier's invoice that the bank paid already", () => {
+  const invoiceId = () => bank.supplierInvoiceId
+  const row = async (session = 'payer') => (await ok(session, 'GET', `/payables/to-pay?companyId=${A.company}`)).rows.find((entry: Json) => entry.id === invoiceId())
+  const matches = () => admin<{ id: string; accepted: boolean; reversed: boolean }>(`SELECT id, "acceptedAt" IS NOT NULL AS accepted, "reversedAt" IS NOT NULL AS reversed FROM "BankMatch" WHERE "supplierInvoiceId" = $1 ORDER BY "createdAt", id`, [invoiceId()])
+  const invoice = async () => (await admin<{ status: string; paidOn: string | null; paymentRef: string | null; version: number }>(`SELECT status::text AS status, "paidOn"::text AS "paidOn", "paymentRef", version FROM "SupplierInvoice" WHERE id = $1`, [invoiceId()]))[0]!
+  const pay = async (over: Json = {}) => (await ok('payer', 'POST', '/payables/invoices/pay', { items: [{ id: invoiceId(), version: (await invoice()).version }], paidOn: TODAY, ...over })).results[0]
+  const back = async (over: Json = {}) => (await ok('payer', 'POST', '/payables/invoices/take-back', { items: [{ id: invoiceId(), version: (await invoice()).version }], reason: 'Made-up: not this one', ...over })).results[0]
+
+  it('is said beside it, before its yes too; the list of the week leaves it out by itself', async () => {
+    // A person accepted the line before (above): said so, then taken back.
+    const before = (await row()).bankSays
+    expect(before).toMatchObject({ accepted: true, fits: true })
+    const [version] = await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [before.matchId])
+    await ok('payer', 'POST', `/payments/bank/matches/${before.matchId}/reverse`, { version: version!.version, reason: 'Made-up: look again' })
+    // Its difference is not taken yet: the bank's word stands there all the same.
+    expect(await row()).toMatchObject({ state: 'DIFFERENT', bankSays: { day: expect.any(String), amount: 56913, accepted: false, fits: true, may: true } })
+    expect((await row('teller')).bankSays).toMatchObject({ amount: 56913, may: false })
+    // The difference is taken and somebody else said yes.
+    await admin('ALTER TABLE "SupplierInvoiceMatch" DISABLE TRIGGER USER')
+    await admin(`UPDATE "SupplierInvoiceMatch" SET "acceptedAt" = now(), "acceptedById" = $2, "acceptNote" = 'Made-up: agreed' WHERE "invoiceId" = $1`, [invoiceId(), newId()])
+    await admin('ALTER TABLE "SupplierInvoiceMatch" ENABLE TRIGGER USER')
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(`UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, "matchStatus" = 'MATCHED', "dueDate" = NULL WHERE id = $1`, [invoiceId(), newId()])
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    expect(await row()).toMatchObject({ state: 'RIGHT', bankSays: { fits: true } })
+    const { proposal } = await ok('payer', 'GET', `/payables/proposals/${bank.proposalId}`)
+    expect(proposal.lines[0]).toMatchObject({ bankPaidOn: (await row()).bankSays.day })
+    const { items } = await ok('payer', 'GET', `/payables/proposals/candidates?companyId=${A.company}&weekStart=2026-11-23`)
+    expect(items.find((entry: Json) => entry.invoiceId === invoiceId())).toMatchObject({ bankPaidOn: (await row()).bankSays.day })
+  })
+
+  it('is not paid a second time without a word; another payment is said to be another one', async () => {
+    const no = await pay()
+    expect(no).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
+    expect((await invoice()).status).toBe('APPROVED')
+    expect(await pay({ bankOther: true })).toMatchObject({ paid: true })
+    expect(await invoice()).toMatchObject({ status: 'PAID', paidOn: TODAY })
+    expect((await matches()).filter((match) => !match.reversed).map((match) => match.accepted)).toEqual([false])
+    expect(await back()).toMatchObject({ takenBack: true })
+  })
+
+  it('"it is this one": one press, the day and the words of the bank; Undo takes both back, and the line is to match again', async () => {
+    const { bankSays, version } = await row()
+    expect((await refused('teller', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: bankSays.matchId }, 403)).code).toBe('forbidden')
+    expect(await invoice()).toMatchObject({ status: 'APPROVED', paidOn: null })
+    expect((await refused('payer', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: newId() }, 409)).issues[0].path).toBe('refusal/BANK_LINE_CHANGED')
+    const paid = (await ok('payer', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice
+    expect(paid).toMatchObject({ status: 'PAID' })
+    expect(await invoice()).toMatchObject({ status: 'PAID', paidOn: bankSays.day, paymentRef: 'SEED-BNK-0005' })
+    expect((await matches()).filter((match) => !match.reversed)).toEqual([{ id: bankSays.matchId, accepted: true, reversed: false }])
+    const list = await ok('payer', 'GET', `/payables/to-pay?companyId=${A.company}`)
+    expect(list.paid.find((entry: Json) => entry.id === invoiceId())).toMatchObject({ byBank: true, paidOn: bankSays.day })
+    // Without the bank's line it stays paid; with it both go back, and the line finds its invoice again.
+    expect(await back()).toMatchObject({ takenBack: false, refusals: [{ code: 'BANK_LINE' }] })
+    expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
+    expect(await invoice()).toMatchObject({ status: 'APPROVED', paidOn: null })
+    expect((await matches()).filter((match) => !match.reversed).map((match) => match.accepted)).toEqual([false])
+    expect(await row()).toMatchObject({ bankSays: { accepted: false, fits: true } })
+  })
+
+  it('the bank paid the whole while a credit note of the supplier waits for its invoice: it is paid whole, and the credit note stays open', async () => {
+    const credit = newId()
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-CREDIT-1', 'kind', 'CREDIT_NOTE', 'status', 'RECEIVED', 'grossTotal', 5000, 'netTotal', 4098, 'vatTotal', 902, 'withholdingAmount', NULL, 'approvedAt', NULL, 'approvedById', NULL, 'xmlFileId', NULL, 'pdfFileId', NULL, 'sdiFileId', NULL, 'sdiIdentifier', NULL))).* FROM "SupplierInvoice" i WHERE i.id = $1`,
+      [invoiceId(), credit],
+    )
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    const { bankSays, version } = await row()
+    expect(bankSays).toMatchObject({ amount: 56913, fits: true })
+    expect((await ok('payer', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice).toMatchObject({ status: 'PAID' })
+    expect(await admin(`SELECT status::text AS status, "paidOn" FROM "SupplierInvoice" WHERE id = $1`, [credit])).toEqual([{ status: 'RECEIVED', paidOn: null }])
+    expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(`DELETE FROM "SupplierInvoice" WHERE id = $1`, [credit])
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+  })
+
+  it('accepted in Bank by who does not pay suppliers: the invoice stays, says what the bank paid, and is written on that day without a question', async () => {
+    const { bankSays } = await row()
+    const said = await ok('watcher', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: (await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId]))[0]!.version })
+    expect(said).toMatchObject({ supplierInvoice: 'NO_RIGHT', recorded: false })
+    expect(await invoice()).toMatchObject({ status: 'APPROVED' })
+    expect((await row()).bankSays).toMatchObject({ accepted: true, day: bankSays.day })
+    expect(await pay()).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
+    expect(await pay({ paidOn: bankSays.day })).toMatchObject({ paid: true })
+    expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
+  })
+
+  it('accepted in Bank by who pays suppliers: it is paid with it, on the bank’s day and with its words; taken back there, both go back', async () => {
+    const { bankSays } = await row()
+    const [match] = await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId])
+    await refused('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version + 7 }, 409)
+    const said = await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version })
+    expect(said).toMatchObject({ supplierInvoice: 'PAID', recorded: false, version: match!.version + 1 })
+    expect(await invoice()).toMatchObject({ status: 'PAID', paidOn: bankSays.day, paymentRef: 'SEED-BNK-0005' })
+    expect(await row()).toBeUndefined()
+    // Who does not pay suppliers does not take a payment back.
+    expect((await refused('watcher', 'POST', `/payments/bank/matches/${bankSays.matchId}/reverse`, { version: said.version, reason: 'Made-up: not this one' }, 409)).issues[0].path).toBe('refusal/PAID_A_SUPPLIER')
+    expect(await invoice()).toMatchObject({ status: 'PAID' })
+    expect(await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/reverse`, { version: said.version, reason: 'Made-up: not this one' })).toMatchObject({ unpaid: true })
+    expect(await invoice()).toMatchObject({ status: 'APPROVED', paidOn: null, paymentRef: null })
+    expect((await row()).bankSays).toMatchObject({ accepted: false, fits: true })
+  })
+
+  it('accepted before its yes: matched, not paid; the page says what the bank paid, and after the yes one press pays it', async () => {
+    const { bankSays } = await row()
+    const status = async (to: string) => {
+      await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+      await admin(`UPDATE "SupplierInvoice" SET status = $2::"SupplierInvoiceStatus", "approvedAt" = CASE WHEN $2 = 'APPROVED' THEN now() END, "approvedById" = CASE WHEN $2 = 'APPROVED' THEN $3::uuid END WHERE id = $1`, [invoiceId(), to, newId()])
+      await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    }
+    await status('RECEIVED')
+    const [match] = await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId])
+    expect(await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version })).toMatchObject({ supplierInvoice: 'WAITS_YES' })
+    expect((await row()).bankSays).toMatchObject({ accepted: true, fits: true })
+    await status('APPROVED')
+    expect(await pay()).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
+    const { version } = await row()
+    expect((await ok('payer', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice).toMatchObject({ status: 'PAID' })
+    expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
+  })
+
+  it('another amount than the invoice asks is never taken without a word, and never among the sure ones; said so, the invoice stays to pay', async () => {
+    await ok('both', 'POST', '/payments/bank/statements', { fileId: await upload('due-fatture.csv', [CSV_HEADER, `${dmy(YESTERDAY)};${dmy(YESTERDAY)};-624,03;Pagamento fatture 2026/0412 e 2026/0415;Seed Supplier;;T-TWO-1`].join('\n')), bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const [line] = await admin<{ id: string }>(`SELECT id FROM "BankLine" WHERE "bankReference" = 'T-TWO-1'`)
+    const [suggestion] = ((await ok('both', 'GET', `/payments/bank/lines/${line!.id}`)).line.suggestions as Json[]).filter((match) => match.supplierInvoiceId === invoiceId())
+    expect(suggestion).toMatchObject({ confidence: expect.not.stringMatching('HIGH'), supplierInvoice: { beside: 'MORE' } })
+    const accept = (over: Json = {}) => [`/payments/bank/matches/${suggestion!.id}/accept`, { version: suggestion!.version, ...over }] as const
+    expect((await refused('both', 'POST', ...accept(), 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    expect((await refused('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: [{ matchId: suggestion!.id, version: suggestion!.version }] }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    expect((await refused('both', 'POST', `/payments/bank/lines/${line!.id}/match`, { partyId: suggestion!.partyId, supplierInvoiceId: invoiceId() }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    const said = await ok('both', 'POST', ...accept({ allTheSame: true }))
+    expect(said).toMatchObject({ supplierInvoice: 'AMOUNT' })
+    expect(await invoice()).toMatchObject({ status: 'APPROVED' })
+    expect(await ok('both', 'POST', `/payments/bank/matches/${suggestion!.id}/reverse`, { version: said.version, reason: 'Made-up: two invoices' })).toMatchObject({ unpaid: false })
+  })
+
+  it('"accept all": three customers and two suppliers in one press; nothing of it is left to pay, and one way back brings all of it back', async () => {
+    const second = newId()
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-ALL-117', 'grossTotal', 120000, 'netTotal', 98361, 'vatTotal', 21639, 'withholdingAmount', NULL, 'sdiIdentifier', 'T-ALL-SDI-1'))).* FROM "SupplierInvoice" i WHERE i.id = $1`,
+      [invoiceId(), second],
+    )
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    const customers = [await issuedInvoice(11000), await issuedInvoice(12000), await issuedInvoice(13000)]
+    const gross = async (id: string) => Number((await admin<{ gross: number }>('SELECT "grossTotal" AS gross FROM "Invoice" WHERE id = $1', [id]))[0]!.gross)
+    const euro = (cents: number) => `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+    const lines = [`${dmy(YESTERDAY)};${dmy(YESTERDAY)};-1200,00;Pagamento fattura T-ALL-117;;;T-ALL-OUT-2`]
+    for (const [index, customer] of customers.entries()) lines.push(`${dmy(YESTERDAY)};${dmy(YESTERDAY)};${euro(await gross(customer.id))};Saldo fattura ${customer.number};Seed Customer One S.r.l.;${PAYER};T-ALL-IN-${index}`)
+    await ok('both', 'POST', '/payments/bank/statements', { fileId: await upload('tutti.csv', [CSV_HEADER, ...lines].join('\n')), bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const suggested = await admin<{ id: string; version: number; supplier: string | null }>(
+      `SELECT m.id, m.version, m."supplierInvoiceId" AS supplier FROM "BankMatch" m JOIN "BankLine" l ON l.id = m."bankLineId" WHERE m."acceptedAt" IS NULL AND m.confidence = 'HIGH' AND (l."bankReference" LIKE 'T-ALL-%' OR m."supplierInvoiceId" = $1) ORDER BY m.id`,
+      [invoiceId()],
+    )
+    expect(suggested).toHaveLength(5)
+    expect(suggested.filter((match) => match.supplier !== null)).toHaveLength(2)
+    const { accepted } = await ok('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: suggested.map(({ id: matchId, version }) => ({ matchId, version })) })
+    expect(accepted.map((entry: Json) => entry.supplierInvoice).sort()).toEqual(['PAID', 'PAID', null, null, null])
+    expect(accepted.filter((entry: Json) => entry.recorded)).toHaveLength(3)
+    const paidNow = () => admin<{ status: string; day: string | null }>(`SELECT status::text AS status, "paidOn"::text AS day FROM "SupplierInvoice" WHERE id = ANY($1::uuid[]) ORDER BY number`, [[invoiceId(), second]])
+    expect((await paidNow()).map((entry) => entry.status)).toEqual(['PAID', 'PAID'])
+    expect((await paidNow()).map((entry) => entry.day)).toContain(YESTERDAY)
+    const toPay = (await ok('payer', 'GET', `/payables/to-pay?companyId=${A.company}`)).rows.map((entry: Json) => entry.id)
+    for (const id of [invoiceId(), second]) expect(toPay).not.toContain(id)
+    // One Undo: each line goes back, and with it what it paid.
+    for (const entry of accepted as Json[]) await ok('both', 'POST', `/payments/bank/matches/${entry.matchId}/reverse`, { version: entry.version, reason: 'Made-up: taken back at once' })
+    expect((await paidNow()).map((entry) => entry.status)).toEqual(['APPROVED', 'APPROVED'])
+    for (const customer of customers) expect(Number((await admin<{ sum: string | null }>('SELECT sum(amount)::text AS sum FROM "PaymentAllocation" WHERE "invoiceId" = $1', [customer.id]))[0]!.sum)).toBe(0)
+
+    // A supplier's line never stops the customers' money. In the week's list with its yes: accepted, said paid there. In a closed month: left out, by name.
+    const again = async () => (await admin<{ id: string; version: number; supplier: string | null }>(
+      `SELECT m.id, m.version, m."supplierInvoiceId" AS supplier FROM "BankMatch" m JOIN "BankLine" l ON l.id = m."bankLineId" WHERE m."acceptedAt" IS NULL AND m.confidence = 'HIGH' AND (l."bankReference" LIKE 'T-ALL-%') ORDER BY m.id`,
+    )).map(({ id: matchId, version, supplier }) => ({ matchId, version, supplier }))
+    const press = async () => ok('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: (await again()).map(({ matchId, version }) => ({ matchId, version })) })
+    const undo = async (rows: Json[]) => { for (const entry of rows) await ok('both', 'POST', `/payments/bank/matches/${entry.matchId}/reverse`, { version: entry.version, reason: 'Made-up: taken back at once' }) }
+    const proposal = newId()
+    await admin('ALTER TABLE "PaymentProposal" DISABLE TRIGGER USER')
+    await admin('ALTER TABLE "PaymentProposalLine" DISABLE TRIGGER USER')
+    await admin(`INSERT INTO "PaymentProposal" SELECT (jsonb_populate_record(NULL::"PaymentProposal", to_jsonb(p) || jsonb_build_object('id', $2::text, 'status', 'APPROVED', 'weekStart', '2030-01-07', 'approvedAt', now(), 'approvedById', $3::text))).* FROM "PaymentProposal" p WHERE p.id = $1`, [bank.proposalId, proposal, newId()])
+    await admin(`INSERT INTO "PaymentProposalLine" (id, "tenantId", "companyId", "proposalId", "partyId", "supplierInvoiceId", amount) SELECT $1, "tenantId", "companyId", $2, "partyId", id, 120000 FROM "SupplierInvoice" WHERE id = $3`, [newId(), proposal, second])
+    const inList = await press()
+    expect(inList.accepted).toHaveLength(4)
+    expect(inList.accepted.find((entry: Json) => entry.supplierInvoice !== null)).toMatchObject({ supplierInvoice: 'IN_LIST', invoice: { number: 'T-ALL-117', paidOn: null } })
+    expect((await paidNow()).map((entry) => entry.status)).toEqual(['APPROVED', 'APPROVED'])
+    await undo(inList.accepted)
+    await admin(`DELETE FROM "PaymentProposalLine" WHERE "proposalId" = $1`, [proposal])
+    await admin(`DELETE FROM "PaymentProposal" WHERE id = $1`, [proposal])
+    await admin('ALTER TABLE "PaymentProposalLine" ENABLE TRIGGER USER')
+    await admin('ALTER TABLE "PaymentProposal" ENABLE TRIGGER USER')
+
+    // The supplier's line lies in a month that is closed: it alone is left out, by name; alone it asks why.
+    const past = (await admin<{ day: string }>(`SELECT "issueDate"::text AS day FROM "SupplierInvoice" WHERE id = $1`, [second]))[0]!.day
+    const first = `${past.slice(0, 7)}-01`
+    const last = new Date(Date.UTC(Number(past.slice(0, 4)), Number(past.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    const lineDay = async (day: string) => {
+      await admin('ALTER TABLE "BankLine" DISABLE TRIGGER USER')
+      await admin(`UPDATE "BankLine" SET "bookedOn" = $1::date, "valueOn" = $1::date WHERE "bankReference" = 'T-ALL-OUT-2'`, [day])
+      await admin('ALTER TABLE "BankLine" ENABLE TRIGGER USER')
+    }
+    await lineDay(past)
+    const lock = newId()
+    await admin('ALTER TABLE "PeriodLock" DISABLE TRIGGER USER')
+    await admin(`INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, "lockedAt", "lockedById") VALUES ($1, $2, $3, $4::date, $5::date, 'SOFT', now(), $6)`, [lock, A.tenant, A.company, first, last, newId()])
+    const closed = await press()
+    expect(closed.accepted.filter((entry: Json) => entry.recorded)).toHaveLength(3)
+    expect(closed.left).toEqual([expect.objectContaining({ number: 'T-ALL-117', why: 'CLOSED_MONTH' })])
+    await undo(closed.accepted)
+    const [alone] = (await again()).filter((match) => match.supplier !== null)
+    await refused('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version }, 409)
+    const why = await ok('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version, periodLockOverride: { reason: 'Made-up: it belongs there' } })
+    expect(why).toMatchObject({ supplierInvoice: 'PAID', invoice: { paidOn: past } })
+    await ok('both', 'POST', `/payments/bank/matches/${alone!.matchId}/reverse`, { version: why.version, reason: 'Made-up: back', periodLockOverride: { reason: 'Made-up: it belongs there' } })
+    await admin(`DELETE FROM "PeriodLock" WHERE id = $1`, [lock])
+    await admin('ALTER TABLE "PeriodLock" ENABLE TRIGGER USER')
+    await lineDay(YESTERDAY)
+
+    // Said paid by hand on quite another day, then the bank's line: asked by name.
+    const setPaid = async (day: string | null) => {
+      await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+      await admin(`UPDATE "SupplierInvoice" SET status = $2::"SupplierInvoiceStatus", "paidOn" = $3::date, "paymentRef" = $4 WHERE id = $1`, [second, day ? 'PAID' : 'APPROVED', day, day ? 'T-BY-HAND' : null])
+      await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    }
+    for (const [day, does] of [['2026-01-15', 'PAID_TWICE'], [YESTERDAY, 'PAID_BEFORE']] as const) {
+      await setPaid(day)
+      const [one] = (await again()).filter((match) => match.supplier !== null)
+      const said = await ok('both', 'POST', `/payments/bank/matches/${one!.matchId}/accept`, { version: one!.version })
+      expect(said).toMatchObject({ supplierInvoice: does, invoice: { number: 'T-ALL-117', paidOn: day } })
+      // What a person wrote stays when the line goes back.
+      expect(await ok('both', 'POST', `/payments/bank/matches/${one!.matchId}/reverse`, { version: said.version, reason: 'Made-up: look again' })).toMatchObject({ unpaid: false })
+    }
+    await setPaid(null)
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(`UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE id = $1`, [second])
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+  })
+})
+
+describe('a line of the bank that matches nothing of ours', () => {
+  const counts = async () => (await ok('finance', 'GET', `/payments/bank/lines/counts?companyId=${A.company}`)).toMatch as number
+  const idsOf = async (view: string) => (await ok('finance', 'GET', `/payments/bank/lines?companyId=${A.company}&view=${view}`)).lines.map((line: Json) => line.id) as string[]
+  const say = (lineIds: readonly string[], as: string | null) => ({ companyId: A.company, lineIds, as })
+  const URL = '/payments/bank/lines/put-away'
+  let costs: string[] = []
+  let moneyIn = ''
+
+  beforeAll(async () => {
+const row = (amount: string, words: string, reference: string) => `${dmy(YESTERDAY)};;${amount};${words};;;${reference}`
+    const statement = [CSV_HEADER, row('-6,50', 'Canone mensile', 'TRN-ASIDE-1'), row('-1,20', 'Spese bonifico', 'TRN-ASIDE-2'), row('3,10', 'Interessi', 'TRN-ASIDE-3')].join('\n')
+    await ok('finance', 'POST', '/payments/bank/statements', { fileId: await upload('spese.csv', statement), bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const rows = await admin<{ id: string; reference: string }>(`SELECT id, "bankReference" AS reference FROM "BankLine" WHERE "bankReference" LIKE 'TRN-ASIDE-%' ORDER BY "bankReference"`)
+    costs = rows.slice(0, 2).map((row) => row.id)
+    moneyIn = rows[2]!.id
+  })
+
+  it('goes away with one press and the number falls; nothing is booked by it; the way back is the same press', async () => {
+    const before = await counts()
+    // The number on the tab is the number of the page.
+    const tab = async () => (await ok('finance', 'GET', `/invoicing/numbers?companyId=${A.company}`)).waiting.bank as number
+    expect(await tab()).toBe(before)
+    await ok('finance', 'POST', URL, say([costs[0]!], 'BANK_COST'))
+    expect(await counts()).toBe(before - 1)
+    expect(await tab()).toBe(before - 1)
+    expect(await lineOf(costs[0]!)).toMatchObject({ state: 'ASIDE', aside: { as: 'BANK_COST' }, accepted: null, suggestions: [] })
+    expect(await idsOf('TO_MATCH')).not.toContain(costs[0])
+    expect(await idsOf('ASIDE')).toEqual([costs[0]])
+    expect(await admin('SELECT id FROM "BankMatch" WHERE "bankLineId" = $1', [costs[0]])).toEqual([])
+    // Who looks again for matches never finds it, and a person cannot match it meanwhile.
+    await ok('finance', 'POST', '/payments/bank/suggestions/refresh', { companyId: A.company })
+    expect((await lineOf(costs[0]!)).state).toBe('ASIDE')
+    await ok('finance', 'POST', URL, say([costs[0]!], null))
+    expect(await counts()).toBe(before)
+    expect(await lineOf(costs[0]!)).toMatchObject({ state: 'TO_MATCH', aside: null })
+  })
+
+  it('several together, all or none; money that came in is no cost of the bank; a matched line stays where it is', async () => {
+    const before = await counts()
+    expect((await refused('finance', 'POST', URL, say([...costs, moneyIn], 'BANK_COST'), 409)).issues[0].path).toBe('line/MONEY_IN')
+    expect(await counts()).toBe(before)
+    await ok('finance', 'POST', URL, say([...costs, moneyIn], 'NOT_OURS'))
+    expect(await counts()).toBe(before - 3)
+    // Nobody matches a line that is put away.
+    expect((await refused('finance', 'POST', `/payments/bank/lines/${moneyIn}/match`, { partyId: A.P1, items: [{ invoiceId: invoice2.id }] }, 409)).message).toMatch(/put away/)
+    // Two people at the same moment: what is back is back.
+    await ok('finance', 'POST', URL, say([moneyIn], null))
+    expect((await refused('finance', 'POST', URL, say([moneyIn], null), 409)).issues[0].path).toBe('line/NOT_AWAY')
+    const [matched] = await idsOf('MATCHED')
+    expect((await refused('finance', 'POST', URL, say([matched!], 'NOT_OURS'), 409)).issues[0].path).toBe('line/MATCHED')
+    await ok('finance', 'POST', URL, say(costs, null))
+    expect(await counts()).toBe(before)
+  })
+
+  it('is for who may match; what the bank said itself never changes', async () => {
+    await refused('viewer', 'POST', URL, say([costs[0]!], 'BANK_COST'), 403)
+    await refused('kept', 'POST', URL, say([costs[0]!], 'BANK_COST'), 403)
+    await expect(admin('UPDATE "BankLine" SET amount = -1 WHERE id = $1', [costs[0]])).rejects.toThrow(/never changes/)
+    const rows = await admin<{ kind: string; back: boolean }>(`SELECT kind::text AS kind, "backAt" IS NOT NULL AND "backById" IS NOT NULL AS back FROM "BankLineAside" WHERE "bankLineId" = $1 ORDER BY id`, [costs[0]])
+    expect(rows).toEqual([{ kind: 'BANK_COST', back: true }, { kind: 'NOT_OURS', back: true }])
+    await expect(admin('DELETE FROM "BankLineAside" WHERE "bankLineId" = $1', [costs[0]])).rejects.toThrow(/deleted/)
+    await expect(admin(`UPDATE "BankLineAside" SET "backAt" = NULL WHERE "bankLineId" = $1 AND kind = 'BANK_COST'`, [costs[0]])).rejects.toThrow(/taken back once/)
+    const audit = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY id`, [costs[0]])
+    expect(audit.map((row) => row.action)).toEqual(expect.arrayContaining(['payments.bank.putAway', 'payments.bank.putBack']))
   })
 })

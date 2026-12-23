@@ -3,18 +3,18 @@
   "subtitle": "VersionCompare, RuleBuilder, SizeColumns e GarmentZoneMap con dati inventati, nella lingua della pagina.",
   "section": {
     "compare": "Confronta due versioni",
-    "compareNote": "Una distinta inventata: Rev 3 (rilasciata) contro Rev 4 (bozza).",
+    "compareNote": "Una distinta inventata: versione 3 (rilasciata) contro versione 4 (bozza).",
     "rules": "Regole",
-    "rulesNote": "Una regola di approvazione dei preventivi e una regola delle opzioni.",
+    "rulesNote": "Una regola di approvazione delle offerte e una regola delle opzioni.",
     "sizes": "Valori per taglia",
     "sizesNote": "La specifica delle misure di una giacca inventata: taglie 46–56, base 50, in cm.",
     "zones": "Dove sul capo",
     "zonesNote": "Scegli una zona, una mappa dei difetti e una valutazione dei rischi sullo stesso disegno."
   },
   "compare": {
-    "rev3": "Rev 3",
+    "rev3": "Versione 3",
     "rev3Note": "Rilasciata",
-    "rev4": "Rev 4",
+    "rev4": "Versione 4",
     "rev4Note": "Bozza",
     "qty": "Quantità",
     "supplier": "Fornitore",
@@ -38,8 +38,8 @@
     "decided": "La modifica è approvata: la sua nota non cambia più."
   },
   "rules": {
-    "label": "Regola di approvazione dei preventivi",
-    "lead": "Un preventivo va approvato quando",
+    "label": "Regola di approvazione delle offerte",
+    "lead": "Un'offerta va approvata quando",
     "margin": "il margine",
     "discount": "lo sconto",
     "amount": "l’importo",
@@ -52,7 +52,7 @@
     "apply": "Salva la regola",
     "saved": "Regola salvata: {rule}",
     "offline": "Offline — le modifiche restano su questa pagina",
-    "readOnly": "Sola lettura: la regola è usata da 3 preventivi aperti.",
+    "readOnly": "Sola lettura: la regola è usata da 3 offerte aperte.",
     "optionsLabel": "Regola delle opzioni",
     "optionsLead": "Quando",
     "optionsOutcome": "— la fodera termica è esclusa (blocca)",
@@ -77,7 +77,7 @@
     "cleared": "Tolto: {pom}, taglia {size}",
     "filled_one": "{count} valore riempito su {pom}",
     "filled_other": "{count} valori riempiti su {pom}",
-    "released": "La Rev 3 è rilasciata e bloccata.",
+    "released": "La versione 3 è rilasciata e bloccata.",
     "hint": "Scrivi un valore con la virgola o il punto; incolla una riga copiata da un foglio di calcolo; una cella vuota è mancante, mai 0."
   },
   "zones": {

@@ -1,7 +1,7 @@
 'use client'
 
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { SupplierInvoice } from '../../api'
@@ -44,11 +44,13 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
   )
 
   if (dialog.kind === 'approve') {
+    const mustKnow = invoice.approval.problems.some((entry) => entry.code === 'KNOW_SUPPLIER')
     return (
-      <Modal open onClose={close} title={t('dialog.approve.title', { number: invoice.number })} size="sm" footer={footer(t('dialog.approve.confirm'), null)}>
+      <Modal open onClose={close} title={t('dialog.approve.title', { number: invoice.number })} size="sm" footer={footer(t('dialog.approve.confirm'), mustKnow && !dialog.knows ? t('refusal.KNOW_SUPPLIER') : null)}>
         <div className="fw-fpy-stack">
           {problem}
           <p className="fw-fpy-muted">{t('dialog.approve.body', { supplier: invoice.supplier.name })}</p>
+          {mustKnow && <Checkbox checked={dialog.knows === true} onChange={(event) => set({ ...dialog, knows: event.target.checked })} label={t('dialog.approve.knows', { supplier: invoice.supplier.name })} />}
           <Field label={t('dialog.note')}>
             <Textarea value={dialog.note} maxLength={1000} rows={2} onChange={(event) => set({ ...dialog, note: event.target.value })} />
           </Field>

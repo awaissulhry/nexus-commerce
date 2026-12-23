@@ -13,11 +13,11 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PRODUCT_ROUTING_DEFINITIONS = definePermissions('product', {
   'routing.view': {
     risk: 'read',
-    description: "See a style revision's routing with its standard minutes per garment, per size and per kind of work centre, compare two revisions' routings, and see the operation library and where each operation is used.",
+    description: "See a style version's routing with its standard minutes per garment, per size and per kind of work centre, compare two versions' routings, and see the operation library and where each operation is used.",
   },
   'routing.manage': {
     risk: 'write',
-    description: "Edit a draft revision's routing: add operations from the library, change their minutes, scan point and instructions, remove and reorder them, and copy the steps of a released routing.",
+    description: "Edit a draft version's routing: add operations from the library, change their minutes, scan point and instructions, remove and reorder them, and copy the steps of a released routing.",
   },
   'operations.manage': {
     risk: 'write',

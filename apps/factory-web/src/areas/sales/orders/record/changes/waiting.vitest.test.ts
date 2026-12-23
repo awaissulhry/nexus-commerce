@@ -74,7 +74,7 @@ describe('F-OC-102: Waiting on us — one row each, its door only for who acts (
   })
 
   it('L11: the waiting list gives a row about an amendment waiting on us the refused door, whatever kind the read calls it', () => {
-    const state = orderWaitingOf({ openApprovals: [] }, { production: { status: 'ready', read: { headline: { waiting: { blockers: [{ kind: 'REVISION_REFUSED', on: 'US', words: { en: 'Seed Customer One said no to revision 2', it: 'Seed Customer One ha detto no alla revisione 2' }, since: '2026-11-13T09:40:00Z', ref: { type: 'SalesOrderAmendment', id: 'a2' }, sub: null }] } } } as never }, requests: { value: [] }, can: { recordPayment: false } }, 'en')
+    const state = orderWaitingOf({ openApprovals: [] }, { production: { status: 'ready', read: { headline: { waiting: { blockers: [{ kind: 'REVISION_REFUSED', on: 'US', words: { en: 'Seed Customer One said no to version 2', it: 'Seed Customer One ha detto no alla versione 2' }, since: '2026-11-13T09:40:00Z', ref: { type: 'SalesOrderAmendment', id: 'a2' }, sub: null }] } } } as never }, requests: { value: [] }, can: { recordPayment: false } }, 'en')
     if (state.status !== 'ready') throw new Error('ready')
     expect(state.card.onUs.map((entry) => entry.door)).toEqual([{ kind: 'refused', amendmentId: 'a2' }])
   })

@@ -167,7 +167,7 @@ describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the
     expect(chips).not.toContain('ALPHA') // the customer is the band's words (ref), not a chip
     expect(chips).not.toMatch(/\bLate\b/) // not late: no flag
     const row = textOf(rowOf(band))
-    for (const gone of [WO.style.code, WO.style.name, WO.batchNumber!, WO.site.code, 'Rev ', 'frozen']) expect(row, gone).not.toContain(gone)
+    for (const gone of [WO.style.code, WO.style.name, WO.batchNumber!, WO.site.code, 'Version ', 'frozen']) expect(row, gone).not.toContain(gone)
     expect(row).not.toMatch(/\bBatch\b|\bWaiting on\b|Split from/)
     for (const gone of ["t('record.batch'", "'record.revFrozen'", "ts('split.from'", '{workOrder.site.code}</span>', '{workOrder.style.code} {workOrder.style.name}']) expect(VIEW, gone).not.toContain(gone)
   })

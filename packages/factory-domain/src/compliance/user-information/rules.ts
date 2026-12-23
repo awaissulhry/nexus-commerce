@@ -229,7 +229,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const styleSource = source('STYLE', 'Style', style.id)
 
   if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).` })
-  if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no revision to write the user information of.` })
+  if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to write the user information of.` })
   if (!declaration.maker) {
     blocking.push({
       code: 'NO_MAKER',
@@ -391,7 +391,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       },
     )
     if (facts.placements.length === 0 && motorcycleGarment && ppeClass && ppeClass.value !== 'B') {
-      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', message: `Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and revision ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.` })
+      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', message: `Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and version ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.` })
     }
   }
   for (const finding of facts.placementFindings) warnings.push({ code: `PLACEMENT_${finding.code}`, point: 'protectors', message: finding.message })
@@ -662,9 +662,9 @@ export function sourceWords(value: Source, names: Readonly<Record<string, string
   const named = value.recordId ? names[value.recordId] : undefined
   switch (value.kind) {
     case 'PROTECTOR_PLACEMENT':
-      return value.recordType === 'ProtectorPlacement' ? (named ? `from protector placement ${named}` : 'from the protector placement') : named ? `from the protector placement of revision ${named}` : 'from the protector placement'
+      return value.recordType === 'ProtectorPlacement' ? (named ? `from protector placement ${named}` : 'from the protector placement') : named ? `from the protector placement of version ${named}` : 'from the protector placement'
     case 'MATERIAL':
-      return named ? `from the protectors of revision ${named} and their certificates` : 'from the protectors and their certificates'
+      return named ? `from the protectors of version ${named} and their certificates` : 'from the protectors and their certificates'
     case 'MARKET':
       return named ? `from market ${named}` : 'from the market (Rules & markets)'
     case 'PUBLIC_DOC':
@@ -692,7 +692,7 @@ export const sectionsToType = (sections: readonly Section[]): string[] => sectio
 /** Why a language cannot be added to an original, in words (null: fine). */
 export function translationRefusal(input: { readonly originalLanguage: string; readonly language: string; readonly taken: readonly string[] }): { code: string; message: string } | null {
   const refusal = declarationTranslationRefusal(input)
-  if (refusal?.code === 'TAKEN') return { code: 'TAKEN', message: `This revision already has generated user information in ${input.language}: open it.` }
+  if (refusal?.code === 'TAKEN') return { code: 'TAKEN', message: `This version already has generated user information in ${input.language}: open it.` }
   return refusal
 }
 

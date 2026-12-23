@@ -48,7 +48,7 @@ export const designScreen = defineDesignScreen<ConfiguratorModel>({
   title: 'Products, Options & rules: Test a combination (rules, surcharges, what changes in the making; nothing saved)',
   view: ConfiguratorView,
   cases: [
-    { id: 'checked', label: 'A combination checked: surcharges, materials and minutes, a note on the revision', model: model(), note: 'The style\'s default (standard protectors) is shown chosen beside the picks.' },
+    { id: 'checked', label: 'A combination checked: surcharges, materials and minutes, a note on the version', model: model(), note: 'The style\'s default (standard protectors) is shown chosen beside the picks.' },
     {
       id: 'refused',
       label: 'Refused in the rule\'s words',

@@ -59,10 +59,10 @@ const PUT_BACK_CAUSE_WORDS: Readonly<Record<PutBackCause, string>> = Object.free
 })
 
 /** The put-back's own amendment, with no typed reason: "Put back as before revision 2: the customer refused it." */
-export const putBackReasonWords = (revision: number, cause: PutBackCause): string => `Put back as before revision ${revision}: ${PUT_BACK_CAUSE_WORDS[cause]}.`
+export const putBackReasonWords = (revision: number, cause: PutBackCause): string => `Put back as before version ${revision}: ${PUT_BACK_CAUSE_WORDS[cause]}.`
 
 const REQUEST_REASON = /^The customer's (?:change request|cancel request \([^)]*\)) of \d{4}-\d{2}-\d{2} from the portal(?::|$)/
-const PUT_BACK_REASON = /^Put back as before revision \d+: /
+const PUT_BACK_REASON = /^Put back as before (?:version|revision) \d+: / // "revision": kept before the word was "version"
 
 /** Which server words a stored reason is (AUTOMATIC · REQUEST · PUT_BACK), or null: typed by a person (or none). Pure. */
 export function serverReasonOf(reason: string | null | undefined): ServerReasonCode | null {
@@ -83,9 +83,9 @@ const SPLIT_REASON = 'Split: parts moved to '
 export const splitReasonWords = (numbers: readonly string[]): string => `${SPLIT_REASON}${numbers.join(', ')}.`
 
 /** The office's history: what an ask of a changed order is about (its page names the same; never read by the customer). */
-export const askedForWords = (names: readonly number[]): string => `The customer is asked to accept: revision ${names.join(', ')}.`
+export const askedForWords = (names: readonly number[]): string => `The customer is asked to accept: version ${names.join(', ')}.`
 /** The office's history of both orders, when a split moved a line the customer had still to accept (never read by the customer). */
-export const splitNotAcceptedWords = (revision: number, number: string): string => `The customer has not accepted the change of revision ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`
+export const splitNotAcceptedWords = (revision: number, number: string): string => `The customer has not accepted the change of version ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`
 
 /** The reason as the customer reads it ("Why it changed"): '' when the server wrote it for the office (B-OL-004's rule). */
 export function reasonForCustomer(reason: string): string {

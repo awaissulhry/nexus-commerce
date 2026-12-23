@@ -376,6 +376,8 @@ describe('navigation, pages, words and the design fixtures', () => {
     for (const kind of ['ACCIDENT_REPORTED', 'INAIL_DEADLINE', 'HURT_REPORT']) used.add(`today.kind.${kind}`)
     used.add('today.kind.LEFT_SIGN_IN_OPEN')
     used.add('today.kind.PAPER_MISSING')
+    used.add('today.kind.SUPPLIER_INVOICE_YES')
+    used.add('today.kind.CUSTOMER_LATE')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')
     for (const severity of ['HIGH', 'MEDIUM', 'LOW']) used.add(`today.severity.${severity}`)
@@ -469,12 +471,12 @@ describe('the rows in the person’s language: the API’s phrases drawn with to
     expect(phraseText(ref(ddts.sentence), it_, 'it')).toBe('Shop: 1 DDT di ottobre 2026 non ancora fatturato (144/2026).')
     expect(phraseText(ref(registerDutyWords({ reference: 'REG-1', kind: 'COMPLAINT', style: 'JKT', duties: ['AUTHORITY'] }).sentence), it_, 'it')).toBe("Registro DPI, reclamo REG-1 (JKT): l'autorità da notificare.")
     expect(phraseText(ref(mailToSortWords({ sender: 'Anna', subject: null, state: 'HELD', heldReason: 'SPAM' }).sentence), it_, 'it')).toBe('La posta da Anna è trattenuta: sembra spam.')
-    expect(phraseText(ref(phrase('why.QUOTE_APPROVAL.quotes_approve')), it_, 'it')).toBe("Approvi i preventivi di questo cliente, e l'ha chiesto qualcun altro.")
+    expect(phraseText(ref(phrase('why.QUOTE_APPROVAL.quotes_approve')), it_, 'it')).toBe("Approvi le offerte di questo cliente, e l'ha chiesto qualcun altro.")
   })
 
   it('the figure beside the sentence only when the API named it (the reader holds its grain), in the reader’s format', () => {
     const quote = { words: { sentence: { key: 'QUOTE_APPROVAL.PENDING', params: { number: 'Q-1', customer: 'Club', reasons: ['MARGIN_FLOOR'] } } }, figures: { currency: 'EUR', netAmount: 624000, marginPct: '18.25' } }
-    expect(sentenceText({ ...quote, sentenceFigure: 'marginPct' }, it_, 'it')).toBe("Il preventivo Q-1 per Club aspetta un'approvazione: margine sotto il minimo (margine 18,3 %).")
+    expect(sentenceText({ ...quote, sentenceFigure: 'marginPct' }, it_, 'it')).toBe("L'offerta Q-1 per Club aspetta un'approvazione: margine sotto il minimo (margine 18,3 %).")
     expect(sentenceText({ ...quote, sentenceFigure: null }, en, 'en')).toBe('Quote Q-1 for Club waits for an approval: margin under the floor.')
     const po = { words: { sentence: { key: 'PO_NOT_CONFIRMED.DAYS', params: { number: 'PO-1', supplier: 'Tannery', count: 3 } } }, figures: { currency: 'EUR', purchaseAmount: 482000 } }
     expect(sentenceText({ ...po, sentenceFigure: 'purchaseAmount' }, en, 'en')).toBe('Purchase order PO-1 to Tannery is not confirmed 3 days after it was sent (€ 4,820).')

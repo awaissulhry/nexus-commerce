@@ -212,7 +212,7 @@ export async function createEstimate(caller: CommandCaller, repairId: string, bo
     if (body.replaces && (!live || live.id !== body.replaces || live.status !== 'SENT')) throw new InvalidStateError(live ? `Estimate ${live.revision} is the live one: the new one replaces only a sent estimate.` : 'No estimate waits for an answer: make the new one without replacing.')
     const held = draftHeld({ repairNumber: repair.number, stage: repair.stage as RepairStage, live: live ? { revision: live.revision, status: live.status as EstimateStatus } : null, replaces: !!body.replaces })
     if (held) throw new InvalidStateError(held)
-    if (live && body.replaces) await withdrawInCommand(tools, repair, live, 'Replaced by a new revision.')
+    if (live && body.replaces) await withdrawInCommand(tools, repair, live, 'Replaced by a new version.')
     const source = body.replaces ? live : body.copyLines ? (estimates[0] ?? null) : null
     const copied = source ? ((await linesOf(tx, [source.id])).get(source.id) ?? []) : []
     const revision = (estimates[0]?.revision ?? 0) + 1

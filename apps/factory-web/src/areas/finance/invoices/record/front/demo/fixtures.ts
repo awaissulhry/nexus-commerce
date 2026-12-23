@@ -57,6 +57,7 @@ function modelOf(item: FrontCase): FrontModel | null {
     problem: null,
     window: null,
     mayRemoveMoney: record.can.recordPayments,
+    mayRemind: record.can.recordPayments,
     ...item.front,
   }
 }
@@ -71,7 +72,7 @@ function FrontDesign({ model: item }: { model: FrontCase }) {
     createElement(InvoiceRecordView, {
       model: { ...record, tab: null },
       thread,
-      depth: { front: front ? createElement(FrontView, { model: front, actions: { onDebit: () => undefined } }) : null, taxOffice: item.taxOffice, send: { run: () => undefined, busy: false, undo: waiting ? () => undefined : null } },
+      depth: { front: front ? createElement(FrontView, { model: front, actions: { onDebit: () => undefined, onNormalNow: () => undefined } }) : null, taxOffice: item.taxOffice, send: { run: () => undefined, busy: false, undo: waiting ? () => undefined : null } },
     }),
     item.role,
   )
@@ -90,6 +91,7 @@ export const designScreen = defineDesignScreen<FrontCase>({
     { id: 'draft', label: 'Finance · A draft that is right: "Invoice and send"', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked' } },
     { id: 'draft-price', label: 'Finance · The customer says another price: a yellow row, no stop', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { theirPrices: [{ lineId: 'l1', label: 'Demo gloves', theirs: '€ 85.00', ours: '€ 90.00' }] } } },
     { id: 'draft-stopped', label: 'Finance · Something is missing: each with the place that repairs it', model: { role: 'finance', record: 'draft-checks-fail', taxOffice: 'none' } },
+    { id: 'draft-late', label: 'Finance · A collective draft past its last day: one press makes a normal invoice of today', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { checks: [{ key: 'ok', state: 'ok', words: { key: 'front.ok.party', from: 'finance-desk' }, fix: 'none' }, { key: 'late', state: 'stop', words: { key: 'check.COLLECTIVE_LATE', from: 'finance' }, fix: 'late' }] } } },
     { id: 'draft-reading', label: 'Finance · The checks are read', model: { role: 'finance', record: 'draft-checks-loading', taxOffice: 'linked' } },
     { id: 'draft-going', label: 'Finance · On its way: Undo in the band and in the notice', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { waiting: PRESS } } },
     { id: 'draft-not-gone', label: 'Finance · It did not go, with why', model: { role: 'finance', record: 'draft-ready', taxOffice: 'linked', front: { waiting: { ...PRESS, status: 'REFUSED', mayUndo: false, problems: [{ code: 'CHANGED', path: 'press/CHANGED', message: '' }] } } } },

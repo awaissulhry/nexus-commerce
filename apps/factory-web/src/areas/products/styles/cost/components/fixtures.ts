@@ -17,7 +17,7 @@ export const designScreen = defineDesignScreen<CostSheetsModel>({
   title: 'Style › Cost: subcontract, packaging, freight and commissions',
   view: CostSheetsView,
   cases: [
-    { id: 'base-size', label: 'Revision 2, size 52, 12 garments a carton', model: model(), note: 'Open a step to see its lines; ⓘ says how each figure is made.' },
+    { id: 'base-size', label: 'Version 2, size 52, 12 garments a carton', model: model(), note: 'Open a step to see its lines; ⓘ says how each figure is made.' },
     { id: 'size-58', label: 'Size 58', model: model({ size: '58' }) },
     { id: 'no-carton', label: 'Garments per carton not typed', model: model({ components: { status: 'ready', value: demoComponents({ carton: false }) }, cartonPieces: null }), note: 'The carton is missing (in words), the total is "known so far"; two things to look at.' },
     { id: 'nothing-outside', label: 'No workshop, no packaging, no freight', model: model({ components: { status: 'ready', value: demoComponents({ empty: true }) } }) },

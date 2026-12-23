@@ -6,6 +6,7 @@ import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { SupplierOption } from '../../../_shared/buying/api'
 import { useBuyingWords } from '../words'
+import { NewSupplier } from './NewSupplier'
 import '../buying-now.css'
 
 export interface SupplierPick {
@@ -15,6 +16,8 @@ export interface SupplierPick {
   /** Write the supplier on the material, so the app buys there next time. */
   readonly remember: boolean
   readonly mayRemember: boolean
+  /** The office's address, for who writes down new suppliers; null: they may not. */
+  readonly addAt: string | null
   readonly busy: boolean
   readonly failed: boolean
 }
@@ -39,6 +42,7 @@ export function SupplierWindow({ model, onFind, onRemember, onPick, onClose }: {
           ))}
         </ul>
         {model.found.length === 0 && model.q ? <p className="fw-bn-hint">{t('window.nobody')}</p> : null}
+        {model.addAt !== null ? <NewSupplier prefix={model.addAt} /> : null}
         {model.mayRemember ? <Checkbox label={t('supplierWindow.remember')} checked={model.remember} onChange={() => onRemember(!model.remember)} /> : null}
       </div>
     </WindowShell>

@@ -68,7 +68,7 @@
   },
   "die": {
     "everySize": "Every size",
-    "patternPiece": "Pattern: {piece} (rev. {revision})",
+    "patternPiece": "Pattern: {piece} (version {revision})",
     "noPatternPiece": "No pattern piece",
     "site": "Site",
     "pickSite": "Pick the site",

@@ -68,7 +68,7 @@
       "hint": "Le foto e la scheda di ciò che {company} vi chiede di approvare. Aprite una foto a tutto schermo; segnatela per indicarci un punto."
     },
     "order": {
-      "title": "Ordine modificato {number} · revisione {revision}",
+      "title": "Ordine modificato {number} · versione {revision}",
       "lines": "Cosa è cambiato, riga per riga ({count})",
       "noLines": "Nessuna riga è cambiata: solo i dati dell'ordine qui sotto.",
       "line": "Riga {seq} · {style} · {colour}",

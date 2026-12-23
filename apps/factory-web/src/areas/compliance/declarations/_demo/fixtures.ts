@@ -125,7 +125,7 @@ export const POINTS_IT: PointView[] = [
   { point: '1', text: `DPI: ${JKT.name}, modello ${JKT.code}, lotto o numero di serie indicato sull'etichetta.`, source: src('STYLE', 'Style', JKT.id), wording: { key: 'doc.point1', kind: 'TEMPLATE' }, values: [val('model', JKT.code, 'STYLE', 'Style', JKT.id)] },
   { point: '2', text: 'Fabbricante: Demo Pelletteria S.r.l., Via Esempio 1, 00000 Demoville (XX), Italia.', source: src('OPERATOR'), wording: { key: 'doc.point2', kind: 'TEMPLATE' }, values: [val('maker', 'Demo Pelletteria S.r.l.', 'OPERATOR')] },
   { point: '3', text: 'La presente dichiarazione di conformità è rilasciata sotto la responsabilità esclusiva del fabbricante.', source: src('PHRASE', 'Phrase', uid('9207', 1)), wording: { key: 'doc.sole-responsibility', kind: 'PHRASE' }, values: [] },
-  { point: '4', text: 'Oggetto della dichiarazione: revisione 2, colori nero e grigio, taglie 46–58.', source: src('STYLE_REVISION'), wording: { key: 'doc.point4', kind: 'TEMPLATE' }, values: [val('revision', '2', 'STYLE_REVISION'), val('sizes', '46–58', 'STYLE_REVISION')] },
+  { point: '4', text: 'Oggetto della dichiarazione: versione 2, colori nero e grigio, taglie 46–58.', source: src('STYLE_REVISION'), wording: { key: 'doc.point4', kind: 'TEMPLATE' }, values: [val('revision', '2', 'STYLE_REVISION'), val('sizes', '46–58', 'STYLE_REVISION')] },
   { point: '5', text: "L'oggetto della dichiarazione è conforme alla pertinente normativa di armonizzazione dell'Unione: Regolamento (UE) 2016/425.", source: src('REGISTER'), wording: { key: 'doc.point5', kind: 'TEMPLATE' }, values: [val('legislation', 'Reg. (UE) 2016/425', 'REGISTER')] },
   { point: '6', text: 'Norma armonizzata: EN 17092-3:2020 (GU L 77 del 5.3.2021), classe A.', source: src('REGISTER'), wording: { key: 'doc.point6', kind: 'TEMPLATE' }, values: [val('standard', 'EN 17092-3:2020', 'REGISTER')] },
   { point: '7', text: `L'organismo notificato Organismo Demo (0000) ha effettuato l'esame UE del tipo e rilasciato il certificato ${CERT.number}.`, source: src('CERTIFICATE', 'Certificate', CERT.id), wording: { key: 'doc.point7', kind: 'TEMPLATE' }, values: [val('certificate', CERT.number, 'CERTIFICATE', 'Certificate', CERT.id), val('body', 'Organismo Demo (0000)', 'NOTIFIED_BODY')] },
@@ -167,7 +167,7 @@ export function leafletDetail(over: Partial<LeafletDetail> = {}): LeafletDetail 
   return {
     ...rest,
     sections: [
-      section('product', 'art. 8(7)', `Prodotto: ${JKT.name}, modello ${JKT.code}, revisione 2, categoria II, taglie 46–58.`, 'STYLE'),
+      section('product', 'art. 8(7)', `Prodotto: ${JKT.name}, modello ${JKT.code}, versione 2, categoria II, taglie 46–58.`, 'STYLE'),
       section('maker', '1.4', 'Fabbricante: Demo Pelletteria S.r.l., Via Esempio 1, 00000 Demoville (XX), Italia.', 'OPERATOR'),
       section('storage', '1.4(a)', 'Conservazione: in un luogo asciutto, lontano dalla luce del sole.', 'PHRASE'),
       section('cleaning', '1.4(a)', 'Pulizia: con un panno umido; non lavare in lavatrice.', 'TYPED'),
@@ -268,4 +268,4 @@ export function demoPdf(lines: readonly string[]): Uint8Array {
 }
 
 export const DRAFT_PDF = demoPdf(['DRAFT - generated from the records, not the declaration in force', '', 'EU declaration of conformity', `No. ${DRAFT_IT.number}`, '', ...POINTS_IT.map((point) => `${point.point}. ${point.text.slice(0, 80)}`)])
-export const PACK_PDF = demoPdf(['Compliance pack - DDT-DEMO-0007', 'Customer: Cliente Demo GmbH', '', `${JKT.code} revision 1 - 24 garments`, `Certificate ${CERT.number} valid to 09/01/2030`, 'Batch LOT-DEMO-21 - public DoC page 0F71-1ES7'])
+export const PACK_PDF = demoPdf(['Compliance pack - DDT-DEMO-0007', 'Customer: Cliente Demo GmbH', '', `${JKT.code} version 1 - 24 garments`, `Certificate ${CERT.number} valid to 09/01/2030`, 'Batch LOT-DEMO-21 - public DoC page 0F71-1ES7'])

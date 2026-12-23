@@ -14,7 +14,7 @@ import { useGoodsCame } from '../deliveries/use-goods-came'
 import { stockRights } from '../model'
 import { useStockCounts } from '../use-counts'
 import { readItem, readNow, type ItemRef, type StockItem, type StockNow } from './api'
-import { nowAddressOf, nowQueryOf, thingName } from './model'
+import { nowAddressOf, nowQueryOf, numberToBuy, refOf, soughtRow, stillToAsk, thingName } from './model'
 import { useSay } from './say'
 import { useActBack } from './use-act-back'
 import { useCount } from './use-count'
@@ -22,7 +22,7 @@ import { useGive } from './use-give'
 import { useMove } from './use-move'
 import { NowView, type NowAction } from './view/NowView'
 
-const EVENTS = ['inventory.', 'purchase_order.', 'workorder.', 'planning.run', 'lot.', 'quality.hold', 'shipment.'] as const
+const EVENTS = ['inventory.', 'purchase_order.', 'purchase_requests.', 'workorder.', 'planning.run', 'lot.', 'quality.hold', 'shipment.'] as const
 
 /**
  * Stock › Now (`/w/<company>/warehouse/stock`; `?show=`, `?find=`, and the material that stands open: `?item=`, `?colour=`, `?at=<site>`).
@@ -92,6 +92,21 @@ export function NowPage() {
     void loadItem()
   }, [loadItem])
 
+  // A link that names only the material: its row opens as soon as the list is here; Today's "Order it" (`?buy=1`) opens the window that orders it too.
+  const { seek } = address
+  const asksToBuy = params?.get('buy') === '1'
+  const orders = useRef<(ref: ItemRef) => void>(() => undefined)
+  /** Followed once: the list may be read again before the address says so. */
+  const followed = useRef(false)
+  useEffect(() => {
+    if (!seek) followed.current = false
+    if (!seek || !list || followed.current) return
+    followed.current = true
+    const row = soughtRow(list.rows, seek)
+    router.replace(`${pathname}${nowQueryOf({ ...address, open: row ? refOf(row) : null })}`, { scroll: false })
+    if (row && asksToBuy && stillToAsk(row.cover, 'ORDER')) orders.current(refOf(row))
+  }, [address, asksToBuy, list, pathname, router, seek])
+
   const again = useCallback(() => {
     void load()
     void loadItem()
@@ -110,12 +125,15 @@ export function NowPage() {
   const addressOf = (next: Partial<typeof address>) => `${pathname}${nowQueryOf({ ...address, find: q, ...next })}`
   const go = (next: Partial<typeof address>) => router.replace(addressOf(next), { scroll: false })
   const buyIt = (ref: ItemRef) => {
-    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: value.numbers.missing, uom: value.item.baseUom, needDate: value.short?.day ?? null, reason: value.short ? say.t('now.buyWhy', { order: value.short.orderNumber }) : null })
+    const from = (value: StockItem) => buy.buy({ companyId: value.site.companyId, siteId: value.site.id, item: value.item, colourId: value.colour?.id ?? null, name: thingName(value), supplier: value.supplier, missing: numberToBuy(value.cover, buy.way), uom: value.item.baseUom, needDate: value.short?.day ?? null, reason: value.short && stillToAsk(value.cover, buy.way) ? say.t('now.buyWhy', { order: value.short.orderNumber }) : null })
     if (item && item.item.id === ref.itemId && item.site.id === ref.siteId && (item.colour?.id ?? null) === ref.colourId) return from(item)
     void readItem(api, ref)
       .then(from)
       .catch(() => setFailed(true))
   }
+
+  // Only who orders: somebody who asks reads the row first.
+  orders.current = (ref) => (buy.way === 'ORDER' ? buyIt(ref) : undefined)
 
   const onAction = (action: NowAction): void => {
     switch (action.type) {

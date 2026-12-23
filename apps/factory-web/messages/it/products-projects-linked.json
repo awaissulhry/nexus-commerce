@@ -24,7 +24,7 @@
   "type": {
     "Style": "Prodotto",
     "SampleRound": "Giro campione",
-    "Quote": "Preventivo",
+    "Quote": "Offerta",
     "SalesOrder": "Ordine",
     "PurchaseOrder": "Ordine d’acquisto",
     "SubcontractOrder": "Ordine di lavorazione",

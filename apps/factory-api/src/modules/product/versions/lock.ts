@@ -31,7 +31,7 @@ export async function assertRevisionOpen(tx: CommandTx, styleId: string, revisio
     ? await tx.$queryRaw<{ id: string; styleId: string; revision: number; status: string }[]>`SELECT "id", "styleId", "revision", "status"::text AS "status" FROM "StyleRevision" WHERE "id" = ${revisionId}::uuid FOR SHARE`
     : []
   const row = rows[0]
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Revision not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
   const refusal = lockedRefusal(row, part)
   if (refusal) throw new RevisionLockedError(refusal)
   return { id: row.id, revision: row.revision }

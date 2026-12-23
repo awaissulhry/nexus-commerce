@@ -38,8 +38,8 @@ export type LeatherRefusal = (typeof LEATHER_REFUSALS)[number]
 
 export const LEATHER_REFUSAL_WORDS: Readonly<Record<LeatherRefusal, Words>> = Object.freeze({
   NOT_DRAFT: w(
-    "Le pelli si cambiano solo su una bozza: l'ultima revisione di questo prodotto è rilasciata. Avvia prima una nuova revisione.",
-    'The leathers change on a draft only: the newest revision of this product is released. Start a new revision first.',
+    "Le pelli si cambiano solo su una bozza: l'ultima versione di questo prodotto è rilasciata. Avvia prima una nuova versione.",
+    'The leathers change on a draft only: the newest version of this product is released. Start a new version first.',
   ),
   NO_MAIN_LINE: w(
     'Prima segna il materiale principale nella distinta: la pelle che sceglie il cliente va in quella riga.',

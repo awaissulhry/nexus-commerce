@@ -53,28 +53,28 @@ export interface NewerSpec {
 }
 
 const DECIDED: Readonly<Record<Disposition, (decision: Decision, pinned: number, newer: number) => string>> = {
-  FINISH_OLD: (decision, pinned) => `Decided in ${decision.changeOrder}: finish this work order on revision ${pinned}.`,
-  REWORK: (decision, _pinned, newer) => `Decided in ${decision.changeOrder}: rework to revision ${newer}; the new pages apply.`,
+  FINISH_OLD: (decision, pinned) => `Decided in ${decision.changeOrder}: finish this work order on version ${pinned}.`,
+  REWORK: (decision, _pinned, newer) => `Decided in ${decision.changeOrder}: rework to version ${newer}; the new pages apply.`,
   SCRAP: (decision) => `Decided in ${decision.changeOrder}: the work in progress is scrapped. Stop and ask your team leader.`,
   HOLD: (decision) => `Decided in ${decision.changeOrder}: the work order is held. Stop and ask your team leader.`,
 }
 
 export function newerSpecOf(facts: NewerSpecFacts): NewerSpec {
   const { pinned, released, decision } = facts
-  if (!pinned) return { state: 'NO_REVISION', banner: false, newPages: false, message: 'No revision is chosen yet: the work order takes the released one when it is released.' }
-  if (pinned.status === 'DRAFT') return { state: 'NOT_RELEASED', banner: false, newPages: false, message: `Revision ${pinned.revision} is a draft: release it before the work order.` }
-  if (released && released.id === pinned.id) return { state: 'CURRENT', banner: false, newPages: false, message: `Made to revision ${pinned.revision}, the spec in force.` }
+  if (!pinned) return { state: 'NO_REVISION', banner: false, newPages: false, message: 'No version is chosen yet: the work order takes the released one when it is released.' }
+  if (pinned.status === 'DRAFT') return { state: 'NOT_RELEASED', banner: false, newPages: false, message: `Version ${pinned.revision} is a draft: release it before the work order.` }
+  if (released && released.id === pinned.id) return { state: 'CURRENT', banner: false, newPages: false, message: `Made to version ${pinned.revision}, the spec in force.` }
   if (!released) {
     return {
       state: 'WITHDRAWN',
       banner: true,
       newPages: false,
-      message: `Revision ${pinned.revision} was withdrawn and no revision replaces it. Keep to the pages you have and ask the office before going on.`,
+      message: `Version ${pinned.revision} was withdrawn and no version replaces it. Keep to the pages you have and ask the office before going on.`,
     }
   }
-  const head = `A newer spec exists: revision ${released.revision}. This work order is made to revision ${pinned.revision}.`
-  if (!decision && facts.asked === false) return { state: 'NEWER_RELEASED', banner: false, newPages: false, message: `${head} It stays on revision ${pinned.revision}.` }
-  if (!decision) return { state: 'NEWER_RELEASED', banner: true, newPages: false, message: `${head} Keep to revision ${pinned.revision} until the office decides.` }
+  const head = `A newer spec exists: version ${released.revision}. This work order is made to version ${pinned.revision}.`
+  if (!decision && facts.asked === false) return { state: 'NEWER_RELEASED', banner: false, newPages: false, message: `${head} It stays on version ${pinned.revision}.` }
+  if (!decision) return { state: 'NEWER_RELEASED', banner: true, newPages: false, message: `${head} Keep to version ${pinned.revision} until the office decides.` }
   return { state: 'NEWER_RELEASED', banner: true, newPages: decision.disposition === 'REWORK', message: `${head} ${DECIDED[decision.disposition](decision, pinned.revision, released.revision)}` }
 }
 
@@ -104,5 +104,5 @@ const DOCUMENT_WORDS: Readonly<Record<DocumentKind, (number: string, seq: number
  * other revision is ("the spec in force", "this work order's spec").
  */
 export function driftWords(kind: DocumentKind, number: string, seq: number | null, pinned: number, other: number, against: string, differs: string): string {
-  return `${DOCUMENT_WORDS[kind](number, seq)} is on revision ${pinned}; revision ${other} is ${against}: ${differs}.`
+  return `${DOCUMENT_WORDS[kind](number, seq)} is on version ${pinned}; version ${other} is ${against}: ${differs}.`
 }

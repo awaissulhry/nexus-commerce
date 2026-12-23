@@ -39,7 +39,7 @@ export async function readScope(db: Reader, revisionId: string): Promise<Release
 function scopeDatabaseRefusal(error: unknown): never {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' && /^product: (revision .* (released for|is OBSOLETE|is RELEASED; what)|the completeness score)/.test(cause.originalMessage)) {
-    const words = cause.originalMessage.slice('product: '.length).replace(/revision [0-9a-f-]{36}/, 'the revision')
+    const words = cause.originalMessage.slice('product: '.length).replace(/revision [0-9a-f-]{36}/, 'the version').replace(/\brevision(s?)\b/g, 'version$1')
     throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
   }
   throw error
@@ -56,7 +56,7 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
     const locked = await lockStyleRow(tx, styleId)
     const row = await findRevision(tx, styleId, revisionId)
     if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before a release.`)
-    if (row.status === 'OBSOLETE') throw new InvalidStateError(`Revision ${row.revision} is obsolete: what it was released for never changes.`)
+    if (row.status === 'OBSOLETE') throw new InvalidStateError(`Version ${row.revision} is obsolete: what it was released for never changes.`)
     const draft = row.status === 'DRAFT'
     // B-W2b-221: planning is a change of the draft (and so meets B-W2b-226's change order that holds it); a later release is a release.
     await requireEditRule(tx, styleId, draft ? 'DRAFT' : 'RELEASE')
@@ -71,7 +71,7 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
     const problems = !draft && sameScope(before, next) ? widenProblems(before, next, style, row.revision) : problemsOf(row, before, next, style)
     if (problems.length > 0) {
       throw new ValidationError(
-        draft ? 'The release scope is not valid.' : `Revision ${row.revision} cannot be released for that.`,
+        draft ? 'The release scope is not valid.' : `Version ${row.revision} cannot be released for that.`,
         problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })),
       )
     }

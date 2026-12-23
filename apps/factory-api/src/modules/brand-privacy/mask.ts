@@ -1,6 +1,6 @@
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { contactStepFor, isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
-import { withoutContacts, wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
+import { answerWithoutContacts, withoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { addressFor, HIDDEN_ADDRESS, withoutPerson, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules'
 
 /**
@@ -16,13 +16,10 @@ type Sees = Pick<DesignerSees, 'address' | 'people'>
 /** Nothing to leave out: the addresses whole. */
 const whole = (sees: Sees): boolean => sees.address && sees.people !== false
 
-/** What somebody typed on a line. */
-const LINE_WORDS = ['description', 'note', 'customerNote'] as const
-
 /** A line (a draft's, an order's) with the marker in place of its own delivery address, and without the one asked for it. */
 export function lineAddressFor<T extends object>(typed: T, sees: Sees): T {
   if (whole(sees)) return typed
-  const line = sees.people === false ? wordsWithoutContacts(typed, LINE_WORDS) : typed // the designer's wall: no way to a person in what was typed
+  const line = sees.people === false ? answerWithoutContacts(typed) : typed // the designer's wall: no way to a person in what was typed
   if (sees.address) return 'shipTo' in line ? { ...line, shipTo: withoutPerson((line as { shipTo?: unknown }).shipTo) } : line // the designer's wall
   const { shipTo, shipToAddressId, ...rest } = line as T & { shipTo?: unknown; shipToAddressId?: unknown; status?: unknown }
   // Its own address: a copy, or the address-book entry it came from. None (as the order) stays none; a field not read stays out.
@@ -44,7 +41,11 @@ export function orderAddressesFor<T extends { readonly billTo: unknown; readonly
 }
 
 /** A new line asked after Confirm (line-asks/store.ts askView). */
-export const lineAskFor = <T extends { shipTo: unknown; shipToAddressId: string | null }>(ask: T, sees: Sees): T => (whole(sees) ? ask : sees.address ? { ...ask, shipTo: withoutPerson(ask.shipTo) } : { ...ask, shipTo: null, shipToAddressId: null })
+export function lineAskFor<T extends { shipTo: unknown; shipToAddressId: string | null }>(asked: T, sees: Sees): T {
+  if (whole(sees)) return asked
+  const ask = sees.people === false ? answerWithoutContacts(asked) : asked // the designer's wall: no way to a person in what was typed
+  return sees.address ? { ...ask, shipTo: withoutPerson(ask.shipTo) } : { ...ask, shipTo: null, shipToAddressId: null }
+}
 
 /** A change asked for an order (change-requests/store.ts requestView). */
 export const changeRequestFor = <T extends { shipTo: unknown; lineFields: readonly { shipTo: unknown }[] }>(row: T, sees: Sees): T =>
@@ -64,6 +65,12 @@ interface OfCustomer {
  * designer reads the words and no way to a person in them, in every list as on the page; everybody else reads them as they were typed.
  */
 export const typedFor = (actor: Actor, at: OfCustomer, text: string | null): string | null => (text !== null && isFactoryDesigner(actor, at) ? withoutContacts(text) : text)
+
+/** The customer's own number of its order: read so too, but one unbroken run of digits is that number and stays. */
+export const refFor = (actor: Actor, at: OfCustomer, ref: string | null): string | null => (ref !== null && isFactoryDesigner(actor, at) ? withoutContacts(ref, true) : ref)
+
+/** The same for a finished part of an answer: every text in it. */
+export const typedIn = <T>(actor: Actor, at: OfCustomer, part: T): T => (isFactoryDesigner(actor, at) ? answerWithoutContacts(part) : part)
 
 /** A person of the customer has no name for a designer who may not write to the customer here (`recordId`: the order, or the sent order): the customer's stands for it. */
 export const personHidden = (actor: Actor, at: OfCustomer, recordId: string): boolean => isFactoryDesigner(actor, at) && contactStepFor(actor, at.partyId, recordId) !== 'WRITE'

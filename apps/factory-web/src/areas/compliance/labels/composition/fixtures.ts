@@ -36,7 +36,7 @@ export const designScreen = defineDesignScreen<CompositionPartModel>({
         },
       },
     },
-    { id: 'no-label', label: 'The revision names no label', model: { ...base, labelId: null, read: { status: 'ready', value: { ...checks, label: null } } } },
+    { id: 'no-label', label: 'The version names no label', model: { ...base, labelId: null, read: { status: 'ready', value: { ...checks, label: null } } } },
     { id: 'no-textile', label: 'No textile part yet', model: { ...base, read: { status: 'ready', value: { ...checks, composition: [], textileShare: [] } } } },
     { id: 'loading', label: 'Being computed', model: { ...base, read: { status: 'loading' } } },
     { id: 'error', label: 'Could not compute', model: { ...base, read: { status: 'error', problem: 'problem.unavailable' } }, note: 'The card says what failed; the rest of the tab stays usable.' },

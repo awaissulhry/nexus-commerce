@@ -661,8 +661,8 @@ export interface ChangeWorkOrderSource {
  */
 async function revisionOf(db: Reader, styleId: string, revisionId: string, path: string, kept = false): Promise<RevisionRow> {
   const revision = await db.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS })
-  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a revision of the style.', [{ path, message: 'Expected a revision of the order lines\' style.' }])
-  if (revision.status === 'OBSOLETE' && !(kept && revision.releasedAt)) throw new ValidationError(`Revision ${revision.revision} is OBSOLETE.`, [{ path, message: 'Expected the RELEASED revision (or a DRAFT one, released before the work order).' }])
+  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path, message: 'Expected a version of the order lines\' style.' }])
+  if (revision.status === 'OBSOLETE' && !(kept && revision.releasedAt)) throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path, message: 'Expected the RELEASED version (or a DRAFT one, released before the work order).' }])
   return revision
 }
 
@@ -1155,20 +1155,20 @@ export async function updateWorkOrder(caller: CommandCaller, workOrderId: string
     const data: Prisma.WorkOrderUncheckedUpdateInput = {}
     let cleared: { operations: number; materials: number } | null = null
     if (body.styleRevisionId !== undefined && body.styleRevisionId !== current.styleRevisionId) {
-      if (current.status !== 'DRAFT') throw new InvalidStateError(`Work order ${current.number} is ${current.status}; its revision is frozen (a different specification is a new work order).`)
+      if (current.status !== 'DRAFT') throw new InvalidStateError(`Work order ${current.number} is ${current.status}; its version is frozen (a different specification is a new work order).`)
       // B-W2a-12: a repair's steps were chosen from its revision's routing.
-      if (current.kind === 'REPAIR') throw new InvalidStateError(`Work order ${current.number} is a repair whose steps were chosen from its revision's routing: cancel it and make a new repair work order for another revision.`)
+      if (current.kind === 'REPAIR') throw new InvalidStateError(`Work order ${current.number} is a repair whose steps were chosen from its version's routing: cancel it and make a new repair work order for another version.`)
       // B-W2b-246 (MES-018): a sample work order makes its round's pinned revision (the database holds the same rule).
-      if (current.kind === 'SAMPLE') throw new InvalidStateError(`Work order ${current.number} makes the samples of its sample round, from the round's pinned revision: change the round's revision (while it is requested) and make a new sample work order.`)
+      if (current.kind === 'SAMPLE') throw new InvalidStateError(`Work order ${current.number} makes the samples of its sample round, from the round's pinned version: change the round's version (while it is requested) and make a new sample work order.`)
       const revision = await revisionOf(tx, current.styleId, body.styleRevisionId, 'body/styleRevisionId')
       const cellLines = await tx.workOrderSize.findMany({ where: { workOrderId: current.id }, select: { salesOrderLineId: true } })
       const fixed = await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(cellLines.flatMap((cell) => (cell.salesOrderLineId === null ? [] : [cell.salesOrderLineId])))] }, styleRevisionId: { not: null } }, select: { seq: true, styleRevisionId: true } })
       const other = fixed.find((line) => line.styleRevisionId !== revision.id)
-      if (other) throw new ValidationError('An order line of this work order is ordered to another revision.', [{ path: 'body/styleRevisionId', message: `Line ${other.seq} fixes another revision of the style.` }])
+      if (other) throw new ValidationError('An order line of this work order is ordered to another version.', [{ path: 'body/styleRevisionId', message: `Line ${other.seq} fixes another version of the style.` }])
       const operations = await removeDraftOperations(tx, current, {
-        doing: 'Changing the revision',
-        then: 'change the revision',
-        published: 'keep this revision, or cancel the work order and make a new one on the other revision',
+        doing: 'Changing the version',
+        then: 'change the version',
+        published: 'keep this version, or cancel the work order and make a new one on the other version',
       })
       cleared = { operations, materials: await clearDraftMaterials(tx, current.id) }
       data.styleRevisionId = revision.id
@@ -1179,7 +1179,7 @@ export async function updateWorkOrder(caller: CommandCaller, workOrderId: string
     if (body.rush !== undefined) data.rush = body.rush
     if (body.note !== undefined) data.note = blankToNull(body.note)
     if (body.dueDate !== undefined || body.priority !== undefined || body.rush !== undefined || body.note !== undefined) changes.push('details')
-    if (changes.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send a due date, priority, rush flag, note or revision.' }])
+    if (changes.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send a due date, priority, rush flag, note or version.' }])
     await tx.workOrder.update({ where: { id: current.id }, data, select: { id: true } })
     const before = { styleRevisionId: current.styleRevisionId, dueDate: dayOrNull(current.dueDate), priority: current.priority, rush: current.rush, note: current.note }
     const after = (await readWorkOrder(tx, current.id))!

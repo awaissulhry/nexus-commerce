@@ -14,8 +14,8 @@ describe('a write that reaches the lock of a released revision (B-W2b-220, PRD-1
     expect(mapped).toEqual({
       status: 409,
       code: 'conflict',
-      message: 'This revision is released and locked: its pattern pieces cannot change. Start a new revision (a copy of it, as a draft) to change it.',
-      issues: [{ path: 'refusal/REVISION_LOCKED', message: 'This revision is released and locked: its pattern pieces cannot change. Start a new revision (a copy of it, as a draft) to change it.' }],
+      message: 'This version is released and locked: its pattern pieces cannot change. Start a new version (a copy of it, as a draft) to change it.',
+      issues: [{ path: 'refusal/REVISION_LOCKED', message: 'This version is released and locked: its pattern pieces cannot change. Start a new version (a copy of it, as a draft) to change it.' }],
       unexpected: false,
     })
     expect(mapError(refused('23001', `product: revision ${REVISION} is OBSOLETE; it never changes, a change is a new revision`)).status).toBe(409)
@@ -31,7 +31,7 @@ describe('a write that reaches the lock of a released revision (B-W2b-220, PRD-1
     const error = refused('23001', `product: revision ${REVISION} is RELEASED; its "BomLineAlternate" rows never change, a change is a new revision`)
     const words = revisionLockRefusal(error, 3)
     expect(words).toBeInstanceOf(RevisionLockedError)
-    expect((words as Error).message).toBe('Revision 3 is released and locked: its BOM alternates cannot change. Start a new revision (a copy of it, as a draft) to change it.')
+    expect((words as Error).message).toBe('Version 3 is released and locked: its BOM alternates cannot change. Start a new version (a copy of it, as a draft) to change it.')
     const other = new Error('boom')
     expect(revisionLockRefusal(other)).toBe(other)
     await expect(revisionLockGuarded(async () => Promise.reject(error), 3)).rejects.toBeInstanceOf(RevisionLockedError)

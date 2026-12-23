@@ -18,7 +18,7 @@ import { LABELS_MANAGE, LABELS_VIEW } from '../labels/permissions'
 export const LABEL_ARTWORK_DEFINITIONS = definePermissions('compliance', {
   'artwork.approve': {
     risk: 'write',
-    description: "Approve a label's artwork proof made by someone else (a second person); approving retires the proof approved before for the same label revision.",
+    description: "Approve a label's artwork proof made by someone else (a second person); approving retires the proof approved before for the same label version.",
   },
 })
 

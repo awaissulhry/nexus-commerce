@@ -581,7 +581,7 @@ describe('B-OC-002: the customer’s new yes for a revised order is asked on the
   beforeAll(async () => {
     order = await newOrder(ids.a, 'OC')
     other = await newOrder(ids.b, 'OCB')
-    const amendmentRow = (id: string, orderId: string, partyId: string) => `(${lit(id)}, ${lit(ids.tenantId)}, ${lit(w.companyId)}, ${lit(orderId)}, ${lit(partyId)}, 1, 'T-OC002 made-up revision', '{}'::jsonb, '{}'::jsonb, 40000, 50000, 48800, 61000, true, 'T-OC002-request', now() - interval '1 day')`
+    const amendmentRow = (id: string, orderId: string, partyId: string) => `(${lit(id)}, ${lit(ids.tenantId)}, ${lit(w.companyId)}, ${lit(orderId)}, ${lit(partyId)}, 1, 'T-OC002 made-up version', '{}'::jsonb, '{}'::jsonb, 40000, 50000, 48800, 61000, true, 'T-OC002-request', now() - interval '1 day')`
     await raw(
       `UPDATE "SalesOrder" SET "depositRequired" = false, "reapprovalNeededAt" = now() WHERE id IN (${lit(order.orderId)}, ${lit(other.orderId)});
        INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt") VALUES

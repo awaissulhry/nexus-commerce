@@ -36,7 +36,7 @@
     },
     "change": {
       "title": "Ask the factory for a change",
-      "info": "Tell the factory what to change in this design. The factory answers in a new revision.",
+      "info": "Tell the factory what to change in this design. The factory answers in a new version.",
       "none": "No change is asked.",
       "field": "What must change?",
       "placeholder": "For example: a wider collar",
@@ -103,7 +103,7 @@
       "title": "Size table",
       "answer": "The finished measurements of each size, in millimetres.",
       "point": "Point",
-      "info": "From the product's released revision. Nothing to type here."
+      "info": "From the product's released version. Nothing to type here."
     },
     "howTo": {
       "title": "How to measure",

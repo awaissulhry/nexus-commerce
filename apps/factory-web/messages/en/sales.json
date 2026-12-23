@@ -40,7 +40,7 @@
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
     "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
-    "COST_ESTIMATE": "A style's cost comes from a draft revision: it is an estimate.",
+    "COST_ESTIMATE": "A style's cost comes from a draft version: it is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
     "VAT_UNDECIDED": "No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.",
@@ -60,7 +60,7 @@
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
     "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
-    "COST_ESTIMATE": "A style's cost comes from a draft revision: it is an estimate.",
+    "COST_ESTIMATE": "A style's cost comes from a draft version: it is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
     "VAT_UNDECIDED": "No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.",
@@ -77,7 +77,7 @@
     "SHIP_TO_INCOMPLETE": "The delivery address needs street, postal code, city and country.",
     "SDI_IDENTITY": "An Italian business is invoiced through SDI: add its SDI code or PEC to the customer.",
     "VAT_CHANGED": "The customer's VAT treatment changed since pricing: open the Lines tab to recompute.",
-    "FIRM_OFFER_STANDS": "An earlier revision is a firm offer that still stands: it cannot be replaced yet.",
+    "FIRM_OFFER_STANDS": "An earlier version is a firm offer that still stands: it cannot be replaced yet.",
     "TERMS_VERSION": "Give your terms a version, so the acceptance records which ones were accepted.",
     "NO_BANK_DETAILS": "The company has no bank details yet: the deposit instructions follow separately.",
     "PROOF_NOT_READY": "A proof is still uploading, being checked or was refused (Approval & sending › Proofs): finish it or remove it.",
@@ -92,7 +92,7 @@
     "MTM_NOT_STARTED": "A made-to-measure unit's style is not made to measure, or made-to-measure has not started for its measurement template.",
     "MTM_OUTSIDE_RANGE": "A made-to-measure unit is outside the certified range of the basic model: a pattern maker reviews it.",
     "MTM_NOT_CONFIRMED": "The factory has not confirmed a rider's measures yet: the order waits for the review.",
-    "MTM_NOT_LATEST": "A made-to-measure unit is made to an older revision: the rider has newer measures.",
+    "MTM_NOT_LATEST": "A made-to-measure unit is made to an older version: the rider has newer measures.",
     "MTM_OLD_MEASURES": "A rider's measures are older than 12 months: ask for a new measure.",
     "OPTIONS_REFUSED": "A line's options no longer pass their rules (an option or a rule changed): choose them again in the line.",
     "OPTIONS_MISSING": "The style asks for options nobody chose on a line: choose them in the line.",
@@ -211,7 +211,7 @@
     "noRight": "Read only: your role can view quotes, not change them.",
     "pending": "Read only while waiting for approval: withdraw the request to change it.",
     "approved": "Approved: reopen it to change it (the approval is asked again).",
-    "sent": "Revision {revision} was sent and cannot change. Make revision {next} to change it.",
+    "sent": "Version {revision} was sent and cannot change. Make version {next} to change it.",
     "accepted": "Accepted by the customer: it cannot change.",
     "closed": "Closed: it cannot change."
   },
@@ -221,7 +221,7 @@
     "approve": "Approve",
     "reject": "Reject",
     "withdraw": "Withdraw request",
-    "revise": "Make revision {next}",
+    "revise": "Make version {next}",
     "previewPdf": "Preview PDF (new tab)",
     "reopen": "Reopen to edit",
     "newLink": "Send a new link",
@@ -233,7 +233,7 @@
     "lines": "Lines",
     "price": "Price & margin",
     "terms": "Terms & delivery",
-    "versions": "Revisions",
+    "versions": "Versions",
     "approval": "Approval & sending",
     "problems_one": "{count} problem",
     "problems_other": "{count} problems"
@@ -257,7 +257,7 @@
         "body": "Try again."
       }
     },
-    "versionChip": "r{revision}",
+    "versionChip": "v{revision}",
     "validLeft_one": "Valid {count} more day",
     "validLeft_other": "Valid {count} more days",
     "validEnded": "Offer ended",
@@ -305,7 +305,7 @@
     "found_other": "{count} styles",
     "change": "Choose another style",
     "colours": "Colours to quote",
-    "estimate": "Its cost comes from a draft revision: an estimate until the style is released.",
+    "estimate": "Its cost comes from a draft version: an estimate until the style is released.",
     "noCost": "This style has no cost sheet yet: its cost and margin stay unknown.",
     "add_one": "Add the style with {count} colour",
     "add_other": "Add the style with {count} colours",
@@ -340,13 +340,13 @@
     "empty": {
       "title": "No lines yet",
       "body": "Type a style code or name above to add the first line.",
-      "bodyReadOnly": "This revision has no lines."
+      "bodyReadOnly": "This version has no lines."
     },
     "certificate": "Size {size}: no valid certificate covers it.",
     "certificateCount_one": "{count} size without certificate",
     "certificateCount_other": "{count} sizes without certificate",
-    "revReleased": "Cost: rev {revision} released",
-    "revEstimate": "Cost: draft rev {revision} — estimate",
+    "revReleased": "Cost: version {revision} released",
+    "revEstimate": "Cost: draft version {revision} — estimate",
     "noCostSheet": "No cost sheet",
     "styleUnread": "Style details not read",
     "blockMenu": "Style actions",
@@ -533,11 +533,11 @@
     "belowMinimum": "Under the customer's minimum order of {minimum}: {short} short."
   },
   "versions": {
-    "loading": "Reading the revisions…",
-    "empty": "Only revision 1 exists.",
-    "tableLabel": "Revisions of the quote",
+    "loading": "Reading the versions…",
+    "empty": "Only version 1 exists.",
+    "tableLabel": "Versions of the quote",
     "col": {
-      "version": "Revision",
+      "version": "Version",
       "status": "State",
       "made": "Made",
       "sent": "Sent",
@@ -549,10 +549,10 @@
     "byAt": "{who} · {at}",
     "acceptedBy": "Accepted by {name} · {at}",
     "declined": "Declined: {note}",
-    "superseded": "Replaced by a newer revision",
+    "superseded": "Replaced by a newer version",
     "openUntil": "Open until {date}",
     "download": "Download",
-    "reviseNote": "Revision {revision} stays valid until you send revision {next}. Then its link says it was replaced."
+    "reviseNote": "Version {revision} stays valid until you send version {next}. Then its link says it was replaced."
   },
   "approval": {
     "rules": {
@@ -584,12 +584,12 @@
     },
     "language": "Preview language",
     "newTab": "Open in new tab",
-    "previewNote": "Made by the server from this revision, with a \"sample\" banner; the customer gets it without the banner when it is sent.",
+    "previewNote": "Made by the server from this version, with a \"sample\" banner; the customer gets it without the banner when it is sent.",
     "sentLine": "Sent {at} · document code {sha}…",
     "loading": "Making the PDF…",
     "problem": {
       "needs": "The PDF needs the invoice and delivery addresses and a validity: fill them on Terms & delivery.",
-      "frozen": "The sent PDF couldn't be opened. Try again, or download it from Revisions."
+      "frozen": "The sent PDF couldn't be opened. Try again, or download it from Versions."
     },
     "link": {
       "title": "Accept link",
@@ -680,11 +680,11 @@
       "go": "Cancel quote"
     },
     "revise": {
-      "title": "Make revision {next}?",
-      "body": "Revision {revision} stays valid until you send revision {next}. Then its link says it was replaced.",
+      "title": "Make version {next}?",
+      "body": "Version {revision} stays valid until you send version {next}. Then its link says it was replaced.",
       "note": "What changed",
-      "noteHint": "In the customer's words, printed on the new revision (optional).",
-      "go": "Make revision {next}"
+      "noteHint": "In the customer's words, printed on the new version (optional).",
+      "go": "Make version {next}"
     },
     "newLink": {
       "title": "Send a new link?",
@@ -703,7 +703,7 @@
     "approved": "Approved. The quote can be sent.",
     "rejected": "Rejected with your reason. The quote is back in Draft.",
     "cancelled": "Quote cancelled.",
-    "revised": "Revision {next} made as a draft: change it, then send it.",
+    "revised": "Version {next} made as a draft: change it, then send it.",
     "linkSent": "A new link was sent.",
     "linkFailed": "The new link was made but the mail could not leave: try again.",
     "linkNoMail": "New link made — no e-mail went",
@@ -711,7 +711,7 @@
   },
   "send": {
     "title": "Send quote {number} v{revision} to the customer",
-    "freeze": "After sending, revision {revision} can't change. A change makes revision {next}.",
+    "freeze": "After sending, version {revision} can't change. A change makes version {next}.",
     "can": {
       "accept": "Read the quote and accept it by typing their name, or decline it.",
       "deposit": "See the deposit asked and how to pay it by bank transfer.",
@@ -820,7 +820,7 @@
       "acceptedOrder": "Accepted · {order}",
       "declined": "Declined by {customer}",
       "approvalRejected": "Approval rejected",
-      "holdsSent": "Customer still has the sent revision",
+      "holdsSent": "Customer still has the sent version",
       "endsIn_one": "Ends in {count} day",
       "endsIn_other": "Ends in {count} days",
       "endsToday": "Ends today",
@@ -901,15 +901,15 @@
     "pastNone": "No quote found",
     "pastFound_one": "{count} quote",
     "pastFound_other": "{count} quotes",
-    "pastLine": "Revision {revision} · {lines} lines · {units} pieces",
+    "pastLine": "Version {revision} · {lines} lines · {units} pieces",
     "pastOther": "Another customer"
   },
   "dup": {
     "title": "Duplicate {number}",
     "body": "A new draft quote with its own number, from today, with the lines copied. Sends, links and approvals are not copied.",
-    "version": "Revision to copy",
-    "versionCurrent": "Revision {revision} (current)",
-    "versionOther": "Revision {revision} · {status}",
+    "version": "Version to copy",
+    "versionCurrent": "Version {revision} (current)",
+    "versionOther": "Version {revision} · {status}",
     "for": "For",
     "same": "The same customer · {name}",
     "sameBody": "Keeps its terms, deposit, addresses, contact and language.",

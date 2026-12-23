@@ -108,7 +108,7 @@ export function proposeRefusal(input: { readonly phraseStatus: string; readonly 
 export function approveRefusal(input: { readonly status: TranslationStatus; readonly sourceRevision: number; readonly phraseRevision: number; readonly authorId: string | null; readonly approverId: string }): { code: string; message: string } | null {
   if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: `This translation is ${input.status}: only a proposed one is approved.` }
   if (input.sourceRevision !== input.phraseRevision) {
-    return { code: 'STALE', message: `This translation is of revision ${input.sourceRevision} of the source words; the phrase is at revision ${input.phraseRevision}: propose it again for the current words.` }
+    return { code: 'STALE', message: `This translation is of version ${input.sourceRevision} of the source words; the phrase is at version ${input.phraseRevision}: propose it again for the current words.` }
   }
   if (input.authorId !== null && input.authorId === input.approverId) return { code: 'OWN_PROPOSAL', message: 'You proposed this translation: a second person approves it.' }
   return null

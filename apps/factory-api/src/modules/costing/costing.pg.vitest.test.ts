@@ -335,7 +335,7 @@ describe('who sees what (A1 §2.6; PLT-034, PLT-035)', () => {
       await admin('UPDATE "Style" SET "companyId" = NULL WHERE id = $1', [jacket])
     }
     // Another style's revision is not found.
-    expect((await refused('finance', 'GET', `/costing/styles/${jacket}/revisions/${newId()}/cost-sheet`, undefined, 404)).message).toBe('Revision not found.')
+    expect((await refused('finance', 'GET', `/costing/styles/${jacket}/revisions/${newId()}/cost-sheet`, undefined, 404)).message).toBe('Version not found.')
   })
 })
 

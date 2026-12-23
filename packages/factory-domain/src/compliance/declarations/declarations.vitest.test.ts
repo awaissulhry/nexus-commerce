@@ -195,7 +195,7 @@ describe('versions by batch (PRD-295)', () => {
     expect(recordRefusal({ document: { ...document, status: 'SUPERSEDED' }, workOrder: order, batchNumber: null, shipment: null })).toBeNull()
     expect(recordRefusal({ document: { ...document, status: 'DRAFT' }, workOrder: order, batchNumber: null, shipment: null })?.code).toBe('NOT_ISSUED')
     expect(recordRefusal({ document, workOrder: { ...order, frozenRevision: 1 }, batchNumber: null, shipment: null })?.message).toBe(
-      "Work order DEMO-WO-1 made revision 1; this document is of revision 2: record the batch with its own revision's document.",
+      "Work order DEMO-WO-1 made version 1; this document is of version 2: record the batch with its own version's document.",
     )
     expect(recordRefusal({ document, workOrder: { ...order, batchNumber: null }, batchNumber: null, shipment: null })?.code).toBe('NOT_RELEASED')
     expect(recordRefusal({ document, workOrder: order, batchNumber: 'X', shipment: null })?.code).toBe('BOTH')

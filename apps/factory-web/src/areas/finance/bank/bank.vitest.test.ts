@@ -5,14 +5,17 @@ import { MATCH_CONFIDENCES as DOMAIN_CONFIDENCES, MATCH_REASONS as DOMAIN_REASON
 import { WRITE_OFF_KINDS as DOMAIN_KINDS, WRITE_OFF_REASONS as DOMAIN_WRITE_OFF_REASONS, WRITE_OFF_REFUSALS as DOMAIN_WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { NUMBER_FORMATS as DOMAIN_NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { FIGURES_REFUSALS, LINE_STATES } from '@nexus/factory-domain/receivables-figures/figures'
+import { LINE_LEFT, LINE_PAYS, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { ApiError } from '../../../lib/api/errors'
 import en from '../../../../messages/en/finance-bank.json'
 import itWords from '../../../../messages/it/finance-bank.json'
 import { BANK_FORMATS, BANK_LINE_PROBLEMS, FORMAT_EXTENSIONS, IMPORT_REFUSALS, LINE_VERDICTS, MATCH_CONFIDENCES, MATCH_REASONS, NUMBER_FORMATS, STATEMENT_COLUMNS, STATEMENT_REFUSALS, WRITE_OFF_KINDS, WRITE_OFF_REASONS, WRITE_OFF_REFUSALS } from './api'
-import { F1_ANSWER, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLES, TO_MATCH } from './demo/fixtures'
+import { F1_ANSWER, L_ASIDE, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLES, TO_MATCH } from './demo/fixtures'
 import {
+  acceptedPhrases,
   acceptHeld,
   addressOf,
+  asidesOf,
   BANK_BAR,
   bankCanOf,
   bankHref,
@@ -27,6 +30,7 @@ import {
   mappingMissing,
   mappingOf,
   maskIban,
+  mayUndoAccepted,
   parseSignedAmount,
   pastedRows,
   reverseHeld,
@@ -203,6 +207,24 @@ describe('their figures as typed', () => {
   })
 })
 
+describe('a line that matches nothing of ours', () => {
+  it('is put away as a cost of the bank only when the money went out; never while it is matched, or away already', () => {
+    expect(asidesOf([L_FEES])).toEqual(['BANK_COST', 'NOT_OURS'])
+    expect(asidesOf([L_FEES, L_SURE])).toEqual(['NOT_OURS'])
+    expect(asidesOf([L_FEES, L_MATCHED])).toEqual([])
+    expect(asidesOf([L_ASIDE])).toEqual([])
+    expect(asidesOf([])).toEqual([])
+    for (const as of ['BANK_COST', 'NOT_OURS']) for (const key of [`aside.as.${as}`, `aside.is.${as}`, `aside.done.${as}`]) expect(worded(key), key).toBe(true)
+  })
+
+  it('is matched with nothing meanwhile, and its list is in the address', () => {
+    expect(chooseHeld(L_ASIDE, finance)).toEqual({ key: 'held.aside' })
+    expect(worded('held.aside')).toBe(true)
+    expect(bankHref('/w', { ...EMPTY_ADDRESS, view: 'ASIDE' })).toBe('/w/finance/bank?view=ASIDE')
+    expect(addressOf(new URLSearchParams('view=ASIDE')).view).toBe('ASIDE')
+  })
+})
+
 describe('the CSV of the lines', () => {
   it('masks the IBAN and leaves the amount out without the price grain', () => {
     const words = { header: (key: string) => key, state: () => 'S', confidence: () => 'C', amount: (minor: number) => (minor / 100).toFixed(2) }
@@ -211,5 +233,36 @@ describe('the CSV of the lines', () => {
     expect(withPrice).toContain('IT** **** **** 4101')
     expect(withPrice).not.toContain('IT00A0000000000000000004101')
     expect(linesCsv([L_SURE], false, words).split('\r\n')[0]).not.toContain('amount')
+  })
+})
+
+describe('what a press on the bank’s lines did', () => {
+  const answer = (recorded: boolean, supplierInvoice: LinePays | null = null) => ({ recorded, supplierInvoice, invoice: supplierInvoice ? { number: '2026/0412', paidOn: '2026-12-23' } : null })
+  const said = (answers: Parameters<typeof acceptedPhrases>[0], left: Parameters<typeof acceptedPhrases>[1] = []) => acceptedPhrases(answers, left, (day) => day)
+
+  it('is said with its numbers: customers, suppliers paid, and those that are not with why', () => {
+    expect(said([answer(true), answer(true), answer(true), answer(false, 'PAID'), answer(false, 'PAID')])).toEqual([
+      { key: 'acceptedNow.customers', params: { count: 3 } },
+      { key: 'acceptedNow.PAID', params: { count: 2 } },
+    ])
+    expect(said([answer(false, 'WAITS_YES'), answer(false, 'AMOUNT'), answer(false, 'NO_RIGHT'), answer(false, 'PAID_BEFORE'), answer(false)]).map((phrase) => phrase.key)).toEqual(['acceptedNow.WAITS_YES', 'acceptedNow.AMOUNT', 'acceptedNow.NO_RIGHT', 'acceptedNow.plain'])
+    // Said paid before, on another day: asked by name. Left out of a press of many: named, with why.
+    expect(said([answer(true), answer(false, 'PAID_TWICE'), answer(false, 'IN_LIST')], [{ matchId: 'm1', number: 'DE-117', why: 'CLOSED_MONTH' }])).toEqual([
+      { key: 'acceptedNow.PAID_TWICE', params: { number: '2026/0412', day: '2026-12-23' } },
+      { key: 'acceptedNow.customers', params: { count: 1 } },
+      { key: 'acceptedNow.IN_LIST', params: { count: 1 } },
+      { key: 'leftOut.CLOSED_MONTH', params: { number: 'DE-117' } },
+    ])
+    for (const words of [en, itWords]) {
+      for (const what of LINE_PAYS.filter((entry) => entry !== 'PAID_BEFORE' && entry !== 'PAID_TWICE')) expect(Object.keys(words.acceptedNow), what).toContain(`${what}_other`)
+      expect(Object.keys(words.leftOut)).toEqual([...LINE_LEFT])
+    }
+  })
+
+  it('has one way back for who may take all of it back', () => {
+    expect(mayUndoAccepted([answer(true), answer(false, 'PAID')], { void: true })).toBe(true)
+    expect(mayUndoAccepted([answer(true), answer(false, 'PAID')], { void: false })).toBe(false)
+    expect(mayUndoAccepted([answer(false, 'PAID')], { void: false })).toBe(true)
+    expect(mayUndoAccepted([], { void: true })).toBe(false)
   })
 })

@@ -107,7 +107,7 @@ export function scopeFinding(line: LineLabel & { readonly colourwayId: string; r
   return {
     code: 'OUTSIDE_RELEASED_SCOPE',
     severity: 'WARNING',
-    message: `${lineWords(line)}: ${style.code} revision ${revision.revision} is not released for ${what} yet. Its work order waits until the style is released for them (the style's release).`,
+    message: `${lineWords(line)}: ${style.code} version ${revision.revision} is not released for ${what} yet. Its work order waits until the style is released for them (the style's release).`,
     open: { recordType: 'Style', recordId: style.id, tab: 'release' },
   }
 }

@@ -7,7 +7,7 @@ import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandTx } from '../../../core/command'
 import { readPeople } from '../../sales/portal-ordering/store'
 import { DRAFT_REQUEST, LISTED_REQUEST } from '../../sales/portal-orders/listed'
-import { typedFor } from '../../brand-privacy/mask'
+import { refFor, typedFor } from '../../brand-privacy/mask'
 import { orderSubjects } from '../../sales/portal-orders/store'
 
 /**
@@ -111,7 +111,7 @@ export async function usedOrdersOf(client: FactoryClient, actor: Actor, reach: U
             kind: 'ORDER' as const,
             id: entry.row.id,
             number: entry.row.number,
-            subject: typedFor(actor, entry.row, said(subjects.get(entry.row.id)?.subject) ?? said(entry.row.customerRef)),
+            subject: typedFor(actor, entry.row, said(subjects.get(entry.row.id)?.subject)) ?? refFor(actor, entry.row, said(entry.row.customerRef)),
             customer: partyName.get(entry.row.partyId) ?? null,
             pieces: piecesOfOrder(entry.row.id),
             life: orderLifeOf({ order: { status: entry.row.status, printed: printed.has(entry.row.id) ? true : null } }).life,
@@ -120,7 +120,7 @@ export async function usedOrdersOf(client: FactoryClient, actor: Actor, reach: U
             kind: 'REQUEST' as const,
             id: entry.row.id,
             number: entry.row.number,
-            subject: typedFor(actor, entry.row, said(entry.row.subject) ?? said(entry.row.customerRef)),
+            subject: typedFor(actor, entry.row, said(entry.row.subject)) ?? refFor(actor, entry.row, said(entry.row.customerRef)),
             customer: partyName.get(entry.row.partyId) ?? null,
             pieces: piecesOfRequest(entry.row.id),
             life: orderLifeOf({ request: { status: entry.row.status } }).life,

@@ -13,23 +13,24 @@ const refusal = z.object({ id: z.string().nullable(), code: z.string(), message:
 const result = z.object({ type: z.string(), id: z.string() })
 const block = z.object({ id: z.string(), kind: z.enum(SCAN_ID_KINDS), fromRef: z.number(), toRef: z.number(), highestUsedRef: z.number().nullable(), status: z.enum(['ACTIVE', 'CLOSED']) })
 
-export const syncAnswer = z.object({
+export const eventAnswer = z.object({
+  clientEventId: z.string(),
+  seq: z.number(),
+  kind: z.string(),
+  status: z.enum(['accepted', 'duplicate', 'refused', 'waiting']),
+  serverTime: z.string().nullable(),
+  result: result.nullable(),
+  refusal: refusal.nullable(),
+})
+
+const syncAnswer = z.object({
   serverTime: z.string(),
   clock: z.object({ deviceSentAt: z.string(), skewSeconds: z.number(), off: z.boolean(), flagged: z.boolean() }).nullable(),
-  events: z.array(
-    z.object({
-      clientEventId: z.string(),
-      seq: z.number(),
-      kind: z.string(),
-      status: z.enum(['accepted', 'duplicate', 'refused', 'waiting']),
-      serverTime: z.string().nullable(),
-      result: result.nullable(),
-      refusal: refusal.nullable(),
-    }),
-  ),
+  events: z.array(eventAnswer),
   blocks: z.object({ scanTag: z.string(), blocks: z.array(block) }).nullable(),
 })
 export type SyncAnswer = z.infer<typeof syncAnswer>
+const deviceReportAnswer = syncAnswer.pick({ serverTime: true, clock: true }).extend({ event: eventAnswer })
 
 const summary = z.object({
   code: z.string().nullable().optional(),
@@ -98,6 +99,18 @@ export async function sendDeviceHurt(api: ApiClient, body: { readonly clientEven
   try {
     await api.get('/auth/csrf', { signal: limit.signal })
     return await api.post('/production/calls/device/hurt', { body: { ...body, sentAt: new Date().toISOString() }, idempotencyKey: newIdempotencyKey(), schema: z.object({ call: z.object({ id: z.string() }) }), signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** The report of an accident by the device alone (nobody is signed in): its own route takes only this. */
+export async function sendDeviceReport(api: ApiClient, event: SentEvent, limitMs: number): Promise<Pick<SyncAnswer, 'serverTime' | 'clock'> & { readonly event: SyncAnswer['events'][number] }> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
+  try {
+    await api.get('/auth/csrf', { signal: limit.signal })
+    return await api.post('/floor/sync/device', { body: { sentAt: new Date().toISOString(), event }, idempotencyKey: newIdempotencyKey(), schema: deviceReportAnswer, signal: limit.signal })
   } finally {
     clearTimeout(timer)
   }

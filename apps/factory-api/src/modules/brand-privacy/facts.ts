@@ -4,6 +4,7 @@ import { PORTAL_PRIVATE_DETAILS_VIEW } from '@nexus/factory-domain/brand-privacy
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { OfficeContext } from '../../core/context'
 import { seesOnlyWhileOn } from '../sales/orders/on-the-order'
+import { personHidden } from './mask'
 
 /**
  * N22 (owner round 2026-12-17, session 6): what THIS reader sees of a brand's private things, for every read that holds one — the ONE
@@ -65,4 +66,14 @@ export async function portalSees(client: Client, reader: { readonly actor: Actor
 export async function officeSees(client: Client, context: OfficeContext, scope: { readonly companyId: string; readonly partyId: string }, record?: PrivacyRecord): Promise<DesignerSees> {
   // The designer's wall: a share opens an address to the factory's designer, never a person of the customer.
   return seesOnlyWhileOn(context, scope) ? { ...(await sharedWith(client, scope.partyId, record)), people: false } : SEES_ALL
+}
+
+/**
+ * The name that stands for every person of the customer on this record (the order, or the sent order), for a designer who may not write to the
+ * customer here (./mask.ts personHidden). Null: a person is read by their own name.
+ */
+export async function nameInstead(client: Client, actor: Actor, at: { readonly companyId: string; readonly partyId: string }, recordId: string): Promise<string | null> {
+  if (!personHidden(actor, at, recordId)) return null
+  const party = await client.party.findUnique({ where: { id: at.partyId }, select: { legalName: true, tradeName: true } })
+  return party?.tradeName ?? party?.legalName ?? ''
 }

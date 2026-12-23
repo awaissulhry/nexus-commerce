@@ -74,7 +74,7 @@
     "title": "Grafica del cliente",
     "empty": "Ancora nessuna grafica su questa riga.",
     "add": "Aggiungi grafica (PDF o immagine)",
-    "fromQuote": "Dal preventivo",
+    "fromQuote": "Dall'offerta",
     "uploading": "Invio di {name}…",
     "pending": "Non ancora inviato",
     "quarantined": "Rifiutato dal controllo file",
@@ -139,7 +139,7 @@
     "minutes": "Minuti aggiunti: {minutes}",
     "atStandard": "{count} operazione/i ai minuti standard",
     "nothing": "Niente cambia nella produzione.",
-    "notes": "Note sulla revisione {revision}",
+    "notes": "Note sulla versione {revision}",
     "nothingSaved": "Una prova: niente viene salvato.",
     "close": "Chiudi"
   },

@@ -113,7 +113,7 @@ export async function copyStructureInCommand(
       }
       const item = items.get(line.itemId)
       const reason = !target
-        ? 'its revision is obsolete and the style has no released revision'
+        ? 'its version is obsolete and the style has no released version'
         : target.companyId !== null && target.companyId !== style.companyId
           ? "it belongs to another company than the style's"
           : !item || item.kind === 'FINISHED'

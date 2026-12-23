@@ -388,7 +388,7 @@ describe('the accepted proofs go with the order to its work orders', () => {
 describe('a new version starts without proofs: carry them over', () => {
   it('copies the earlier version’s current proofs onto the new draft (each names its source), not twice', async () => {
     const second = await newQuote()
-    await addProof(second.id, 'Artwork.pdf', pdf('artwork for the revision test'), 'application/pdf')
+    await addProof(second.id, 'Artwork.pdf', pdf('artwork for the version test'), 'application/pdf')
     const { answer } = await send(second)
     expect(answer.quote.status).toBe('SENT')
     const fresh = (await as(sales, 'GET', quoteUrl(second.id))).quote

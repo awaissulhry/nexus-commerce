@@ -363,8 +363,8 @@ export function documents(state: 'missing' | 'onFile' | 'attached' | 'fallback',
     checks: [],
     blockers: missing
       ? [
-          { code: 'DECLARATION_OF_CONFORMITY', state: 'BLOCKED', blocks: ['SHIPPING'], message: 'DEMO-JKT-01 has no issued Declaration of Conformity in Italian, English or Italian for revision 2.', problems: [] },
-          { code: 'USER_INFORMATION', state: 'BLOCKED', blocks: ['SHIPPING'], message: 'DEMO-JKT-01 has no user information for revision 2.', problems: [] },
+          { code: 'DECLARATION_OF_CONFORMITY', state: 'BLOCKED', blocks: ['SHIPPING'], message: 'DEMO-JKT-01 has no issued Declaration of Conformity in Italian, English or Italian for version 2.', problems: [] },
+          { code: 'USER_INFORMATION', state: 'BLOCKED', blocks: ['SHIPPING'], message: 'DEMO-JKT-01 has no user information for version 2.', problems: [] },
         ]
       : [],
     warnings: state === 'fallback' ? [{ path: 'documents/USER_INFORMATION/DEMO-JKT-01', message: 'The user information of DEMO-JKT-01 travels in English: the order is in Italian.' }] : [],

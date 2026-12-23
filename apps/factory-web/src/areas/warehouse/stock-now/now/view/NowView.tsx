@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { ArchiveX, ArrowLeft, Boxes, Hand, ListChecks, MoreHorizontal, Package, PackageCheck, Printer, Search, Shirt, ShoppingCart } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, useNarrow, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
+import { writtenOrderOf } from '../../../../_shared/buying/cover'
 import type { BuyWay } from '../../../../purchasing/buying/order/use-buy-material'
 import type { StockCounts } from '../../deliveries/api'
 import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import type { Act, Beyond, CountScope, ItemRef, NowRow, StockItem, StockNow } from '../api'
-import { groupsOf, refOf, sameRef, STOCK_SHOWS, thingName, type StockShow } from '../model'
+import { coverWords, groupsOf, refOf, sameRef, STOCK_SHOWS, stillToAsk, thingName, type StockShow } from '../model'
 import type { Say } from '../say'
 import { ItemPane } from './ItemPane'
 
@@ -210,6 +211,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
   const name = thingName(row)
   const chosen = sameRef(ref, model.open)
   const uom = row.item.baseUom
+  const written = writtenOrderOf(row.cover)
   const finished = row.group === 'FINISHED'
   const under = finished
     ? row.madeFor.slice(0, 2).map((order) => `${order.number} · ${order.customer}`).join(' · ')
@@ -267,7 +269,14 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
             <Hand size={12} aria-hidden /> {t('onHold')}
           </Tag>
         ) : row.missing ? (
-          <Tag tone="danger">{t('now.missing', { quantity: say.amount(row.missing, uom) })}</Tag>
+          <>
+            <Tag tone={Number(row.cover?.toBuy ?? row.missing) > 0 ? 'danger' : 'warning'}>{t('now.missing', { quantity: say.amount(row.missing, uom) })}</Tag>
+            {coverWords(row.cover, say, uom).map((words) => (
+              <span key={words} className="fw-bn-hint">
+                {words}
+              </span>
+            ))}
+          </>
         ) : row.free === null ? (
           '–'
         ) : (
@@ -275,10 +284,14 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
         )}
       </td>
       <td className="fw-bn-end">
-        {row.missing && model.rights.buy ? (
+        {stillToAsk(row.cover, model.rights.buy) ? (
           <Button size="sm" variant={model.rights.buy === 'ORDER' ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref })}>
             <ShoppingCart size={14} aria-hidden /> {t(`now.buy.${model.rights.buy}`)}
           </Button>
+        ) : model.rights.buy === 'ORDER' && written ? (
+          <Link className="nds-btn sm" href={`${model.prefix}/purchasing/orders/${written.id}`}>
+            {t('now.openOrder', { order: written.number })}
+          </Link>
         ) : null}
         <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('moreOf', { thing: name }) }} items={acts} />
       </td>

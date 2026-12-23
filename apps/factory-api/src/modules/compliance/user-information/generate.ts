@@ -248,8 +248,8 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
           code: takenOriginal.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'EXISTS',
           message:
             takenOriginal.status === 'WITHDRAWN'
-              ? `The generated user information of ${style.code} revision ${revision.revision} in ${originalLanguage} was withdrawn: the next revision gets a new one.`
-              : `${style.code} revision ${revision.revision} has generated user information in ${originalLanguage} already: open it and refresh it from the records.`,
+              ? `The generated user information of ${style.code} version ${revision.revision} in ${originalLanguage} was withdrawn: the next version gets a new one.`
+              : `${style.code} version ${revision.revision} has generated user information in ${originalLanguage} already: open it and refresh it from the records.`,
         })
       }
       for (const plan of plans) {
@@ -302,7 +302,7 @@ export async function createLeaflet(caller: CommandCaller, body: CreateBody, ide
       for (const plan of plans) await insertTranslation(tools, row, reads.get(plan.language)!, plan, style.code)
       return id
     },
-    { taken: `${style.code} revision ${revision.revision} has generated user information in one of these languages already.` },
+    { taken: `${style.code} version ${revision.revision} has generated user information in one of these languages already.` },
   )
   return leafletAfter(caller, documentId)
 }

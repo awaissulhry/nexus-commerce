@@ -74,7 +74,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
       </Button>
     ) : null
   return (
-    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} count={model.flow ? rows.length : undefined /* P rec.js:672 `n:P.steps.length`: every reader */} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} buttons={askButton ? [askButton] : undefined} more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
+    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} count={model.flow ? rows.length : undefined /* P rec.js:672 `n:P.steps.length`: every reader */} answer={model.flow ? <PlanLineWords line={planLineOf(part.value, order)} /> : lineOf(plan.answer.map(say))} info={info} buttons={askButton ? [askButton] : undefined} more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
       {aliases}
       {rows.length > 0 ? (
         <div className={design ? 'fw-om-pl is-design' : 'fw-om-pl'}>
@@ -148,6 +148,7 @@ export function PlanLineWords({ line }: { line: ReturnType<typeof planLineOf> })
   const f = useFlowWords()
   const locale = useLocale()
   if (line.kind === 'all') return <>{f('owr.money.plan.all')}</>
+  if (line.kind === 'waits') return <>{f('owr.money.plan.waits')}</>
   const when = f(`owr.money.plan.when.${line.when}`)
   if (line.kind === 'none') return <>{f('owr.money.plan.none', { when })}</>
   return <>{f('owr.money.plan.split', { pct: formatNumber(line.pct, locale, { maximumFractionDigits: 2 }), when })}</>

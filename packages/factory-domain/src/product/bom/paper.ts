@@ -15,7 +15,7 @@ import { numberText, type ExportedLine } from './importer'
 const WORDS = {
   it: {
     title: 'Distinta base',
-    facts: { style: 'Modello', revision: 'Revisione', status: 'Stato', sizes: 'Taglie', printed: 'Stampata il', lines: 'Righe' },
+    facts: { style: 'Modello', revision: 'Versione', status: 'Stato', sizes: 'Taglie', printed: 'Stampata il', lines: 'Righe' },
     status: { DRAFT: 'bozza', RELEASED: 'rilasciata', OBSOLETE: 'obsoleta' } satisfies Record<RevisionStatus, string>,
     columns: { seq: 'Pos.', material: 'Materiale', placement: 'Posizione', qty: 'Q.tà per capo', unit: 'UM', wastage: 'Sfrido %', colour: 'Colore', colourway: 'Solo variante', supplier: 'Fornitore', note: 'Nota' },
     bySize: 'per taglia',
@@ -25,7 +25,7 @@ const WORDS = {
   },
   en: {
     title: 'Bill of materials',
-    facts: { style: 'Style', revision: 'Revision', status: 'Status', sizes: 'Sizes', printed: 'Printed', lines: 'Lines' },
+    facts: { style: 'Style', revision: 'Version', status: 'Status', sizes: 'Sizes', printed: 'Printed', lines: 'Lines' },
     status: { DRAFT: 'draft', RELEASED: 'released', OBSOLETE: 'obsolete' } satisfies Record<RevisionStatus, string>,
     columns: { seq: 'Seq', material: 'Material', placement: 'Placement', qty: 'Qty per garment', unit: 'Unit', wastage: 'Wastage %', colour: 'Colour', colourway: 'Only in', supplier: 'Supplier', note: 'Note' },
     bySize: 'by size',
@@ -117,7 +117,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
     columns,
     rows,
     footer: { page: words.page, continued: words.continued },
-    meta: { title, subject: `${style.code} rev ${revision.revision}`, createdAt: input.printedAt.toISOString() },
+    meta: { title, subject: `${style.code} v${revision.revision}`, createdAt: input.printedAt.toISOString() },
     fileName: `bom-${style.code}-rev${revision.revision}.pdf`,
   }
 }

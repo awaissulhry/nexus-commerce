@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { useT } from '../../../../../lib/i18n/provider'
+import { isApiError } from '../../../../../lib/api/errors'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
@@ -68,6 +69,7 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('print-start')
+  const locale = useLocale()
   const { toast } = useToast()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
   // owr-s3-fin2 (finish audit row 49; app.js:165): what the print again did, said when its sheet closes
@@ -167,7 +169,9 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
       setPrintId(answer.printId)
     } catch (error) {
       const said = writeProblem(error)
-      setProblem({ key: said.key, detail: said.detail ?? null })
+      // Words the server has in both languages win.
+      const own = isApiError(error) ? error.issues.find((issue) => issue.words)?.words : undefined
+      setProblem({ key: said.key, detail: own ? own[locale === 'it' ? 'it' : 'en'] : (said.detail ?? null) })
     } finally {
       setBusy(false)
     }

@@ -71,7 +71,7 @@ describe('the documents of a shipment', () => {
     expect(result.languages).toEqual(['de', 'en', 'it'])
     expect(documents['DECLARATION_OF_CONFORMITY:JKT']).toMatchObject({ state: 'ON_FILE', language: 'de', fallback: false, byLink: true, number: 'DOC-g', source: { sha256: sha('g') }, copy: null })
     expect(documents['USER_INFORMATION:JKT']).toMatchObject({ state: 'ON_FILE', language: 'it', fallback: true, wantedLanguage: 'de' })
-    expect(documents['USER_INFORMATION:JKT']!.message).toBe('The user information leaflet of JKT (revision 1) in it is on file: attaching copies it onto the shipment for the link. It is not on file in de: the one in it travels instead.')
+    expect(documents['USER_INFORMATION:JKT']!.message).toBe('The user information leaflet of JKT (version 1) in it is on file: attaching copies it onto the shipment for the link. It is not on file in de: the one in it travels instead.')
     expect(result.warnings).toEqual([
       {
         path: 'documents/USER_INFORMATION/JKT',
@@ -94,11 +94,11 @@ describe('the documents of a shipment', () => {
         code: 'DECLARATION_OF_CONFORMITY',
         state: 'BLOCKED',
         blocks: ['SHIPPING'],
-        message: 'The EU Declaration of Conformity is not on file for JKT revision 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it.',
+        message: 'The EU Declaration of Conformity is not on file for JKT version 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it.',
         problems: [
           {
             path: 'documents/DECLARATION_OF_CONFORMITY/JKT',
-            message: 'No signed EU Declaration of Conformity of JKT for revision 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
+            message: 'No signed EU Declaration of Conformity of JKT for version 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
           },
         ],
       },
@@ -111,7 +111,7 @@ describe('the documents of a shipment', () => {
     const missing = shipmentDocuments(facts({ styles: [style('JKT', {}, { revision: null })] }))
     expect(missing.blockers.map((check) => check.code)).toEqual(['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'])
     expect(byKey(missing)['DECLARATION_OF_CONFORMITY:JKT']!.message).toBe(
-      'The garments of JKT come from a work order with no frozen style revision, so no EU Declaration of Conformity can be chosen for them.',
+      'The garments of JKT come from a work order with no frozen style version, so no EU Declaration of Conformity can be chosen for them.',
     )
     const none = shipmentDocuments(facts({ styles: [style('VEST', {}, { documentsRequired: false })] }))
     expect(none.checks.map((check) => check.state)).toEqual(['NOT_REQUIRED', 'NOT_REQUIRED'])
@@ -156,13 +156,13 @@ describe('what a link lists', () => {
     const listed = linkDocuments(files, result.documents)
     expect(listed.map((entry) => [entry.kind, entry.title])).toEqual([
       ['DDT', 'Delivery note 12/2026'],
-      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, JKT revision 1 (it)'],
-      ['USER_INFORMATION', 'User information, JKT revision 1 (it)'],
+      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, JKT version 1 (it)'],
+      ['USER_INFORMATION', 'User information, JKT version 1 (it)'],
       ['OTHER', 'czzz-other.pdf'],
     ])
     expect(new Set(listed.map((entry) => entry.fileId))).toEqual(new Set(files.map((entry) => entry.id)))
     expect(linkDocuments([], result.documents)).toEqual([])
-    expect(documentTitle({ kind: 'DECLARATION_OF_CONFORMITY', number: null, style: { id: file('s').id, code: 'JKT', name: 'J', revision: 2 }, language: 'it' }, 'it')).toBe('Dichiarazione UE di conformità, JKT rev. 2 (it)')
+    expect(documentTitle({ kind: 'DECLARATION_OF_CONFORMITY', number: null, style: { id: file('s').id, code: 'JKT', name: 'J', revision: 2 }, language: 'it' }, 'it')).toBe('Dichiarazione UE di conformità, JKT versione 2 (it)')
   })
 })
 
@@ -212,7 +212,7 @@ describe('who gets the link, and a new one', () => {
 })
 
 describe('the link mail', () => {
-  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['Delivery note 12/2026', 'EU Declaration of Conformity, JKT revision 1 (it)'], declaration: true, expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
+  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['Delivery note 12/2026', 'EU Declaration of Conformity, JKT version 1 (it)'], declaration: true, expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
 
   it('carries the link in the mail, never in the text the thread keeps', () => {
     const url = 'http://localhost:3200/l#token=t.p.l.secret'
@@ -220,7 +220,7 @@ describe('the link mail', () => {
     expect(sent.subject).toBe('Shipment SH-1: documents and declaration of conformity')
     expect(sent.body).toContain(`on this page:\n${url}`)
     expect(sent.body).toContain('(your order PO-77)')
-    expect(sent.body).toContain('- EU Declaration of Conformity, JKT revision 1 (it)')
+    expect(sent.body).toContain('- EU Declaration of Conformity, JKT version 1 (it)')
     // A day that is true on every clock, not an hour of ours.
     expect(sent.body).toContain('The link works until 23 November 2027.')
     expect(sent.body).not.toContain('Europe/')

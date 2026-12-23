@@ -43,6 +43,7 @@ export function OrderedPage() {
   const [list, setList] = useState<Ordered | null>(null)
   const [failed, setFailed] = useState(false)
   const [q, setQ] = useState('')
+  const [showCame, setShowCame] = useState(false)
   const [notice, setNotice] = useState<OrderedModel['notice']>(null)
   const [yes, setYes] = useState<TheySaidYesState | null>(null)
   const read = useRef(0)
@@ -118,6 +119,8 @@ export function OrderedPage() {
         return setQ(action.q)
       case 'show':
         return router.replace(action.show === 'all' ? pathname : `${pathname}?show=${action.show}`, { scroll: false })
+      case 'showCame':
+        return setShowCame(action.open)
       case 'yes':
         return openYes(action.row)
       case 'askThem':
@@ -141,7 +144,7 @@ export function OrderedPage() {
 
   return (
     <>
-      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, going: order.going, notice }} onAction={onAction} />
+      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice }} onAction={onAction} />
       {order.element}
       {person.element}
       {ask.element}

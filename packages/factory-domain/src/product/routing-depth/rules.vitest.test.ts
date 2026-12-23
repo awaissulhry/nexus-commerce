@@ -141,7 +141,7 @@ describe('routing versions with effectivity (PRD-124)', () => {
     expect(revisionOn(days, '2026-11-08')?.revision.revision).toBe(2)
     expect(revisionOn(days, '2026-11-09')?.revision.revision).toBe(3)
     expect(revisionOn(days, '2026-08-01')).toBeNull()
-    expect(effectivityWords(revisionOn(days, '2026-11-09'), [{ revision: 2, workOrders: 3 }]).en).toBe("Revision 3 applies to new work orders since 2026-11-09. 3 work orders made before keep revision 2's routing.")
+    expect(effectivityWords(revisionOn(days, '2026-11-09'), [{ revision: 2, workOrders: 3 }]).en).toBe("Version 3 applies to new work orders since 2026-11-09. 3 work orders made before keep version 2's routing.")
   })
 
   it('ends a replaced revision on the next release day, unless it began that day', () => {
