@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { newIdempotencyKey, type ApiClient } from './api/client'
 import { isApiError } from './api/errors'
-import { printPdf } from './print-pdf'
 
 /** How long it waits before it asks once more for a file that did not come. */
 const ONCE_MORE = [800, 2500]
@@ -77,6 +76,8 @@ export async function printGarmentLabels(api: ApiClient, entryIds: readonly stri
     const files: Uint8Array[] = []
     for (let from = 0; from < entryIds.length; from += AT_ONCE) files.push(await fileOf(api, entryIds.slice(from, from + AT_ONCE), pauses))
     // Several files are one print. What this browser cannot print is said on the page: a tab opened after a wait may be blocked.
+    // Loaded when a label prints: every call of the floor brings this file along, and the printing needs a browser.
+    const { printPdf } = await import('./print-pdf')
     await printPdf(files, { tab: false })
     kept(true)
     return true
