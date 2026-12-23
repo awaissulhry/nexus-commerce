@@ -285,6 +285,7 @@ export const NO_NUMBER = 'NO_NUMBER'
 
 /** How the check stands, as a key and its figures (the screen's words; never the API's English). */
 export function identityLine(identity: Sheet['identity']): { readonly key: string; readonly params: Record<string, string | number>; readonly tone: 'info' | 'success' | 'danger' } {
+  if (identity.later) return { key: 'serial.later', params: {}, tone: 'info' }
   if (identity.mode === 'BATCH') {
     if (identity.ok === false) return { key: 'serial.batch.wrong', params: { batch: identity.batchNumber ?? '' }, tone: 'danger' }
     return identity.done ? { key: 'serial.batch.done', params: { batch: identity.batchNumber ?? '' }, tone: 'success' } : { key: 'serial.batch.open', params: { batch: identity.batchNumber ?? '' }, tone: 'info' }
