@@ -75,6 +75,10 @@ export type CancelExportBody = z.infer<typeof cancelExportBody>
 export const locksQuery = input({ companyId: id().optional(), status: z.enum(LOCK_STATUSES).optional() })
 export type LocksQuery = z.infer<typeof locksQuery>
 
+/** GET /accounting/locks/waiting: what still waits before a month is locked. */
+export const locksWaitingQuery = input({ companyId: id(), month: month() })
+export type LocksWaitingQuery = z.infer<typeof locksWaitingQuery>
+
 export const lockBody = input({
   companyId: id(),
   month: month(),
@@ -227,6 +231,26 @@ export const lockView = output({
 export type LockView = z.infer<typeof lockView>
 
 export const locksAnswer = output({ locks: z.array(lockView) })
+/**
+ * What still waits up to the last day of the month (accounting locks/waiting.ts). It stops nothing: it is said before the lock. A count is
+ * null for a person without the right of the page behind it.
+ */
+export const locksWaitingAnswer = output({
+  month: z.string().regex(MONTH),
+  /** The months before it that stand open, after the first one that was locked or handed over: the oldest first, and whether the accountant has its files. */
+  openBefore: z.array(output({ month: z.string().regex(MONTH), handedOver: z.boolean() })),
+  /** The month's files were made for the accountant. */
+  handedOver: z.boolean(),
+  /** Invoices of suppliers received up to the month's last day, and nobody said yes or no. */
+  supplierInvoices: z.number().int().nullable(),
+  /** Credit notes of suppliers, the same. */
+  creditNotes: z.number().int().nullable(),
+  /** Papers the tax office sent that the app could not record; null too for who sees only some suppliers. */
+  taxOfficePapers: z.number().int().nullable(),
+  /** Lines of the bank that nobody placed. */
+  bankLines: z.number().int().nullable(),
+})
+export type LocksWaiting = z.infer<typeof locksWaitingAnswer>
 export const lockAnswer = output({ lock: lockView, warnings: z.array(output({ code: z.string(), message: z.string() })) })
 
 export const monthView = output({

@@ -1,7 +1,7 @@
 import type { StepUpState } from '../_shared/hooks'
 import type { IntegrityActions, IntegrityModel } from './checks/use-integrity'
 import type { AccountingPackage, CheckCode, ExportFile, ExportRecord, ExportRow, Intrastat, LockLevel, PeriodAnswer, PeriodLock, Periods } from './api'
-import type { AccountingAddress, AccountingCan, Explanations, LockState, Phrase, WizardStep, WriteProblem } from './model'
+import type { AccountingAddress, AccountingCan, Explanations, LockState, Phrase, WaitingRow, WizardStep, WriteProblem } from './model'
 
 /**
  * SCR-156 — Accounting export's view models (the views draw them and fetch nothing; AccountingPage.tsx and
@@ -35,11 +35,13 @@ export interface LockPanelModel {
   readonly hardOpen: boolean
   /** B-W2b-426: the month's problems a refused final close named (every one, as codes). */
   readonly closeProblems: readonly string[]
+  /** What still waits before this month is locked (it stops nothing); not there: not read yet, or not for this month. */
+  readonly waiting?: { readonly prefix: string; readonly rows: readonly WaitingRow[] }
 }
 
 export interface LockDialogModel extends LockPanelModel {
   /** The months to choose from (the last twelve, with their lock). */
-  readonly months: ReadonlyArray<{ readonly month: string; readonly state: LockState }>
+  readonly months: ReadonlyArray<{ readonly month: string; readonly state: LockState | null }>
   readonly readProblem: string | null
 }
 

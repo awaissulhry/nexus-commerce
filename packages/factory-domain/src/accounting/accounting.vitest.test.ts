@@ -4,7 +4,7 @@ import { intrastatCells, intrastatDocuments, intrastatFileRows, intrastatRowOf, 
 import { buyerOfBillTo, fileRows, paymentDocument, salesJournalDocument, type SalesInvoiceFacts } from './journals'
 import { canonicalJson, differenceOf, fingerprint, heldDocuments, parseManifest, type ExportDocument } from './manifest'
 import { packageProblems } from './packages'
-import { databaseHardLockWords, dayWords, hardLockedWords, isYearEndPeriod, lockPhrases, monthLabel, PERIOD_LOCK_ISSUES, periodOfDays, periodOfMonth, periodWords, phraseMatches, softLockedWords, yearEndMonthNumber } from './periods'
+import { databaseHardLockWords, dayWords, hardLockedWords, isYearEndPeriod, lockPhrases, monthLabel, openMonthsBefore, PERIOD_LOCK_ISSUES, periodOfDays, periodOfMonth, periodWords, phraseMatches, softLockedWords, yearEndMonthNumber } from './periods'
 import { periodLockOverride } from './contracts'
 import { yearEndDocuments } from './year-end'
 
@@ -251,5 +251,22 @@ describe('the named checks', () => {
     const docs = yearEndDocuments({ companyId: 'co', yearEndDay: '2026-12-31', counts: [{ id: 'c', number: 'CNT-2026-0001', version: 6, siteId: 's1', siteCode: 'A1', status: 'SIGNED_OFF', signedOffAt: null, pdfFileId: 'f1', sheetFileId: 'f2' }], valuation: [] })
     expect(docs.map((doc) => [doc.recordType, doc.number])).toEqual([['StockCount', 'CNT-2026-0001'], ['StockValuation', '2026-12-31']])
     expect(paymentDocument({ id: 'p', version: 1, receivedOn: '2026-10-29', reference: 'R', method: 'BANK_TRANSFER', currency: 'EUR', amount: 100, placed: 100, refunded: 0, paysInvoices: ['FT-1'], paysDeposits: 0, customerCode: 'P1', customerName: 'Cliente' }).rows[0]!.at(-1)).toBe('FT-1')
+  })
+})
+
+describe('months that were jumped over before a month is locked', () => {
+  const locked = (month: string, over: Partial<{ locked: boolean }> = {}) => ({ start: periodOfMonth(month).start, end: periodOfMonth(month).end, locked: true, ...over })
+  it('October is locked, November is not, December comes: November; a lifted lock counts as open', () => {
+    expect(openMonthsBefore('2026-12', [locked('2026-10')], [])).toEqual(['2026-11'])
+    expect(openMonthsBefore('2026-12', [locked('2026-10'), locked('2026-11', { locked: false })], [])).toEqual(['2026-11'])
+    expect(openMonthsBefore('2026-12', [locked('2026-10'), locked('2026-11')], [])).toEqual([])
+  })
+  it('a month handed to the accountant and never locked is open too, across a year; a lock over several months covers each', () => {
+    expect(openMonthsBefore('2027-01', [], ['2026-11-01'])).toEqual(['2026-11', '2026-12'])
+    expect(openMonthsBefore('2027-01', [{ start: '2026-10-01', end: '2026-12-31', locked: true }], [])).toEqual([])
+  })
+  it('a factory that never closed a month jumped over none; at most the two years before', () => {
+    expect(openMonthsBefore('2026-12', [], [])).toEqual([])
+    expect(openMonthsBefore('2030-01', [locked('2020-01')], [])).toHaveLength(24)
   })
 })

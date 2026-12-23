@@ -68,6 +68,9 @@ export interface InvoiceFacts {
 
 export type Refusal = { readonly code: string; readonly message: string }
 
+/** The lines' net adds up to the invoice's taxable amount, a cent of rounding for each line; SDI checked its own files (null), and no line is another problem. */
+export const linesAddUp = (invoice: Pick<InvoiceFacts, 'linesNet' | 'lines' | 'netTotal'>): boolean => invoice.linesNet === null || invoice.lines === 0 || Math.abs(invoice.linesNet - invoice.netTotal) <= invoice.lines
+
 /**
  * Why the invoice cannot be approved by this person now (empty: it can). The design: "Ready for approval once matched".
  * Four eyes (the lead's stricter rule, B-W2a-F7): whoever entered it (a typed one), mapped or matched one of its lines, or
@@ -85,7 +88,7 @@ export function approvalProblems(invoice: InvoiceFacts, approverId: string): Ref
   if (invoice.matchStatus === 'WAITING_GOODS') problems.push({ code: 'WAITING_GOODS', message: 'The goods invoiced have not all arrived yet: approve it once they are received (or accept each difference in words).' })
   if (invoice.unaccepted > 0 && invoice.matchStatus !== 'WAITING_GOODS') problems.push({ code: 'DIFFERENCES', message: `${invoice.unaccepted === 1 ? 'A difference' : `${invoice.unaccepted} differences`} outside the tolerance must be accepted in words, or the invoice disputed with the supplier.` })
   if (invoice.source === 'SDI' && invoice.xmlFileId === null) problems.push({ code: 'NO_XML', message: 'The XML SDI delivered is not stored yet: pick it up again before approving.' })
-  if (invoice.linesNet !== null && invoice.lines > 0 && Math.abs(invoice.linesNet - invoice.netTotal) > invoice.lines) {
+  if (!linesAddUp(invoice)) {
     problems.push({ code: 'LINES_DO_NOT_ADD_UP', message: "The lines' net does not add up to the invoice's taxable amount: correct the lines or the totals first." })
   }
   return problems

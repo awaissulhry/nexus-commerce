@@ -12,11 +12,13 @@ import {
   listExportsContract,
   listLocksContract,
   lockContract,
+  locksWaitingContract,
   periodContract,
   periodsContract,
 } from './contract'
 import { cancelExport, createExport, downloadExportFile, exportRecord, listExports } from './exports'
 import { liftLock, listLocks, lockMonth } from './locks'
+import { locksWaiting } from './locks/waiting'
 import { manifest } from './manifest'
 import { intrastatRows, periodWorkspace, yearOfPeriods } from './period'
 // B-W2b-201: accountant access (the portal's room and the office's invite).
@@ -80,6 +82,8 @@ export default defineRoutes('accounting', manifest, async (app) => {
   app.get('/accounting/intrastat', { schema: intrastatContract }, async (request) => intrastatRows(request, request.query))
 
   app.get('/accounting/locks', { schema: listLocksContract }, async (request) => listLocks(request, request.query))
+
+  app.get('/accounting/locks/waiting', { schema: locksWaitingContract }, async (request) => locksWaiting(request, request.query))
 
   app.post('/accounting/locks', { schema: lockContract }, async (request) => lockMonth(request, request.body, () => requireStepUp(officeAuthOf(app), request), idempotencyKeyFrom(request)))
 

@@ -551,6 +551,23 @@
       "phrase": "Type the phrase exactly first."
     }
   },
+  "waiting": {
+    "title": "Before you lock {month}",
+    "openBefore": {
+      "one": "{month} is not locked yet.",
+      "jumped": "{month} was jumped over: it is not locked, and its files were never made.",
+      "more": "{count} earlier months are not locked yet, the first is {month}."
+    },
+    "notHandedOver": "Its files were never made for the accountant.",
+    "supplierInvoices_one": "{count} supplier invoice is not decided.",
+    "supplierInvoices_other": "{count} supplier invoices are not decided.",
+    "creditNotes_one": "{count} credit note of a supplier is not decided.",
+    "creditNotes_other": "{count} credit notes of suppliers are not decided.",
+    "taxOfficePapers_one": "{count} paper from the tax office is not recorded.",
+    "taxOfficePapers_other": "{count} papers from the tax office are not recorded.",
+    "bankLines_one": "{count} line of the bank has no place yet.",
+    "bankLines_other": "{count} lines of the bank have no place yet."
+  },
   "lift": {
     "title": "Lift the lock",
     "softBody": "Writes dated in the month are open again.",
