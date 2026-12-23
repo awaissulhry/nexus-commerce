@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { MERGE_REASON, mergeReasonProblem } from '@nexus/factory-domain/imports/duplicates/rules'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import type { MergePreview, MergeSide } from '../api'
 import { mergeHeld, moveLines, NAMESPACE, refusalWords, type MergeDialogModel } from '../model'
 import { DupMessages, RecordLink } from './parts'
@@ -73,13 +74,9 @@ function Side({ label, side, prefix, recordType }: { label: string; side: MergeS
 
 function useMergeParts(model: MergeDialogModel, actions?: MergeDialogActions): { title: string; subtitle: string; footer: ReactNode; body: ReactNode } {
   const t = useT(NAMESPACE)
-  const [reason, setReason] = useState('')
-  const [touched, setTouched] = useState(false)
   const pair = `${model.ask.kept.id}:${model.ask.dropped.id}`
-  useEffect(() => {
-    setReason('')
-    setTouched(false)
-  }, [pair])
+  const [reason, setReason] = useStateOf([pair], '')
+  const [touched, setTouched] = useStateOf([pair], false)
   const preview = model.preview
   const held = mergeHeld(model, reason)
   const problem = mergeReasonProblem(reason)

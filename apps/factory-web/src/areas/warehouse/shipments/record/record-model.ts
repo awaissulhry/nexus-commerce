@@ -51,6 +51,8 @@ export interface ShipmentRecordModel {
   /** `/w/<company>`. */
   prefix: string
   can: ShippingAbilities
+  /** It is on its way to the customer, and this person may say that it arrived: the next step. */
+  arrives?: boolean
   tab: RecordTab
   shipment: Loaded<Shipment>
   /** Every DDT of the shipment (live and annulled), newest first. */
@@ -120,6 +122,8 @@ export interface ShipmentRecordActions {
   onPackWindow?: () => void
   /** The goods left now: one press, with Undo. */
   onLeft?: () => void
+  /** It arrived at the customer. */
+  onDelivered?: () => void
   /** The note is annulled, the label void, the boxes open again. */
   onTakeBackPack?: () => void
   onUnpack?: () => void

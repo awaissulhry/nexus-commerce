@@ -119,7 +119,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
       toOurWarehouse: false,
       law: { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current) },
       pieces: chosen.pieces,
-      boxLabels: false,
+      boxLabels: 'NONE',
       to: address,
       override: body.override,
       overrides: body.overrides,

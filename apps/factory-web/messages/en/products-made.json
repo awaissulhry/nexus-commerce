@@ -112,7 +112,8 @@
     "leaveIt": "Leave it",
     "otherUnit": "It is counted in another unit. Take this one out and add the new one.",
     "noColour": "No colour yet",
-    "colourOf": "Colour of {name}"
+    "colourOf": "Colour of {name}",
+    "askNew": "Ask the office to add it to the materials."
   },
   "patterns": {
     "title": "Patterns",

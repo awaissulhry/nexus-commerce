@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Shipment } from '../../api'
-import { actsOnShipments, hasLeft, isFinal, isWideTab, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, trackingChip, type RecordTab, type StepKind } from '../../model'
+import { actsOnShipments, hasLeft, isFinal, isWideTab, labelsToBuy, nextStep, openChecks, placeOf, readyChecks, RECORD_TABS, STATUS_TONE, trackingChip, type RecordTab, type StepKind } from '../../model'
 // F-OP-130 (order page N6, R-5): every order the shipment carries.
 import { orderWords, shipmentBackOf, shipmentOrders } from '../../model'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
@@ -120,7 +120,7 @@ function ShipmentRecord({ model, actions, thread, trackingLink, depth, leg, oneP
   return <ReadyRecord shipment={loaded.value} model={model} actions={actions} thread={thread} trackingLink={trackingLink} depth={depth} leg={leg} onePage={onePage} partsOpen={partsOpen} backLink={backLink} />
 }
 
-const STEP_DIALOG: Record<Exclude<StepKind, 'pack'>, 'issueDdt' | 'buyLabels' | 'handOver'> = { issueDdt: 'issueDdt', buyLabels: 'buyLabels', handOver: 'handOver' }
+const STEP_DIALOG: Record<Exclude<StepKind, 'pack'>, 'issueDdt' | 'handOver'> = { issueDdt: 'issueDdt', handOver: 'handOver' }
 
 function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, leg, onePage, partsOpen, backLink }: { shipment: Shipment; model: ShipmentRecordModel; actions?: ShipmentRecordActions; thread?: ReactNode; trackingLink?: ReactNode; depth?: ShipmentDepthSlots; leg?: ReactNode; onePage?: ReactNode; partsOpen?: boolean; backLink: ReactElement }) {
   const t = useT('shipments')
@@ -133,8 +133,9 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const recordHref = `${model.prefix}/warehouse/shipments/${shipment.id}`
   const liveDdt = model.ddts.value?.find((row) => row.status === 'LIVE') ?? null
   const facts = { shipment, ddt: liveDdt, labels: model.labels?.value ?? null, documents: model.documents.value }
-  // B-W2b-410: a carrier booked by hand buys no label: the next step goes on to the hand-over.
-  const step = nextStep(depth?.noLabels ? { ...facts, labels: { toLabel: 0, parcels: [] } } : facts, model.can)
+  // The courier's label is bought behind the dots or on its tab; a carrier booked by hand has none to buy.
+  const step = nextStep(facts, model.can)
+  const toBuy = depth?.noLabels || !model.can.buyLabels ? 0 : labelsToBuy(facts)
   // B-W2b-410: a hold in force stops packing, labels and the hand-over (the DB refuses them): the primary says why.
   const holdHeld = depth?.stepHeld && step.kind && step.kind !== 'issueDdt' ? depth.stepHeld : null
   // Who packs has ONE window from here to the paper and the label; the goods leave with one press (another time: in ⋯).
@@ -167,7 +168,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
         event.preventDefault()
         if (byWindow) actions?.onPackWindow?.()
         else actions?.onDialog?.({ kind: 'issueDdt' })
-      } else if (event.key === 'l' && step.kind === 'buyLabels' && !stepHeld) {
+      } else if (event.key === 'l' && toBuy > 0 && !holdHeld) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'buyLabels' })
       }
@@ -204,9 +205,12 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const tabs: TabItem[] = partsOpen ? [{ id: 'page', href: recordHref, label: p('parts.back') }, ...parts] : parts
 
   const primary = step.kind ? (
-    <Button size="sm" variant="primary" heldReason={stepHeld} onClick={runStep} aria-keyshortcuts={step.kind === 'issueDdt' ? 'd Meta+Enter' : step.kind === 'buyLabels' ? 'l Meta+Enter' : 'Meta+Enter Control+Enter'}>
-      {/* B-W2b-F50: in test mode the step makes TEST labels (nothing bought): "Make 2 test labels". */}
-      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : leavesNow ? 'step.left' : step.kind === 'buyLabels' && model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '', count: model.labels?.value?.toLabel ?? shipment.parcels.filter((parcel) => !parcel.trackingNumber).length })}
+    <Button size="sm" variant="primary" heldReason={stepHeld} onClick={runStep} aria-keyshortcuts={step.kind === 'issueDdt' ? 'd Meta+Enter' : 'Meta+Enter Control+Enter'}>
+      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : step.kind === 'handOver' ? 'step.left' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '' })}
+    </Button>
+  ) : model.arrives ? (
+    <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDelivered?.()}>
+      {t('step.delivered')}
     </Button>
   ) : null
 
@@ -217,6 +221,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
     ...(onePage ? RECORD_TABS.map((tab) => ({ id: `part-${tab}`, label: p(`parts.${tab}`), href: `${recordHref}?tab=${tab}` })) : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'delivery', label: t('action.delivery'), disabled: !!deliveryHeld, description: deliveryHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'delivery' }) }] : []),
     ...(liveDdt ? [{ id: 'annul', label: t('action.annul', { number: liveDdt.number }), disabled: !!annulHeld, description: annulHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'annulDdt', ddtId: liveDdt.id }) }] : []),
+    ...(toBuy > 0 ? [{ id: 'buyLabels', label: t(model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : 'step.buyLabels', { count: toBuy }), disabled: !!holdHeld, description: holdHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'buyLabels' as const }) }] : []),
     ...(leavesNow ? [{ id: 'leftAt', label: t('action.leftAt'), disabled: !!stepHeld, description: stepHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'handOver' as const }) }] : []),
     ...(shipment.status === 'PACKED' && model.packs === true && (liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber)) ? [{ id: 'takeBack', label: t('action.takeBackPack'), disabled: model.busy === true, onSelect: () => actions?.onTakeBackPack?.() }] : shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'cancel', label: t('action.cancel'), disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []),

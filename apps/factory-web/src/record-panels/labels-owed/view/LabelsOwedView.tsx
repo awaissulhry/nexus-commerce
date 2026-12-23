@@ -134,6 +134,7 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
           ) : null}
         </span>
       ) : null}
+      {line.owed > 0 && !line.may.print ? <span className="fw-owed-note">{t('who')}</span> : null}
       {line.toLook > 0 ? (
         <span className="fw-owed-note">{t('toLook', { count: line.toLook })}</span>
       ) : null}

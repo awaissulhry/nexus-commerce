@@ -87,11 +87,25 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
       </>
     )
   }
+  // How high the card stands over the page (./calls-over.css): it changes when it gets small, and with the words in it.
+  const page = useRef<HTMLDivElement>(null)
+  const drawn = strip !== null
+  useEffect(() => {
+    const card = page.current
+    const scrolls = card?.closest<HTMLElement>('.nds-floor-frame-main')
+    if (!card || !scrolls) return
+    const watch = new ResizeObserver(() => scrolls.style.setProperty('--fw-calls-page-h', `${card.offsetHeight}px`))
+    watch.observe(card)
+    return () => {
+      watch.disconnect()
+      scrolls.style.removeProperty('--fw-calls-page-h')
+    }
+  }, [drawn])
   const waits = strip !== null && calls.some((call) => !call.closed && !mineOf(call, strip.sent[call.id]).comes)
   return (
     <>
       {strip ? (
-        <div className="fw-calls-page" data-waits={waits ? 'true' : undefined}>
+        <div ref={page} className="fw-calls-page" data-waits={waits ? 'true' : undefined}>
           {cards(calls, false)}
         </div>
       ) : null}

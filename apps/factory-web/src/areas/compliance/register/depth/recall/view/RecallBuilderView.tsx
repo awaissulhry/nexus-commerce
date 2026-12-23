@@ -10,6 +10,7 @@ import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton } from '@ne
 import { Textarea, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../../lib/use-state-of'
 import { NoticeBanner, QUALITY_WAITING } from '../../../../../quality/_shared/parts'
 // owr-b-6b (D12, pattern M): on the SHARED record frame — its design band in the shell's band row (no head of its own in the body).
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -536,12 +537,9 @@ function ReviewStep({ model, recall, actions, held, primary }: { model: RecallPa
 function RecallDialogs({ model, recall, actions, held }: { model: RecallPageModel; recall: RecallDetail; actions?: RecallPageActions; held: Held }) {
   const d = useT(NS)
   const locale = useLocale()
-  const [text, setText] = useState('')
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    setText('')
-    setReason(model.reasons?.value?.[0]?.code ?? '')
-  }, [model.dialog, model.reasons])
+  const of = [model.dialog, model.reasons]
+  const [text, setText] = useStateOf(of, '')
+  const [reason, setReason] = useStateOf<string>(of, model.reasons?.value?.[0]?.code ?? '')
   const close = () => actions?.onDialog?.(null)
   const reasons = model.reasons?.value ?? []
   if (model.dialog === 'hold')

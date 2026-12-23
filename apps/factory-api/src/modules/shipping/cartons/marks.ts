@@ -140,8 +140,11 @@ async function marksOf(reader: CommandCaller, shipment: ShipmentHeader, bench: B
   })
 }
 
-/** A mark of all that a label says, the same on a printer and as a PDF: two labels of one box are told apart by it (./label-jobs oldLabelIsOn). */
-const saysOf = (marks: CartonMarks): string => createHash('sha256').update(JSON.stringify(marks)).digest('hex').slice(0, 24)
+/**
+ * A mark of what a label says, the same on a printer and as a PDF: two labels of one box are told apart by it (./label-jobs oldLabelIsOn). "Of how
+ * many" stands beside it: a label that says no count stays true when the others are packed.
+ */
+const saysOf = ({ box, rows, ...marks }: CartonMarks): string => createHash('sha256').update(JSON.stringify({ ...marks, box: box.number, rows: rows.filter((row) => row.field !== 'CARTON_NUMBER') })).digest('hex').slice(0, 24)
 
 /** The logos of the cartons' label (one template: the same on each), read and decoded once, outside any command's transaction. */
 const logosOf = async (reader: CommandCaller, shipment: ShipmentHeader, marked: readonly { marks: CartonMarks }[]): Promise<MarkLogoArt> =>
@@ -175,7 +178,7 @@ async function recordMarks(
       const number = parcel.cartonNumber === null && current.status !== 'DRAFT' ? { cartonNumber: parcel.seq, cartonCount: now.parcels.length } : {}
       await tools.tx.parcel.update({ where: { id: entry.parcelId }, data: { ...number, marksPrintedAt: tools.now, marksCount: entry.marks.box.count, version: { increment: 1 } }, select: { id: true } })
     }
-    tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, ...(way.since ? { to: addressMark(way.shipTo) } : {}), cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code, says: saysOf(entry.marks) })), jobs: jobs.map((job) => job.jobId) } })
+    tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, ...(way.since ? { to: addressMark(way.shipTo) } : {}), cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code, says: saysOf(entry.marks), of: entry.marks.box.count })), jobs: jobs.map((job) => job.jobId) } })
     tools.emit({ type: 'shipment.packing_changed', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, status: current.status, change: 'parcels', partyId: shipment.partyId /* B-SA-004 */ } })
     return { jobs, at: toUtcIso(tools.now) }
   })

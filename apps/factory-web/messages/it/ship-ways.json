@@ -80,7 +80,8 @@
     },
     "record": {
       "title": "Questa spedizione va prima al nostro magazzino: {place}",
-      "transfer": "La merce verso il nostro magazzino viaggia come trasferimento."
+      "transfer": "La merce verso il nostro magazzino viaggia come trasferimento.",
+      "sentOn": "È andata al cliente dal nostro magazzino: {place}"
     },
     "transferWhy": "La merce verso il nostro magazzino viaggia come trasferimento.",
     "done": {
@@ -122,7 +123,11 @@
       "why": {
         "RIGHT": "Lì non puoi stampare: chiedi a qualcuno del magazzino.",
         "PRINTER": "Controlla la stampante di etichette del magazzino."
-      }
+      },
+      "sent_one": "La nuova etichetta è in arrivo alla stampante del magazzino.",
+      "sent_other": "Le {count} nuove etichette sono in arrivo alla stampante del magazzino.",
+      "late_one": "La nuova etichetta non è uscita lì. Premi “Stampa la nuova etichetta” sulla spedizione: si apre come PDF.",
+      "late_other": "Le nuove etichette non sono uscite tutte. Premi “Stampa la nuova etichetta” sulla spedizione: si aprono come PDF."
     },
     "takenBy": "Ritirato da {name}",
     "takenByPlate": "Ritirato da {name}, {plate}"

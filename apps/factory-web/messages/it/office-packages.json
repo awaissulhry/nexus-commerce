@@ -8,7 +8,8 @@
     "retry": "Riprova",
     "one": "Il pacco del tuo messaggio",
     "off": "I tuoi clienti non possono ancora chiedere un pacco.",
-    "offAsk": "I tuoi clienti non possono ancora chiedere un pacco. Può attivarlo chi gestisce “Corrieri e spedizioni”.",
+    "offNew": "I tuoi clienti non possono chiedere un nuovo pacco adesso. Quello che è chiesto resta.",
+    "offWho": "Può attivarlo chi gestisce “Corrieri e spedizioni”.",
     "switchOn": "Attiva"
   },
   "card": {
