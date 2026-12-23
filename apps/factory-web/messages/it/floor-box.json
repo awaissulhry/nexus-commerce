@@ -222,7 +222,7 @@
     "slow": "Aspetta alla stampante. È accesa?",
     "sent": "Inviata alla stampante. Non è uscito niente? Stampala di nuovo.",
     "old": "Questa etichetta non vale più. Stampane una nuova e mettila sopra la vecchia.",
-    "failed": "Non è stata stampata",
+    "failed": "Non è stata stampata.",
     "again": "Di nuovo",
     "print": "Stampa",
     "pdf": "Come PDF",

@@ -61,7 +61,8 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
               <strong>{several ? t('done.closedNo', { box: newest.carton.seq }) : t('done.title')}</strong>
               <span className="fw-px-sub">
                 {newest.carton.grossWeightKg ? <bdi>{`${floorNumber(Number.parseFloat(newest.carton.grossWeightKg), model.locale)} kg. `}</bdi> : null}
-                {t('done.put')}
+                {/* No label came out: there is none to put on it, and the red row says what to do. */}
+                {newest.label === 'failed' || newest.label === 'old' ? null : t('done.put')}
               </span>
             </span>
           </div>

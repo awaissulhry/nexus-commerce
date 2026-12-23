@@ -222,7 +222,7 @@
     "slow": "It waits at the printer. Is it on?",
     "sent": "Sent to the printer. Nothing came out? Print it again.",
     "old": "This label is not good any more. Print a new one, and put it over the old one.",
-    "failed": "It did not print",
+    "failed": "It did not print.",
     "again": "Again",
     "print": "Print",
     "pdf": "As a PDF",

@@ -336,7 +336,8 @@ describe('every case draws in the floor\'s three languages', () => {
     expect(html('two-labels')).not.toMatch(/fw-px-label[^]*?\d kg[^]*?<\/div>/)
     expect(html('done')).not.toContain('Two labels')
     // The new one did not print, or nobody printed it, or it is at another printer: the last one that comes out is the OLD one.
-    expect(html('two-labels-failed')).toContain('The old label may still come out. Throw it away.')
+    expect(html('two-labels-failed')).toMatch(/It did not print[^<]*\. The old label may still come out\. Throw it away\./)
+    expect(['done', 'label-failed'].map((id) => [html(id).includes('The box is closed'), html(id).includes('Put this label on it')])).toEqual([[true, true], [true, false]])
     expect(html('two-labels-failed')).not.toContain('The last one')
     expect((['printing', 'slow', 'sent', 'printed', 'failed', 'old', 'madePdf'] as const).map((label) => oldLabelSays(label, true))).toEqual(['done.two', 'done.two', 'done.two', 'done.two', 'done.oldComes', 'done.oldComes', 'done.twoPdf'])
     expect(oldLabelSays('printing', false)).toBe('done.oldComes')
