@@ -285,6 +285,14 @@ export const trayModeOf = (mode: ComposerMode): ComposerMode => (mode === 'porta
 /** What is written now goes to the customer, and this person's own files cannot go with it. */
 export const filesStay = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === false && draft.mode === 'portal' && !draft.forFloor
 
+/** The name in the empty box's hint, short enough for one line of a phone: whole words, never half of one. The tab above says it whole. */
+export function hintName(name: string): string {
+  if (name.length <= HINT_NAME) return name
+  const cut = name.slice(0, HINT_NAME + 1)
+  return (cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut.slice(0, HINT_NAME)).replace(/[\s,.;:&–-]+$/, '')
+}
+const HINT_NAME = 20
+
 /** What is written now goes to the customer, and of the record's files only this person's own new ones go with it. */
 export const ownFilesOnly = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === 'OWN' && draft.mode === 'portal' && !draft.forFloor
 
