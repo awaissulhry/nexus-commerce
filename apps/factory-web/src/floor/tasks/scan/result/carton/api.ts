@@ -8,6 +8,8 @@ import { cartonState, type CartonScanCard } from './model'
 
 const answer = z.object({
   carton: z.object({
+    /** Its order is only for named people, and this person is not named: what the garments are is left out. */
+    onlyNamed: z.boolean().optional(),
     shipmentNumber: z.string(),
     shipmentStatus: z.enum(['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED']),
     hold: z.object({ reason: z.string() }).nullable(),
@@ -44,7 +46,8 @@ export async function lookupCarton(api: ApiClient, code: string): Promise<Carton
       grossKg: carton.grossWeightKg,
       netKg: carton.netWeightKg,
       garments: carton.garments,
-      contents: carton.contents.map((content) => ({ label: `${content.styleCode} ${content.colourwayCode} ${content.size}`, quantity: content.quantity, batch: content.batchNumber, serials: content.serials })),
+      ...(carton.onlyNamed ? { onlyNamed: true } : {}),
+      contents: carton.contents.map((content) => ({ label: [content.styleCode, content.colourwayCode, content.size].filter(Boolean).join(' '), quantity: content.quantity, batch: content.batchNumber, serials: content.serials })),
     }
   } catch (error) {
     if (isApiError(error) && (error.kind === 'not_found' || error.kind === 'invalid')) return null

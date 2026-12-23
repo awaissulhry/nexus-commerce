@@ -29,7 +29,11 @@ export type Paper = z.infer<typeof paperSchema>
 const packerSchema = z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: instant })
 export type Packer = z.infer<typeof packerSchema>
 
+/** A box whose order is only for named people, and this person is not named: the office leaves out what it is and whose. Its own number stands for it. */
+const byNumber = <T extends { readonly onlyNamed?: boolean | undefined; readonly number: string; readonly customer: string }>(box: T): T => (box.onlyNamed ? { ...box, customer: box.number } : box)
+
 const row = {
+  onlyNamed: z.boolean().optional(),
   shipmentId: z.string(),
   number: z.string(),
   status: z.enum(['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED']),
@@ -49,7 +53,7 @@ const row = {
   paper: paperSchema.nullable(),
   contents: z.array(pieceSchema),
 }
-export const boxRowSchema = z.object(row)
+export const boxRowSchema = z.object(row).transform(byNumber)
 export type BoxRow = z.infer<typeof boxRowSchema>
 
 export const boxesSchema = z.object({ today: z.string(), here: z.boolean(), toPack: z.array(boxRowSchema), packed: z.array(boxRowSchema), waiting: z.number(), more: z.boolean() })
@@ -75,7 +79,7 @@ const boxSchema = z.object({
   lastPhoto: z.object({ id: z.string() }).nullable(),
   typedSizes: z.array(boxSizeSchema),
   openAgain: z.enum(OPEN_AGAIN).nullable(),
-})
+}).transform(byNumber)
 export type Box = z.infer<typeof boxSchema>
 
 const oneBox = { today: z.string(), box: boxSchema, bench: benchSchema }

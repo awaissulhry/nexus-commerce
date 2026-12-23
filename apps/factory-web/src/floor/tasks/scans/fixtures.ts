@@ -81,6 +81,8 @@ const CARD: BundleCard = {
 
 const WITH_UNPLANNED: BundleCard = { ...CARD, operations: [...CARD.operations, OP50] }
 /** B-W2b-105 (QHS-039): the work order's first piece is open at Op 20 on another bundle: this one waits. */
+/** As the server answers it: the names are empty. */
+const NAMED_CARD: BundleCard = { ...CARD, onlyNamed: true, bundle: { ...CARD.bundle, colourwayCode: '', colourwayName: '' }, workOrder: { ...CARD.workOrder, number: '', batchNumber: null, style: { code: '', name: '' } } }
 const FIRST_PIECE_HELD: BundleCard = { ...CARD, firstPiece: { heldOperationIds: ['op-20'], firstBundle: false, check: { id: 'fp-1', status: 'OPEN', outcome: null, workOrderOperationId: 'op-20' }, message: null, fix: null } }
 const EXTRA_CHOICES: ExtraChoices = {
   operations: [
@@ -216,6 +218,7 @@ export const designScreen = defineDesignScreen<OperationViewModel>({
     { id: 'ready', label: 'Ready to scan', model: model({ kind: 'scan' }), note: 'The ticket is the only input needed. A hardware scanner reads it anywhere on the screen; the camera and typing are the fallbacks.' },
     { id: 'ready-last', label: 'Ready to scan, last report on top', model: model({ kind: 'scan' }, { last: strip() }), note: 'The last report stays on top with its two ticks; its undo window closed with the next scan, so it offers "Ask a correction".' },
     { id: 'loading', label: 'Opening the bundle', model: model({ kind: 'loading', code: BUNDLE }) },
+    { id: 'named', label: 'An order only for named people, for who is not named', model: model(counts({ card: NAMED_CARD })), note: 'The ticket, how many and the size; not what it is or whose, and whom to ask.' },
     { id: 'loaded', label: 'Bundle loaded: all good, one tap', model: model(counts()), note: 'Good opens at the expected number (what Op 10 passed): Finish · 20 good is one tap (Owner answer F3). Enter = Finish.' },
     {
       id: 'pick',

@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { announceContract, completeContract, floorAsksContract, noteContract, tilesContract } from './contract'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { announceFile, completeFile, noteTiles, postFloorNote } from './notes'
 import { floorAsks } from './asks' // B-OF-034
 // owb-fl3 (S5 server B): Tell the office and the Me page.
@@ -21,6 +22,8 @@ import { announceChatFile, completeChatFile, deleteFloorMessage, okFloorMessage,
  * production.floorNote.post; a picture goes up when the network is back, before the note is sent.
  */
 export default defineRoutes('production.floornotes', manifest, async (app) => {
+  // Need to know: an ask reaches a whole team, or a role.
+  onlyForNamedPeople(app, '/production/floor-notes/asks')
   app.get('/production/floor-notes/tiles', { schema: tilesContract }, async () => noteTiles())
 
   // B-OF-034: the office's open asks for files this tablet answers (a photo with `askId` answers one).
