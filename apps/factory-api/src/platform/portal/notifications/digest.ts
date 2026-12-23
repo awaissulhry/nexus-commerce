@@ -48,6 +48,9 @@ export interface PartnerDigestResult {
   readonly failed: number
 }
 
+/** No mail carried it yet. One that failed told the person nothing: the next day's summary takes what stood in it (one try a day). */
+const NOT_CARRIED = { none: { outcome: { not: 'FAILED' } } } as const
+
 /** One tick over every active tenant (the cron's; tests call it with their clock). */
 export async function runPartnerDigests(options: PartnerDigestOptions): Promise<PartnerDigestResult> {
   const clock = options.clock ?? serverClock
@@ -63,7 +66,7 @@ export async function runPartnerDigests(options: PartnerDigestOptions): Promise<
       // The parties with a portal ON and the people of each who were told something not mailed yet.
       const waiting = await caller.withClient((client) =>
         client.notification.findMany({
-          where: { partyId: { not: null }, readAt: null, doneAt: null, createdAt: { gt: new Date(now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: now }, deliveries: { none: {} } },
+          where: { partyId: { not: null }, readAt: null, doneAt: null, createdAt: { gt: new Date(now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: now }, deliveries: NOT_CARRIED },
           distinct: ['userId'],
           select: { userId: true, partyId: true, companyId: true },
           take: 5000,
@@ -92,10 +95,11 @@ async function digestOf(
 ): Promise<'sent' | 'failed' | 'skip'> {
   const facts = await caller.withClient(async (client) => {
     const sentToday = await client.emailOutbound.findFirst({ where: { recordType: 'User', recordId: input.userId, templateKey: PORTAL_MAIL_TEMPLATES.digest, createdAt: { gte: input.dayStart } }, select: { id: true } })
-    if (sentToday) return null
+    // Tried today: sent, or it failed before there was a mail at all (no sender).
+    if (sentToday || (await client.notificationDelivery.findFirst({ where: { channel: 'EMAIL_DIGEST', at: { gte: input.dayStart }, notification: { userId: input.userId } }, select: { id: true } }))) return null
     const rows = await client.notification.findMany({
       // owr-s1-l48b: an item of a deleted chat group is not mailed (its door opens nothing; the row stays).
-      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: { none: {} }, AND: [notOnGoneGroups(await goneGroupIds(client))] },
+      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: NOT_CARRIED, AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
       select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, createdAt: true },

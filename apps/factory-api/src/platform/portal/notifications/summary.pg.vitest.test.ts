@@ -116,6 +116,36 @@ describe('a summary after something changed', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(mailsTo(who.email, 'portal.notification')).toEqual([])
   })
 
+  it('a summary, or a mail, that failed told nobody anything: the next day takes what stood in it, once; one try a day', async () => {
+    const who = await person([{ key: 'customer-buyer' }])
+    await told(who.id, { key: 'portal.production.cutting', label: 'the green jacket' })
+    const invoice = await told(who.id, { key: 'portal.invoice.issued', label: 'FT-MADE-UP-3', at: new Date(h.clock.now().getTime() - 60_000), record: { type: 'Invoice', id: newId() } })
+    h.ses.failNext = { httpStatus: 503, message: 'Service unavailable' }
+    await mailOf(invoice)
+    h.ses.failNext = { httpStatus: 503, message: 'Service unavailable' }
+    expect(await summaries()).toMatchObject({ failed: 1 })
+    expect([mailsTo(who.email, 'portal.notification'), mailsTo(who.email, 'portal.digest')]).toEqual([[], []])
+    // The row of the try carries the server's time; the summaries of this file go on another day.
+    await admin(`ALTER TABLE "NotificationDelivery" DISABLE TRIGGER USER`)
+    await admin(`UPDATE "NotificationDelivery" SET at = $2 WHERE channel = 'EMAIL_DIGEST' AND "notificationId" IN (SELECT id FROM "Notification" WHERE "userId" = $1)`, [who.id, h.clock.now()])
+    await admin(`ALTER TABLE "NotificationDelivery" ENABLE TRIGGER USER`)
+    await summaries()
+    expect(mailsTo(who.email, 'portal.digest')).toEqual([])
+    const today = h.clock.now()
+    try {
+      const next = new Date(today.getTime() + 24 * HOUR)
+      while ([0, 6].includes(next.getUTCDay())) next.setTime(next.getTime() + 24 * HOUR)
+      h.clock.set(next)
+      await summaries()
+      const [text, ...more] = mailsTo(who.email, 'portal.digest')
+      expect(more).toEqual([])
+      expect(text).toMatch(/Cutting has started/)
+      expect(text).toContain('FT-MADE-UP-3')
+    } finally {
+      h.clock.set(today)
+    }
+  })
+
   it('two companies of ours, the access to one ended: the summary of the other goes all the same', async () => {
     const [ended, open] = [tenant.companies[1]!.id, tenant.companies[0]!.id]
     const who = await person([{ key: 'customer-buyer', companyIds: [open] }, { key: 'customer-viewer', companyIds: [ended] }])
