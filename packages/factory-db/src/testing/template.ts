@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import pg from 'pg'
-import type { Migration } from '../policies'
+import { POLICY_MIGRATION_HEADER, type Migration } from '../policies'
 import { testKitApplicationName, withMigrationLock } from './migration-lock'
 
 /**
@@ -20,6 +20,9 @@ import { testKitApplicationName, withMigrationLock } from './migration-lock'
  *            DATABASE, renamed to factory_tpl_<hash>, then marked IS_TEMPLATE true ALLOW_CONNECTIONS false. Only a holder
  *            of the lock builds, so a _b… database seen under the lock was left by a crashed build: it is dropped first,
  *            and so is a factory_tpl_<hash> that a crash left unmarked. A build that fails drops its own _b… database.
+ *   rights   every generated policy migration writes all rights and walls anew, so only the newest one counts. The ones between the first (it
+ *            makes the roles, which later folders name) and the newest are left out: 217 of 218, nine tenths of the build's time. The kit's
+ *            own test compares a template with a database migrated from every folder (FACTORY_PG_TEST_TEMPLATE=off).
  *   compact  the policy migrations drop and create every policy again, so the catalogs end up mostly dead rows (a
  *            migrated database is ~175 MB, pg_policy alone ~115 MB). Every copy writes all of it again (WAL and data),
  *            and on the shared local server that I/O is what every test pays for. So the build ends with VACUUM FULL of
@@ -38,7 +41,7 @@ export const TEMPLATE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const BUILT = /\bbuilt (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)/
 const UNDEFINED_DATABASE = '3D000'
 /** How a template is built; part of its hash, so a template built another way is never reused. */
-export const TEMPLATE_RECIPE = 'nexus factory test template 2 (catalogs compacted)'
+export const TEMPLATE_RECIPE = 'nexus factory test template 3 (catalogs compacted, the rights once)'
 
 /** The first 16 hex of the sha256 of TEMPLATE_RECIPE and every migration's folder name and SQL, in the order given. */
 export function migrationsHash(migrations: readonly Migration[]): string {
@@ -108,6 +111,13 @@ async function dropUnused(root: pg.Client, database: string, why: string): Promi
   }
 }
 
+/** What a template is built from: every migration but the generated policy migrations between the first and the newest (`rights` above). */
+export function templateMigrations(migrations: readonly Migration[]): Migration[] {
+  const rights = migrations.filter((migration) => migration.sql.startsWith(POLICY_MIGRATION_HEADER))
+  const between = new Set(rights.slice(1, -1))
+  return migrations.filter((migration) => !between.has(migration))
+}
+
 /** Builds factory_tpl_<hash>; the caller holds the migration lock, and `signal` aborts when it is lost. */
 async function buildTemplate(options: TemplateOptions, template: string, signal: AbortSignal): Promise<void> {
   const { root, server, migrations } = options
@@ -134,7 +144,7 @@ async function buildTemplate(options: TemplateOptions, template: string, signal:
     builder.on('error', () => {})
     try {
       await builder.connect()
-      for (const migration of migrations) {
+      for (const migration of templateMigrations(migrations)) {
         signal.throwIfAborted()
         try {
           await builder.query(migration.sql)
