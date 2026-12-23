@@ -31,6 +31,11 @@
   font-size: 1.125rem;
 }
 
+.fw-hurt-how {
+  min-height: 1.5em;
+  font-weight: 600;
+}
+
 .fw-hurt-note {
   margin: 0;
   color: var(--nds-text-muted);

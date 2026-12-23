@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
-import { AIM_MS, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, pointerDown, type Hands } from './stray'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startSiren } from './siren'
+import { AIM_MS, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, type Hands } from './stray'
 
 /** The page "Someone is hurt" opens over what a person is doing: none of it is an answer. */
 
@@ -45,6 +46,21 @@ describe('a key', () => {
     expect(type(ready, [['a', 3_300], ['Enter', 5_000]]).took).toEqual([])
   })
 
+  it('Tab answers nothing, so it never puts the pause back: whoever presses it again and again in a hurry gets to the button', () => {
+    const hurry = Array.from({ length: 14 }, (_, index) => ['Tab', 100 + index * 200] as const)
+    expect(type(handsAt(T), [...hurry, ['Enter', 3_000]]).took.at(-1)).toBe('Enter')
+  })
+
+  it('what did not count is said, so nobody who wants to come gets silence; what counts says nothing', () => {
+    expect(handsAt(T).said).toBe(false)
+    for (const key of ['a', 'Enter', ' ', 'Tab']) expect(type(handsAt(T), [[key, 500]]).hands.said, key).toBe(true)
+    // The cursor stands on the page: Enter has nothing to press.
+    expect(type(handsAt(T), [['Enter', 4_000]]).hands.said).toBe(true)
+    expect(type(handsAt(T), [['Tab', 4_000], ['Enter', 4_300]]).hands.said).toBe(false)
+    expect(pointerDown(handsAt(T), T + 300).said).toBe(true)
+    expect(pointerDown(handsAt(T), T + 1_500).said).toBe(false)
+  })
+
   it('Escape closes the page only once the keys count, so nobody closes it unseen', () => {
     expect(type(handsAt(T), [['Escape', 300]]).took).toEqual([])
     expect(type(handsAt(T), [['Escape', 3_000]]).took).toEqual(['Escape'])
@@ -52,10 +68,22 @@ describe('a key', () => {
 })
 
 describe('a click', () => {
-  it('counts at once, but not one whose press began before the page, or in the moment it opened', () => {
+  it('counts after the first second, but not one whose press began before the page', () => {
     expect(clickCounts(handsAt(T), true)).toBe(false)
-    expect(clickCounts(pointerDown(handsAt(T), T + 60), true)).toBe(false)
+    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at), true), String(at)).toBe(false)
     expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS), true)).toBe(true)
+  })
+  it('of a person who taps on and on: the taps that go on from the first second do not count either, a new one after a moment does', () => {
+    // A person types on a phone, the keyboard goes away, and every tap lands at the bottom, where the answer is.
+    let hands = handsAt(T)
+    for (let at = 150; at <= 2_400; at += 250) {
+      hands = pointerDown(hands, T + at)
+      expect(clickCounts(hands, true), String(at)).toBe(false)
+    }
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1), true)).toBe(false)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS), true)).toBe(true)
+    // Whoever hammers on the button because they want to come gets through.
+    expect(clickCounts(pointerDown({ ...hands, lastPressAt: T + 2_900 }, T + PRESS_LIMIT_MS), true)).toBe(true)
   })
   it('of a screen reader has no press of a pointer: it is meant', () => {
     expect(clickCounts(handsAt(T), false)).toBe(true)
@@ -69,7 +97,9 @@ describe('a click', () => {
 it('the page takes the cursor itself and gives it to no answer', () => {
   const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
   expect(view).toContain('initialFocus="dialog"')
-  expect(view).toContain('useStray(')
+  expect(view).toContain('const said = useStray(model.key)')
+  // Everybody is called anew every two minutes: that is the same page, and swallows no press that is being made.
+  expect(readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')).toContain("key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`")
   expect(view).not.toMatch(/autofocus/i)
 })
 
@@ -85,4 +115,43 @@ it('on the floor a call takes no cursor: it stands at the top of the page, and o
   const floor = new URL('../../../../floor/', import.meta.url)
   for (const file of ['calls/view/CallsStrip.tsx', 'calls/view/DeviceHurtCard.tsx', 'alarm/view/AloneNoticeCard.tsx', 'alarm/view/AlarmView.tsx', 'alarm/view/OpenedLine.tsx']) expect(readFileSync(new URL(file, floor), 'utf8'), file).not.toMatch(/autofocus|\.focus\(/i)
   expect(readFileSync(new URL('calls/view/HelpedWindow.tsx', floor), 'utf8').match(/autoFocus onClick=\{(\w+)\}/)?.[1]).toBe('onNotYet')
+})
+
+describe('the siren', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  it('of a page nobody has touched tries again on each beat: a key that the page swallowed starts it too', async () => {
+    vi.useFakeTimers()
+    let touched = false
+    let notes = 0
+    class Sound {
+      state = 'suspended'
+      currentTime = 0
+      destination = {}
+      resume = async () => {
+        if (!touched) throw new Error('nobody touched the page')
+        this.state = 'running'
+      }
+      close = async () => undefined
+      createGain = () => ({ gain: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }, connect: (to: unknown) => to })
+      createOscillator = () => ({ type: '', frequency: { value: 0 }, connect: (to: unknown) => to, start: () => void (notes += 1), stop: () => undefined })
+    }
+    vi.stubGlobal('window', { AudioContext: Sound, setInterval, clearInterval, addEventListener: () => undefined, removeEventListener: () => undefined })
+    const silent: boolean[] = []
+    const stop = startSiren((is) => silent.push(is))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(notes).toBe(0)
+    expect(silent.at(-1)).toBe(true)
+    // The browser counts a press as a touch, whoever stops its event.
+    touched = true
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(notes).toBeGreaterThan(0)
+    expect(silent.at(-1)).toBe(false)
+    stop()
+    const then = notes
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(notes).toBe(then)
+  })
 })

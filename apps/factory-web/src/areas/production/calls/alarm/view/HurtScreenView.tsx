@@ -9,7 +9,7 @@ import { useStray } from '../use-stray'
 import '../hurt-screen.css'
 
 export interface HurtScreenModel {
-  /** Which call, and which of its moments: what the hands were doing when it came is no answer to it. */
+  /** Which call, and whether nobody came or nobody is there: another one is another page, and what the hands were doing is no answer to it. */
   readonly key: string
   /** Where they are; null: nobody knows it yet. */
   readonly place: string | null
@@ -33,7 +33,7 @@ export interface HurtScreenModel {
  */
 export function HurtScreenView({ model, actions }: { model: HurtScreenModel; actions: { readonly onCome: () => void; readonly onOpen: () => void; readonly onClose: () => void } }) {
   const t = useT('office-hurt-alarm')
-  useStray(model.key)
+  const said = useStray(model.key)
   return (
     <Modal
       open
@@ -67,6 +67,10 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
         <p className="fw-hurt-line">{t('call', { number: model.number })}</p>
         {model.failed ? <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} /> : null}
         {model.silent ? <Banner tone="warning" icon={<VolumeX size={16} aria-hidden />} title={t('sound')} /> : null}
+        {/* Whoever pressed and nothing happened reads how. Its place is kept, so nothing moves under a finger. */}
+        <p className="fw-hurt-line fw-hurt-how" role="status">
+          {said ? t('how') : null}
+        </p>
         <p className="fw-hurt-note">{t('closeHint')}</p>
       </div>
     </Modal>
