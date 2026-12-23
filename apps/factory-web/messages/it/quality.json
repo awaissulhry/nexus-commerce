@@ -523,11 +523,11 @@
         "grade": "Classifica ogni riga ricevuta.",
         "note": "Una nota sulla condizione è al massimo di 1000 caratteri.",
         "refused": "L'ispezione del reso non è stata registrata",
-        "which": "Dire che cosa è giusto: la causa o le parole."
+        "which": "Di’ che cosa è giusto: la causa o le tue parole."
       },
-      "which": "È scelto «Nessun difetto» e le parole dicono un difetto: che cosa è giusto?",
-      "noFaultStands": "Nessun difetto: le parole restano",
-      "otherCause": "C’è un difetto: scegliere la causa"
+      "which": "Hai scelto «Nessun difetto» e hai scritto di un difetto: che cosa è giusto?",
+      "noFaultStands": "Nessun difetto: le mie parole restano",
+      "otherCause": "C’è un difetto: scelgo la causa"
     },
     "due": "Entro",
     "dueHint": "Facoltativo: entro quando va ispezionata. La lista del banco lo dice.",

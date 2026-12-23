@@ -18,6 +18,8 @@ import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { finishedPlaces } from '../finished/post'
+import { heldAtPlaces } from '../transfers/transfers'
 // This file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -491,6 +493,25 @@ describe('a finished garment on a hold place', { timeout: 120_000 }, () => {
     expect(page.body).toContain('warehouse/HOLD_PLACE')
     expect((await refused('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: JACKET, locationId: A.hold, direction: 'OUT', quantity: '1', note: 'It lies on the shelf (made-up).' }, 409)).paths).toContain('warehouse/HOLD_PLACE')
     expect((await refused('warehouse', 'POST', '/inventory/counts', { siteId: A.siteA1, locationId: A.hold, note: 'Made-up.', lines: [{ itemId: JACKET, counted: '2' }] }, 409)).paths).toContain('warehouse/HOLD_PLACE')
+    const pick = `/inventory/picking/work-orders/${A.workOrder}/issue`
+    // Work whose list of materials names the garment (a set, a garment that is finished again): it is given from a shelf, not from there.
+    const needed = newId()
+    await past(`INSERT INTO "WorkOrderMaterial" SELECT (jsonb_populate_record(NULL::"WorkOrderMaterial", to_jsonb(m) || jsonb_build_object('id', $1::text, 'itemId', $2::text))).* FROM "WorkOrderMaterial" m WHERE m."itemId" = $3 AND m."workOrderId" = $4 LIMIT 1`, [needed, JACKET, ZIP, A.workOrder])
+    await adjust(SHELF, '1', { itemId: JACKET })
+    const given = await call('warehouse', 'POST', pick, { itemId: JACKET, quantity: '1', fromLocationId: A.hold, overIssueReason: 'Made-up.' })
+    expect([given.statusCode, given.body]).toEqual([409, expect.stringContaining('warehouse/HOLD_PLACE')])
+    await past(`DELETE FROM "WorkOrderMaterial" WHERE id = $1`, [needed])
+    await adjust(SHELF, '1', { itemId: JACKET, direction: 'OUT' })
+    // Wherever the hold place stands: inside the finished goods it is no finished-goods place, nor is what stands inside it.
+    const [inner, cage] = [newId(), newId()]
+    await past(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, "parentId") VALUES ($1, $3, $4, $5, 'FG-2-HOLD', 'cage', 'QUARANTINE', $6), ($2, $3, $4, $5, 'FG-2-HOLD-1', 'cage, shelf 1', 'BIN', $1)`, [cage, inner, A.tenant, A.companyA, A.siteA1, SHELF])
+    const good = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => finishedPlaces(client, A.siteA1))
+    // To another plant it does not go from there either: the transfer asks for the place, whatever lies on it (its lines and its departure).
+    const held = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => heldAtPlaces(client, [{ locationId: A.hold, lotId: null, hideId: null }, { locationId: SHELF, lotId: null, hideId: null }]))
+    expect([...held]).toEqual([0])
+    expect(good.map((place) => place.id)).toContain(SHELF)
+    expect(good.map((place) => place.id).filter((id) => [cage, inner].includes(id))).toEqual([])
+    await past(`DELETE FROM "Location" WHERE id IN ($1, $2)`, [inner, cage])
     const kind = (await admin<{ version: number }>(`SELECT version FROM "Location" WHERE id = $1`, [A.hold]))[0]!
     expect((await refused('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, { version: kind.version, kind: 'BIN' }, 409)).paths).toContain('refusal/HOLD_GOODS_THERE')
     expect([await at(A.hold), await at(SHELF)]).toEqual([3, 0])

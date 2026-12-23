@@ -467,6 +467,7 @@ export async function issueInCommand(
     moves = await postMoves(tools, drafts, {
       key,
       issuePath: () => path,
+      byHand: true,
       periodLockOverride: body.periodLockOverride,
       // owr-ov-f: this issue's warnings, passed with the ledger's own (a blocked place, a lot's concession) in one answer.
       ...(offers ? { override: body.override ?? null, checks } : {}),

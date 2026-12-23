@@ -163,7 +163,7 @@ export interface PostOptions {
    */
   readonly holdSaid?: boolean
   /**
-   * A person moves, corrects or counts goods by hand (also when such a move is taken back): a finished garment leaves a hold place only by the
+   * A person moves, corrects, counts or gives goods by hand (to a work order, to a workshop; also when such a move is taken back): a finished garment leaves a hold place only by the
    * word that a material needs, too. Left out: the garment's own act moves it (its inspection, its return, its shipment), by its own rules.
    */
   readonly byHand?: boolean
