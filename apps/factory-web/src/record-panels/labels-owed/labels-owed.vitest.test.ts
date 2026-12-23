@@ -23,6 +23,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   printerFailed: false,
   elsewhere: [],
   toLook: 0,
+  looks: [],
   looked: [],
   may: { print: true, elsewhere: true, look: true },
   ...extra,
@@ -63,9 +64,9 @@ describe('labels still to print', () => {
   })
 
   it('from elsewhere: the reason is one press, or own words; how many is asked only of several', () => {
-    const open = draw([line()], { draft: { cellId: 'cell-1', quantity: '2', reason: '' } })
+    const open = draw([line()], { draft: { act: 'elsewhere', serialIds: [], cellId: 'cell-1', quantity: '2', reason: '' } })
     for (const words of ['Where is the label from?', 'How many garments', 'It was sewn in before.', 'The customer puts its own on.', 'In your words']) expect(open).toContain(words)
-    expect(draw([line({ owed: 1, unlabelled: 1 })], { draft: { cellId: 'cell-1', quantity: '1', reason: '' } })).not.toContain('How many garments')
+    expect(draw([line({ owed: 1, unlabelled: 1 })], { draft: { act: 'elsewhere', serialIds: [], cellId: 'cell-1', quantity: '1', reason: '' } })).not.toContain('How many garments')
     expect([quantityOf('2', 2), quantityOf('3', 2), quantityOf('0', 2), quantityOf('1.5', 2), quantityOf('', 2)]).toEqual([2, null, null, null, null])
     expect([reasonHeld('  a '), reasonHeld('Sewn in')]).toEqual([true, false])
   })
@@ -82,12 +83,35 @@ describe('labels still to print', () => {
     const html = draw([later])
     for (const words of ['Labels to look at', '2 labels came after the check. Put them on the garments, then press:', 'The labels are on and good']) expect(html).toContain(words)
     expect(html).not.toContain('Print the')
-    expect(html.match(/<button/g)).toHaveLength(1)
+    // Good, or not good: two buttons, and nothing else to say. Who may not print has the one.
+    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(html).toContain('Not good…')
+    expect(draw([{ ...later, may: { print: false, elsewhere: false, look: true } }])).not.toContain('Not good…')
     expect(draw([line({ owed: 0, unlabelled: 0, toLook: 1, may: { print: true, elsewhere: true, look: false } })])).not.toContain('<button')
-    const said = draw([line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 1 }] })], {}, 'it')
+    const said = draw([line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 1, by: 'Seed Person', mine: false }] })], {}, 'it')
     expect(said).toContain('Etichette guardate')
-    expect(said).toContain('1 etichetta è sul capo ed è a posto.')
+    expect(said).toContain('1 etichetta è sul capo ed è a posto. Seed Person, 22/12 11:00')
     expect(said).toContain('Annulla')
+  })
+
+  it('not good: one reason prints it again; how many only of several, and which ones where each garment has its number', () => {
+    const later = line({ owed: 0, unlabelled: 0, toLook: 2 })
+    const why = draw([later], { draft: { act: 'notGood', serialIds: [], cellId: 'cell-1', quantity: '2', reason: '' } })
+    for (const words of ['What is wrong with the label?', 'How many garments', 'It cannot be read.', 'It is damaged.', 'It is lost.', 'Print it again']) expect(why).toContain(words)
+    expect(why).not.toContain('It was sewn in before.')
+    const numbered = line({ owed: 0, unlabelled: 0, tracking: 'SERIAL', toLook: 2, looks: [{ id: 's-1', serial: 'SN-1' }, { id: 's-2', serial: 'SN-2' }], may: { print: true, elsewhere: false, look: true } })
+    const which = draw([numbered], { draft: { act: 'notGood', serialIds: ['s-2'], cellId: 'cell-1', quantity: '2', reason: '' } })
+    for (const words of ['Which garment?', 'SN-1', 'SN-2']) expect(which).toContain(words)
+    expect(which).not.toContain('How many garments')
+    expect(which).toContain('aria-pressed="true"')
+  })
+
+  it('a long list says its first lines, and the rest with one press', () => {
+    const many = Array.from({ length: 8 }, (_, index) => line({ workOrderSizeId: `cell-${index}`, size: String(40 + index), owed: 0, unlabelled: 0, toLook: 1 }))
+    const html = draw(many)
+    expect(html.match(/<li>/g)).toHaveLength(5)
+    expect(html).toContain('Show all 8 lines')
+    expect(draw(many.slice(0, 5))).not.toContain('Show all')
   })
 
   it('a label that does not print now says why, with the way to it for who may', () => {

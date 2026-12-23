@@ -402,9 +402,9 @@ describe('the page', () => {
     const coming = { value: [checkBasket({ check: { rights: { ...rights, waits: [LABEL], labelToCome: true }, standing: null } })], problem: null }
     // A paper is missing: the press prints no label yet, and nobody can look at one.
     const paper = { value: [checkBasket({ check: { rights: { ...rights, waits: [PAPER], labelToCome: true }, standing: null } })], problem: null }
-    expect(page({ chosen: ['bnd-1'], baskets: paper, draft: NEW_DRAFT })).toContain('its label is still to come')
-    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT })).toContain('Not on this garment: its label is still to come. You are asked when it is there.')
-    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT, labelReason: 'The label is on the garment already.' })).not.toContain('its label is still to come')
+    expect(page({ chosen: ['bnd-1'], baskets: paper, draft: NEW_DRAFT })).toContain('It is not on the garment yet')
+    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT })).toContain('Look at it once when it is sewn in, with one press.')
+    expect(page({ chosen: ['bnd-1'], baskets: coming, draft: NEW_DRAFT, labelReason: 'The label is on the garment already.' })).not.toContain('It is not on the garment yet')
     // A number on each garment: no reason passes it; the label is made here, in one press.
     const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId, said) => createElement('li', null, said, createElement('button', { type: 'button' }, `Make the standard label (${styleId})`)) })
     expect(numbered).toContain('Each garment of this product has its own number, and the label carries it.')

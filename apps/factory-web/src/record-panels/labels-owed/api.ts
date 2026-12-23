@@ -21,7 +21,10 @@ const lineSchema = z.object({
   elsewhere: z.array(z.object({ id: z.string(), quantity: z.number(), reason: z.string(), at: z.string() })),
   /** Went without their label, have it now, and nobody looked at it yet; and what was said of it today, press by press. */
   toLook: z.number(),
-  looked: z.array(z.object({ at: z.string(), quantity: z.number() })),
+  /** Garments with a number of their own: which ones are to be looked at. */
+  looks: z.array(z.object({ id: z.string(), serial: z.string() })),
+  /** `by`: for the office, where the site names its people; `mine`: this reader said it. */
+  looked: z.array(z.object({ at: z.string(), quantity: z.number(), by: z.string().nullable(), mine: z.boolean() })),
   may: z.object({ print: z.boolean(), elsewhere: z.boolean(), look: z.boolean() }),
 })
 export type OwedLine = z.infer<typeof lineSchema>
@@ -52,6 +55,17 @@ export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: st
 
 export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly bundleId?: string; readonly shipmentId?: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
   api.request('POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
+
+/** "Not good": the label is printed again, with the reason, and is looked at when it is there. */
+export interface NotGoodBody {
+  readonly workOrderSizeId: string
+  readonly bundleId?: string
+  readonly shipmentId?: string
+  readonly quantity: number
+  readonly serialIds?: readonly string[]
+  readonly reason: string
+}
+export const printNotGood = (api: ApiClient, body: NotGoodBody, idempotencyKey: string): Promise<OwedPrinted> => api.request('POST', '/production/serials/owed/not-good', { body, schema: owedPrintedSchema, idempotencyKey })
 
 /** "The label is on and good", for the garments on the card that went without it. */
 export const lookedSchema = z.object({ quantity: z.number(), at: z.string() })

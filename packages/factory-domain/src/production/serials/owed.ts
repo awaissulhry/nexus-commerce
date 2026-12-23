@@ -373,8 +373,15 @@ export const ELSEWHERE_REASONS: readonly { readonly code: string; readonly words
 /** "It was sewn in before": who says it has the label before them. Every other word is of a label that may still come. */
 export const saysItWasSewnIn = (reason: string): boolean => ELSEWHERE_REASONS.find(({ code }) => code === 'SEWN_IN')!.words.en === reason.trim()
 
+/** "Not good": why a label is printed again, with one tap (or a person's own words). */
+export const NOT_GOOD_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([
+  { code: 'UNREADABLE', words: { en: 'It cannot be read.', it: 'Non si legge.', ur: 'یہ پڑھا نہیں جاتا۔' } },
+  { code: 'DAMAGED', words: { en: 'It is damaged.', it: 'È rovinata.', ur: 'یہ خراب ہو گیا ہے۔' } },
+  { code: 'LOST', words: { en: 'It is lost.', it: 'Si è persa.', ur: 'یہ گم ہو گیا ہے۔' } },
+])
+
 /** A reason in the reader's language: one of the fixed ones (of the release, or of this list), else as it was written. */
 export function elsewhereWords(reason: string, language: string | null | undefined): string {
   const lang = language === 'it' || language === 'ur' ? language : 'en'
-  return [...ELSEWHERE_REASONS, ...LABEL_REASONS].find(({ words }) => words.en === reason)?.words[lang] ?? reason
+  return [...ELSEWHERE_REASONS, ...NOT_GOOD_REASONS, ...LABEL_REASONS].find(({ words }) => words.en === reason)?.words[lang] ?? reason
 }

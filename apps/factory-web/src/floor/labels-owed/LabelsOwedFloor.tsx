@@ -6,7 +6,7 @@ import type { LabelsOwedRead, OwedSubject, OwedWait } from '../../record-panels/
 import { WithMessages } from '../../record-panels/i18n'
 import { floorStepUp } from '../tasks/shared/step-up'
 import type { TaskProblem } from '../tasks/shared/task-api'
-import { printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
+import { printNotGood, printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
 import { FLOOR_OWED_NS, OwedCard, type OwedCardAction, type OwedCardModel, type OwedSheet } from './view/OwedCard'
 
 /**
@@ -79,6 +79,22 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     await again()
   }
 
+  /** "Not good": printed again with the reason; it stays to be looked at. Pressed again after a lost answer it is the same act. */
+  const printAgain = async (now: OwedSheet, reason: string) => {
+    const { workOrderSizeId, tracking } = now.line
+    const named = tracking === 'SERIAL' ? now.serialIds : []
+    const act = `${workOrderSizeId}.again.${named.join()}.${now.quantity}.${reason}`
+    const key = keys.current.get(act) ?? newIdempotencyKey()
+    keys.current.set(act, key)
+    setSheet({ ...now, busy: true })
+    const answer = await printNotGood(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: named.length || now.quantity, ...(named.length > 0 ? { serialIds: named } : {}), reason }, key)
+    if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(act)
+    setSheet(null)
+    setWaits(answer.ok ? answer.value.waits : [])
+    setSaid(answer.ok ? (answer.value.problem ? { key: 'printer', count: 0 } : answer.value.printed > 0 ? { key: 'again', count: answer.value.printed } : null) : saidOf(answer.problem))
+    await again()
+  }
+
   const onAction = async (action: OwedCardAction) => {
     if (action.type === 'print') {
       if (busy) return
@@ -111,13 +127,15 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       await again()
       return setBusy(null)
     }
-    if (action.type === 'open') return setSheet({ line: action.line, quantity: action.line.owed, stage: 'reason', busy: false, pinProblem: null })
+    if (action.type === 'open') return setSheet({ act: action.act, line: action.line, quantity: action.act === 'notGood' ? action.line.toLook : action.line.owed, serialIds: action.line.looks.length === 1 ? action.line.looks.map((look) => look.id) : [], stage: 'reason', busy: false, pinProblem: null })
     if (action.type === 'close') {
       signing.current = null
       return setSheet(null)
     }
     if (!sheet || sheet.busy) return
-    if (action.type === 'quantity') return setSheet({ ...sheet, quantity: Math.min(Math.max(1, action.quantity), sheet.line.owed) })
+    if (action.type === 'quantity') return setSheet({ ...sheet, quantity: Math.min(Math.max(1, action.quantity), sheet.act === 'notGood' ? sheet.line.toLook : sheet.line.owed) })
+    if (action.type === 'garment') return setSheet({ ...sheet, serialIds: sheet.serialIds.includes(action.serialId) ? sheet.serialIds.filter((id) => id !== action.serialId) : [...sheet.serialIds, action.serialId] })
+    if (action.type === 'reason' && sheet.act === 'notGood') return printAgain(sheet, action.reason)
     if (action.type === 'reason') {
       signing.current = { reason: action.reason, key: newIdempotencyKey() }
       return send(sheet)

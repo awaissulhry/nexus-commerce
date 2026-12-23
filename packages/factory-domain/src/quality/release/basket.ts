@@ -102,11 +102,10 @@ export function labelReasonWords(reason: string, language: string | null | undef
 export const labelsMissing = (facts: ReleaseFacts, garments: number): boolean => (facts.tracking === 'SERIAL' ? facts.serials.available < garments : facts.labels.printed < facts.cell.netReleased + garments)
 
 /**
- * The garments have no label now and this signature prints none: it cannot be printed, or something else holds the release that would print it
- * (a paper, a second person). Whoever signs can look at no label, so its points are asked when it is there (production/serials/owed). A style
- * with a serial for each garment is not released without its label. `printsNow`: the same press releases, and prints it.
+ * The garments have no label now: whoever signs can look at none, also where the same press prints it a moment later. Its points are asked once,
+ * when it is sewn in ("The label is on and good", production/serials/owed).
  */
-export const labelStillToPrint = (facts: ReleaseFacts, garments: number, printsNow: boolean): boolean => facts.tracking === 'BATCH' && labelsMissing(facts, garments) && !printsNow
+export const labelStillToPrint = labelsMissing
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
 

@@ -121,7 +121,7 @@ async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: str
  * What the release of this basket would wait for if its check were signed now: the press's own gate, asked before the signature, so that a
  * person signs a sentence that is true and the paper can be added first. A label nobody can print here is among them.
  */
-async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number }, makers: Makers, secondName: boolean): Promise<Pick<CheckRights, 'waits' | 'labelToCome'>> {
+async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number }, makers: Makers): Promise<Pick<CheckRights, 'waits' | 'labelToCome'>> {
   const context = inspectorOf(caller)
   const pre = await preRead(caller, header, null)
   const gate = await caller.withClient(async (db: Reader) =>
@@ -129,8 +129,7 @@ async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { 
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, basket.garments)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaitsAhead(gate.facts, basket.garments))), ...(label ? [label] : [])]
-  // The press prints the label only when it releases too: a paper that is missing, or a second person, leaves it for later.
-  const labelToCome = labelStillToPrint(gate.facts, basket.garments, waits.length === 0 && !secondName)
+  const labelToCome = labelStillToPrint(gate.facts, basket.garments)
   if (waits.length === 0) return { waits: [], labelToCome }
   const peopleOf = await peopleFor(caller, header, { inspectionId: null, inspector: pre.releaser, codes: waits.map((wait) => wait.code) })
   return { waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)), labelToCome }
@@ -146,7 +145,7 @@ export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, 
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   const makers = mayPass ? await caller.withClient((db: Reader) => makersOf(db, header.id)) : null
   const secondName = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0
-  const ahead = makers && basket.here && basket.garments > 0 ? await waitsAhead(caller, header, basket, makers, secondName) : { waits: [], labelToCome: false }
+  const ahead = makers && basket.here && basket.garments > 0 ? await waitsAhead(caller, header, basket, makers) : { waits: [], labelToCome: false }
   return {
     mayPass,
     mayOverFault: mayPass && mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header),

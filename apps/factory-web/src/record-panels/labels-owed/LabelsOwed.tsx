@@ -9,7 +9,7 @@ import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
-import { printLabelsOwed, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
+import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
 
@@ -122,6 +122,16 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       await changed()
     })
 
+  const again = (line: OwedLine, body: { readonly quantity: number; readonly reason: string; readonly serialIds?: readonly string[] }) =>
+    act(`${line.workOrderSizeId}.again`, async (key) => {
+      const answer = await printNotGood(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), ...body }, key)
+      setDraft(null)
+      setWaits(answer.waits)
+      if (answer.printed > 0) toast(t('said.again', { count: answer.printed }), 'success')
+      if (answer.problem) setProblem('printer')
+      await changed()
+    })
+
   const onAction = (action: LabelsOwedAction) => {
     switch (action.type) {
       case 'look':
@@ -137,7 +147,10 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       case 'printAll':
         return void print('all', printable(read?.lines ?? []).workOrders)
       case 'open':
-        return setDraft({ cellId: action.line.workOrderSizeId, quantity: String(saidOf(action.line)), reason: '' })
+        // One garment alone needs no choice: it is the one.
+        return setDraft({ act: action.act, cellId: action.line.workOrderSizeId, quantity: String(action.act === 'notGood' ? action.line.toLook : saidOf(action.line)), serialIds: action.line.looks.length === 1 ? action.line.looks.map((look) => look.id) : [], reason: '' })
+      case 'again':
+        return void again(action.line, { quantity: action.quantity, reason: action.reason, ...(action.serialIds.length > 0 ? { serialIds: action.serialIds } : {}) })
       case 'draft':
         return setDraft(action.draft)
       case 'close':

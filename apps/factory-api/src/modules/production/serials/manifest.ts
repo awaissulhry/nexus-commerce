@@ -16,6 +16,7 @@ export const manifest = defineManifest({
   'POST /production/serials/owed/elsewhere': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/serials/owed/elsewhere/:noteId/undo': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/serials/owed/looked': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
+  'POST /production/serials/owed/not-good': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'POST /production/serials/owed/looked/undo': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'GET /production/serials/work-orders/:workOrderId': { audiences: ['office', 'floor'], permission: 'production.serials', scope: 'record' },
   'GET /production/serials/scan': { audiences: ['office', 'floor'], permission: 'production.serials', scope: 'record' },

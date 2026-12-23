@@ -25,6 +25,9 @@ export const reasonHeld = (reason: string): boolean => reason.trim().length < RE
 /** Of how many garments "from elsewhere" is said first: those still here, else those that left. */
 export const saidOf = (line: Pick<OwedLine, 'owed' | 'left'>): number => (line.owed > 0 ? line.owed : line.left)
 
+/** How many lines stand on the card before "Show all": the company's list may be long. */
+export const LINES_SHOWN = 5
+
 /** "How many" as typed: a whole number from 1 to those without a label; else null. */
 export function quantityOf(text: string, owed: number): number | null {
   const value = /^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : 0

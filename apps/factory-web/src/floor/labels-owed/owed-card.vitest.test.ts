@@ -33,6 +33,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   printerFailed: false,
   elsewhere: [],
   toLook: 0,
+  looks: [],
   looked: [],
   may: { print: true, elsewhere: true, look: true },
   ...extra,
@@ -80,19 +81,22 @@ describe('labels still to print, on the floor', () => {
   it('a label that came after the check: put it on, then one tap says that it is on and good; the tap can be taken back', () => {
     const later = line({ owed: 0, unlabelled: 0, toLook: 1 })
     for (const words of ['1 garment: put its label on', 'Seed suit · Black 50', 'The label is on and good']) expect(card([later])).toContain(words)
-    expect(card([later]).match(/<button/g)).toHaveLength(1)
+    expect(card([later]).match(/<button/g)).toHaveLength(2)
+    expect(card([later])).toContain('Not good')
+    expect(card([{ ...later, may: { print: false, elsewhere: false, look: true } }])).not.toContain('Not good')
     expect(card([{ ...later, may: { print: false, elsewhere: false, look: false } }])).not.toContain('<button')
-    const said = line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 2 }] })
+    const said = line({ owed: 0, unlabelled: 0, looked: [{ at: '2026-12-22T10:00:00.000Z', quantity: 2, by: null, mine: true }] })
     expect(card([said])).toContain('2 labels are on and good.')
+    expect(card([said])).toContain('By you, 22/12 11:00')
     expect(card([said])).toContain('Undo')
     for (const locale of LOCALES) expect(card([later, said], {}, locale), locale).not.toMatch(/look_|looked_|toLook|\{\w+\}/)
   })
 
   it('the answer of a press is said on the card', () => {
-    for (const key of ['printed', 'printer', 'changed', 'held', 'offline', 'failed', 'forbidden'] as const) for (const locale of LOCALES) expect(card([], { said: { key, count: 2 } }, locale), key).not.toMatch(/said\.|^$/)
+    for (const key of ['printed', 'again', 'printer', 'changed', 'held', 'offline', 'failed', 'forbidden'] as const) for (const locale of LOCALES) expect(card([], { said: { key, count: 2 } }, locale), key).not.toMatch(/said\.|^$/)
   })
 
-  const sheet = (extra: Partial<OwedSheet> = {}): OwedSheet => ({ line: line(), quantity: 2, stage: 'reason', busy: false, pinProblem: null, ...extra })
+  const sheet = (extra: Partial<OwedSheet> = {}): OwedSheet => ({ act: 'elsewhere', line: line(), quantity: 2, serialIds: [], stage: 'reason', busy: false, pinProblem: null, ...extra })
   it('the window: how many only of several, one tap on a reason or own words, then the PIN', () => {
     const model = (one: OwedSheet) => card([one.line], { sheet: one })
     const why = model(sheet())
@@ -100,5 +104,14 @@ describe('labels still to print, on the floor', () => {
     expect(model(sheet({ line: line({ owed: 1 }), quantity: 1 }))).not.toContain('One more')
     const pin = model(sheet({ stage: 'pin', pinProblem: 'wrong' }))
     for (const words of ['Your PIN signs it', '2 garments have a label from elsewhere. Your PIN signs it.', 'Wrong PIN. Try again.']) expect(pin).toContain(words)
+  })
+  it('not good: a reason prints it again with one tap and no PIN; garments with a number are chosen by it', () => {
+    const later = line({ owed: 0, unlabelled: 0, toLook: 2 })
+    const why = card([later], { sheet: sheet({ act: 'notGood', line: later }) })
+    for (const words of ['What is wrong with the label?', '2 garments', 'It cannot be read.', 'It is damaged.', 'It is lost.', 'Print it again']) expect(why).toContain(words)
+    const numbered = line({ owed: 0, unlabelled: 0, tracking: 'SERIAL', toLook: 2, looks: [{ id: 's-1', serial: 'SN-1' }, { id: 's-2', serial: 'SN-2' }] })
+    const which = card([numbered], { sheet: sheet({ act: 'notGood', line: numbered }) })
+    for (const words of ['SN-1', 'SN-2', 'Tap the garments whose label is not good.']) expect(which).toContain(words)
+    for (const locale of LOCALES) expect(card([later], { sheet: sheet({ act: 'notGood', line: later }) }, locale), locale).not.toMatch(/notGood|printAgain|\{\w+\}/)
   })
 })

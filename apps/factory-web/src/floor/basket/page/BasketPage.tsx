@@ -38,6 +38,7 @@ import { designWordsOf } from '../for-you'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
+import { LabelsOwedFloor } from '../../labels-owed/LabelsOwedFloor'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { readOrder } from './read-order'
 import { undoStore } from '../undo/store'
@@ -923,6 +924,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
         qc: view && quality && dock.kind === 'working' && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
+        labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,

@@ -1,22 +1,26 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, Printer, Tag } from 'lucide-react'
-import { ELSEWHERE_REASONS, elsewhereWords } from '@nexus/factory-domain/production/serials/owed'
+import { ELSEWHERE_REASONS, elsewhereWords, NOT_GOOD_REASONS } from '@nexus/factory-domain/production/serials/owed'
 import { REASON_MAX } from '@nexus/factory-domain/production/serials/rules'
 import { Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
+import { formatDayTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { OverviewCard } from '../../../lib/record-overview/Overview'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../api'
-import { LABELS_OWED_NS, lineName, printable, quantityOf, reasonHeld, saidOf, titleOf, wayOf, type OwedRights } from '../model'
+import { LABELS_OWED_NS, lineName, LINES_SHOWN, printable, quantityOf, reasonHeld, saidOf, titleOf, wayOf, type OwedRights } from '../model'
 import './labels-owed.css'
 
-/** "They have one from elsewhere" of one line: how many, and why. */
+/** What is said of one line with a reason: "They have one from elsewhere", or "Not good" (printed again): how many, or which ones, and why. */
 export interface ElsewhereDraft {
+  readonly act: 'elsewhere' | 'notGood'
   readonly cellId: string
   readonly quantity: string
+  /** Of garments with a number of their own: the ones chosen. */
+  readonly serialIds: readonly string[]
   readonly reason: string
 }
 
@@ -37,12 +41,14 @@ export interface LabelsOwedModel {
 export type LabelsOwedAction =
   | { readonly type: 'print'; readonly line: OwedLine }
   | { readonly type: 'printAll' }
-  | { readonly type: 'open'; readonly line: OwedLine }
+  | { readonly type: 'open'; readonly line: OwedLine; readonly act: ElsewhereDraft['act'] }
   | { readonly type: 'draft'; readonly draft: ElsewhereDraft }
   | { readonly type: 'close' }
   /** One press on a fixed reason, or the person's own words. */
   | { readonly type: 'say'; readonly line: OwedLine; readonly quantity: number; readonly reason: string }
   | { readonly type: 'takeBack'; readonly noteId: string }
+  /** "Not good": printed again. */
+  | { readonly type: 'again'; readonly line: OwedLine; readonly quantity: number; readonly serialIds: readonly string[]; readonly reason: string }
   /** "The label is on and good", and its undo. */
   | { readonly type: 'look'; readonly line: OwedLine }
   | { readonly type: 'lookBack'; readonly line: OwedLine; readonly at: string }
@@ -51,16 +57,18 @@ export type LabelsOwedAction =
 export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwedModel; readonly onAction: (action: LabelsOwedAction) => void }) {
   const t = useT(LABELS_OWED_NS)
   const { read, busy } = model
+  const [whole, setWhole] = useState(false)
   if (read.lines.length === 0) return null
+  const lines = whole ? read.lines : read.lines.slice(0, LINES_SHOWN)
   const all = printable(read.lines)
   const held = busy ? t('busy') : null
   const many = read.lines.filter((line) => line.owed > 0 && line.may.print).length > 1
   return (
     <OverviewCard
       icon={<Tag aria-hidden />}
-      tone={read.total > 0 || read.lines.some((line) => line.toLook > 0) ? 'yellow' : 'slate'}
+      tone={read.total > 0 || read.toLook > 0 ? 'yellow' : 'slate'}
       title={t(titleOf(read.lines))}
-      count={read.total > 0 ? read.total : null}
+      count={read.total > 0 ? read.total : read.toLook > 0 ? read.toLook : null}
       {...(many
         ? {
             aside: (
@@ -72,10 +80,15 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
         : {})}
     >
       <ul className="fw-owed-lines">
-        {read.lines.map((line) => (
+        {lines.map((line) => (
           <Line key={line.workOrderSizeId} line={line} model={model} held={held} onAction={onAction} />
         ))}
       </ul>
+      {lines.length < read.lines.length ? (
+        <Button size="sm" variant="ghost" onClick={() => setWhole(true)}>
+          {t('showAll', { count: read.lines.length })}
+        </Button>
+      ) : null}
       {model.problem ? (
         <span role="alert" className="fw-owed-why">
           {t(`problem.${model.problem}`)}
@@ -115,23 +128,28 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
             </Button>
           ) : null}
           {line.unlabelled > 0 && line.may.elsewhere ? (
-            <Button size="sm" variant="ghost" heldReason={held} aria-expanded={draft !== null} onClick={() => onAction(draft ? { type: 'close' } : { type: 'open', line })}>
+            <Button size="sm" variant="ghost" heldReason={held} aria-expanded={draft?.act === 'elsewhere'} onClick={() => onAction(draft?.act === 'elsewhere' ? { type: 'close' } : { type: 'open', line, act: 'elsewhere' })}>
               {t('elsewhere', { count: saidOf(line) })}
             </Button>
           ) : null}
         </span>
       ) : null}
       {line.toLook > 0 ? (
-        <span className="fw-owed-note">
-          {t('toLook', { count: line.toLook })}{' '}
-          {line.may.look ? (
-            <Button size="sm" heldReason={held} onClick={() => onAction({ type: 'look', line })}>
-              {model.busy === `${line.workOrderSizeId}.look` ? <Spinner size={14} /> : <Check size={14} aria-hidden />} {t('look', { count: line.toLook })}
+        <span className="fw-owed-note">{t('toLook', { count: line.toLook })}</span>
+      ) : null}
+      {line.toLook > 0 && line.may.look ? (
+        <span className="fw-owed-acts">
+          <Button size="sm" heldReason={held} onClick={() => onAction({ type: 'look', line })}>
+            {model.busy === `${line.workOrderSizeId}.look` ? <Spinner size={14} /> : <Check size={14} aria-hidden />} {t('look', { count: line.toLook })}
+          </Button>
+          {line.may.print ? (
+            <Button size="sm" variant="ghost" heldReason={held} aria-expanded={draft?.act === 'notGood'} onClick={() => onAction(draft?.act === 'notGood' ? { type: 'close' } : { type: 'open', line, act: 'notGood' })}>
+              {t('notGood')}
             </Button>
           ) : null}
         </span>
       ) : null}
-      {draft ? <Elsewhere line={line} draft={draft} held={held} onAction={onAction} /> : null}
+      {draft ? <Why line={line} draft={draft} held={held} onAction={onAction} /> : null}
       {line.elsewhere.map((note) => (
         <span key={note.id} className="fw-owed-note">
           {t('from', { count: note.quantity, reason: elsewhereWords(note.reason, locale) })}{' '}
@@ -144,7 +162,7 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
       ))}
       {line.looked.map((look) => (
         <span key={look.at} className="fw-owed-note">
-          {t('looked', { count: look.quantity })}{' '}
+          {t('looked', { count: look.quantity })} {[look.by, formatDayTime(look.at, { locale })].filter(Boolean).join(', ')}{' '}
           {line.may.look ? (
             <Button size="sm" variant="ghost" heldReason={held} onClick={() => onAction({ type: 'lookBack', line, at: look.at })}>
               {t('takeBack')}
@@ -156,32 +174,54 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
   )
 }
 
-function Elsewhere({ line, draft, held, onAction }: { readonly line: OwedLine; readonly draft: ElsewhereDraft; readonly held: string | null; readonly onAction: (action: LabelsOwedAction) => void }) {
+/** Why, with one press: a label from elsewhere, or one that is printed again. How many is asked only of several; which ones, where each has its number. */
+function Why({ line, draft, held, onAction }: { readonly line: OwedLine; readonly draft: ElsewhereDraft; readonly held: string | null; readonly onAction: (action: LabelsOwedAction) => void }) {
   const t = useT(LABELS_OWED_NS)
   const locale = useLocale()
-  const quantity = quantityOf(draft.quantity, line.unlabelled)
-  const wrong = quantity === null ? t('howManyHeld', { count: line.unlabelled }) : null
+  const again = draft.act === 'notGood'
+  const most = again ? line.toLook : line.unlabelled
+  const numbers = again && line.tracking === 'SERIAL' ? line.looks : []
+  const quantity = numbers.length > 0 ? draft.serialIds.length || null : quantityOf(draft.quantity, most)
+  const wrong = quantity === null ? t(numbers.length > 0 ? 'whichHeld' : 'howManyHeld', { count: most }) : null
+  const send = (reason: string) => {
+    if (held || quantity === null) return
+    onAction(again ? { type: 'again', line, quantity, serialIds: draft.serialIds, reason } : { type: 'say', line, quantity, reason })
+  }
   return (
-    <div className="fw-owed-why" role="group" aria-label={t('whyTitle')}>
-      {line.unlabelled > 1 ? (
+    <div className="fw-owed-why" role="group" aria-label={t(again ? 'notGoodTitle' : 'whyTitle')}>
+      {numbers.length > 1 ? (
+        <>
+          <b>{t('which')}</b>
+          <span className="fw-owed-acts">
+            {numbers.map(({ id, serial }) => {
+              const on = draft.serialIds.includes(id)
+              return (
+                <FilterChip key={id} pressed={on} onClick={() => onAction({ type: 'draft', draft: { ...draft, serialIds: on ? draft.serialIds.filter((one) => one !== id) : [...draft.serialIds, id] } })}>
+                  {serial}
+                </FilterChip>
+              )
+            })}
+          </span>
+        </>
+      ) : numbers.length === 0 && most > 1 ? (
         <Field label={t('howMany')} {...(wrong ? { error: wrong } : {})}>
           <Input inputMode="numeric" value={draft.quantity} onChange={(event) => onAction({ type: 'draft', draft: { ...draft, quantity: event.target.value } })} />
         </Field>
       ) : null}
-      <b>{t('whyTitle')}</b>
+      <b>{t(again ? 'notGoodTitle' : 'whyTitle')}</b>
       <span className="fw-owed-acts">
-        {ELSEWHERE_REASONS.map(({ code, words }) => (
-          <FilterChip key={code} pressed={false} onClick={() => (held || quantity === null ? undefined : onAction({ type: 'say', line, quantity, reason: words.en }))}>
+        {(again ? NOT_GOOD_REASONS : ELSEWHERE_REASONS).map(({ code, words }) => (
+          <Button key={code} size="sm" heldReason={held ?? wrong} onClick={() => send(words.en)}>
             {words[locale === 'it' ? 'it' : 'en']}
-          </FilterChip>
+          </Button>
         ))}
       </span>
       <span className="fw-owed-own">
         <Field label={t('own')}>
           <Input value={draft.reason} maxLength={REASON_MAX} onChange={(event) => onAction({ type: 'draft', draft: { ...draft, reason: event.target.value } })} />
         </Field>
-        <Button size="sm" heldReason={held ?? wrong ?? (reasonHeld(draft.reason) ? t('reasonHeld') : null)} onClick={() => quantity !== null && onAction({ type: 'say', line, quantity, reason: draft.reason.trim() })}>
-          {t('save')}
+        <Button size="sm" heldReason={held ?? wrong ?? (reasonHeld(draft.reason) ? t('reasonHeld') : null)} onClick={() => send(draft.reason.trim())}>
+          {t(again ? 'printAgain' : 'save')}
         </Button>
       </span>
     </div>

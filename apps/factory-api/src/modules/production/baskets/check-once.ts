@@ -28,7 +28,6 @@ import {
   releasedAlreadyRefusal,
   releasedBasketRefusal,
   releaseWaits,
-  releaseWaitsAhead,
   statementRefusal,
   waitPassedBy,
   type LabelWait,
@@ -58,7 +57,6 @@ import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
-import { needSecondPerson } from './check-list-store'
 import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
@@ -233,12 +231,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
   const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
   const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
-  // Whether this press prints the label: it does when it releases too, and nothing holds that. Else nobody can look at it now (labelStillToPrint).
-  const second = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: bundle.id, workOrderId: header.id, workOrderSizeId: bundle.workOrderSizeId, overridden: (body.faults ?? []).length > 0 }]))).size > 0
-  const printsNow = labelStop === null && wait === null && !second && releaseWaitsAhead(gate.facts, garments).length === 0
-  // A garment with a serial of its own, of an order that names no label: it has none either (its release makes one, or waits).
-  const without = labelStillToPrint(gate.facts, garments, printsNow) || (header.labelTemplateId === null && gate.facts.tracking === 'SERIAL')
-  const stage = stageOf(without && !saysItIsOnIt(body.override?.reason))
+  const stage = stageOf(labelStillToPrint(gate.facts, garments) && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
   if (stage.kind === 'RELEASE') {
     const open = releaseWaits(gate.checks)

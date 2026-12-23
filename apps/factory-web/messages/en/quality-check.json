@@ -73,7 +73,7 @@
     "isDone": "Looked at, good.",
     "isOpen": "Not looked at yet.",
     "isWrong": "Not good.",
-    "toCome": "Not on this garment: its label is still to come. You are asked when it is there."
+    "toCome": "It is not on the garment yet. Look at it once when it is sewn in, with one press."
   },
   "point": {
     "EN17092_CLASS_LABEL": "EN 17092 class",

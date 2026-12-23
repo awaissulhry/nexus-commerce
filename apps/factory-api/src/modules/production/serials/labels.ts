@@ -466,10 +466,11 @@ export interface ReprintCellInput {
   readonly printerId?: string | undefined
 }
 
-/** A BATCH cell's labels printed again with the batch number (at most those printed), with a reason. */
-export async function reprintCellLabels(caller: CommandCaller, workOrderId: string, body: ReprintCellInput, idempotencyKey?: string) {
+/** A BATCH cell's labels printed again with the batch number (at most those printed), with a reason. `checked`: the caller checked its own right over the work order (./owed.ts). */
+export async function reprintCellLabels(caller: CommandCaller, workOrderId: string, body: ReprintCellInput, idempotencyKey?: string, options: { readonly checked?: boolean; /** The basket whose labels they are. */ readonly bundleId?: string | undefined } = {}) {
   const context = workerOf(caller)
-  const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
+  const header = options.checked ? await caller.withClient((client) => readHeader(client, workOrderId)) : await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
+  if (!header) throw new NotFoundError('Work order not found.')
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
   const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
@@ -480,7 +481,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     const { tx } = tools
     await scanWorkOrderLock(tx, context.tenantId, workOrderId)
     const current = await readHeader(tx, workOrderId)
-    if (!current || !mayLabel(context, PRODUCTION_SERIALS, current)) throw new NotFoundError('Work order not found.')
+    if (!current || !(options.checked || mayLabel(context, PRODUCTION_SERIALS, current))) throw new NotFoundError('Work order not found.')
     await refuseHeldLabels(tools, current.id)
     await lockLabelCells(tx, context.tenantId, current.siteId, [body.workOrderSizeId])
     const createdById = await namedBy(tools, current.siteId)
@@ -492,7 +493,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()
-    await recordLabelLog(tools, { id: entryId, kind: 'REPRINT', tracking: 'BATCH', ...scope, workOrderId: current.id, cellId: cell!.cellId, quantity: body.count, batchNumber: current.batchNumber!, serialIds: [], printerId: printer.id, deviceId: deviceOf(context), createdById, reason })
+    await recordLabelLog(tools, { id: entryId, kind: 'REPRINT', tracking: 'BATCH', ...scope, workOrderId: current.id, cellId: cell!.cellId, quantity: body.count, batchNumber: current.batchNumber!, bundleId: options.bundleId ?? null, serialIds: [], printerId: printer.id, deviceId: deviceOf(context), createdById, reason })
     tools.audit({ recordType: 'WorkOrder', recordId: current.id, ...scope, after: { garmentLabelsReprinted: { entryId, workOrderSizeId: cell!.cellId, count: body.count } }, reason })
     tools.emit({
       type: 'production.garment_labels_reprinted',
