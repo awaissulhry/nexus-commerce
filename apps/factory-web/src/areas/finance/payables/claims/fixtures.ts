@@ -6,8 +6,9 @@ import { ClaimsNote, type ClaimsNoteModel } from './view/ClaimsNote'
 const uid = (n: number) => `0190f0e2-7a7a-7000-8000-${String(n).padStart(12, '0')}`
 const claim = (n: number, number: string, status: string, net: number | null) => ({ id: uid(n), number, status, net, gross: net === null ? null : Math.round(net * 1.22) })
 const model = (over: Partial<ClaimsNoteModel>): ClaimsNoteModel => ({ prefix: '/w/DEMO', kind: 'INVOICE', currency: 'EUR', claims: { beside: [], mayBeFor: [], may: true }, busy: false, problem: null, ...over })
-const FITS = { ...claim(1, 'CLM-0009', 'ACCEPTED', 5_000), fits: true, sameThing: true }
-const OTHER = { ...claim(3, 'CLM-0012', 'CLOSED', 8_000), fits: false, sameThing: false }
+/** Beside a credit note a claim is told as it was written: without VAT. */
+const FITS = { id: uid(1), number: 'CLM-0009', status: 'ACCEPTED', net: 5_000, fits: true, sameThing: true }
+const OTHER = { id: uid(3), number: 'CLM-0012', status: 'CLOSED', net: 8_000, fits: false, sameThing: false }
 
 export const designScreen = defineDesignScreen<ClaimsNoteModel>({
   screen: 'SCR-153C',

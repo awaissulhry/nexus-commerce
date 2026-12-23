@@ -1,3 +1,4 @@
+import { linesWordedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -103,7 +104,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
   const read = await reader.inTenant(async (db) => {
     const rmas = await readReturns(db, place)
     const ids = rmas.map((row) => row.id)
-    const lines = ids.length ? await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = ids.length ? await linesWordedFor(db, await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }), reader.locale) : []
     const live = lines.filter((line) => line.removedAt === null)
     const complaints = await readComplaints(db, place)
     const tasks = await openTasksOn(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...complaints.map((row) => ({ type: COMPLAINT_RECORD, id: row.id }))])
@@ -211,8 +212,12 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     ...read.complaints.filter((row) => keeps(complaintBarCase(row))).map((row) => row.id),
   ])
   const words = (query.q ?? '').trim().toLowerCase()
+  // Found by any name the product has: the factory's stands on the papers.
+  const styleOf = new Map(read.lines.flatMap((line) => ((id) => (id ? [[line.id, id] as const] : []))(read.sold.get(lineKeyOf(line))?.style?.id)))
+  const everyName = words === '' ? null : await reader.inTenant((db) => everyNameOf(db, [...styleOf.values()]))
+  const namesOf = (lineId: string): readonly string[] => everyName?.get(styleOf.get(lineId) ?? '') ?? []
   const matches = (texts: readonly (string | null | undefined)[]) => words === '' || texts.some((text) => (text ?? '').toLowerCase().includes(words))
-  const foundCases = cases.filter((entry) => kept.has(entry.id)).filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
+  const foundCases = cases.filter((entry) => kept.has(entry.id)).filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [...namesOf(row.id), row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
   const foundComplaints = complaints.filter((item) => kept.has(item.id)).filter((item) => matches([item.number, item.yourRef, ...item.items.flatMap((entry) => [entry.description, entry.serial])]))
   const chip = (entry: { open: boolean; next: { forYou: boolean } }) => ({ open: entry.open, forYou: entry.next.forYou })
   const count = (entry: Exclude<Tab, 'NOT_EQUAL'>) => foundCases.filter((item) => inChip(entry, chip(item))).length + foundComplaints.filter((item) => inChip(entry, chip(item))).length

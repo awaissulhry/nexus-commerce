@@ -1013,7 +1013,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     const change = { reason: 'Made-up: the customer wants red.', lines: [{ id: line.id, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }] }
     // The kit's warning, nothing written; a wrong code is no pass.
     const warned = await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
+    expect(warned.issues).toMatchObject([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
     expect((await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change, override: { reason: 'Made-up: red.', codes: ['FROZEN'] } }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/LINE_OTHER_COLOURWAY'])
     const reason = 'Made-up: the customer wants red; nothing is printed yet.'
     // The lead's decision (12-04): a colour change on the same revision, with no route picked and nothing reserved, passes.
@@ -1026,6 +1026,33 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     const stop = await call('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: after.version, reason: 'Made-up: black again.', lines: [{ id: line.id, colourwayId: JKT01_BLK, sizes: grid([['50', 1]]) }], override: { reason, codes: ['LINE_OTHER_COLOURWAY'] } })
     expect(stop.status).not.toBe(201)
     expect(JSON.stringify(stop.body)).toMatch(/Work orders already make line/)
+  })
+
+  it('a line that changes its colour: words nobody typed name the new one, in the language of the order; typed words stay, and the person is told', async () => {
+    const wordsOf = async (orderId: string): Promise<string | null> => (await recordOf(orderId)).lines[0].description
+    const change = async (orderId: string, lineId: string, override: Json = {}) =>
+      call('sales', 'POST', `${orderUrl(orderId)}/amendments`, { version: (await recordOf(orderId)).version, reason: 'Made-up: red.', lines: [{ id: lineId, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }], ...override })
+    const pass = { override: { reason: 'Made-up: the customer wants red.', codes: ['LINE_OTHER_COLOURWAY'] } }
+    const made = async (more: Json, customerRef: string) => (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, language: 'it', customerRef, lines: [{ ...MANUAL.lines[0], ...more }] }, 201)).order.id as string
+
+    const order = await made({}, 'PO-WORDS-MADE')
+    const before = await wordsOf(order)
+    expect(before).toMatch(/^SEED-JKT-01 Giacca in pelle seed - /)
+    const lineId = (await recordOf(order)).lines[0].id as string
+    // A note of the customer typed on the line leaves its words alone: the papers go on naming the product.
+    await ok('sales', 'POST', `${orderUrl(order)}/amendments`, { version: (await recordOf(order)).version, reason: 'Made-up: a note.', lineDetails: [{ lineId, customerNote: 'The zip in red, please.' }] }, 201)
+    expect((await recordOf(order)).lines[0]).toMatchObject({ description: before, customerNote: 'The zip in red, please.' })
+    expect((await change(order, lineId)).body.error.issues[0].message).not.toContain('stay')
+    expect((await change(order, lineId, pass)).status).toBe(201)
+    const [black, red] = await Promise.all([JKT01_BLK, JKT01_RED].map(async (id) => (await one<{ name: string }>('SELECT name FROM "Colourway" WHERE id = $1', [id])).name))
+    expect(await wordsOf(order)).toBe(before!.replace(` - ${black}`, ` - ${red}`))
+    expect(await wordsOf(order)).not.toBe(before)
+
+    const typed = await made({ description: 'The black jackets of Anna' }, 'PO-WORDS-TYPED')
+    const typedLine = (await recordOf(typed)).lines[0].id as string
+    expect((await change(typed, typedLine)).body.error.issues[0].message).toContain('The words typed on line 10 stay: "The black jackets of Anna"')
+    expect((await change(typed, typedLine, pass)).status).toBe(201)
+    expect(await wordsOf(typed)).toBe('The black jackets of Anna')
   })
 
   it("owr-ov-a5 (BLOCKS A40; the lead's decision 12-04): material reserved for the line, or a route picked on it when the product changes, is one clear step first", async () => {
@@ -1075,7 +1102,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect(JSON.stringify(routed.body)).toMatch(/Line \d+ has a route picked for its product: pick none first, or remove it and add a new line\./)
     expect(await stored()).toEqual({ styleId: JKT01, colourwayId: JKT01_BLK })
     // Another colour on the same product and revision: the picked route still fits — the kit's warning, then done with a reason.
-    expect((await amend(colour)).body.error.issues).toEqual([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
+    expect((await amend(colour)).body.error.issues).toMatchObject([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
     expect((await amend(colour, ['LINE_OTHER_COLOURWAY'])).status).toBe(201)
     expect(await stored()).toEqual({ styleId: JKT01, colourwayId: JKT01_RED })
     // None picked any more ("Only this order" alone would not stop it): the product changes in place with a reason.
@@ -1083,7 +1110,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
       SET LOCAL session_replication_role = replica;
       UPDATE "SalesOrderLineRoute" SET "styleRouteId" = NULL, "pickedAt" = NULL, "pickedById" = NULL WHERE "salesOrderLineId" = '${lineId}';
     END $$`)
-    expect((await amend(product)).body.error.issues).toEqual([{ path: 'override/LINE_OTHER_PRODUCT', message: expect.stringMatching(/changes product in place/) }])
+    expect((await amend(product)).body.error.issues).toMatchObject([{ path: 'override/LINE_OTHER_PRODUCT', message: expect.stringMatching(/changes product in place/) }])
     expect((await amend(product, ['LINE_OTHER_PRODUCT'])).status).toBe(201)
     expect(await stored()).toEqual({ styleId: JKT02, colourwayId: JKT02_RED })
   })

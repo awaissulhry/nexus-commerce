@@ -211,7 +211,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
     }
     let target: Awaited<ReturnType<typeof lineTarget>>
     try {
-      target = await lineTarget(tx, company.id, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, 'body')
+      target = await lineTarget(tx, company.id, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, 'body', language)
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       dropped.push({ seq: line.seq, size: null, reason: error.message })

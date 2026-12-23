@@ -339,6 +339,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + ACCIDENT_REPORTED, INAIL_DEADLINE (a person was hurt).
     // + PAPER_MISSING (a paper that checked pieces wait for).
     // + FINAL_INSPECTION (pieces that wait for their final inspection).
+    // + REPAIR_TO_CHECK (repaired garments that wait for their safety check).
     // + SUPPLIER_INVOICES (supplier invoices to look at, one row for each company).
     // + YES_AGAIN (a yes the reader asked for, and the thing changed since).
     // + SUPPLIER_INVOICE_YES (a supplier's invoice waits for a yes).
@@ -347,7 +348,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + DATA_ASKED (people who asked for their own data and wait for an answer).
     // + OUTSIDE_ASKS (a question of the accountant, a supplier or a workshop).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(45)
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(46)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

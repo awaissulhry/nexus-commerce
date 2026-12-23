@@ -1,3 +1,4 @@
+import { productNamesIn } from '../../../platform/portal/product-name'
 import { usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import type { Prisma } from '@nexus/factory-db'
 import { askedAddressOf } from '../packages/store'
@@ -30,7 +31,7 @@ const GOODS_SELECT = {
   workOrderSize: {
     select: {
       colourway: { select: { name: true } },
-      workOrder: { select: { batchNumber: true, style: { select: { code: true, name: true, nameI18n: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } },
+      workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } },
     },
   },
   serials: { select: { serial: true } },
@@ -38,15 +39,11 @@ const GOODS_SELECT = {
   salesOrderLine: { select: { orderId: true } },
 } as const satisfies Prisma.ShipmentLineSelect
 
-/** A name in the document's language when the record has one (nameI18n), else its own name. */
-function localised(name: string, names: unknown, language: DocumentLanguage): string {
-  const value = names !== null && typeof names === 'object' ? (names as Record<string, unknown>)[language] : null
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : name
-}
-
 /** The garments of the shipment, one entry per work order cell (its lines over every parcel added up). */
 async function goodsOf(db: CommandTx, shipmentId: string, language: DocumentLanguage, /* B-OP-042 */ orderIds: readonly string[] = []): Promise<DdtGoods[]> {
   const rows = await db.shipmentLine.findMany({ where: { shipmentId }, select: GOODS_SELECT, orderBy: { id: 'asc' } })
+  // The product by the name its reader knows it by, as the order confirmation and the portal say it.
+  const names = await productNamesIn(db, [...new Set(rows.map((row) => row.workOrderSize.workOrder.style.id))], language)
   const byCell = new Map<string, { goods: DdtGoods; quantity: number; serials: string[] }>()
   for (const row of rows) {
     const entry = byCell.get(row.workOrderSizeId)
@@ -62,7 +59,7 @@ async function goodsOf(db: CommandTx, shipmentId: string, language: DocumentLang
         workOrderSizeId: row.workOrderSizeId,
         salesOrderLineId: row.salesOrderLineId,
         styleCode: style.code,
-        styleName: localised(style.name, style.nameI18n, language),
+        styleName: names.get(style.id) ?? style.name,
         colourway: row.workOrderSize.colourway.name,
         size: row.size,
         quantity: 0,
