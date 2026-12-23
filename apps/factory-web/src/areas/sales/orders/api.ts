@@ -738,6 +738,8 @@ export const orderSchema = z.object({
         expectedDeliveryAt: instant.nullable().optional(),
         ddt: z.object({ number: z.string(), date: z.string() }).nullable().optional(),
         mayTypeTracking: z.object({ allowed: z.boolean(), code: z.string().nullable(), why: z.string().nullable() }).optional(),
+        /** false: no connection to a carrier here, so no label can be bought: the carrier brings its own. */
+        buysLabels: z.boolean().optional(),
         withheld: z.array(z.string()).optional(),
         // ---- end F-OP-119
         // ---- F-OP-122 (B-OP-043, lines-derived): every order the shipment carries, the first first (all of this order's customer) ----

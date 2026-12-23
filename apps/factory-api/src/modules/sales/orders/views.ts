@@ -573,6 +573,7 @@ function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Act
     expectedDeliveryAt: row.expectedDeliveryAt ? toUtcIso(row.expectedDeliveryAt) : null,
     ddt: details.ddts.get(link.id) ?? null,
     mayTypeTracking,
+    buysLabels: details.buysLabels.has(row.id),
     withheld: sees ? [] : ['shipments.detail' as const],
     ...shipmentRowAdditions(row, details, viewer, sees, parcels, own), // B-OS-001
   }
