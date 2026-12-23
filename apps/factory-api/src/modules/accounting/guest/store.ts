@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { parseStoredChecks, type StoredCheck } from '@nexus/factory-domain/accounting/checks'
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import type { LockLevel } from '@nexus/factory-domain/accounting/packages'
 
@@ -37,6 +38,8 @@ export interface BatchRow {
   readonly supersedesId: string | null
   readonly exportedAt: Date
   readonly packages: readonly AccountingPackage[]
+  /** How each check stood, with the office's words for the accountant (never its document numbers, never the batch's own note). */
+  readonly checks: readonly StoredCheck[]
   readonly files: readonly { readonly seq: number; readonly package: AccountingPackage; readonly format: string; readonly rowCount: number; readonly file: StoredFileRow }[]
 }
 
@@ -54,6 +57,7 @@ export async function exportedBatches(client: Reader, companyId: string): Promis
       supersedesId: true,
       exportedAt: true,
       packages: true,
+      checks: true,
       files: { orderBy: { seq: 'asc' }, select: { seq: true, package: true, format: true, rowCount: true, file: { select: FILE_SELECT } } },
     },
   })
@@ -65,6 +69,7 @@ export async function exportedBatches(client: Reader, companyId: string): Promis
     supersedesId: row.supersedesId,
     exportedAt: row.exportedAt!,
     packages: row.packages as AccountingPackage[],
+    checks: parseStoredChecks(row.checks),
     files: row.files.map((entry) => ({ seq: entry.seq, package: entry.package as AccountingPackage, format: entry.format, rowCount: entry.rowCount, file: entry.file })),
   }))
 }

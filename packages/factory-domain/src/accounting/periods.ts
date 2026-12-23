@@ -177,3 +177,20 @@ export function databaseHardLockWords(message: string): string | null {
   const thing = what.startsWith('the ') ? what : `the ${what}`
   return `${periodWords({ start: found[3]!, end: found[4]! })} is closed for good (a hard lock): ${thing} dated ${dayWords(found[2]!)} is not written. ${HARD_LOCK_WAY_OUT}`
 }
+
+/**
+ * The months before this one that stand open although a month before them was locked or handed to the accountant already: the ones jumped
+ * over, the oldest first. A factory that never closed a month has none: nothing was jumped over yet. At most the 24 months before it.
+ */
+export function openMonthsBefore(month: Month, locks: readonly { readonly start: BusinessDate; readonly end: BusinessDate; readonly locked: boolean }[], handedOver: readonly BusinessDate[]): Month[] {
+  const begun = [...locks.filter((lock) => lock.locked).map((lock) => lock.start), ...handedOver].map(monthOfDay).sort()[0]
+  if (begun === undefined) return []
+  const index = (value: Month): number => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1
+  const monthAt = (value: number): Month => `${Math.floor(value / 12)}-${String((value % 12) + 1).padStart(2, '0')}`
+  const last = index(month)
+  const from = Math.max(index(begun), last - 24)
+  return Array.from({ length: Math.max(0, last - from) }, (_, offset) => monthAt(from + offset)).filter((entry) => {
+    const period = periodOfMonth(entry)
+    return !locks.some((lock) => lock.locked && lock.start <= period.start && lock.end >= period.end)
+  })
+}

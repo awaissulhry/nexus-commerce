@@ -23,7 +23,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.message.not_sent': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'Your message to {company} on {yours} did not go: open it to send it again', it: 'Il vostro messaggio a {company} per {yours} non è partito: apritelo per inviarlo di nuovo' },
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
-  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{prices}', it: '{Yours} è confermato{prices}' },
+  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{forReturn}{prices}', it: '{Yours} è confermato{forReturn}{prices}' },
   // B-TH-006 (L2-G06): an order that waits for our yes (credit, an approval rule, measures to check) is received, not
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
@@ -114,6 +114,9 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
   'portal.return.here': { topic: 'CLAIMS', category: 'FOLLOWING', en: '{Yours} is here: we look at it now', it: '{Yours} è arrivato: ora lo controlliamo' },
   'portal.return.answered': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We checked {yours}: {outcome}', it: 'Abbiamo controllato {yours}: {outcome}' },
+  // The accountant's: a month was handed over (its numbered export), or handed over again with what changed ({number}: that export's).
+  'portal.accounting.ready': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: '{label} is ready: the accounting files of {company}', it: 'È pronto {label}: i file contabili di {company}' },
+  'portal.accounting.changed': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'Something changed in {label}: the new files of {company} are in {number}', it: 'Qualcosa è cambiato in {label}: i nuovi file di {company} sono in {number}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
   'portal.order.change_accepted': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Your change request on {yours} was accepted', it: 'La vostra richiesta di modifica per {yours} è stata accettata' },
@@ -201,11 +204,11 @@ const isOfReturn = (notice: PartnerNotice): boolean => (notice.messageKey.starts
 /**
  * How often this notice is mailed to a person: its topic's frequency (frequencyOf). What we say of a return goes at once also to who chose a
  * summary: the goods wait for it, and have a last day; the first visit's page offers the summary "for updates that are not urgent", and it is
- * chosen there from the start. Who switched the topic off still gets nothing.
+ * chosen there from the start. Who switched the topic off still gets nothing. `guest`: the accountant, with their own defaults.
  */
-export function noticeFrequencyOf(notice: PartnerNotice, kindTopic: (kind: string) => PartnerEmailTopic | null, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>): PartnerEmailFrequency {
+export function noticeFrequencyOf(notice: PartnerNotice, kindTopic: (kind: string) => PartnerEmailTopic | null, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false): PartnerEmailFrequency {
   const topic = topicOfNotice(notice, kindTopic)
-  const chosen = topic === null ? 'OFF' : frequencyOf(topic, stored)
+  const chosen = topic === null ? 'OFF' : frequencyOf(topic, stored, guest)
   return chosen !== 'OFF' && isOfReturn(notice) ? 'INSTANT' : chosen
 }
 
@@ -273,11 +276,14 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{due}', due)
     .replace('{reason}', () => reason)
     .replace('{outcome}', () => returnOutcomeWords(params.outcomes, locale, params.sizes))
+    // The order that makes a return good (another size, a replacement): the customer knows it by their return.
+    .replace('{forReturn}', () => (typeof params.forReturn === 'number' ? { en: `: it is for your return ${params.forReturn}`, it: `: è per il vostro reso ${params.forReturn}` }[locale] : ''))
     .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)
     .replace('{more}', () => more)
     .replace('{gate}', () => gate)
+    .replace('{number}', () => (typeof params.number === 'string' ? params.number : ''))
     .replace('{leaves}', () => pack.leaves)
     .replace('{carrier}', () => pack.carrier)
     .replace('{comes}', () => pack.comes)

@@ -333,6 +333,38 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
   return repairHeld(action, repair)
 }
 
+/** The return's next step, the one main button of its page: goods still expected, then the look and the decision, the replacement, and the end of it. */
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines'>): 'receive' | 'inspect' | 'makeReplacement' | 'close' | null {
+  const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
+  if (may('receive')) return 'receive'
+  if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
+  return may('makeReplacement') ? 'makeReplacement' : may('close') ? 'close' : null
+}
+
+/**
+ * The repair's next step, the one main button of its page. "We repair it" was said on a return: nobody waits for an estimate unless one is begun. A
+ * protective garment is checked before it is sent, and repaired again when it failed. Null: nothing is left to do.
+ */
+export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source'>, estimated = false): RepairAction | null {
+  const ordered = repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED'
+  switch (repair.stage) {
+    case 'AWAITING_GOODS':
+      return 'receive'
+    case 'RECEIVED':
+      return ordered ? 'startRepair' : repair.source.returnLine && !estimated ? 'makeWorkOrder' : 'estimate'
+    case 'ESTIMATED':
+      return 'approve'
+    case 'APPROVED':
+      return ordered ? 'startRepair' : 'makeWorkOrder'
+    case 'IN_REPAIR':
+      return 'finishRepair'
+    case 'REPAIRED':
+      return !repair.safety.required || repair.safety.state === 'PASSED' ? 'ship' : repair.safety.state === 'FAILED' ? 'reopenRepair' : 'safetyCheck'
+    default:
+      return null
+  }
+}
+
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {
   estimate: 'ESTIMATED',

@@ -1,3 +1,4 @@
+import { ACCOUNTING_RULES } from './accounting'
 import { ADDRESS_RULES } from './addresses'
 import { ANSWER_RULES } from './answers' // owr-s3-asks
 import { CHANGE_REQUEST_RULES } from './change-requests'
@@ -38,4 +39,6 @@ export const PARTNER_RULES: readonly PartnerRule[] = Object.freeze([
   ...PACKAGE_RULES,
   // A customer's return: our yes with its day, our no, and what each piece gets after the check.
   ...RETURN_RULES,
+  // A month was handed over: the company's accountant.
+  ...ACCOUNTING_RULES,
 ])

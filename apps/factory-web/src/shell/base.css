@@ -119,9 +119,10 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
   }
 }
 
-/* Under the row of the head: the red Help is in that row, and nothing ever lies over it. */
+/* Under the row of the head: the red Help is in that row, and nothing ever lies over it. Whatever the line says, a call for help stands above it. */
 html[data-density='floor'][data-words] .fw-words-line {
   inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;
+  z-index: var(--nds-z-sticky);
 }
 
 @media (pointer: coarse) {
@@ -149,10 +150,6 @@ html[data-words='new']:not([data-density='floor']) .fw-words-line {
 
 html[data-words='new'][data-later] .fw-words-line {
   display: none;
-}
-
-html[data-density='floor'][data-words='new'] .fw-words-line {
-  z-index: var(--nds-z-sticky);
 }
 
 @media print {
@@ -549,4 +546,10 @@ canvas.nds-pdf-canvas {
       justify-self: safe right;
     }
   }
+}
+
+/* On a phone a table becomes cards, one row each: what a row says stands there whole. In a column its words end in "…" for want of room; in a card there
+   is room below, and nothing to press that shows the rest: a fault of a machine, what a hold stops, the name of a material. */
+.nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint) {
+  white-space: normal;
 }

@@ -256,6 +256,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
+  'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
+  'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
+  'SUPPLIER_INVOICES.blocks_other': '{count} of them are past their day of payment.',
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
@@ -383,6 +388,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
   'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
   'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
+  'why.SUPPLIER_INVOICES.payables_approve': 'You look after supplier invoices. Nobody can say yes to these yet.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -733,6 +739,11 @@ export function hurtReportWords(facts: { readonly place: string; readonly called
 /** Somebody who left and can still sign in to the office. */
 export function leftSignInWords(facts: { readonly name: string; readonly day: string }): RowWords {
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
+}
+
+/** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
+export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
+  return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */

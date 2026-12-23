@@ -128,9 +128,9 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   // Packed all the same; a box that was opened again waits for its new label, which this press makes: it leaves with the next one.
   if (body.leaves && !packedBefore) waits = forCredit(await credit()) ?? forLabel(shipment.number, await dueAmong(tx, shipment.id, openedAgain))
   const leaves = body.leaves === true && waits === null
-  // Who fetches it is kept in this same command, before it goes and also when it waits: goods never leave without the name that was typed, and nobody
-  // types it twice.
-  if (body.leaves && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
+  // Who fetches it is kept in this same command, before it goes: goods never leave without the name that was typed. Also when they wait for a new label,
+  // for the driver stands there; a yes over the credit limit can take days, and another one comes then.
+  if ((leaves || waits?.for === 'LABEL') && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
     const problems = collectionProblems({ collectedByName: body.collectedBy.name, vehiclePlate: body.collectedBy.plate ?? null }).map((issue) => ({ ...issue, path: issue.path.endsWith('vehiclePlate') ? 'body/collectedBy/plate' : 'body/collectedBy/name' }))
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     await recordInCommand(tools, shipment.id, { collectedByName: collectorOf(body.collectedBy.name), ...(body.collectedBy.plate ? { vehiclePlate: plateOf(body.collectedBy.plate) } : {}) })

@@ -124,6 +124,8 @@ describe('the order window', () => {
     // A yes given in the first question stands in the second; a tick stays a tick beside words.
     expect(joined({ reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED'] }, { reason: '', codes: ['JUST_ORDERED'] })).toEqual({ reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED', 'JUST_ORDERED'], ticked: ['JUST_ORDERED'] })
     expect(joined(undefined, { reason: '', codes: ['JUST_ORDERED'] })).toEqual({ reason: '', codes: ['JUST_ORDERED'] })
+    expect(joined({ reason: 'We know them.', codes: ['SOURCE_NOT_APPROVED'] }, { reason: 'It is late.', codes: ['NEED_DATE_PAST'] })).toEqual({ reason: 'We know them. · It is late.', codes: ['SOURCE_NOT_APPROVED', 'NEED_DATE_PAST'] })
+    expect(joined({ reason: 'x'.repeat(400), codes: ['A'] }, { reason: 'y'.repeat(400), codes: ['B'] })!.reason).toHaveLength(500)
     expect(joined({ reason: '', codes: ['JUST_ORDERED'] }, { reason: 'It is late.', codes: ['NEED_DATE_PAST'] })).toEqual({ reason: 'It is late.', codes: ['JUST_ORDERED', 'NEED_DATE_PAST'], ticked: ['JUST_ORDERED'] })
     expect(bodyOf(draftOf({ lines: open }), 'PHONE', true, 'Price as agreed.')).toMatchObject({ lines: [{ unitPrice: null }], override: { reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED'] } })
     expect(bodyOf(draftOf({ lines: open }), 'LATER', true, 'Price as agreed.')).not.toHaveProperty('override')

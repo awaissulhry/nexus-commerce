@@ -26,6 +26,8 @@ import {
   minorOf,
   intakeOf,
   newRepairBody,
+  nextRepairAct,
+  nextReturnAct,
   repairPatchOf,
   addLinesBody,
   addLinesProblems,
@@ -131,6 +133,18 @@ describe('the dialogs’ drafts and what they send', () => {
   it('New repair: from an RMA line only the line; by hand the customer, the serial and received with its DDT', () => {
     expect(newRepairBody({ returnLineId: 'l', serial: 's', partyId: '', kind: 'REPAIR', problem: '', received: false, inboundDdtNumber: '', inboundDdtDate: '', internalNote: '' }, 'c')).toEqual({ returnLineId: 'l', kind: 'REPAIR', internalNote: null })
     expect(newRepairBody({ returnLineId: '', serial: ' S1 ', partyId: 'p', kind: 'ALTERATION', problem: 'x', received: true, inboundDdtNumber: 'D1', inboundDdtDate: '', internalNote: '' }, 'c')).toEqual({ companyId: 'c', partyId: 'p', kind: 'ALTERATION', serial: 'S1', problem: 'x', customerReads: ['problem'], internalNote: null, received: { inboundDdtNumber: 'D1', inboundDdtDate: null } })
+  })
+
+  it('the one main button of a page is what comes next', () => {
+    const repair = (over: object) => ({ stage: 'RECEIVED', workOrder: null, safety: { required: true, state: 'NOT_CHECKED' }, source: { returnLine: null, complaint: null }, ...over }) as unknown as Parameters<typeof nextRepairAct>[0]
+    const order = (status: string) => ({ workOrder: { id: 'w', number: 'WO-1', status } })
+    const fromReturn = { source: { returnLine: { id: 'l' }, complaint: null } }
+    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), true), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
+    const done = (required: boolean, state: string) => nextRepairAct(repair({ stage: 'REPAIRED', safety: { required, state } }))
+    expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
+    expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
+    const returned = (allowed: string[], decided = true) => ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: decided ? 'REPAIR' : null }] }) as unknown as Parameters<typeof nextReturnAct>[0]
+    expect([nextReturnAct(returned(['receive'], false)), nextReturnAct(returned([], false)), nextReturnAct(returned(['makeReplacement', 'close'])), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['receive', 'inspect', 'makeReplacement', 'close', null])
   })
 
   it('the repair’s window: words that only the office reads never stand in the field that the customer reads', () => {

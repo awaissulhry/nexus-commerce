@@ -28,6 +28,13 @@ describe('what a customer hears of their return', () => {
     expect(said('portal.return.keep_it', {}, 'it')).toBe('Per il vostro reso 4 non dovete rispedire nulla: ricevete una nota di credito')
   })
 
+  it('the order that makes it good names the return', () => {
+    const order = (locale: 'it' | 'en', forReturn?: number) => partnerSentence({ messageKey: 'portal.order.confirmed', recordLabel: '#18', params: { yourKind: 'ORDER', yourSeq: 18, ...(forReturn ? { forReturn } : {}) } }, locale, 'Seed Spa')
+    expect(order('en', 4)).toBe('Your order 18 is confirmed: it is for your return 4')
+    expect(order('it', 4)).toBe('Il vostro ordine 18 è confermato: è per il vostro reso 4')
+    expect(order('en')).toBe('Your order 18 is confirmed')
+  })
+
   it('it is here', () => {
     expect(said('portal.return.here')).toBe('Your return 4 is here: we look at it now')
     expect(said('portal.return.here', {}, 'it')).toBe('Il vostro reso 4 è arrivato: ora lo controlliamo')

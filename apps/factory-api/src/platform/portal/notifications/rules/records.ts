@@ -117,6 +117,9 @@ const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.free
 /** The confirmed news with what it says about the price (never an amount): the customer who read none hears that it is there now, or still comes. */
 async function confirmedNamed(tx: CommandTx, order: Parameters<typeof orderNamed>[0]) {
   const named = orderNamed(order)
+  // The order of a return (a replacement, another size) is free: it says its return, not a price.
+  const madeFor = await tx.returnAuthorisation.findFirst({ where: { replacementOrderId: order.id }, select: { customerSeq: true } })
+  if (madeFor?.customerSeq) return { ...named, params: { ...named.params, forReturn: madeFor.customerSeq } }
   const prices = await pricesToldOf(tx, order.id)
   return { ...named, params: { ...named.params, ...(prices ? { prices } : {}) } }
 }

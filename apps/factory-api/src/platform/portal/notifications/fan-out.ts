@@ -62,6 +62,7 @@ interface Made {
   readonly email: string
   readonly displayName: string
   readonly locale: 'it' | 'en'
+  readonly guest: boolean
   readonly partyId: string
   readonly companyId: string
   readonly record: { readonly type: string; readonly id: string; readonly label: string }
@@ -131,8 +132,8 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
               skipDuplicates: true,
             })
             if (inserted.count === 0) continue
-            const stored = noticeFrequencyOf(notice, kindTopic, await preferencesOf(tx, reader.personId))
-            made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: reader.partyId, companyId: draft.companyId, record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
+            const stored = noticeFrequencyOf(notice, kindTopic, await preferencesOf(tx, reader.personId), reader.guest)
+            made.push({ id, userId: reader.personId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: reader.partyId, companyId: draft.companyId, record, messageKey: draft.messageKey, params: draft.params as Prisma.InputJsonValue, anchor: draft.anchor, frequency: stored })
             parties.set(reader.partyId, (parties.get(reader.partyId) ?? 0) + 1)
           }
         }
@@ -172,8 +173,8 @@ export async function mailPartnerNotices(caller: CommandCaller, source: { readon
       readers.set(row.companyId, known)
       const reader = known.find((entry) => entry.personId === row.userId)
       if (!reader) continue
-      const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId))
-      found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
+      const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId), reader.guest)
+      found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
     }
     return found
   })
@@ -233,7 +234,7 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
       // the person's language, else every company's, else the code's words), filled with what the portal shows them.
       const words = row.messageKey === 'portal.message.posted' && companyName ? await messageWords(caller, row, { link, quote, authorName: shared?.authorName ?? null, company: companyName }) : null
       try {
-        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote, facts } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
+        outcome = await sendPartnerMail(caller, { tenantId, companyId: row.companyId, person: { id: row.userId, email: row.email, displayName: row.displayName, locale: row.locale, partyId: row.partyId, guest: row.guest }, body: words ? { kind: 'templated', notificationId: row.id, words, link } : { kind: 'notification', item: { notificationId: row.id, sentence, link, quote, facts } }, runtime, unsubscribeKey: options.unsubscribeKey, ...(options.clock ? { clock: options.clock } : {}) })
       } catch (error) {
         outcome = { outcome: 'FAILED', outboundId: null, detail: (error as Error).name === 'NoSenderError' ? 'the tenant has no verified sending identity' : 'the mail could not be made' }
       }

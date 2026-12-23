@@ -77,25 +77,26 @@ function linkOrThrow(value: string): string {
   return url
 }
 
-function closing(links: MailLinks, footer: Footer, locale: PortalLocale): { text: string[]; html: string } {
+/** `guest`: the accountant has no orders, so nothing is said of the mail that keeps coming for them. */
+function closing(links: MailLinks, footer: Footer, locale: PortalLocale, guest = false): { text: string[]; html: string } {
   const words = WORDS[locale]
   const manage = linkOrThrow(links.manage)
   const unsubscribe = linkOrThrow(links.unsubscribe)
   return {
-    text: ['', `${words.manage}: ${manage}`, `${words.unsubscribe}: ${unsubscribe}`, words.essential, '', footer.text],
+    text: ['', `${words.manage}: ${manage}`, `${words.unsubscribe}: ${unsubscribe}`, ...(guest ? [] : [words.essential]), '', footer.text],
     html:
       '<p style="color:#666666;font-size:12px">' +
       `<a href="${escapeHtml(manage)}" style="color:#666666">${escapeHtml(words.manage)}</a> · ` +
-      `<a href="${escapeHtml(unsubscribe)}" style="color:#666666">${escapeHtml(words.unsubscribe)}</a><br>${escapeHtml(words.essential)}</p>` +
+      `<a href="${escapeHtml(unsubscribe)}" style="color:#666666">${escapeHtml(words.unsubscribe)}</a>${guest ? '' : `<br>${escapeHtml(words.essential)}`}</p>` +
       footer.html,
   }
 }
 
 /** One notification as it happens. */
-export function composeNotificationMail(input: { readonly recipientName: string; readonly item: MailItem; readonly links: MailLinks; readonly footer: Footer; readonly locale: PortalLocale }): ComposedMail {
+export function composeNotificationMail(input: { readonly recipientName: string; readonly item: MailItem; readonly links: MailLinks; readonly footer: Footer; readonly locale: PortalLocale; readonly guest?: boolean }): ComposedMail {
   const words = WORDS[input.locale]
   const link = linkOrThrow(input.item.link)
-  const end = closing(input.links, input.footer, input.locale)
+  const end = closing(input.links, input.footer, input.locale, input.guest)
   // B-TH-080: the shared message quoted under the sentence.
   const quote = input.item.quote ? [`“${input.item.quote}”`, ''] : []
   const facts = input.item.facts ? [input.item.facts, ''] : []

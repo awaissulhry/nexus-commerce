@@ -251,6 +251,8 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   { kinds: SUPPLIERS, type: 'SupplierClaim', href: (id) => `/orders/claims/${encodeURIComponent(id)}`, built: true },
   // B-W2b-181: a workshop's job opens its own page.
   { kinds: ['SUBCONTRACTOR'], type: 'SubcontractOrder', href: (id) => `/jobs/${id}`, built: true },
+  // A month was handed over (or something in it changed): the accountant's page opens on the month of that export.
+  { kinds: ['GUEST'], type: 'AccountingExport', href: (id) => `/accounting?export=${encodeURIComponent(id)}`, built: true },
   // News of the agreed prices: the page itself, not one price.
   { kinds: ['CUSTOMER'], type: 'AgreedPrice', href: () => '/agreed-prices', built: true },
   // A package of the customer: a notice, a mail and Home open it here.
