@@ -252,7 +252,11 @@ export async function scan(page: Page, code: string, options: { burst?: boolean;
  * a freshly opened screen was not listening yet.
  */
 export async function scanUntil(page: Page, code: string, until: Locator, options: { field?: string; orWedge?: boolean } = {}): Promise<void> {
+  let tries = 0
   await expect(async () => {
+    // Not at the first try: what `until` names can still be of the card before. Later, a card that came late (a slow machine) stands open, and the
+    // field of the scan is gone with it.
+    if (tries++ > 0 && (await until.first().isVisible())) return
     await scan(page, code, options)
     await expect(until.first()).toBeVisible({ timeout: 4_000 })
   }).toPass({ timeout: 45_000 })
