@@ -2,7 +2,8 @@ import { PORTAL_CLAIM_READS, PORTAL_CLAIM_STATUSES } from '@nexus/factory-domain
 import { definePartnerView, type PartnerReader, type PartnerRecord } from '../view'
 
 /**
- * Our claims on a supplier (modules/purchasing/claims/portal), once sent: our number, the day we sent it and how it stands. Its page, its
+ * Our claims on a supplier (modules/purchasing/claims/portal), once sent: our number, the day we sent it and how it stands, found also by our
+ * order's number and by the number of its own delivery note, as the claim's page says them. Its page, its
  * conversation and the news of it open through this view.
  *
  * The partner's database role reads no claim. So, as a private-label style (./style): the session's own party is read first in the PARTNER
@@ -19,7 +20,7 @@ export default definePartnerView({
     const own = await client.party.findMany({ select: { id: true }, take: 2 })
     if (own.length !== 1) return []
     const partyId = own[0]!.id
-    const rows = await reader.inTenant((tenant) => tenant.supplierClaim.findMany({ where: { id: { in: [...ids] }, partyId, status: { in: [...PORTAL_CLAIM_STATUSES] } }, select: { id: true, companyId: true, number: true, status: true, sentAt: true } }))
-    return rows.map((row) => ({ id: row.id, companyId: row.companyId, theirRef: null, ourRef: row.number, subtitle: null, status: row.status, date: row.sentAt, words: [] }))
+    const rows = await reader.inTenant((tenant) => tenant.supplierClaim.findMany({ where: { id: { in: [...ids] }, partyId, status: { in: [...PORTAL_CLAIM_STATUSES] } }, select: { id: true, companyId: true, number: true, status: true, sentAt: true, purchaseOrder: { select: { number: true } }, goodsReceipt: { select: { supplierDdtNumber: true } } } }))
+    return rows.map((row) => ({ id: row.id, companyId: row.companyId, theirRef: row.goodsReceipt?.supplierDdtNumber ?? null, ourRef: row.number, subtitle: row.purchaseOrder?.number ?? null, status: row.status, date: row.sentAt, words: [row.purchaseOrder?.number ?? null] }))
   },
 })

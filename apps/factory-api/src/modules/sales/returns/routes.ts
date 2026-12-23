@@ -38,8 +38,9 @@ import { makeReplacementOrder } from './replacement'
 import { listReturnable } from './returnable'
 import { addLines, cancelReturn, changeHeader, changeLine, closeReturn, createReturn, getReturn, previewReturn, removeLine } from './rma'
 // s4 (C1): a taken-out line put back, a free row linked
-import { linkLineContract, putBackLineContract } from './contract'
+import { linkLineContract, protectiveContract, putBackLineContract } from './contract'
 import { linkLine } from './link'
+import { sayProtective } from './protective'
 import { putBackLine } from './rma'
 // s4 (C2): the grid, a row's factory amount, a row's photo order
 import { acceptBrandAmountContract, factoryAmountContract, gridContract, linePhotoOrderContract, photoListContract, picturesContract, takeBackFactoryContract } from './contract'
@@ -93,6 +94,7 @@ export default defineRoutes('sales.returns', manifest, async (app) => {
   // s4 (C1; N28, N29): a taken-out line put back, a free row linked to what was sold
   app.post('/sales/returns/:returnId/lines/:lineId/put-back', { schema: putBackLineContract }, async (request) => putBackLine(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/returns/:returnId/lines/:lineId/link', { schema: linkLineContract }, async (request) => linkLine(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/returns/:returnId/lines/:lineId/protective', { schema: protectiveContract }, async (request) => sayProtective(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
 
   // s4 (C2; N28-N30): the grid and its pictures (static paths: Fastify matches them before /:returnId), a row's factory amount,
   // a row's photo order

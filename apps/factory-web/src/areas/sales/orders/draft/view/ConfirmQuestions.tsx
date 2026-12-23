@@ -96,7 +96,11 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       {questions.map((question) => {
         const said = questionSaid(question, answers, f, locale, model.customer)
         const done = answered(question, answers)
-        if (question.answer === 'STOP') return <Banner key={question.code} tone="danger" title={said.title ?? said.words}>{said.title ? `${said.words} ${f('cf.stopAsk')}` : f('cf.stopAsk')}</Banner>
+        if (question.answer === 'STOP') {
+          const deciders = whoSaid(question.who ?? [], f)
+          const ask = deciders ? f('cf.stopAskWho', { who: deciders }) : f('cf.stopAsk')
+          return <Banner key={question.code} tone="danger" title={said.title ?? said.words}>{said.title ? `${said.words} ${ask}` : ask}</Banner>
+        }
         const number = question.code === PO_NUMBER
         return (
           <StopAnswer

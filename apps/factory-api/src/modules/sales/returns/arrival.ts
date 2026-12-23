@@ -74,7 +74,7 @@ export interface ArrivalBody {
 interface Said {
   readonly receiptId: string
   readonly workerId: string
-  readonly was: { readonly status: ReturnStatus; readonly inspectedAt: string | null; readonly lines: readonly { readonly id: string; readonly quantity: number; readonly received: number; readonly receivedAt: string | null; readonly receiptId: string | null }[] }
+  readonly was: { readonly inspectedAt: string | null; readonly lines: readonly { readonly id: string; readonly quantity: number; readonly received: number; readonly receivedAt: string | null; readonly receiptId: string | null }[] }
 }
 
 /**
@@ -91,7 +91,13 @@ async function withLateRows(caller: CommandCaller, returnId: string, body: Arriv
       lines.push(line)
       continue
     }
-    const split = await splitLine(caller, returnId, line.lineId, { version }, key && `${key}.late.${line.lineId}`)
+    const split = await splitLine(caller, returnId, line.lineId, { version }, key && `${key}.late.${line.lineId}`).catch((error: unknown) => {
+      if (error instanceof DomainError) return null
+      throw error
+    })
+    // Refused: it is an older press sent again (the pieces were looked at since), or the return moved. The press goes on as it came: the
+    // command gives its first answer to a key it knows, and refuses by itself any other.
+    if (!split) return body
     version = split.return.version
     lines.push({ lineId: split.newLine.id, quantity: line.quantity })
   }
@@ -112,7 +118,6 @@ export async function goodsAreHere(caller: CommandCaller, returnId: string, body
       receiptId,
       workerId: context.actorId,
       was: {
-        status: before.status as ReturnStatus,
         inspectedAt: before.inspectedAt ? toUtcIso(before.inspectedAt) : null,
         lines: lines.map((line) => ({ id: line.id, quantity: line.quantity, received: line.receivedQuantity, receivedAt: line.receivedAt ? toUtcIso(line.receivedAt) : null, receiptId: line.receiptId })),
       },
@@ -152,12 +157,13 @@ export async function goodsAreNotHere(caller: CommandCaller, returnId: string, b
       await tx.returnLine.update({ where: { id: line.id }, data: { receivedQuantity: line.received, receivedAt: line.receivedAt ? new Date(line.receivedAt) : null, receiptId: line.receiptId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
     await tx.returnReceiptBack.create({ data: { id: newId(), siteId: rma.siteId, returnId: rma.id, receiptId: receipt.id, requestId: tools.context.requestId, createdAt: now }, select: { id: true } })
-    // Another arrival of it stands (said before this one, or after it): it stays received. Everything was decided before this one, and nothing
-    // came since: decided again. None stands: nothing of it is here.
-    const others = await tx.returnReceipt.findMany({ where: { returnId: rma.id, id: { not: receipt.id }, back: null }, select: { receivedAt: true } })
-    const newer = others.some((other) => other.receivedAt > receipt.receivedAt)
-    const to: ReturnStatus = others.length === 0 ? 'AUTHORISED' : said.was.status === 'INSPECTED' && !newer ? 'INSPECTED' : 'RECEIVED'
-    await touchReturn(tools, rma, { status: to, receivedAt: others.length === 0 ? null : rma.receivedAt, inspectedAt: to === 'INSPECTED' && said.was.inspectedAt ? new Date(said.was.inspectedAt) : null })
+    // No other arrival stands: nothing of it is here. Else it stays received, or inspected when every piece that is here is decided (as a
+    // decision does it): also a decision made since this arrival.
+    const others = await tx.returnReceipt.count({ where: { returnId: rma.id, id: { not: receipt.id }, back: null } })
+    const here = await tx.returnLine.findMany({ where: { returnId: rma.id, receivedQuantity: { gt: 0 } }, select: { disposition: true, decidedAt: true } })
+    const to: ReturnStatus = others === 0 ? 'AUTHORISED' : here.every((line) => line.disposition !== null) ? 'INSPECTED' : 'RECEIVED'
+    const decided = here.map((line) => line.decidedAt ?? now).reduce((last, at) => (at > last ? at : last), new Date(0))
+    await touchReturn(tools, rma, { status: to, receivedAt: others === 0 ? null : rma.receivedAt, inspectedAt: to === 'INSPECTED' ? (said.was.inspectedAt ? new Date(said.was.inspectedAt) : decided) : null })
     tools.audit({ action: 'returns.saidHereBack', recordType: 'ReturnReceipt', recordId: receipt.id, companyId: rma.companyId, siteId: rma.siteId, before: { pieces: said.pieces }, after: { pieces: 0, returnId: rma.id, status: to, workerId: context.actorId, deviceId: context.deviceId } })
     if (to !== rma.status) tools.emit({ type: 'return.status_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, from: rma.status as ReturnStatus, to, partyId: rma.partyId } })
     tools.emit({ type: 'return.received_back', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, receiptId: receipt.id, pieces: said.pieces, partyId: rma.partyId } })

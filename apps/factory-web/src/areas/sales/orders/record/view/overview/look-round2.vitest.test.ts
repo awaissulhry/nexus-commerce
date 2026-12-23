@@ -6,6 +6,7 @@ import { I18nProvider } from '../../../../../../lib/i18n/provider'
 import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { LifeSteps, RestrictDoor, ShipSteps, shipStepsOf } from './FlowParts'
+import { stepsThroughOf } from '../../overview/model'
 
 /**
  * owr-s2-16 step 1 — look round 2 (LF2/look/S2.md Batch C, S2-12) on the office order's Overview, as the design (prototype rec.js
@@ -61,6 +62,19 @@ describe('the six steps to shipping (prototype rec.js stepsLine)', () => {
     // quality released it and a basket is still being packed: not packed yet
     expect(shipStepsOf('READY_TO_SHIP', true, true).filter((step) => step.done).map((step) => step.id)).toEqual(['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY'])
     expect(done('DELIVERED')).toHaveLength(6)
+  })
+  it('only some pieces left: each of the last steps says how many of how many, and is done when all are through', () => {
+    const order = (progress: Partial<{ ordered: number; shipped: number; released: number; closedShort: number; planned: number }>, shipments: string[] = ['SHIPPED']) => ({ progress: { ordered: 7, shipped: 2, released: 2, closedShort: 0, planned: 0, ...progress }, chain: { shipments: shipments.map((status) => ({ status })) } })
+    expect(stepsThroughOf(order({}))).toEqual({ QUALITY: 2, PACKED: 2, SHIPPED: 2, of: 7 })
+    // Quality is ahead; the rest stands packed; one closed short comes no more; a shipment still open hides how many are packed.
+    expect(stepsThroughOf(order({ released: 7, planned: 5 }, ['SHIPPED', 'PACKED']))).toEqual({ QUALITY: 7, PACKED: 7, SHIPPED: 2, of: 7 })
+    expect(stepsThroughOf(order({ closedShort: 1, planned: 3 }, ['SHIPPED', 'PACKED', 'DRAFT']))).toEqual({ QUALITY: 2, PACKED: 2, SHIPPED: 2, of: 6 })
+    expect([stepsThroughOf(order({ shipped: 7 })), stepsThroughOf(order({ shipped: 0 })), stepsThroughOf(order({ closedShort: 5 }))]).toEqual([null, null, null])
+    const steps = shipStepsOf('SHIPPED', true, false, { QUALITY: 7, PACKED: 4, SHIPPED: 2, of: 7 })
+    expect(steps.map((step) => [step.done, step.part])).toEqual([[true, undefined], [true, undefined], [true, undefined], [true, undefined], [false, { count: 4, of: 7 }], [false, { count: 2, of: 7 }]])
+    const drawn = html(createElement(ShipSteps, { life: 'SHIPPED', printed: true, through: { QUALITY: 2, PACKED: 2, SHIPPED: 2, of: 7 } }))
+    for (const words of ['Quality check: 2 of 7', 'Packed: 2 of 7', 'Shipped: 2 of 7']) expect(drawn).toContain(words)
+    expect(drawn.match(/class="is-done"/g)?.length).toBe(3)
   })
   it('drawn as chips with the design\'s words, in it and en', () => {
     const en = html(createElement(ShipSteps, { life: 'IN_PRODUCTION', printed: true }))

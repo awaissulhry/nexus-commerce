@@ -17,7 +17,7 @@ import { amountDraft, amountText, ownColumn, say } from '../model'
 import { DropPhotos } from '../view/DropPhotos'
 import { wishWordsOf } from '../view/ReturnsGridCells'
 import { itemOptions, itemWords, noteMissing, reasonOptions, reasonWords, sizeOptions, wishOptions, writtenRows, type CellHost, type LineColumn } from './cells'
-import { NEW_LIMITS, PHOTO_ACCEPT, copiedRow, photoRefusal, photoTypeOf, withRowAfter, withoutRow, type DraftRow } from './model'
+import { NEW_LIMITS, PHOTO_ACCEPT, photoRefusal, photoTypeOf, withCopy, withoutRow, type DraftRow } from './model'
 import type { NewLinesHost } from './NewReturnFrame'
 
 /**
@@ -189,7 +189,7 @@ function Lines({ host, layout, onLayout }: NewReturnLinesProps): ReactElement {
 
   const change = useCallback((to: Parameters<typeof desk.edit>[0]) => now.current.host.desk.edit(to), [])
   const actions = {
-    onCopy: ({ line }: GridRow<DraftRow>) => line && change((before) => (before.rows.length < NEW_LIMITS.rows ? withRowAfter(before, line.key, copiedRow(line, newRowKey())) : before)),
+    onCopy: ({ line }: GridRow<DraftRow>) => line && change((before) => withCopy(before, line.key, newRowKey())),
     onTakeOut: ({ key }: GridRow<DraftRow>) => change((before) => withoutRow(before, key)),
     onTakeOutMany: (rows: readonly GridRow<DraftRow>[]) => change((before) => rows.reduce((left, { key }) => withoutRow(left, key), before)),
   }

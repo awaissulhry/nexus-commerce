@@ -566,7 +566,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       life,
       factsLife: hand ? factsLifeOf : null,
       beingPacked: packing.has(row.id),
-      partly: !hand && factsSaid.note?.kind === 'PARTLY_SHIPPED' ? { shipped: factsSaid.note.shipped, of: factsSaid.note.total } : null,
+      partly: !hand && factsSaid.note?.kind === 'PARTLY_SHIPPED' ? { shipped: factsSaid.note.shipped, of: pieces } : null,
       printed: printed.has(row.id),
       pieces,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',
@@ -691,7 +691,12 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
       const kind = sheetLineKindOf(line.kind)
       if (!kind) return []
       const style = line.styleId ? styles.get(line.styleId) : undefined
-      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees)) : undefined
+      const riders = roster.filter((person) => person.lineId === line.id && person.measurementFileId !== null)
+      const sheets = seesSheets
+        ? files.filter((file) => file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees) && ((file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id) || riders.some((person) => person.measurementFileId === file.id)))
+        : []
+      const sheet = sheets.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id)
+      const whose = (fileId: string): string | null => riders.flatMap((person) => (person.measurementFileId === fileId && person.name.trim() !== '' ? [person.name.trim()] : [])).join(', ') || null
       return [{
         id: line.id,
         seq: line.seq,
@@ -703,6 +708,7 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
         sizes: sizesWords(line.sizes),
         sizeFileId: sheet?.id ?? null,
         sizeFile: sheet ? { id: sheet.id, name: sheet.originalName, version: sheet.version } : null, // owr-s5-f1011 (row 39, Q3): the same file, the same wall
+        ...(sheets.length > 0 ? { sizeFiles: sheets.map((file) => ({ id: file.id, name: file.originalName, version: file.version, of: whose(file.id) })) } : {}),
         leather: typed.has(row.id)
           ? sheetLeatherOf({ choices: choicesOf(line.choices), offered: line.styleId ? (styleLeathers.get(line.styleId) ?? []) : isNewKind(line) ? (orderLeathers.get(row.partyId) ?? []) : [], written: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : null })
           : null, // owr-s5-f1011 (row 38)

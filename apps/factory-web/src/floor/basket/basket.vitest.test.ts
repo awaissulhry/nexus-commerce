@@ -378,20 +378,26 @@ describe('the basket page at 390 px', () => {
     expect(html).toMatch(/<p class="fw-bk-dock-say" role="status" aria-live="polite"><\/p>/)
   })
 
-  it('a tap on Passed before the check is complete says the prototype\'s words with the real counts, over the dock', () => {
+  it('a tap on Passed before the check is complete says what is still open, with the real counts, over the dock', () => {
     const read = atQuality(7)
     const needs = qcNeedsOf(read.quality?.steps ?? [], read.quality)
-    expect(needs).toEqual({ points: 6, photos: 2 })
+    // Seven of the eight are done: it asks for the one that is left, never for all of them again.
+    expect(needs).toEqual({ points: 0, photos: 1 })
+    expect(qcNeedsOf(atQuality(1).quality?.steps ?? [], null)).toEqual({ points: 5, photos: 2 })
+    const all = { points: 6, photos: 2 }
     const t = (locale: (typeof LOCALES)[number]) => (key: string, params?: Record<string, string | number>) => {
       const words = CATALOGUE[locale]['floor-basket'] ?? {}
       const plural = params && typeof params['count'] === 'number' ? (params['count'] === 1 ? `${key}_one` : `${key}_other`) : key
       return (words[plural] ?? words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
     }
-    expect(qcFirstWords(t('en'), needs)).toBe('First tick the 6 points and take the 2 photos.')
-    expect(qcFirstWords(t('it'), needs)).toBe('Prima spunta 6 punti e scatta 2 foto.')
+    expect(qcFirstWords(t('en'), all)).toBe('First tick the 6 points and take the 2 photos.')
+    expect(qcFirstWords(t('it'), all)).toBe('Prima spunta 6 punti e scatta 2 foto.')
     expect(qcFirstWords(t('en'), { points: 6, photos: 0 })).toBe('First tick the 6 points.')
-    expect(qcFirstWords(t('en'), { points: 0, photos: 1 })).toBe('First take the 1 photo.')
+    expect(qcFirstWords(t('en'), needs)).toBe('First take the 1 photo.')
+    // Nothing done yet: all of them.
+    expect(qcNeedsOf((read.quality?.steps ?? []).map((step) => ({ ...step, done: false })), null)).toEqual({ points: 6, photos: 2 })
     // No steps in the read: its counts.
+    expect(qcNeedsOf([], { ticks: { required: 4, done: 3 }, photos: { required: 1, done: 1 } })).toEqual({ points: 1, photos: 0 })
     expect(qcNeedsOf([], { ticks: { required: 4 }, photos: { required: 1 } })).toEqual({ points: 4, photos: 1 })
     const dock = dockOf(input(read))
     const html = draw(createElement(BasketDock, { model: { dock, next: deptOf(PACKING, 'en'), here: null, canAsk: false, busy: false, problem: null, said: 'First tick the 6 points and take the 2 photos.' }, onAction: () => undefined }), 'en')

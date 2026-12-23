@@ -346,7 +346,16 @@ export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${o
  */
 export type SheetLineAct = 'mockup' | 'sizeFile' | 'removeSize'
 
-export const lineTargetOf = (act: SheetLineAct, lineKey: string): string => `${act}:${lineKey}`
+export const lineTargetOf = (act: SheetLineAct, lineKey: string, fileId?: string): string => `${act}:${lineKey}${fileId ? `#${fileId}` : ''}`
+
+/** A line's own target: its line, and the one file of several it names (none: the line's first). */
+export function lineFileOf(key: string): { readonly lineKey: string; readonly fileId: string | null } {
+  const [lineKey = '', fileId] = key.split('#')
+  return { lineKey, fileId: fileId ?? null }
+}
+
+/** The size files a line shows: each with the person it is of. */
+export const sizeFilesOf = (line: Pick<OrdersSheetLine, 'sizeFile' | 'sizeFiles'>): NonNullable<OrdersSheetLine['sizeFiles']> => (line.sizeFiles?.length ? line.sizeFiles : line.sizeFile ? [{ ...line.sizeFile, of: null }] : [])
 
 /**
  * owr-s5-f1011 (row 38, the lead's addition to P's select): a line that is not a catalogue line may also take words that are not in its

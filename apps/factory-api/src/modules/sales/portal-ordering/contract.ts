@@ -169,6 +169,8 @@ const customLine = output({
   people: z.array(person),
   /** By person, no one typed, a measurement sheet on the line: "People: in the attached sheet". */
   peopleInSheet: z.boolean(),
+  /** This reader may not read who they are: `people` counts them only (no name, number, size or note). */
+  peopleHidden: z.boolean(),
   note: z.string().nullable(),
   problems: z.array(problem),
   /** B-CP-076: "Your price" (the customer's own net unit price; price grain). */

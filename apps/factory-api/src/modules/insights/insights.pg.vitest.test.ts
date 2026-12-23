@@ -344,8 +344,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + SUPPLIER_INVOICE_YES (a supplier's invoice waits for a yes).
     // + CUSTOMER_LATE (a customer late with a payment, and nobody reminds them).
     // + RETURN_TO_INSPECT (a customer's goods are here and nobody looked at them).
-    // + OUTSIDE_ASKS (the accountant, a supplier or a workshop wrote and waits for our answer).
     // + DATA_ASKED (people who asked for their own data and wait for an answer).
+    // + OUTSIDE_ASKS (a question of the accountant, a supplier or a workshop).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(45)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
@@ -404,6 +404,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
       // B-W2b-307: the approval engine's requests addressed to me (none here).
       ['APPROVAL_TASK', 0],
       ['YES_AGAIN', 0],
+      // A supplier or a workshop wrote and waits for an answer (none here).
       ['OUTSIDE_ASKS', 0],
     ])
     expect(answer.counts.tiles.map((tile: Json) => [tile.tile, tile.count])).toEqual([

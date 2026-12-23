@@ -243,7 +243,9 @@
     "tooLong": "Too long: {max} characters at most.",
     "addressFromList": "Choose an address from the list, or New address…",
     "number": "A number, such as 12 or 12.5.",
-    "fromList": "Choose one of the list."
+    "fromList": "Choose one of the list.",
+    "people_one": "{count} person",
+    "people_other": "{count} people"
   },
   "order": {
     "sizeStays": "A line has its size: pick another one, or take the line out.",

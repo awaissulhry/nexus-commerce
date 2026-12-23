@@ -78,8 +78,11 @@ describe('the words', () => {
     const banner = (notice: Notice, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['admin', 'shell']) }, createElement(NoticeBanner, { notice }))).replace(/<!-- -->/g, '')
     const done = { key: 'user.bulk.done.end', tone: 'success', params: { count: 1 } } as const
     expect(banner({ ...done, still })).toContain('Made-up Nina still sees money (price) everywhere “Reads every order” reaches, because of “Prices of some”.')
-    expect(banner({ ...done, still })).toContain('It is the same for 2 more people.')
-    expect(banner({ ...done, still: { ...still, more: 0 } })).not.toMatch(/It is the same/)
+    expect(banner({ ...done, still })).toContain('2 more people still see more money than they were given.')
+    expect(banner({ ...done, still: { ...still, more: 0 } })).not.toMatch(/more people|more person/)
+    // Who may not read people with their roles is told that it is one person, never who.
+    expect(banner({ ...done, still: { ...still, person: null } })).toContain('One person still sees money (price) everywhere “Reads every order” reaches, because of “Prices of some”.')
+    expect(banner({ ...done, still: { ...still, person: null } }, 'it')).toContain('Una persona vede ancora i soldi')
     expect(banner({ ...done, still }, 'it')).toContain('Made-up Nina vede ancora i soldi (prezzi) ovunque vale “Reads every order”, per via di “Prices of some”.')
     expect(banner({ ...done, still: null })).not.toMatch(/still sees/)
     for (const locale of LOCALES) expect((messagesFor(locale, ['people-by-customer'])['people-by-customer'] as Record<string, string>)['refused.moneyFurther']).toEqual(expect.any(String))

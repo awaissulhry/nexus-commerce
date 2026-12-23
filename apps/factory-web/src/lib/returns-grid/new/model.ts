@@ -4,8 +4,8 @@ import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import type { Door, ReasonOption, Wish, Words } from '../model'
 
 /**
- * s4 (N29) — "New return or claim", the pure part, both doors: the draft (one row = one item and size, or a FREE row in the person's own
- * words), what a cell may hold, what is sent and what still follows Send (the amounts, the photos). The draft stays in this browser until
+ * s4 (N29) — "New return or claim", the pure part, both doors: the draft (one row = one item and size with its own reason, words and
+ * photos, or a FREE row in the person's own words; two garments of one size with two faults are two rows), what a cell may hold, what is sent and what still follows Send (the amounts, the photos). The draft stays in this browser until
  * Send or Discard (Q1 = A, ./keeper.ts); an empty row is never in it, so it is never sent. Pure: no fetch, no React.
  *
  * MONEY: an amount is an integer in minor units and only there with the price right. BRAND WALL: the portal's items are its own party's,
@@ -126,26 +126,44 @@ export interface Refusal {
 }
 const no = (key: string, params?: Refusal['params']): Refusal => (params ? { key, params } : { key })
 
-/** Why a row does not take this, or null. One row per item and size (the server's rule): the other row is named. */
+const holds = (row: DraftRow, itemKey: string): boolean => row.item?.kind === 'SOLD' && row.item.item.key === itemKey
+/** The pieces the OTHER rows of the draft take of an item. */
+export const piecesElsewhere = (rows: readonly DraftRow[], rowKey: string | null, itemKey: string): number =>
+  rows.reduce((sum, row) => sum + (row.key !== rowKey && holds(row, itemKey) ? (row.pieces ?? 0) : 0), 0)
+/** The row that can give a piece of an item to another row: the last other one with more than one. */
+const giverOf = (rows: readonly DraftRow[], rowKey: string, itemKey: string): DraftRow | undefined => rows.filter((row) => row.key !== rowKey && holds(row, itemKey) && (row.pieces ?? 0) > 1).at(-1)
+
+/** Every piece of an item is in other rows, and one of them has more than one: a piece comes over to the row that picks it. */
+export const comesOver = (rows: readonly DraftRow[], rowKey: string, item: DeliveredItem): boolean => item.canReturn <= piecesElsewhere(rows, rowKey, item.key) && !!giverOf(rows, rowKey, item.key)
+
+/** Why a row does not take this, or null. An item may stand in several rows, together never above what may come back (the server's rule). */
 export function refusalOfChange(rows: readonly DraftRow[], rowKey: string, change: CellChange): Refusal | null {
   const row = rows.find((entry) => entry.key === rowKey)
   if (change.column === 'item') {
     if (change.item === null) return null
     if (change.item.kind === 'FREE') return change.item.words.trim().length > NEW_LIMITS.words ? no('refused.long', { max: NEW_LIMITS.words }) : null
     const { item } = change.item
-    const twin = rows.findIndex((entry) => entry.key !== rowKey && entry.item?.kind === 'SOLD' && entry.item.item.key === item.key)
-    if (twin >= 0) return no('refused.twin', { row: twin + 1 })
-    return item.canReturn < 1 ? no('refused.asked') : null
+    if (item.canReturn < 1) return no('refused.asked')
+    if (item.canReturn > piecesElsewhere(rows, rowKey, item.key) || giverOf(rows, rowKey, item.key)) return null
+    return no('refused.twin', { row: rows.findIndex((entry) => entry.key !== rowKey && holds(entry, item.key)) + 1 })
   }
   if (change.column === 'note') return change.text.trim().length > NEW_LIMITS.note ? no('refused.long', { max: NEW_LIMITS.note }) : null
   if (change.column === 'pieces') {
     if (change.pieces === null) return null
     if (!Number.isInteger(change.pieces) || change.pieces < 1) return no('refused.pieces')
-    const most = row?.item?.kind === 'SOLD' ? row.item.item.canReturn : null
-    return most !== null && change.pieces > most ? no('refused.most', { count: most }) : null
+    return row ? abovePieces(rows, { ...row, pieces: change.pieces }) : null
   }
   if (change.column === 'amount') return change.amount !== null && (change.amount < 0 || change.amount > NEW_LIMITS.amount) ? no('refused.amount') : null
   return null
+}
+
+/** More pieces than may come back, counted with the other rows of the same item. */
+function abovePieces(rows: readonly DraftRow[], row: DraftRow): Refusal | null {
+  if (row.item?.kind !== 'SOLD' || row.pieces === null) return null
+  const { key, canReturn } = row.item.item
+  const elsewhere = piecesElsewhere(rows, row.key, key)
+  if (row.pieces + elsewhere <= canReturn) return null
+  return elsewhere === 0 ? no('refused.most', { count: canReturn }) : no('refused.mostHere', { count: canReturn, others: elsewhere })
 }
 
 /** The row with the change. An item picked or named starts with one piece; an item with fewer pieces left cuts what was typed. */
@@ -175,12 +193,38 @@ export function withRow(draft: ReturnDraft, rowKey: string, changes: readonly Ce
   const before = draft.rows.find((row) => row.key === rowKey)
   const after = changes.reduce(changedRow, before ?? blankRow(rowKey))
   if (!rowHasWork(after)) return { ...draft, rows: draft.rows.filter((row) => row.key !== rowKey) }
-  return { ...draft, rows: before ? draft.rows.map((row) => (row.key === rowKey ? after : row)) : [...draft.rows, after] }
+  const rows = before ? draft.rows.map((row) => (row.key === rowKey ? after : row)) : [...draft.rows, after]
+  return { ...draft, rows: changes.some((change) => change.column === 'item') ? shared(rows, rowKey) : rows }
 }
 
-/** "Copy row": a free row's copy is a whole row; a sold item stands once in a draft, so its copy asks for its own item. The photos stay. */
-export function copiedRow(row: DraftRow, key: string): DraftRow {
-  return { ...row, key, item: row.item?.kind === 'FREE' ? row.item : null, photos: [], amount: row.item?.kind === 'FREE' ? row.amount : null }
+/**
+ * An item that stands in another row already: this row takes what is left of its pieces; with none left, one piece comes over from the row
+ * that has more than one ("two jackets" becomes one and one, each with its own reason, words and photos).
+ */
+function shared(rows: readonly DraftRow[], rowKey: string): DraftRow[] {
+  const row = rows.find((entry) => entry.key === rowKey)
+  if (row?.item?.kind !== 'SOLD') return [...rows]
+  const { key, canReturn } = row.item.item
+  const elsewhere = piecesElsewhere(rows, rowKey, key)
+  if (elsewhere === 0) return [...rows]
+  const left = canReturn - elsewhere
+  const giver = left < 1 ? giverOf(rows, rowKey, key) : undefined
+  const pieces = Math.max(1, Math.min(row.pieces ?? 1, left))
+  return rows.map((entry) => (entry.key === rowKey ? { ...entry, pieces } : entry.key === giver?.key ? { ...entry, pieces: entry.pieces! - 1 } : entry))
+}
+
+/**
+ * "Copy row", put right under it: a free row's copy is a whole row; a sold item's copy is one more garment of it (a piece still left, else
+ * one of the row's own pieces), and asks for its own item only when there is no second piece. The photos stay with the first.
+ */
+export function withCopy(draft: ReturnDraft, rowKey: string, key: string): ReturnDraft {
+  const row = draft.rows.find((entry) => entry.key === rowKey)
+  if (!row || draft.rows.length >= NEW_LIMITS.rows) return draft
+  if (row.item?.kind !== 'SOLD') return withRowAfter(draft, rowKey, { ...row, key, photos: [] })
+  const next = { ...row, key, photos: [], amount: null, pieces: 1 }
+  if (standsIn(row.item.item, draft.rows, null).left > 0) return withRowAfter(draft, rowKey, next)
+  if ((row.pieces ?? 0) < 2) return withRowAfter(draft, rowKey, { ...next, item: null })
+  return withRowAfter({ ...draft, rows: draft.rows.map((entry) => (entry.key === rowKey ? { ...entry, pieces: entry.pieces! - 1 } : entry)) }, rowKey, next)
 }
 
 export const withRowAfter = (draft: ReturnDraft, afterKey: string, row: DraftRow): ReturnDraft => {
@@ -217,11 +261,17 @@ export const withoutFile = (draft: ReturnDraft, fileId: string): ReturnDraft => 
 
 // ---- "Add from orders…" ------------------------------------------------------------------------------------------------------------------
 
-/** The delivered items by order, the read's order kept; `taken`: the row of the draft that holds an item already. */
+/** The delivered items by order, the read's order kept: `takenBy` the first row of the draft that holds it, `left` the pieces no row has. */
 export interface OrderGroup {
   readonly key: string
   readonly label: Words | null
-  readonly items: readonly { readonly item: DeliveredItem; readonly takenBy: number | null; readonly free: boolean }[]
+  readonly items: readonly { readonly item: DeliveredItem; readonly takenBy: number | null; readonly left: number; readonly free: boolean }[]
+}
+
+/** Where an item stands among the other rows: the first of them (1, 2, …), and the pieces none of them has. */
+export function standsIn(item: DeliveredItem, rows: readonly DraftRow[], rowKey: string | null): { readonly takenBy: number | null; readonly left: number } {
+  const at = rows.findIndex((row) => row.key !== rowKey && holds(row, item.key))
+  return { takenBy: at < 0 ? null : at + 1, left: Math.max(0, item.canReturn - piecesElsewhere(rows, rowKey, item.key)) }
 }
 
 export function orderGroupsOf(items: readonly DeliveredItem[], rows: readonly DraftRow[], q: string): OrderGroup[] {
@@ -230,14 +280,13 @@ export function orderGroupsOf(items: readonly DeliveredItem[], rows: readonly Dr
     const text = [item.description, item.size, item.order?.label.en, item.order?.label.it].filter(Boolean).join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   }
-  const rowOf = new Map(rows.flatMap((row, index) => (row.item?.kind === 'SOLD' ? [[row.item.item.key, index + 1] as const] : [])))
-  const groups = new Map<string, { label: Words | null; items: { item: DeliveredItem; takenBy: number | null; free: boolean }[] }>()
+  const groups = new Map<string, { label: Words | null; items: { item: DeliveredItem; takenBy: number | null; left: number; free: boolean }[] }>()
   for (const item of items) {
     if (!matches(item)) continue
     const key = item.order?.id ?? ''
     const group = groups.get(key) ?? { label: item.order?.label ?? null, items: [] }
-    const takenBy = rowOf.get(item.key) ?? null
-    group.items.push({ item, takenBy, free: takenBy === null && item.canReturn > 0 })
+    const { takenBy, left } = standsIn(item, rows, null)
+    group.items.push({ item, takenBy, left, free: left > 0 })
     groups.set(key, group)
   }
   return [...groups].map(([key, group]) => ({ key, ...group }))
@@ -255,11 +304,11 @@ export function seededPickOf(items: readonly DeliveredItem[] | null, orderId: st
   return label ? { label } : null
 }
 
-/** The ticked items as rows at the end, all their pieces that may come back; an item in the draft already and one with nothing left stay out. */
+/** The ticked items as rows at the end, all their pieces that no row has yet; one with nothing left stays out. */
 export function withItems(draft: ReturnDraft, picked: readonly DeliveredItem[], mint: () => string): ReturnDraft {
-  const held = new Set(draft.rows.flatMap((row) => (row.item?.kind === 'SOLD' ? [row.item.item.key] : [])))
-  const fresh = picked.filter((item) => item.canReturn > 0 && !held.has(item.key)).slice(0, Math.max(0, NEW_LIMITS.rows - draft.rows.length))
-  return { ...draft, rows: [...draft.rows, ...fresh.map((item): DraftRow => ({ ...blankRow(mint()), item: { kind: 'SOLD', item }, pieces: item.canReturn }))] }
+  const leftOf = (item: DeliveredItem): number => standsIn(item, draft.rows, null).left
+  const fresh = picked.filter((item) => leftOf(item) > 0).slice(0, Math.max(0, NEW_LIMITS.rows - draft.rows.length))
+  return { ...draft, rows: [...draft.rows, ...fresh.map((item): DraftRow => ({ ...blankRow(mint()), item: { kind: 'SOLD', item }, pieces: leftOf(item) }))] }
 }
 
 /** A draft opened again: each sold row takes its item as it is delivered now (fewer pieces may be left); one no longer offered keeps its words. */
@@ -276,13 +325,13 @@ export const refreshed = (draft: ReturnDraft, items: readonly DeliveredItem[]): 
 
 // ---- Send ------------------------------------------------------------------------------------------------------------------------------------
 
-/** What a row still needs before it can go, by its cell; none: it goes. */
-export function rowNeeds(row: DraftRow, reasons: readonly ReasonOption[] | null): readonly { readonly column: NewColumn; readonly refusal: Refusal }[] {
+/** What a row still needs before it can go, by its cell; none: it goes. `rows`: the draft's, so rows of one item are counted together. */
+export function rowNeeds(row: DraftRow, reasons: readonly ReasonOption[] | null, rows: readonly DraftRow[] = [row]): readonly { readonly column: NewColumn; readonly refusal: Refusal }[] {
   const needs: { column: NewColumn; refusal: Refusal }[] = []
   if (row.item === null || (row.item.kind === 'FREE' && row.item.words.trim() === '')) needs.push({ column: 'item', refusal: no('needs.item') })
   if (row.item?.kind === 'SOLD' && row.item.item.canReturn < 1) needs.push({ column: 'item', refusal: no('refused.asked') })
   if (row.pieces === null) needs.push({ column: 'pieces', refusal: no('needs.pieces') })
-  else if (row.item?.kind === 'SOLD' && row.item.item.canReturn > 0 && row.pieces > row.item.item.canReturn) needs.push({ column: 'pieces', refusal: no('refused.most', { count: row.item.item.canReturn }) })
+  else if (row.item?.kind !== 'SOLD' || row.item.item.canReturn > 0) needs.push(...[abovePieces(rows, row)].flatMap((refusal) => (refusal ? [{ column: 'pieces' as const, refusal }] : [])))
   if (row.reason === null) needs.push({ column: 'reason', refusal: no('needs.reason') })
   else if (row.note.trim() === '' && reasons?.find((reason) => reason.code === row.reason)?.needsNote) needs.push({ column: 'note', refusal: no('needs.note') })
   return needs
@@ -295,7 +344,7 @@ export function sendHeld(door: Door, draft: ReturnDraft, reasons: readonly Reaso
   if (draft.yourRef.trim().length > NEW_LIMITS.ref) return no('refused.longRef', { max: NEW_LIMITS.ref })
   const most = door === 'office' ? NEW_LIMITS.internal : NEW_LIMITS.message
   if (draft.message.trim().length > most) return no('refused.longMessage', { max: most })
-  const open = draft.rows.flatMap((row, index) => (rowNeeds(row, reasons).length > 0 ? [index + 1] : []))
+  const open = draft.rows.flatMap((row, index) => (rowNeeds(row, reasons, draft.rows).length > 0 ? [index + 1] : []))
   if (open.length > 0) return no('needs.rows', { count: open.length, rows: open.slice(0, 5).join(', ') })
   return null
 }

@@ -925,9 +925,10 @@
     "end": "Chiudi",
     "still": {
       "line": "{person} vede ancora i soldi ({money}) ovunque vale “{wider}”, per via di “{limited}”.",
+      "lineOne": "Una persona vede ancora i soldi ({money}) ovunque vale “{wider}”, per via di “{limited}”.",
       "do": "Togli uno dei due, oppure limita “{wider}” allo stesso modo.",
-      "more_one": "Vale anche per un’altra persona.",
-      "more_other": "Vale anche per altre {count} persone."
+      "more_one": "Anche un’altra persona vede ancora più soldi di quanti gliene sono stati dati.",
+      "more_other": "Anche altre {count} persone vedono ancora più soldi di quanti gliene sono stati dati."
     },
     "further": {
       "title": "Questi due ruoli non vanno insieme per {name}",

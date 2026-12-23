@@ -14,6 +14,8 @@ export const JUST_ORDERED_MINUTES = 60
 export interface JustOrdered {
   /** Which thing it is: the lines of one thing are said once. */
   readonly key: string
+  /** The order its line stands on: two lines of one order are one order. */
+  readonly orderId: string
   /** The thing as the window names it ("Zip black, 60 cm"). */
   readonly thing: string
   readonly quantity: string
@@ -47,7 +49,7 @@ function sentence(entry: JustOrdered, more: number, language: 'en' | 'it'): stri
 export function justOrderedCheck(found: readonly JustOrdered[]): CheckResult | null {
   if (found.length === 0) return null
   const things = [...new Set(found.map((entry) => entry.key))].map((key) => found.filter((entry) => entry.key === key))
-  const say = (language: 'en' | 'it'): string => things.map((entries) => sentence(entries[0]!, entries.length - 1, language)).join(' ')
+  const say = (language: 'en' | 'it'): string => things.map((entries) => sentence(entries[0]!, new Set(entries.map((entry) => entry.orderId)).size - 1, language)).join(' ')
   const said = { en: `${say('en')} If you order it too, it comes twice.`, it: `${say('it')} Se la ordini anche tu, arriva due volte.` }
   return { code: JUST_ORDERED, words: said.en, said, overridable: true }
 }
