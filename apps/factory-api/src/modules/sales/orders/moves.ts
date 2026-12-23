@@ -395,7 +395,7 @@ export async function cancelOrderInCommand(
   statusChanged(tools, order, locked.status, 'CANCELLED', 'person')
   // gh-s1-cancel-requests (glitch hunt 12-07, F8): the customer's change requests that still wait are answered by the cancel (REFUSED
   // with its words, a waiting counter-offer withdrawn) — none stays open on a cancelled order, none is left with no door.
-  await closeRequestsInCancel(tools, order, { reason: reason ?? null, keep: options.answering ?? null })
+  await closeRequestsInCancel(tools, order, { keep: options.answering ?? null })
   // B-SA-042 (P6', R1): what its open work orders still make of it is proposed to them (to nothing, never below cut); the pieces cut
   // get the outcome named, else stay production's to decide (as the impact's "work orders stay open" said before).
   // B-OP-012: and carried out where the person may (never below cut: a cut piece stays with its outcome).

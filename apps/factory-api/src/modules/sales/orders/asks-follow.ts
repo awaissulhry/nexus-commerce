@@ -1,6 +1,5 @@
 import { businessDayRange, businessDate } from '@nexus/factory-domain/core/time'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
-import { reasonForCustomer } from '@nexus/factory-domain/sales/orders/turned-down'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
@@ -109,12 +108,12 @@ export async function followPayRequests(caller: CommandCaller, orderId: string, 
 
 // ---- item 6: an ended order asks nothing --------------------------------------------------------------------------------------------
 
-/** Why an ask ended with its order, in the customer's language (they read it on the approval). A reason that names an amount is left out: not
- *  everybody there sees prices. */
+/** Why an ask ended with its order, in the customer's language (they read it on the approval). Why we cancelled an order is ours and never said
+ *  here; the words of a refusal were written to the customer, and one that names an amount is left out: not everybody there sees prices. */
 export function endedWhy(what: 'CLOSED' | 'CANCELLED' | 'REFUSED' | 'WITHDRAWN', reason: string | null, language: string | null): string {
   const en = { CLOSED: 'The order was closed', CANCELLED: 'The order was cancelled', REFUSED: 'The order was not accepted', WITHDRAWN: 'The order was withdrawn' }[what]
   const it = { CLOSED: 'L’ordine è stato chiuso', CANCELLED: 'L’ordine è stato annullato', REFUSED: 'L’ordine non è stato accettato', WITHDRAWN: 'L’ordine è stato ritirato' }[what]
-  const why = (reason !== null && priceInWords(reason) === null ? reason : null)?.trim().replace(/[.!?…]+$/u, '') || null
+  const why = (what !== 'CANCELLED' && reason !== null && priceInWords(reason) === null ? reason : null)?.trim().replace(/[.!?…]+$/u, '') || null
   return `${language === 'en' ? en : it}${why ? `: ${why}` : ''}.`.slice(0, 500)
 }
 
@@ -136,14 +135,14 @@ type EndedRecord = { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonl
 async function waitingOnEnded(db: Client, record: EndedRecord): Promise<Ended | null> {
   let about: { partyId: string; companyId: string; why: string; records: { recordType: string; recordId: string | { in: string[] } }[] } | null = null
   if (record.type === 'SalesOrder') {
-    const order = await db.salesOrder.findUnique({ where: { id: record.id }, select: { id: true, companyId: true, partyId: true, status: true, cancelReason: true, party: { select: { language: true } }, lines: { select: { id: true } } } })
+    const order = await db.salesOrder.findUnique({ where: { id: record.id }, select: { id: true, companyId: true, partyId: true, status: true, party: { select: { language: true } }, lines: { select: { id: true } } } })
     if (!order || !isEnded(order.status)) return null
     const amendments = await db.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { id: true } })
     const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true } })
     about = {
       partyId: order.partyId,
       companyId: order.companyId,
-      why: endedWhy(order.status, order.status === 'CANCELLED' ? reasonForCustomer(order.cancelReason) : null, order.party.language),
+      why: endedWhy(order.status, null, order.party.language),
       records: [
         { recordType: 'SalesOrder', recordId: order.id },
         { recordType: 'SalesOrderLine', recordId: { in: order.lines.map((line) => line.id) } },
