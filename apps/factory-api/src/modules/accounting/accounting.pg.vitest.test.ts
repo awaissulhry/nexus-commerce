@@ -16,6 +16,7 @@ import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedFiles } from '../../../../../packages/factory-db/seed/files'
 import { seed as seedNumbering } from '../../../../../packages/factory-db/seed/numbering'
 import { seed as seedReasons } from '../../../../../packages/factory-db/seed/reasons'
+import { seed as seedSourcing } from '../../../../../packages/factory-db/seed/sourcing'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../adapters/local-files/local'
 import { buildApp } from '../../core/app'
@@ -196,6 +197,8 @@ const OCTOBER = ['SALES_JOURNAL', 'PURCHASES_JOURNAL', 'PAYMENTS', 'INTRASTAT']
 // "every shipment invoiced" check fails and each October export explains it.
 const SEED_DDT_EXPLAINED = { code: 'SHIPMENTS_INVOICED', explanation: 'DDT 144/2026 of 30 October is on a TD24 draft, issued in November.' }
 const SEED_UNSENT_EXPLAINED = { code: 'INVOICES_AT_TAX_OFFICE', explanation: 'FT-2026-00004 goes to the tax office with the next batch (made up).' }
+/** The seeded counter gave FT-2026-00002 to a paper that is no invoice: a hole, seen before FT-2026-00003. */
+const SEED_NUMBER_EXPLAINED = { code: 'INVOICE_NUMBERS_WHOLE', explanation: 'FT-2026-00002 was never used (made up).' }
 let first: Json
 
 describe('the months and the wizard (design finance.accounting 1 · Period … 4 · Review)', () => {
@@ -237,6 +240,9 @@ describe('the months and the wizard (design finance.accounting 1 · Period … 4
     expect(checks.PERIOD_ENDED).toMatchObject({ passed: false, count: 1 })
     expect(checks.INTRASTAT_COMPLETE.passed).toBe(true)
     expect(checks.NO_INVOICE_REJECTED.passed).toBe(true)
+    // The number nobody used is said before the invoice that comes after it, and opens that one.
+    expect(checks.INVOICE_NUMBERS_WHOLE).toMatchObject({ passed: false, count: 1, fixes: [{ recordType: 'Invoice', number: 'FT-2026-00002' }] })
+    expect((await admin<{ number: string }>('SELECT number FROM "Invoice" WHERE id = $1', [checks.INVOICE_NUMBERS_WHOLE.fixes[0].recordId]))[0]!.number).toBe('FT-2026-00003')
     expect(checks.TOTALS_EQUAL_ROWS.passed).toBe(true)
     expect(Object.keys(checks)).not.toContain('YEAR_END_SIGNED_OFF')
     const sales = month.contents.find((entry: Json) => entry.package === 'SALES_JOURNAL')
@@ -253,7 +259,7 @@ describe('the months and the wizard (design finance.accounting 1 · Period … 4
 describe('the first export of a month (FIN-046 numbered batch)', () => {
   it('is refused while a failing check is not explained, the year-end pack in October and a grain not held', async () => {
     const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER }
-    expect(await problemOf(call('finance', 'POST', '/accounting/exports', body), 400)).toEqual(['body/explanations/PERIOD_ENDED', 'body/explanations/SHIPMENTS_INVOICED', 'body/explanations/INVOICES_AT_TAX_OFFICE'])
+    expect(await problemOf(call('finance', 'POST', '/accounting/exports', body), 400)).toEqual(['body/explanations/PERIOD_ENDED', 'body/explanations/SHIPMENTS_INVOICED', 'body/explanations/INVOICES_AT_TAX_OFFICE', 'body/explanations/INVOICE_NUMBERS_WHOLE'])
     // B-W2b-408: the VAT registers go now; they carry the supplier invoices' costs, so the price grain alone is not enough.
     expect((await call('pricesOnly', 'POST', '/accounting/exports', { ...body, packages: ['VAT_REGISTERS'] })).statusCode).toBe(403)
     expect(await problemOf(call('finance', 'POST', '/accounting/exports', { ...body, packages: ['YEAR_END_STOCK'] }), 409)).toEqual(['problem/YEAR_END_NOT_THIS_PERIOD'])
@@ -265,7 +271,7 @@ describe('the first export of a month (FIN-046 numbered batch)', () => {
 
   it('makes EXP-2026-0002 with its files, replaces the draft, and answers a repeat from its receipt', async () => {
     const idempotencyKey = idem()
-    const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER, explanations: [{ code: 'PERIOD_ENDED', explanation: 'Exported on the last working day for the VAT advance; a re-export brings the 31st.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED], note: 'October.' }
+    const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER, explanations: [{ code: 'PERIOD_ENDED', explanation: 'Exported on the last working day for the VAT advance; a re-export brings the 31st.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED, SEED_NUMBER_EXPLAINED], note: 'October.' }
     first = (await ok(call('finance', 'POST', '/accounting/exports', body, idempotencyKey), 201)).export
     expect(first).toMatchObject({ number: 'EXP-2026-0002', status: 'EXPORTED', layout: 'DEFAULT', supersedes: null, madeBy: { name: 'Fiona Neri' }, exportedBy: { name: 'Fiona Neri' }, changedSince: { count: 0 } })
     expect(first.files.map((file: Json) => [file.seq, file.package, file.format, file.rowCount])).toEqual([
@@ -331,7 +337,7 @@ describe('the re-export: only the changes (never twice)', () => {
   })
 
   it('is refused when nothing changed; a payment of 31 October goes alone in EXP-2026-0003', async () => {
-    const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER, supersedesId: first.id, explanations: [{ code: 'PERIOD_ENDED', explanation: 'Still the same day.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED] }
+    const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER, supersedesId: first.id, explanations: [{ code: 'PERIOD_ENDED', explanation: 'Still the same day.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED, SEED_NUMBER_EXPLAINED] }
     expect(await problemOf(call('finance', 'POST', '/accounting/exports', body), 409)).toEqual(['problem/NOTHING_CHANGED'])
     await admin(
       `INSERT INTO "Payment" (id, "tenantId", "companyId", "partyId", amount, currency, "receivedOn", "externalRef", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 12000, 'EUR', '2026-10-31', 'SEED-TRN-LATE-0001', $5, $5)`,
@@ -340,7 +346,7 @@ describe('the re-export: only the changes (never twice)', () => {
     const history = await ok(call('finance', 'GET', `/accounting/exports?companyId=${ids.companyA}&year=2026`))
     expect(history.rows.find((row: Json) => row.id === first.id).changedSince).toMatchObject({ count: 1 })
     clock.at = new Date('2026-11-03T09:00:00.000Z')
-    const second = (await ok(call('finance', 'POST', '/accounting/exports', { ...body, explanations: [{ code: 'PAYMENTS_PLACED', explanation: 'The late transfer is placed in November.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED] }), 201)).export
+    const second = (await ok(call('finance', 'POST', '/accounting/exports', { ...body, explanations: [{ code: 'PAYMENTS_PLACED', explanation: 'The late transfer is placed in November.' }, SEED_DDT_EXPLAINED, SEED_UNSENT_EXPLAINED, SEED_NUMBER_EXPLAINED] }), 201)).export
     expect(second).toMatchObject({ number: 'EXP-2026-0003', supersedes: { id: first.id, number: 'EXP-2026-0002' }, packages: ['PAYMENTS'] })
     expect(second.files.map((file: Json) => [file.package, file.rowCount])).toEqual([['PAYMENTS', 1]])
     expect(second.manifest).toEqual([expect.objectContaining({ recordType: 'Payment', number: 'SEED-TRN-LATE-0001', change: 'NEW' })])
@@ -434,5 +440,50 @@ describe('the year-end stock pack (FIN-046, c.c. art. 2217)', () => {
     expect(valuation.split('\r\n')[1]).toBe('Category,Site,Item code,Item,Colour,Lot,Work order,Quantity,Unit,Hides,Value,Valued,Depends on the costing method')
     expect(valuation).toContain('WIP,')
     expect(pack.manifest.map((entry: Json) => entry.recordType).sort()).toEqual(['StockCount', 'StockValuation'])
+  })
+
+  it('broken goods on hold whose money the supplier gave back: a line of their own, not in the total; not while the lot is released, nor for a credit note of the next year', async () => {
+    // The claim about a hide with a hole, of the leather that came in.
+    await seedSourcing({ db: database, namespace: NS })
+    const read = async () => {
+      const month = await ok(call('finance', 'GET', `/accounting/periods/2026-12?companyId=${ids.companyA}&packages=YEAR_END_STOCK`))
+      return Object.fromEntries((month.contents.find((entry: Json) => entry.package === 'YEAR_END_STOCK').costTotals as Json[]).map((total) => [total.key, total.amount])) as Record<string, number>
+    }
+    const change = async (table: string, sql: string, values: unknown[]) => {
+      await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+      const rows = await admin(sql, values)
+      await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+      return rows
+    }
+    const before = await read()
+    expect(before.MONEY_BACK).toBeUndefined()
+    const [line] = await admin<{ claim: string; party: string; lot: string }>(`SELECT "claimId" AS claim, "partyId" AS party, "lotId" AS lot FROM "SupplierClaimLine" WHERE id = (SELECT l.id FROM "SupplierClaimLine" l JOIN "SupplierClaim" c ON c.id = l."claimId" WHERE c.number = 'SEED-CLM-0001')`)
+    // Made up: the supplier said yes, and their credit note settles the claim. (Triggers aside: only this test's data.)
+    await change('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'CLOSED', "sentAt" = now(), "sentById" = $2, "supplierAnswer" = 'Made up: agreed', "answeredAt" = now(), "closedAt" = now() WHERE id = $1`, [line!.claim, ids.finance])
+    const credit = newId()
+    await change(
+      'SupplierInvoice',
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-NC-LAST', 'kind', 'CREDIT_NOTE', 'status', 'APPROVED', 'approvedAt', now(), 'approvedById', $3::text, 'claimId', $4::text, 'claimSiteId', $5::text, 'issueDate', '2027-01-08', 'paidOn', NULL, 'paymentRef', NULL, 'sdiIdentifier', 'T-NC-LAST'))).* FROM "SupplierInvoice" i WHERE i.id = $1`,
+      [seeded.supplierInvoiceId, credit, ids.finance, line!.claim, ids.siteA],
+    )
+    const hold = (status: string) => change('Lot', `UPDATE "Lot" SET "qualityStatus" = $2::"LotQualityStatus" WHERE id = $1`, [line!.lot, status])
+    await hold('BLOCKED')
+    // Their credit note is of January: on 31 December the money was not back.
+    expect(await read()).toEqual(before)
+    await change('SupplierInvoice', `UPDATE "SupplierInvoice" SET "issueDate" = '2026-12-10' WHERE id = $1`, [credit])
+    const after = await read()
+    expect(after.MONEY_BACK).toBeGreaterThan(0)
+    expect(after.VALUE! + after.MONEY_BACK!).toBe(before.VALUE)
+    // Somebody released the lot: it is good stock again, whatever the supplier gave back.
+    await hold('RELEASED')
+    expect(await read()).toEqual(before)
+    await hold('BLOCKED')
+    const month = await ok(call('finance', 'GET', `/accounting/periods/2026-12?companyId=${ids.companyA}&packages=YEAR_END_STOCK`))
+    const explanations = month.checks.filter((check: Json) => !check.passed).map((check: Json) => ({ code: check.code, explanation: `Known at the close: ${check.words}` }))
+    const [first] = await admin<{ id: string }>(`SELECT id FROM "AccountingExport" WHERE number = 'EXP-2027-0001'`)
+    const again = (await ok(call('finance', 'POST', '/accounting/exports', { companyId: ids.companyA, month: '2026-12', packages: ['YEAR_END_STOCK'], supersedesId: first!.id, explanations, language: 'en' }), 201)).export
+    const lines = (await fileText(again, 'YEAR_END_STOCK')).split('\r\n')
+    expect(lines[1]).toMatch(/,Depends on the costing method,Value not counted,Why$/)
+    expect(lines.filter((entry) => entry.includes('the supplier gave the money back (SEED-CLM-0001)'))).toHaveLength(1)
   })
 })

@@ -305,6 +305,13 @@ export const OCTOBER_FIXED: PeriodAnswer = {
   failing: 2,
 }
 
+/** One number of October's invoices was never used: the check names it, and opens the invoice after it. */
+export const OCTOBER_HOLE: PeriodAnswer = {
+  ...OCTOBER_FIXED,
+  checks: [...OCTOBER_FIXED.checks.map((entry) => ({ ...entry, passed: true, count: 0, fixes: [] })), check('INVOICE_NUMBERS_WHOLE', false, 1, [{ recordType: 'Invoice', recordId: uid('e6e6', 3), number: 'FT-2026-0002', field: null }])],
+  failing: 1,
+}
+
 /** September, after EXP-2026-0003: one invoice changed and one new (a re-export carries those two; Intrastat whole again). */
 export const SEPTEMBER: PeriodAnswer = {
   ...OCTOBER,
