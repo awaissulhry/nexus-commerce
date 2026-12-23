@@ -54,6 +54,18 @@ export const listTemplatesContract = defineContract({
   },
 })
 
+/** After something was taken away: who still sees money further than they should, and because of which two roles (./money-reach.ts); null: nobody. */
+export const stillShowsView = output({
+  grains: z.array(z.enum(GRAINS)),
+  /** Shows money for some companies, sites or customers only. */
+  limited: output({ key: z.string(), name: z.string() }),
+  /** Reaches further, so that money shows there too. */
+  wider: output({ key: z.string(), name: z.string() }),
+  person: z.string(),
+  /** How many other people it is the same for. */
+  more: z.number().int(),
+}).nullable()
+
 export const listRolesContract = defineContract({ response: { 200: output({ roles: z.array(roleView) }) } })
 
 export const createRoleContract = defineContract({
@@ -82,7 +94,7 @@ export const editRoleContract = defineContract({
     grains: z.array(z.string().max(16)).max(GRAINS.length).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
   }),
-  response: { 200: roleView },
+  response: { 200: roleView.extend({ stillShows: stillShowsView }) },
 })
 
 export const syncTemplatesContract = defineContract({
@@ -137,7 +149,7 @@ export const assignContract = defineContract({
 export const endAssignmentContract = defineContract({
   params: input({ assignmentId: id() }),
   body: input({ version: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() }),
-  response: { 200: assignmentView },
+  response: { 200: assignmentView.extend({ stillShows: stillShowsView }) },
 })
 
 export type CreateRoleBody = z.infer<typeof createRoleContract.body>
