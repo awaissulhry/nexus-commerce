@@ -39,7 +39,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, startSizeProblems } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, startSizeProblems, type PrintLine } from './store'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
@@ -236,7 +236,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 }
 
 /** The ways of the lines whose work orders this print releases (./own-ways.ts), with what cannot be done: the preview's dry run says it before the press. */
-export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: Awaited<ReturnType<typeof goodsLinesOf>>, drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
+export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: readonly PrintLine[], drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
   const released = new Set(drafts.map((draft) => draft.id))
   const workOrders = (await workOrdersOf(tx, lines.map((line) => line.id))).filter((workOrder) => released.has(workOrder.id))
   const switches = await basketsAtPrintBySite(tx, [...new Set(workOrders.map((workOrder) => workOrder.siteId))])
@@ -287,7 +287,7 @@ export async function printChecksInCommand(
   tools: CommandTools,
   context: Parameters<typeof createWorkOrderInCommand>[1],
   current: Parameters<typeof draftGroupsOf>[1],
-  lines: Awaited<ReturnType<typeof goodsLinesOf>>,
+  lines: readonly PrintLine[],
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
   /** "Make one first" (../one-first): one piece of this size, of the ONE line given, and nothing else. */

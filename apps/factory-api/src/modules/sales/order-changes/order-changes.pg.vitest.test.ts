@@ -508,8 +508,8 @@ describe("the customer's own materials (SAL-306)", () => {
   })
 
   it('receives them from the customer as its own lot, never valued, shared among its orders; refuses goods of a supplier', async () => {
-    // The brand's label kept by lot from now on (the seed's is untracked: B-W2b-281's note), with a standard cost the ledger would use.
-    await force(`UPDATE "Item" SET tracking = 'LOT', "standardCost" = 1.5 WHERE id = $1`, [label.id])
+    // The brand's label is a thing we keep without lots; with a standard cost the ledger would use.
+    await force(`UPDATE "Item" SET "standardCost" = 1.5 WHERE id = $1`, [label.id])
     const seeded = await one<Json>(`SELECT m."toLocationId" AS location, m."siteId" AS site FROM "StockMove" m JOIN "Lot" l ON l.id = m."lotId" WHERE l.code = 'SEED-LOT-W39-01' AND l."tenantId" = $1`, [A.tenant])
     location = seeded.location
     site = seeded.site
@@ -546,6 +546,17 @@ describe("the customer's own materials (SAL-306)", () => {
     const read = await ok('warehouse', 'GET', `/inventory/receipts/${extra.receipt.id}`)
     await ok('warehouse', 'POST', `/inventory/receipts/${extra.receipt.id}/reverse`, { version: read.receipt.version, reason: 'Made-up: recorded twice.' }, 201)
     expect(await received()).toBe(before)
+  })
+
+  it('two deliveries, goods sent back and a count, all of one customer in the same second, each see the others: nothing is missed', async () => {
+    const numbers = async () => (await one<Json>(`SELECT sum("receivedQuantity")::float8 AS received, sum("returnedQuantity")::float8 AS returned FROM "CustomerMaterial" WHERE "partyId" = $1 AND "itemId" = $2`, [p1, label.id]))
+    const before = await numbers()
+    const [other] = await admin<Json>(`SELECT "orderId" AS id FROM "CustomerMaterial" WHERE "partyId" = $1 AND "itemId" = $2 AND "orderId" <> $3 LIMIT 1`, [p1, label.id, w39.id])
+    const come = (orderId: string | undefined, quantity: string) => ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: site, partyId: p1, ...(orderId ? { orderId } : {}), locationId: location, lines: [{ itemId: label.id, quantity }] }, 201)
+    const goBack = (orderId: string | undefined) => ok('warehouse', 'POST', '/inventory/receipts/customer/returns', { siteId: site, partyId: p1, ...(orderId ? { orderId } : {}), lines: [{ lotId, fromLocationId: location, quantity: '1' }] }, 201)
+    const plan = () => ok('sales', 'POST', `/sales/orders/${w39.id}/customer-materials/plan`)
+    for (let round = 0; round < 3; round += 1) await Promise.all([come(w39.id, '1'), plan(), come(other?.id, '2'), goBack(w39.id), come(undefined, '1')])
+    expect(await numbers()).toEqual({ received: before!.received + 12, returned: before!.returned + 3 })
   })
 })
 

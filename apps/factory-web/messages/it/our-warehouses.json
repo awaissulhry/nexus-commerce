@@ -22,6 +22,8 @@
     "border": {
       "EXPORT": "in {country}: passa una dogana",
       "EU": "in {country}: tieni la prova che è arrivata"
-    }
+    },
+    "asked_one": "{count} è per un pacco",
+    "asked_other": "{count} sono per un pacco"
   }
 }

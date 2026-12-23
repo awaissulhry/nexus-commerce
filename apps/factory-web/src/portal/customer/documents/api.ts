@@ -127,7 +127,7 @@ export const intentSchema = z.object({
 export type PaymentIntent = z.infer<typeof intentSchema>
 
 /** Where to pay by bank transfer, as the paper says it. */
-export const payToSchema = z.object({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() })
+export const payToSchema = z.object({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() })
 /** Where to pay one open paper and what was said of it; an older answer says none of it. */
 const payFields = {
   orders: z.array(z.object({ id: z.string(), words: z.object({ it: z.string(), en: z.string() }) })).default([]),

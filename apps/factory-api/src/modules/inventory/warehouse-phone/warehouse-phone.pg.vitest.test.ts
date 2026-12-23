@@ -186,3 +186,25 @@ describe('a worker waits for material', { timeout: 120_000 }, () => {
     expect((await call('phone', 'POST', `/production/calls/${raised.id}/on-the-way`, {})).statusCode).toBeGreaterThanOrEqual(400)
   })
 })
+
+describe('a hide with a hole', { timeout: 120_000 }, () => {
+  it('is written on the hide for who cuts it and for the office, once a day; who said it takes it back', async () => {
+    const at = `/inventory/warehouse-phone/hides/${A.hide2}/hole`
+    const defects = async () => (await w.admin<{ d: string | null }>('SELECT defects AS d FROM "Hide" WHERE id = $1', [A.hide2]))[0]!.d
+    const before = await defects()
+    const said = await w.ok('phone', 'POST', at, undefined, 200)
+    expect(said.defects).toMatch(/(Buco|Hole) \(/)
+    expect(await defects()).toBe(said.defects)
+    if (before) expect(said.defects).toContain(before)
+    // Said twice: one hole.
+    expect((await w.ok('phone', 'POST', at, undefined, 200)).defects).toBe(said.defects)
+    expect((await w.call('second', 'POST', `${at}/back`)).statusCode).toBe(409)
+    expect((await w.ok('phone', 'POST', `${at}/back`, undefined, 200)).defects).toBe(before)
+    expect(await defects()).toBe(before)
+    // Taken back already: nothing more to take back.
+    expect((await w.call('phone', 'POST', `${at}/back`)).statusCode).toBe(409)
+    expect((await w.call('sewer', 'POST', at)).statusCode).toBe(403)
+    expect((await w.call('otherSite', 'POST', at)).statusCode).toBe(404)
+    expect((await w.call('otherTenant', 'POST', at)).statusCode).toBe(404)
+  })
+})

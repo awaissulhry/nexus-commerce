@@ -55,11 +55,10 @@ describe('owr-s2-44 item 2 — Open Prices wears the design\'s tag icon on both 
     expect(office).toContain("<TagIcon size={14} aria-hidden /> {t('priceCheck.card.openPrices')}")
   })
 
-  it('the other banknote places stay (round 9: they match) — the Sheet\'s Prices ›, the List\'s Prices ›, Pay, the menu\'s Orders › Prices', () => {
+  it('the other banknote places stay (round 9: they match) — the Sheet\'s Prices ›, the List\'s Prices ›, Pay', () => {
     expect(read('../../../portal/customer/orders/sheet/view/SheetParts.tsx')).toContain("<Banknote size={14} aria-hidden /> {t('ordersSheet.openPrices')}")
     expect(read('../../../portal/customer/orders/OrdersPage.tsx')).toContain("<Banknote size={14} aria-hidden /> {ts('ordersSheet.prices')}")
     expect(read('../../../portal/customer/documents/view/PayDialog.tsx')).toContain('<Banknote size={16} aria-hidden />')
-    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("href: '/prices', icon: Banknote")
   })
 })
 

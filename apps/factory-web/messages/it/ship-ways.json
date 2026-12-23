@@ -64,7 +64,7 @@
     "pieces_other": "{count} capi",
     "noLabel": "Nessuna etichetta dal cliente per ora",
     "noLabelWhy": "Puoi inoltrarla anche senza. Lo storico tiene che è partita senza l’etichetta del cliente.",
-    "warningWhy": "Puoi andare avanti. Lo storico tiene “Partita con un pagamento aperto”.",
+    "warningWhy": "Puoi andare avanti. La storia ricorda che è partita lo stesso.",
     "openInWarehouse": "Apri {number} in Magazzino",
     "chip": {
       "planned": "Prima al nostro magazzino: {place}",
@@ -97,15 +97,34 @@
         "title": "Ancora nessun DDT di vendita",
         "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
         "link": "Apri i suoi documenti in Magazzino"
+      },
+      "WHOLE_ASKED": {
+        "title": "Un pacco aspetta alcuni di questi capi",
+        "body": "Spedisci prima quelli con “Spedisci capi…”, poi il resto."
+      },
+      "ANSWER_FIRST": {
+        "title": "Il cliente chiede dei capi in un pacco",
+        "body": "Rispondi prima a quel pacco: è in Spedizioni, sotto Da mandare."
       }
     },
-    "lawMissing": "Non può ancora andare al cliente: manca un documento di legge."
+    "newLabel": {
+      "over_one": "Metti il nuovo foglio sopra quello vecchio.",
+      "over_other": "Metti i {count} fogli nuovi sopra quelli vecchi, ognuno sulla sua scatola.",
+      "missing_one": "La nuova etichetta della scatola {boxes} non è stata stampata: stampala prima che la scatola parta.",
+      "missing_other": "Le nuove etichette delle scatole {boxes} non sono state stampate: stampale prima che le scatole partano.",
+      "tag_one": "La scatola {boxes} non ha la nuova etichetta",
+      "tag_other": "Le scatole {boxes} non hanno la nuova etichetta",
+      "print": "Stampa la nuova etichetta"
+    }
   },
   "warning": {
-    "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto"
+    "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto",
+    "priceYesNo": "Una seconda persona ha detto no al prezzo di questo ordine",
+    "priceYesWaits": "Una seconda persona deve ancora dire sì al prezzo di questo ordine",
+    "priceToFollow": "Un capo non ha ancora un prezzo: finché non lo ha, non si può fare la fattura"
   },
   "handOver": {
     "anyway": "Spedisci comunque",
-    "warningWhy": "Puoi andare avanti. Lo storico tiene “Partita con un pagamento aperto”."
+    "warningWhy": "Puoi andare avanti. La storia ricorda che è partita lo stesso."
   }
 }

@@ -14,7 +14,7 @@ import { ReadyToShipView, type ReadyToShipViewModel } from './view/ReadyToShipVi
  */
 
 const base = designScreen.cases[0]!.model
-const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ id: 'sh-9', siteId: 'site-1', partyId: 'party-1', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, noWayBack: false, noteDay: null, note: null, labelled: false, arrived: false, fetched: false, by: { kind: 'COURIER', name: 'GLS' }, trackingLink: null, pack: null, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 3, ...over })
+const line = (over: Partial<ShipmentLine>): ShipmentLine => ({ newLabelsMissing: [], id: 'sh-9', siteId: 'site-1', partyId: 'party-1', number: 'SH-2026-0090', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 4, parcels: 1, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: '2026-11-28T09:00:00.000Z', arrivedAt: null, deliveredAt: null, noWayBack: false, noteDay: null, note: null, labelled: false, arrived: false, fetched: false, by: { kind: 'COURIER', name: 'GLS' }, trackingLink: null, pack: null, paper: 'THERE', weightKg: '4.2000', packedAt: '2026-11-25T08:00:00.000Z', version: 3, ...over })
 const rowOf = (row: ShipmentLine, model: Partial<ReadyToShipViewModel> = {}) => {
   const html = render(createElement(ReadyToShipView, { model: { ...base, tab: row.status === 'DRAFT' || row.status === 'PACKED' ? 'send' : 'way', groups: { state: 'ready', value: [] }, ...model, shipments: { state: 'ready', value: [row] } } }))
   return html.slice(html.indexOf('class="fw-rts-ship is-'))
@@ -37,6 +37,16 @@ describe('owr-s3-fin2 row 25 (ship.js:136-140): where it goes, the hold, "sent o
     expect(textOf(there)).not.toContain('Expected')
     expect(textOf(rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'SENT_ON', arrivedAt: '2026-11-27T09:00:00.000Z' })))).toContain('To our Milan warehouse · sent on to the customer')
     expect(textOf(rowOf(line({ status: 'DELIVERED', deliveredAt: '2026-11-29T09:00:00.000Z' })))).toMatch(/Delivered /)
+  })
+
+  it('sent on from our warehouse without its new label: red, with the one button that prints it; printed, both are gone', () => {
+    const sent = { to: { kind: 'warehouse' as const, name: 'Milan warehouse' }, leg: 'SENT_ON' as const }
+    const red = rowOf(line({ ...sent, newLabelsMissing: [2] }), { pack: true })
+    expect(textOf(red)).toContain('Box 2 has no new label')
+    expect(buttons(red)).toContain('Print the new label')
+    // Who may not print reads it, and gets no button.
+    expect(buttons(rowOf(line({ ...sent, newLabelsMissing: [2] }), { pack: false }))).not.toContain('Print the new label')
+    expect(textOf(rowOf(line(sent), { pack: true }))).not.toContain('new label')
   })
 
   it('a hold in force: the red "On hold" flag before the chip', () => {

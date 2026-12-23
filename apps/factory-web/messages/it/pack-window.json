@@ -102,7 +102,8 @@
     "empty": "La scatola {box} è vuota.",
     "numbers_one": "Scegli ancora {count} numero.",
     "numbers_other": "Scegli ancora {count} numeri.",
-    "unpaid": "Spunta che parte senza il pagamento."
+    "unpaid": "Spunta che parte senza il pagamento.",
+    "open": "Spunta che parte lo stesso."
   },
   "problem": {
     "lost": "Non è arrivata risposta. Premi di nuovo: nulla si fa due volte.",
@@ -143,7 +144,9 @@
     "beforeTheDriver": "Il documento non è uscito: stampalo prima che l'autista vada via.",
     "waitsAsked": "Non può ancora partire: il cliente è oltre il fido. Il sì è stato chiesto.",
     "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
-    "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino."
+    "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino.",
+    "stays": "{number} resta: {why}",
+    "notTried": "Non ancora provati: {numbers}."
   },
   "papers": {
     "title": "Documenti",
@@ -155,5 +158,8 @@
     "note": "Il documento di trasporto {note} viene annullato per sempre. Il numero resta usato.",
     "label": "L'etichetta del corriere viene restituita.",
     "open": "La scatola è di nuovo aperta, e la imballi un’altra volta."
+  },
+  "open": {
+    "title": "Parte lo stesso"
   }
 }

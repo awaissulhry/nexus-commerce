@@ -32,7 +32,7 @@ const rowSchema = z.object({
   transfer: z.number().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
-const paidSchema = z.object({ ...base, paidOn: z.string(), words: z.string().nullable() })
+const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), words: z.string().nullable() })
 export type PaidRow = z.infer<typeof paidSchema>
 export const toPaySchema = z.object({ rows: z.array(rowSchema), paid: z.array(paidSchema), credits: z.number(), weekEnds: z.string(), nextDue: z.string().nullable(), more: z.boolean(), readAt: z.string() })
 export type ToPay = z.infer<typeof toPaySchema>

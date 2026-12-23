@@ -8,7 +8,9 @@
     "left_other": "{count} left: {numbers}. The customers hear it in 10 seconds.",
     "undone_one": "{numbers} is here again. It waits to leave.",
     "undone_other": "{numbers} are here again. They wait to leave.",
-    "onTheWay": "{number} is on its way again."
+    "onTheWay": "{number} is on its way again.",
+    "leftNoMail_one": "{numbers} left. No mail goes now: only the portal tells the customer.",
+    "leftNoMail_other": "{count} left: {numbers}. No mail goes now: only the portal tells the customers."
   },
   "undo": {
     "reason": "Undone right after the press"
@@ -20,7 +22,8 @@
     "forbidden": "Your role does not do this. Ask the warehouse.",
     "said": "It can not leave now.",
     "credit": "The customer is over the credit limit. Ask Finance for a yes.",
-    "creditAsked": "The customer is over the credit limit. The yes is asked."
+    "creditAsked": "The customer is over the credit limit. The yes is asked.",
+    "lostNote": "No answer came. Look at the row: if it left, print the paper again, the old note is annulled."
   },
   "back": {
     "title": "Take back {number}?",
@@ -68,16 +71,11 @@
     "fresh_other": "{count} new notes, and they left",
     "keep_one": "It left with the old note",
     "keep_other": "They left with the old notes",
-    "notOpened": "The new notes did not open. Open them on each row before the driver goes."
-  },
-  "papers": {
-    "title": "{number} can not leave yet",
-    "text": "A paper of the law is missing."
+    "notOpened": "The new notes did not open. Open them on each row before the driver goes.",
+    "notPrinted": "It left, but a paper did not print. Open it on the shipment and print it before the driver goes."
   },
   "unpaid": {
     "title": "A payment is still open",
-    "sub_one": "It was due before the goods leave",
-    "sub_other": "It was due before these {count} leave",
     "of": "{customer}: {numbers}",
     "what": "The history keeps that they left all the same, with your name.",
     "go_one": "It left all the same",
@@ -93,6 +91,50 @@
     "later": "The delivery note they signed: add it on the shipment when you have it.",
     "reason": "Handed over to the customer; the signed note comes later",
     "go_one": "They took it",
-    "go_other": "They took all {count}"
+    "go_other": "They took all {count}",
+    "notKept": "The name was not kept, so nothing left. Press again."
+  },
+  "open": {
+    "title": "Something is still open"
+  },
+  "door": {
+    "title": {
+      "papers": "A paper of the law is missing",
+      "labels": "Some garments have no label",
+      "box": "A box label must be printed again"
+    },
+    "labels": {
+      "done": "Every garment has its label now.",
+      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without."
+    },
+    "box": {
+      "print": "Print it now",
+      "pdf": "Open it as a PDF",
+      "done": "Printed. Put the new label on the box.",
+      "notPrinted": "It did not print. Open it as a PDF.",
+      "notOpened": "It did not open. Try again."
+    },
+    "why": "Why it leaves all the same",
+    "whyHint": "It stays in the history with your name.",
+    "ready": {
+      "labels": "The customer puts the labels on",
+      "box": "The address was put right by hand"
+    },
+    "held": {
+      "papers": "First the paper of the law.",
+      "tick": "Tick each line first.",
+      "why": "Print it, or say why it leaves without.",
+      "law": "A paper of the law is missing: tick it, and say why."
+    },
+    "some_one": "{count} left",
+    "some_other": "{count} left",
+    "stay_one": "{numbers} stays here: a paper of the law is missing.",
+    "stay_other": "{numbers} stay here: a paper of the law is missing.",
+    "papersBehind": "The window behind this one says which, and who makes it.",
+    "law": {
+      "name": "Paper of the law",
+      "yes": "I know that this paper is missing. It leaves all the same",
+      "why": "Why does it leave without this paper?"
+    }
   }
 }

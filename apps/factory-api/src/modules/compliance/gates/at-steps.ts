@@ -153,10 +153,10 @@ export async function finalReleaseGate(caller: CommandCaller, workOrder: GatedWo
 /**
  * The shipment's gate (PRD-272): every style on it, for the shipment's destination, on the ship day — certificate
  * coverage (locked by the law), the operator, and every other requirement that blocks the shipment. The first refusal
- * (by style, then the gate's order) is the 409.
+ * (by style, then the gate's order) is the 409. `on`: goods that leave our own warehouse go to the customer's address, some styles only.
  */
-export async function shipmentGate(tools: CommandTools, shipmentId: string): Promise<GateAnswer[]> {
-  const facts = await shipmentTargets(tools.tx, shipmentId)
+export async function shipmentGate(tools: CommandTools, shipmentId: string, on: Parameters<typeof shipmentTargets>[2] = {}): Promise<GateAnswer[]> {
+  const facts = await shipmentTargets(tools.tx, shipmentId, on)
   if (!facts) return []
   const createdById = actorOf({ factoryContext: tools.context })
   const answers: GateAnswer[] = []

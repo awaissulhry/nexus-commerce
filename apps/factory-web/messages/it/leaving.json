@@ -8,7 +8,9 @@
     "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
     "undone_one": "{numbers} è di nuovo qui. Aspetta di partire.",
     "undone_other": "{numbers} sono di nuovo qui. Aspettano di partire.",
-    "onTheWay": "{number} è di nuovo in viaggio."
+    "onTheWay": "{number} è di nuovo in viaggio.",
+    "leftNoMail_one": "{numbers} è partita. Ora non parte nessuna mail: il cliente lo sa solo dal portale.",
+    "leftNoMail_other": "Ne sono partite {count}: {numbers}. Ora non parte nessuna mail: i clienti lo sanno solo dal portale."
   },
   "undo": {
     "reason": "Annullato subito dopo aver premuto"
@@ -20,7 +22,8 @@
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
     "said": "Ora non può partire.",
     "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
-    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto."
+    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto.",
+    "lostNote": "Nessuna risposta. Guarda la riga: se è partita, stampa di nuovo il documento, quello vecchio è annullato."
   },
   "back": {
     "title": "Riprendere {number}?",
@@ -68,16 +71,11 @@
     "fresh_other": "{count} documenti nuovi, e partono",
     "keep_one": "Partita con il documento vecchio",
     "keep_other": "Partite con i documenti vecchi",
-    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
-  },
-  "papers": {
-    "title": "{number} non può ancora partire",
-    "text": "Manca un documento di legge."
+    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via.",
+    "notPrinted": "È partito, ma un foglio non si è stampato. Aprilo sulla spedizione e stampalo prima che parta l’autista."
   },
   "unpaid": {
     "title": "Un pagamento è ancora aperto",
-    "sub_one": "Era dovuto prima della partenza",
-    "sub_other": "Era dovuto prima della partenza di queste {count}",
     "of": "{customer}: {numbers}",
     "what": "La storia ricorda che sono partite lo stesso, con il tuo nome.",
     "go_one": "È partita lo stesso",
@@ -93,6 +91,50 @@
     "later": "Il documento di trasporto firmato: aggiungilo alla spedizione quando ce l’hai.",
     "reason": "Consegnata al cliente; il documento firmato arriva dopo",
     "go_one": "L’hanno ritirata",
-    "go_other": "Le hanno ritirate tutte e {count}"
+    "go_other": "Le hanno ritirate tutte e {count}",
+    "notKept": "Il nome non è stato salvato, quindi non è partito nulla. Premi di nuovo."
+  },
+  "open": {
+    "title": "C’è ancora qualcosa di aperto"
+  },
+  "door": {
+    "title": {
+      "papers": "Manca un documento di legge",
+      "labels": "Alcuni capi non hanno l’etichetta",
+      "box": "Un’etichetta della scatola va stampata di nuovo"
+    },
+    "labels": {
+      "done": "Ora ogni capo ha la sua etichetta.",
+      "gone": "Questi capi sono usciti dalla fabbrica senza etichetta. Qui nessuno può stamparla: mettila in magazzino, o scrivi perché partono senza."
+    },
+    "box": {
+      "print": "Stampala ora",
+      "pdf": "Aprila come PDF",
+      "done": "Stampata. Metti la nuova etichetta sulla scatola.",
+      "notPrinted": "Non si è stampata. Aprila come PDF.",
+      "notOpened": "Non si è aperta. Prova di nuovo."
+    },
+    "why": "Perché parte lo stesso",
+    "whyHint": "Resta nella storia con il tuo nome.",
+    "ready": {
+      "labels": "Le etichette le mette il cliente",
+      "box": "L’indirizzo è stato corretto a mano"
+    },
+    "held": {
+      "papers": "Prima il documento di legge.",
+      "tick": "Prima spunta ogni riga.",
+      "why": "Stampala, o di’ perché parte senza.",
+      "law": "Manca un documento di legge: spunta la riga e scrivi perché."
+    },
+    "some_one": "{count} è partita",
+    "some_other": "{count} sono partite",
+    "stay_one": "{numbers} resta qui: manca un documento di legge.",
+    "stay_other": "{numbers} restano qui: manca un documento di legge.",
+    "papersBehind": "La finestra dietro a questa dice quale, e chi lo fa.",
+    "law": {
+      "name": "Documento di legge",
+      "yes": "So che manca questo documento. Parte lo stesso",
+      "why": "Perché parte senza questo documento?"
+    }
   }
 }

@@ -16,8 +16,8 @@ import { lockShipmentDocuments } from './read'
  */
 const NOT_SHIPPED = ['DRAFT', 'PACKED'] as const
 const SHIPPED = ['SHIPPED', 'DELIVERED', 'RETURNED'] as const
-/** Not shipped, or on its way to our own warehouse, or standing there. */
-const HERE = { OR: [{ status: { in: [...NOT_SHIPPED] } }, { status: 'SHIPPED' as const, warehouseLeg: { forwardedAt: null } }] }
+/** Not shipped, or on its way to our own warehouse, or standing there whole: once a piece of it went on by itself, the paper travelled with it. */
+const HERE = { OR: [{ status: { in: [...NOT_SHIPPED] } }, { status: 'SHIPPED' as const, warehouseLeg: { forwardedAt: null }, warehouseParts: { none: { takenBackAt: null } } }] }
 
 export interface WentOut {
   /** The shipments this reader sees. */

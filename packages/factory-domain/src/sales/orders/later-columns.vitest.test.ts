@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, neverBilledPartsOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, undecidedVatOf, type OrderMoneyFacts } from './later-columns'
+import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, neverBilledPartsOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, undecidedVatOf, type OrderMoneyFacts, chargedOn } from './later-columns'
 
 /**
  * The later columns' rules (B-TH-058 / B-TH-059; threads plan TH-4): open pieces, At risk from the ORDER_LATE_RISK rule's own
@@ -143,5 +143,21 @@ describe('paid and balance', () => {
     expect(orderMoneyOf(order({ grossAmount: 100_000 + all.invoiced, lines, invoices: [{ ...paid, placed: 100_000 }] }))).toEqual({ paid: 100_000, balance: 22_000 })
     // Pieces closed short are never billed: they do not keep the VAT open. A sale without VAT adds none.
     expect(undecidedVatOf([line(10, 100_000, 0, 5)], [{ net: 50_000, ratePct: '0.00' }])).toEqual({ invoiced: 0, later: false })
+  })
+})
+
+describe('what an invoice asks beside the lines of its orders', () => {
+  const line = (net: number, over: Partial<Parameters<typeof chargedOn>[0][number]> = {}) => ({ charge: false, net, gross: null, ratePct: '22.00', ...over })
+  it('the transport with its VAT, so the order and the charges come to the invoice to the cent', () => {
+    expect(chargedOn([line(7000), line(1200, { charge: true, ratePct: '22' })])).toEqual({ net: 1200, gross: 1464 })
+    // The VAT of an invoice is made per rate on the whole: 10.01 + 1.01 at 22 % is 2.42, not 2.20 + 0.22 rounded apart twice.
+    const [goods, transport] = [1001, 101]
+    const { gross } = chargedOn([line(goods), line(transport, { charge: true })])
+    expect(goods + Math.round(goods * 0.22) + gross).toBe(goods + transport + Math.round((goods + transport) * 0.22))
+  })
+  it('none: nothing; on prices with the VAT in them: its gross; another rate beside it does not matter', () => {
+    expect(chargedOn([line(7000)])).toEqual({ net: 0, gross: 0 })
+    expect(chargedOn([line(7000, { gross: 8540 }), line(1200, { charge: true, gross: 1464 })])).toEqual({ net: 1200, gross: 1464 })
+    expect(chargedOn([line(7000, { ratePct: '0.00' }), line(500, { charge: true })])).toEqual({ net: 500, gross: 610 })
   })
 })
