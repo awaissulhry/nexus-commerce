@@ -292,3 +292,22 @@
   .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }
   .fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }
 }
+
+/* A file of the body is on its way to the thread's viewer (RecordFrame openFiles). */
+.fw-rcf-opening {
+  position: fixed;
+  left: 50%;
+  bottom: var(--nds-space-24);
+  transform: translateX(-50%);
+  z-index: var(--nds-z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: var(--nds-shadow-pop);
+}

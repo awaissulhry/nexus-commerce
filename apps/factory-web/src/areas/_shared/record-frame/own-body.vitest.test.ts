@@ -110,7 +110,7 @@ describe('owr-b-24 — absent, the frame is today’s, byte for byte', () => {
     expect(probeOf(html, 'body')).toContain('data-width="forty"')
     const held = frame({ thread: THREAD, record: RECORD, chatTarget: 'panel' }, { chat: panel() })
     expect(held).toContain('class="fw-rcf is-panel"')
-    expect(held).toContain('class="fw-rcf-held"')
+    expect(held).not.toContain('fw-rcf-held') // closed: not built
   })
 
   it('every read of `ownBody` in the frame folds to today’s expression when it is false (the default)', () => {

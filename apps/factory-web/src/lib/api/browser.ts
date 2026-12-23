@@ -1,4 +1,5 @@
 import { readCookie } from '../cookies'
+import { askOnce } from './asked-once'
 import { createApiClient, CSRF_COOKIE, type ApiClient } from './client'
 
 /**
@@ -9,6 +10,7 @@ import { createApiClient, CSRF_COOKIE, type ApiClient } from './client'
 export function browserApi(options: { company?: string | null; linkToken?: string | null } = {}): ApiClient {
   return createApiClient({
     baseUrl: '/api',
+    fetch: askOnce,
     company: options.company ?? null,
     linkToken: options.linkToken ?? null,
     csrfToken: () => readCookie(CSRF_COOKIE),

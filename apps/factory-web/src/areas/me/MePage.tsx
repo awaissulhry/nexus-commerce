@@ -7,6 +7,9 @@ import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { SIGN_IN_PATH } from '../../lib/session/server'
 import { MyProfile } from './MyProfile'
+import { readsLists } from '../../lib/i18n/program-lists'
+
+readsLists('me')
 
 /**
  * `/w/<company>/me` — my profile & security (SCR-007), from the person's menu in the top bar. The office layout has

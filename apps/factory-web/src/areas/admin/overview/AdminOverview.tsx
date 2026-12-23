@@ -37,6 +37,9 @@ import { changedBySetting } from '../rules/cards'
 import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('admin-security')
 
 /** The acts of the search that belong to setting up the factory. */
 const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])

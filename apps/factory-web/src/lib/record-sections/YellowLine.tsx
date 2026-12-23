@@ -6,6 +6,9 @@ import { Button } from '@nexus/ui/primitives'
 import { catalogueFor, createTranslator } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 import './yellow-line.css'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists('orders')
 
 /**
  * owb-of7 step 4 (design plan § 5g, X2 "Warn, don't stop": a warning is a yellow line + "Go on"; L1 pick A builds no new warn row) —

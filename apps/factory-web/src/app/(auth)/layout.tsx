@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { messagesFor } from '../../lib/i18n/messages'
+import { ProgramLists } from '../../lib/i18n/ProgramLists'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { requestLocale } from '../../lib/i18n/server'
 
@@ -13,6 +14,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
   return (
     <I18nProvider locale={locale} messages={messagesFor(locale, ['auth', 'ds-words'])}>
       {children}
+      <ProgramLists />
     </I18nProvider>
   )
 }

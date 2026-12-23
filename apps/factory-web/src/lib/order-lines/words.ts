@@ -2,12 +2,14 @@ import { useMemo } from 'react'
 import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * owb-po3 — the words of "Columns of your own" (`messages/<locale>/order-lines.json`), read straight from the catalogue as the window frame
  * reads its own (lib/window-shell/words.ts): a host mounts the window or the chips without loading a namespace.
  */
 export const ORDER_LINES_NS = 'order-lines'
+readsLists(ORDER_LINES_NS)
 
 const CACHE = new Map<string, Translate>()
 

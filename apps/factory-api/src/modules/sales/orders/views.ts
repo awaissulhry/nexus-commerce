@@ -69,7 +69,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2,
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
 import { askedColourwaysOf, lineStateView, readLineStates } from './line-states' // s2-lines-tabs (plan item 11)
-import { personHidden } from '../../brand-privacy/mask'
+import { personHidden, typedFor } from '../../brand-privacy/mask'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
@@ -685,11 +685,12 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const quote = version ? await db.quote.findUnique({ where: { id: version.quoteId }, select: { id: true, number: true } }) : null
   // ── B-OC-016 (order changes tab R12; 13-backend §5): the customer's portal order this order was made from (the threads' own
   // finder, platform/threads/summary.ts), and the customer's own portal person who sent it (never anyone else's name) ──
-  const portalRequest = await db.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true, number: true, sentAt: true, sentById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const portalRequest = await db.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true, number: true, subject: true, sentAt: true, sentById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalSender = portalRequest?.sentById ? await db.user.findUnique({ where: { id: portalRequest.sentById }, select: { displayName: true, partyId: true } }) : null
   // owr-s2-reprint (M-118; the lead 12-02): the order's FIRST print — the ONE "it was printed" fact (contract.ts chain.printedAt).
   const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  const portalOrder = portalRequest ? { id: portalRequest.id, number: portalRequest.number, sentAt: instantOrNull(portalRequest.sentAt), sentBy: !portalSender || portalSender.partyId !== order.partyId ? null : viewer && personHidden(viewer, order, order.id) ? (party?.tradeName ?? party?.legalName ?? '') : portalSender.displayName } : null
+  const nameOf = (typed: string | null): string | null => (viewer ? typedFor(viewer, order, typed) : typed)
+  const portalOrder = portalRequest ? { id: portalRequest.id, number: portalRequest.number, subject: nameOf(portalRequest.subject?.trim() || null), sentAt: instantOrNull(portalRequest.sentAt), sentBy: !portalSender || portalSender.partyId !== order.partyId ? null : viewer && personHidden(viewer, order, order.id) ? (party?.tradeName ?? party?.legalName ?? '') : portalSender.displayName } : null
   // ── end B-OC-016 ──
   const deposits = await db.depositRequest.findMany({
     where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] },

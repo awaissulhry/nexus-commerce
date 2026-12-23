@@ -18,6 +18,9 @@ import { useOvertime } from './use-overtime'
 import { useRoster } from './use-roster'
 import type { ShiftsActions, ShiftsModel } from './view-model'
 import { ShiftsView } from './view/ShiftsView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('shifts')
 
 /**
  * `/w/<company>/people/shifts` (SCR-263): the address holds the range (`?span=month`, `?from=`, `?to=`), the filter bars

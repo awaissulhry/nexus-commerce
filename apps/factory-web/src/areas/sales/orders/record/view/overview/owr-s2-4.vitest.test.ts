@@ -89,7 +89,7 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
     // The four facts everybody looks for stand open; the rest, the links and the custom fields are under the one fold.
-    const order = ['<dl className="fw-flow-kv fw-flow-kv2">', "f('owr.facts.customer')", "f('tb.facts.theirNumber')", "f('tb.facts.goesTo')", "f('tb.facts.madeFrom')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('tb.facts.more')}>", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", '{today}', '{links}', '{customFields}'].map((part) => flow.indexOf(part))
+    const order = ['<dl className="fw-flow-kv fw-flow-kv2">', "f('owr.facts.customer')", "f('tb.facts.theirNumber')", "f('tb.facts.goesTo')", "f('tb.facts.madeFrom')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('tb.facts.more')}", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", '{today}', '{links}', '{opened ? customFields : null'].map((part) => flow.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // the Incoterm and the payment terms stay readable (legal documents print them): inside today's rows

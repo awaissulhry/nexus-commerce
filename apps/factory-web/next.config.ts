@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next'
-import { PHASE_DEVELOPMENT_SERVER } from 'next/constants'
+import { join } from 'node:path'
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from 'next/constants'
+import { pageLists } from './src/lib/i18n/page-lists-build'
 import { readFactoryApiUrl } from './src/lib/api-url'
 import { readWebTrustedProxies } from './src/lib/api/forwarded'
 import { pageExtensionsFor } from './src/lib/design/route'
@@ -48,7 +50,8 @@ export default function factoryWebConfig(phase: string): NextConfig {
     // waits instead of falling back to a full page load, which ends on the browser's error page.
     experimental: { staleTimes: { static: 86_400 }, useOffline: true },
     // fx-8: the browser golden flow's own build (above); every other build inlines '' and drops the seams.
-    env: { FACTORY_WEB_BROWSER_FLOW_BUILD: browserFlowBuild ? '1' : '' },
+    // The word lists each page's programs read by themselves (src/lib/i18n/page-lists.ts): known from the imports, written into the server's code.
+    env: { FACTORY_WEB_BROWSER_FLOW_BUILD: browserFlowBuild ? '1' : '', FACTORY_WEB_PAGE_LISTS: phase === PHASE_PRODUCTION_BUILD ? JSON.stringify(pageLists(join(process.cwd(), 'src'))) : '' },
     // fx-8 and GOLIVE: the type check ran elsewhere (above).
     ...(browserFlowBuild || imageBuild ? { typescript: { ignoreBuildErrors: true } } : {}),
     // B-TH-216 (threads plan TH-1b): an Office page that changed its address opens from its old one, its query and record id

@@ -40,6 +40,9 @@ import { EmployeesView } from './view/EmployeesView'
 // ---- B-TH-271 (PL6): a team's window with the team's office notes docked ----
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import { readsTeamNotes, teamTitle, teamWindowHref, teamWindowOf } from './teams/model'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('people')
 
 /**
  * `/w/<company>/people/employees` (SCR-084): the address holds the list's state (`?tile=`, `?rows=`, `?q=`,

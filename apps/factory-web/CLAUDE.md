@@ -81,7 +81,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `floor/shell/banner.ts`; dev builds expose the queue as `window.__nexusFloorQueue` for the live check (never in a
   production build). One client root (`floor/FloorApp.tsx`, mounted by the group's
   layout) knows the device (`GET /floor/device`) and the operator (`GET /floor/me`), speaks the operator's language
-  (else the one picked on the screen, else the tenant's; both catalogues come from the layout), runs the idle sign-out
+  (else the one picked on the screen, else the tenant's; it brings that language's words before the start and holds them), runs the idle sign-out
   and the frame's pop-ups, and sends each state to its screen (no device → enrol; nobody → sign-in; a PIN to choose →
   sign-in; just signed in → the notice when due, else Home; owr-s5-n2: a page load of any other floor page with the notice due → the
   notice, once per load, `gate.ts noticeOnLoad`). Rules without a screen in `floor/model.ts` (mode from the
@@ -1057,6 +1057,15 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - UI text: `messages/<locale>/<area>.json` (it, en), found by themselves; every key in both languages with the same
   `{placeholders}` (`check-i18n`). `useT('<area>')` in client code; plurals as `<key>_one` / `<key>_other` + `count`.
   Times are UTC from the API, shown in the site's zone (`lib/i18n/format.ts`, Europe/Rome by default).
+- **The browser holds only the word lists somebody names, in the page's language** (`src/lib/i18n/word-lists.browser.ts`, `lists.tsx`; the server and the
+  tests hold all). `WithMessages` names those a part draws with. **A file that reads words by itself** (`catalogueFor`, `messagesFor`, `CATALOGUE[…]`) says
+  so at its top: `readsLists('change-log')` (`program-lists.ts`; a written name or a constant). The build reads that and the server names those lists in
+  every page whose program imports the file (`page-lists-build.ts`), so a press finds its words, also when the network is gone. Never read words while a file
+  loads, and never those of one fixed language (`CATALOGUE.en`, `…WordsFor('it')`): a page in the other one has not got them. Words of another language (a
+  question to a customer in theirs) are brought in the press, before the act: `bringWordLists(language, lists)` (`bring.ts`). A list the floor draws belongs
+  to `FLOOR_NAMESPACES` or `FLOOR_SHARED_LISTS` (`src/floor/tasks/routes.ts`): the phone holds them. `word-lists.vitest.test.ts` and
+  `page-lists.vitest.test.ts` name the file that forgets; the console line `words: "…" was read before it came` turns the browser golden flow red.
+- A list whose rows open one kind of page names it with `<BringNext>` (`src/lib/next-page/`): its program and words come while the person reads.
 - Italian register: the office says "tu", the portal and the link pages say "voi" (#1618). A key only portal or link pages
   read is written in voi in its own catalogue. A key office screens read too keeps the office's word, and its portal word goes
   in `messages/<locale>/outside-words.json` as `<namespace>.<key>` (fix-voi-2): the `(portal)` and `(links)` layouts set

@@ -18,6 +18,7 @@ import { HurtScreenView } from './view/HurtScreenView'
 
 /** Asked again on this beat while the page is open: a live hint can be missed, and then nobody would know. */
 const BEAT_MS = 30_000
+const WORDS = ['office-hurt-alarm', 'ds-words'] as const
 
 /**
  * On every page of the office, for who may answer calls for help: a person is hurt and nobody has answered. It covers the page, sounds until
@@ -144,9 +145,10 @@ function Watch({ prefix }: { prefix: string }) {
     close()
     router.push(hrefOf(call))
   }
-  if (!alarm && coming.length === 0) return null
+  // Its words are part of the page from the first moment, so the alarm never waits for the network.
+  if (!alarm && coming.length === 0) return <WithMessages namespaces={WORDS} />
   return (
-    <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
+    <WithMessages namespaces={WORDS}>
       {alarm ? (
         <HurtScreenView
           key={opened}

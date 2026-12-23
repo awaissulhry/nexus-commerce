@@ -14,6 +14,7 @@ import { takesSheet } from '../attachments/model' // B-TH-283
 import { START_AUDIENCE, type UploadAsk, type UploadPlace } from './model'
 import { addNameOf } from './model' // owr-s2-13: "Its name"
 import { uploadTurns } from './upload-turns' // s3-files
+import { readsLists } from '../../i18n/program-lists'
 
 /**
  * F-OF-103 (order FILES tab; 13-backend §7 row 1 — the extraction): the ONE upload of the Files window, MOVED here from the docked
@@ -25,6 +26,7 @@ import { uploadTurns } from './upload-turns' // s3-files
  */
 
 const FILES_VIEW_NS = 'record-thread-files-view'
+readsLists('records', FILES_VIEW_NS)
 
 /** What the last upload left to say: the files refused (with why) and the files the virus scan holds (they open once it says clean). */
 export interface UploadOutcome {
