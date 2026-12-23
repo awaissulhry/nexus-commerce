@@ -1,5 +1,5 @@
 import { stopsThePrint } from '@nexus/factory-domain/production/print-start/checks'
-import { materialSaidOf, materialSolverOf } from '@nexus/factory-domain/production/print-start/material'
+import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Order } from '../../api'
 import type { MaterialsRead, PrintPreview } from '../print/api'
 import { isMeasured } from '../print/model'
