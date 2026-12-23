@@ -33,9 +33,12 @@ export const approvalTask: Source = async ({ caller, viewer }) =>
     const roles = await approverRolesOf(db, viewer.personId, viewer.now)
     const found = await db.approvalTask.findMany({ where: { AND: [waitingFor(viewer.actor, viewer.personId, roles), await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
+    let left: Set<string> | null = null
     const candidates: AttentionCandidate[] = []
     for (const [index, row] of rows.entries()) {
       const { label, changed } = index < CHECK_LIMIT ? await subjectNow(db, row) : { label: row.recordType, changed: false }
+      // Who may take it back and send it again has that row (yesAgain): not a second one that says who must ask again.
+      if (changed && row.kind === 'PURCHASE_ORDER' && (left ??= new Set((await othersOrders(db, viewer)).map((other) => other.id))).has(row.id)) continue
       candidates.push({
         kind: 'APPROVAL_TASK',
         // The engine's kind of request (PURCHASE_ORDER, PRICE_CHANGE …): the inbox groups and bulk-approves by it.
@@ -107,10 +110,15 @@ async function othersOrders(db: Reader, viewer: Viewer) {
   const asked = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING', kind: 'PURCHASE_ORDER' }, { NOT: askedBy(viewer.personId) }, await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT, select: ROW })
   const askers = asked.flatMap((row) => (row.requestedById ? [row.requestedById] : []))
   const here = new Set((askers.length === 0 ? [] : await db.user.findMany({ where: { id: { in: askers }, status: 'ACTIVE' }, select: { id: true } })).map((user) => user.id))
-  const alone = asked.filter((row) => viewer.now.getTime() - row.requestedAt.getTime() > LEFT_ALONE_MS || !row.requestedById || !here.has(row.requestedById))
   // Only an order that waits for this very request can be taken back.
-  const waiting = new Set((alone.length === 0 ? [] : await db.purchaseOrder.findMany({ where: { id: { in: alone.map((row) => row.recordId) }, status: 'PENDING_APPROVAL' }, select: { approvalTaskId: true } })).map((order) => order.approvalTaskId))
-  return alone.filter((row) => waiting.has(row.id))
+  const orders = asked.length === 0 ? [] : await db.purchaseOrder.findMany({ where: { id: { in: asked.map((row) => row.recordId) }, status: 'PENDING_APPROVAL' }, select: { approvalTaskId: true, updatedAt: true } })
+  // The day counts from the last time anybody touched the order, not from the asking: who asked may still be at it.
+  const touched = new Map(orders.map((order) => [order.approvalTaskId, order.updatedAt.getTime()]))
+  return asked.filter((row) => {
+    const last = touched.get(row.id)
+    if (last === undefined || !can(viewer.actor, PURCHASING_SEND, { companyId: row.companyId, siteId: row.siteId })) return false
+    return !row.requestedById || !here.has(row.requestedById) || viewer.now.getTime() - Math.max(last, row.requestedAt.getTime()) > LEFT_ALONE_MS
+  })
 }
 
 const askerName = async (db: Reader, id: string | null): Promise<string> => (id ? (await peopleNames(db, [id])).get(id) : undefined) ?? 'Who asked'

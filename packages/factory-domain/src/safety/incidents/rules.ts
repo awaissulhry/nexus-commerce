@@ -378,8 +378,8 @@ function waitsRefusal(facts: OverFacts): IncidentRefusal | null {
 export const severityOfKind = (kind: IncidentKind, severity: IncidentSeverity | null): 'FATAL_IS_INJURY' | 'LOST_DAYS_IS_INJURY' | null =>
   kind === 'INJURY' ? null : severity === 'FATAL' ? 'FATAL_IS_INJURY' : severity === 'LOST_DAYS' ? 'LOST_DAYS_IS_INJURY' : null
 
-/** "First aid" or "nobody hurt", and yet somebody went to hospital: the two do not fit together. It is asked once, and holds nothing. */
-export const severityDoubtful = (severity: IncidentSeverity | null): boolean => severity === 'NONE' || severity === 'FIRST_AID'
+/** "First aid", "nobody hurt" or no word yet, and still somebody went to hospital: the two do not fit together. It is asked once, and holds nothing. */
+export const severityDoubtful = (severity: IncidentSeverity | null): boolean => severity === null || severity === 'NONE' || severity === 'FIRST_AID'
 
 // ---- INAIL filings -----------------------------------------------------------------------------------------------------
 
