@@ -20,7 +20,7 @@ import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
+import { bodyOf, createsOf, draftOf, eachBody, labelsCame, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
@@ -172,7 +172,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     setBusy(true)
     setProblem(null)
     let labelFailed = false
-    let paper: 'yes' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
+    let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
       const round = await packRound<Finished>({
@@ -198,7 +198,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (done.length === 0) throw round.failed?.error ?? [...stays.current.values()][0]
       if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch(() => void (labelFailed = true))
       if (paper === null) return null
-      return papersOf(api, done.map((entry) => entry.shipment.id)).catch((error: unknown) => {
+      const came = labelsCame(done)
+      // The courier's own label goes with the note: then there is a label to print all the same.
+      if (came && !file) paper = 'note'
+      return papersOf(api, done.map((entry) => entry.shipment.id), { labels: !came }).catch((error: unknown) => {
         paper = packProblem(error).key === 'problem.NOTE_NOT_READY' ? 'notReady' : 'no'
         throw error
       })
@@ -220,10 +223,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }
-    conclude({ opened: failed && paper === 'yes' ? 'no' : paper, labelFailed })
+    conclude({ opened: failed && (paper === 'yes' || paper === 'note') ? 'no' : paper, labelFailed })
   }
   /** It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back. */
-  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
+  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'note' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
     if (!facts) return
     const done = [...finished.current.values()]
     opened.current = false
@@ -248,7 +251,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     const ids = done.map((entry) => entry.shipment.id)
-    const print = () => void papersOf(api, ids).then(printPdf).catch(() => toast(t('done.printFailed'), 'danger'))
+    const print = () => void papersOf(api, ids, { labels: !labelsCame(done) }).then(printPdf).catch(() => toast(t('done.printFailed'), 'danger'))
     const next = printsNext(papers)
     doneWithUndo({
       message: next ? (
