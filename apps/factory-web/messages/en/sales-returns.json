@@ -1007,7 +1007,7 @@
       "note": "Note",
       "when": "When"
     },
-    "estimateLater": "There is no estimate sheet: write the price and the customer’s yes in the note.",
+    "estimateLater": "Does the customer pay? Make the estimate on its tab: they say yes there. If we pay, make the work order at once.",
     "from": "{from} → {to}",
     "history": "Stage history",
     "moves": "Repair stages",
@@ -1139,6 +1139,10 @@
     "language": "Language of the sheet",
     "it": "Italian",
     "en": "English",
-    "go": "Print"
+    "go": "Print",
+    "noSerial": "This garment has no number. Write {number} on it, so that two garments never get each other’s sheet.",
+    "noted": "the fitter noted something here",
+    "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
+    "tooLong": "At most {count} characters: make it shorter."
   }
 }

@@ -205,18 +205,26 @@ function CancelDialog({ model, dialog, actions }: { model: RepairModel; dialog: 
   )
 }
 
+/** The longest text of a sheet (the server's own limit). */
+const SHEET_WORDS = 1000
+
 /** The sheet for whoever alters the garment: the points of the fitting as they will stand on it, and what somebody writes for it. */
 function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: Extract<RepairDialog, { kind: 'sheet' }>; actions?: RepairActions }) {
   const t = useWords()
   const ids = { words: useId(), language: useId() }
   const fitting = model.repair.fitting
   if (!fitting) return null
-  const held = model.dialogBusy ? t('quality:common.working') : fitting.points.length === 0 && !dialog.words.trim() ? t('sheet.needed') : null
+  const garment = model.repair.garment
+  const held = model.dialogBusy ? t('quality:common.working') : dialog.words.length > SHEET_WORDS ? t('sheet.tooLong', { count: SHEET_WORDS }) : fitting.points.length === 0 && !dialog.words.trim() ? t('sheet.needed') : null
   return (
     <Modal open onClose={() => actions?.onDialog?.(null)} title={t('sheet.title')} size="md" footer={<Footer held={held} busy={model.dialogBusy} label={t('sheet.go')} actions={actions} />}>
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('sheet.what')}</p>
+        <p>
+          <strong>{[garment.style ? `${garment.style.code} ${garment.style.name}` : null, garment.colourway?.name, garment.size, garment.serial].filter(Boolean).join(' · ') || model.repair.number}</strong>
+        </p>
+        {!garment.serial && <Banner tone="warning" title={t('sheet.noSerial', { number: model.repair.number })} />}
         {fitting.points.length > 0 && (
           <div>
             <p className="fw-q-hint">{t('sheet.points')}</p>
@@ -224,6 +232,7 @@ function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: E
               {fitting.points.map((point) => (
                 <li key={point.name}>
                   {point.name} <strong>{point.change}</strong>
+                  {point.noted ? ` · ${t('sheet.noted')}` : ''}
                 </li>
               ))}
             </ul>
@@ -233,13 +242,14 @@ function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: E
           <div>
             <p className="fw-q-hint">{t('sheet.notes')}</p>
             <p className="fw-rr-said-lines">{fitting.notes}</p>
-            <Button size="sm" onClick={() => actions?.onDialog?.({ ...dialog, words: fitting.notes!.slice(0, 1000) })}>
+            <Button size="sm" onClick={() => actions?.onDialog?.({ ...dialog, words: [dialog.words.trim(), fitting.notes].filter(Boolean).join('\n') })}>
               {t('sheet.take')}
             </Button>
+            <p className="fw-q-hint">{t('sheet.untaken')}</p>
           </div>
         )}
         <Field label={t('sheet.words')} hint={t('sheet.wordsHint')} required={fitting.points.length === 0} htmlFor={ids.words}>
-          <Textarea id={ids.words} rows={3} maxLength={1000} value={dialog.words} onChange={(event) => actions?.onDialog?.({ ...dialog, words: event.target.value })} />
+          <Textarea id={ids.words} rows={3} value={dialog.words} onChange={(event) => actions?.onDialog?.({ ...dialog, words: event.target.value })} />
         </Field>
         <Field label={t('sheet.language')} htmlFor={ids.language}>
           <Select id={ids.language} value={dialog.language} onChange={(event) => actions?.onDialog?.({ ...dialog, language: event.target.value === 'en' ? 'en' : 'it' })}>

@@ -109,6 +109,10 @@ describe('the customer view and the safety rule (RR1:01, SAL-393)', () => {
   it('says the next step by code: theirs to send the garment and to answer the estimate', () => {
     expect(customerNext('AWAITING_GOODS', null)).toEqual({ code: 'SEND_GARMENT', forYou: true })
     expect(customerNext('ESTIMATED', { status: 'SENT' })).toEqual({ code: 'ANSWER_ESTIMATE', forYou: true })
+    expect(customerNext('RECEIVED', null).code).toBe('WE_ESTIMATE')
+    // From a return we said "we repair it" to: no word of an estimate, until one is begun.
+    expect(customerNext('RECEIVED', null, true).code).toBe('WE_REPAIR')
+    expect(customerNext('RECEIVED', { status: 'DRAFT' }, true).code).toBe('WE_ESTIMATE')
     expect(customerNext('ESTIMATED', { status: 'DECLINED' })).toEqual({ code: 'WE_DECIDE', forYou: false })
     expect(customerNext('REPAIRED', null)).toEqual({ code: 'WE_CHECK', forYou: false })
     expect(customerNext('SHIPPED', null).code).toBe('DONE')
