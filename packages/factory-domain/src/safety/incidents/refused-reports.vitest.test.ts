@@ -13,7 +13,7 @@ describe('a report of an accident that did not arrive', () => {
   })
 
   it('an accident with somebody hurt who is not named stays open; without the question nothing changes', () => {
-    const open = { status: 'OPEN' as const, actionsOpen: 0, filingsWaiting: 0 }
+    const open = { kind: 'INJURY' as const, severity: 'FIRST_AID' as const, status: 'OPEN' as const, actionsOpen: 0, filingsWaiting: 0 }
     expect(closeRefusal({ ...open, unnamed: 1 })?.code).toBe('PERSON_NOT_NAMED')
     expect(closeRefusal({ ...open, unnamed: 0 })).toBeNull()
     expect(closeRefusal(open)).toBeNull()
