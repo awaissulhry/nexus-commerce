@@ -376,9 +376,8 @@ export async function printChecksInCommand(
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
-  // Whose measures: every line this press starts, its work order prepared before or made now; and one whose work order could not be made.
-  const asked = new Set([...starting, ...groups.flatMap((group) => group.lines.map((line) => line.salesOrderLineId))])
-  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines.filter((line) => asked.has(line.id)))))
+  // Whose measures: every line this print PRINTS a page of, whatever became of its work order before (prepared, or released by hand).
+  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
   refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
   return { drafts, checks, refusals, divided }
