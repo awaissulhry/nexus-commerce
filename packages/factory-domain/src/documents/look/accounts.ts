@@ -37,8 +37,7 @@ const holdsBarCode = (written: string): boolean =>
   [...written.matchAll(/(?<![A-Z0-9])\d{13,14}(?![A-Z0-9])/g)].some(([code]) => [...code].reverse().reduce((sum, digit, at) => sum + Number(digit) * (at % 2 === 0 ? 1 : 3), 0) % 10 === 0)
 
 /**
- * The accounts a text names: right IBANs, whatever stands between their signs. The country begins a word (or stands right after "IBAN"): the "de"
- * of "verde 56" is no Germany, the "IT22" at the end of a bank's code no Italy.
+ * The accounts a text names: right IBANs, whatever stands between their signs. The "de" of "verde 56" is no Germany.
  */
 export function ibansIn(text: string): string[] {
   const found = new Set<string>()
@@ -51,8 +50,14 @@ export function ibansIn(text: string): string[] {
     const iban = run.slice(index, index + (length ?? 0))
     if (length === undefined || iban.length !== length || !builtRight(country, iban.slice(4)) || ibanRemainder(iban) !== 1) continue
     const before = raw.slice(0, signs[index]!.index)
-    const written = raw.slice(signs[index]!.index, signs[index + length - 1]!.index + 1)
-    if ((!/\p{L}$/u.test(before) || /IBAN$/.test(before)) && !holdsBarCode(written)) found.add(iban)
+    // Country and check digits written together ("KontoDE89") are read as such; apart, a letter in front makes them part of a word ("verde 56").
+    const together = signs[index + 2]!.index === signs[index + 1]!.index + 1
+    // A bar code stands behind the first four signs, and is looked at to its own end.
+    const four = signs[index + 3]!.index + 1
+    let end = signs[index + length - 1]!.index + 1
+    while (/[0-9]/.test(raw[end] ?? '')) end++
+    const behind = (/[A-Z0-9]/.test(raw[four] ?? '') ? 'X' : ' ') + raw.slice(four, end)
+    if ((together || !/\p{L}$/u.test(before) || /IBAN$/.test(before)) && !holdsBarCode(behind)) found.add(iban)
   }
   return [...found]
 }
