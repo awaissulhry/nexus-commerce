@@ -19,9 +19,14 @@ export const PARTNER_DIGEST_LOOKBACK_MS = 8 * 86_400_000
 /** So long after a notice its mail "as it happens" was sent, or tried: one that no mail carried by then was left behind. */
 export const LEFT_BEHIND_MS = 60 * 60_000
 
-/** Does a summary of these frequencies carry a notice that no mail carried yet? Whoever switched its topic off gets it nowhere. */
-export function inSummary(notice: { readonly frequency: PartnerEmailFrequency; readonly createdAt: Date }, frequencies: readonly PartnerEmailFrequency[], now: Date): boolean {
-  return frequencies.includes(notice.frequency) || (frequencies.length > 0 && notice.frequency === 'INSTANT' && now.getTime() - notice.createdAt.getTime() >= LEFT_BEHIND_MS)
+/**
+ * Does a summary of these frequencies carry a notice that no mail carried yet? Its own frequency says so, or it was left behind: `failed`, a mail with it
+ * did not go (the weekly one of Monday goes with Tuesday's); or it is mailed as it happens and no mail was tried. Whoever switched its topic off gets it nowhere.
+ */
+export function inSummary(notice: { readonly frequency: PartnerEmailFrequency; readonly createdAt: Date; readonly failed: boolean }, frequencies: readonly PartnerEmailFrequency[], now: Date): boolean {
+  if (frequencies.includes(notice.frequency)) return true
+  if (frequencies.length === 0 || notice.frequency === 'OFF') return false
+  return notice.failed || (notice.frequency === 'INSTANT' && now.getTime() - notice.createdAt.getTime() >= LEFT_BEHIND_MS)
 }
 
 /** The frequencies a summary sent now carries, or none when no summary is due (`sentToday`: one went out today already). */

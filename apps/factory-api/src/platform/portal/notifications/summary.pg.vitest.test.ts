@@ -120,6 +120,8 @@ describe('a summary after something changed', { timeout: SLOW_TEST_TIMEOUT_MS },
     const who = await person([{ key: 'customer-buyer' }])
     await told(who.id, { key: 'portal.production.cutting', label: 'the green jacket' })
     const invoice = await told(who.id, { key: 'portal.invoice.issued', label: 'FT-MADE-UP-3', at: new Date(h.clock.now().getTime() - 60_000), record: { type: 'Invoice', id: newId() } })
+    // It fails with them, and from then on the person wants it once a week: it goes with the next summary, whatever day that is.
+    await told(who.id, { key: 'portal.order.dates_changed', label: '#77' })
     h.ses.failNext = { httpStatus: 503, message: 'Service unavailable' }
     await mailOf(invoice)
     h.ses.failNext = { httpStatus: 503, message: 'Service unavailable' }
@@ -131,6 +133,7 @@ describe('a summary after something changed', { timeout: SLOW_TEST_TIMEOUT_MS },
     await admin(`ALTER TABLE "NotificationDelivery" ENABLE TRIGGER USER`)
     await summaries()
     expect(mailsTo(who.email, 'portal.digest')).toEqual([])
+    await wants(who.id, 'DATES', 'WEEKLY')
     const today = h.clock.now()
     try {
       const next = new Date(today.getTime() + 24 * HOUR)
@@ -141,6 +144,7 @@ describe('a summary after something changed', { timeout: SLOW_TEST_TIMEOUT_MS },
       expect(more).toEqual([])
       expect(text).toMatch(/Cutting has started/)
       expect(text).toContain('FT-MADE-UP-3')
+      expect(text).toContain('#77')
     } finally {
       h.clock.set(today)
     }

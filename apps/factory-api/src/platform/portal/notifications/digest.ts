@@ -102,7 +102,7 @@ async function digestOf(
       where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: NOT_CARRIED, AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
-      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, createdAt: true },
+      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, createdAt: true, /* Those that are read here failed (NOT_CARRIED). */ deliveries: { select: { id: true }, take: 1 } },
     })
     const stored = await preferencesOf(client, input.userId)
     const party = await client.party.findUnique({ where: { id: input.partyId }, select: { code: true } })
@@ -110,7 +110,7 @@ async function digestOf(
     return { rows, stored, guest, partyCode: party?.code ?? input.partyId }
   })
   if (!facts) return 'skip'
-  const due = facts.rows.filter((row) => inSummary({ frequency: noticeFrequencyOf({ ...row, params: row.params as Record<string, unknown> }, kindTopic, facts.stored, facts.guest), createdAt: row.createdAt }, input.frequencies, input.now))
+  const due = facts.rows.filter((row) => inSummary({ frequency: noticeFrequencyOf({ ...row, params: row.params as Record<string, unknown> }, kindTopic, facts.stored, facts.guest), createdAt: row.createdAt, failed: row.deliveries.length > 0 }, input.frequencies, input.now))
   // The company whose portal the summary is of: the newest notification's (a tenant-wide partner's companies apart) that the person may still come in
   // to and read something of; an access that ended there never holds back the news of another.
   let found: { readonly companyId: string; readonly reader: PartnerReader; readonly ofCompany: typeof due } | null = null
