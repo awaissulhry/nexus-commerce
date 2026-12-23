@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import type { Actor } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 import { heldRolesOf } from './roles/access'
 
@@ -13,6 +13,9 @@ export interface PersonWhoMay {
   readonly id: string
   readonly name: string
 }
+
+/** Who keeps the roles may do everything: they do not count as "somebody else does it". What nobody but them can do stays where it is seen. */
+export const KEEPS_ROLES: Permission = 'roles.assign'
 
 /** The most office people one read looks through (a tenant has a handful). */
 const PEOPLE_MAX = 500

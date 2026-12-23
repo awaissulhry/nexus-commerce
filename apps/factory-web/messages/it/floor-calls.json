@@ -117,7 +117,9 @@
     "comes": "{name} sta arrivando.",
     "comesSomeone": "Qualcuno sta arrivando.",
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}.",
-    "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza."
+    "unansweredAmbulance": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama l’ambulanza.",
+    "shout": "Chiama aiuto a voce adesso e chiama il {number}.",
+    "shoutAmbulance": "Chiama aiuto a voce adesso e chiama l’ambulanza."
   },
   "otherCall": "Un’altra chiamata: {place}, {ago}. Forse è la stessa persona.",
   "same": {

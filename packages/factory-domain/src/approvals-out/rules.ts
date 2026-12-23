@@ -149,6 +149,10 @@ export function replacesWaitingCheck(kind: ApprovalKind, waiting: number): Check
   }
 }
 
+/** A picked file whose content the factory knows from another customer's chat: a person ticks that it is right for this one (their name is kept). Never whose. */
+export const SAME_FILE_KNOWN = 'SAME_FILE_KNOWN'
+export const sameFileKnownCheck = (words: { readonly en: string; readonly it: string }): CheckResult => ({ code: SAME_FILE_KNOWN, words: words.en, said: words, overridable: true })
+
 /** Why the office may not withdraw it (null: it may). */
 export function withdrawProblem(status: ApprovalStatus): string | null {
   if (status === 'OPEN') return null

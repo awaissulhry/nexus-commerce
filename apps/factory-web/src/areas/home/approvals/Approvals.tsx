@@ -30,6 +30,7 @@ import { subjectAddress } from './subject-links/subject-link'
 import { RequestThread } from './words/RequestThread'
 // F-PR-08: a customer's requests — their own source, their review window, the follow-up after an accept (R-23).
 import { recordAddress } from '../../../lib/records/record-links'
+import { useStateOf } from '../../../lib/use-state-of'
 import { listWaitingRequests, type BrandRequestList } from './requests/api'
 import { requestGroupsOf, type FollowUp } from './requests/model'
 import { clearRush, liftCustomerPause, probeOpen, useRequestReview, type RequestNotice } from './requests/use-request-review'
@@ -83,12 +84,9 @@ export function Approvals() {
   const [readView, setReadView] = useState<View | null>(null)
   const [notice, setNotice] = useState<InboxViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState<InboxDialog | null>(null)
   const [detail, setDetail] = useState<{ id: string; value: Loaded<TaskDetail> } | null>(null)
   const [quoteReview, setQuoteReview] = useState<{ id: string; quote: Loaded<QuoteDetail> } | null>(null)
   const [quoteRejecting, setQuoteRejecting] = useState(false)
-  const [comment, setComment] = useState('')
-  const [tab, setTab] = useState<ReviewTab>('change')
   const rowsRef = useRef<InboxRow[]>([])
   // F-PR-08: the customer requests read; what an id no listed row names turned out to be; Lift the hold's why.
   const [requests, setRequests] = useState<BrandRequestList | null>(null)
@@ -220,6 +218,10 @@ export function Approvals() {
     }
   }, [api, openId, planKind, can.tasks, can.requests, can.changes, asksRequests])
   const isTask = target === 'task' || target === 'none'
+  // The words, the tab and the question belong to the request that is open: the next one never finds the yes or the no of the one before.
+  const [comment, setComment] = useStateOf([openId, target], '')
+  const [tab, setTab] = useStateOf<ReviewTab>([openId, target], 'change')
+  const [dialog, setDialog] = useStateOf<InboxDialog | null>([openId, target], null)
   const readTask = useCallback(async () => {
     if (!openId || target !== 'task') return
     setDetail((current) => (current?.id === openId && current.value.status === 'ready' ? current : { id: openId, value: { status: 'loading' } }))
@@ -229,12 +231,7 @@ export function Approvals() {
       setDetail({ id: openId, value: isApiError(error) && error.kind === 'not_found' ? { status: 'not_found' } : isApiError(error) && error.kind === 'forbidden' ? { status: 'forbidden' } : { status: 'error', problem: readProblem(error) } })
     }
   }, [api, openId, target])
-  useEffect(() => {
-    setComment('')
-    setTab('change')
-    setDialog(null)
-    void readTask()
-  }, [readTask])
+  useEffect(() => void readTask(), [readTask])
 
   const quoteId = quoteRow?.quoteId ?? null
   const readQuote = useCallback(async () => {
@@ -404,7 +401,8 @@ export function Approvals() {
     } catch (error) {
       setDialog((current) => (current?.kind === 'reject' ? { ...current, reasons: { status: 'error', problem: readProblem(error) } } : current))
     }
-  }, [api])
+    // The question belongs to the open request (useStateOf above): without it this one would speak for the request before.
+  }, [api, openId, target])
   const rejectNow = async (reasonCode: string, reason: string) => {
     if (!task) return
     setBusy(true)

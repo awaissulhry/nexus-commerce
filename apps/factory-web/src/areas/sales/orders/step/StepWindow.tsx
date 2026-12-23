@@ -9,6 +9,7 @@ import { useOfficeApi } from '../../../../lib/session/context'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { setOrderStep, setOrderSteps } from './api'
 import { actWordsOf, changesOf, factsKey, failedWordsOf, keepsOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, staysOf, STEP_SET_REASON_MAX, stepCardsOf, stepHeld, stepKey, stepSmallKey, windowLineOf, type ChangeLine, type HandStep, type KeepLine, type StepOrder } from './model'
 import './step.css'
@@ -43,17 +44,13 @@ export function StepWindow({ open, onClose, orders, stays, customers, prefix, on
   const t = useT('orders')
   const locale = useLocale() === 'it' ? 'it' : 'en'
   const api = useOfficeApi()
-  const [step, setStep] = useState<HandStep | null>(null)
-  const [reason, setReason] = useState('')
-  const [show, setShow] = useState(true)
+  const [step, setStep] = useStateOf<HandStep | null>([open], null)
+  const [reason, setReason] = useStateOf([open], '')
+  const [show, setShow] = useStateOf([open], true)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
-    if (!open) return
-    setStep(null)
-    setReason('')
-    setShow(true)
-    setProblem(null)
+    if (open) setProblem(null)
   }, [open])
   const count = orders.length
   const cards = useMemo(() => stepCardsOf(orders, locale), [orders, locale])

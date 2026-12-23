@@ -8,7 +8,7 @@ import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { bulkHeld } from '../kit/bulk-model'
 import { runWithStepUp } from '../shared/step-up'
@@ -16,7 +16,7 @@ import { checkIdentity, INBOUND_STATUSES, INTEGRATION_MODES, INTEGRATION_PROVIDE
 import { ACCOUNTS, CALLS, CHOICES, designScreen as connectionsScreen, OWN_FILES, SCANNER, IDENTITY_FAILED, IDENTITY_READY, IDENTITY_WAITING } from './fixtures'
 import { designScreen as mailScreen } from './mail/fixtures'
 import { dnsRows, draftProblems, emptyDraft, fromAddressOf, identityState, recordStateOf, recordsText } from './mail/model'
-import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch } from './model'
+import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch, type ServiceRow } from './model'
 // B-TH-269: the connection on RecordFrame (tabs 5 → 4, the docked thread behind integrations.view).
 import { CONNECTION_MERGED_TABS, CONNECTION_TABS, connectionTabOf, mayReadConnectionThread } from './model'
 import { textOf } from '../../../lib/record-thread/parts/testing'
@@ -121,6 +121,14 @@ describe('pausing or resuming several services at once', () => {
     const reach = switchReach(pick(mail.id, carrier.id, vat.id, missing.id), true)
     expect(reach.applies.map((row) => row.account.id)).toEqual([mail.id, carrier.id])
     expect(reach.left.map((entry) => entry.why)).toEqual(['conn.bulk.left.paused', 'conn.bulk.left.notConnected'])
+  })
+
+  it('the way a person hurt rings the phones is never paused: left out, and said; the notices on phones may be', () => {
+    const push = (code: string) => ({ kind: 'account' as const, id: code, account: { ...mail, id: code, provider: 'WEB_PUSH' as const, code } }) as unknown as ServiceRow
+    const reach = switchReach([push('web-push-alarm'), push('web-push')], true)
+    expect(reach.applies.map((row) => row.account.code)).toEqual(['web-push'])
+    expect(reach.left.map((entry) => entry.why)).toEqual(['conn.bulk.left.alarm'])
+    for (const locale of ['en', 'it'] as const) for (const key of ['conn.pause.never', 'conn.bulk.left.alarm']) expect(createTranslator(locale, messagesFor(locale, ['admin-connections'])['admin-connections'] ?? {})(key, { count: 1 })).not.toBe(key)
   })
 
   it('Resume applies to the paused services only', () => {

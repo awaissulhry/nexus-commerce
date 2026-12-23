@@ -1,3 +1,4 @@
+import { afterFirstPin } from './first-pin'
 import { defineDesignScreen } from '../../lib/design/design-screen'
 import { createElement } from 'react'
 import type { CrewView } from '../api'
@@ -59,6 +60,7 @@ export const designScreen = defineDesignScreen<SignInCase>({
     { id: 'pin-wrong', label: 'Wrong PIN (one answer)', model: pin({ problem: 'wrong' }, 'Luca Demo'), note: 'The same words for a wrong PIN and a locked person; the tablet stays free for the next one.' },
     { id: 'first-pin', label: 'The first PIN: whose it is stands big over the pad', model: signIn({ step: { kind: 'change', stage: 'new', first: { name: 'Luca Demo' } } }), note: 'Left alone for 30 seconds it goes back to the badge; the next badge takes it over.' },
     { id: 'pin-busy', label: 'Checking the PIN', model: pin({ busy: true }, 'Luca Demo') },
+    { id: 'first-pin-refused', label: 'The first PIN is stored, the sign-in refused', model: signIn({ step: afterFirstPin('Luca Demo'), problem: 'operatorActive' }), note: 'The pad of every day says why; left alone it goes back to the badge.' },
     { id: 'rate-limited', label: 'Too many tries on this tablet', model: pin({ problem: 'rateLimited' }) },
     { id: 'unavailable', label: 'Server not answering', model: signIn({ problem: 'unavailable' }) },
     { id: 'names', label: 'Pick your name', model: signIn({ step: { kind: 'names', letter: null } }), note: 'The site\'s active workers with a PIN, A–Z; a letter strip, no keyboard. Initials, no photos.' },

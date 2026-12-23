@@ -34,6 +34,7 @@ import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
 import { SALES_INQUIRIES_MANAGE, SALES_INQUIRIES_VIEW } from '../sales/inquiries/permissions'
 // B-W2b-386: shipments at risk of missing their promise.
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '../shipping/permissions'
+import { PARTIES_VIEW } from '../parties/permissions'
 import { SUPPLIER_CHANGES_DECIDE, SUPPLIER_DOCUMENTS_REVIEW } from '../purchasing/portal-profile/permissions'
 import { Dec } from '../tax/decimal'
 import { TASKS_MANAGE } from '../tasks/permissions'
@@ -421,7 +422,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     kind: 'SUPPLIER_CHANGE',
     category: 'APPROVAL',
     label: "Suppliers' changes of addresses and contacts to check",
-    view: SUPPLIER_CHANGES_DECIDE,
+    view: PARTIES_VIEW,
     act: [SUPPLIER_CHANGES_DECIDE],
     decide: 'OPEN',
     live: ['supplier_profile.change_requested', 'supplier_profile.change_withdrawn', 'supplier_profile.change_decided'],
@@ -431,7 +432,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     kind: 'SUPPLIER_DOCUMENT',
     category: 'APPROVAL',
     label: 'Documents suppliers sent to check',
-    view: SUPPLIER_DOCUMENTS_REVIEW,
+    view: PARTIES_VIEW,
     act: [SUPPLIER_DOCUMENTS_REVIEW],
     decide: 'OPEN',
     live: ['supplier_document.uploaded', 'supplier_document.accepted', 'supplier_document.refused', 'file.available'],

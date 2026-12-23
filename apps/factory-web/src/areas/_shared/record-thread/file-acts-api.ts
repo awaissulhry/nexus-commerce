@@ -1,3 +1,4 @@
+import { withAnyway } from '../../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { completeUpload, presignedSchema } from '../../../record-panels/api'
@@ -27,7 +28,7 @@ export const renameFile = (api: ApiClient, fileId: string, body: { readonly vers
 /** PUT /files/:fileId/visibility (files.manage): who sees it now; a partner or a link names THIS record's customer. */
 /** owr-s2-37a step 6: `floorSiteId` — the site whose floor sees a file shared with the floor (the server asks it whenever FLOOR is in). */
 export const setVisibility = (api: ApiClient, file: { readonly id: string; readonly version: number }, visibility: readonly FileAudience[], partyId: string | null, floorSiteId: string | null = null) =>
-  api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId: visibility.includes('PARTNER') || visibility.includes('LINK') ? partyId : null, ...(visibility.includes('FLOOR') && floorSiteId ? { floorSiteId } : {}), version: file.version }, schema: anyAnswer, idempotencyKey: key() })
+  withAnyway((override) => api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId: visibility.includes('PARTNER') || visibility.includes('LINK') ? partyId : null, ...(visibility.includes('FLOOR') && floorSiteId ? { floorSiteId } : {}), version: file.version, ...(override ? { override } : {}) }, schema: anyAnswer, idempotencyKey: key() }))
 
 /** Session 5 N23: GET /files/:fileId — a waiting paper's version, who sees it and its floor site, read just before it is shown. */
 const fileShare = z.object({ file: z.object({ id: z.string(), version: z.number().int(), visibility: z.array(z.enum(FILE_AUDIENCES)), floorSiteId: z.string().nullable().optional() }) })
@@ -39,7 +40,8 @@ const announced = z.object({ file: z.object({ id: z.string() }), upload: presign
 export async function addVersion(api: ApiClient, fileId: string, file: File, name: string): Promise<{ readonly id: string; readonly status: string }> {
   const bytes = await file.arrayBuffer()
   const contentType = contentTypeOf(file)
-  const made = await api.post(`/files/${enc(fileId)}/versions`, { body: { originalName: name, contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: announced, idempotencyKey: key() })
+  const sha256 = await sha256Hex(bytes)
+  const made = await withAnyway((override) => api.post(`/files/${enc(fileId)}/versions`, { body: { originalName: name, contentType, sizeBytes: bytes.byteLength, sha256, ...(override ? { override } : {}) }, schema: announced, idempotencyKey: key() }))
   await putToStore(made.upload, new Blob([bytes], { type: contentType }))
   const done = await completeUpload(api, made.file.id)
   return { id: done.file.id, status: done.file.status }

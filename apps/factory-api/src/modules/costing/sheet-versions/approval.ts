@@ -48,7 +48,7 @@ const actorIdOf = (tools: CommandTools): string | null => (tools.context.audienc
  * approvals.decide (the Owner's last), the first with someone other than `askers` who may decide over the company; else the
  * first such role (the request waits until someone else holds it); none → null.
  */
-export async function approverRoleOf(tools: CommandTools, companyId: string, askers: readonly string[]): Promise<string | null> {
+export async function approverRoleOf(tools: CommandTools, companyId: string, sheetId: string, askers: readonly string[]): Promise<string | null> {
   const tenantId = tenantOf(tools)
   if (!tenantId) return null
   const roles = await tools.tx.role.findMany({
@@ -58,7 +58,7 @@ export async function approverRoleOf(tools: CommandTools, companyId: string, ask
   })
   const ordered = [...roles.filter((role) => role.key !== 'owner'), ...roles.filter((role) => role.key === 'owner')]
   for (const role of ordered) {
-    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId, siteId: null }, askers, tools.now)).length > 0) return role.id
+    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId, siteId: null }, askers, tools.now, { recordType: 'CostSheet', recordId: sheetId })).length > 0) return role.id
   }
   return ordered[0]?.id ?? null
 }
@@ -100,7 +100,7 @@ export async function submitVersion(caller: CommandCaller, sheetId: string, body
  * rule in force names who decides, else the costing owner's role with someone other than the asker and the maker; none → NO_APPROVER.
  */
 export async function askForYesInCommand(tools: CommandTools, sheet: Pick<SheetRow, 'id' | 'companyId' | 'createdById' | 'styleId' | 'sheetVersion'>, asker: string, note: string | null, more: Record<string, unknown> = {}): Promise<string> {
-  const roleId = await approverRoleOf(tools, sheet.companyId, [asker, ...(sheet.createdById ? [sheet.createdById] : [])])
+  const roleId = await approverRoleOf(tools, sheet.companyId, sheet.id, [asker, ...(sheet.createdById ? [sheet.createdById] : [])])
   const outcome = await askApproval(tools, { kind: COST_SHEET_KIND, recordId: sheet.id, requester: { userId: asker }, note, ...(roleId ? { whenNoRule: { approverRoleId: roleId, requireStepUp: false } } : {}) })
   if (!outcome.asked) throw refused('NO_APPROVER')
   await tools.tx.costSheet.update({ where: { id: sheet.id }, data: { approvalTaskId: outcome.taskId, updatedAt: tools.now }, select: { id: true } })

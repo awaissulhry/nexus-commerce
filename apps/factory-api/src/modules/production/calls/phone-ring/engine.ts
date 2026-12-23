@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { isUnanswered, nextRingAt, rangOf, ringKindOf, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
+import { claimedUntil, isUnanswered, nextRingAt, nextRoundAt, phoneIsDue, pressedSince, rangOf, ringKindOf, ringsAll, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
 import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
 import { hereSince, hurtNow, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
@@ -17,7 +17,7 @@ import { heardOf } from '../heard'
 import type { Reader } from '../store'
 import { ringingPhones } from './phones'
 import { floorTargets, officeTargets, targetKey, type RingTarget } from './targets'
-import { RING_ROW } from './rang'
+import { rangFor, RING_ROW } from './rang'
 import { lockWordsFor } from './words'
 
 /**
@@ -33,6 +33,10 @@ import { lockWordsFor } from './words'
  *
  * A ring is written down before it goes out, as "not taken", and the push service's answer after it: what broke in between stays "not taken".
  * It says what is true: `lastSentAt` when a push service took it, `shownAt` when the phone itself said that it showed it.
+ *
+ * EACH PHONE HAS ITS OWN TURN. One that took the ring keeps the rhythm. One that did not is tried again by itself, after 5, 10 and then every 20
+ * seconds, and never waits because another phone rang: that one may lie in a drawer. When no phone of the floor took it the log says so and the caller
+ * reads what to do.
  *
  * Without the server's keys nothing here does anything: no alarm is written, and no screen speaks of phones.
  */
@@ -86,8 +90,21 @@ const readCall = (caller: CommandCaller, callId: string) => caller.withClient((d
 const readAlarm = (caller: CommandCaller, call: Pick<RingCall, 'id' | 'siteId'>) => caller.withClient((db) => db.callAlarm.findFirst({ where: { siteId: call.siteId, callId: call.id }, select: ALARM }))
 const tenantOf = (caller: CommandCaller): string => (caller.factoryContext as { readonly tenantId: string }).tenantId
 
-/** At most so many phones are asked at the same moment. */
-const AT_ONCE = 20
+/** At most so many phones are asked at the same moment, and always so many: a push service that does not answer keeps nobody else waiting. */
+const AT_ONCE = 100
+
+async function sideBySide<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  let next = 0
+  const run = async (): Promise<void> => {
+    while (next < items.length) {
+      const place = next++
+      out[place] = await work(items[place]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, run))
+  return out
+}
 
 /** The call as the rule of the phones reads it (factory-domain calls/phone-ring). Of a person hurt who comes is in its rows, of every other kind in the call. */
 function factsOf(call: RingCall, now: Date): RingCallFacts {
@@ -154,7 +171,10 @@ async function writeRings(db: CommandTx | Reader, call: Pick<RingCall, 'siteId'>
     skipDuplicates: true,
   })
   const rows = await db.callRing.findMany({ where: { alarmId }, select: { id: true, phoneAlarmId: true, pushSubscriptionId: true } })
-  return new Map(rows.map((row) => [targetKey(row), row.id]))
+  const ids = new Map(rows.map((row) => [targetKey(row), row.id]))
+  // Asked now: whose line is not touched any more is not asked any more (rangOf).
+  await db.callRing.updateMany({ where: { id: { in: targets.flatMap((target) => ids.get(targetKey(target)) ?? []) } }, data: { updatedAt: now } })
+  return ids
 }
 
 async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | null, runtime: PushRuntime, settings: RingSettings, now: Date): Promise<Tended> {
@@ -163,23 +183,33 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
     const heard = (await heardOf(db, call.siteId, [call], now)).get(call.id)!
     return floorTargets(db, call.siteId, call.id, await ringingPhones(db, call.siteId, now, heard.workerIds))
   })
-  // It starts: the first ring, or one after a silence, or a new press. The rings after it are the clock's own: without a history row.
   const facts = factsOf(call, now)
   const { quiet } = ringState(facts)
-  const starts = known === null || known.rounds === 0 || known.endedAt !== null || (known.lastRoundAt !== null && known.lastRoundAt.getTime() < facts.pressedAt.getTime())
-  const repeats = !starts && known.nextRoundAt !== null && known.nextRoundAt.getTime() <= now.getTime()
+  // For everybody: something happened (its command writes a history row). Else the clock alone: each phone whose turn it is, without one.
+  const all = ringsAll(facts, known, now)
+  const starts = all && (known === null || known.rounds === 0 || known.endedAt !== null || pressedSince(facts, known))
+  const lines = known === null ? [] : await linesOf(caller, known.id)
+  const was = known === null || known.rounds === 0 ? null : rangOf(lines, { kind, ...known })
   // The office hears the first ring, and that nobody came, after its bell (ringOffice). What goes on rings there too; at night only while no
   // phone of the floor could be told that a person is hurt.
-  const office = known !== null && known.rounds > 0 && kind === 'HURT' ? (await officeAwake(caller, call, runtime, now, await tookOnFloor(caller, known.id))).filter(await notJustNow(caller, known.id, now)) : []
-  const targets = [...floor, ...office]
-  const startedAt = starts ? now : known.startedAt
-  // Somebody is on the way and everybody is called anew: one ring, and quiet again (../ring.ts says when the next one is due).
-  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, ...(quiet === null ? { nextRoundAt: nextRingAt(kind, startedAt, facts, now), endedAt: null, endReason: null } : { nextRoundAt: null, endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
-  let claimed: { readonly alarmId: string; readonly ids: Map<string, string> }
-  if (repeats) {
-    const { count } = await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: known.id, rounds: known.rounds, endedAt: null }, data: data(known.rounds) }))
+  const office = was !== null && kind === 'HURT' ? (await officeAwake(caller, call, runtime, now, was.sent > 0)).filter(await notJustNow(caller, known!.id, now)) : []
+  const asked = [...floor, ...office]
+  const startedAt = starts ? now : known!.startedAt
+  const lineOfPhone = new Map(lines.map((line) => [targetKey(line), line]))
+  // Who did not take the last one goes last: a push service that hangs holds up its own phones, not the others.
+  const targets = asked
+    .filter((target) => all || phoneIsDue(kind, startedAt, facts, lineOfPhone.get(targetKey(target)) ?? null, quiet === null, now))
+    .sort((one, two) => Number(lineOfPhone.get(targetKey(one))?.outcome === 'FAILED') - Number(lineOfPhone.get(targetKey(two))?.outcome === 'FAILED'))
+  // Until its answers are written down, it counts as lost (claimedUntil). Somebody is on the way and everybody is called anew: one ring, and quiet
+  // again (../ring.ts says when the next one is due), for each phone that took it. A try for one phone does not move that moment: who said
+  // "I am here" meanwhile is told to all.
+  const next = earliest(quiet === null ? nextRingAt(kind, startedAt, facts, now) : null, claimedUntil(kind, facts, now))
+  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, nextRoundAt: next, ...(quiet === null ? { endedAt: null, endReason: null } : { endedAt: all ? now : known!.endedAt, endReason: 'COMING' as const }), updatedAt: now })
+  let claimed: Claimed
+  if (!all) {
+    const { count } = await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: known!.id, rounds: known!.rounds, endedAt: known!.endedAt }, data: data(known!.rounds) }))
     if (count === 0) return 'nothing'
-    claimed = { alarmId: known.id, ids: await caller.withClient((db) => writeRings(db, call, known.id, targets, now)) }
+    claimed = { alarmId: known!.id, rounds: known!.rounds + 1, next, ids: await caller.withClient((db) => writeRings(db, call, known!.id, targets, now)) }
   } else {
     try {
       const { result } = await command(caller, { name: 'production.ringCall', input: { callId: call.id } }, async ({ tx, audit }) => {
@@ -190,18 +220,21 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
         await tx.callAlarm.update({ where: { id: alarm.id }, data: data(rounds), select: { id: true } })
         await writeRings(tx, call, alarm.id, targets, now)
         audit({ recordType: 'HelpCall', recordId: call.id, companyId: call.station.companyId, siteId: call.siteId, after: { ring: rounds + 1, phones: targets.length } })
-        return { alarmId: alarm.id }
+        return { alarmId: alarm.id, rounds: rounds + 1 }
       })
-      claimed = { alarmId: result.alarmId, ids: await caller.withClient((db) => writeRings(db, call, result.alarmId, targets, now)) }
+      claimed = { alarmId: result.alarmId, rounds: result.rounds, next, ids: await caller.withClient((db) => writeRings(db, call, result.alarmId, targets, now)) }
     } catch (error) {
       if (error instanceof Taken) return 'nothing'
       throw error
     }
   }
   const goOut = async (): Promise<void> => {
-    await send(caller, call, 'RING', claimed.alarmId, targets, claimed.ids, runtime, settings, quiet === 'COMING')
+    const sent = await send(caller, call, 'RING', targets, claimed.ids, runtime, settings, quiet === 'COMING')
+    // First when it rings again, then the rest: what breaks while the answers are written never costs a ring.
+    await settle(caller, call, claimed, { kind, startedAt, call: facts, lastRoundAt: known?.lastRoundAt ?? null, rhythm: quiet === null }, asked, lineOfPhone, sent, settings)
+    await record(caller, call, sent, claimed.ids, lines, was, settings)
     // Now everybody who may answer has the call: the open screens of those who had it not look again.
-    if (kind === 'HURT' && known?.lastRoundAt && isUnanswered(call, now) && !isUnanswered(call, known.lastRoundAt)) await tellCaller(caller, call.id, rangOf(await caller.withClient((db) => db.callRing.findMany({ where: { alarmId: claimed.alarmId }, select: RING_ROW }))))
+    if (kind === 'HURT' && known?.lastRoundAt && isUnanswered(call, now) && !isUnanswered(call, known.lastRoundAt)) await tellCaller(caller, call.id, (await caller.withClient((db) => rangFor(db, call.siteId, call.id))) ?? rangOf([]))
     // Somebody said "I am coming" while it went out: their silence may have been faster than this ring.
     const after = await readCall(caller, call.id)
     const alarm = after ? await readAlarm(caller, call) : null
@@ -213,7 +246,18 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
   return 'rang'
 }
 
-const tookOnFloor = (caller: CommandCaller, alarmId: string) => caller.withClient((db) => db.callRing.count({ where: { alarmId, phoneAlarmId: { not: null }, lastSentAt: { not: null } } })).then((count) => count > 0)
+interface Claimed {
+  readonly alarmId: string
+  readonly rounds: number
+  readonly next: Date | null
+  readonly ids: ReadonlyMap<string, string>
+}
+
+const earliest = (one: Date | null, two: Date | null): Date | null => (one !== null && two !== null ? (one.getTime() <= two.getTime() ? one : two) : (one ?? two))
+
+const LINE = { id: true, pushSubscriptionId: true, ...RING_ROW } as const
+type Line = RingRow & { readonly id: string; readonly pushSubscriptionId: string | null }
+const linesOf = (caller: CommandCaller, alarmId: string): Promise<Line[]> => caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: LINE }))
 
 /** The office's devices that this call did not ring on a moment ago: the bell and the alarm's own clock may both come at the same moment. */
 const JUST_NOW_MS = 5_000
@@ -231,6 +275,32 @@ async function officeAwake(caller: CommandCaller, call: RingCall, runtime: PushR
   const wakes = ringKindOf(call.type.code) === 'HURT' && (!floorTold || isUnanswered(call, now))
   if (!wakes && (await runtime.quiet(caller, call.station.companyId, now))) return []
   return officeTargets(caller, { id: call.id, companyId: call.station.companyId }, now)
+}
+
+/**
+ * After a round: when it rings again, for the phones that took it and for those that did not (factory-domain nextRoundAt). When no phone of the
+ * floor has it now (nobody has a phone there: none of the office) it is said in the log, each time: a call for help is never lost in silence.
+ */
+async function settle(
+  caller: CommandCaller,
+  call: RingCall,
+  claimed: Claimed,
+  round: Omit<Parameters<typeof nextRoundAt>[0], 'lost'>,
+  asked: readonly RingTarget[],
+  lines: ReadonlyMap<string, Line>,
+  sent: readonly Sent[],
+  settings: RingSettings,
+): Promise<void> {
+  const now = (settings.clock ?? serverClock).now()
+  const tried = new Map(sent.map((one) => [targetKey(one.target), one]))
+  const phones = asked.map((target) => ({ target, line: lines.get(targetKey(target)) ?? null, tried: tried.get(targetKey(target)) ?? null }))
+  const floor = phones.filter((phone) => phone.target.phoneAlarmId !== null)
+  const ofThem = floor.length > 0 ? floor : phones
+  const lost = ofThem.length > 0 && ofThem.every((phone) => (phone.tried ?? phone.line)?.outcome !== 'SENT')
+  const next = nextRoundAt({ ...round, lost }, phones, now)
+  if (lost) settings.log?.error({ tenantId: tenantOf(caller), callId: call.id, phones: ofThem.length, answers: [...new Set(sent.map((one) => one.status))], again: next?.toISOString() ?? null }, 'a ring of a call for help reached no phone')
+  // Another ring, an answer or an end since then has the last word.
+  if (next?.getTime() !== claimed.next?.getTime()) await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: claimed.alarmId, rounds: claimed.rounds, nextRoundAt: claimed.next }, data: { nextRoundAt: next, updatedAt: now } }))
 }
 
 export interface OfficeRang {
@@ -258,11 +328,10 @@ export async function ringOffice(caller: CommandCaller, callId: string, userIds:
   const known = await readAlarm(caller, call)
   const fresh = known ? await notJustNow(caller, known.id, now) : () => true
   const targets = told.filter(fresh)
-  const { alarmId, ids } = await caller.withClient(async (db: Reader) => {
-    const alarm = await alarmRow(db, call, now)
-    return { alarmId: alarm.id, ids: await writeRings(db, call, alarm.id, targets, now) }
-  })
-  const sent = await send(caller, call, 'RING', alarmId, targets, ids, runtime, settings, quiet === 'COMING')
+  const lines = known ? await linesOf(caller, known.id) : []
+  const ids = await caller.withClient(async (db: Reader) => writeRings(db, call, (await alarmRow(db, call, now)).id, targets, now))
+  const sent = await send(caller, call, 'RING', targets, ids, runtime, settings, quiet === 'COMING')
+  await record(caller, call, sent, ids, lines, known && known.rounds > 0 ? rangOf(lines, { kind: ringKindOf(call.type.code), ...known }) : null, settings)
   return [...new Set(told.map((target) => target.personId))].map((userId) => {
     const own = sent.filter((one) => one.target.personId === userId)
     return { userId, took: own.some((one) => one.outcome === 'SENT') || told.some((target) => target.personId === userId && !fresh(target)), detail: own.map((one) => one.status || 'unreachable').join(', ') }
@@ -283,7 +352,7 @@ async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quie
       const { count } = await tx.callAlarm.updateMany({ where: { id: alarm.id, endedAt: alarm.endedAt }, data: { endedAt: now, endReason: reason, nextRoundAt: null, updatedAt: now } })
       if (count === 0) throw new Taken()
       const told = await tx.callRing.findMany({ where: { alarmId: alarm.id }, select: RING_ROW })
-      audit({ recordType: 'HelpCall', recordId: call.id, companyId: call.station.companyId, siteId: call.siteId, after: { ringQuiet: quiet, rings: alarm.rounds, ...rangOf(told) } })
+      audit({ recordType: 'HelpCall', recordId: call.id, companyId: call.station.companyId, siteId: call.siteId, after: { ringQuiet: quiet, rings: alarm.rounds, ...rangOf(told, { kind: ringKindOf(call.type.code), ...alarm }) } })
       return null
     })
   } catch (error) {
@@ -303,13 +372,15 @@ async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quie
   if (quiet === 'REPLACED') return void (await sayInstead(caller, call, [...targets.floor, ...office], runtime))
   const by = saidBy(call, now)
   const others = [...targets.floor, ...office].filter((target) => target.personId !== by)
-  await send(caller, call, quiet, alarm.id, others, null, runtime, settings)
+  await record(caller, call, await send(caller, call, quiet, others, null, runtime, settings), null, [], null, settings)
 }
 
 interface Sent {
   readonly target: RingTarget
   readonly outcome: PushOutcome
   readonly status: number
+  /** When its answer was there. */
+  readonly at: Date
 }
 
 /** Each call has a line of its own on a lock screen: two calls of one person may be about two people hurt. */
@@ -322,67 +393,56 @@ async function sayInstead(caller: CommandCaller, gone: RingCall, targets: readon
   if (!stays || !isOpenCall(stays.status)) return
   const words = await caller.withClient((db) => lockWordsFor(db, stays, 'RING'))
   const tenantId = tenantOf(caller)
-  for (let from = 0; from < targets.length; from += AT_ONCE) {
-    await Promise.all(
-      targets.slice(from, from + AT_ONCE).map((target) =>
-        sendPush(caller, runtime, { tenantId, endpoint: target.endpoint, keysSecretId: target.keysSecretId }, {
-          message: { v: 1, ...words(target.locale), url: target.url.replace(gone.id, stays.id), tag: lineOf(stays.id), notificationId: null, quiet: true as const, stay: true as const, instead: lineOf(gone.id) },
-          urgency: 'high',
-          ttlSeconds: ttlOf('HURT'),
-        }),
-      ),
-    )
-  }
+  await sideBySide(targets, (target) =>
+    sendPush(caller, runtime, { tenantId, endpoint: target.endpoint, keysSecretId: target.keysSecretId }, {
+      message: { v: 1, ...words(target.locale), url: target.url.replace(gone.id, stays.id), tag: lineOf(stays.id), notificationId: null, quiet: true as const, stay: true as const, instead: lineOf(gone.id) },
+      urgency: 'high',
+      ttlSeconds: ttlOf('HURT'),
+      road: 'ALARM',
+    }),
+  )
 }
 
-/** The message to each of these phones, side by side, and what became of it. `ids`: the ring's lines; null: words without a ring (silence). */
-async function send(caller: CommandCaller, call: RingCall, says: RingSays, alarmId: string, targets: readonly RingTarget[], ids: ReadonlyMap<string, string> | null, runtime: PushRuntime, settings: RingSettings, nobodyThere = false): Promise<Sent[]> {
+/** The message to each of these phones, side by side, and what became of it (in their order). `ids`: the ring's lines; null: words without a ring (silence). */
+async function send(caller: CommandCaller, call: RingCall, says: RingSays, targets: readonly RingTarget[], ids: ReadonlyMap<string, string> | null, runtime: PushRuntime, settings: RingSettings, nobodyThere = false): Promise<Sent[]> {
   const kind = ringKindOf(call.type.code)
   const words = await caller.withClient((db) => lockWordsFor(db, call, says, nobodyThere))
-  const before = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: { id: true, ...RING_ROW } }))
   const tenantId = tenantOf(caller)
-  const sent: Sent[] = []
-  for (let from = 0; from < targets.length; from += AT_ONCE) {
-    sent.push(
-      ...(await Promise.all(
-        targets.slice(from, from + AT_ONCE).map(async (target) => {
-          const ringId = ids?.get(targetKey(target))
-          const result = await sendPush(caller, runtime, { tenantId, endpoint: target.endpoint, keysSecretId: target.keysSecretId }, {
-            message: {
-              v: 1,
-              ...words(target.locale),
-              url: target.url,
-              tag: lineOf(call.id),
-              notificationId: null,
-              ...(says === 'RING' ? { again: true as const, ...(kind === 'HURT' ? { stay: true as const } : {}), ...(ringId ? { shown: shownWordOf(runtime.vapid!, { tenantId, thing: 'RING', id: ringId }) } : {}) } : { quiet: true as const }),
-            },
-            urgency: 'high',
-            ttlSeconds: says === 'RING' ? ttlOf(kind) : ttlOf('ONCE'),
-          })
-          return { target, outcome: result.outcome, status: result.status }
-        }),
-      )),
-    )
-  }
-  await record(caller, call, alarmId, says, sent, ids, before, settings)
-  return sent
+  return sideBySide(targets, async (target) => {
+    const ringId = ids?.get(targetKey(target))
+    const result = await sendPush(caller, runtime, { tenantId, endpoint: target.endpoint, keysSecretId: target.keysSecretId }, {
+      message: {
+        v: 1,
+        ...words(target.locale),
+        url: target.url,
+        tag: lineOf(call.id),
+        notificationId: null,
+        ...(says === 'RING' ? { again: true as const, ...(kind === 'HURT' ? { stay: true as const } : {}), ...(ringId ? { shown: shownWordOf(runtime.vapid!, { tenantId, thing: 'RING', id: ringId }) } : {}) } : { quiet: true as const }),
+      },
+      urgency: 'high',
+      ttlSeconds: says === 'RING' ? ttlOf(kind) : ttlOf('ONCE'),
+      road: 'ALARM',
+    })
+    return { target, outcome: result.outcome, status: result.status, at: (settings.clock ?? serverClock).now() }
+  })
 }
 
-type Before = readonly (RingRow & { readonly id: string })[]
-
-/** What became of a ring: on its lines and on the phones; a phone the push service does not know any more is turned off; the caller is told what changed. */
-async function record(caller: CommandCaller, call: RingCall, alarmId: string, says: RingSays, sent: readonly Sent[], ids: ReadonlyMap<string, string> | null, before: Before, settings: RingSettings): Promise<void> {
+/**
+ * What became of a ring: on its lines and on the phones; a phone the push service does not know any more is turned off; the caller is told what
+ * changed. `ids`: null: words without a ring. `before`: the lines before the round, and `was`: what they said; null: it did not ring yet.
+ */
+async function record(caller: CommandCaller, call: RingCall, sent: readonly Sent[], ids: ReadonlyMap<string, string> | null, before: readonly Line[], was: RangFacts | null, settings: RingSettings): Promise<void> {
   const now = (settings.clock ?? serverClock).now()
   await caller.withClient(async (db) => {
-    for (const { target, outcome } of sent) {
+    for (const { target, outcome, at } of sent) {
       const ringId = ids?.get(targetKey(target))
       const taken = outcome === 'SENT'
       if (ringId) {
         const known = before.find((ring) => ring.id === ringId)
-        await db.callRing.updateMany({ where: { id: ringId }, data: { outcome, ...(taken ? { lastSentAt: now } : {}), ...(known?.lastSentAt ? { rounds: { increment: 1 } } : {}), updatedAt: now } })
+        await db.callRing.updateMany({ where: { id: ringId }, data: { outcome, ...(taken ? { lastSentAt: at } : {}), ...(known?.lastSentAt ? { rounds: { increment: 1 } } : {}), updatedAt: now } })
       }
       // A quiet line is not answered by the phone, so it is no proof of anything.
-      if (target.phoneAlarmId && says === 'RING') await db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: now } : { lastFailedAt: now }), updatedAt: now } })
+      if (target.phoneAlarmId && ids) await db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: at } : { lastFailedAt: at }), updatedAt: now } })
     }
   })
   const lost = sent.flatMap(({ target, outcome }) => (outcome === 'GONE' && target.phoneAlarmId ? [{ id: target.phoneAlarmId, endpoint: target.endpoint }] : []))
@@ -401,13 +461,10 @@ async function record(caller: CommandCaller, call: RingCall, alarmId: string, sa
     if (one.outcome === 'GONE' || (one.outcome === 'SENT' && first)) office.set(one.target.personId, [...(office.get(one.target.personId) ?? []), one])
   }
   for (const [userId, own] of office) await recordPushed(caller, userId, own.map((one) => ({ deviceId: one.target.pushSubscriptionId!, outcome: one.outcome, status: one.status })))
-  if (says !== 'RING') return
+  if (ids === null) return
   // Who called reads what really happened, on their screen: told when it changed.
-  const after = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: RING_ROW }))
-  const was = rangOf(before)
-  const is = rangOf(after)
-  const alarm = await caller.withClient((db) => db.callAlarm.findUnique({ where: { id: alarmId }, select: { rounds: true } }))
-  if (was.sent === is.sent && was.nobody === is.nobody && (alarm?.rounds ?? 0) > 1) return
+  const is = await caller.withClient((db) => rangFor(db, call.siteId, call.id))
+  if (is === null || (was !== null && was.sent === is.sent && was.nobody === is.nobody)) return
   await tellCaller(caller, call.id, is)
 }
 

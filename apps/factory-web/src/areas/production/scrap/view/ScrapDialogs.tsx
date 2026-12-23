@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { Check, Recycle, Scissors, X } from 'lucide-react'
 import { Banner, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -20,6 +20,7 @@ import { recutOpenHeld } from '../model'
 import { SCRAP_REFUSAL_REASONS, type ScrapRefusalReason } from '@nexus/factory-domain/production/scrap/approval'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { useStateOf } from '../../../../lib/use-state-of'
 
 export function say(t: (key: string, params?: Record<string, string | number>) => string, words: Phrase | null): string | null {
   return words ? t(words.key, words.params) : null
@@ -43,14 +44,11 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
   const place = { locale, timeZone: model.timeZone }
   const reduction = reductionOf(row, model.reductions)
   const held = say(t, decideHeld(reduction, model.can, model.me, model.busy))
-  const [refusing, setRefusing] = useState(!!model.refusing)
-  const [note, setNote] = useState('')
-  const [why, setWhy] = useState<ScrapRefusalReason | null>(null)
-  useEffect(() => {
-    setRefusing(!!model.refusing)
-    setNote('')
-    setWhy(null)
-  }, [row.id, model.refusing])
+  // They belong to the report that is open.
+  const of = [row.id, !!model.refusing]
+  const [refusing, setRefusing] = useStateOf(of, !!model.refusing)
+  const [note, setNote] = useStateOf(of, '')
+  const [why, setWhy] = useStateOf<ScrapRefusalReason | null>(of, null)
   const answers = model.can.overLimit && waitsForAnswer(row)
   const busyWhy = model.busy ? t('held.busy') : null
 

@@ -281,16 +281,16 @@ async function moveIn(tools: CommandTools, row: Pick<Row, 'id' | 'version' | 'ki
 const shownBy = (row: Row) => ({ shownFor: row.id, record: { type: row.recordType, id: row.recordId }, partyId: row.partyId, fileIds: row.attachmentFileIds })
 
 /** POST /designer-passes/:passId/send */
-export async function sendPass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly body?: string | undefined; readonly namesNoOtherCustomer?: boolean | undefined; readonly pricesInWordsOk?: boolean | undefined }): Promise<{ pass: PassView }> {
+export async function sendPass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly body?: string | undefined; readonly namesNoOtherCustomer?: boolean | undefined; readonly sameFileOk?: boolean | undefined; readonly pricesInWordsOk?: boolean | undefined }): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
   if (row.kind !== 'MESSAGE' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
   const shown = shownBy(row)
-  await showFiles(caller, context, shown)
+  await showFiles(caller, context, { ...shown, sameFileOk: body.sameFileOk === true })
   // The office's own message, by its one way to the customer (every check of it: the mis-send text, a price in words, the portal's readers). The
   // key is the thing's own: pressed twice, or again after a lost answer, the customer reads it once.
   // Claimed in the message's own step: taken back, declined or stopped meanwhile, the customer reads nothing.
-  await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, pricesInWordsOk: body.pricesInWordsOk, keepDraft: true, undoable: true, within: (tools, messageId) => moveIn(tools, row, place.companyId, context.actorId, { state: 'SENT', sentMessageId: messageId }) }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
+  await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, sameFileOk: body.sameFileOk, pricesInWordsOk: body.pricesInWordsOk, keepDraft: true, undoable: true, within: (tools, messageId) => moveIn(tools, row, place.companyId, context.actorId, { state: 'SENT', sentMessageId: messageId }) }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
     // Not sent (a warning first, the chat closed meanwhile): its pictures are the office's again.
     await command(caller, { name: 'threads.designerPass.hideAgain', input: { passId: row.id } }, async (tools) => {
       await hideFiles(tools, { ...shown, companyId: place.companyId })

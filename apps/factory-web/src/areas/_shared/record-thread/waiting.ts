@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import type { ApiClient } from '../../../lib/api/client'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { CardMessage } from '../../../lib/record-thread/card/model'
-import { aboutOf, type ComposerDraft, type DraftLink } from '../../../lib/record-thread/composer/model'
+import { aboutOf, type ComposerDraft, type DraftLink, type SameFile } from '../../../lib/record-thread/composer/model'
 import { cardOf, type CardSources } from '../../../lib/record-thread/model'
 import { WAIT_REASON, waitingCardId } from '../../../lib/record-thread/waiting'
 import type { RecordKey } from '../../../record-panels/api'
@@ -47,6 +47,19 @@ export function draftOfTaken(taken: WaitingRead, linked: LinkedMessage | null): 
 const enc = encodeURIComponent
 /** POST …/replies/waiting: checked as a reply to the customer, then it waits. */
 export const writeToCustomer = async (api: ApiClient, record: RecordKey, input: ReplyBody & { readonly remindInDays?: number }, idempotencyKey: string): Promise<WaitingMessage> => waitingFrom((await api.post(`${threadPath(record)}/replies/waiting`, { body: replyBodyOf(input), schema: answer, idempotencyKey })).waiting)
+/** What the server says about these files before the press: which ones the factory has already (never whose). */
+const filesLook = z.object({ files: z.array(z.object({ fileId: z.string(), word: z.enum(['GOES', 'ASK', 'STAYS', 'NO']) })) })
+export type FileWord = z.infer<typeof filesLook>['files'][number]['word']
+export const lookAtFiles = async (api: ApiClient, record: RecordKey, fileIds: readonly string[], signal?: AbortSignal): Promise<Readonly<Record<string, FileWord>>> =>
+  Object.fromEntries((await api.get(`/threads/${enc(record.type)}/${enc(record.id)}/replies/files`, { query: { ids: fileIds.join(',') }, schema: filesLook, signal })).files.map((file) => [file.fileId, file.word]))
+/** One question for all of them: the strictest word, said about exactly these files. */
+export function sameFileOf(fileIds: readonly string[], words: Readonly<Record<string, FileWord>>): SameFile | undefined {
+  const word = fileIds.some((id) => words[id] === 'STAYS') ? 'STAYS' : fileIds.some((id) => words[id] === 'ASK') ? 'ASK' : null
+  return word ? { word, key: [...fileIds].sort().join(',') } : undefined
+}
+/** An upload taken out of the box without being sent is taken off the record too (the server refuses anything else in silence). */
+export const discardUpload = (api: ApiClient, fileId: string): Promise<unknown> => api.post(`/threads/uploads/${enc(fileId)}/discard`, { body: {}, schema: z.object({ discarded: z.boolean() }), idempotencyKey: newIdempotencyKey() })
+
 export const takeBackWaiting = async (api: ApiClient, id: string, idempotencyKey: string): Promise<WaitingRead> => (await api.post(`/threads/waiting/${enc(id)}/undo`, { body: {}, schema: answer, idempotencyKey })).waiting
 export const sendWaiting = async (api: ApiClient, id: string): Promise<WaitingMessage> => waitingFrom((await api.post(`/threads/waiting/${enc(id)}/send`, { body: {}, schema: answer })).waiting)
 

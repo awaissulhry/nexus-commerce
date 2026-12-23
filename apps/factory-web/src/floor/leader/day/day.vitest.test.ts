@@ -151,6 +151,14 @@ const page = (model: DayModel, locale?: (typeof LOCALES)[number]) => draw(create
 const taps = (html: string) => (html.match(/<button/g) ?? []).length
 
 describe('the first screen', () => {
+  it('the number of missing people is a button that leads to where it is set; it names nobody, and the other numbers are none', () => {
+    for (const locale of LOCALES) {
+      const html = page(dayModel({ away: null }, { moment: 'START', missing: 2 }), locale)
+      expect(html.match(/<button[^>]*fw-dy-stat/g)).toHaveLength(1)
+      expect(html).toMatch(/<button[^>]*fw-dy-stat[^>]*><b>2<\/b>/)
+    }
+  })
+
   it('each moment asks one question and holds at most eight things to tap', () => {
     const start = page(dayModel())
     expect(start).toContain('Good morning, Tilde')

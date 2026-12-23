@@ -292,13 +292,16 @@ export async function closeForgotten(caller: CommandCaller, callId: string, idem
  */
 export async function ringForgotten(caller: CommandCaller, settings: CommandSettings, onError: (error: unknown, callId: string) => void): Promise<number> {
   const now = settings.clock.now()
-  const [rows, rung] = await caller.withClient(async (db) => {
-    const open = await db.helpCall.findMany({ where: { ...openSince(now), type: { code: SAFETY_CODE } }, select: CALL_SELECT, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 200 })
-    const timers = open.length === 0 ? [] : await db.dueTimer.findMany({ where: { recordType: TIMER_RECORD, recordId: { in: open.map((row) => row.id) } }, distinct: ['recordId'], select: { recordId: true } })
-    return [open, new Set(timers.map((timer) => timer.recordId))] as const
+  const rows = await caller.withClient(async (db) => {
+    const open = await db.helpCall.findMany({ where: { ...openSince(now), type: { code: SAFETY_CODE } }, select: { id: true }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }] })
+    if (open.length === 0) return []
+    // Those that have their bells already never stand in the way of the next one, however many there are.
+    const rung = new Set((await db.dueTimer.findMany({ where: { recordType: TIMER_RECORD, recordId: { in: open.map((row) => row.id) } }, distinct: ['recordId'], select: { recordId: true } })).map((timer) => timer.recordId))
+    const waiting = open.filter((row) => !rung.has(row.id)).slice(0, 200)
+    return waiting.length === 0 ? [] : db.helpCall.findMany({ where: { id: { in: waiting.map((row) => row.id) } }, select: CALL_SELECT, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }] })
   })
   let count = 0
-  for (const call of rows.filter((row) => !rung.has(row.id) && isForgotten(row, row.comers, now))) {
+  for (const call of rows.filter((row) => isForgotten(row, row.comers, now))) {
     try {
       await runCommand(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call-open:${call.id}`, input: { callId: call.id } }, async (tools) => {
         const again = await lockHurtCall(tools.tx, call.id)
@@ -340,9 +343,19 @@ export async function hurtCallClosed(caller: CommandCaller, payload: { readonly 
     const rings = await db.dueTimer.findFirst({ where: { recordType: TIMER_RECORD, recordId: row.id }, select: { id: true } })
     return { call: row, before: await beforeEndOf(db, [row]), rings: rings !== null }
   })
-  if (!found || !isOver(found.call, found.before)) return false
-  if (found.rings) return true
+  if (!found) return false
   const { call } = found
+  if (!isOver(call, found.before)) {
+    // It asks for no report (its caller took it back, or it is about the same person as another call): the bells it got while nobody closed it go away.
+    if (found.rings && !isOpenCall(call.status)) {
+      await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call-quiet:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
+        await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: call.id }, 'The call asks for no report.')
+        return { callId: call.id }
+      })
+    }
+    return false
+  }
+  if (found.rings) return true
   await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
     const again = await lockHurtCall(tools.tx, call.id)
     if (!again.incident) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })

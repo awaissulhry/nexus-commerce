@@ -9,7 +9,8 @@ import { CATALOGUE } from '../../lib/i18n/messages'
 import { permissionCheck } from '../../lib/session/session'
 import { rolePermissions } from '../design-data'
 import { navPages, officeNavFor } from '../nav/office-nav'
-import { areaTabHref, DESIGN_DESK, lastPageOf, OWN_WORK, ownWorkOf, PHONE_TABS, phoneBarOf } from './phone-bar'
+import { OWN_WORK, ownWorkOf } from '../nav/own-work'
+import { areaTabHref, DESIGN_DESK, lastPageOf, PHONE_TABS, phoneBarOf } from './phone-bar'
 
 /**
  * owr-b-3 step 3.3 (pins moved from B-W2b-05's "the person's 4 area tabs and More"; plan § 1 group 2 "Phone bar", R2 B, prototype
@@ -124,8 +125,8 @@ describe('an empty place of the bar holds the first page of the person\'s own wo
   }
   it('told by the right that work needs: machines for maintenance, invoices for finance, never a page they only look at', () => {
     const second = (key: string) => barOf(rolePermissions(key as never)).bar.areas.map((tab) => tab.href)
-    expect(second('maintenance')).toEqual(['/home/today', '/plant/jobs', '/plant/machines'])
-    expect(second('buyer')).toEqual(['/home/today', '/purchasing/orders', '/products/materials', '/warehouse/stock'])
+    expect(second('maintenance')).toEqual(['/home/today', '/plant/requests', '/plant/jobs', '/plant/machines'])
+    expect(second('buyer')).toEqual(['/home/today', '/purchasing/requests', '/purchasing/orders', '/warehouse/stock'])
     // The warehouse writes no order: Stock is its fourth, and Orders is a row of its menu. The Owner, who does everything, keeps the four.
     expect(second('warehouse')).toEqual(['/home/today', '/production/baskets', '/warehouse/ready-to-ship', '/warehouse/stock'])
     expect(barOf(rolePermissions('warehouse')).places.map((place) => place.id)).toContain('sales')

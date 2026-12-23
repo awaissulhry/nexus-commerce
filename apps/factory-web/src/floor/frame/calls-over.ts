@@ -40,6 +40,17 @@ export function watchTopWindow(page: Document, onTop: (top: HTMLElement | null) 
   }
 }
 
+/** Does this window ask for a PIN? Its keys need the height of a phone. */
+export const asksPin = (window: Pick<Element, 'querySelector'> | null): boolean => window !== null && window.querySelector('.nds-floor-pin') !== null
+/** Tells it, and at every change: a window may ask for the PIN one step later. */
+export function watchPin(window: HTMLElement, onPin: (asks: boolean) => void, Observer: typeof MutationObserver = MutationObserver): () => void {
+  const look = () => onPin(asksPin(window))
+  look()
+  const inside = new Observer(look)
+  inside.observe(window, { childList: true, subtree: true })
+  return () => inside.disconnect()
+}
+
 /** Somebody writes there now, in a field or on a PIN pad (it takes the keys of a keyboard too): the focus stays with them, so nothing is lost. */
 export const isWriting = (element: Pick<Element, 'matches' | 'closest'> | null): boolean =>
   element !== null && (element.closest('.nds-floor-pin') !== null || element.matches('input:not([type="checkbox"], [type="radio"], [type="button"]), textarea, select, [contenteditable="true"]'))
