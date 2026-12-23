@@ -49,8 +49,9 @@ interface Subject {
 async function subjectOf(client: Reader, recordType: string, recordId: string): Promise<Subject | null> {
   switch (recordType) {
     case 'SalesOrder': {
-      const order = await client.salesOrder.findUnique({ where: { id: recordId }, select: { number: true, status: true, grossAmount: true, version: true } })
-      return order ? { label: order.number, siteId: null, state: { status: order.status, grossAmount: order.grossAmount, version: order.version } } : null
+      // What the yes is about: how much, in which money, of an order that still waits. A new picture or a note asks for no new yes.
+      const order = await client.salesOrder.findUnique({ where: { id: recordId }, select: { number: true, status: true, grossAmount: true, currency: true } })
+      return order ? { label: order.number, siteId: null, state: { status: order.status, grossAmount: order.grossAmount, currency: order.currency } } : null
     }
     case 'WorkOrder': {
       const workOrder = await client.workOrder.findUnique({ where: { id: recordId }, select: { number: true, status: true, siteId: true, version: true } })
