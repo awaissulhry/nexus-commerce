@@ -135,7 +135,8 @@ export function draftDistributorMessage(facts: DraftFacts, kind: RecallKind | nu
   }
 }
 
-/** A recall's public notice in each language asked, drafted from the entry (the person writes what is wrong in plain words). */
+/** A recall's public notice in each language asked, drafted from the entry. What is wrong stays empty: everybody reads it, so a person writes it in
+ * plain words; the entry's description is the office's. */
 export function draftPublicNotice(facts: DraftFacts, kind: RecallKind, languages: readonly string[]): Record<string, PublicNoticeWords> {
   const asked = languages.length > 0 ? languages : ['it', 'en']
   return Object.fromEntries(
@@ -145,7 +146,7 @@ export function draftPublicNotice(facts: DraftFacts, kind: RecallKind, languages
         language,
         {
           title: words.publicTitle(kind, `${facts.styleCode} ${facts.styleName}`).slice(0, 200),
-          problem: `${facts.description}`.slice(0, 2000),
+          problem: '',
           action: words.publicAction(kind),
           contact: words.publicContact(facts.companyName).slice(0, 1000),
         },

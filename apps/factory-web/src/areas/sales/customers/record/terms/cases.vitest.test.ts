@@ -78,7 +78,7 @@ describe('F-CT T.1: the Terms & requirements tab\'s gallery cases (SCR-033, ids 
       'ct-win-delivery': 'Change the delivery of Seed Brand',
       'ct-win-delivery-replace': 'Change the delivery of Seed Brand',
       'ct-win-company': 'Set terms for Seed Company A',
-      'ct-win-company-po': 'Customer PO number',
+      'ct-win-company-po': 'Customer\'s order number',
       'ct-win-end': 'Back to the customer\'s terms with Seed Company A?',
     }
     expect(Object.keys(TITLES).sort()).toEqual([...CT_PARTS.windows].sort())

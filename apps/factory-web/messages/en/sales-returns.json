@@ -190,7 +190,8 @@
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
       "line": "Line {seq} cannot be decided so: check it."
     },
-    "repairNext": "After the decision, make the repair order from this line."
+    "repairNext": "After the decision, make the repair order from this line.",
+    "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -229,7 +230,8 @@
     "workOrder": "Repair work order {number} made: release it in Production.",
     "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned.",
     "authorised": "{number} is authorised.",
-    "rejected": "{number} is rejected."
+    "rejected": "{number} is rejected.",
+    "sheet": "The sheet is ready to print. It is kept nowhere: print it again here when it is needed."
   },
   "effect": {
     "credit": "A credit",
@@ -269,7 +271,8 @@
     "byCauseOpen": "By cause: known after the inspection",
     "now": {
       "COMPANY": "Us",
-      "CUSTOMER": "The customer"
+      "CUSTOMER": "The customer",
+      "DIFFERS": "It differs: see the cause of each garment"
     }
   },
   "grade": {
@@ -282,8 +285,16 @@
     "pick": "Pick a grade",
     "submit_one": "Grade {count} line",
     "submit_other": "Grade {count} lines",
-    "title_one": "Grade {count} line",
-    "title_other": "Grade {count} lines"
+    "window": "Look at what came back",
+    "gradeOf": "Grade of line {seq}",
+    "causeOf": "Cause of line {seq}",
+    "noteOf": "What you found on line {seq}",
+    "noteHint": "For the office only. The customer does not read it.",
+    "pickFor": "Pick a grade for line {seq}",
+    "nothingNew": "Nothing new yet",
+    "oneForAll": "{count} pieces, one grade for all of them.",
+    "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
+    "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more."
   },
   "held": {
     "authoriseFirst": "Authorise or reject the return first.",
@@ -386,7 +397,8 @@
     "receivedOf": "{received} of {count} pieces received",
     "safety": "A protective garment returned for a defect: it goes back on the market only after a safety check (repair, quarantine or scrap).",
     "stockMoved": "{quantity} into {place}",
-    "suggested": "Suggested outcome"
+    "suggested": "Suggested outcome",
+    "change": "Change the grade…"
   },
   "intake": {
     "addPhotos": "Add photos",
@@ -425,7 +437,17 @@
     "uploading": "Sending the photos…",
     "viewOnly": "You can view, not change.",
     "when": "When",
-    "words": "Customer’s description"
+    "words": "Customer’s description",
+    "officeWords": "Only the office reads these words:",
+    "takeWords": "Take these words for the customer",
+    "problemNew": "The customer reads what you write here. Empty: nothing changes.",
+    "problemSent": "For the office. The customer keeps reading what they sent.",
+    "readsThis": "The customer reads this.",
+    "readsNone": "Only the office reads this. The customer reads nothing here.",
+    "readsOther": "Only the office reads this. The customer reads: “{words}”",
+    "fitting": "What the fitting of {day} found",
+    "fittingHeld": "It stands on the fitting. People who may read measures see it.",
+    "problemHint": "The customer reads this text."
   },
   "kind": {
     "ALTERATION": "Alteration",
@@ -517,8 +539,8 @@
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
     },
-    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads those words; what you type here stays in the office.",
-    "problemHint": "In the customer’s words",
+    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads this text.",
+    "problemHint": "In the customer’s words. The customer reads this text.",
     "problemLabel": "Problem",
     "received": "The garment came with the customer (it starts received)",
     "safetyNeeded": "A protective garment: it goes back only after a passed safety check.",
@@ -966,7 +988,7 @@
       "note": "Note",
       "when": "When"
     },
-    "estimateLater": "There is no estimate sheet: write the price and the customer’s yes in the note.",
+    "estimateLater": "Does the customer pay? Make the estimate on its tab: they say yes there. If we pay, make the work order at once.",
     "from": "{from} → {to}",
     "history": "Stage history",
     "moves": "Repair stages",
@@ -1037,5 +1059,36 @@
       "PORTAL": "The customer’s portal",
       "LINK": "A claim link"
     }
+  },
+  "said": {
+    "customer": "The customer says:",
+    "wants": "wants: {wish}",
+    "wish": {
+      "none": "you decide",
+      "REPLACE": "another one",
+      "REPAIR": "a repair",
+      "CREDIT": "the money back",
+      "REMAKE": "made again",
+      "NOTICE_ONLY": "only to tell us"
+    }
+  },
+  "sheet": {
+    "print": "Alteration sheet…",
+    "title": "The sheet for whoever alters the garment",
+    "what": "It goes with the garment. It shows the garment’s number and nobody’s name.",
+    "points": "On the sheet:",
+    "notes": "The fitter wrote. It is not on the sheet:",
+    "take": "Take these words",
+    "words": "More words for the sheet",
+    "wordsHint": "What whoever sews must know. No name, and nothing about the person.",
+    "needed": "The fitting names no point: write what to do.",
+    "language": "Language of the sheet",
+    "it": "Italian",
+    "en": "English",
+    "go": "Print",
+    "noSerial": "This garment has no number. Write {number} on it, so that two garments never get each other’s sheet.",
+    "noted": "the fitter noted something here",
+    "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
+    "tooLong": "At most {count} characters: make it shorter."
   }
 }

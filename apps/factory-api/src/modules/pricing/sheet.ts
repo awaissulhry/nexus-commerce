@@ -1,3 +1,4 @@
+import { LEATHER_NAME, type ReaderLocale, leatherNameIn, namedFor, productNamesIn } from '../../platform/portal/product-name'
 import { createHash } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -141,22 +142,23 @@ interface Choice {
 }
 
 /** Every product + leather any of these customers may get a price for (filtered per customer by `choicesFor`). */
-async function choicesOf(db: Reader, styleIds?: readonly string[]): Promise<Choice[]> {
+async function choicesOf(db: Reader, styleIds?: readonly string[], locale?: ReaderLocale): Promise<Choice[]> {
   const offers = await db.styleOptionGroup.findMany({
     where: { status: 'ACTIVE', group: { is: { status: 'ACTIVE', takes: 'MATERIAL' } }, style: { is: { status: { not: 'ARCHIVED' } } }, ...(styleIds ? { styleId: { in: [...styleIds] } } : {}) },
     select: { styleId: true, groupId: true, style: { select: { code: true, name: true, companyId: true, brandPartyId: true } } },
   })
   if (offers.length === 0) return []
-  const values = await db.optionValue.findMany({ where: { groupId: { in: [...new Set(offers.map((offer) => offer.groupId))] }, status: 'ACTIVE' }, select: { id: true, groupId: true, name: true, seq: true } })
+  const values = await db.optionValue.findMany({ where: { groupId: { in: [...new Set(offers.map((offer) => offer.groupId))] }, status: 'ACTIVE' }, select: { id: true, groupId: true, name: true, nameI18n: true, seq: true } })
+  const names = locale ? await productNamesIn(db, [...new Set(offers.map((offer) => offer.styleId))], locale) : null
   const out: Choice[] = []
   for (const offer of offers) {
     for (const value of values.filter((entry) => entry.groupId === offer.groupId)) {
       out.push({
         styleId: offer.styleId,
         materialValueId: value.id,
-        product: offer.style.name?.trim() || offer.style.code,
+        product: names?.get(offer.styleId) ?? (offer.style.name?.trim() || offer.style.code),
         productCode: offer.style.code,
-        material: value.name,
+        material: leatherNameIn(value, locale),
         companyId: offer.style.companyId,
         brandPartyId: offer.style.brandPartyId,
         order: `${offer.style.code}|${String(value.seq).padStart(6, '0')}|${value.name}`,
@@ -211,6 +213,8 @@ async function linesUsingOf(db: Reader, partyIds: readonly string[]): Promise<Ma
 }
 
 export interface SheetAsk {
+  /** A customer reads it (its own sheet alone): the products in their language. */
+  readonly locale?: ReaderLocale
   /** A customer, the year of its sheet, and the selling company its new prices take (the choices' company). */
   readonly party: SheetParty
   readonly year: number
@@ -222,6 +226,7 @@ export interface SheetAsk {
 /** The sheets of these customers, each of its own year (see the module's head). */
 export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise<AgreedSheetView[]> {
   if (asks.length === 0) return []
+  const locale = asks[0]!.locale
   const pairs = asks.map((ask) => ({ partyId: ask.party.id, year: ask.year }))
   const stored = await storedStepsOf(db, pairs)
   const prices = await db.agreedPrice.findMany({
@@ -238,9 +243,10 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
   })
   const styleIds = [...new Set([...prices.map((row) => row.styleId), ...asked.map((row) => row.styleId!), ...asks.flatMap((ask) => (ask.extra ? [ask.extra.styleId] : []))])].filter((styleId) => isUuid(styleId))
   const valueIds = [...new Set([...prices.map((row) => row.materialValueId), ...asked.flatMap((row) => (row.materialValueId ? [row.materialValueId] : [])), ...asks.flatMap((ask) => (ask.extra?.materialValueId ? [ask.extra.materialValueId] : []))])].filter((valueId) => isUuid(valueId))
-  const styles = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style]))
-  const values = new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
-  const choices = await choicesOf(db)
+  const kept = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
+  const styles = new Map((await namedFor(db, kept, locale)).map((style) => [style.id, style]))
+  const values = new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME })).map((value) => [value.id, leatherNameIn(value, locale)]))
+  const choices = await choicesOf(db, undefined, locale)
   const using = await linesUsingOf(db, [...new Set(asks.map((ask) => ask.party.id))])
 
   return asks.map((ask) => {

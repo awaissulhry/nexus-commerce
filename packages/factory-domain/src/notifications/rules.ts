@@ -237,6 +237,10 @@ export const MESSAGE_TEMPLATES = {
   // B-TH-224 (threads plan TH-1b): one word — request (Sales › Incoming).
   'notifications.inquiries.assigned': { en: '{actor} gave you request {record}', it: '{actor} ti ha affidato la richiesta {record}' },
   // B-TH-015: a new request, to the people who answer requests (its company and customer), not to who made it.
+  // A supplier answered a claim in its portal: to who sent it, else to who keeps claims.
+  'notifications.claims.credit': { en: '{supplier} says yes to claim {record}: a credit note comes', it: '{supplier} accetta il reclamo {record}: arriva una nota di credito' },
+  'notifications.claims.replacement': { en: '{supplier} says yes to claim {record}: new goods come', it: '{supplier} accetta il reclamo {record}: arriva merce nuova' },
+  'notifications.claims.no': { en: '{supplier} says no to claim {record}: read why, then decide', it: '{supplier} non accetta il reclamo {record}: leggi perché, poi decidi' },
   'notifications.inquiries.newRequest': { en: 'New request {record} came in: take it or give it to someone', it: 'È arrivata la nuova richiesta {record}: prendila o affidala a qualcuno' },
   // ---- B-TH-068 / B-TH-071 (threads plan TH-5, PROJ-G05, PROJ-G14): a person added to a record by a colleague (a project, an order
   // …: "added by Marco", told once), taken out of a project by its lead, and the lead's nudge for a project past its target date and
@@ -458,6 +462,7 @@ export function sentenceOf(
     left: typeof params.left === 'number' ? String(params.left) : '',
     // F-PR-05b: the customer of an issue's task (told only to a person who reads that customer's record).
     customer: typeof params.customer === 'string' ? params.customer : '',
+    supplier: typeof params.supplier === 'string' ? params.supplier : '',
     // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',

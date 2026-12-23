@@ -109,14 +109,14 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const tasks = await openTasksOn(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...complaints.map((row) => ({ type: COMPLAINT_RECORD, id: row.id }))])
     const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, now) : null
     const photos = (await sharedFilesOf(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])).filter((file) => file.kind === 'PHOTO')
-    const sold = await soldFactsOf(db, lines)
+    const sold = await soldFactsOf(db, lines, reader.locale)
     const orderIds = [...new Set([...sold.values()].flatMap((facts) => (facts.orderLine ? [facts.orderLine.orderId] : [])))]
     const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, select: { id: true, customerSeq: true, customerRef: true } }) : []
     const reasons = await reasonWords(db, RETURN_REASON_LIST)
     const cells = reader.seesPrices ? await amountCellsOf(db, rmas, live, sold) : new Map<string, AmountCell>()
     const removers = withRemoved ? [...new Set(lines.flatMap((line) => (line.removedAt && line.removedById ? [line.removedById] : [])))] : []
     const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId: place.partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
-    const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
+    const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, reader.locale)
     return { rmas, lines, complaints, tasks, answerBy, photos, sold, orders, reasons, cells, yours, styles }
   })
   const orderOf = new Map(read.orders.map((row) => [row.id, row]))
@@ -245,7 +245,7 @@ export async function portalPictures(app: FastifyInstance, request: FastifyReque
     const lines = await db.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) }, removedAt: null }, select: { id: true, returnId: true, salesOrderLineId: true, invoiceLineId: true }, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] })
     const shared = (await sharedFilesOf(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])).filter((file) => file.kind === 'PHOTO')
     const photos = shared.length ? await db.storedFile.findMany({ where: { id: { in: shared.map((file) => file.id) } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }) : []
-    const sold = await soldFactsOf(db, lines)
+    const sold = await soldFactsOf(db, lines, reader.locale)
     const goods = lines.flatMap((line) => {
       const orderLine = sold.get(lineKeyOf(line))?.orderLine
       return orderLine ? [{ lineId: line.id, styleId: orderLine.styleId, colourwayId: orderLine.colourwayId }] : []

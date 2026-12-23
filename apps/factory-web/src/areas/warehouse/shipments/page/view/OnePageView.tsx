@@ -11,7 +11,7 @@ import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import { PartReading } from '../../../../../lib/record-sections/Kit'
 import type { Shipment } from '../../api'
-import { boxesOf, eventsOf, PAGE_NS, stepsOf } from '../model'
+import { boxesOf, eventsOf, PAGE_NS, stepsOf, type PageNote } from '../model'
 import '../shipment-page.css'
 
 /**
@@ -23,8 +23,8 @@ export interface OnePageModel {
   readonly prefix: string
   /** Papers it can not leave without, now. */
   readonly stops: number
-  /** The live delivery note. */
-  readonly note: { readonly number: string; readonly at: string } | null
+  /** Its delivery notes: the one that stands, and those that were annulled. */
+  readonly notes: readonly PageNote[]
   readonly tracking: { readonly number: string; readonly url: string | null } | null
   readonly expectedAt: string | null
   /** Sent on from our warehouse: where it goes now, instead of that warehouse. */
@@ -103,8 +103,8 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
               <h2>{t('events.title')}</h2>
             </div>
             <ul className="fw-spg-events">
-              {eventsOf(shipment, model.note).map((event) => (
-                <li key={`${event.key}-${event.at}`}>
+              {eventsOf(shipment, model.notes).map((event) => (
+                <li key={`${event.key}-${event.at}-${event.number ?? ''}`}>
                   <span>
                     {t(`events.${event.key}`, { number: event.number ?? '' })}
                     {event.why ? <small> · {event.why}</small> : null}

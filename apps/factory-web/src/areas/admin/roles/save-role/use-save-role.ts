@@ -9,7 +9,7 @@ import { useFreshCode } from '../../security/step-up/fresh'
 import { archiveRole, restoreRole, reviewRole, saveRole } from './api'
 import { bodyOf, draftDiff, draftOf, saveProblem, type RoleDraft } from './model'
 import type { ArchiveDialogModel } from './view/ArchiveDialog'
-import type { SaveReview } from './view/RoleEditor'
+import type { DepthNoticeModel, SaveReview } from './view/RoleEditor'
 
 /**
  * Change role, archive and restore (SCR-012, B-W2b-413): the draft of ticks and money sight; Save → `POST …/review` in the
@@ -21,7 +21,7 @@ export function useSaveRole(api: ApiClient, role: Role | null, reload: () => voi
   const [draft, setDraft] = useState<RoleDraft | null>(null)
   const [review, setReview] = useState<SaveReview | null>(null)
   const [archive, setArchive] = useState<ArchiveDialogModel | null>(null)
-  const [notice, setNotice] = useState<{ key: string; tone: 'success' | 'warning' } | null>(null)
+  const [notice, setNotice] = useState<DepthNoticeModel | null>(null)
   const fresh = useFreshCode(api)
   const current = draft ?? (role ? draftOf(role) : null)
 
@@ -40,8 +40,10 @@ export function useSaveRole(api: ApiClient, role: Role | null, reload: () => voi
     setReview({ phase: 'saving', review: reviewed })
     try {
       if (reviewed.asksFreshCode) await fresh.ensureFresh('saveRole.freshSentence')
-      await fresh.guard('saveRole.freshSentence', () => saveRole(api, role.id, { version: reviewed.version, ...bodyOf(role, current) }))
-      setReview({ phase: 'done', review: reviewed })
+      const saved = await fresh.guard('saveRole.freshSentence', () => saveRole(api, role.id, { version: reviewed.version, ...bodyOf(role, current) }))
+      setReview({ phase: 'done', review: reviewed, still: saved.stillShows })
+      // Said in the window, and on the page when it is closed.
+      if (saved.stillShows) setNotice({ key: 'saveRole.done', tone: 'warning', still: saved.stillShows })
       setDraft(null)
       reload()
     } catch (error) {
@@ -57,9 +59,9 @@ export function useSaveRole(api: ApiClient, role: Role | null, reload: () => voi
     setArchive({ ...archive, busy: true, problem: null })
     try {
       if (role.holders > 0) await fresh.ensureFresh('archive.freshSentence')
-      await fresh.guard('archive.freshSentence', () => archiveRole(api, role.id, { version: role.version, reason }))
+      const { stillShows: still } = await fresh.guard('archive.freshSentence', () => archiveRole(api, role.id, { version: role.version, reason }))
       setArchive(null)
-      setNotice({ key: 'archive.done', tone: 'success' })
+      setNotice({ key: 'archive.done', tone: still ? 'warning' : 'success', still })
       reload()
     } catch (error) {
       if (isStepUpCancelled(error)) return setArchive((open) => (open ? { ...open, busy: false } : open))

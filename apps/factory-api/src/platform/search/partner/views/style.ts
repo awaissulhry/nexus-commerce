@@ -1,3 +1,4 @@
+import { productNamesIn } from '../../../portal/product-name'
 import { definePartnerView, type PartnerReader, type PartnerRecord } from '../view'
 
 /**
@@ -39,15 +40,16 @@ export default definePartnerView({
     if (own.length !== 1) return []
     const partyId = own[0]!.id
     const rows = await reader.inTenant((tenant) => tenant.style.findMany({ where: { id: { in: [...ids] }, brandPartyId: partyId }, select: STYLE_FIELDS }))
+    const names = await reader.inTenant((tenant) => productNamesIn(tenant, rows.map((row) => row.id), reader.locale ?? 'it'))
     return rows.map((row) => ({
       id: row.id,
       companyId: row.companyId,
       theirRef: null,
       ourRef: row.code,
-      subtitle: row.name,
+      subtitle: names.get(row.id) ?? row.name,
       status: row.status,
       date: row.createdAt,
-      words: [row.season, ...otherNames(row.name, row.nameI18n)],
+      words: [row.season, row.name, ...otherNames(row.name, row.nameI18n)],
     }))
   },
 })

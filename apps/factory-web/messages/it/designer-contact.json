@@ -189,6 +189,7 @@
     "failed": "La grafica non si legge. Chiudi e riprova.",
     "link": "Nessuna e-mail è partita. Passa questo link a {customer}.",
     "again": "Ha già detto sì a una grafica di questo ordine il {day}. Questa domanda le chiede tutte di nuovo.",
+    "saidNo": "{customer} ha detto no a questa grafica il {day}. Non ce n’è una nuova?",
     "leftOut_one": "{count} grafica resta fuori: una domanda ne contiene {max}.",
     "leftOut_other": "{count} grafiche restano fuori: una domanda ne contiene {max}."
   },

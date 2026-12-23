@@ -160,7 +160,12 @@ describe('the public notice', () => {
     expect(publicNoticeProblems(notice, 'body/publicNotice')).toEqual([])
     expect(publicNoticeProblems({ it: { ...notice.it, title: 'a\nb' } }, 'body/publicNotice').map((issue) => issue.path)).toEqual(['body/publicNotice/it/title'])
     expect(publicNoticeProblems(null, 'body/publicNotice').map((issue) => issue.path)).toEqual(['body/publicNotice'])
-    expect(Object.keys(draftPublicNotice(FACTS, 'RECALL', []))).toEqual(['it', 'en'])
+    const drafted = draftPublicNotice(FACTS, 'RECALL', [])
+    expect(Object.keys(drafted)).toEqual(['it', 'en'])
+    // What is wrong is for a person to write: the entry's own words are the office's, and without them the notice is not valid.
+    for (const words of Object.values(drafted)) expect(words).toMatchObject({ title: expect.stringMatching(/./), problem: '', action: expect.stringMatching(/./) })
+    expect(JSON.stringify(drafted)).not.toContain(FACTS.description)
+    expect(publicNoticeProblems(drafted, 'body/publicNotice').map((issue) => issue.path)).toEqual(['body/publicNotice/it/problem', 'body/publicNotice/en/problem'])
   })
 
   it('once published only gains languages', () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { roleView } from '../contract'
+import { roleView, stillShowsView } from '../contract'
 
 /**
  * Custom roles in depth (B-W2b-404; PLT-031): archive and restore (the version read), and the review of a change before it
@@ -14,7 +14,7 @@ const permissionName = z.string().regex(/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]
 export const archiveRoleContract = defineContract({
   params: input({ roleId: id() }),
   body: input({ version: z.number().int().min(1), reason: z.string().trim().min(3).max(500) }),
-  response: { 200: roleView },
+  response: { 200: roleView.extend({ stillShows: stillShowsView }) },
 })
 
 export const restoreRoleContract = defineContract({

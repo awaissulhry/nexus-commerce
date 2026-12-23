@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, printerSays, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, printerSays, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { NoteLine } from './NoteLine'
 import { OpenPoints } from './view/OpenPoints'
@@ -261,7 +261,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
         </StopAnswer>
       )
     }
-    if (code === NOTE_NOT_OUT) return <NoteLine key={code} words={wordsOf(line)} done={line.done} said={saidOf(line)} items={waiting} onSolved={(item) => solve(item, code, true)} onSay={(key) => say(line, key, code)} />
+    if (code === NOTE_NOT_OUT) return <NoteLine key={code} words={wordsOf(line)} done={line.done} said={saidOf(line)} items={waiting} onSolved={(item) => solve(item, code, true)} onSay={(key) => say(line, key, NOTE_WITH_GOODS)} />
     // The reason for the labels says nothing of the tag, the paper and the bag: two answers of one press, or words of their own.
     if (line.way === 'OWN')
       return (

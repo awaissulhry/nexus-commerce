@@ -80,8 +80,10 @@ async function roundOf(kind: string, partyId: string): Promise<Json> {
 }
 
 /** The office asks the customer (the record's photo with it); the request and its link (not mailed). */
+/** The made-up photo is the same picture on every record: the office's yes to that goes with each question. */
+const KNOWN = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
 async function ask(kind: string, recordType: string, recordId: string): Promise<{ id: string; token: string }> {
-  const made = await as(owner.browser, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false }, 201)
+  const made = await as(owner.browser, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false, override: KNOWN }, 201)
   expect(made.request).toMatchObject({ kind, status: 'OPEN', record: { type: recordType, id: recordId } })
   return { id: made.request.id, token: tokenOf(made.url) }
 }

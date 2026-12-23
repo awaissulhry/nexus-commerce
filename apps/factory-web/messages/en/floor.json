@@ -947,6 +947,9 @@
     "late": "A part of this page did not come: our service did not answer.",
     "again": "Try again",
     "other": "There is a new version of this page. Save your work first.",
-    "load": "Load the page again"
+    "load": "Load the page again",
+    "later": "Later",
+    "asked": "Is your work on this page saved? What is not saved is lost.",
+    "loadAll": "Load it all the same"
   }
 }

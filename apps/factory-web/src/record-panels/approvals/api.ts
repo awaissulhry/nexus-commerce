@@ -57,6 +57,8 @@ export const recordRequestsSchema = z.object({
   requests: z.array(officeRequestSchema),
   /** The designer's wall: a factory designer's design goes to the office, which sends it to the customer; absent: no designer. */
   toOffice: z.boolean().optional().catch(undefined),
+  /** A designer's drawing waits for the office's look: these files go to the customer next, not the order's picture. Absent: none waits. */
+  handedOver: z.object({ fileIds: z.array(z.string()).min(1), language: z.enum(['it', 'en']) }).optional(),
 })
 export type RecordRequests = z.infer<typeof recordRequestsSchema>
 

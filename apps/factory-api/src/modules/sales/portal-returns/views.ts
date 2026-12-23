@@ -1,4 +1,5 @@
 import { sendToOf } from './send-facts'
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
 import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -69,6 +70,8 @@ export interface ViewOptions {
   readonly seesPrices: boolean
   readonly readsComplaints: boolean
   readonly now: Date
+  /** The language its reader reads. */
+  readonly locale: ReaderLocale
 }
 
 const iso = (value: Date): string => toUtcIso(value)
@@ -134,10 +137,10 @@ export function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, st
  * The styles complaints name, as `partyId` reads them. FR-1 (the brand wall): a complaint's style may have been filled in from a
  * garment's serial; another customer's own-label style is left out (the customer reads no other brand's style).
  */
-export async function stylesOf(db: Reader, ids: readonly (string | null)[], partyId: string): Promise<Map<string, { code: string; name: string }>> {
+export async function stylesOf(db: Reader, ids: readonly (string | null)[], partyId: string, locale: ReaderLocale): Promise<Map<string, { code: string; name: string }>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
-  const rows = await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true, brandPartyId: true } })
+  const rows = await namedFor(db, await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true, brandPartyId: true } }), locale)
   return new Map(rows.filter((row) => row.brandPartyId === null || row.brandPartyId === partyId).map((row) => [row.id, { code: row.code, name: row.name }]))
 }
 
@@ -147,7 +150,7 @@ export async function listCases(db: Reader, place: Place, options: ViewOptions, 
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
   const lines = await readLines(db, rmas.map((row) => row.id))
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
-  const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
+  const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, options.locale)
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
   return [
     ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null)),
@@ -243,7 +246,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
       inspection: lines
-        .filter((line) => line.grade !== null || line.disposition !== null)
+        // A grade can be put right until the line is decided: the customer reads it with the decision.
+        .filter((line) => line.disposition !== null)
         .map((line) => ({
           seq: line.seq,
           received: line.receivedQuantity,
@@ -284,7 +288,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
   const files = await sharedFilesOf(db, place.partyId, [complaintRef(row)])
   // FR-1 (the brand wall): no other customer's own-label style, and no batch of ours made for another customer (a serial's
   // facts may have been filled in by the office).
-  const style = (await stylesOf(db, [row.styleId], place.partyId)).get(row.styleId ?? '') ?? null
+  const style = (await stylesOf(db, [row.styleId], place.partyId, options.locale)).get(row.styleId ?? '') ?? null
   const hidden = await hiddenLinksOf(db, { partyId: place.partyId }, [row])
   // fix-portal-numbers-1 (B-TH-303): the customer's own order number (customerSeq), never the office's series.
   const order = row.salesOrderId ? await db.salesOrder.findUnique({ where: { id: row.salesOrderId }, select: { id: true, customerSeq: true, customerRef: true } }) : null

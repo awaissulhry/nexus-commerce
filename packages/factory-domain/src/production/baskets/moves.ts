@@ -55,6 +55,13 @@ export const STAY_WORDS: Readonly<Record<StayCode, string>> = Object.freeze({
   NOT_CHECKED: '{code} is not checked yet: Quality checks it first.',
 })
 
+/**
+ * The move that puts a mended basket back at its quality step, written by the end of its rework (API production/baskets/mended.ts): its event names the
+ * rework. It is nobody's choice of a place, so nobody undoes it: the garment would go on as if somebody had looked at it.
+ */
+export const reworkReturnId = (reworkId: string): string => `rework.${reworkId}`
+export const isReworkReturn = (clientEventId: string | null): boolean => clientEventId?.startsWith('rework.') ?? false
+
 export const stayWords = (code: StayCode, basketCode: string): string => STAY_WORDS[code].replace('{code}', basketCode)
 
 // ---- owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C41, C42) --------------------------------------------------

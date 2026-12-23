@@ -58,7 +58,7 @@
   "match": {
     "NUMBER": "Numero spedizione",
     "ORDER": "Ordine",
-    "CUSTOMER_PO": "Ordine del cliente",
+    "CUSTOMER_PO": "Numero d'ordine del cliente",
     "CUSTOMER": "Cliente",
     "TRACKING": "Numero di tracciamento",
     "CARTON": "Etichetta del collo",
@@ -210,7 +210,7 @@
     },
     "searchNone": {
       "title": "Nessuna spedizione trovata",
-      "body": "Prova con il numero d'ordine, un numero di tracciamento, l'ordine del cliente, l'etichetta di un collo o un numero di serie."
+      "body": "Prova con il numero d'ordine, un numero di tracciamento, il numero d'ordine del cliente, l'etichetta di un collo o un numero di serie."
     },
     "heldFor": "Bloccata: {reasons}",
     "deliveredAt": "Consegnata il {date}",
@@ -237,7 +237,7 @@
     "status": "Stato",
     "risk": "Rischio",
     "order": "Ordine",
-    "customerPo": "Ordine del cliente",
+    "customerPo": "Numero d'ordine del cliente",
     "customer": "Cliente",
     "carrier": "Vettore",
     "shipBy": "Spedire entro",

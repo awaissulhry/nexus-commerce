@@ -119,6 +119,7 @@ const RETURN_DONE = claim('RETURN', 'SENT', { returned: 3 })
 const CLAIM_DRAFT = claim('CLAIM', 'DRAFT')
 const CLAIM_SENT = claim('CLAIM', 'SENT')
 const CLAIM_ACCEPTED = claim('CLAIM', 'ACCEPTED')
+const CLAIM_FROM_PORTAL = claim('CLAIM', 'ACCEPTED', { remedy: 'REPLACEMENT', expectedCreditAmount: null, supplierAnswer: 'La pelle nuova parte lunedì.', supplierBy: '2026-12-04', supplierFiles: [{ ...CLAIM_PHOTOS[0]!, id: '00000000-0000-4000-8000-000000007575', originalName: 'pelle-nuova-demo.jpg', createdById: null }] })
 const editing = { ...formOf(CLAIM_DRAFT), reasonCode: 'OTHER', reasonNote: '' }
 // B-W2b-14: a claim with its evidence (photos, the discrepancy's photo, two letter versions) and one from an NCR.
 const EVIDENCE_DRAFT = { ...CLAIM_DRAFT, photos: CLAIM_PHOTOS, discrepancyPhotos: DISCREPANCY_PHOTOS, letters: LETTERS }
@@ -180,6 +181,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'record-goods', label: 'Goods & credit: three hides out of N-STORE with DDT 146/2026 (its PDF), then the credit', model: recordCase('warehouse', RETURN_DONE, { tab: 'goods' }) },
     { id: 'record-goods-not-yet', label: 'Goods & credit: a return sent, nothing gone yet', model: recordCase('warehouse', RETURN_SENT, { tab: 'goods' }) },
     { id: 'record-goods-claim', label: 'Goods & credit on a claim: nothing returned — claim only; the credit expected', model: recordCase('buyer', CLAIM_SENT, { tab: 'goods' }) },
+    { id: 'record-claim-portal', label: 'The supplier answered in its portal: new goods, by when, with its words and a file', model: recordCase('buyer', CLAIM_FROM_PORTAL) },
     { id: 'record-credit', label: 'Goods & credit: the credit expected beside the credit note Finance matches', model: recordCase('buyer', CLAIM_ACCEPTED, { tab: 'goods' }) },
     { id: 'record-credit-replacement', label: 'Goods & credit for a replacement: no credit expected', model: recordCase('buyer', claim('RETURN', 'ACCEPTED', { remedy: 'REPLACEMENT' }), { tab: 'goods' }) },
     { id: 'record-credit-no-cost', label: 'Goods & credit without the cost grain (warehouse): the amounts are not drawn', model: recordCase('warehouse', RETURN_DONE, { tab: 'goods' }) },
@@ -191,10 +193,10 @@ export const designScreen = defineDesignScreen<Case>({
     },
     { id: 'record-changed', label: 'Changed by someone else while a dialog was open', model: recordCase('buyer', CLAIM_SENT, { changed: { at: NOW }, dialog: { kind: 'answer', draft: answerDraftOf(CLAIM_SENT) } }) },
     { id: 'record-notice', label: 'Just sent by e-mail', model: recordCase('buyer', CLAIM_SENT, { notice: { tone: 'success', words: words('notice.sentMail', { number: CLAIM_SENT.number }) } }) },
-    { id: 'dialog-send', label: 'Send: the suggested contact ticked, the standard text in Italian, no price', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: withCheck(sendDraftOf(CLAIM_DRAFT), ready(SEND_CHECK)) } }) },
-    { id: 'dialog-send-loading', label: 'Send: the recipients loading', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: sendDraftOf(CLAIM_DRAFT) } }) },
-    { id: 'dialog-send-no-mail', label: 'Send without an e-mail (told another way); the remedy chosen now', model: recordCase('buyer', { ...CLAIM_DRAFT, remedy: null }, { dialog: { kind: 'send', draft: { ...withCheck(sendDraftOf({ remedy: null }), ready(SEND_CHECK)), withMail: false, remedy: 'CREDIT' } } }) },
-    { id: 'dialog-send-refused', label: 'Send refused meanwhile (read again)', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: withCheck(sendDraftOf(CLAIM_DRAFT), ready(SEND_CHECK)) }, dialogProblem: words('problem.changed') }) },
+    { id: 'dialog-send', label: 'Send: the suggested contact ticked, the standard text in Italian, no price', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: withCheck(sendDraftOf(CLAIM_DRAFT, { files: true }), ready(SEND_CHECK)) } }) },
+    { id: 'dialog-send-loading', label: 'Send: the recipients loading', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: sendDraftOf(CLAIM_DRAFT, { files: true }) } }) },
+    { id: 'dialog-send-no-mail', label: 'Send without an e-mail (told another way); the remedy chosen now', model: recordCase('buyer', { ...CLAIM_DRAFT, remedy: null }, { dialog: { kind: 'send', draft: { ...withCheck(sendDraftOf({ remedy: null, photos: [] }, { files: true }), ready(SEND_CHECK)), withMail: false, remedy: 'CREDIT' } } }) },
+    { id: 'dialog-send-refused', label: 'Send refused meanwhile (read again)', model: recordCase('buyer', CLAIM_DRAFT, { dialog: { kind: 'send', draft: withCheck(sendDraftOf(CLAIM_DRAFT, { files: true }), ready(SEND_CHECK)) }, dialogProblem: words('problem.changed') }) },
     { id: 'dialog-answer', label: 'Record the answer: accepted, 15,00 agreed', model: recordCase('buyer', CLAIM_SENT, { dialog: { kind: 'answer', draft: { outcome: 'ACCEPTED', answer: 'Accettiamo: nota di credito entro fine mese.', remedy: 'CREDIT', agreed: '15,00' } } }) },
     { id: 'dialog-answer-held', label: 'Record the answer: held until the outcome is said', model: recordCase('buyer', CLAIM_SENT, { dialog: { kind: 'answer', draft: answerDraftOf(CLAIM_SENT) } }) },
     { id: 'dialog-goods-back', label: 'Send the goods back: the lines still here and the return DDT', model: recordCase('warehouse', RETURN_SENT, { dialog: { kind: 'returnGoods', draft: { ...goodsDraftOf(RETURN_SENT), ddt: { transportBy: 'SENDER', carrier: '', packages: '2', grossWeightKg: '15', appearance: '', remarks: '' } } } }) },
@@ -222,8 +224,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'w2b-dialog-remove-photo', label: 'W2b · Remove a draft’s photo (taken by mistake)', model: recordCase('owner', EVIDENCE_DRAFT, { ...evidence, dialog: { kind: 'removePhoto', fileId: CLAIM_PHOTOS[1]!.id } }) },
     { id: 'w2b-letter-kept', label: 'W2b · A letter version kept (notice)', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, notice: { tone: 'success', words: words('notice.letterKept', { version: 2 }) } }) },
     { id: 'w2b-letter-refused', label: 'W2b · The letter refused: the company’s letterhead is incomplete (where to fix it)', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, notice: { tone: 'danger', words: words('letter.refused.letterhead') } }) },
-    { id: 'w2b-send-letter', label: 'W2b · Send: the claim letter (PDF, no price) goes with the e-mail, counting the photos', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, dialog: { kind: 'send', draft: withCheck(sendDraftOf(EVIDENCE_DRAFT), ready(SEND_CHECK)) } }) },
-    { id: 'w2b-send-no-letterhead', label: 'W2b · Send without the letter: the letterhead is incomplete, the e-mail goes as text', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, dialog: { kind: 'send', draft: withCheck(sendDraftOf(EVIDENCE_DRAFT), ready({ ...SEND_CHECK, letter: { attached: false, problems: [{ path: 'company', message: 'x' }] } })) } }) },
+    { id: 'w2b-send-letter', label: 'W2b · Send: the claim letter (PDF, no price) goes with the e-mail, counting the photos', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, dialog: { kind: 'send', draft: withCheck(sendDraftOf(EVIDENCE_DRAFT, { files: true }), ready(SEND_CHECK)) } }) },
+    { id: 'w2b-send-no-letterhead', label: 'W2b · Send without the letter: the letterhead is incomplete, the e-mail goes as text', model: recordCase('buyer', EVIDENCE_DRAFT, { ...evidence, dialog: { kind: 'send', draft: withCheck(sendDraftOf(EVIDENCE_DRAFT, { files: true }), ready({ ...SEND_CHECK, letter: { attached: false, problems: [{ path: 'company', message: 'x' }] } })) } }) },
     { id: 'w2b-goods-supplier-return', label: 'W2b · Goods returned: SUPPLIER_RETURN moves; each hide returned to the supplier', model: recordCase('warehouse', RETURN_DONE, { tab: 'goods' }) },
     { id: 'record-loading', label: 'A claim loading', model: recordCase('buyer', CLAIM_SENT, { claim: { status: 'loading' } }) },
     { id: 'record-not-found', label: 'Not found (or another company)', model: recordCase('buyer', CLAIM_SENT, { claim: { status: 'not_found' } }) },

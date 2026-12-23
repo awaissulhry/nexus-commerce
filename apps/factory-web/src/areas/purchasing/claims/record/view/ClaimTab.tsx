@@ -7,7 +7,7 @@ import { Camera, ExternalLink, FileText, Trash2 } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Radio, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Radio, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { usePhotoWords } from '../../../../../lib/ds-words/photo-capture'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -69,6 +69,7 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
     },
     { label: t('fact.sent'), value: claim.sentAt ? formatDateTime(claim.sentAt, place) : t('fact.notSent'), hint: person(claim.sentById) ? t('fact.by', { name: person(claim.sentById)! }) : undefined },
     { label: t('fact.answered'), value: claim.answeredAt ? formatDateTime(claim.answeredAt, place) : '—' },
+    ...(claim.supplierBy ? [{ label: t('fact.supplierBy'), value: formatDate(dayAt(claim.supplierBy), { locale }) }] : []),
     ...(claim.closedAt ? [{ label: t('fact.closed'), value: formatDateTime(claim.closedAt, place) }] : []),
     { label: t('fact.created'), value: formatDateTime(claim.createdAt, place), hint: person(claim.createdById) ? t('fact.by', { name: person(claim.createdById)! }) : undefined },
   ]
@@ -143,6 +144,20 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
               <div className="fw-cl-readfield">
                 <span className="fw-cl-readfield-label">{t('fact.supplierAnswer')}</span>
                 <p className="fw-cl-said">{claim.supplierAnswer}</p>
+              </div>
+            )}
+            {claim.supplierFiles.length > 0 && (
+              <div className="fw-cl-readfield">
+                <span className="fw-cl-readfield-label">{t('fact.supplierFiles')}</span>
+                <ul className="fw-by-list" aria-label={t('fact.supplierFiles')}>
+                  {claim.supplierFiles.map((file) => (
+                    <li key={file.id}>
+                      <Button size="sm" variant="quiet" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
+                        <ExternalLink size={13} aria-hidden /> {file.originalName}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {claim.closeNote && (
@@ -396,7 +411,7 @@ function EvidenceCard({ claim, model, actions }: { claim: Claim; model: ClaimRec
 }
 
 /** Thumbnails of stored photos (composed: the DS MediaGallery speaks English only — named in the step's notes). */
-function PhotoGrid({ photos, addresses, label, canSee, remove, removeHeld, caption }: { photos: readonly ClaimFile[]; addresses: Readonly<Record<string, string | null>>; label: string; canSee: boolean; remove?: (photo: ClaimFile) => (() => void) | null; removeHeld?: string | null; caption?: (photo: ClaimFile) => string | null }) {
+export function PhotoGrid({ photos, addresses, label, canSee, tick, remove, removeHeld, caption }: { photos: readonly ClaimFile[]; addresses: Readonly<Record<string, string | null>>; label: string; canSee: boolean; tick?: { readonly ids: readonly string[]; readonly onChange: (ids: string[]) => void }; remove?: (photo: ClaimFile) => (() => void) | null; removeHeld?: string | null; caption?: (photo: ClaimFile) => string | null }) {
   const t = useT('purchasing-claims')
   if (photos.length === 0) return <p className="fw-by-hint">{t('evidence.noPhotos')}</p>
   return (
@@ -424,6 +439,13 @@ function PhotoGrid({ photos, addresses, label, canSee, remove, removeHeld, capti
                 </span>
               )}
             </span>
+            {tick && (
+              <Checkbox
+                checked={tick.ids.includes(photo.id)}
+                onChange={(event) => tick.onChange(event.target.checked ? [...tick.ids, photo.id] : tick.ids.filter((id) => id !== photo.id))}
+                label={t('send.photo', { n: index + 1 })}
+              />
+            )}
             {caption?.(photo) && <span className="fw-by-cell-sub">{caption(photo)}</span>}
             {remove && (
               <Button size="sm" variant="quiet" tone="danger" heldReason={onRemove ? null : (removeHeld ?? null)} onClick={() => onRemove?.()} aria-label={t('evidence.removePhoto', { n: index + 1 })}>

@@ -76,6 +76,8 @@ describe('gh-s1-walk2-order E19 — a confirmed order printed already never "wai
 
   it('the next box: "Printed and started …" once printed (also for who does not print); before it the print, as before; a hold first', () => {
     expect(nextKeyOf('CONFIRMED', false, { printed: true })).toBe('next.printed')
+    // A draft: the customer's own waits for them; ours for its lines, then for the Confirm.
+    expect([nextKeyOf('DRAFT', false), nextKeyOf('DRAFT', false, { draft: 'EMPTY' }), nextKeyOf('DRAFT', false, { draft: 'FILLED' })]).toEqual(['next.DRAFT', 'next.fillLines', 'next.confirmOurs'])
     expect(nextKeyOf('CONFIRMED', true, { printed: true })).toBe('next.printed')
     expect(nextKeyOf('CONFIRMED', false, { printed: false })).toBe('next.CONFIRMED')
     expect(nextKeyOf('CONFIRMED', true)).toBe('lm.next.salesPrints')

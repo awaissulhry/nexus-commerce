@@ -14,6 +14,7 @@ import returnAuthorisation from './views/return-authorisation'
 import salesOrder from './views/sales-order'
 import shipment from './views/shipment'
 import subcontractOrder from './views/subcontract-order'
+import supplierClaim from './views/supplier-claim'
 // ---- B-TH-073: a brand's own private-label styles and its sample rounds (their thread, the Samples group of the portal search).
 import sampleRound from './views/sample-round'
 import style from './views/style'
@@ -40,6 +41,7 @@ export const PARTNER_VIEWS: readonly PartnerView[] = Object.freeze([
   invoice,
   ddt,
   purchaseOrder,
+  supplierClaim,
   subcontractOrder,
   party,
   // B-W2b-197: a customer's returns and complaints (their Messages tab, the Returns group of the portal search).

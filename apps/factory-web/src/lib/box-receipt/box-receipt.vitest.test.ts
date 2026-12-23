@@ -17,8 +17,10 @@ const draw = (props: Parameters<typeof BoxList>[0], locale: Locale = 'en') => re
 
 describe('the words of the boxes', () => {
   it('one line for each order and product, the sizes behind it; a garment without a size says its pieces', () => {
-    expect(contentLines(sampleBoxes().boxes[1]!, t('en'))).toEqual(['PO-78. JKT-02 Racing jacket, Black: M 4, L 4', 'PO-81. GLV-07 Summer glove, White: 8 2, 9 2'])
-    expect(contentLines({ contents: [{ order: '#4', products: [{ styleCode: 'BAG-1', styleName: 'Bag', colour: '', sizes: [{ size: null, quantity: 3 }] }] }] }, t('en'))).toEqual(['#4. BAG-1 Bag: 3 pieces'])
+    expect(contentLines(sampleBoxes().boxes[1]!, t('en'), 'en')).toEqual(['PO-78. JKT-02 Racing jacket, Black: M 4, L 4', 'PO-81. GLV-07 Summer glove, White: 8 2, 9 2'])
+    expect(contentLines({ contents: [{ order: '#4', products: [{ styleCode: 'BAG-1', styleName: 'Bag', colour: '', sizes: [{ size: null, quantity: 3 }] }] }] }, t('en'), 'en')).toEqual(['#4. BAG-1 Bag: 3 pieces'])
+    // Made to measure: said in words, never by our short code.
+    expect(contentLines({ contents: [{ order: '#4', products: [{ styleCode: 'SUIT-1', styleName: 'Suit', colour: '', sizes: [{ size: 'MTM', quantity: 1 }] }] }] }, t('it'), 'it')).toEqual(['#4. SUIT-1 Suit: su misura 1'])
   })
 
   it('who and when: a name, "the factory" for the brand, only the time when nobody is known', () => {

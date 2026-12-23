@@ -41,6 +41,8 @@ describe('what is asked where goods leave', () => {
     expect(codes('BOX_LABEL_BY_HAND')).toEqual(['BOX_LABEL_AGAIN', 'BOX_LABEL_OLD_ON'])
     // "The new label is on the box" says nothing of a box that no new one was sent for.
     expect(codes('BOX_LABEL_NEW_ON', 'BOX_LABEL_NOT_OUT')).toEqual(['BOX_LABEL_OLD_ON', 'BOX_LABEL_NOT_OUT'])
+    // Nor does a reason pass a delivery note that never came out: only the word that it is with the goods.
+    expect([codes('NOTE_NOT_OUT', 'GARMENT_LABELS_OWED'), codes('NOTE_WITH_GOODS')]).toEqual([['GARMENT_LABELS_OWED'], ['NOTE_NOT_OUT']])
     expect(withBoxAnswer(null)).toBeNull()
   })
 
