@@ -1,3 +1,4 @@
+import type { FactoryClient } from '@nexus/factory-db'
 import { holdWaitMs } from '@nexus/factory-domain/approvals-out/hold'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { events } from '@nexus/factory-domain/approvals-out/events'
@@ -29,18 +30,26 @@ export interface GiveCallers {
   readonly asPartner: (who: { readonly actorId: string; readonly partyId: string }) => CommandCaller
 }
 
+/** The question's files that were on the screen at the press, as the press's own audit row keeps them: the end of the wait asks for the same ones. */
+async function filesLookedAt(client: FactoryClient, holdId: string, requestId: string): Promise<string[] | undefined> {
+  const pressed = await client.auditLog.findFirst({ where: { action: 'approvalsOut.hold', recordType: RECORD, recordId: requestId, after: { path: ['holdId'], equals: holdId } }, select: { after: true } })
+  const files = (pressed?.after as { files?: unknown } | null | undefined)?.files
+  return Array.isArray(files) ? files.filter((id): id is string => typeof id === 'string') : undefined
+}
+
 export async function giveHeld(callers: GiveCallers, holdId: string, clock: Clock = serverClock): Promise<HoldEnd> {
   const { system } = callers
   const hold = await system.withClient((client) => client.approvalAnswerHold.findUnique({ where: { id: holdId } }))
   if (!hold || hold.state !== 'WAITING' || hold.finalAt.getTime() > clock.now().getTime()) return 'NOTHING'
   const { requestId, partyId, heldById } = hold
   const caller = callers.asPartner({ actorId: heldById, partyId })
+  const files = await system.withClient((client) => filesLookedAt(client, holdId, requestId))
   try {
     await giveWaited(
       { caller, system, clock, seesPrices: hold.seesPrices, ipHash: hold.ipHash, userAgent: hold.userAgent, link: null },
       { tenantId: hold.tenantId, partyId, userId: heldById },
       requestId,
-      { decision: hold.decision as ApprovalDecision, answer: hold.answer, typedName: hold.signedAs, version: hold.requestVersion },
+      { decision: hold.decision as ApprovalDecision, answer: hold.answer, typedName: hold.signedAs, version: hold.requestVersion, files },
       `held-answer:${holdId}`,
       async (tools) => {
         await lockRequest(tools.tx, requestId)

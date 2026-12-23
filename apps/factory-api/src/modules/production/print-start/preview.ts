@@ -12,7 +12,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -123,7 +123,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     })
     // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
     const teams = await db.orderTeam.findMany({ where: { salesOrderId: order.id, endedAt: null }, select: { inCharge: true, team: { select: { name: true } } }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
-    const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
+    const design = await designAnswerOf(db, order.id, lines.map((line) => line.id))
     // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
     const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
     const printers = await namesOf(db, agains.map((row) => row.createdById))
@@ -152,7 +152,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
-      designWaits,
+      designWaits: design.waits,
+      designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },

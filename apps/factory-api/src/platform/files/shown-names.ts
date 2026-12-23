@@ -18,7 +18,8 @@ import { attachmentDisposition } from './rules'
  *
  *   every answer      installShownNames: a portal's or a link's JSON answer that names one of our files says the shown name (core/app.ts, after the money)
  *   every download    dispositionShown: what the browser saves it as (./store.ts presignDownload, for every module's download)
- *   the rest          a zip's paths, a search by a file's name, a name without its file's id: they ask `shownNamesFor` themselves
+ *   every mail        shownNamesIn, for who gets it: a file that is attached (email-out/outbound.ts), the names in a link's mail (links/files.ts, renew.ts)
+ *   the rest          a zip's paths, a search by a file's name, a name without its file's id, bytes a page sends itself: they ask `shownNamesFor` themselves
  *
  *   ours      an office person uploaded it, or sent it in the chat (the first shared message that carries it is the office's); a floor person's photo.
  *             A copy is judged by the file it was copied from.
@@ -81,6 +82,9 @@ const OUR_RECORDS: ReadonlySet<string> = new Set(['WorkOrder', 'WorkOrderHold', 
 const SENT_IN_CHAT: ReadonlySet<string> = new Set(['PHOTO', 'AUDIO', 'ATTACHMENT'])
 const MAX_FILES = 2_000
 
+/** Oldest first, also a file that is only now going outside: a mail and the page it leads to count the same. */
+const inOrder = (files: readonly Row[]): Row[] => [...files].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
 /** Made by the app: the row was born with its bytes (an upload is confirmed later, by its own command). */
 const bornWhole = (file: Row): boolean => file.availableAt !== null && file.availableAt.getTime() === file.createdAt.getTime()
 
@@ -113,7 +117,7 @@ export async function shownNamesIn(client: Reader, fileIds: Iterable<string>, re
   const nth = new Map<string, number>()
   const counted = new Map<string, number>()
   const nounOf = (file: Row) => shownNounOf(file, file.category === 'ARTWORK' || file.category === 'PROOF' || places.get(`${file.recordType}:${file.recordId}`)?.design === true)
-  for (const file of [...beside, ...asked]) {
+  for (const file of inOrder([...beside, ...asked])) {
     if (nth.has(file.id) || !oursOf(file)) continue
     // A later version has the number of its first one.
     const known = file.seriesId ? nth.get(file.seriesId) : undefined
@@ -135,7 +139,7 @@ async function makerNamesIn(client: Reader, asked: readonly Row[], partyId: stri
   const out = new Map<string, ShownName>()
   const records = [...new Map(asked.map((file) => [`${file.recordType}:${file.recordId}`, { recordType: file.recordType, recordId: file.recordId }] as const)).values()]
   const beside = (await client.storedFile.findMany({ where: { OR: records, partyId, visibility: { hasSome: ['PARTNER', 'LINK'] }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: MAX_FILES, select: FILE })) as Row[]
-  const all = [...new Map([...beside, ...asked].map((file) => [file.id, file] as const)).values()]
+  const all = inOrder([...new Map([...beside, ...asked].map((file) => [file.id, file] as const)).values()])
   const origins = await originsOf(client, all)
   // Whose it was first: no office person put it there, and it stood under another party — a customer's.
   const owners = [...new Set([...origins.values()].flatMap((origin) => (origin.createdById === null && origin.partyId !== null && origin.partyId !== partyId ? [origin.partyId] : [])))]
@@ -232,6 +236,8 @@ async function placesOf(client: Reader, records: readonly { readonly recordType:
   if (drafts.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { id: { in: drafts } }, select: { id: true, customerSeq: true } })) put('PortalOrderRequest', row.id, { kind: 'ORDER', seq: row.customerSeq })
   const quotes = idsOf('Quote')
   if (quotes.length > 0) for (const row of await client.quote.findMany({ where: { id: { in: quotes } }, select: { id: true, customerSeq: true } })) put('Quote', row.id, { kind: 'QUOTE', seq: row.customerSeq })
+  const versions = idsOf('QuoteVersion')
+  if (versions.length > 0) for (const row of await client.quoteVersion.findMany({ where: { id: { in: versions } }, select: { id: true, quote: { select: { customerSeq: true } } } })) put('QuoteVersion', row.id, { kind: 'QUOTE', seq: row.quote.customerSeq })
   const inquiries = idsOf('Inquiry')
   if (inquiries.length > 0) for (const row of await client.inquiry.findMany({ where: { id: { in: inquiries } }, select: { id: true, customerSeq: true } })) put('Inquiry', row.id, { kind: 'REQUEST', seq: row.customerSeq })
   const returns = idsOf('ReturnAuthorisation')
@@ -275,6 +281,7 @@ export async function shownNamesFor(caller: unknown, fileIds: Iterable<string>):
 
 const isPlain = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value) as never)
 const isIdKey = (key: string): boolean => key === 'id' || /fileId$/i.test(key)
+const idsIn = (value: Record<string, unknown>): string[] => Object.entries(value).flatMap(([key, one]) => (isIdKey(key) && typeof one === 'string' && isUuid(one) ? [one] : []))
 
 /** The ids that stand beside a text that reads like a file's name (in the same object, else in the one around it). */
 function namedFileIds(payload: unknown): Set<string> {
@@ -282,30 +289,69 @@ function namedFileIds(payload: unknown): Set<string> {
   const walk = (value: unknown, around: readonly string[]): void => {
     if (Array.isArray(value)) return value.forEach((one) => walk(one, around))
     if (!isPlain(value)) return
-    const own = Object.entries(value).flatMap(([key, one]) => (isIdKey(key) && typeof one === 'string' && isUuid(one) ? [one] : []))
-    if (Object.entries(value).some(([key, one]) => typeof one === 'string' && one !== '' && (key === 'originalName' || looksLikeFileName(one)))) for (const id of own.length > 0 ? own : around) ids.add(id)
+    const own = idsIn(value)
+    if (Object.entries(value).some(([key, one]) => typeof one === 'string' && one !== '' && (key === 'originalName' || key === 'fileName' || looksLikeFileName(one)))) for (const id of own.length > 0 ? own : around) ids.add(id)
     for (const one of Object.values(value)) walk(one, own.length > 0 ? own : around)
   }
   walk(payload, [])
   return ids
 }
 
-/** The answer with the shown names in it: beside its own file first, then wherever else that name stands (a title made of it). */
+/** What is no text for a reader: an address (one letter less and its signature is wrong) and the app's own codes. */
+const NOT_WORDS = /(?:url|href)$|^(?:contentType|mediaType|kind|type|recordType|status|state|code|key|storageKey)$/i
+const isAddress = (text: string): boolean => /^(?:[a-z][a-z0-9+.-]*:)?\/\/\S*$/i.test(text) || /^\/\S*$/.test(text) || text.startsWith('data:')
+/**
+ * The keys a file's own name stands under. For who builds the next page: an object that has the id of ANOTHER record and the name of our file under one
+ * of these counts as a file of theirs, and its name stays: put the file's own id beside its name (`fileId`).
+ */
+const NAME_KEY = /^(?:originalName|fileName|name)$/
+/** A name found inside a longer text: one word without an ending ("scan") is a word like any other there. */
+const isFindable = (name: string): boolean => name.length >= 4 && (looksLikeFileName(name) || /\s/.test(name))
+/** A long name as a line of the chat keeps it: one line, its end cut off (threads/quiet-lines quietText). */
+const isCutOf = (text: string, name: string): boolean => text.length >= 40 && text.endsWith('…') && name.replace(/\s+/g, ' ').trim().startsWith(text.slice(0, -1))
+const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
+/** An address in a sentence (passed over whole), or a whole name: "1.jpg" is no part of "IMG_2021.jpg", of "front-1.jpg" or of "1.jpg2". */
+const wholeNames = (names: readonly string[]): RegExp => new RegExp(`(?<![a-z0-9+.\\-])[a-z][a-z0-9+.\\-]*://\\S+|(?<![\\p{L}\\p{N}_.\\-])(?:${[...new Set(names)].sort((a, b) => b.length - a.length).map(literal).join('|')})(?![\\p{L}\\p{N}_\\-])`, 'gu')
+
+/**
+ * The answer with the shown names in it: beside its own file, and wherever else that name stands (a title made of it, the words of a message).
+ *
+ *   once        every text is read once, from its start: what was put in is never looked at again
+ *   whole       only a whole name; the longest that starts there
+ *   not ours    a name that stands beside another file (the customer's own), and a name already shown, are passed over whole
+ *   never       in an address, a type, a kind or a state
+ */
 export function withShownNames(payload: unknown, names: ReadonlyMap<string, ShownName>): unknown {
-  if (names.size === 0) return payload
-  const everywhere = [...names.values()].filter((name) => name.own !== name.shown && name.own.length >= 4).sort((a, b) => b.own.length - a.own.length)
+  const ours = [...names.values()].filter((name) => name.own !== name.shown)
+  if (ours.length === 0) return payload
+  const shownOf = new Map<string, string>()
+  for (const name of ours) if (!shownOf.has(name.own)) shownOf.set(name.own, name.shown)
+  const kept = new Set(ours.map((name) => name.shown))
+  const others = (value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach(others)
+    if (!isPlain(value)) return
+    const ids = idsIn(value)
+    if (ids.length > 0 && !ids.some((id) => names.has(id))) for (const [key, one] of Object.entries(value)) if (NAME_KEY.test(key) && typeof one === 'string' && looksLikeFileName(one) && !shownOf.has(one)) kept.add(one)
+    for (const one of Object.values(value)) others(one)
+  }
+  others(payload)
+  const found = wholeNames([...[...shownOf.keys()].filter(isFindable), ...kept])
+
   const said = (text: string, beside: readonly ShownName[]): string => {
-    let out = text
-    for (const name of [...beside, ...everywhere]) if (name.own !== name.shown && out.includes(name.own)) out = out.split(name.own).join(name.shown)
-    return out
+    const own = beside.find((name) => name.own === text || isCutOf(text, name.own))
+    if (own) return own.shown
+    return text.replace(found, (name) => (kept.has(name) ? name : (beside.find((one) => one.own === name)?.shown ?? shownOf.get(name) ?? name)))
   }
   const walk = (value: unknown, around: readonly ShownName[]): unknown => {
-    if (typeof value === 'string') return value === '' ? value : said(value, around)
+    if (typeof value === 'string') return value === '' || isAddress(value) ? value : said(value, around)
     if (Array.isArray(value)) return value.map((one) => walk(one, around))
     if (!isPlain(value)) return value
-    const own = Object.entries(value).flatMap(([key, one]) => (isIdKey(key) && typeof one === 'string' && names.has(one) ? [names.get(one)!] : []))
+    const ids = idsIn(value)
+    const own = ids.flatMap((id) => (names.has(id) ? [names.get(id)!] : []))
     const beside = own.length > 0 ? own : around
-    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, isIdKey(key) ? one : walk(one, beside)]))
+    // A file of theirs with the same name as one of ours keeps it.
+    const theirs = ids.length > 0 && own.length === 0
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, typeof one === 'string' && (isIdKey(key) || NOT_WORDS.test(key) || (theirs && NAME_KEY.test(key) && looksLikeFileName(one) && shownOf.has(one))) ? one : walk(one, beside)]))
   }
   return walk(payload, [])
 }

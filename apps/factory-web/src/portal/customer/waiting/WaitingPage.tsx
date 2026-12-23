@@ -169,7 +169,7 @@ function WaitingContainer() {
       })
       setDone((current) => ({ ...current, [requestId]: { phase: 'sending', decision: answer.decision } }))
       setDialog((current) => (current?.requestId === requestId ? { ...current, answer: 'busy' } : current))
-      answerApproval(api, requestId, { decision: answer.decision, answer: answer.answer, typedName: answer.typedName, version: answer.version })
+      answerApproval(api, requestId, { decision: answer.decision, answer: answer.answer, typedName: answer.typedName, version: answer.version, files: answer.files })
         .then((page) => {
           setDone((current) => ({ ...current, [requestId]: { phase: 'sent', decision: answer.decision } }))
           const row = rowsRef.current.find((entry) => entry.id === requestId)
@@ -197,7 +197,7 @@ function WaitingContainer() {
     if (!current?.page || current.answer === 'busy' || pendings.current.has(current.requestId) || heldOf(current.page, false)) return
     const problem = answerProblem(current.decision, current.comment)
     if (problem) return setDialog({ ...current, problem: problem.key, field: problem.field })
-    const answer = pendingOf({ requestId: current.requestId, decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: current.page.request.version }, Date.now())
+    const answer = pendingOf({ requestId: current.requestId, decision: current.decision as ApprovalDecision, answer: current.comment.trim() || null, typedName: typedName.trim(), version: current.page.request.version, files: current.page.files.map((file) => file.id) }, Date.now())
     const timer = setTimeout(() => send(answer.requestId), UNDO_MS)
     pendings.current.set(answer.requestId, { answer, timer })
     setPendingView((now) => ({ ...now, [answer.requestId]: { until: answer.sendAt, decision: answer.decision } }))

@@ -178,6 +178,8 @@ export interface PendingAnswer {
   readonly answer: string | null
   readonly typedName: string
   readonly version: number
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  readonly files: readonly string[]
   /** When it goes (epoch ms). */
   readonly sendAt: number
 }

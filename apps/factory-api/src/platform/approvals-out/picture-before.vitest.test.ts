@@ -10,7 +10,7 @@ const copyOf = (sourceFileId: string) => [{ id: 'copy', sourceFileId }]
 const client = (picture: { id: string; setAt: Date | null } | null, versions: { id: string; seriesId: string | null; supersededAt: Date | null; createdAt: Date }[] = []): FactoryClient =>
   ({
     salesOrder: { findMany: async () => [{ id: 'order', pictureFileId: picture?.id ?? null, pictureSetAt: picture?.setAt ?? null }] },
-    portalOrderRequest: { findMany: async () => [] },
+    portalOrderRequest: { findMany: async () => [{ id: 'draft', pictureFileId: 'first', pictureSetAt: at(8), salesOrderId: 'order' }] },
     storedFile: { findMany: async ({ where }: { where: { id?: { in: string[] }; seriesId?: { in: string[] } } }) => versions.filter((file) => (where.id ? where.id.in.includes(file.id) && file.supersededAt !== null : where.seriesId!.in.includes(file.seriesId ?? '') && file.supersededAt === null)) },
   }) as unknown as FactoryClient
 const moved = async (picture: Parameters<typeof client>[0], versions: Parameters<typeof client>[1], files = copyOf('first')) => pictureMovedSince(asked, (await orderPicturesOf(client(picture, versions), [asked])).get('SalesOrder:order'), files)
@@ -25,6 +25,12 @@ describe('the picture a design’s question was about', () => {
   })
   it('another one chosen since: the answer is for the picture before', async () => {
     expect(await moved({ id: 'second', setAt: at(12) }, [])).toBe(true)
+  })
+  it('asked on a draft that is an order now: the order’s picture counts', async () => {
+    const draft = { ...asked, recordType: 'PortalOrderRequest', recordId: 'draft' }
+    const said = async (id: string, setAt: Date) => pictureMovedSince(draft, (await orderPicturesOf(client({ id, setAt }), [draft])).get('PortalOrderRequest:draft'), copyOf('first'))
+    expect(await said('first', at(8))).toBe(false)
+    expect(await said('second', at(12))).toBe(true)
   })
   it('a newer version of the same file is another picture too; one that came before the question is not', async () => {
     const versions = (came: number) => [

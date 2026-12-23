@@ -16,6 +16,7 @@ import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/fa
 import { mayOpenPriced, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { LINKS_MANAGE } from '@nexus/factory-domain/links/permissions'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
+import { shownNamesIn } from '../files/shown-names'
 import { linkTerms, PURPOSE_RULES, type LinkPurpose } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandCaller } from '../../core/command'
@@ -183,7 +184,9 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: body.partyId, linkId })
   const locale = localeOf(body.language ?? facts.contact?.language ?? facts.party.language)
   const companyName = facts.company.tradeName ?? facts.company.legalName
-  const names = body.fileIds.map((fileId) => visible.get(fileId)!.originalName)
+  // The mail names them as the link's page does: never by the name they were uploaded with (files/shown-names).
+  const shown = await request.withClient((client) => shownNamesIn(client, body.fileIds, { partyId: body.partyId, locale }))
+  const names = body.fileIds.map((fileId) => shown.get(fileId)?.shown ?? visible.get(fileId)!.originalName)
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await linkCommand(request, { name: 'links.shareFiles', idempotencyKey, input: { ...body, password: body.password === undefined ? null : 'set' } }, async (tools) => {

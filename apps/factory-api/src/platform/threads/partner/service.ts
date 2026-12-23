@@ -287,7 +287,7 @@ function messageViewOf(_caller: PartnerCaller, row: MessageRow, attachments: Rea
     event: event
       ? {
           ...event,
-          args: portalQuietArgs(event.args),
+          args: portalQuietArgs(event.args, event.key),
           ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (whoms?.get(whomId) ?? null) : null } : {}),
           // owr-s1-c2: who made the change, when THE face rule names them for this reader (else null: the side's words).
           who: actorId ? (portalNamed.whos.get(actorId) ?? null) : null,
