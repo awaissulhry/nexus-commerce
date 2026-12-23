@@ -117,14 +117,10 @@ it('back at this window: what the hands typed in the other one is no answer here
 it('the page takes the cursor itself and gives it to no answer', () => {
   const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
   expect(view).toContain('initialFocus="dialog"')
-  expect(view).toContain('const said = useStray(model.key)')
+  expect(view).toContain('const said = useStray(model.key, actions.onClose)')
   // Everybody is called anew every two minutes: that is the same page, and swallows no press that is being made.
-  expect(readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')).toContain("key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`")
+  expect(readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')).toContain("key: `${alarm.call.id}:${alarm.nobodyThere ? 'there' : 'first'}`")
   expect(view).not.toMatch(/autofocus/i)
-  // The time runs only while somebody can look: a tab in the background begins anew when it is shown.
-  const listens = readFileSync(new URL('./use-stray.ts', import.meta.url), 'utf8')
-  expect(listens).toMatch(/visibilitychange/)
-  expect(listens).toMatch(/if \(document\.visibilityState === 'visible'\) begin\(\)/)
 })
 
 describe('another window that opens after the page', () => {

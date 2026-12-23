@@ -14,5 +14,13 @@
   "sound": "Nessun suono? Premi una volta in un punto qualsiasi della pagina.",
   "failed": "Non è partita. Premi di nuovo.",
   "call": "Ferita grave? Chiama prima il {number}.",
-  "busy": "Invio…"
+  "busy": "Invio…",
+  "coming": {
+    "title": "Stai arrivando",
+    "open": "Apri la chiamata",
+    "newTab": "(si apre in una nuova scheda)",
+    "here": "Sei con la persona? Premi «Sono qui» nella chiamata.",
+    "kept": "La tua pagina è come l’hai lasciata.",
+    "back": "Torna alla mia pagina"
+  }
 }

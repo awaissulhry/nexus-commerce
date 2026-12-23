@@ -14,5 +14,13 @@
   "sound": "No sound? Press anywhere on this page once.",
   "failed": "It did not go. Press again.",
   "call": "Badly hurt? Call {number} first.",
-  "busy": "Sending…"
+  "busy": "Sending…",
+  "coming": {
+    "title": "You are coming",
+    "open": "Open the call",
+    "newTab": "(opens in a new tab)",
+    "here": "With the person? Press “I am here” in the call.",
+    "kept": "Your page is as you left it.",
+    "back": "Back to my page"
+  }
 }

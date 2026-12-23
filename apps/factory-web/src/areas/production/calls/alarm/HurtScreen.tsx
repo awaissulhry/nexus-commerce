@@ -8,9 +8,11 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { comeToCall, listCalls, type Call } from '../api'
-import { elapsedOf, hurtAlarmOf, nextTurn, type Turn } from './model'
+import { wouldLose } from './leaving'
+import { callKeyOf, elapsedOf, hurtAlarmOf, nextTurn, type Turn } from './model'
 import { startSiren } from './siren'
 import { useOnTop } from './use-on-top'
+import { ComingView, type ComingCall } from './view/ComingView'
 import { HurtScreenView } from './view/HurtScreenView'
 
 /** Asked again on this beat while the page is open: a live hint can be missed, and then nobody would know. */
@@ -26,6 +28,8 @@ export function HurtScreen() {
   return <Watch prefix={companyPrefix(session.company?.code ?? '')} />
 }
 
+const placeOf = (call: Call) => (call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`)
+
 function Watch({ prefix }: { prefix: string }) {
   const api = useOfficeApi()
   const router = useRouter()
@@ -35,6 +39,10 @@ function Watch({ prefix }: { prefix: string }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [silent, setSilent] = useState(false)
+  /** The calls this person goes to, said on a page that stays as it is. */
+  const [coming, setComing] = useState<readonly ComingCall[]>([])
+  /** This tab was opened for this call: its own window has the same buttons, so the page does not lie over it at once. */
+  const openedFor = useRef(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('open'))
   const reads = useRef(0)
 
   const read = useCallback(async () => {
@@ -43,6 +51,9 @@ function Watch({ prefix }: { prefix: string }) {
       // A person who is hurt comes first in the list, so one short page has them all.
       const answer = await listCalls(api, { siteId: null, view: 'open', tile: null, kind: null, limit: 20 })
       if (own !== reads.current) return
+      const its = answer.calls.find((call) => call.id === openedFor.current)
+      openedFor.current = null
+      if (its) setClosed((before) => new Set([...before, callKeyOf(its)]))
       setCalls(answer.calls)
       setNow(Date.now())
     } catch {
@@ -70,16 +81,17 @@ function Watch({ prefix }: { prefix: string }) {
   useEffect(() => (shown ? startSiren(setSilent) : undefined), [shown])
   const opened = useOnTop(shown)
 
-  if (!alarm) return null
-  const { call } = alarm
-  const close = () => setClosed((before) => new Set([...before, alarm.key]))
-  const come = async () => {
+  const hrefOf = (call: Call) => `${prefix}/production/calls?open=${encodeURIComponent(call.id)}`
+  const close = () => (alarm ? setClosed((before) => new Set([...before, alarm.key])) : undefined)
+  const come = async (call: Call) => {
     setBusy(true)
     setFailed(false)
     try {
       await comeToCall(api, call)
       close()
-      router.push(`${prefix}/production/calls?open=${encodeURIComponent(call.id)}`)
+      // Words that are typed, or a window that is open: the page stays, and says where to go.
+      if (wouldLose()) setComing((before) => [...before.filter((one) => one.id !== call.id), { id: call.id, place: placeOf(call), who: call.calledBy ?? null, href: hrefOf(call) }])
+      else router.push(hrefOf(call))
     } catch {
       setFailed(true)
     } finally {
@@ -87,20 +99,35 @@ function Watch({ prefix }: { prefix: string }) {
       void read()
     }
   }
+  const openCall = (call: Call) => {
+    // Straight from the press, or the browser opens no tab; the page stays here until somebody comes.
+    if (wouldLose()) return void window.open(hrefOf(call), '_blank', 'noopener')
+    close()
+    router.push(hrefOf(call))
+  }
+  if (!alarm && coming.length === 0) return null
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
-      <HurtScreenView
-        key={opened}
-        model={{ key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`, place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, another: turn.current?.another ?? false, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
-        actions={{
-          onCome: () => void come(),
-          onOpen: () => {
-            close()
-            router.push(`${prefix}/production/calls?open=${encodeURIComponent(call.id)}`)
-          },
-          onClose: close,
-        }}
-      />
+      {coming.length > 0 ? <ComingView calls={coming} onClose={() => setComing([])} /> : null}
+      {alarm ? (
+        <HurtScreenView
+          key={opened}
+          model={{
+            key: `${alarm.call.id}:${alarm.nobodyThere ? 'there' : 'first'}`,
+            place: placeOf(alarm.call),
+            who: alarm.call.calledBy ?? null,
+            elapsed: elapsedOf(alarm.call.sentAt, now),
+            number: alarm.call.emergency ?? COMMON_EMERGENCY_NUMBER,
+            another: turn.current?.another ?? false,
+            nobodyThere: alarm.nobodyThere,
+            mayCome: !alarm.nobodyThere,
+            busy,
+            failed,
+            silent,
+          }}
+          actions={{ onCome: () => void come(alarm.call), onOpen: () => openCall(alarm.call), onClose: () => void close() }}
+        />
+      ) : null}
     </WithMessages>
   )
 }

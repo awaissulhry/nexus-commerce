@@ -36,10 +36,10 @@ export interface HurtScreenModel {
  */
 export function HurtScreenView({ model, actions }: { model: HurtScreenModel; actions: { readonly onCome: () => void; readonly onOpen: () => void; readonly onClose: () => void } }) {
   const t = useT('office-hurt-alarm')
-  const said = useStray(model.key)
+  const said = useStray(model.key, actions.onClose)
   const come = model.mayCome ? (
     <Button variant="danger" className="fw-hurt-come" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome}>
-      <Footprints size={18} aria-hidden /> {t('come')}
+      <Footprints size={18} aria-hidden /> {model.busy ? t('busy') : t('come')}
     </Button>
   ) : null
   const others = (
