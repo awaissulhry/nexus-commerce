@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../../core/overrides'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck } from './door'
+import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer } from './door'
 
 const papers: CheckResult = { code: 'PPE_PAPERS_NOT_ON_FILE', words: 'The declaration is not on file.', overridable: false }
 const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took it?', overridable: true }
@@ -21,6 +21,24 @@ describe('what is asked where goods leave', () => {
       ['BOX_LABEL_AGAIN', 'L’etichetta della scatola 1 va stampata di nuovo: quello che dice non è più vero.'],
       ['BOX_LABEL_NOT_OUT', 'L’etichetta della scatola 2 non è uscita dalla stampante.'],
     ])
+  })
+
+  it('an old label on the box while the new one is lost is one question with the old labels, in its own words', () => {
+    const asked = boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }])
+    expect(asked.map((check) => [check.code, check.words])).toEqual([['BOX_LABEL_AGAIN', 'The new label of box 1 has not come out of the printer. What the old one says is not true any more.']])
+    expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }, { seq: 2, printedBefore: true }])).toHaveLength(1)
+  })
+
+  it('an old label is passed only by an answer about the label', () => {
+    const old = [{ seq: 1, printedBefore: true }]
+    const sent = [{ seq: 1, printedBefore: true, newSent: true }]
+    const codes = (named: string[], boxes: Parameters<typeof withBoxAnswer>[1]) => withBoxAnswer({ reason: 'The customer puts the labels on', codes: named }, boxes).codes
+    // Its own code beside any reason passes nothing.
+    expect(codes(['GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'], old)).toEqual(['GARMENT_LABELS_OWED'])
+    expect(codes(['BOX_LABEL_BY_HAND'], old)).toEqual(['BOX_LABEL_AGAIN'])
+    // "The new label is on the box": only where a new one was sent, for every box with an old one.
+    expect([codes(['BOX_LABEL_NEW_ON'], old), codes(['BOX_LABEL_NEW_ON'], sent), codes(['BOX_LABEL_NEW_ON'], [...old, ...sent])]).toEqual([[], ['BOX_LABEL_AGAIN'], []])
+    expect(withBoxAnswer(null, old)).toBeNull()
   })
 
   it('the papers of the law first, then the labels, then what the door asks', () => {
