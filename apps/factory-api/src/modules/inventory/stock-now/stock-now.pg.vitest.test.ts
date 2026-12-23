@@ -992,9 +992,9 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     // Their five on hold: they are on no stop, and they stop nobody.
     const hold = newId()
     await admin(
-      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "placedById", "createdById", number)
-       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A made-up hold.', now(), $6, $6, 'HLD-T-' || gen_random_uuid()`,
-      [hold, A.tenant, A.companyA, A.siteA1, five.id, A.actor],
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", number)
+       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A made-up hold.', now(), 'HLD-T-' || gen_random_uuid()`,
+      [hold, A.tenant, A.companyA, A.siteA1, five.id],
     )
     expect((await stops()).every(([lot]) => lot === null)).toBe(true)
     expect(await tablet({ code: mine!.code, quantity: '4' })).toEqual({ lot: null, q: '4' })
