@@ -3,7 +3,7 @@ import type { Permission } from '../../core/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE } from '../../production/work-orders/permissions'
 import { ORDERS_MANAGE } from '../orders/permissions'
 import type { EstimateStatus } from '../repairs-depth/rules'
-import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP } from './permissions'
+import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP } from './permissions'
 import type { RepairStage, SafetyState } from './rules'
 
 /**
@@ -11,6 +11,7 @@ import type { RepairStage, SafetyState } from './rules'
  * Today ask here, so nobody has to find a repair by chance. Null: nobody of ours acts now — the garment is on its way to us, the customer has the
  * estimate, the floor is sewing, the work order is on hold (Today has a row of its own for that), or the repair is over.
  *
+ *   RECEIVE     the floor works on it already, and nobody said that the garment came
  *   ESTIMATE    the garment is here, nobody agreed on the work yet
  *   DECLINED    the customer said no to the price: send it back, or make a new estimate
  *   MAKE_ORDER  the work is agreed (said on a return, asked by a fitting, approved; or more work was found after the repair): no work order yet
@@ -21,7 +22,7 @@ import type { RepairStage, SafetyState } from './rules'
  *   FAILED      it failed the check: back into repair, or scrap
  *   SEND        ready to go back to its customer
  */
-export const REPAIR_TURNS = ['ESTIMATE', 'DECLINED', 'MAKE_ORDER', 'RELEASE', 'START', 'FINISH', 'CHECK', 'FAILED', 'SEND'] as const
+export const REPAIR_TURNS = ['RECEIVE', 'ESTIMATE', 'DECLINED', 'MAKE_ORDER', 'RELEASE', 'START', 'FINISH', 'CHECK', 'FAILED', 'SEND'] as const
 export type RepairTurn = (typeof REPAIR_TURNS)[number]
 
 export interface RepairTurnFacts {
@@ -48,6 +49,8 @@ const orderTurn = (workOrder: RepairTurnFacts['workOrder']): RepairTurn | null =
 
 export function repairTurnOf(facts: RepairTurnFacts): RepairTurn | null {
   switch (facts.stage) {
+    case 'AWAITING_GOODS':
+      return facts.workOrder && ON_FLOOR.includes(facts.workOrder.status) && facts.workOrder.status !== 'RELEASED' ? 'RECEIVE' : null
     case 'RECEIVED':
       if (facts.estimate === 'DECLINED') return 'DECLINED'
       if (facts.estimate === 'SENT') return null
@@ -86,6 +89,8 @@ export function turnCalls(turn: RepairTurn, order: { readonly status: string; re
 
 /** The rights the act takes, ALL of them: a row stands only with who can finish it. The estimate is a price; an answer to it is Sales' talk. */
 export const REPAIR_TURN_RIGHTS: Readonly<Record<RepairTurn, readonly Permission[]>> = Object.freeze({
+  // Who takes goods in and sends them out: the warehouse.
+  RECEIVE: [SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP],
   ESTIMATE: [SALES_REPAIRS_MANAGE, grainPermission('price')],
   DECLINED: [SALES_REPAIRS_MANAGE, ORDERS_MANAGE],
   MAKE_ORDER: [WORKORDERS_MANAGE],

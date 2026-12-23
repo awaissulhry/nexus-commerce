@@ -1,4 +1,4 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf, OURS_OFFERED } from '@nexus/factory-domain/sales/returns/rules'
 import { repairTurnOf, type RepairTurn } from '@nexus/factory-domain/sales/repairs/turn'
 import type { EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -139,6 +139,8 @@ export function refusalOf(error: unknown): Words {
   if (quantity) {
     return refusalOfMessage(quantity.message ?? '')
   }
+  const invoiced = error.issues.find((entry) => issuePath(entry) === 'refusal/INVOICED')
+  if (invoiced) return { key: 'takeBack.invoiced', params: { numbers: invoiced.message ?? '' } }
   if (error.kind === 'conflict') return error.code === 'invalid_state' ? { key: 'refusal.state' } : { key: 'refusal.stale' }
   if (error.kind === 'invalid') {
     const paths = error.issues.map((entry) => issuePath(entry).replace(/\./g, '/'))
@@ -358,7 +360,7 @@ export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarning
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 
 /** The button of each turn (factory-domain sales/repairs/turn, which the rows of Today ask too). */
-const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
+const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { RECEIVE: 'receive', ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
 /** Nobody of ours acts now: the button says what the page waits for, and why it is held. */
 const WAITING_ACT: Partial<Record<RepairStage, RepairAction>> = { AWAITING_GOODS: 'receive', RECEIVED: 'approve', ESTIMATED: 'approve', APPROVED: 'startRepair', IN_REPAIR: 'finishRepair' }
 
@@ -418,6 +420,8 @@ export interface DecisionDraft {
   readonly credit: string
   /** B-W2b-352: SIZE_EXCHANGE: the size the customer gets instead (one of the style's other sizes, from the outcomes). */
   readonly exchangeSize?: string
+  /** "It is ours": what stands on the garment's label. */
+  readonly garment?: string
   /** Why goods with a named fault go back into stock all the same. */
   readonly why?: string
   /** The place picked for the goods, for each outcome that puts them into stock. */
@@ -435,6 +439,9 @@ export const PICKABLE_DISPOSITIONS: readonly ReturnDisposition[] = ['REPAIR', 'R
   // B-W2b-360 (SAL-353): REMAKE of a made-to-measure unit (the API refuses it in words for any other line; its goods scrapped).
   'REMAKE']
 
+/** What this row can be decided to: "It is ours" is for a garment nobody sold them, a row in their own words. */
+export const pickableFor = (line: Pick<ReturnLine, 'kind'>): readonly ReturnDisposition[] => (OURS_OFFERED && line.kind === 'FREE' ? ['OURS', ...PICKABLE_DISPOSITIONS] : PICKABLE_DISPOSITIONS)
+
 /** Where the goods may go for a disposition, the usual one first. */
 export const outcomesFor = (disposition: ReturnDisposition | ''): readonly GoodsOutcome[] => (disposition ? OUTCOMES_BY_DISPOSITION[disposition] : [])
 
@@ -442,10 +449,12 @@ export const outcomesFor = (disposition: ReturnDisposition | ''): readonly Goods
 export function outcomeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind'>): GoodsOutcome | null {
   const every = outcomesFor(draft.disposition)
   // A free row names no style, colour and size: nothing of it goes into any place of the stock (the server's rule).
-  const some = line.kind === 'FREE' ? every.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : every
+  const some = line.kind === 'FREE' && draft.disposition !== 'OURS' ? every.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : every
   const options = some.length > 0 ? some : every
   if (options.length === 0) return null
   if (draft.outcome && options.includes(draft.outcome)) return draft.outcome
+  // Nobody knows where it was: it waits for a look, unless somebody says otherwise (the server's rule).
+  if (draft.disposition === 'OURS') return 'QUARANTINE'
   if (line.suggestedOutcome && options.includes(line.suggestedOutcome)) return line.suggestedOutcome
   return options[0]!
 }
@@ -458,7 +467,7 @@ export function decisionLinesOf(drafts: Readonly<Record<string, DecisionDraft>>,
     if (!draft || !draft.disposition) continue
     const credit = price && draft.credit.trim() !== '' ? minorOf(draft.credit) : null
     const exchangeSize = draft.disposition === 'SIZE_EXCHANGE' && draft.exchangeSize ? { exchangeSize: draft.exchangeSize } : {}
-    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
+    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(draft.disposition === 'OURS' ? { garment: draft.garment?.trim() || null } : {}), ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
   }
   return out
 }
@@ -487,6 +496,7 @@ export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null
       if (problem.path.endsWith('/cause')) return { key: 'decide.problem.cause', params }
       if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
       const row = lines.find((entry) => entry.id === line.lineId)
+      if (problem.path.endsWith('/garment')) return { key: /has no item code/.test(problem.message) ? 'decide.problem.noItem' : /No garment of ours/.test(problem.message) ? 'decide.problem.unknown' : 'decide.problem.label', params }
       if (problem.path.endsWith('/outcomeReason')) return { key: 'decide.problem.why', params }
       if (row?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
       return { key: 'decide.problem.line', params }
@@ -511,6 +521,7 @@ export function decisionDraftProblems(drafts: Readonly<Record<string, DecisionDr
     const draft = drafts[line.id]
     if (!draft || !draft.disposition) continue
     if (draft.disposition === 'SIZE_EXCHANGE' && !draft.exchangeSize) out.push({ key: 'depth:exchange.pickSize', params: { seq: line.seq } })
+    if (draft.disposition === 'OURS' && !draft.garment?.trim()) out.push({ key: 'decide.problem.label', params: { seq: line.seq } })
     if (needsCause(draft, line)) out.push({ key: 'decide.problem.cause', params: { seq: line.seq } })
     if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: 'decide.problem.why', params: { seq: line.seq } })
     // F-CP-160: a credit is an amount this reader cannot see (B-CP-026): a credit-only line is decided by a price holder.

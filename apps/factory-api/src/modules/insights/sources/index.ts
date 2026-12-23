@@ -45,6 +45,7 @@ import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
 import { returnsToInspect } from './returns-to-inspect'
+import { notesMissing } from './notes-missing'
 import { returnTurns } from './return-turns'
 import { repairTurns } from './repair-turns'
 import { finalInspections } from './final-inspections'
@@ -119,6 +120,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   GARMENT_ON_HOLD: garmentsOnHold,
   // The next act of ours on a return whose goods are here, and on a repair.
   RETURN_TURN: returnTurns,
+  // Packed goods without their delivery note.
+  NOTE_MISSING: notesMissing,
   REPAIR_TURN: repairTurns,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
