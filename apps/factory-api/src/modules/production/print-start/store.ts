@@ -384,7 +384,7 @@ export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonl
  * preview says it, and the print's audit row names it when the print went on past it. `before`: it said yes, and the order got another picture since:
  * the yes was for the picture before (approvals-out/picture-before).
  */
-export async function designAnswerOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
+export async function designAnswerOf(db: Reader, orderId: string, lineIds: readonly string[]): Promise<{ readonly waits: boolean; readonly before: boolean }> {
   // owr-s1-r5-2: + the Draft / Sent order it was confirmed from (sales/orders/design-records.ts, read through).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({

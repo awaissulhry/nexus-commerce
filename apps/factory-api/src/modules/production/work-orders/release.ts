@@ -14,7 +14,7 @@ import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/
 import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/release/gate'
 import { releaseRevisionInCommand } from '../../product/bom/revisions' // owr-ov-b3 (BLOCKS B9)
 import { checkPassable, passableCodeOf, releaseOverrides, type ReleaseOverrideRights } from '@nexus/factory-domain/production/work-orders/release-overrides'
-import { actorOf, type RequestContext } from '../../../core/context'
+import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
@@ -37,7 +37,8 @@ import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/
 import { unitProblems } from '../print-start/units'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { holdFirstPieces, keepWithoutYes, piecesAskedFor, yesProblemsOf } from '../one-first/yes'
-import { customerAsksProblems, priceYesProblems } from '../print-start/store'
+import { customerAsksProblems, goodsLinesOf, priceYesProblems } from '../print-start/store'
+import { untoldOf } from '../print-start/untold'
 import type { PieceRow } from '../one-first/store'
 
 /**
@@ -192,14 +193,15 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
  * certificate, and what a made-to-measure piece says of itself. `hold`: the release itself holds the
  * first pieces until it ends; who only reads holds nothing.
  */
-export async function orderQuestions(db: FactoryClient | CommandTx, lineIds: readonly string[], revisionId: string | null, day: BusinessDate, hold?: (orderIds: readonly string[]) => Promise<void>): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
-  const orders = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true, order: { select: { number: true } } }, distinct: ['orderId'] })
+export async function orderQuestions(db: FactoryClient | CommandTx, context: OfficeContext, lineIds: readonly string[], revisionId: string | null, day: BusinessDate, hold?: (orderIds: readonly string[]) => Promise<void>): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
+  const orders = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true, companyId: true, partyId: true, order: { select: { number: true } } }, distinct: ['orderId'] })
   await hold?.(orders.map((order) => order.orderId))
   const problems: ExtraProblem[] = []
   const pieces: PieceRow[] = []
-  for (const { orderId, order } of orders) {
+  for (const { orderId, companyId, partyId, order } of orders) {
     // One work order may make several orders: each wish says whose it is.
-    const wishes = [...(await customerAsksProblems(db, orderId)), ...(await priceYesProblems(db, orderId))]
+    const own = (await goodsLinesOf(db, orderId)).filter((line) => lineIds.includes(line.id))
+    const wishes = [...(await customerAsksProblems(db, orderId)), ...(await priceYesProblems(db, orderId)), ...(await untoldOf(db, context, { id: orderId, companyId, partyId }, own))]
     problems.push(...(orders.length === 1 ? wishes : wishes.map((wish) => ({ ...wish, words: `${order.number}: ${wish.words}`, ...(wish.said ? { said: { en: `${order.number}: ${wish.said.en}`, it: `${order.number}: ${wish.said.it}` } } : {}) }))))
     const mine = await piecesAskedFor(db, orderId, lineIds)
     pieces.push(...mine.map(({ piece }) => piece))
@@ -287,7 +289,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, todayOfCommand(tools), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
+    const office = tools.context.audience === 'office' ? tools.context : null // a release by hand is a person's of the office
+    const asked = options.byHand && office && current.kind !== 'REPAIR' ? await orderQuestions(tx, office, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, todayOfCommand(tools), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
     const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
     if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })
