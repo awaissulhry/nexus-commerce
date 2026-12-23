@@ -121,7 +121,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
 async function draftPictureOf(request: FastifyRequest, partyId: string, fileId: string): Promise<{ id: string; originalName: string; visibility: string[] } | null> {
   if (!isUuid(fileId)) return null
   const file = await request.withClient((client) =>
-    client.storedFile.findFirst({ where: { id: fileId, partyId, status: 'AVAILABLE', recordType: { in: ['PortalOrderRequest', 'PortalOrderRequestLine'] }, NOT: { category: 'MEASUREMENTS' } }, select: { id: true, originalName: true, visibility: true, contentType: true, recordType: true, recordId: true } }),
+    client.storedFile.findFirst({ where: { id: fileId, partyId, status: 'AVAILABLE', recordType: { in: ['PortalOrderRequest', 'PortalOrderRequestLine'] }, OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }, select: { id: true, originalName: true, visibility: true, contentType: true, recordType: true, recordId: true } }),
   )
   if (!file || !isPictureType(file.contentType)) return null
   const own =
