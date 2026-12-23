@@ -715,7 +715,7 @@ export async function closeClaimInCommand(tools: CommandTools, claimId: string, 
   const closed = await followDiscrepancies(tools, claim, 'CLOSED', note)
   await closeClaimTasks(tools, claimId, 'CANCELLED')
   tools.audit({ action: 'purchasing.claims.close', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, before: { status: claim.status }, after: { status: 'CLOSED', closeNote: note.trim(), discrepanciesClosed: closed } })
-  tools.emit({ type: 'supplier_claim.closed', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CLOSED', discrepanciesClosed: closed } })
+  tools.emit({ type: 'supplier_claim.closed', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CLOSED', discrepanciesClosed: closed, partyId: claim.partyId } })
 }
 
 /** purchasing.claims.manage: a sent, accepted or rejected claim closed with how it was settled. */

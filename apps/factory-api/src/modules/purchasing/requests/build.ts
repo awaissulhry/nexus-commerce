@@ -4,7 +4,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { readDecisionNote, type SetAsideReason } from '@nexus/factory-domain/planning/decisions'
 import { addDays, suggestionFor, supplyRulesFor, type RoundingStep } from '@nexus/factory-domain/planning/buy'
 import { whyLine } from '@nexus/factory-domain/planning/explain'
-import type { MissingCover } from '@nexus/factory-domain/planning/readiness/missing'
+import type { CoverShare, MissingCover } from '@nexus/factory-domain/planning/readiness/missing'
 import type { PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { decimalOf, QUANTITY_SCALE, toBase, type Uom } from '@nexus/factory-domain/product/units/units'
 import { defaultUnitPrice, estimatedHidesOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -28,7 +28,7 @@ import { approvedSupplierIds, buyFromSource, isApproved, priceIn, sourceFor, sou
 import { QUEUE_STATUS_OF, readShortage, type PurchaseRequestStatus, type ShortageSeen } from '@nexus/factory-domain/purchasing/ask-to-buy/ask-to-buy'
 import { supplierCalendarsFor, type LoadedSupplierCalendar } from '../../../platform/calendars/service'
 import { lyingAt } from '../../inventory/stock-now/lying'
-import { coversOf } from '../../planning/readiness/cover'
+import { coversOf, whoseTurn } from '../../planning/readiness/cover'
 import { livePlanOf } from '../../planning/readiness/service'
 import { thereAt } from '../../planning/readiness/there'
 import { readPurchases, SITE_COLUMNS, type PurchaseRead } from '../../planning/store'
@@ -377,16 +377,31 @@ const materialKey = (raw: Raw): string => `${itemOf(raw)}|${colourOf(raw) ?? ''}
 /** A plan line whose number is counted again when it is read: open, of the newest plan, not fixed by the planner. */
 const countedNow = (raw: Raw): raw is RawPlan => raw.kind === 'PLAN' && raw.run.status === 'DONE' && raw.row.decision === 'OPEN' && raw.row.firmQuantity === null
 
-/** By site: what stands behind each missing material now. One live plan for a site, whatever the number of rows. */
-async function coversFor(db: Reader, raws: readonly Raw[]): Promise<Map<string, Map<string, MissingCover>>> {
+/** By site and material. */
+type BySite<T> = Map<string, Map<string, T>>
+/** What stands behind each missing material now, and for which order it is still to buy. One live plan for a site, whatever the number of rows. */
+async function coversFor(db: Reader, raws: readonly Raw[]): Promise<{ readonly covers: BySite<MissingCover>; readonly turns: BySite<CoverShare[]> }> {
   const asked = raws.filter((raw) => countedNow(raw) || (raw.kind === 'ASKED' && raw.request.status === 'OPEN'))
-  const covers = new Map<string, Map<string, MissingCover>>()
-  if (asked.length === 0) return covers
+  const covers: BySite<MissingCover> = new Map()
+  const turns: BySite<CoverShare[]> = new Map()
+  if (asked.length === 0) return { covers, turns }
   for (const site of await db.site.findMany({ where: { id: { in: [...new Set(asked.map(siteOf))] } }, select: SITE_COLUMNS, orderBy: { id: 'asc' } })) {
     const items = [...new Set(asked.filter((raw) => siteOf(raw) === site.id).map(itemOf))]
-    covers.set(site.id, coversOf(await livePlanOf(db, site), await lyingAt(db, site.id, { itemId: { in: items } })))
+    const live = await livePlanOf(db, site)
+    const found = coversOf(live, await lyingAt(db, site.id, { itemId: { in: items } }))
+    covers.set(site.id, found)
+    turns.set(site.id, whoseTurn(live, found))
   }
-  return covers
+  return { covers, turns }
+}
+
+/** Of a plan line: the orders it is still to buy for, and the first day one of them needs it. What lies here for its check goes to who needs it first. */
+function stillFor(raw: RawPlan, turns: BySite<CoverShare[]>): { readonly orderIds: ReadonlySet<string>; readonly day: BusinessDate } | null {
+  if (!countedNow(raw)) return null
+  const own = new Set(sourcesOf(raw.row.sources).map((source) => source.orderId))
+  const left = (turns.get(siteOf(raw))?.get(materialKey(raw)) ?? []).filter((turn) => decimalOf(turn.toBuy).gt(0) && own.has(turn.orderId))
+  const day = left.map((turn) => turn.day).sort()[0]
+  return day === undefined ? null : { orderIds: new Set(left.map((turn) => turn.orderId)), day }
 }
 
 /** By request: the orders of the same thing for the same site that were written after it was asked for, and still stand. */
@@ -439,19 +454,31 @@ async function replacementsAsked(db: Reader, raws: readonly Raw[]): Promise<Map<
   return new Map(lines.map((line) => [`${line.siteId}|${line.itemId}|${line.itemColourId ?? ''}`, line.claim.party.tradeName ?? line.claim.party.legalName]))
 }
 
-/** What is still to buy of a material, over the plan's lines of it: the first needed first; what came on top since the plan, on the last. */
+/** The day a plan line is needed: the planner's own, else the first day of those it is still to buy for (never before the plan's). */
+function neededOn(raw: RawPlan, turns: BySite<CoverShare[]>): BusinessDate {
+  if (raw.row.firmDate !== null) return dayOf(raw.row.firmDate)!
+  const planned = dayOf(raw.row.needDate)!
+  const still = stillFor(raw, turns)?.day
+  return still !== undefined && still > planned ? still : planned
+}
+
+/** What is still to buy of a material, over the plan's lines of it: what is here or comes covers the first needed first; what came on top since the plan, on the last. */
 function sharesOf(raws: readonly Raw[], covers: ReadonlyMap<string, ReadonlyMap<string, MissingCover>>): Map<string, string> {
   const lines = new Map<string, RawPlan[]>()
   for (const raw of raws) if (countedNow(raw)) lines.set(`${siteOf(raw)}|${materialKey(raw)}`, [...(lines.get(`${siteOf(raw)}|${materialKey(raw)}`) ?? []), raw])
   const shares = new Map<string, string>()
   for (const rows of lines.values()) {
-    let left = decimalOf(covers.get(siteOf(rows[0]!))?.get(materialKey(rows[0]!))?.toBuy ?? '0')
+    const zero = decimalOf('0')
+    const left = decimalOf(covers.get(siteOf(rows[0]!))?.get(materialKey(rows[0]!))?.toBuy ?? '0')
+    const planned = rows.reduce((sum, raw) => sum.plus(decimalOf(raw.row.netQuantity.toString())), zero)
+    let covered = planned.gt(left) ? planned.minus(left) : zero
+    const onTop = left.gt(planned) ? left.minus(planned) : zero
     const byDay = [...rows].sort((a, b) => a.row.needDate.getTime() - b.row.needDate.getTime() || (a.row.id < b.row.id ? -1 : 1))
     byDay.forEach((raw, index) => {
       const own = decimalOf(raw.row.netQuantity.toString())
-      const share = index === byDay.length - 1 || left.lt(own) ? left : own
-      left = left.minus(share)
-      shares.set(raw.row.id, share.toFixed(QUANTITY_SCALE))
+      const taken = covered.gt(own) ? own : covered
+      covered = covered.minus(taken)
+      shares.set(raw.row.id, own.minus(taken).plus(index === byDay.length - 1 ? onTop : zero).toFixed(QUANTITY_SCALE))
     })
   }
   return shares
@@ -483,7 +510,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
       if (need) reorderParts.set(rule.id, { need, position, lines })
     }
   }
-  const covers = await coversFor(db, raws)
+  const { covers, turns } = await coversFor(db, raws)
   const shares = sharesOf(raws, covers)
   const nothingLeft = (raw: Raw): boolean => raw.kind === 'PLAN' && shares.has(raw.row.id) && !decimalOf(shares.get(raw.row.id)!).gt(0)
   const kept = raws.filter((raw) => (raw.kind === 'REORDER' ? reorderParts.has(raw.rule.id) && (!options.triggeredOnly || reorderParts.get(raw.rule.id)!.need.triggered) : !options.triggeredOnly || !nothingLeft(raw)))
@@ -557,7 +584,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
     const forOrders = short !== undefined && decimalOf(short).gt(0) ? asSold(short) : null
     const target =
       raw.kind === 'PLAN'
-        ? addDays(dayOf(raw.row.firmDate ?? raw.row.needDate)!, -(siteRule?.safetyLeadTimeDays ?? 0))
+        ? addDays(neededOn(raw, turns), -(siteRule?.safetyLeadTimeDays ?? 0))
         : raw.kind === 'ASKED'
           ? addDays(dayOf(raw.request.needDate)!, -(siteRule?.safetyLeadTimeDays ?? 0))
           : today
@@ -579,7 +606,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
     let needDate: BusinessDate
     let orderBy: Built['orderBy']
     if (raw.kind !== 'REORDER') {
-      needDate = raw.kind === 'PLAN' ? dayOf(raw.row.firmDate ?? raw.row.needDate)! : dayOf(raw.request.needDate)!
+      needDate = raw.kind === 'PLAN' ? neededOn(raw, turns) : dayOf(raw.request.needDate)!
       const walk = lead === null ? null : orderByDate(calendar, target, lead)
       const date = walk?.date ?? target
       orderBy = { date, leadTimeDays: lead, passed: date < today, closedDaysSkipped: walk?.skipped.length ?? 0 }
@@ -627,7 +654,7 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
             firm: raw.row.firmQuantity !== null,
             setAside: raw.row.decision === 'IGNORED' ? readDecisionNote(raw.row.decisionNote) : null,
             purchaseOrder: raw.row.purchaseOrderLineId ? ((ordered.get(raw.row.purchaseOrderLineId) as PlanPart['purchaseOrder']) ?? null) : null,
-            ...planOrdersOf(raw.row, salesOrders),
+            ...planOrdersOf(raw.row, salesOrders, stillFor(raw, turns)?.orderIds ?? null),
             toBuy: shares.get(raw.row.id) ?? null,
           }
         : null
@@ -689,12 +716,12 @@ export async function buildRequests(db: Reader, raws: readonly Raw[], options: B
 export const planWhy = (row: RequirementRow): string =>
   whyLine({ action: row.action, uom: row.uom, grossQuantity: quantityText(row.grossQuantity), usableStock: quantityText(row.usableStock), heldStock: quantityText(row.heldStock), onOrder: quantityText(row.onOrder), netQuantity: quantityText(row.netQuantity), needDate: dayOf(row.needDate)! })
 
-/** A plan row's orders (their numbers now, else as the run stored them) and work orders (the stored sources). */
-function planOrdersOf(row: RequirementRow, numbers: ReadonlyMap<string, string>): { orders: { id: string; number: string }[]; workOrders: string[] } {
+/** A plan row's orders (their numbers now, else as the run stored them) and work orders (the stored sources). `still`: only those it is still to buy for. */
+function planOrdersOf(row: RequirementRow, numbers: ReadonlyMap<string, string>, still: ReadonlySet<string> | null): { orders: { id: string; number: string }[]; workOrders: string[] } {
   const sources = sourcesOf(row.sources)
   const orders = new Map<string, string>()
-  for (const source of sources) if (source.orderId !== '') orders.set(source.orderId, numbers.get(source.orderId) ?? source.orderNumber)
-  return { orders: [...orders.entries()].map(([id, number]) => ({ id, number })), workOrders: [...new Set(sources.flatMap((source) => source.workOrders))] }
+  for (const source of sources) if (source.orderId !== '' && (still === null || still.has(source.orderId))) orders.set(source.orderId, numbers.get(source.orderId) ?? source.orderNumber)
+  return { orders: [...orders.entries()].map(([id, number]) => ({ id, number })), workOrders: [...new Set(sources.filter((source) => still === null || still.has(source.orderId)).flatMap((source) => source.workOrders))] }
 }
 
 export type { MaterialRow, RawAsked, RequirementRow, RuleRow, RunRow, SupplierRow }
