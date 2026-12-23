@@ -1,3 +1,4 @@
+import { saidReturn } from '@nexus/factory-domain/sales/returns/find'
 import { parseScanId, SCAN_TYPES, splitAsPrinted, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
 import { findAmong, foldWords, type FindText } from './find-list'
@@ -194,7 +195,7 @@ export function paletteResults(query: string, source: PaletteSource): PaletteRes
     } else results.push({ kind: 'label-refused', id: `label:${compactOf(trimmed)}`, problem: read.problem, text: trimmed.toUpperCase(), type: TYPE_BY_CODE.get(compactOf(trimmed).slice(0, 2)) ?? null })
     return results
   }
-  const exact = records?.state === 'ready' ? records.hits.filter((hit) => hit.match === 'number' && sameNumber(hit, trimmed)) : []
+  const exact = records?.state === 'ready' ? records.hits.filter((hit) => hit.match === 'number' && (sameNumber(hit, trimmed) || (hit.recordType === 'ReturnAuthorisation' && saidReturn(trimmed) !== null /* "Return #4", as its parcel says */))) : []
   if (exact.length > 0) for (const record of exact) results.push({ kind: 'record', id: `record:${record.recordType}:${record.recordId}`, record, group: 'exact' })
   // A number nobody has is said only once it was looked for (or where the palette has no record search at all).
   else if (/\d/.test(trimmed) && (source.records == null || waiting || records?.state === 'ready')) results.push({ kind: 'number', id: `number:${trimmed}`, text: trimmed, looking: waiting })

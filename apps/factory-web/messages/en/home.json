@@ -129,6 +129,7 @@
       "SUPPLIER_INVOICE_YES": "Suppliers’ invoices waiting for your yes",
       "MAIL_STOPPED": "No mail leaves the factory",
       "FINAL_INSPECTION": "Garments that wait for their final inspection",
+      "RETURN_TO_INSPECT": "Returned goods that wait to be looked at",
       "YES_AGAIN": "Your requests that must be asked again"
     },
     "severity": {
@@ -797,6 +798,10 @@
       "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
       "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
       "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory.",
+      "RETURN_TO_INSPECT.HERE_one": "{customer}, return {number}: {count} piece is here and waits to be looked at.",
+      "RETURN_TO_INSPECT.HERE_other": "{customer}, return {number}: {count} pieces are here and wait to be looked at.",
+      "RETURN_TO_INSPECT.blocks": "The customer gets no answer before somebody looked at them.",
+      "why.RETURN_TO_INSPECT.sales_returns_inspect": "You look at returned goods at this site, for this customer.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",

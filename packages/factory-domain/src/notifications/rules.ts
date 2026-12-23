@@ -329,6 +329,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },
+  'notifications.returns.here': { en: '{customer}: the goods of return {record} are here ({pieces})', it: '{customer}: la merce del reso {record} è arrivata ({pieces})' },
+  'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here ({pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})' },
   'notifications.returns.customerAsks': { en: '{customer} wants to send something back: {record}', it: '{customer} vuole restituire qualcosa: {record}' },
   'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
   'notifications.orders.customerRefusedPrice': { en: '{customer} finds the price of {record} too high: it waits on us', it: '{customer} trova troppo alto il prezzo di {record}: ora tocca a noi' },

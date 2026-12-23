@@ -147,7 +147,8 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 3; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the RMA number ·
           // its customer in plain words · ONE pill · Receive goods · ⋯ (today's lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
           title: <span className="fw-q-code">{rma.number}</span>,
-          ref: rma.party?.legalName ?? '—',
+          // As its parcel says it: "Seed Customer · #4".
+          ref: [rma.party?.legalName ?? '—', rma.customerNumber].filter(Boolean).join(' · '),
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).

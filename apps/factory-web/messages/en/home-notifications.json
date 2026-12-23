@@ -538,6 +538,8 @@
         "freeBaskets": "{record}: {title} left. Baskets free now: {count}"
       },
       "returns": {
+        "here": "{customer}: the goods of return {record} are here ({pieces})",
+        "notHere": "{customer}: a mistake, the goods of return {record} are not here ({pieces})",
         "customerAsks": "{customer} wants to send something back: {record}"
       }
     },

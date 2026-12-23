@@ -197,6 +197,10 @@
       "message": "Nessun reso aperto con questo codice.",
       "fix": "Metti da parte il collo e avvisa il servizio clienti."
     },
+    "SEVERAL": {
+      "message": "Più clienti hanno un reso aperto con questo numero.",
+      "fix": "Scansiona il codice sul foglio nella scatola, o aprilo dall’elenco sul telefono del magazzino."
+    },
     "CHANGED": {
       "message": "Il reso è cambiato nel frattempo.",
       "fix": "È stato riletto: controlla le righe e invia di nuovo."
