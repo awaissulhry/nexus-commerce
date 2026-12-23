@@ -1,0 +1,81 @@
+import type { Permission } from '../../core/permissions'
+import { WORKORDERS_MANAGE, WORKORDERS_RELEASE } from '../../production/work-orders/permissions'
+import type { EstimateStatus } from '../repairs-depth/rules'
+import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP } from './permissions'
+import type { RepairStage, SafetyState } from './rules'
+
+/**
+ * WHOSE TURN IS IT WITH A REPAIR: the one act of ours that brings the garment on, and the right it takes. The page's big button and the rows of
+ * Today ask here, so nobody has to find a repair by chance. Null: nobody of ours acts now — the garment is on its way to us, the customer has the
+ * estimate, the floor is sewing, the work order is on hold (Today has a row of its own for that), or the repair is over.
+ *
+ *   ESTIMATE    the garment is here, nobody agreed on the work yet
+ *   DECLINED    the customer said no to the price: send it back, or make a new estimate
+ *   MAKE_ORDER  the work is agreed (said on a return, asked by a fitting, approved; or more work was found after the repair): no work order yet
+ *   RELEASE     the work order is a draft: nobody on the floor sees it
+ *   START       the work order is on the floor, and the repair does not say so
+ *   FINISH      the work order is done, and the repair does not say so
+ *   CHECK       repaired: its safety check is not signed since
+ *   FAILED      it failed the check: back into repair, or scrap
+ *   SEND        ready to go back to its customer
+ */
+export const REPAIR_TURNS = ['ESTIMATE', 'DECLINED', 'MAKE_ORDER', 'RELEASE', 'START', 'FINISH', 'CHECK', 'FAILED', 'SEND'] as const
+export type RepairTurn = (typeof REPAIR_TURNS)[number]
+
+export interface RepairTurnFacts {
+  readonly stage: RepairStage
+  /** Its work order that is not cancelled. */
+  readonly workOrder: { readonly status: string } | null
+  readonly safety: SafetyState
+  /** "We repair it" was said on its return, or a fitting asked for it: nobody waits for an estimate unless one was begun. */
+  readonly agreed: boolean
+  /** The newest estimate that is not withdrawn. */
+  readonly estimate: EstimateStatus | null
+  /** Back in repair after it was repaired. */
+  readonly rework: boolean
+}
+
+const ON_FLOOR: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED']
+const DONE: readonly string[] = ['COMPLETED', 'CLOSED']
+
+const orderTurn = (workOrder: RepairTurnFacts['workOrder']): RepairTurn | null => {
+  if (!workOrder) return 'MAKE_ORDER'
+  if (workOrder.status === 'DRAFT') return 'RELEASE'
+  return ON_FLOOR.includes(workOrder.status) ? 'START' : null
+}
+
+export function repairTurnOf(facts: RepairTurnFacts): RepairTurn | null {
+  switch (facts.stage) {
+    case 'RECEIVED':
+      if (facts.estimate === 'DECLINED') return 'DECLINED'
+      if (facts.estimate === 'SENT') return null
+      if (facts.workOrder) return orderTurn(facts.workOrder)
+      return facts.estimate === 'ACCEPTED' || (facts.agreed && facts.estimate === null) ? 'MAKE_ORDER' : 'ESTIMATE'
+    case 'ESTIMATED':
+      return facts.estimate === 'DECLINED' ? 'DECLINED' : facts.estimate === 'DRAFT' ? 'ESTIMATE' : null
+    case 'APPROVED':
+      return orderTurn(facts.workOrder)
+    case 'IN_REPAIR':
+      if (!facts.workOrder) return 'MAKE_ORDER'
+      if (facts.workOrder.status === 'DRAFT') return 'RELEASE'
+      if (!DONE.includes(facts.workOrder.status)) return null
+      return facts.rework ? 'MAKE_ORDER' : 'FINISH'
+    case 'REPAIRED':
+      return facts.safety === 'FAILED' ? 'FAILED' : facts.safety === 'NOT_CHECKED' || facts.safety === 'OUTDATED' ? 'CHECK' : 'SEND'
+    default:
+      return null
+  }
+}
+
+/** The rights any one of which acts on the turn. */
+export const REPAIR_TURN_RIGHTS: Readonly<Record<RepairTurn, readonly Permission[]>> = Object.freeze({
+  ESTIMATE: [SALES_REPAIRS_MANAGE],
+  DECLINED: [SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP],
+  MAKE_ORDER: [WORKORDERS_MANAGE],
+  RELEASE: [WORKORDERS_RELEASE],
+  START: [SALES_REPAIRS_MANAGE],
+  FINISH: [SALES_REPAIRS_MANAGE],
+  CHECK: [SALES_REPAIRS_CHECK],
+  FAILED: [SALES_REPAIRS_MANAGE],
+  SEND: [SALES_REPAIRS_SHIP],
+})

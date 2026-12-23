@@ -139,10 +139,12 @@ describe('the dialogs’ drafts and what they send', () => {
     const repair = (over: object) => ({ stage: 'RECEIVED', workOrder: null, safety: { required: true, state: 'NOT_CHECKED' }, source: { returnLine: null, complaint: null }, ...over }) as unknown as Parameters<typeof nextRepairAct>[0]
     const order = (status: string) => ({ workOrder: { id: 'w', number: 'WO-1', status } })
     const fromReturn = { source: { returnLine: { id: 'l' }, complaint: null } }
-    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), true), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
+    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), 'DRAFT'), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
     const done = (required: boolean, state: string) => nextRepairAct(repair({ stage: 'REPAIRED', safety: { required, state } }))
     expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
     expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
+    // Nobody of ours acts: what the page waits for. The customer said no: back it goes. More work was found: a new work order.
+    expect([nextRepairAct(repair({ stage: 'ESTIMATED' }), 'SENT'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') })), nextRepairAct(repair({ stage: 'ESTIMATED' }), 'DECLINED'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('COMPLETED'), reworkRound: true }))]).toEqual(['approve', 'finishRepair', 'ship', 'makeWorkOrder'])
     expect(nextRepairAct(repair({ fitting: { profileId: 'p' } }))).toBe('makeWorkOrder')
     const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[] } = {}) =>
       ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]

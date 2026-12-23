@@ -7,6 +7,7 @@ import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { newestOf } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
@@ -63,7 +64,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
   }
-  const next = nextRepairAct(repair, (model.estimate?.value?.estimates.length ?? 0) > 0)
+  const next = nextRepairAct(repair, newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null)
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }

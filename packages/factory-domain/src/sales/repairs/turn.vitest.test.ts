@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { REPAIR_TURN_RIGHTS, REPAIR_TURNS, repairTurnOf, type RepairTurnFacts } from './turn'
+
+const turn = (over: Partial<RepairTurnFacts>) => repairTurnOf({ stage: 'RECEIVED', workOrder: null, safety: 'NOT_CHECKED', agreed: false, estimate: null, rework: false, ...over })
+const order = (status: string) => ({ workOrder: { status } })
+
+describe('whose turn it is with a repair', () => {
+  it('from the garment on the table to the floor: the estimate, the work order, its release, then the floor sews', () => {
+    expect([turn({ stage: 'AWAITING_GOODS' }), turn({}), turn({ estimate: 'DRAFT', agreed: true })]).toEqual([null, 'ESTIMATE', 'ESTIMATE'])
+    // Said on a return, or asked by a fitting: no estimate is waited for.
+    expect([turn({ agreed: true }), turn({ stage: 'APPROVED' }), turn({ estimate: 'ACCEPTED' })]).toEqual(['MAKE_ORDER', 'MAKE_ORDER', 'MAKE_ORDER'])
+    // The customer has it; they said no.
+    expect([turn({ estimate: 'SENT' }), turn({ stage: 'ESTIMATED', estimate: 'SENT' }), turn({ stage: 'ESTIMATED' }), turn({ stage: 'ESTIMATED', estimate: 'DECLINED' }), turn({ stage: 'ESTIMATED', estimate: 'DRAFT' })]).toEqual([null, null, null, 'DECLINED', 'ESTIMATE'])
+    expect([turn({ stage: 'APPROVED', ...order('DRAFT') }), turn({ stage: 'APPROVED', ...order('ON_HOLD') }), turn({ agreed: true, ...order('RELEASED') }), turn({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') })]).toEqual(['RELEASE', null, 'START', null])
+  })
+
+  it('from the last stitch to the customer: repaired, checked, sent; more work found makes a new order', () => {
+    expect(turn({ stage: 'IN_REPAIR', ...order('COMPLETED') })).toBe('FINISH')
+    expect(turn({ stage: 'IN_REPAIR', ...order('COMPLETED'), rework: true })).toBe('MAKE_ORDER')
+    expect((['NOT_CHECKED', 'OUTDATED', 'FAILED', 'PASSED', 'NOT_REQUIRED'] as const).map((safety) => turn({ stage: 'REPAIRED', safety }))).toEqual(['CHECK', 'CHECK', 'FAILED', 'SEND', 'SEND'])
+    expect([turn({ stage: 'SHIPPED' }), turn({ stage: 'CANCELLED' })]).toEqual([null, null])
+  })
+
+  it('every turn has the right of its own act', () => {
+    for (const each of REPAIR_TURNS) expect(REPAIR_TURN_RIGHTS[each].length, each).toBeGreaterThan(0)
+  })
+})
