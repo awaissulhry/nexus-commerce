@@ -414,7 +414,8 @@ describe('a wish of the customer that nobody settled, by every door that starts 
   it('"Make the rest" asks', async () => {
     const id = await order()
     const { piece } = await started(id)
-    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    // The piece is not made: they say yes all the same, with a reason.
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES', override: { reason: 'Made-up: they saw a picture', codes: ['FIRST_NOT_MADE'] } })
     const wish = await asks(id, 'CANCEL')
     const rest = `/production/orders/${id}/make-the-rest`
     const no = await call('manager', 'POST', rest, {})

@@ -35,16 +35,21 @@ export interface Door {
   readonly overrides?: readonly OrderWarningKind[] | null | undefined
 }
 
-/** Garments among those that leave now that have no label yet (production/serials/owed: the one count of every page). */
-export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces?: Door['pieces']): Promise<number> {
-  const { total, lines } = await labelsOwedOn(tx, { shipmentId })
-  if (!pieces || total === 0) return total
-  const cellOf = new Map((await tx.shipmentLine.findMany({ where: { id: { in: pieces.map((piece) => piece.shipmentLineId) } }, select: { id: true, workOrderSizeId: true } })).map((line) => [line.id, line.workOrderSizeId]))
-  return lines.reduce((sum, line) => {
-    const own = pieces.filter((piece) => cellOf.get(piece.shipmentLineId) === line.workOrderSizeId)
-    if (line.tracking === 'SERIAL') return sum + line.serials.filter((serial) => own.some((piece) => piece.serials.includes(serial.serial))).length
-    return sum + owedAmong(line.owed, own.reduce((count, piece) => count + piece.quantity, 0))
-  }, 0)
+/** Garments among those that leave now that have no label yet, and those whose label nobody looked at (production/serials/owed: the one count of every page). */
+export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces?: Door['pieces']): Promise<{ readonly owed: number; readonly toLook: number }> {
+  const { lines } = await labelsOwedOn(tx, { shipmentId })
+  if (lines.every((line) => line.owed === 0 && line.toLook === 0)) return { owed: 0, toLook: 0 }
+  const rows = await tx.shipmentLine.findMany({ where: { shipmentId, ...(pieces ? { id: { in: pieces.map((piece) => piece.shipmentLineId) } } : {}) }, select: { id: true, workOrderSizeId: true, quantity: true } })
+  const sum = (counts: readonly number[]) => counts.reduce((all, count) => all + count, 0)
+  const each = lines.map((line) => {
+    const own = rows.filter((row) => row.workOrderSizeId === line.workOrderSizeId)
+    const going = pieces?.filter((piece) => own.some((row) => row.id === piece.shipmentLineId)) ?? null
+    const garments = sum(going ? going.map((piece) => piece.quantity) : own.map((row) => row.quantity))
+    const among = (serials: readonly { readonly serial: string }[]) => serials.filter((serial) => going === null || going.some((piece) => piece.serials.includes(serial.serial))).length
+    if (line.tracking === 'SERIAL') return { owed: among(line.serials), toLook: among(line.looks) }
+    return { owed: going === null ? line.owed : owedAmong(line.owed, garments), toLook: owedAmong(line.toLook, garments) }
+  })
+  return { owed: sum(each.map((line) => line.owed)), toLook: sum(each.map((line) => line.toLook)) }
 }
 
 /** The boxes whose printed label is not true any more: printed on a printer or as a PDF, and due again since. */
@@ -69,7 +74,8 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
     : undefined
   // First what nobody passes: a rule of the market the goods go to. Then nobody answers a question for nothing (withGateRecords keeps the refusal).
   await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
-  const labels = labelsOwedCheck(await labelsOwedAtDoor(tx, shipment.id, door.pieces))
+  const { owed, toLook } = await labelsOwedAtDoor(tx, shipment.id, door.pieces)
+  const labels = labelsOwedCheck(owed, toLook)
   const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment)) : null
   const stops = inDoorOrder([
     ...(await lawPapersChecks(tx, shipment.id, { ...door.law, styleIds })),
