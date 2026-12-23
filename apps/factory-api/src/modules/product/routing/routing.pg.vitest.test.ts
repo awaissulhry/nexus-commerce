@@ -197,7 +197,7 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
     // release answers the override kit's 409 — each stop `override/<CODE>` — and nothing is released without one.
     const refusal = await refused('companyA', 'POST', `${revisionUrl(jacket2, draft2)}/release`, { version: 1 }, 409)
     expect(refusal).toMatchObject({ code: 'conflict' })
-    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: 'override/NO_STEPS', message: 'The routing has no operation yet.' }]))
+    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: 'override/NO_STEPS', message: 'The routing has no operation yet.', words: { en: 'Its route has no department.', it: 'Il suo percorso non ha nessun reparto.' } }]))
     expect((refusal.issues as Json[]).every((issue) => String(issue.path).startsWith('override/'))).toBe(true)
 
     routing = (await ok('companyA', 'POST', url, { version: 1, operations: [{ operationId: CUT }, { operationId: SEW, standardMinutes: '90.12345' }] }, 201)).routing
