@@ -30,10 +30,14 @@ const orderP2 = newId()
 const quote = newId()
 const askPrice = newId()
 const askStock = newId()
+const decider = newId()
+const asker = newId()
 /** Typed about money: in no answer for who may not read it, whichever field holds it. */
 const TYPED = 'made-up words of money'
 /** Typed about something else: read as before. */
 const OTHER = 'made-up words of a date'
+/** Typed about an order's margin: read by who reads margins. */
+const MARGIN = 'made-up words of a margin'
 
 const ROWS = {
   payment: { action: 'orders.scheduleReopened', type: 'SalesOrder', id: orderP1, before: { status: 'PAID' }, after: { status: 'OPEN', words: TYPED }, reason: TYPED },
@@ -46,20 +50,27 @@ const ROWS = {
   quoteNo: { action: 'quotes.reject', type: 'Quote', id: quote, before: null, after: { status: 'DRAFT' }, reason: TYPED },
   paymentP2: { action: 'orders.scheduleReopened', type: 'SalesOrder', id: orderP2, before: { status: 'PAID' }, after: { status: 'OPEN' }, reason: TYPED },
   priceNoP2: { action: 'orders.priceApprovalNo', type: 'SalesOrder', id: orderP2, before: null, after: {}, reason: TYPED },
+  changeNo: { action: 'orders.changeTurnedDown', type: 'SalesOrder', id: orderP1, before: null, after: { taskId: askPrice, reason: TYPED, putBack: 'POST /made-up' }, reason: null },
+  quoteBack: { action: 'quotes.reopen', type: 'Quote', id: quote, before: null, after: { status: 'DRAFT' }, reason: TYPED },
+  margin: { action: 'orders.marginTarget', type: 'SalesOrder', id: orderP1, before: null, after: {}, reason: MARGIN },
+  // Asked by the act that confirms the order: a payment by its record, not by the act's name.
+  depositAsked: { action: 'orders.confirm', type: 'DepositRequest', id: newId(), before: null, after: { status: 'OPEN', note: TYPED }, reason: null },
+  bankAccount: { action: 'payments.bank.addAccount', type: 'BankAccount', id: newId(), before: null, after: { note: TYPED }, reason: null },
 } as const
 type Name = keyof typeof ROWS
 const NAMES = Object.keys(ROWS) as Name[]
 const ids = Object.fromEntries(NAMES.map((name) => [name, newId()])) as Record<Name, string>
-const PAYMENTS: readonly Name[] = ['payment', 'paymentP2']
+const PAYMENTS: readonly Name[] = ['payment', 'paymentP2', 'depositAsked']
 const without = (list: readonly Name[], out: readonly Name[]): Name[] => list.filter((name) => !out.includes(name)).sort()
 
 const grant = (permissions: readonly string[], companies: Grant['companies'] = 'all', parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies, sites: 'all', parties })
-const session = (...grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: person, grants })
+const by = (actorId: string, ...grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: tenant, actorId, grants })
+const session = (...grants: Grant[]): SessionContext => by(person, ...grants)
 const as = (role: string): SessionContext => {
   const template = templateOf(role)!
   return session(grant([...template.permissions, ...template.grains.map((grain) => grainPermission(grain))]))
 }
-const READS = ['audit.read', 'threads.read', 'orders.view'] as const
+const READS = ['audit.read', 'threads.read', 'orders.view', 'approvals.view', 'quotes.view'] as const
 const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries(['admin', 'buyer', 'production_manager', 'read_only', 'sales', 'finance', 'owner'].map((role) => [role, as(role)])),
   'log-only': session(grant(READS)),
@@ -68,6 +79,8 @@ const SESSIONS: Record<string, SessionContext> = {
   // The whole log, but the order in hand for customer P1 only; and at company B only.
   'hand-p1': session(grant(READS), grant(['orders.manage'], 'all', [P1])),
   'hand-b': session(grant(READS), grant(['orders.manage'], [companyB])),
+  'who-asked': by(asker, grant(READS)),
+  'who-decided': by(decider, grant(READS)),
   // Customer P1 alone, the order in hand.
   'rep-p1': session(grant([...READS, 'orders.manage'], 'all', [P1])),
 }
@@ -89,6 +102,7 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   await db.admin.query('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [tenant, 'money-words'])
   await db.admin.query('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3), ($4, $2, $5, $5)', [companyA, tenant, 'mw-a', companyB, 'mw-b'])
+  await db.admin.query(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'MW-P1', 'ORGANISATION', 'Made-up customer one', '{CUSTOMER}'), ($3, $2, 'MW-P2', 'ORGANISATION', 'Made-up customer two', '{CUSTOMER}')`, [P1, tenant, P2])
   await db.admin.query('BEGIN')
   try {
     // Planted without their customer, style and rule rows: the walls read the record's own row.
@@ -98,10 +112,17 @@ beforeAll(async () => {
     }
     for (const [id, kind, type, record] of [[askPrice, 'SALES_ORDER', 'SalesOrder', orderP1], [askStock, 'STOCK_ADJUSTMENT', 'StockAdjustment', newId()]]) {
       await db.admin.query(
-        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId")
-         VALUES ($1, $2, $3, $4, $5, $6, 'Made-up request', '{"changes":[]}', repeat('a', 64), $7, $8)`,
-        [id, tenant, kind, type, record, companyA, newId(), newId()],
+        `INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", "approverUserId", status, "decidedAt", "decidedById", "rejectReasonCode", "rejectReason")
+         VALUES ($1, $2, $3, $4, $5, $6, 'Made-up request', '{"changes":[]}', repeat('a', 64), $7, $8, 'REJECTED', now(), $8, 'OTHER', $9)`,
+        [id, tenant, kind, type, record, companyA, asker, decider, TYPED],
       )
+      for (const [action, by, mins] of [['REQUESTED', asker, 9], ['REJECTED', decider, 8]]) {
+        await db.admin.query(
+          `INSERT INTO "ApprovalEvent" (id, "tenantId", "companyId", "taskId", "recordType", "recordId", action, "byId", at, words, "reasonCode")
+           VALUES ($1, $2, $3, $4, $5, $6, $7::"ApprovalEventAction", $8, now() - make_interval(mins => $9), $10, $11)`,
+          [newId(), tenant, companyA, id, type, record, action, by, mins, TYPED, action === 'REJECTED' ? 'OTHER' : null],
+        )
+      }
     }
     await db.admin.query('COMMIT')
   } catch (error) {
@@ -182,10 +203,17 @@ describe('payments and typed words of money, at every door of the log', () => {
     expect(of('quoteAsk').after).toEqual({ status: 'PENDING_APPROVAL' })
     expect(of('datePassed')).toMatchObject({ reason: OTHER, after: { overridden: { codes: ['DATE_TOO_EARLY'], reason: OTHER } } })
     expect(of('stockAsk')).toMatchObject({ reason: OTHER })
+    expect(of('changeNo').after).toEqual({ taskId: askPrice, putBack: 'POST /made-up' })
+    expect(of('quoteBack')).toMatchObject({ reason: null, after: { status: 'DRAFT' } })
+    // Who changed a setting of the company, and when, is everybody's row: without its values.
+    expect(of('bankAccount')).toMatchObject({ action: 'payments.bank.addAccount', after: null })
+    expect(of('margin').reason).toBeNull()
+    const reasonOf = async (who: string) => (await entries(who, '/audit?limit=200')).rows.find((row) => row.id === ids.margin)!.reason
+    expect([await reasonOf('order-in-hand'), await reasonOf('owner'), await reasonOf('finance')]).toEqual([null, MARGIN, MARGIN])
   })
 
   it("one order's history and its timeline: by the customer of the order", async () => {
-    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'datePassed'], [])
+    const all: Name[] = without(['payment', 'priceNo', 'creditPassed', 'datePassed', 'changeNo', 'margin'], [])
     const held = without(all, PAYMENTS)
     for (const read of [order, timeline]) {
       expect(await read('log-only', orderP1), read.name).toEqual({ rows: held, typed: false })
@@ -201,6 +229,22 @@ describe('payments and typed words of money, at every door of the log', () => {
 
   it('in the whole log a row that names no customer is read by who holds the right for every customer there', async () => {
     for (const who of ['hand-p1', 'hand-b']) expect(await doors(who), who).toEqual({ rows: without(NAMES, PAYMENTS), typed: false })
+  })
+
+  it("a request about a price: its page and its record's history keep the line, and the words for who asked, who decides and who reads prices", async () => {
+    type Task = { task: { status: string; decided: { reason: string | null; reasonCode: string | null }; history: { action: string; words: string | null }[] } }
+    const page = async (who: string) => {
+      const [one, history] = [await get(who, `/approvals/tasks/${askPrice}`), await get(who, `/approvals/history/SalesOrder/${orderP1}`)]
+      expect([one.statusCode, history.statusCode], `${who}: ${one.body} ${history.body}`).toEqual([200, 200])
+      const { task } = one.json() as Task
+      const { lines } = history.json() as { lines: Task['task']['history'] }
+      expect(task.status, who).toBe('REJECTED')
+      expect(task.decided.reasonCode, who).toBe('OTHER')
+      expect(lines.map((line) => line.action), who).toEqual(['REJECTED', 'REQUESTED'])
+      return [task.decided.reason, ...task.history.map((line) => line.words), ...lines.map((line) => line.words)]
+    }
+    for (const who of ['log-only', 'print-right', 'hand-b']) expect(await page(who), who).toEqual([null, null, null, null, null])
+    for (const who of ['order-in-hand', 'sales', 'hand-p1', 'rep-p1', 'who-asked', 'who-decided']) expect(await page(who), who).toEqual([TYPED, TYPED, TYPED, TYPED, TYPED])
   })
 
   it('the two lists of rights are those of the order (sales/orders/money-waits)', () => {

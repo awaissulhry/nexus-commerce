@@ -100,7 +100,7 @@ async function historyReach(client: Reader, actor: Actor, whole: readonly string
   return (companyId) => (companyId === null ? noCompany : reachedAt(companyId))
 }
 /** Any right of the person over the record of a history (null: no record of ours). */
-async function recordReach(client: Reader, actor: Actor, recordType: string, recordId: string): Promise<RecordReach | null> {
+export async function recordReach(client: Reader, actor: Actor, recordType: string, recordId: string): Promise<RecordReach | null> {
   if (!isUuid(recordId) || !actor.tenantId) return null
   // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
   // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
