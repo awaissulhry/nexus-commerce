@@ -325,6 +325,10 @@ describe('every case draws in the floor\'s three languages', () => {
     // At the printer already: it can not be called back.
     expect(html('opened-again-sent')).toContain('Throw it away, also if it comes out only now')
   })
+  it('garments without a label are said while they go in and when the box is closed; not on a box that somebody else packs', () => {
+    const at = (id: string) => draw(createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model, owed: 'OWED-CARD' } as never), 'en').includes('OWED-CARD')
+    expect(['full', 'done', 'taken'].map(at)).toEqual([true, true, false])
+  })
   it('two labels may come out: the page says which one is right', () => {
     // The printer prints them one after the other. Never by the weight: the label does not print it unless somebody chose it.
     expect(html('two-labels')).toContain('Two labels may come out. The last one is the right one.')

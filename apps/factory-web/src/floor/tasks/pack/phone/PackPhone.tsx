@@ -13,6 +13,7 @@ import { basketNameOf } from '../../../basket/model'
 import { MediaWindow } from '../../../basket/help/view/MediaWindow'
 import { mediaName } from '../../../basket/help/model'
 import { floorNumber } from '../../../format'
+import { LabelsOwedFloor } from '../../../labels-owed/LabelsOwedFloor'
 import { onlineFirst } from '../../../queue/online-first'
 import { readScan } from '../../../scan/scan-model'
 import { stepKey } from '../../machine/api'
@@ -768,6 +769,7 @@ export function PackPhone() {
   return (
     <BoxView
       camera={zxingCamera}
+      owed={shipmentId && page && (page.box.status === 'DRAFT' || page.box.status === 'PACKED') ? <LabelsOwedFloor api={api} on={{ shipmentId }} language={floorLocale} version={page.bench.shipment.version} onChanged={() => void read()} /> : null}
       onAction={onAction}
       onFrame={onFrame}
       model={{
