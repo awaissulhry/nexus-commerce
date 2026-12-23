@@ -174,6 +174,7 @@
   },
   "late": {
     "byLaw": "nessun giorno concordato: 30 giorni, come dice la legge",
+    "weCount": "nessun giorno concordato: contiamo 30 giorni",
     "approved": "Qualcuno ha detto sì a questo sollecito. Parte quando i solleciti sono accesi.",
     "call": "Il prossimo passo è una telefonata. Scrivi cosa hanno detto nella pagina dei solleciti.",
     "days_one": "1 giorno di ritardo",
@@ -204,7 +205,7 @@
       "SWITCHED_OFF": "I solleciti sono spenti.",
       "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura.",
       "SAID_PAID": "Dicono di aver pagato. Cerca i soldi e rispondi.",
-      "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta."
+      "SENT_TODAY": "Oggi è già partito un sollecito, o aspetta di partire. Uno al giorno basta."
     },
     "write": "Scrivi un sollecito",
     "notDue": "Altri {amount} non sono ancora scaduti. Il sollecito non li chiede.",
@@ -395,7 +396,7 @@
     "PRESSED_ALREADY": "Qualcuno l’ha appena premuta: sta partendo.",
     "PRICE_TO_FOLLOW": "Una riga non ha ancora il prezzo.",
     "SEEN_CHANGED": "L’importo è cambiato da quando hai guardato. Guardala di nuovo.",
-    "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta.",
+    "SENT_TODAY": "Oggi è già partito un sollecito, o aspetta di partire. Uno al giorno basta.",
     "SOFT_LOCKED": "Il mese è chiuso. Apri la bozza e scrivi perché ci entra.",
     "SWITCHED_OFF": "I solleciti sono spenti.",
     "VERSION": "Qualcuno l’ha appena cambiata. Guardala di nuovo."

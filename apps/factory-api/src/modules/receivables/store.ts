@@ -12,6 +12,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, typ
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { depositsToCarry } from '../payments/deposit-money'
+import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;
@@ -261,24 +262,28 @@ type ReminderMail = Pick<KnownReminder, 'mail' | 'leftOn'>
  */
 export async function reminderMailsOf(db: Reader, reminders: readonly Pick<ReminderRow, 'id' | 'status' | 'action' | 'sentAt'>[]): Promise<Map<string, ReminderMail>> {
   const sent = reminders.filter((row) => row.status === 'SENT' && row.action === 'EMAIL')
-  const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { recordId: true, status: true, sentAt: true, failureCode: true } })
-  return new Map(
-    sent.flatMap((row): [string, ReminderMail][] => {
-      // The newest: a mail that failed may have been sent again.
-      const mail = mails.filter((entry) => entry.recordId === row.id).at(-1)
-      if (!mail) return []
-      if (mail.status === 'QUEUED' || mail.status === 'SENDING') return [[row.id, { mail: 'WAITS' }]]
-      // No answer came: it may have arrived. A person decides; it is never asked again by itself.
-      if (mail.status === 'FAILED' && mail.failureCode === 'NOT_SURE') return []
-      if (mail.status === 'FAILED' || mail.status === 'BOUNCED' || mail.status === 'WITHDRAWN') return [[row.id, { mail: 'NOT_HEARD' }]]
+  const mails = sent.length === 0 ? [] : await db.emailOutbound.findMany({ where: { recordType: 'PaymentReminder', recordId: { in: sent.map((row) => row.id) } }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, status: true, sentAt: true, failureCode: true, to: true, cc: true, bcc: true } })
+  const known = new Map<string, ReminderMail>()
+  for (const row of sent) {
+    // The newest: a mail that failed may have been sent again.
+    const mail = mails.filter((entry) => entry.recordId === row.id).at(-1)
+    if (!mail) continue
+    if (mail.status === 'QUEUED' || mail.status === 'SENDING') known.set(row.id, { mail: 'WAITS' })
+    // No answer came: it may have arrived. A person decides; it is never asked again by itself.
+    else if (mail.status === 'FAILED' && mail.failureCode === 'NOT_SURE') continue
+    // One of several addresses was wrong: who got it is not asked the same again. The mail says so, and goes to the corrected address only.
+    else if (mail.status === 'FAILED' || mail.status === 'WITHDRAWN' || (mail.status === 'BOUNCED' && !(await reachedSomebody(db, mail)))) known.set(row.id, { mail: 'NOT_HEARD' })
+    else {
       const leftOn = mail.sentAt ? businessDate(mail.sentAt) : null
-      return leftOn && row.sentAt && leftOn > businessDate(row.sentAt) ? [[row.id, { leftOn }]] : []
-    }),
-  )
+      if (leftOn && row.sentAt && leftOn > businessDate(row.sentAt)) known.set(row.id, { leftOn })
+    }
+  }
+  return known
 }
 
-export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'>, mail?: ReminderMail): KnownReminder => ({
+export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'> & { readonly sentAt?: Date | null }, mail?: ReminderMail): KnownReminder => ({
   ...mail,
+  ...(row.sentAt ? { sentOn: businessDate(row.sentAt) } : {}),
   id: row.id,
   level: row.level,
   status: row.status as ReminderStatus,

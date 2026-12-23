@@ -29,12 +29,19 @@ export const companyEInvoicingSchema = z.object({
   sendWithinDays: z.number(),
   /** The company's accountant gives the invoices to the tax office, not the app. */
   accountantSends: z.boolean().optional(),
+  /** What has its number and is not at the tax office: at the press for the accountant a person says who gives these in. */
+  notSent: z.object({ count: z.number(), numbers: z.array(z.string()) }).nullable().optional(),
   testSent: z.number(),
   simulateOptions: z.array(z.object({ outcome: z.enum(SIMULATED_OUTCOMES) })),
   rules: z.object({ selfInvoicesOn: z.boolean() }),
   can: z.object({ manage: z.boolean(), switchRules: z.boolean() }),
 })
 export type CompanyEInvoicing = z.infer<typeof companyEInvoicingSchema>
+/** Who gives in what waited when the accountant took over, and how many the person saw. */
+export interface NotSentWord {
+  who: 'ACCOUNTANT' | 'APP'
+  count: number
+}
 
 /** Per company the person sees (invoices.view). */
 export async function getEInvoicing(api: ApiClient, signal?: AbortSignal): Promise<CompanyEInvoicing[]> {
@@ -50,7 +57,7 @@ export async function putTestMode(api: ApiClient, companyId: string, body: { ver
 }
 
 /** The accountant's switch for self-invoices, debit notes and the VAT time limit, and the days to the tax office (invoices.tax.switch + a fresh code). */
-export async function putDepthRules(api: ApiClient, companyId: string, body: { version?: number; selfInvoicesOn?: boolean; sendWithinDays?: number; accountantSends?: boolean }, idempotencyKey: string): Promise<CompanyEInvoicing> {
+export async function putDepthRules(api: ApiClient, companyId: string, body: { version?: number; selfInvoicesOn?: boolean; sendWithinDays?: number; accountantSends?: boolean; notSent?: NotSentWord }, idempotencyKey: string): Promise<CompanyEInvoicing> {
   return (await api.request('PUT', `${settingsPath(companyId)}/rules`, { body, schema: oneCompany, idempotencyKey })).company
 }
 

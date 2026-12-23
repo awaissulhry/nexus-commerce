@@ -10,7 +10,7 @@ import { reviewIssue } from '../facts'
 import { refusal } from '../issue'
 import { makeInvoiceFiles } from '../invoice-files'
 import { filesPending, officeInvoice, readInvoice, readLines, type InvoiceRow, type Reader } from '../store'
-import { depositsUnsentOf, taxOfficeOf } from '../tax-office'
+import { depositsUnsentOf, sentElsewhere } from '../tax-office'
 import { correctInCommand, resendProblems } from './correct'
 import { prepareCorrectedFiles, readXml, type PreparedSendFiles } from './files'
 import { recordPoll } from './poll'
@@ -188,14 +188,17 @@ export async function sendToSdi(
   sdi: SdiRuntime,
   caller: CommandCaller,
   invoiceId: string,
-  body: { version?: number | undefined },
+  body: { version?: number | undefined; /** A person knows that it went another way, and sends it all the same. */ again?: boolean | undefined },
   idempotencyKey: string | undefined,
   stepUp: () => void,
 ): Promise<{ sdi: SdiView }> {
   let invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
   if (isAbroadSeller(invoice.seller)) throw new ConflictError('This invoice is of a company outside Italy: it is never sent to the Italian tax office. Its PDF is the invoice.')
-  if ((await caller.withClient((client) => taxOfficeOf(client, invoice.companyId))) === 'accountant') throw new DomainError('conflict', 'The accountant of this company gives its invoices to the tax office: change that in the settings first.', [{ path: 'sdi/ACCOUNTANT', message: 'The accountant gives it in.' }])
+  // It would be there twice: the accountant gave it in, or a person said that it went another way.
+  if (body.again !== true && !(await startedBefore(caller, idempotencyKey)) && (await caller.withClient((client) => sentElsewhere(client, [invoice.id]))).has(invoice.id)) {
+    throw new DomainError('conflict', 'This invoice went to the tax office another way: say that it goes there all the same.', [{ path: 'sdi/WENT_ANOTHER_WAY', message: 'Send it all the same?' }])
+  }
   let prepared: PreparedSendFiles | null = null
   let builtFrom: number | undefined
   if (!(await startedBefore(caller, idempotencyKey))) {

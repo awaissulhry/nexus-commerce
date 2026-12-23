@@ -401,9 +401,12 @@
     "goOurs_one": "Sì, è nostro: leggi {count} riga",
     "goOurs_other": "Sì, è nostro: leggi {count} righe",
     "ours": {
-      "file": "Questo file è del conto {iban} presso {bank}. È il tuo conto?",
-      "settings": "Questo file non dice il conto. È di {iban} presso {bank}, il conto delle tue impostazioni?",
-      "body": "Con il sì resta qui come tuo conto. I prossimi file entrano senza domande. Dove pagano i clienti non cambia."
+      "file": "Questo file è di un conto presso {bank} che qui è nuovo. È il conto della tua azienda?",
+      "settings": "Questo file non dice il conto. È del conto delle tue impostazioni, presso {bank}?",
+      "body": "Guarda ogni cifra. Da ora si può chiedere ai clienti di pagare su questo conto.",
+      "ask": "Chiedi a {who}: questo conto è nuovo.",
+      "askOwner": "Chiedi al titolare: questo conto è nuovo.",
+      "waits": "Fino ad allora non entra niente. Chi chiami apre lo stesso file qui e dice sì con un codice."
     },
     "go_one": "Importa {count} movimento",
     "go_other": "Importa {count} movimenti",
@@ -421,6 +424,8 @@
       "FILE_USED": "Questo file è già importato.",
       "NO_ACCOUNT": "Il file non dice il conto e nelle impostazioni non c’è. Prima scrivi il tuo conto in Impostazioni, Soldi.",
       "ACCOUNT_TO_CONFIRM": "Il file è di un conto che qui non c’è ancora. Prima di’ che è tuo.",
+      "ACCOUNT_NOT_YOURS_TO_ADD": "Questo conto qui è nuovo. Prima dice sì chi può cambiare il conto dell’azienda.",
+      "ACCOUNT_OF_ANOTHER_COMPANY": "Questo file è di un conto di un’altra tua azienda. Importalo là.",
       "ACCOUNT_NEEDED": "Il file non indica il conto: scegli il conto bancario.",
       "ACCOUNT_UNKNOWN": "Il file è di un conto che l'azienda non ha (o ha disattivato).",
       "ACCOUNT_DIFFERS": "Il file è di un conto diverso da quello scelto.",

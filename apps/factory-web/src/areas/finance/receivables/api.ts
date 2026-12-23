@@ -138,7 +138,7 @@ export const openItemSchema = z.object({
 export type OpenItem = z.infer<typeof openItemSchema>
 
 export const statementSchema = z.object({
-  company: named,
+  company: named.extend({ abroad: z.boolean().optional() }),
   customer: named.extend({ language: z.string() }),
   currency: z.string(),
   currencies: z.array(z.string()),

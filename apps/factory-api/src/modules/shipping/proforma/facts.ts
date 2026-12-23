@@ -6,6 +6,7 @@ import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
+import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
@@ -323,7 +324,7 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
       facts: { dueDate: dayOf(request.dueDate), ...(noDepositInvoice ? { noDepositInvoice } : {}) },
-      payment: bank ? { method: 'MP05', bank, reference: depositReference(request.id, { order, quote: version?.quote ?? null }, language) } : null,
+      payment: bank ? { method: 'MP05', bank, reference: depositReference(request.id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language) } : null,
     },
   }
 }

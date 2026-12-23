@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bankDetailsOf, maskIban, normaliseIban } from './bank'
 import { newId } from '../../core/ids'
+import { customerPaperNumber, quoteDocumentNumber } from '../quotes/document'
 import { CAPARRA_RULE, depositCode, depositReference, depositRequestFor, paymentInstructions } from './deposits'
 
 /**
@@ -42,26 +43,43 @@ describe('the deposit request of an accepted version', () => {
 
 describe('how to pay it (Q12: bank transfer)', () => {
   const ID = '0190f0e2-1111-7000-8000-00000000002a'
-  const REFERENCE = depositReference(ID, { order: { customerRef: null, customerSeq: 14 }, quote: null }, 'it')
+  const REFERENCE = depositReference(ID, { quote: null, order: 'SO-0012' }, 'it')
   it('amount, due date, the reference, the company account', () => {
     const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', reference: REFERENCE, bank: EXAMPLE_BANK, language: 'it' })
-    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto ordine 14 D00000042', bank: EXAMPLE_BANK })
+    expect(instructions).toMatchObject({ method: 'BANK_TRANSFER', reference: 'Acconto ordine SO-0012 D00000042', bank: EXAMPLE_BANK })
     expect(instructions.text).toBe(
-      'Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto ordine 14 D00000042».',
+      'Vi chiediamo un acconto di € 2.283,84 entro il 05/11/2026, con bonifico bancario sul conto intestato a Conceria Finta S.r.l., IBAN IT60X0542811101000000123456, BIC EXMPITMMXXX (Banca Finta), causale «Acconto ordine SO-0012 D00000042».',
     )
   })
 
   it('without bank details on record, the page says they follow', () => {
-    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', reference: 'Deposit quote 3 D00000042', bank: null, language: 'en' })
+    const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'CAPARRA', reference: 'Deposit quotation QT-2026-0007 v2 D00000042', bank: null, language: 'en' })
     expect(instructions.bank).toBeNull()
-    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quote 3 D00000042". Our bank details will follow separately.')
+    expect(instructions.text).toBe('We ask for a confirmatory deposit (caparra confirmatoria) of €2,283.84 by 5 Nov 2026, by bank transfer, reference "Deposit quotation QT-2026-0007 v2 D00000042". Our bank details will follow separately.')
   })
 
-  it('the reference: the order or the quote as the customer calls it, then the code of this one deposit; only signs a bank takes', () => {
-    const order = { customerRef: ' PO#88 / red ', customerSeq: 14 }
-    expect(depositReference(ID, { order, quote: { customerSeq: 3 } }, 'en')).toBe('Deposit order PO 88 / red D00000042')
-    expect(depositReference(ID, { order: null, quote: { customerSeq: 3 } }, 'it')).toBe('Acconto offerta 3 D00000042')
-    expect(depositReference(ID, { order: null, quote: null }, 'it')).toBe('Acconto D00000042')
+  // B-OM-009 (order money tab M3-B7): a request made on an order names the order, never a quotation.
+  it('the reference: the quote and version, or the order of a request made on an order; then the code of this one deposit', () => {
+    expect(depositReference(ID, { quote: 'QT-2026-0007 v2', order: 'SO-0012' }, 'it')).toBe('Acconto offerta QT-2026-0007 v2 D00000042')
+    expect(depositReference(ID, { quote: 'QT-2026-0007 v2', order: null }, 'en')).toBe('Deposit quotation QT-2026-0007 v2 D00000042')
+    expect(depositReference(ID, { quote: null, order: 'SO-0012' }, 'it')).toBe('Acconto ordine SO-0012 D00000042')
+    expect(depositReference(ID, { quote: null, order: 'SO-0012' }, 'en')).toBe('Deposit order SO-0012 D00000042')
+    expect(depositReference(ID, { quote: null, order: null }, 'it')).toBe('Acconto D00000042')
+  })
+
+  // Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): every paper the customer reads names the quote by the
+  // customer's own number ("#3 v2"), but the bank's reference (causale) KEEPS the office number: "#3" alone is per customer, so
+  // only the office's series stays unique for the factory's bank (as the pay page since owr-s3-11).
+  it('Q2 = A: the reference keeps the office number, unique, while the papers name the customer’s own number', () => {
+    const office = quoteDocumentNumber('QT-2026-0007', 2)
+    expect(office).toBe('QT-2026-0007 v2')
+    expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
+    for (const language of ['it', 'en'] as const) {
+      const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', reference: depositReference(ID, { quote: office, order: null }, language), bank: EXAMPLE_BANK, language })
+      expect(instructions.reference).toBe(language === 'it' ? 'Acconto offerta QT-2026-0007 v2 D00000042' : 'Deposit quotation QT-2026-0007 v2 D00000042')
+      expect(instructions.text).toContain(instructions.reference)
+      expect(instructions.reference).not.toContain('#3')
+    }
   })
 
   it('a deposit keeps its code; two deposits have two', () => {

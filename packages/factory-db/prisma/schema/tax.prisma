@@ -257,7 +257,8 @@ model CompanyEInvoiceSettings {
   sendWithinDays         Int                      @default(12)
   /// Our accountant gives the invoices to the tax office, not the app: nobody is asked for each invoice.
   accountantSends        Boolean                  @default(false)
-  /// When the app took it over from the accountant: what was issued before went with the accountant.
+  /// From when, and (the app took it over) until when: only what was ISSUED between the two went with the accountant.
+  accountantSince        DateTime?                @db.Timestamptz(3)
   accountantUntil        DateTime?                @db.Timestamptz(3)
   version                Int                      @default(1)
   createdAt              DateTime                 @default(now()) @db.Timestamptz(3)

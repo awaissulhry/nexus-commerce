@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { sellsAbroad } from '../../../../lib/session/session'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { readFromStore, storeUrl } from '../../../../record-panels/store'
@@ -211,8 +212,10 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
 
   const version = () => current.current?.version ?? 1
   const sendNow = async (key: string) => {
+    // The window asked "send it all the same?" only when it knew that the invoice went another way.
+    const asked = sdiRef.current?.wentAnotherWay === true
     const fresh = await getSdi(api, invoiceId)
-    const answer = await guard('stepUp.sentence.sdi', () => sendToSdi(api, invoiceId, fresh.version, key))
+    const answer = await guard('stepUp.sentence.sdi', () => sendToSdi(api, invoiceId, fresh.version, key, asked))
     sdiRef.current = answer
     setSdi(part(answer))
     return answer
@@ -232,7 +235,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
+  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), abroad: sellsAbroad(session.company), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
   const value = invoice.status === 'ready' ? invoice.value : null
   const took = (next: Invoice) => {
     setValue(next)
