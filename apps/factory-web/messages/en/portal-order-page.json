@@ -324,7 +324,12 @@
       "OTHER": "Other"
     },
     "windowNote": "This is a notice. The factory checks its bank and records the payment. The amount stays open until then.",
-    "compareNone": "Nothing to compare yet."
+    "compareNone": "Nothing to compare yet.",
+    "transport": {
+      "ALL": "The transport, {amount} without VAT, is added on the invoice.",
+      "DELIVERY": "The transport is added on the invoice: {amount} without VAT for each delivery.",
+      "BOX": "The transport is added on the invoice: {amount} without VAT for each box."
+    }
   },
   "shipments": {
     "report": "Report a complaint or a return…"

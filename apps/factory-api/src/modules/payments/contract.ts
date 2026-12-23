@@ -139,6 +139,8 @@ export const recordPaymentContract = defineContract({
     allocations: z.array(allocationInput).max(MAX_ALLOCATIONS_PER_REQUEST).optional(),
     /** The customer's "I paid" this money answers; absent: the one that says this amount, when there is exactly one. */
     noticeId: id().optional(),
+    /** The bank kept the little that is missing: what an invoice it goes on still asks is written off with it (payments.writeOff, within the company's limit). */
+    closeShort: z.boolean().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: { 201: one },
@@ -319,6 +321,8 @@ export const openItemsContract = defineContract({
       left: output({ amount: money.price(z.number().int()), afterSuggestion: money.price(z.number().int()) }).nullable(),
       /** B-W2a-61: the customer's credit balance per currency (its RECEIVED payments' unplaced parts). */
       creditBalance: z.array(output({ currency: z.string(), amount: money.price(z.number().int()) })),
+      /** What this person may write off when a payment falls short by that much or less; null: nothing. */
+      closeWithin: money.price(z.number().int().nullable()),
     }),
   },
 })

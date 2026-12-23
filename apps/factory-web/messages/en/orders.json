@@ -815,7 +815,7 @@
     "alsoBills": "Also bills",
     "alsoBillsHidden_one": "and {count} more order you cannot open",
     "alsoBillsHidden_other": "and {count} more orders you cannot open",
-    "freight": "Freight {amount} is on the invoice, in no order",
+    "freight": "With {amount} of transport and other charges",
     "allMoney": "All money of {customer} ›"
   },
   "docType": {
@@ -3241,7 +3241,9 @@
         "cancelled": "the order is cancelled",
         "writtenOff": "{amount} written off",
         "next": "next: {what}, {date}",
-        "due": "due {date}"
+        "due": "due {date}",
+        "charged": "with {amount} of transport and other charges",
+        "and": "{first} · {second}"
       },
       "adds": {
         "title": "How it adds up",
@@ -3254,7 +3256,8 @@
         "writtenOff": "Written off",
         "paidTooMuch": "Paid too much",
         "still": "Still to pay",
-        "freight": "Freight on the invoices, in no order"
+        "lines": "What was ordered",
+        "charged": "Transport and other charges on the invoices"
       },
       "fact": {
         "terms": "{terms}",
@@ -3274,6 +3277,11 @@
         "depositDueWords": "Open, due {date}",
         "notNeededExtra": "Not needed · extra {amount} open, due {date}",
         "notNeededExtraWords": "Not needed · an extra deposit is open, due {date}"
+      },
+      "transport": {
+        "ALL": "transport {amount} without VAT comes on the invoice",
+        "DELIVERY": "transport comes on the invoice: {amount} without VAT for each delivery",
+        "BOX": "transport comes on the invoice: {amount} without VAT for each box"
       }
     },
     "payments": {

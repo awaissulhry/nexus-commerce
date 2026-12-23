@@ -12,6 +12,7 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 // B-W2b-401 (FIN-095): a self-invoice holds a purchase's amounts (cost) and asks the supplier for no payment.
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { underpaymentWrittenOff } from '../payments/write-offs/sums'
 
 /**
  * The invoicing module's reads (factory-db money.prisma Invoice, InvoiceLine): the columns every read names, the views
@@ -208,14 +209,15 @@ export function headerView(invoice: InvoiceRow) {
  * What an invoice still asks or owes (B-W1-51; A2 SCR-081 "Payments": the balance): its gross (after the deposits it
  * deducts) less its issued credit notes less what is paid on it. A TD02 is paid through its deposit request: a credit
  * note on it is money to give back. A credit note asks nothing. B-W2a-61: what PAID refunds of its credit notes gave
- * back (`refunded`) is no longer paid on it.
+ * back (`refunded`) is no longer paid on it. A small difference written off on it (the bank kept it) is asked no more, and is
+ * never money to give back.
  */
-export function balanceOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'grossTotal'>, paid: number, credited: number, refunded = 0): { open: number; refundDue: number } {
+export function balanceOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'grossTotal'>, paid: number, credited: number, refunded = 0, writtenOff = 0): { open: number; refundDue: number } {
   // B-W2b-401: a self-invoice (TD16-TD19) is the company's own VAT document of a purchase: nothing is paid on it.
   if (invoice.status === 'DRAFT' || invoice.docType === 'TD04' || isSelfInvoiceDocType(invoice.docType)) return { open: 0, refundDue: 0 }
   if (invoice.docType === 'TD02') return { open: 0, refundDue: Math.max(0, credited - refunded) }
   const rest = invoice.grossTotal - credited - (paid - refunded)
-  return { open: Math.max(0, rest), refundDue: Math.max(0, -rest) }
+  return { open: Math.max(0, rest - writtenOff), refundDue: Math.max(0, -rest) }
 }
 
 /**
@@ -238,13 +240,15 @@ export async function invoiceDetail(db: Reader, invoice: InvoiceRow) {
   const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
   // B-W2a-61: the refunds paid on its credit notes (receivables.prisma Refund, PAID).
   const refunded = (await db.refund.aggregate({ where: { status: 'PAID', creditNote: { creditOfId: invoice.id } }, _sum: { amount: true } }))._sum.amount ?? 0
-  const balance = balanceOf(invoice, paid, credited, refunded)
+  const writtenOff = await underpaymentWrittenOff(db, invoice.id)
+  const balance = balanceOf(invoice, paid, credited, refunded, writtenOff)
   return {
     ...headerView(invoice),
     party: party ?? { code: '', legalName: '' },
     lines: lines.map(lineView),
     paidAmount: asMoney('price', paid),
     creditedAmount: asMoney('price', credited),
+    writtenOffAmount: asMoney('price', writtenOff),
     openAmount: asMoney('price', balance.open),
     refundDueAmount: asMoney('price', balance.refundDue),
     deadline: await draftDeadlineOf(db, invoice, lines),

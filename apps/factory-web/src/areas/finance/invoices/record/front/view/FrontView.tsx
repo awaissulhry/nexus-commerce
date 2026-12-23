@@ -310,6 +310,12 @@ function Money({ model, actions }: { readonly model: FrontModel; readonly action
             </dd>
           </div>
         ))}
+        {(invoice.writtenOffAmount ?? 0) > 0 && (
+          <div>
+            <dt>{t('front.writtenOff')}</dt>
+            <dd>− {m(invoice.writtenOffAmount)}</dd>
+          </div>
+        )}
         {payable && (
           <div className="is-sum">
             <dt>{t('front.open')}</dt>

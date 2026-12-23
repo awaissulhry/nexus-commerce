@@ -552,7 +552,8 @@
     "td02Draft": "Deposit invoice (draft)",
     "td02PaidBy": "A deposit invoice is paid through its deposit request.",
     "td02Waits": "The deposit invoice waits for the payment",
-    "title": "Deposits & payments"
+    "title": "Deposits & payments",
+    "writtenOff": "{amount} written off"
   },
   "natura": {
     "N1": "Excluded from VAT (art. 15)",
@@ -1249,7 +1250,8 @@
     "summary": "VAT summary",
     "taxable": "Taxable amount",
     "title": "Totals",
-    "vat": "VAT"
+    "vat": "VAT",
+    "writtenOff": "Written off"
   },
   "vat": {
     "otherCode": "Reason {code} (see the law printed on the invoice).",

@@ -124,7 +124,8 @@
     "title": "Money came in",
     "way": "How",
     "which": "{count} papers ask exactly {amount}. Which one is paid?",
-    "words": "Words of the bank (may stay empty)"
+    "words": "Words of the bank (may stay empty)",
+    "kept": "The bank kept {amount}: close the invoice"
   },
   "list": {
     "all": "All",

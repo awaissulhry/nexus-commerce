@@ -619,15 +619,17 @@ const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, '').toUp
 const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber'>): boolean => [item.number, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
 
 /**
- * The papers in the order money goes on them: one that asks exactly this amount before all, then those the bank's words name, then the one due
- * first. `ask`: several ask exactly this amount and the words name none of them alone: a person says which.
+ * The papers in the order money goes on them: one that asks exactly this amount before all (or a little more, what a bank keeps: `within`),
+ * then those the bank's words name, then the one due first. `ask`: several ask exactly this amount and the words name none of them alone: a
+ * person says which.
  */
-export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber'>>(items: readonly Item[], amount: number, words = ''): { readonly order: Item[]; readonly ask: Item[] } {
+export function placingOrder<Item extends Pick<OpenItem, 'id' | 'openAmount' | 'dueDate' | 'date' | 'number' | 'orderNumber'>>(items: readonly Item[], amount: number, words = '', within = 0): { readonly order: Item[]; readonly ask: Item[] } {
   const due = [...items].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.date.localeCompare(b.date))
   const named = words.trim() === '' ? [] : due.filter((item) => namedIn(words, item))
   const exact = amount > 0 ? due.filter((item) => item.openAmount === amount) : []
   const both = exact.filter((item) => named.includes(item))
-  const one = exact.length === 1 ? exact[0] : both.length === 1 ? both[0] : undefined
+  const near = exact.length === 0 && named.length === 0 && amount > 0 ? due.filter((item) => (item.openAmount ?? 0) > amount && item.openAmount! - amount <= within) : []
+  const one = exact.length === 1 ? exact[0] : both.length === 1 ? both[0] : near.length === 1 ? near[0] : undefined
   const front = one ? [one, ...named.filter((item) => item !== one)] : named
   return { order: [...front, ...due.filter((item) => !front.includes(item))], ask: one || exact.length < 2 ? [] : exact }
 }

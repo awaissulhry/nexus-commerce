@@ -7,6 +7,7 @@ import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/co
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
+import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
@@ -18,6 +19,7 @@ import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
+import { closeShortInCommand } from './write-offs/write-offs'
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
@@ -175,6 +177,8 @@ export interface RecordPaymentInput {
   readonly allocations?: readonly AllocationInput[] | undefined
   /** The customer's "I paid" this money answers. */
   readonly noticeId?: string | undefined
+  /** The bank kept the little that is missing: the invoices this money goes on are closed with it, within the company's limit. */
+  readonly closeShort?: boolean | undefined
   /** B-W2a-F8: the reason a payment dated inside a SOFT-locked month goes in anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
@@ -282,11 +286,17 @@ export async function recordingCommand<Result>(work: () => Promise<Result>): Pro
 export async function recordPayment(caller: CommandCaller, body: RecordPaymentInput, idempotencyKey?: string): Promise<{ payment: PaymentDetail }> {
   const context = officeContextOf(caller)
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
+  if (body.closeShort) assertMay(context, PAYMENTS_VIEW, PAYMENTS_WRITE_OFF, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
   const checked = await checkPayment(caller, body, await answeredBefore(caller, 'payments.record', idempotencyKey))
   return recordingCommand(async () => {
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
-      await allocateInCommand(tools, payment, body.allocations ?? [])
+      const placed = await allocateInCommand(tools, payment, body.allocations ?? [], 'body/allocations', { settle: false })
+      if (body.closeShort) await closeShortInCommand(tools, payment, placed)
+      await settleOrders(tools, [
+        ...(await ordersOfInvoices(tools.tx, placed.flatMap((row) => (row.target === 'INVOICE' ? [row.targetId] : [])))),
+        ...(await ordersOfRequests(tools.tx, placed.flatMap((row) => (row.target === 'DEPOSIT_REQUEST' ? [row.targetId] : [])))),
+      ])
       await answerNoticeWith(tools, payment, body.noticeId)
       return { payment: await paymentDetail(tools.tx, (await readPayment(tools.tx, payment.id))!) }
     })

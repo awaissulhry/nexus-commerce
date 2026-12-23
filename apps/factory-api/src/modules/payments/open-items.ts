@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
+import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { suggestOldestFirst, unplacedOf } from '@nexus/factory-domain/payments/refunds'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'
@@ -14,8 +15,8 @@ import { noDepositInvoiceNow, orderVatOf } from '../invoicing/order-vat/facts'
 import { goodsLeftAt, orderInvoicesOpen } from './deposit-waiting'
 import { refundedOf } from './refunds'
 import { paidOnDeposits } from './paid-on-deposit'
-import { allocatedOf, assertMay, officeContextOf } from './store'
-import { overpaymentWrittenOff, underpaymentsWrittenOff } from './write-offs/sums'
+import { allocatedOf, assertMay, mayOn, officeContextOf } from './store'
+import { overpaymentWrittenOff, toleranceOf, underpaymentsWrittenOff } from './write-offs/sums'
 
 /**
  * A customer's open items in one company, oldest first (A2 SCR-082 "Record a payment", step 2; FIN-121): the OPEN
@@ -160,6 +161,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
       })),
       left: suggestion ? { amount: asMoney('price', left!), afterSuggestion: asMoney('price', suggestion.left) } : null,
       creditBalance: balances.map((entry) => ({ currency: entry.currency, amount: asMoney('price', entry.amount) })),
+      closeWithin: asMoney('price', mayOn(context, PAYMENTS_WRITE_OFF, { companyId: query.companyId, partyId: query.partyId }) ? (await toleranceOf(client, query.companyId)).amount : null),
     }
   })
 }

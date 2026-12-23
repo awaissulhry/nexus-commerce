@@ -131,7 +131,8 @@
     "theirPrice": "{what}: they say {theirs}, we say {ours}",
     "until": "until {day}",
     "words": "Add words…",
-    "wrong": "Something is wrong with it?"
+    "wrong": "Something is wrong with it?",
+    "writtenOff": "Written off: nobody asks it"
   },
   "go": {
     "credit": "Make it and send",

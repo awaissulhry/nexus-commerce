@@ -124,7 +124,8 @@
     "title": "Sono arrivati soldi",
     "way": "Come",
     "which": "{count} documenti chiedono esattamente {amount}. Quale è pagato?",
-    "words": "Parole della banca (può restare vuoto)"
+    "words": "Parole della banca (può restare vuoto)",
+    "kept": "{amount} li ha tenuti la banca: chiudi la fattura"
   },
   "list": {
     "all": "Tutti",

@@ -552,7 +552,8 @@
     "td02Draft": "Fattura di acconto (bozza)",
     "td02PaidBy": "Una fattura di acconto si paga tramite la sua richiesta di acconto.",
     "td02Waits": "La fattura di acconto attende il pagamento",
-    "title": "Acconti e incassi"
+    "title": "Acconti e incassi",
+    "writtenOff": "{amount} abbuonati"
   },
   "natura": {
     "N1": "Esclusa (art. 15)",
@@ -1249,7 +1250,8 @@
     "summary": "Riepilogo IVA",
     "taxable": "Imponibile",
     "title": "Totali",
-    "vat": "IVA"
+    "vat": "IVA",
+    "writtenOff": "Abbuonato"
   },
   "vat": {
     "otherCode": "Natura {code} (vedi la norma stampata in fattura).",

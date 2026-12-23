@@ -6,6 +6,7 @@ import type { CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { depositInvoicesOf } from '../invoicing/from-shipment/store'
 import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
+import { underpaymentWrittenOff } from './write-offs/sums'
 // An order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
 
@@ -29,7 +30,7 @@ export async function orderInvoicesOpen(db: CommandTx, input: { readonly company
   for (const invoice of invoices) {
     const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
     const allocated = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
-    out.push({ id: invoice.id, number: invoice.number ?? '(no number)', currency: invoice.currency, open: openOnInvoice(invoice.grossTotal, credited, allocated) })
+    out.push({ id: invoice.id, number: invoice.number ?? '(no number)', currency: invoice.currency, open: openOnInvoice(invoice.grossTotal, credited, allocated + (await underpaymentWrittenOff(db, invoice.id))) })
   }
   return out
 }

@@ -363,8 +363,8 @@ export function designAskBodyOf(input: { readonly orderId: string; readonly reco
 /** The open notices (the Waiting entry and the Money row count them). */
 export const openNoticesOf = (rows: readonly { readonly state: string }[] | null | undefined): number => (rows ?? []).filter((row) => row.state === 'OPEN').length
 
-/** The order's total in its money: its gross, and the VAT its invoices added when it was made without tax details. */
-export const moneyTotalOf = (order: { readonly grossAmount?: number | null | undefined; readonly money?: { readonly vatInvoiced?: number | undefined } | null | undefined }): number | null => (order.grossAmount == null ? null : order.grossAmount + (order.money?.vatInvoiced ?? 0))
+/** The order's total in its money: its gross, the VAT its invoices added when it was made without tax details, and what they ask beside its lines (transport). */
+export const moneyTotalOf = (order: { readonly grossAmount?: number | null | undefined; readonly money?: { readonly vatInvoiced?: number | undefined; readonly charged?: number | undefined } | null | undefined }): number | null => (order.grossAmount == null ? null : order.grossAmount + (order.money?.vatInvoiced ?? 0) + (order.money?.charged ?? 0))
 
 /**
  * "Paid too much" (price grain only): the amount paid over what the order asks, in minor units; else null. gh-s1-money-tab (glitch hunt

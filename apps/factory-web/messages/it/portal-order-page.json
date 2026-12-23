@@ -324,7 +324,12 @@
       "OTHER": "Altro"
     },
     "windowNote": "Questo è un avviso. La fabbrica controlla la sua banca e registra il pagamento. Fino ad allora l'importo resta aperto.",
-    "compareNone": "Ancora niente da confrontare."
+    "compareNone": "Ancora niente da confrontare.",
+    "transport": {
+      "ALL": "Il trasporto, {amount} senza IVA, si aggiunge in fattura.",
+      "DELIVERY": "Il trasporto si aggiunge in fattura: {amount} senza IVA per ogni consegna.",
+      "BOX": "Il trasporto si aggiunge in fattura: {amount} senza IVA per ogni collo."
+    }
   },
   "shipments": {
     "report": "Segnalate un reclamo o un reso…"

@@ -330,7 +330,7 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     const refused = await finance.send('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 3000, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: 'TRN-FIRST-0018', notTheSame: true, allocations: [{ depositRequestId: request, amount: 3000 }] })
     expect(refused.status).toBe(409)
     const wrong = await pay(request, 2000, 'TRN-FIRST-0015', YESTERDAY())
-    expect((await state(request)).status).toBe('PAID')
+    expect((await state(request))!.status).toBe('PAID')
     await worker(wrong)
     expect((await openItem(goods.id)).openAmount).toBe(open - 3000)
     expect(await openItem(request)).toBeUndefined()

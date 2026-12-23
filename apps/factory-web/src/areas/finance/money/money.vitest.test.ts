@@ -8,7 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, whichOf, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
@@ -47,6 +47,19 @@ describe('"Money came in"', () => {
     expect(cameInHeld({ ...same, paper: '0106' }, twins, TODAY, null)).toBeNull()
     expect(placedOf(draft({ amount: '270,00', words: 'SO 2026 0108' }), twins, null)).toEqual({ '0108': 27_000 })
     expect(placedOf(same, twins, '0103')).toEqual({ '0103': 27_000 })
+  })
+  it('the bank kept a little: that paper gets the money, and one tick closes it; more than the limit, or a deposit: no tick', () => {
+    const paper = (id: string, open: number, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[0]!, id, openAmount: open, number: `FT-${id}`, ...over })
+    const papers = [paper('older', 90_000, { dueDate: '2026-10-01' }), paper('short', 100_500)]
+    const plan = placedOf(draft(), papers, null, 500)
+    expect(plan).toEqual({ short: 100_000 })
+    const places = placesOf(papers, plan, draft(), null, 500)
+    expect([bankKept(places, 500), bankKept(places, 499), bankKept(places, null)]).toEqual([500, null, null])
+    expect(bankKept(placesOf([paper('d', 100_500, { target: 'DEPOSIT_REQUEST' })], { d: 100_000 }, draft(), null, 500), 500)).toBeNull()
+    expect(bookOf(draft({ kept: true }), papers, {}, { within: 500 })).toMatchObject({ closeShort: true, allocations: [{ invoiceId: 'short', amount: 100_000 }] })
+    expect(bookOf(draft(), papers, {}, { within: 500 })).not.toHaveProperty('closeShort')
+    // Without the right, or a limit, the money goes on the one due first, as ever.
+    expect(placedOf(draft(), papers, null)).toEqual({ older: 90_000, short: 10_000 })
   })
   it('what is more than all papers ask waits for a place', () => {
     const asked = OPEN_ITEMS.reduce((sum, item) => sum + (item.openAmount ?? 0), 0)

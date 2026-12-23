@@ -109,6 +109,8 @@ export const invoiceView = output({
   paidAmount: money.price(z.number().int()),
   /** B-W1-51: the gross of its issued credit notes; what it still asks (gross less credits less paid); a refund due. */
   creditedAmount: money.price(z.number().int()),
+  /** Small differences written off on it (the bank kept them): asked no more. */
+  writtenOffAmount: money.price(z.number().int()),
   openAmount: money.price(z.number().int()),
   refundDueAmount: money.price(z.number().int()),
   /** B-W2a-54 (FIN-065): a DRAFT TD01/TD24 of shipped goods — the last day to issue it, counted down; else null. */

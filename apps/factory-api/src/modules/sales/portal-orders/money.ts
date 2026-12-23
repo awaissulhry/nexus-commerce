@@ -14,6 +14,7 @@ import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
+import { transportToCome, type TransportToCome } from '../orders/transport'
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
 
@@ -53,6 +54,8 @@ interface MoneyFacts {
   readonly totals: { readonly order: number; readonly invoiced: number; readonly paid: number; readonly stillToPay: number }
   /** The order total is without VAT, or not yet with all of it: VAT is added later. */
   readonly vatLater: boolean
+  /** The transport no invoice asks yet (sales/orders/transport). */
+  readonly transport: TransportToCome | null
   /** owb-po-lms1: how many payments were recorded on the order (its invoices and deposit requests; a reversed one not). */
   readonly payments: number
   readonly addsUp: { readonly key: AddsUpKey; readonly amount: number }[]
@@ -93,7 +96,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const payments = new Set(placings.filter((row) => row.reversalOfId === null && !reversed.has(row.id)).map((row) => row.paymentId)).size
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = facts.goodsMoneyOf(order.id, parts)
-    return { vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
+    return { vat: facts.vatOf(order.id), charged: facts.chargedOf(order.id), transport: await transportToCome(client, order), lines, parts, neverBilledFees, shares, invoices, depositInvoices, credits, milestones, payments, goodsMoney, placed: await paidOnDeposits(client, requestIds) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -137,6 +140,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
   return {
     currency: order.currency,
     vatLater: read.vat.later,
+    transport: read.transport,
     totals: { order: orderTotal, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
     payments: read.payments,
     // Next round 2026-12-18 (A4): + the pieces closed short (never billed), the write-offs and what was paid too much — the ONE rule's
@@ -214,6 +218,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
     currency: money.currency,
     totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay), payments: money.payments /* owb-po-lms1: a count */ },
     vatLater: money.vatLater,
+    transport: money.transport && { amount: asMoney('price', money.transport.amount), per: money.transport.per },
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),

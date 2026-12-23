@@ -35,21 +35,23 @@ export interface CameInDraft {
   readonly typed: Record<string, string> | null
   /** The paper a person named when several ask exactly this amount. */
   readonly paper?: string | null
+  /** "The bank kept it": the little that stays open is not asked any more. */
+  readonly kept?: boolean
 }
 
 type Placing = Pick<CameInDraft, 'amount' | 'typed' | 'words' | 'paper'>
 /** The papers in the order the money goes on them (`first`: the one the window was opened from, or a person named, before all). */
-export function inOrder(items: readonly OpenItem[], draft: Omit<Placing, 'typed'>, first: string | null): { readonly order: OpenItem[]; readonly ask: OpenItem[] } {
-  const { order, ask } = placingOrder(items, parseAmount(draft.amount) ?? 0, draft.words)
+export function inOrder(items: readonly OpenItem[], draft: Omit<Placing, 'typed'>, first: string | null, within = 0): { readonly order: OpenItem[]; readonly ask: OpenItem[] } {
+  const { order, ask } = placingOrder(items, parseAmount(draft.amount) ?? 0, draft.words, within)
   const front = first ?? draft.paper ?? null
   return front && items.some((item) => item.id === front) ? { order: [...order.filter((item) => item.id === front), ...order.filter((item) => item.id !== front)], ask: [] } : { order, ask }
 }
 /** Several papers ask exactly this amount: which one is it? Empty: nothing to ask. */
 export const whichOf = (draft: Placing, items: readonly OpenItem[], first: string | null): OpenItem[] => (draft.typed ? [] : inOrder(items, draft, first).ask)
 
-export function placedOf(draft: Placing, items: readonly OpenItem[], first: string | null): Record<string, number> {
+export function placedOf(draft: Placing, items: readonly OpenItem[], first: string | null, within = 0): Record<string, number> {
   if (draft.typed) return planOf(draft.typed)
-  const { order, ask } = inOrder(items, draft, first)
+  const { order, ask } = inOrder(items, draft, first, within)
   return ask.length > 0 ? {} : suggestPlacement(order, parseAmount(draft.amount) ?? 0)
 }
 
@@ -60,11 +62,17 @@ export interface Place {
   readonly left: number
 }
 /** The papers this money goes on, in their order. */
-export const placesOf = (items: readonly OpenItem[], plan: Readonly<Record<string, number>>, draft: Placing, first: string | null): Place[] =>
-  inOrder(items, draft, first).order.flatMap((item) => ((plan[item.id] ?? 0) > 0 ? [{ item, amount: plan[item.id]!, left: Math.max(0, (item.openAmount ?? 0) - plan[item.id]!) }] : []))
+export const placesOf = (items: readonly OpenItem[], plan: Readonly<Record<string, number>>, draft: Placing, first: string | null, within = 0): Place[] =>
+  inOrder(items, draft, first, within).order.flatMap((item) => ((plan[item.id] ?? 0) > 0 ? [{ item, amount: plan[item.id]!, left: Math.max(0, (item.openAmount ?? 0) - plan[item.id]!) }] : []))
+
+/** What the bank may have kept: every invoice this money leaves open is open by that little; null: nothing to offer. */
+export function bankKept(places: readonly Place[], within: number | null): number | null {
+  const short = places.filter((place) => place.left > 0)
+  return within !== null && short.length > 0 && short.every((place) => place.item.target === 'INVOICE' && place.left <= within) ? short.reduce((sum, place) => sum + place.left, 0) : null
+}
 
 /** Why the money is not booked yet (a key of finance-money), or null. The first thing missing only. */
-export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null, today: string, first: string | null): string | null {
+export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null, today: string, first: string | null, within = 0): string | null {
   if (!draft.customer) return 'in.need.customer'
   const amount = parseAmount(draft.amount)
   if (amount === null || amount <= 0) return 'in.need.amount'
@@ -72,12 +80,14 @@ export function cameInHeld(draft: CameInDraft, items: readonly OpenItem[] | null
   if (draft.way === 'BANK_TRANSFER' && draft.words.trim() && bankReferenceProblem(draft.words.trim())) return 'in.need.words'
   if (items === null) return 'in.need.reading'
   if (whichOf(draft, items, first).length > 0) return 'in.need.which'
-  const problems = placementProblems(items, placedOf(draft, items, first), amount)
+  const problems = placementProblems(items, placedOf(draft, items, first, within), amount)
   return Object.keys(problems.items).length > 0 || problems.total ? 'in.need.places' : null
 }
 
-export function bookOf(draft: CameInDraft, items: readonly OpenItem[], start: CameInStart, extra: { readonly notTheSame?: boolean; readonly lockReason?: string }) {
-  const plan = placedOf(draft, items, start.invoiceId ?? null)
+export function bookOf(draft: CameInDraft, items: readonly OpenItem[], start: CameInStart, extra: { readonly notTheSame?: boolean; readonly lockReason?: string; readonly within?: number | null }) {
+  const first = start.invoiceId ?? null
+  const plan = placedOf(draft, items, first, extra.within ?? 0)
+  const kept = draft.kept && bankKept(placesOf(items, plan, draft, first, extra.within ?? 0), extra.within ?? null) !== null
   return {
     companyId: draft.customer!.companyId,
     partyId: draft.customer!.id,
@@ -86,6 +96,7 @@ export function bookOf(draft: CameInDraft, items: readonly OpenItem[], start: Ca
     method: draft.way,
     ...(draft.way === 'BANK_TRANSFER' && draft.words.trim() ? { externalRef: draft.words.trim() } : {}),
     ...(extra.notTheSame ? { notTheSame: true } : {}),
+    ...(kept ? { closeShort: true } : {}),
     ...(extra.lockReason?.trim() ? { periodLockOverride: { reason: extra.lockReason.trim() } } : {}),
     ...(start.noticeId ? { noticeId: start.noticeId } : {}),
     allocations: allocationsOf(items, plan),

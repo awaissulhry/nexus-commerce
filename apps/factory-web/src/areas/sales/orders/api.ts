@@ -646,6 +646,10 @@ const orderMoneySchema = z.object({
   depositsPaid: z.number().optional(),
   /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
   vatInvoiced: z.number().optional(),
+  /** What its invoices ask beside its lines (transport, packing, a change's fee), VAT included: part of its total. */
+  charged: z.number().optional(),
+  /** The transport no invoice asks yet, without VAT: a known sum, or a price for each delivery or box. */
+  transport: z.object({ amount: z.number().optional(), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullish(),
   vatLater: z.boolean().optional(),
 })
 export type OrderMoney = z.infer<typeof orderMoneySchema>
@@ -975,7 +979,7 @@ export const settlementSchema = z.object({
       grossTotal: z.number().optional(),
       paidAmount: z.number().optional(),
       openAmount: z.number().optional(),
-      // ---- F-OP-118 (B-OP-022): this order's part of the invoice (price grain), the freight in no order, the other orders it bills
+      // ---- F-OP-118 (B-OP-022): this order's part of the invoice with the transport in it (price grain), of it the transport, the other orders it bills
       // (the invoice's own buyer only: named when the reader reaches them, else counted) ----
       share: z.number().optional(),
       openShare: z.number().optional(),

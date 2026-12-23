@@ -131,7 +131,8 @@
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
     "until": "entro il {day}",
     "words": "Aggiungi parole…",
-    "wrong": "C’è qualcosa di sbagliato?"
+    "wrong": "C’è qualcosa di sbagliato?",
+    "writtenOff": "Abbuonato: nessuno lo chiede"
   },
   "go": {
     "credit": "Fai e invia",
