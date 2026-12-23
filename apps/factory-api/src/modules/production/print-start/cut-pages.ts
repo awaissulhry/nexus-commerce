@@ -2,14 +2,12 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { DRAWING_PAGES_ACTION } from '@nexus/factory-domain/production/print-start/pages'
 import type { CommandTx } from '../../../core/command'
 
-/** A line's page that was taken out of an approved drawing (./pages.ts): of which file, the how-many-th page of how many, and the place of that file in its yes. */
+/** A line's page that was taken out of an approved drawing (./pages.ts): of which file, the how-many-th page of how many, and what is in that file. */
 export interface CutPage {
   readonly from: string
   readonly page: number
   readonly of: number
-  readonly nr: number
-  /** How many files that yes was about. */
-  readonly files: number
+  readonly sha256: string
 }
 
 /** Of these files: the ones that are such a page. Kept in the history of the file itself: the database lets only a copy with the same bytes name its source. */
@@ -18,8 +16,11 @@ export async function cutPagesOf(db: FactoryClient | CommandTx, fileIds: readonl
   const rows = await db.auditLog.findMany({ where: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile', recordId: { in: [...new Set(fileIds)] } }, select: { recordId: true, after: true } })
   return new Map(
     rows.flatMap((row) => {
-      const { cutFrom, page, of, nr, files } = (row.after ?? {}) as { cutFrom?: unknown; page?: unknown; of?: unknown; nr?: unknown; files?: unknown }
-      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof nr === 'number' && typeof files === 'number' ? [[row.recordId, { from: cutFrom, page, of, nr, files }] as const] : []
+      const { cutFrom, page, of, sha256 } = (row.after ?? {}) as { cutFrom?: unknown; page?: unknown; of?: unknown; sha256?: unknown }
+      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof sha256 === 'string' ? [[row.recordId, { from: cutFrom, page, of, sha256 }] as const] : []
     }),
   )
 }
+
+/** A page of this drawing. What counts is what is in it: the same drawing approved again is the same drawing, and its pages stay as they are. */
+export const isPageOf = (page: CutPage | undefined, file: { readonly id: string; readonly sha256: string | null }): boolean => page !== undefined && (page.from === file.id || page.sha256 === file.sha256)

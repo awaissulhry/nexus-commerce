@@ -27,6 +27,12 @@ export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE'): ExtraProblem =>
 export const drawingNotPrinted = (): ExtraProblem =>
   ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
 
+/** These lines have a page of a drawing that the customer's last yes is not about. Asked at every door. */
+export const pageBefore = (lines: readonly number[], takenBack: boolean): ExtraProblem =>
+  ask('PAGE_BEFORE', takenBack
+    ? { en: `${linesOf(lines).en}: the customer’s yes to its page was taken back.`, it: `${linesOf(lines).it}: il sì del cliente alla sua pagina è stato ritirato.` }
+    : { en: `${linesOf(lines).en}: its page is from the drawing before. The customer’s last yes was about something else.`, it: `${linesOf(lines).it}: la sua pagina è del disegno di prima. L’ultimo sì del cliente riguardava altro.` })
+
 const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
 const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })
 const linesOf = (lines: readonly number[]): Words => ({ en: `Line ${lines.join(', ')}`, it: `Riga ${lines.join(', ')}` })

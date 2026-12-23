@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
-import { cutPagesOf } from '../../modules/production/print-start/cut-pages'
+import { cutPagesOf, isPageOf } from '../../modules/production/print-start/cut-pages'
 import { designOf, orderLinesArtwork } from '../../modules/sales/configurator/line-designs'
 
 /**
@@ -62,7 +62,7 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
   for (const ask of designs) {
     const asked = copies.filter((copy) => copy.recordId === ask.id)
     const { shown: files, own } = shown.get(ask.id) ?? NOTHING
-    const isCopyOf = (copy: (typeof asked)[number], file: { readonly id: string; readonly sha256: string | null }): boolean => copy.sha256 === file.sha256 || copy.id === file.id || copy.sourceFileId === file.id || copy.id === cutFrom.get(file.id)?.from
+    const isCopyOf = (copy: (typeof asked)[number], file: { readonly id: string; readonly sha256: string | null }): boolean => copy.sha256 === file.sha256 || copy.id === file.id || copy.sourceFileId === file.id || isPageOf(cutFrom.get(file.id), copy)
     const seriesOf = (file: (typeof first)[number]) => versions.filter((version) => rootOf(version) === rootOf(file))
     const nowOf = (file: (typeof first)[number]) => (file.supersededAt === null ? file : (seriesOf(file).find((version) => version.supersededAt === null && version.status === 'AVAILABLE') ?? file))
     const isNew = ({ fileId, since }: Shown): boolean => {
