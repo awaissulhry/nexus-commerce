@@ -309,6 +309,8 @@ export interface RepairBody {
   kind?: RepairKind
   problem?: string
   workWanted?: string | null
+  /** The texts written for the customer to read (the window says so beside the field); the case's own words are the office's. */
+  customerReads?: ('problem' | 'workWanted')[]
   received?: Record<string, never> | null
 }
 const madeRepair = z.object({ case: caseViewSchema, repair: z.object({ id: z.string(), number: z.string() }), warnings: z.array(issue) })

@@ -655,6 +655,7 @@
     "no": "No",
     "act": {
       "open": "Open",
+      "addLine": "Fill the lines",
       "confirm": "Confirm",
       "send": "Send…",
       "withdraw": "Withdraw this order. It is kept under “Withdrawn”.",
@@ -901,6 +902,8 @@
       "withSubject": "The draft “{subject}” is made for this customer.",
       "search": "Find a customer…",
       "none": "No customer found.",
+      "noneAsk": "No customer found. A person who may add customers makes it: ask them.",
+      "new": "New customer “{name}”…",
       "started": "A draft for {customer} is made. It is under “Drafts”.",
       "chosen": "Customer",
       "start": "Start the order",

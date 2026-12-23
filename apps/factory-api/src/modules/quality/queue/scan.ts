@@ -22,6 +22,7 @@ import {
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { benchWorkOrders } from '../final/bench'
+import { closedWorkOrders, NAMED_ONLY_WORDS } from '../final/named-only'
 import { openInspection } from '../final/inspections'
 import { workOrderPlans } from '../final/sheet'
 import { openIncoming, scanLot } from '../incoming/open'
@@ -253,6 +254,7 @@ const OPEN_FINAL_SELECT = { id: true, lotBaskets: true, number: true, lotSize: t
 
 async function finalAnswer(caller: CommandCaller, viewer: Viewer, found: Found, lotSize: number | undefined): Promise<Answer> {
   if (!viewer.views.final) return none({ it: 'Non hai il collaudo finale.', en: 'You do not hold final inspection.' })
+  if (viewer.context.audience === 'floor' && (await closedWorkOrders(caller, viewer.context, found.workOrderIds ?? [])).size > 0) return none(NAMED_ONLY_WORDS)
   if (found.type === 'INSPECTION') {
     if (found.recordStatus !== 'OPEN') return none({ it: `${found.code} è ${found.recordStatus?.toLowerCase()}: un collaudo firmato o annullato non cambia.`, en: `${found.code} is ${found.recordStatus?.toLowerCase()}: a signed or cancelled inspection never changes.` })
     const row = await caller.withClient((db) => db.inspection.findUnique({ where: { id: found.id }, select: OPEN_FINAL_SELECT }))

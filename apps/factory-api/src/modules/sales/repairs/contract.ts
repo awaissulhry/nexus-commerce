@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { DDT_REASONS } from '@nexus/factory-domain/documents/model'
+import { DDT_REASONS, DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   HAND_MOVES,
@@ -16,6 +16,7 @@ import {
 } from '@nexus/factory-domain/sales/repairs/rules'
 import { fileView } from '../../../platform/files/contract'
 import { sourceRequest } from '../../shipping/ddt/contract'
+import { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { garmentHidden } from '../service/contract' // FR-1
 
 /**
@@ -105,6 +106,10 @@ export const repairView = output({
   cancelReason: z.string().nullable(),
   ownerId: id().nullable(),
   internalNote: z.string().nullable(),
+  /** What the customer's page shows of the repair's texts now; `asSent`: they asked for it themselves and keep reading what they sent. */
+  customerReads: output({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }),
+  /** An alteration that a fitting asked for: what the fitting found, only for people who may read measures (`words` null: not for the reader). */
+  fitting: output({ profileId: id(), fittedAt: instant(), words: z.string().nullable(), points: z.array(output({ name: z.string(), change: z.string() })), notes: z.string().nullable() }).nullable(),
   createdAt: instant(),
   createdById: id().nullable(),
   version: z.number().int(),
@@ -158,6 +163,8 @@ export const listContract = defineContract({
           style: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           size: z.string().nullable(),
           problem: z.string(),
+          /** The return's line it repairs (null: by hand or from a complaint). */
+          returnLineId: id().nullable(),
           source: z.enum(['RETURN', 'COMPLAINT', 'HAND']),
           returnNumber: z.string().nullable(),
           complaintNumber: z.string().nullable(),
@@ -190,6 +197,10 @@ export const countsContract = defineContract({
 
 // ---- make one ---------------------------------------------------------------------------------------------------------
 
+/** The texts of this body that a person wrote for the customer: the window says beside the field that the customer reads it, and says so here. A text
+ * that is not named is the office's: the customer's page never shows it (../repairs-depth/own-words.ts). */
+const customerReads = z.array(z.enum(CUSTOMER_TEXTS)).max(CUSTOMER_TEXTS.length).optional()
+
 export const createBody = input({
   /** From an RMA line decided Repair (the garment is here): its company, site, customer and garment. */
   returnLineId: id().optional(),
@@ -212,6 +223,7 @@ export const createBody = input({
   internalNote: text(4000).nullish(),
   /** B-W2b-342 (SAL-384, SAL-393): the work the customer asks for ("add 2 cm to the sleeve"; an alteration's). */
   workWanted: text(2000).nullish(),
+  customerReads,
   /** The garment came with the customer (by hand or with its DDT): the repair starts RECEIVED. */
   received: input({ at: instant().optional(), inboundDdtNumber: text(80).nullish(), inboundDdtDate: businessDate().nullish() }).nullish(),
 })
@@ -268,11 +280,15 @@ export const headerContract = defineContract({
     internalNote: text(4000).nullish(),
     /** B-W2b-342: the work the customer asks for. */
     workWanted: text(2000).nullish(),
+    customerReads,
     inboundDdtNumber: text(80).nullish(),
     inboundDdtDate: businessDate().nullish(),
   }),
   response: { 200: withWarnings },
 })
+
+/** The sheet for whoever sews, a PDF (application/pdf): the points to change of the fitting, and `words` written for the sheet. */
+export const alterationSheetContract = defineContract({ params: repairParams, body: input({ language: z.enum(DOCUMENT_LANGUAGES).optional(), words: text(1000).optional() }), response: {} })
 
 export const receiveContract = defineContract({
   params: repairParams,

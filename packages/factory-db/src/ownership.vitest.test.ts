@@ -52,6 +52,7 @@ describe('model ownership', () => {
       'Badge',
       'BankAccount',
       'BankLine',
+      'BankLineAside', // a line of the bank put aside: a cost of the bank, no invoice (its reason, who and when)
       'BankMatch',
       'BankStatement',
       'BasketFlag', // owb-fl0 (schema wave "floor baskets 2"): a basket's "Do this first" mark (baskets.json)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { QueueItem } from './model'
 import { DeviceReporter, readBattery, readNetwork, REPORT_EVERY_MS, reportDue, type DeviceState } from './report'
-import { AppUpdater, queuedCount, updateStep } from './update'
+import { AppUpdater, mayTakeByHand, queuedCount, updateStep } from './update'
 
 /**
  * Safe app updates (PLT-241; B-W2a-42): the floor app takes a new version only when its queue is empty, the network is
@@ -49,6 +49,16 @@ describe('updateStep', () => {
   it('counts what still has to be sent: waiting, and refusals that may pass later', () => {
     expect(queuedCount([item('waiting'), item('refused', false), item('refused', true), item('recorded'), item('discarded')])).toBe(2)
     expect(queuedCount([])).toBe(0)
+  })
+})
+
+describe('a person is told of the new version', () => {
+  const now = { running: 'a', latest: 'b', queued: 0, sending: false, online: true, path: '/floor', triedFor: 'b' }
+  it('when the reload of the tablet brought the old version once more, on a screen at rest', () => {
+    expect(mayTakeByHand(now)).toBe(true)
+  })
+  it('never while a task is open (numbers are tapped there, photos are on their way), while work waits, without a network, or when the tablet takes it by itself', () => {
+    for (const other of [{ path: '/floor/incident' }, { path: '/floor/station' }, { queued: 1 }, { sending: true }, { online: false }, { triedFor: null }, { latest: 'a' }, { latest: null }]) expect(mayTakeByHand({ ...now, ...other }), JSON.stringify(other)).toBe(false)
   })
 })
 

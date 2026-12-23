@@ -335,7 +335,7 @@
     "dockLabel": "The order's thread",
     "more": "More for this order",
     "tabsLabel": "Sections of the order",
-    "customerRef": "Customer PO {ref}",
+    "customerRef": "Customer's order number {ref}",
     "fromQuote": "From quote {number} v{revision}",
     "changed": "This order changed at {time}",
     "reload": "Reload",
@@ -537,11 +537,11 @@
   },
   "orderFacts": {
     "ref": {
-      "title": "Customer PO of {number}",
-      "same": "It is the customer PO already",
-      "go": "Change the customer PO",
+      "title": "Customer's order number for {number}",
+      "same": "It is the customer's order number already",
+      "go": "Change the number",
       "hint": "Empty: none. It prints on the order and its papers.",
-      "done": "The customer PO is changed."
+      "done": "The customer's order number is changed."
     },
     "shipTo": {
       "title": "Where {number} ships",
@@ -1045,7 +1045,7 @@
   "amend": {
     "failed": "The amendment could not be checked.",
     "field": {
-      "customerRef": "Customer PO",
+      "customerRef": "Customer's order number",
       "requestedDate": "Requested date"
     },
     "held": {
@@ -1195,7 +1195,7 @@
     "shipTo": "The customer has no delivery address in force: add one to the customer first.",
     "promiseDate": "The promise date is today or later.",
     "requestedDate": "The requested date is today or later.",
-    "customerRef": "The customer PO is too long.",
+    "customerRef": "The customer's order number is too long.",
     "deposit": "The deposit is above 0 and at most 100 percent, or none.",
     "number": "The company has no number series for orders: an administrator adds one under Numbering.",
     "terms": "The payment terms are not in force.",
@@ -1458,7 +1458,7 @@
     "contactHint": "The orders contact is picked when there is one.",
     "contactDefault": "The customer's default",
     "noEmail": "no e-mail",
-    "customerRef": "Customer PO",
+    "customerRef": "Customer's order number",
     "customerRefHint": "Their order number, printed on the documents.",
     "numberLoading": "Reading the next number…",
     "numberUnknown": "The number is given when the order is confirmed.",
@@ -1887,7 +1887,7 @@
     },
     "facts": {
       "title": "Order facts",
-      "customerRef": "Customer PO"
+      "customerRef": "Customer's order number"
     }
   },
   "mtm": {
@@ -2186,6 +2186,7 @@
   "bandMenu": {
     "makeWorkOrders": "Make work orders…",
     "changeShipTo": "Change ship-to…",
+    "changeCustomerRef": "Change customer's order number…",
     "whoAnswers": "Who answers the customer…"
   },
   "elsewhere": {

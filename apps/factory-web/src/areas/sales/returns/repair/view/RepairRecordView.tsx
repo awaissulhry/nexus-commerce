@@ -3,7 +3,7 @@
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Pencil, Send, ShieldCheck } from 'lucide-react'
+import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -12,7 +12,7 @@ import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type Repair, type RepairAction, type RepairKind } from '../../api'
-import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
+import { CHECK_POINTS, checklistProblems, checklistResult, isScrapped, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words, onlyOffice } from '../../model'
 import type { IntakeDraft, RepairActions, RepairModel, RepairTab } from '../../view-model'
 import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, SafetyTag, say, useDayWords, useWords } from '../../view/parts'
 import { workHeldWords } from '../../estimate/model'
@@ -187,6 +187,8 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
   const found = repair.garment.found
   const owner = ownerName(repair.people, repair.ownerId, model.me)
   const set = (patch: Partial<IntakeDraft>) => actions?.onEditDraft?.(patch)
+  const reads = repair.customerReads
+  const officeOnly = onlyOffice(repair)
   return (
     <div className="fw-q-two">
       <Section
@@ -219,7 +221,16 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 ))}
               </Select>
             </Field>
-            <Field label={t('newRepair.problemLabel')} required htmlFor={ids.problem}>
+            {officeOnly && (
+              <div>
+                <p className="fw-q-hint">{t('intake.officeWords')}</p>
+                <p>{repair.problem}</p>
+                <Button size="sm" onClick={() => set({ problem: repair.problem })}>
+                  {t('intake.takeWords')}
+                </Button>
+              </div>
+            )}
+            <Field label={t('newRepair.problemLabel')} hint={t(repair.customerReads?.asSent ? 'intake.problemSent' : officeOnly ? 'intake.problemNew' : 'intake.problemHint')} required={!officeOnly} htmlFor={ids.problem}>
               <Textarea id={ids.problem} rows={3} value={edit.draft.problem} onChange={(event) => set({ problem: event.target.value })} />
             </Field>
             <div className="fw-q-form-two">
@@ -255,7 +266,19 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
             <div>
               <h3 className="fw-q-hint">{t('intake.words')}</h3>
               <p>{repair.problem}</p>
+              {reads && <p className="fw-q-hint">{reads.problem === repair.problem ? t('intake.readsThis') : reads.problem ? t('intake.readsOther', { words: reads.problem }) : t('intake.readsNone')}</p>}
             </div>
+            {repair.fitting && (
+              <div>
+                <h3 className="fw-q-hint">{t('intake.fitting', { day: dayWords(repair.fitting.fittedAt.slice(0, 10)) })}</h3>
+                <p className="fw-rr-said-lines">{repair.fitting.words ?? t('intake.fittingHeld')}</p>
+                {repair.fitting.words !== null && (
+                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'sheet', words: '', language: 'it' })}>
+                    <Printer size={14} aria-hidden /> {t('sheet.print')}
+                  </Button>
+                )}
+              </div>
+            )}
             {repair.safety.required && !repair.garment.style && <Banner tone="warning" title={t('intake.unknownStyleSafety')} />}
           </div>
         )}

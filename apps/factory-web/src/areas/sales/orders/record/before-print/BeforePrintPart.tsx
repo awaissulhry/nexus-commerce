@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useFlowWords } from '../flow-words'
 import type { MaterialsRead } from '../print/api'
-import { PRINT_NS, problemPhraseOf } from '../print/model'
+import { PRINT_NS, problemPhraseOf, saidOf } from '../print/model'
 import { Materials } from '../print/view/StartAsks'
 import { SOLVER_HREF, solverHrefOf, type BeforePrint } from './model'
 import '../take-back/take-back.css'
@@ -54,7 +54,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
             : row.names.length > 0 ? row.names.join(' · ')
             : row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? f('bp.material', { count: materials.missing.length })
             : row.code === 'NO_MATERIAL_LIST' ? f('bp.noList')
-            : row.problem?.said ? row.problem.said[locale === 'it' ? 'it' : 'en']
+            : row.problem?.said ? saidOf(row.problem, locale)
             : phrase ? p(phrase.key, phrase.params)
             : (row.problem?.words ?? '')
           return (

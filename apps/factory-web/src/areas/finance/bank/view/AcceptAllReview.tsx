@@ -4,7 +4,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ReviewChangesModal } from '../../../../lib/i18n/ds-parts'
 import { dayInstant, knownName, money } from '../../_shared/model'
-import type { Accepted, BankLine, BankMatch } from '../api'
+import type { Accepted, BankLine, BankMatch, LeftOut } from '../api'
 import { recordsPayment, type Phrase } from '../model'
 
 /** "Accept all High" (design sec:match, ReviewChangesModal): the container keeps it. */
@@ -15,6 +15,8 @@ export interface ReviewModel {
   readonly phase: 'ready' | 'saving' | 'done'
   /** What each did, after Save. */
   readonly done?: readonly Accepted[]
+  /** Suppliers' lines that need a word first: not accepted. */
+  readonly left?: readonly LeftOut[]
   /** After Save: accepted all (the API accepts all or none), or the refusal in words. */
   readonly problems: readonly Phrase[] | null
 }
@@ -45,10 +47,14 @@ export function AcceptAllReview({ model, price, paysSuppliers, actions }: { mode
     suppliers > 0 ? t('review.willPay', { count: suppliers }) : null,
     t('review.nothingGoes'),
   ].filter(Boolean).join(' ')
-  const results =
-    model.phase === 'done'
-      ? Object.fromEntries(model.entries.map(({ match }) => [match.id, { ok: model.problems === null, words: model.problems === null ? t(model.done?.find((entry) => entry.matchId === match.id)?.supplierInvoice === 'PAID' ? 'review.acceptedPaid' : 'review.accepted') : model.problems.map((entry) => t(entry.key, entry.params)).join(' ') }]))
-      : {}
+  // What each line did, in its own row: accepted, paid with it, or left out with why.
+  const wordOf = (matchId: string): { ok: boolean; words: string } => {
+    if (model.problems) return { ok: false, words: model.problems.map((entry) => t(entry.key, entry.params)).join(' ') }
+    const out = model.left?.find((entry) => entry.matchId === matchId)
+    if (out) return { ok: false, words: t(`leftOut.${out.why}`, { number: out.number }) }
+    return { ok: true, words: t(model.done?.find((entry) => entry.matchId === matchId)?.supplierInvoice === 'PAID' ? 'review.acceptedPaid' : 'review.accepted') }
+  }
+  const results = model.phase === 'done' ? Object.fromEntries(model.entries.map(({ match }) => [match.id, wordOf(match.id)])) : {}
   return (
     <ReviewChangesModal
       open

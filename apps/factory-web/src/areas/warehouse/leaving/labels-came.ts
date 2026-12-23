@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../../lib/api/client'
 import { readBoxLabel } from '../shipments/box-label/api'
-import { BOX_ANSWERS, printerSays } from './door'
+import { BOX_ANSWERS, NOTE_NOT_OUT, printerSays } from './door'
 
 const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 1_500))
 
@@ -29,4 +29,34 @@ export async function lastLabelCame(api: ApiClient, shipmentId: string, said: re
   if (said.some((code) => BOX_ANSWERS.includes(code))) return 'UNKNOWN'
   const waiting = await readBoxLabel(api, shipmentId).then(({ prints }) => (prints ?? []).filter((print) => print.state === 'WAITS').map((print) => print.parcelId), () => [])
   return newLabelsCame(api, shipmentId, waiting, wait, now)
+}
+
+type Prints = Parameters<typeof printerSays>[1]
+/** The one delivery note, read like a box's label. */
+const NOTE = 'note'
+const noteRead = (api: ApiClient, shipmentId: string): Prints => () => readBoxLabel(api, shipmentId).then(({ note }) => (note ? [{ parcelId: NOTE, state: note.state }] : []))
+
+/** The printer's word about the delivery note that this window sent (NoteLine.tsx). */
+export const noteSays = (api: ApiClient, shipmentId: string, stopped: () => boolean): ReturnType<typeof printerSays> => printerSays([NOTE], noteRead(api, shipmentId), { sleep, now: Date.now, stopped })
+
+/**
+ * What became of the delivery note that a press just sent to the paper printer. The driver goes without it when nobody says that it never came. UNKNOWN:
+ * nobody can say (never read, or it is at no printer any more, as one that was opened as a PDF meanwhile).
+ */
+export async function noteCame(api: ApiClient, shipmentId: string, wait: () => Promise<void> = sleep, now: () => number = Date.now): Promise<'CAME' | 'LATE' | 'UNKNOWN'> {
+  let there = false
+  const read = async () => {
+    const prints = await noteRead(api, shipmentId)()
+    there = prints.length > 0
+    return prints
+  }
+  const said = await printerSays([NOTE], read, { sleep: wait, now, stopped: () => false })
+  return said === 'PRINTED' ? 'CAME' : there ? 'LATE' : 'UNKNOWN'
+}
+
+/** Goods that left with "It left": a note sent just before was too fresh for the door to ask about. Watched now, unless somebody said that it is with them. */
+export async function lastNoteCame(api: ApiClient, shipmentId: string, said: readonly string[], wait: () => Promise<void> = sleep, now: () => number = Date.now): ReturnType<typeof noteCame> {
+  if (said.includes(NOTE_NOT_OUT)) return 'UNKNOWN'
+  const waits = await readBoxLabel(api, shipmentId).then(({ note }) => note?.state === 'WAITS', () => false)
+  return waits ? noteCame(api, shipmentId, wait, now) : 'UNKNOWN'
 }

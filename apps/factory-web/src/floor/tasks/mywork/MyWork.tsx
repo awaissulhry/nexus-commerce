@@ -402,7 +402,7 @@ export function FloorMyWork() {
         feedback('success')
       } else if (outcome.answer.ok) {
         setRepairDone((current) => [...current, { reworkId: scan.reworkId, step: scan.step, at: outcome.answer.ok ? (outcome.answer.value.repair.repairInAt ?? new Date().toISOString()) : new Date().toISOString(), clientEventId: null }])
-        setRepairSaid({ ...said, clientEventId: null, ticks: 'recorded' })
+        setRepairSaid({ ...said, toQuality: outcome.answer.value.repair.toQuality, clientEventId: null, ticks: 'recorded' })
         feedback('success')
         void readRepair()
       } else {

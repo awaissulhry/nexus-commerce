@@ -102,6 +102,7 @@
       "papers": "A paper of the law is missing",
       "labels": "The labels of the garments",
       "box": "The label of a box",
+      "note": "The delivery note",
       "pack": "The tag, the paper and the bag"
     },
     "labels": {
@@ -129,6 +130,14 @@
       "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”.",
       "nothing": "There is no label to print here now. Go on: the app looks at it again."
     },
+    "note": {
+      "withGoods": "The delivery note is with the goods",
+      "done": "Printed. Give it to the driver.",
+      "opened": "The PDF is open. Print it and give it to the driver.",
+      "notPrinted": "It did not print. Open it as a PDF.",
+      "notOut": "The delivery note of {number} did not come out of the printer.",
+      "print": "Print"
+    },
     "pack": {
       "name": "Tag, paper and bag",
       "there": "I looked: all are there",
@@ -143,7 +152,8 @@
       "tick": "Tick each line first.",
       "why": "Put it right, or say why it leaves all the same.",
       "law": "A paper of the law is missing: tick it, and say why.",
-      "box": "First the label of the box."
+      "box": "First the label of the box.",
+      "note": "First the delivery note."
     },
     "some_one": "{count} left",
     "some_other": "{count} left",

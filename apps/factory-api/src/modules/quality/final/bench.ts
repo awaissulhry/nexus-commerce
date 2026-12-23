@@ -8,6 +8,7 @@ import { scanProgressOf } from '../../production/scans/progress'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { inspectorOf } from './access'
 import { assigneeNames } from './assign'
+import { closedWorkOrders } from './named-only'
 import { releasedPerCell } from './store'
 
 /**
@@ -40,13 +41,18 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       number ? { number } : { status: { in: ['IN_PROGRESS', 'COMPLETED'] } },
     ],
   }
-  return caller.withClient(async (db) => {
-    const orders = await db.workOrder.findMany({
+  const found = await caller.withClient((db) =>
+    db.workOrder.findMany({
       where,
       orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }, { number: 'asc' }],
       take: number ? 5 : CANDIDATES,
       select: { id: true, number: true, batchNumber: true, status: true, siteId: true, dueDate: true, priority: true, styleId: true },
-    })
+    }),
+  )
+  // A restricted order this person is not named for is no row: how many wait is said, so that nobody reads "nothing to check" (./named-only.ts).
+  const closed = context.audience === 'floor' ? await closedWorkOrders(caller, context, found.map((order) => order.id)) : new Set<string>()
+  const orders = found.filter((order) => !closed.has(order.id))
+  return caller.withClient(async (db) => {
     const styles = new Map(
       (await db.style.findMany({ where: { id: { in: [...new Set(orders.map((order) => order.styleId))] } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, { code: style.code, name: style.name }]),
     )
@@ -107,6 +113,6 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       })
       if (rows.length >= query.limit) break
     }
-    return { workOrders: rows }
+    return { workOrders: rows, onlyNamed: number ? closed.size : (await atQuality(db, [...closed])).filter((order) => order.baskets.length + order.gone.length + order.toRelease.length > 0).length }
   })
 }

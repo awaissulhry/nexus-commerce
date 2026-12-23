@@ -63,8 +63,13 @@ export function buyingRights(permissions: Iterable<string>): BuyingRights {
 }
 
 // ---- a row of "To buy" ----
-/** What is left of it, in its base unit; null: not known (somebody asked for it). */
-export const leftOf = (row: BuyRequest): string | null => row.plan?.usableStock ?? row.reorder?.usable ?? null
+/** What is left of it, in its base unit; null: not known, or not this reader's to read. */
+export const leftOf = (row: BuyRequest): string | null => row.plan?.usableStock ?? row.reorder?.usable ?? row.asked?.here?.usable ?? null
+/** What is here and only waits for its check, beside the parts a plan's line says itself (`cover`); null: nothing. */
+export const waitsOf = (row: BuyRequest): string | null => {
+  const waits = row.reorder?.waiting ?? row.asked?.here?.waiting ?? '0'
+  return Number(waits) > 0 ? waits : null
+}
 /** The number wanted always; null: none. */
 export const wantedAlwaysOf = (row: BuyRequest): string | null => row.reorder?.level ?? null
 
@@ -193,6 +198,8 @@ export interface WindowLine {
   readonly orders: readonly string[]
   readonly always: string | null
   readonly askedBy: string | null
+  /** A supplier was asked to send new ones for bad goods; its name null: not this reader's to read. */
+  readonly replacement: { readonly supplier: string | null } | null
 }
 
 export const lineKey = (request: RequestRef | null, itemId: string, colourId: string | null): string => (request ? `${request.kind}:${request.id}` : `hand:${itemId}:${colourId ?? '-'}`)
@@ -215,6 +222,7 @@ export function linesFrom(facts: OrderWindowFacts, typed: Readonly<Record<string
       orders: line.orders,
       always: line.always,
       askedBy: line.askedBy,
+      replacement: line.replacement,
     }
   })
 }

@@ -948,7 +948,7 @@ describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; 
     expect(view_.match(/notMoney/g)?.length).toBe(3)
     for (const kept of ["{order.customerRef && <Tag tone=\"neutral\">{t('record.customerRef', { ref: order.customerRef })}</Tag>}", "{!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone=\"neutral\">{t('record.typed')}</Tag>}", '{model.depth && <DepthPills model={model.depth} />}', '{model.reviewBanner}', '<RequestBandNotices order={order} model={model} />']) expect(view_, kept).toContain(kept)
     // The customer PO tag still drawn on Overview (the band serves every tab).
-    expect(textOf(draw('overview'))).toContain('Customer PO PO-ESEMPIO-88')
+    expect(textOf(draw('overview'))).toContain("Customer's order number PO-ESEMPIO-88")
   })
 
   it('W07\'s follow-up: "Record a shipment made elsewhere…" is mounted ONCE, by the page — the band\'s ⋯ opens it on every tab', () => {

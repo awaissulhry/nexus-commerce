@@ -5,7 +5,9 @@ import { compareRepairRows, REPAIR_LIMITS, repairMinutes, repairStateOf, repairT
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
+import { mendedToQuality } from '../baskets/mended'
 import { assertFloorReady } from '../bundles/bundles'
+import { prefetchTrack } from '../history/track'
 import { assertMay, floorOf, may, refuse, repairReach } from './access'
 import { deviceStationOf, lockRepair, readOrder, readRepair, REPAIR_COLUMNS, repairFacts, type Reader, type RepairRow } from './store'
 
@@ -117,6 +119,7 @@ export async function scanRepair(caller: CommandCaller, reworkId: string, step: 
   await assertFloorReady(caller, context, known!.siteId)
   const deviceTime = body.occurredAt ? new Date(body.occurredAt) : undefined
   const name = step === 'IN' ? 'production.repairIn' : 'production.repairOut'
+  const track = step === 'OUT' && known!.bundleId ? await prefetchTrack(caller, { workOrderIds: [], bundleIds: [known!.bundleId] }) : undefined
   const { result, replayed } = await command(caller, { name, idempotencyKey, input: { reworkId, step, ...body }, ...(deviceTime && Number.isFinite(deviceTime.getTime()) ? { deviceTime } : {}) }, async (tools) => {
     const { tx } = tools
     await lockWorkOrderIssues(tx, context.tenantId, known!.workOrderId)
@@ -134,6 +137,11 @@ export async function scanRepair(caller: CommandCaller, reworkId: string, step: 
         : { repairOutAt: when, status: 'DONE', doneAt: when, goodQuantity: body.good!, scrapQuantity: body.scrap!, version: { increment: 1 }, updatedAt: tools.now }
     await tx.reworkOrder.update({ where: { id: rework.id }, data, select: { id: true } })
     const after = (await readRepair(tx, rework.id))!
+    // Mended garments that Quality had found: the basket stands at Quality again, to be looked at as it is now (as when the office ends the rework).
+    const toQuality =
+      step === 'OUT' && after.goodQuantity > 0 && after.bundleId !== null
+        ? await mendedToQuality(tools, context, { workOrder, bundleId: after.bundleId, reworkId: after.id, foundAtOperationId: after.foundAtOperationId, track })
+        : false
     const minutes = step === 'OUT' ? repairMinutes(after.repairInAt, after.repairOutAt) : null
     const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
     tools.audit({
@@ -175,6 +183,7 @@ export async function scanRepair(caller: CommandCaller, reworkId: string, step: 
         goodQuantity: after.goodQuantity,
         scrapQuantity: after.scrapQuantity,
         version: after.version,
+        toQuality,
         row: view ?? null,
       },
     }

@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useUndo } from '../../../lib/undo/use-undo'
+import { nextDesignOf, type DesignShown } from '../../_shared/design-look/next-design'
 import { designerContactApiOf } from '../../../lib/designer-contact/api'
 import { officeOrderPictureUpload } from '../../../lib/record-picture/upload-ports'
 import { askApproval, type AskBody } from '../../../record-panels/approvals/api'
@@ -51,11 +52,13 @@ export function useDeskSend(input: {
   readonly words: DeskSendWords
   /** The ask's body of this card with this file (the order page's ONE rule, its question in the customer's language). */
   readonly bodyOf: (card: DeskWork, fileId: string) => Promise<AskBody>
-  readonly onLook: (card: DeskWork, fileId: string) => void
+  readonly onLook: (card: DeskWork, design: Pick<DesignShown, 'fileIds' | 'saidNoAt'>) => void
+  /** Why nothing opens: the order has no design yet. */
+  readonly noDesign: string
   readonly refused: (error: unknown) => { readonly words: string; readonly reread: boolean }
   readonly reload: () => void
 }) {
-  const { api, words, bodyOf, onLook, refused, reload } = input
+  const { api, words, bodyOf, onLook, noDesign, refused, reload } = input
   const { doneWithUndo } = useUndo()
   const [drafts, setDrafts] = useState<Readonly<Record<string, CardDraft>>>({})
   // A design that is on the server already (its ask did not go): the same file is not sent up twice.
@@ -79,15 +82,26 @@ export function useDeskSend(input: {
   const send = async (card: DeskWork) => {
     const draft = drafts[card.key] ?? EMPTY_DRAFT
     if (draft.busy) return
-    // Without a new file the office sends the picture the order has.
-    if (!draft.file) return card.send && !card.toOffice ? onLook(card, card.send.pictureFileId) : undefined
+    // Without a new file the office looks at what the designer handed over last, else at the picture the order has (the order page's ONE rule).
+    if (!draft.file) {
+      if (card.toOffice) return
+      put(card.key, { busy: true, problem: null })
+      try {
+        const { next } = await nextDesignOf(api, { type: card.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: card.id }, card.send ? { fileIds: [card.send.pictureFileId], language: card.language } : null)
+        put(card.key, { busy: false, problem: next ? null : noDesign })
+        if (next) onLook(card, next)
+      } catch (error) {
+        put(card.key, { busy: false, problem: refused(error).words })
+      }
+      return
+    }
     const { file } = draft
     put(card.key, { busy: true, problem: null })
     try {
       const fileId = await uploaded(card, file)
       if (!card.toOffice) {
         put(card.key, { busy: false })
-        return onLook(card, fileId)
+        return onLook(card, { fileIds: [fileId] })
       }
       const note = draft.words.trim()
       const answer = await askApproval(api, { ...(await bodyOf(card, fileId)), ...(note ? { officeNote: note } : {}) })

@@ -5,7 +5,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Mail, MailOpen, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { MenuItemDef } from '@nexus/ui/components'
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -290,13 +290,16 @@ function LinePicture({ url, alt, none }: { url: string | null; alt: string; none
  * shows the department its work is in now ("3 Patch & print", the department's tone), every other order its life word. ONE chip for the
  * P row, its piece rows and the phone card, in both doors.
  */
+export const noteOf = (order: Pick<OrdersSheetOrder, 'life' | 'beingPacked' | 'partly'>): LifeNote | null =>
+  order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : order.life === 'SHIPPED' && order.partly ? { kind: 'PARTLY_SHIPPED', shipped: order.partly.shipped, total: order.partly.of } : null
+
 export function WhereChip({ order, department, size }: { order: OrdersSheetOrder; department: (no: number) => Department | null; size?: 'md' }) {
   // N16 (Session 3; picture 10): a step set by hand — ONE chip, a hand and the step; never the department now (a fact) nor a second chip.
   if (order.byHand) return <HandWhereChip life={order.life} factsLife={order.byHand.factsLife} {...(size ? { size } : {})} />
   const now = workNowOf(order)
   const dept = now !== null ? department(now) : null
   // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
-  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} stage={order.stageWord ?? null} note={order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : null} {...(size ? { size } : {})} />
+  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} stage={order.stageWord ?? null} note={noteOf(order)} {...(size ? { size } : {})} />
 }
 
 /** N16: the hand chip in the sheet's words — the step shown, its tip with the facts' own ("Set by hand. The facts say: Ready to ship."). */

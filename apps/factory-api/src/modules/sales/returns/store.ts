@@ -1,3 +1,4 @@
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -8,7 +9,7 @@ import {
   effectWords,
   expectsGoods,
   followUpOf,
-  freightPayerOf,
+  freightPayerNow,
   isSafetyReturn,
   restockHeldWords,
   returnActions,
@@ -214,7 +215,7 @@ export interface SoldFacts {
 }
 
 /** The order lines and invoice lines the lines name, with their order, invoice, style and colourway (flat reads). */
-export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[]): Promise<Map<string, SoldFacts>> {
+export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[], /** a customer reads it: the products in their language */ locale?: ReaderLocale): Promise<Map<string, SoldFacts>> {
   const orderLineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
   const invoiceLineIds = [...new Set(lines.flatMap((line) => (line.invoiceLineId ? [line.invoiceLineId] : [])))]
   const invoiceLines = invoiceLineIds.length
@@ -227,7 +228,8 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   const orders = orderLines.length ? await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.orderId))] } }, select: { id: true, number: true, currency: true } }) : []
   const invoices = invoiceLines.length ? await db.invoice.findMany({ where: { id: { in: [...new Set(invoiceLines.map((line) => line.invoiceId))] } }, select: { id: true, number: true, issueDate: true, currency: true } }) : []
   const styleIds = [...new Set(orderLines.map((line) => line.styleId))]
-  const styles = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const kept = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const styles = await namedFor(db, kept, locale)
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const orderOf = new Map(orders.map((row) => [row.id, row]))
   const invoiceOf = new Map(invoices.map((row) => [row.id, row]))
@@ -423,6 +425,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     reasonCode: line.reasonCode,
     reason: reason ? { code: line.reasonCode, labelIt: reason.labelIt, labelEn: reason.labelEn, active: reason.active } : null,
     reasonNote: line.reasonNote,
+    wanted: line.outcomeWanted,
     currency,
     unitPrice: price(line.unitPrice === null ? null : line.unitPrice.toString()),
     discountPct: price(line.discountPct === null ? null : line.discountPct.toString()),
@@ -531,7 +534,7 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).
     closeWarnings: closeWarningsFor(facts.lines, facts.repairs, facts.ddts.live.length > 0),
-    policy: { ...facts.policy, freightPaidByNow: freightPayerOf(facts.policy, (received.find((line) => line.cause)?.cause as ReturnCause | undefined) ?? null) },
+    policy: { ...facts.policy, freightPaidByNow: freightPayerNow(facts.policy, received.map((line) => line.cause as ReturnCause | null)) },
     stockOutcomes: [...STOCK_OUTCOMES],
     version: rma.version,
     createdAt: toUtcIso(rma.createdAt),

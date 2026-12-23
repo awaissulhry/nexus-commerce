@@ -651,6 +651,17 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
     await wipe(id)
   })
 
+  it('of the alerts it says how many are urgent, whatever category is asked; a person who was hurt is a row by itself', async () => {
+    const id = await accident('SEED-INC-T9')
+    const all = (await ok('owner', '/home/today?limit=200')) as Json
+    const urgent = (all.items as Json[]).filter((row) => row.category === 'ALERT' && row.severity === 'HIGH' && !(all.first as Json[]).some((first) => first.key === row.key)).length
+    expect(rowsOf(all, id, 'first')).toHaveLength(1)
+    expect(all.counts.urgentAlerts).toBe(urgent)
+    expect(urgent).toBeGreaterThan(0)
+    expect((await ok('owner', '/home/today?limit=1&category=APPROVAL')).counts.urgentAlerts).toBe(urgent)
+    await wipe(id)
+  })
+
   it('nobody takes such a row away by hand: neither resolved nor put aside, for anybody', async () => {
     const id = await accident('SEED-INC-T6')
     const [row] = rowsOf(await today('safety'), id)

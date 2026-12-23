@@ -1,0 +1,156 @@
+{
+  "state": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "WAITS_YOU": "Waits for you",
+    "YOU_SAID_YES": "You said yes",
+    "YOU_SAID_NO": "You said no",
+    "CLOSED": "Closed"
+  },
+  "tabs": {
+    "label": {
+      "orders": "Orders and claims",
+      "jobs": "Jobs and claims"
+    },
+    "orders": "Orders",
+    "jobs": "Jobs",
+    "claims": "Claims"
+  },
+  "asked": {
+    "CREDIT": "We ask for a credit note",
+    "REPLACEMENT": "We ask for new goods"
+  },
+  "list": {
+    "title": "Claims",
+    "which": "Which claims",
+    "show": {
+      "waiting": "Waits for you",
+      "open": "Open",
+      "all": "All"
+    },
+    "none": {
+      "waiting": "No claim waits for you",
+      "open": "No open claim",
+      "all": "No claims"
+    },
+    "noneBody": "When something is wrong with goods you sent, you read it here and answer it.",
+    "andMore_one": "and one more",
+    "andMore_other": "and {count} more",
+    "order": "order {number}",
+    "more": "These are the newest {count}.",
+    "failed": "The claims did not load",
+    "failedBody": "Try again. Nothing is lost."
+  },
+  "claim": {
+    "title": "Claim {number}",
+    "messages": "Messages about claim {number}",
+    "whatIsWrong": "What is wrong",
+    "lines": "The goods",
+    "sent": "Sent",
+    "delivery": "Your delivery note",
+    "numberDay": "{number}, {day}",
+    "order": "Our order",
+    "openOrder": "Open order {number}",
+    "goods": "The goods",
+    "goodsBack": "They come back to you",
+    "goodsBackOn": "They go back to you with our delivery note {number}",
+    "yourCode": "your code {code}",
+    "ourCode": "our code {code}",
+    "yourLot": "your lot {lot}",
+    "yourHide": "your hide {hide}",
+    "saidAt": "You answered on {at}.",
+    "quote": "“{words}”",
+    "missing": "This claim is not here",
+    "missingBody": "It was taken back, or it is not for your company.",
+    "toList": "All claims",
+    "failed": "The claim did not load"
+  },
+  "stands": {
+    "waits": {
+      "CREDIT": "We ask you for a credit note",
+      "REPLACEMENT": "We ask you for new goods"
+    },
+    "again": "We read your answer and ask you again",
+    "credit": "You send us a credit note",
+    "newGoods": "You send new goods",
+    "newGoodsBy": "You send new goods by {day}",
+    "no": "You said no. We read it and write to you",
+    "closed": "This claim is closed"
+  },
+  "files": {
+    "title": "Pictures and papers",
+    "papers": "Papers",
+    "pictures": "Pictures",
+    "picture": "Picture",
+    "openPicture": "Picture {n} of {count}, open it",
+    "letter": "Our claim letter (PDF)",
+    "yours": "from you",
+    "checking": "is being checked",
+    "problem": {
+      "type": "Only PDF and pictures",
+      "empty": "This file is empty",
+      "size": "Too big: 15 MB at most",
+      "checking": "Still being checked. Take it off, or try again in a minute"
+    }
+  },
+  "answer": {
+    "title": "Your answer",
+    "go": "Answer",
+    "CREDIT": "Yes, a credit note",
+    "REPLACEMENT": "Yes, new goods…",
+    "NO": "No…",
+    "hint": "You have 10 seconds to take it back. A question? Write it in the messages.",
+    "soon": "Your answer goes in a few seconds",
+    "going": "Your answer is on its way…",
+    "mayNot": "You can read this claim. A colleague who may approve answers it.",
+    "askAdmin": "You can read this claim. To answer it, ask {names}."
+  },
+  "window": {
+    "title": {
+      "REPLACEMENT": "Yes, new goods",
+      "NO": "No"
+    },
+    "lead": {
+      "REPLACEMENT": "Tell us by when we have them.",
+      "NO": "Tell us why. We read it and write to you."
+    },
+    "by": "We have them by",
+    "why": "Why not",
+    "words": "A few words, if you want",
+    "files": "Pictures or papers, if you want",
+    "filesHint": "PDF or pictures, {count} at most",
+    "picked": "What goes with your answer",
+    "back": "Back",
+    "sending": "Sending…",
+    "send": {
+      "REPLACEMENT": "Send: new goods",
+      "NO": "Send: no"
+    },
+    "missing": {
+      "by": "Choose the day",
+      "past": "Choose today or a later day",
+      "words": "Tell us why"
+    },
+    "badFile": "One file cannot go. Take it off, or try again",
+    "lostFile": "A file did not go. Your answer is still here: try again"
+  },
+  "soon": {
+    "CREDIT": "Your answer goes to us: yes, a credit note",
+    "REPLACEMENT": "Your answer goes to us: yes, new goods by {day}",
+    "NO": "Your answer goes to us: no",
+    "undone": "Taken back. We did not get it",
+    "late": "Too late: we have your answer already"
+  },
+  "held": {
+    "preview": "This is a preview: nothing is sent",
+    "offline": "No connection"
+  },
+  "problem": {
+    "lost": "We do not know if your answer went. Try again: it goes only once",
+    "answered": "This claim was answered or changed already. This is how it stands now",
+    "gone": "This claim is not here any more",
+    "mayNot": "You may not answer claims. Ask your admin",
+    "words": "We could not read your answer. Look at it and send it again",
+    "left": "Your answer to the claim did not go. Open the claim and answer again"
+  }
+}

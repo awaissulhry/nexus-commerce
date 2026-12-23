@@ -923,6 +923,12 @@
     "live": "In vigore",
     "ended": "Chiuso",
     "end": "Chiudi",
+    "still": {
+      "line": "{person} vede ancora i soldi ({money}) ovunque arriva “{wider}”, per via di “{limited}”.",
+      "do": "Togli uno dei due, oppure limita “{wider}” allo stesso modo.",
+      "more_one": "Vale anche per un’altra persona.",
+      "more_other": "Vale anche per altre {count} persone."
+    },
     "further": {
       "title": "Questi due ruoli non vanno insieme per {name}",
       "has": "{name} vede più di quanto dovrebbe: due ruoli non vanno insieme",
@@ -1109,7 +1115,7 @@
       },
       "sales": {
         "name": "Commerciale",
-        "description": "Clienti, offerte e ordini; vede i prezzi di vendita, non costi o margini."
+        "description": "Clienti, offerte e ordini; non vede i prezzi: una riga prende il listino del suo cliente, il resto lo mette chi vede i prezzi."
       },
       "planner": {
         "name": "Pianificatore",
@@ -1117,7 +1123,7 @@
       },
       "buyer": {
         "name": "Acquisti",
-        "description": "Fornitori e ordini d'acquisto; vede i prezzi d'acquisto (i costi)."
+        "description": "Fornitori e ordini d'acquisto; vede quanto paghiamo, non i nostri prezzi di vendita."
       },
       "warehouse": {
         "name": "Magazzino",

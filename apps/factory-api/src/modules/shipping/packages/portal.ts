@@ -72,7 +72,7 @@ async function ownPackage(request: FastifyRequest, { place, locale }: Door, pack
 async function portalFacts(request: FastifyRequest, { reader, place, maySend }: Door, lineIds: readonly string[], shipmentIds: readonly string[], userIds: readonly string[]): Promise<PortalFacts> {
   const sees = await request.withClient((client) => portalSees(client, { actor: reader.actor, ...place }))
   const read = await reader.inTenant(async (client) => {
-    const names = await pieceNames(client, place.partyId, lineIds)
+    const names = await pieceNames(client, place.partyId, lineIds, reader.locale)
     const ids = [...new Set(userIds)]
     const people = ids.length > 0 ? await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, partyId: true } }) : []
     // Of the factory's people, the customer reads the names of those it was given, never a designer's; any other is "the factory".
@@ -83,7 +83,7 @@ async function portalFacts(request: FastifyRequest, { reader, place, maySend }: 
       madeFor: await madeForOf(client, place.partyId, lineIds),
       ownPeople: new Set(people.filter((person) => person.partyId === place.partyId).map((person) => person.id)),
       people: new Map(people.filter((person) => person.partyId === place.partyId || (person.partyId === null && given.has(person.id))).map((person) => [person.id, person.displayName])),
-      shipments: await portalShipments(client, shipmentIds, place.partyId, portalBoxReader(reader)),
+      shipments: await portalShipments(client, shipmentIds, place.partyId, portalBoxReader(reader), reader.locale),
       currency: company?.currency ?? 'EUR',
     }
   })

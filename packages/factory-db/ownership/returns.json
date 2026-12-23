@@ -18,7 +18,7 @@
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
         "factory_floor_runtime": { "privileges": ["select", "update"], "scopedBy": ["site"], "hiddenColumns": ["unitPrice", "discountPct", "creditAmount", "feeAmount", "removedById", "removeReason"] },
-        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["inspectedById", "decidedById", "createdById", "removedById", "removeReason"] }
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["conditionNote", "cause", "inspectedById", "decidedById", "createdById", "removedById", "removeReason"] }
       }
     },
     "ReturnPriceProposal": {
@@ -53,7 +53,7 @@
       "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
-        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["internalNote", "ownerId", "safetyCheckedById", "createdById"] }
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["problem", "workWanted", "internalNote", "ownerId", "safetyCheckedById", "createdById"] }
       }
     },
     "RepairStageEvent": {

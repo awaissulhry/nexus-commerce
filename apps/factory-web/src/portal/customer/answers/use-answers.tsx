@@ -9,7 +9,7 @@ import { usePortalApi, usePortalFrame } from '../../shell/frame'
 import { fetchApproval, type ApprovalRead } from '../home/api'
 import { AskFacts } from './AskFacts'
 import { fetchWaitingAnswers, takeAnswersBack } from './api'
-import { answersOf, pressesOf, saidOf, saidOfHolds, secondsOf, stepsOf, ticked, waitsForFacts, waitsForFiles, worded, writing, type Ask, type Drafts, type FactsState } from './model'
+import { answersOf, pressesOf, saidOf, saidOfHolds, secondsOf, STEP_REST_MS, stepsOf, ticked, waitsForFacts, waitsForFiles, worded, writing, type Ask, type Drafts, type FactsState } from './model'
 import { sendOnce } from './send'
 import { sightOf, useAskFiles, type AskFiles } from './use-files'
 import { AnswerWindow } from './view/AnswerWindow'
@@ -22,7 +22,8 @@ import { useAnswerWords } from './words'
  */
 export interface Answers {
   readonly files: AskFiles
-  readonly open: (asks: readonly Ask[], big?: string | null) => void
+  /** All of them one after the other, or only the one whose picture was pressed. */
+  readonly open: (asks: readonly Ask[], pressed?: string | null) => void
   /** The open window; draw it once on the page. */
   readonly window: ReactNode
 }
@@ -99,6 +100,18 @@ export function useAnswers(options: {
     )
   }, [api, reads, saysItself, offerUndo, t])
 
+  // The next of a row came: its button rests a moment, and the window takes the focus from it (its key below).
+  const [rests, setRests] = useState(false)
+  useEffect(() => {
+    if (!rests) return
+    const over = setTimeout(() => setRests(false), STEP_REST_MS)
+    return () => clearTimeout(over)
+  }, [rests])
+
+  /** What was pressed to open the window. Each question of a row has a window of its own, so only this knows where the keyboard was. */
+  const opener = useRef<HTMLElement | null>(null)
+  const returnFocusTo = useCallback(() => opener.current, [])
+
   const close = useCallback(() => {
     setShown((now) => (now?.busy ? now : null))
     closed.current?.()
@@ -110,25 +123,29 @@ export function useAnswers(options: {
   const unread = shown ? waitsForFacts(shown.asks, facts.state) : null
   const sight = sightOf(files)
   const unseen = shown ? (unread ?? waitsForFiles(shown.asks, shown.drafts, sight)) : null
-  const held = options.held ?? (unseen ? t(unseen) : null)
+  const held = options.held ?? (rests ? t('window.next') : unseen ? t(unseen) : null)
 
   /** The same answers have the same key: pressed again after a lost answer, they are the same press. */
   const slot = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  /** A press is on its way: a second one in the same moment is the same press. */
+  const going = useRef(false)
   const send = async () => {
     const now = shown
-    if (!now || now.busy || held) return
+    if (!now || now.busy || held || going.current) return
     const answers = answersOf(now.asks, now.drafts, sight)
     if (answers.length === 0) return
     const body = JSON.stringify(answers)
     if (slot.current?.body !== body) slot.current = { body, key: newIdempotencyKey() }
     const { key } = slot.current
+    going.current = true
     setShown({ ...now, busy: true, problem: null })
-    const sent = await sendOnce(api, answers, key)
+    const sent = await sendOnce(api, answers, key).finally(() => (going.current = false))
     // Not known, or not gone: the same press goes again with the same key, so it goes once at most.
     if (sent.state !== 'not' && sent.state !== 'unknown') slot.current = null
     if (sent.state === 'went') {
       const next = startAt(now.next)
       setShown(next)
+      setRests(next !== null)
       if (!next) closed.current?.()
       const said = saidOf(now.asks, answers.filter((answer) => sent.holds.some((hold) => hold.requestId === answer.requestId)))
       offerUndo(sent.holds.map((hold) => hold.holdId), t(said.key, said.params), sent.seconds)
@@ -143,6 +160,7 @@ export function useAnswers(options: {
   const edit = (change: (drafts: Drafts) => Drafts) => setShown((now) => (now ? { ...now, drafts: change(now.drafts), problem: null } : now))
   const inWindow = shown ? (
     <AnswerWindow
+      key={shown.asks[0]!.id}
       asks={shown.asks}
       drafts={shown.drafts}
       big={shown.big}
@@ -154,6 +172,7 @@ export function useAnswers(options: {
       facts={alone ? <Facts facts={facts} /> : null}
       left={shown.next.reduce((sum, asks) => sum + asks.length, 0)}
       onClose={close}
+      returnFocusTo={returnFocusTo}
       onBig={(big) => setShown((now) => (now ? { ...now, big } : now))}
       onTick={(id) => edit((drafts) => ticked(drafts, id))}
       onWrite={(id) => edit((drafts) => writing(drafts, id))}
@@ -161,7 +180,11 @@ export function useAnswers(options: {
       onSend={() => void send()}
     />
   ) : null
-  const open = useCallback((asks: readonly Ask[], pressed: string | null = null) => (asks.length > 0 ? setShown(startAt(stepsOf(asks, pressed))) : undefined), [])
+  const open = useCallback((asks: readonly Ask[], pressed: string | null = null) => {
+    if (asks.length === 0) return
+    opener.current = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
+    setShown(startAt(stepsOf(asks, pressed)))
+  }, [])
   return useMemo(() => ({ files, open, window: inWindow }), [files, open, inWindow])
 }
 

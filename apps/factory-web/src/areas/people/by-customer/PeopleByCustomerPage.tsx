@@ -29,7 +29,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../lib/i18n/messages'
-import { isApiError } from '../../../lib/api/errors'
+import { MONEY_REACHES_FURTHER } from '@nexus/factory-domain/auth/roles/money-reach'
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { ListFilterBar, NoRowsWithFilters } from '../../../list-frame/filters/ListFilterBar'
@@ -71,6 +72,8 @@ type CellParams = ICellRendererParams<PoolPerson, unknown, PoolContext>
 
 function refusalOf(error: unknown, t: Translate): string {
   if (isApiError(error)) {
+    // This page gives a right over every customer: it does not fit beside money for some.
+    if (error.issues.some((issue) => issuePath(issue).endsWith(`/${MONEY_REACHES_FURTHER.code}`))) return t('refused.moneyFurther')
     if (error.kind === 'forbidden') return t('refused.forbidden')
     if (error.kind === 'conflict') return t('refused.stale')
     if (error.kind === 'not_found') return t('refused.gone')

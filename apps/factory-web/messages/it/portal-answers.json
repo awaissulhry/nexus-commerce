@@ -62,6 +62,7 @@
     "changeOnly_one": "Inviate che cosa cambiare",
     "changeOnly_other": "Inviate {count} modifiche",
     "both": "Sì a {yes}, {change} da cambiare",
+    "next": "Questo è il prossimo. Guardatelo prima.",
     "nothing": "Mettete una spunta, o scrivete che cosa cambiare.",
     "sending": "Invio in corso…",
     "tick": "Sì",

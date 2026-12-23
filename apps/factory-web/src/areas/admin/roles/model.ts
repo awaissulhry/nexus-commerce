@@ -1,3 +1,4 @@
+import type { DepthNoticeModel } from './save-role/view/RoleEditor'
 import type { PermissionCatalogue, Role, User } from '../shared/api'
 import { matches, type Loaded, type ScopeOption } from '../shared/model'
 import type { RoleTwoFactorModel } from '../security/view/RoleTwoFactor'
@@ -89,7 +90,7 @@ export interface RoleRecordModel {
   editHeld?: string | null
   /** Archive / Restore of a custom role: held with why, and the archive dialog. */
   archive?: { held: string | null; dialog: ArchiveDialogModel | null } | null
-  notice?: { key: string; tone: 'success' | 'warning' } | null
+  notice?: DepthNoticeModel | null
   freshCode?: StepUpModel
 }
 
