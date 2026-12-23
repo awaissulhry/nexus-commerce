@@ -16,6 +16,7 @@ import { wallPartyOf, type WallScope } from '../../threads/records'
 // ---- B-CP-079: a customer's ask of its factory designer tells who asks and on which record, never the note's words.
 import { isDesignerAskNote } from '@nexus/factory-domain/threads/designer/rules'
 // ---- end B-CP-079
+import { conversationAnchor } from './outside-asks'
 import { toldOfAnswer, toldOfAsk } from './customer-answers' // owr-s3-asks
 
 /**
@@ -132,7 +133,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
           category: 'MENTION',
           record: { type: thread.recordType, id: thread.recordId, label },
           companyId: thread.companyId,
-          anchor: `message:${payload.messageId}`,
+          anchor: await conversationAnchor(context.tx, thread, payload.messageId),
           messageKey: asked ? 'notifications.designerAsked' : 'notifications.mentioned', // B-CP-079
           params: asked ? { customer: asked.customer, messageId: payload.messageId } : { actorId: payload.authorId, messageId: payload.messageId },
           actorId: payload.authorId,
@@ -175,7 +176,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
           category: 'FOLLOWING',
           record: { type: thread.recordType, id: thread.recordId, label },
           companyId: thread.companyId,
-          anchor: `message:${payload.messageId}`,
+          anchor: await conversationAnchor(context.tx, thread, payload.messageId),
           messageKey: change?.messageKey ?? FOLLOWING_KEYS[payload.direction] ?? 'notifications.following.note',
           params: { actorId, messageId: payload.messageId, direction: payload.direction, ...(change?.params ?? {}) },
           actorId,

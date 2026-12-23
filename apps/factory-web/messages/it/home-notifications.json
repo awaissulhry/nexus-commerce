@@ -400,6 +400,7 @@
         "requestOrdered": "La tua richiesta di acquisto {record} è stata messa nell’ordine di acquisto {title}",
         "requestRefused": "{actor} ha rifiutato la tua richiesta di acquisto {record}"
       },
+      "outsideAsks": "{title} ci ha scritto e aspetta una risposta ({record})",
       "inquiries": {
         "assigned": "{actor} ti ha affidato la richiesta {record}",
         "newRequest": "È arrivata la nuova richiesta {record}: prendila o affidala a qualcuno"

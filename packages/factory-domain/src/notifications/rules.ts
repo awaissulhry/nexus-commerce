@@ -237,6 +237,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.inquiries.assigned': { en: '{actor} gave you request {record}', it: '{actor} ti ha affidato la richiesta {record}' },
   // B-TH-015: a new request, to the people who answer requests (its company and customer), not to who made it.
   'notifications.inquiries.newRequest': { en: 'New request {record} came in: take it or give it to someone', it: 'È arrivata la nuova richiesta {record}: prendila o affidala a qualcuno' },
+  // Somebody outside wrote where nobody follows (an accountant on the accounting page, a supplier, a workshop, an invited inspector): to who answers there ({title}: who).
+  'notifications.outsideAsks': { en: '{title} wrote to us and waits for an answer ({record})', it: '{title} ci ha scritto e aspetta una risposta ({record})' },
   // ---- B-TH-068 / B-TH-071 (threads plan TH-5, PROJ-G05, PROJ-G14): a person added to a record by a colleague (a project, an order
   // …: "added by Marco", told once), taken out of a project by its lead, and the lead's nudge for a project past its target date and
   // quiet for 14 days (it suggests, never acts).

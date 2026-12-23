@@ -1,4 +1,5 @@
 import type { Permission } from '../core/permissions'
+import { ACCOUNT_RIGHTS, accountKindOf } from './chat/account'
 
 /**
  * B-TH-047 (threads plan TH-3, N10, N25, X-G06; design O-SAL-INQ-LIST.list-F11/F14, X-PUR-ORD-LIST.grid-F01; wall W27, W30): ONE
@@ -93,7 +94,11 @@ export const THREAD_VIEW_GATES: Readonly<Record<string, Permission>> = Object.fr
 /** A record type's own view permission, or null: none known (never listed). */
 export const viewGateOf = (recordType: string): Permission | null => (Object.hasOwn(THREAD_VIEW_GATES, recordType) ? THREAD_VIEW_GATES[recordType]! : null)
 
-export const WAITING_SIDES = ['CUSTOMER', 'SUPPLIER'] as const
+/** The right a side's list asks for a record: the type's own; of an organisation's own conversation the one of who works with it. */
+export const sideGateOf = (recordType: string, side: WaitingSide): Permission | null =>
+  recordType !== 'Party' ? viewGateOf(recordType) : ACCOUNT_RIGHTS[side === 'CUSTOMER' ? 'CUSTOMER' : side === 'ADVISER' ? 'ADVISER' : 'MAKER']
+
+export const WAITING_SIDES = ['CUSTOMER', 'SUPPLIER', /* an accountant, a labour consultant: its own thread alone */ 'ADVISER'] as const
 export type WaitingSide = (typeof WAITING_SIDES)[number]
 
 /** The customer's records whose conversations "Customer replies" lists (never Incoming's own kinds). */
@@ -128,16 +133,19 @@ export const INCOMING_OWN_TYPES = Object.freeze(['Inquiry', 'PortalOrderRequest'
 
 /** The record types a side's list reads (its own and the either-side ones). */
 export function typesOfSide(side: WaitingSide): readonly string[] {
+  if (side === 'ADVISER') return ['Party']
   return [...(side === 'CUSTOMER' ? CUSTOMER_SIDE_TYPES : SUPPLIER_SIDE_TYPES), ...EITHER_SIDE_TYPES]
 }
 
 /** Whether a party with these roles is on the side (a customer or brand; a supplier or subcontractor). Both: on both. */
 export function partyOnSide(roles: readonly string[], side: WaitingSide): boolean {
+  if (side === 'ADVISER') return accountKindOf(roles) === 'ADVISER'
   return side === 'CUSTOMER' ? roles.includes('CUSTOMER') || roles.includes('BRAND') : roles.includes('SUPPLIER') || roles.includes('SUBCONTRACTOR')
 }
 
 /** Whether a record type's conversation is on the side: by its type, or (either side) by its party's roles. */
 export function onSide(recordType: string, side: WaitingSide, partyRoles: readonly string[]): boolean {
+  if (side === 'ADVISER' && recordType !== 'Party') return false
   if ((EITHER_SIDE_TYPES as readonly string[]).includes(recordType)) return partyOnSide(partyRoles, side)
   return (side === 'CUSTOMER' ? (CUSTOMER_SIDE_TYPES as readonly string[]) : (SUPPLIER_SIDE_TYPES as readonly string[])).includes(recordType)
 }
