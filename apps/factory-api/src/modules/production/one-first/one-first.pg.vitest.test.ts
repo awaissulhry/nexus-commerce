@@ -413,7 +413,8 @@ describe('a wish of the customer that nobody settled, by every door that starts 
 
   it('"Make the rest" asks', async () => {
     const id = await order()
-    const { piece } = await started(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
     const wish = await asks(id, 'CANCEL')
     const rest = `/production/orders/${id}/make-the-rest`
