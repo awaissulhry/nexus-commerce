@@ -112,8 +112,9 @@
     "noPaper": "The paper comes when the invoice names its customer’s address.",
     "normalDone": "It is a normal invoice now. It goes late: tell your adviser.",
     "normalNow": "Make a normal invoice of today",
-    "normalSplit_one": "A normal invoice is for one delivery: {count} more draft was made. They go late: tell your adviser.",
-    "normalSplit_other": "A normal invoice is for one delivery: {count} more drafts were made. They go late: tell your adviser.",
+    "normalSplit_one": "A normal invoice is for one delivery: {count} more draft was made, with its own lines as they were. They go late: tell your adviser.",
+    "normalSplit_other": "A normal invoice is for one delivery: {count} more drafts were made, each with its own lines as they were. They go late: tell your adviser.",
+    "normalStayed": "On this one stays what names no delivery: {what}.",
     "none": "none",
     "notGone": "It did not go",
     "off": {

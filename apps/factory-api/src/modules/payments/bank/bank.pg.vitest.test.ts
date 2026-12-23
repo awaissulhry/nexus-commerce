@@ -497,6 +497,24 @@ describe("a supplier's invoice that the bank paid already", () => {
     expect(await row()).toMatchObject({ bankSays: { accepted: false, fits: true } })
   })
 
+  it('the bank paid the whole while a credit note of the supplier waits for its invoice: it is paid whole, and the credit note stays open', async () => {
+    const credit = newId()
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-CREDIT-1', 'kind', 'CREDIT_NOTE', 'status', 'RECEIVED', 'grossTotal', 5000, 'netTotal', 4098, 'vatTotal', 902, 'withholdingAmount', NULL, 'approvedAt', NULL, 'approvedById', NULL, 'xmlFileId', NULL, 'pdfFileId', NULL, 'sdiFileId', NULL, 'sdiIdentifier', NULL))).* FROM "SupplierInvoice" i WHERE i.id = $1`,
+      [invoiceId(), credit],
+    )
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+    const { bankSays, version } = await row()
+    expect(bankSays).toMatchObject({ amount: 56913, fits: true })
+    expect((await ok('payer', 'POST', `/payables/invoices/${invoiceId()}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice).toMatchObject({ status: 'PAID' })
+    expect(await admin(`SELECT status::text AS status, "paidOn" FROM "SupplierInvoice" WHERE id = $1`, [credit])).toEqual([{ status: 'RECEIVED', paidOn: null }])
+    expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
+    await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
+    await admin(`DELETE FROM "SupplierInvoice" WHERE id = $1`, [credit])
+    await admin('ALTER TABLE "SupplierInvoice" ENABLE TRIGGER USER')
+  })
+
   it('a movement that a person accepted in Bank is that payment: written on its day without a question, asked on another day', async () => {
     const { bankSays } = await row()
     await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: 1 })
@@ -525,8 +543,12 @@ const row = (amount: string, words: string, reference: string) => `${dmy(YESTERD
 
   it('goes away with one press and the number falls; nothing is booked by it; the way back is the same press', async () => {
     const before = await counts()
+    // The number on the tab is the number of the page.
+    const tab = async () => (await ok('finance', 'GET', `/invoicing/numbers?companyId=${A.company}`)).waiting.bank as number
+    expect(await tab()).toBe(before)
     await ok('finance', 'POST', URL, say([costs[0]!], 'BANK_COST'))
     expect(await counts()).toBe(before - 1)
+    expect(await tab()).toBe(before - 1)
     expect(await lineOf(costs[0]!)).toMatchObject({ state: 'ASIDE', aside: { as: 'BANK_COST' }, accepted: null, suggestions: [] })
     expect(await idsOf('TO_MATCH')).not.toContain(costs[0])
     expect(await idsOf('ASIDE')).toEqual([costs[0]])

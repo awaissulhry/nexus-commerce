@@ -124,6 +124,10 @@ describe('an invoice that waits for somebody else’s yes', () => {
   it('no: heard too, by who prepared it', async () => {
     await ok('lucia', 'POST', url('/withdraw-approval'), { version: (await invoice()).version, reason: 'Made-up: look again' })
     expect((await onToday('olga')).map((row) => row.id)).toEqual([accounting.supplierInvoiceId])
+    // It waits again: a new bell for the other one, none for who took the yes back.
+    await ring()
+    expect((await bells('olga')).map((bell) => bell.done)).toEqual([true, false])
+    expect((await bells('lucia')).map((bell) => bell.done)).toEqual([true])
     await ok('olga', 'POST', url('/dispute'), { version: (await invoice()).version, reason: 'Made-up: not what we said' })
     await ring()
     expect((await bells('franco')).map((bell) => [bell.key, bell.by])).toEqual([['notifications.payables.yesSaid', people.lucia], ['notifications.payables.noSaid', people.olga]])

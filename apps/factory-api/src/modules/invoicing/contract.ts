@@ -220,7 +220,8 @@ export const deleteDraftContract = defineContract({
 export const normalNowContract = defineContract({
   params: invoiceParams,
   body: input({ version: z.number().int().min(1).optional() }),
-  response: { 200: output({ invoice: invoiceView, others: z.array(id()) }) },
+  /** `others`: the new drafts of the other deliveries; `stayed`: the lines that name no delivery, left on this one. */
+  response: { 200: output({ invoice: invoiceView, others: z.array(id()), stayed: z.array(z.string()) }) },
 })
 
 export const checksContract = defineContract({

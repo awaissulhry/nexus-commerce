@@ -287,7 +287,7 @@ export function useInvoiceFront({
                 const said = await normalInvoiceNow(api, invoice.id, invoice.version, newIdempotencyKey())
                 onChanged(said.invoice)
                 onRead()
-                toast(said.others.length > 0 ? t('front.normalSplit', { count: said.others.length }) : t('front.normalDone'), 'success')
+                toast([said.others.length > 0 ? t('front.normalSplit', { count: said.others.length }) : t('front.normalDone'), said.stayed.length > 0 ? t('front.normalStayed', { what: said.stayed.join(', ') }) : null].filter(Boolean).join(' '), 'success')
               }),
             onFix: () => onDialog('fix'),
             onDue: (day) =>

@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
+import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
@@ -119,7 +120,7 @@ async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, input: Pa
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoice.id } }], input.periodLockOverride)
   await keptByApprovedList(tools.tx, invoice)
   await outOfDraftLists(tools, invoice)
-  const creditNotes = await takeCreditsOff(tools, invoice, { paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole })
+  const creditNotes = await takeCreditsOff(tools, invoice, { paidOn: input.paidOn, paymentRef: input.paymentRef, whole: input.whole, left: bankLineId !== undefined })
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
@@ -165,7 +166,7 @@ export async function payFromBank(caller: CommandCaller, invoiceId: string, inpu
     if (says.fits === null) throw new RefusedError([{ code: 'BANK_AMOUNT', message: `The bank paid another amount than invoice ${invoice.number} asks: look at the two in Bank.` }])
     await acceptMoneyOut(tools, context, says.matchId)
     const issued = invoice.issueDate.toISOString().slice(0, 10)
-    await paidInCommand(tools, invoice, { paidOn: says.day < issued ? issued : says.day, paymentRef: says.reference?.trim() || ownReference(invoiceId), whole: says.fits === 'WHOLE', periodLockOverride: input.periodLockOverride }, says.lineId)
+    await paidInCommand(tools, invoice, { paidOn: says.day < issued ? issued : says.day, paymentRef: says.reference?.trim() || ownReference(invoiceId), whole: says.amount === payableOf(invoice), periodLockOverride: input.periodLockOverride }, says.lineId)
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
   return result

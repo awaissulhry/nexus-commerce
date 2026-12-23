@@ -63,8 +63,10 @@ interface Payload {
   readonly supplierInvoiceId: string
 }
 const ASKED = 'notifications.payables.yesAsked'
+/** What makes an invoice wait again: a yes taken back, a no opened again. */
+const AGAIN: Readonly<Record<string, string>> = { 'supplier_invoice.approval_withdrawn': 'payables.withdrawApproval', 'supplier_invoice.reopened': 'payables.reopen' }
 /** What makes an invoice wait for a yes. */
-const ASKS = ['supplier_invoice.received', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved'] as const
+const ASKS = ['supplier_invoice.received', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', ...Object.keys(AGAIN)]
 const openAsks = (context: RuleContext, invoiceId: string) => openNoticesOn(context.tx, { eventTypes: ASKS, messageKeys: [ASKED], recordType: RECORD, recordIds: [invoiceId] })
 const nameOf = async (context: RuleContext, partyId: string): Promise<string> => (await context.tx.party.findUnique({ where: { id: partyId }, select: { legalName: true } }))?.legalName ?? '—'
 const read = (context: RuleContext, raw: unknown) => context.tx.supplierInvoice.findUnique({ where: { id: (raw as Payload).supplierInvoiceId }, select: INVOICE_COLUMNS })
@@ -80,6 +82,12 @@ export const SUPPLIER_INVOICE_YES_NOTICES: readonly FanOutRule[] = Object.freeze
       if (people.length === 0) return []
       // One bell while it waits: whoever was told already is not told again.
       const told = new Set((await context.tx.notification.findMany({ where: { recordType: RECORD, recordId: invoice.id, messageKey: ASKED, doneAt: null, userId: { in: people.map((person) => person.id) } }, select: { userId: true } })).map((row) => row.userId))
+      // Who let it wait again knows it.
+      const again = context.event ? AGAIN[context.event.type] : undefined
+      if (again) {
+        const by = await context.tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: invoice.id, action: again }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { actorId: true } })
+        if (by) told.add(by.actorId)
+      }
       const supplier = await nameOf(context, invoice.partyId)
       const drafts: Draft[] = []
       for (const person of people) {

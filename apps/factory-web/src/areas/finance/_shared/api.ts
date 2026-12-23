@@ -267,8 +267,8 @@ export function deleteDraft(api: ApiClient, id: string, version: number): Promis
 }
 
 /** A collective draft whose last day passed becomes an ordinary invoice of today; `others`: a draft for each other delivery on it. */
-export function normalInvoiceNow(api: ApiClient, id: string, version: number, idempotencyKey: string): Promise<{ invoice: Invoice; others: string[] }> {
-  return api.post(`${invoicePath(id)}/normal-now`, { body: { version }, schema: z.object({ invoice: invoiceSchema, others: z.array(z.string()) }), idempotencyKey })
+export function normalInvoiceNow(api: ApiClient, id: string, version: number, idempotencyKey: string): Promise<{ invoice: Invoice; others: string[]; stayed: string[] }> {
+  return api.post(`${invoicePath(id)}/normal-now`, { body: { version }, schema: z.object({ invoice: invoiceSchema, others: z.array(z.string()), stayed: z.array(z.string()) }), idempotencyKey })
 }
 
 /** A line as the API takes it back (a draft's lines replaced, or a rejected invoice's correction). */

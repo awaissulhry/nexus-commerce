@@ -64,7 +64,7 @@
     "DEPOSIT_STATE": "The deposit request is not in a state that allows its deposit invoice.",
     "DEPOSIT_ZERO": "Nothing is paid on the deposit yet.",
     "FATTURAPA": "The FatturaPA file would be refused: a text holds characters it cannot carry, or a value is not allowed.",
-    "COLLECTIVE_LATE": "This is a collective invoice. It had to go by the 15th of the month after the goods left, and that day has passed. Make a normal invoice of today from it: it goes late, and your adviser has to know.",
+    "COLLECTIVE_LATE": "This is a collective invoice. It had to go by the 15th of the month after the goods left, and that day has passed. Make a normal invoice of today from it: it goes late, and your adviser has to know. With several deliveries, each gets its own invoice. There is no way back to a collective one.",
     "LINE": "A line is not complete (description, quantity, price or VAT).",
     "NO_LINES": "The invoice has no lines.",
     "NO_VIES_PROOF": "An EU sale without VAT needs a valid VIES check of the customer’s VAT number.",

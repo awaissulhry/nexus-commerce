@@ -443,6 +443,53 @@ describe('one invoice for many shipments (FIN-059): the month of the customer in
     expect(S.month).toMatchObject({ docType: 'TD24', netTotal: 82900 })
   })
 
+  it('too late, and a person had changed it: their price, their words and their charge go along, to the cent', async () => {
+    const days = await admin<{ id: string; day: string }>(`SELECT id, "documentDate"::text AS day FROM "Ddt" WHERE id = ANY($1::uuid[])`, [[S.ddtA.id, S.ddtB.id]])
+    const move = async (dayOf: (id: string) => string) => {
+      await admin('ALTER TABLE "Ddt" DISABLE TRIGGER USER')
+      for (const { id } of days) await admin('UPDATE "Ddt" SET "documentDate" = $2::date WHERE id = $1', [id, dayOf(id)])
+      await admin('ALTER TABLE "Ddt" ENABLE TRIGGER USER')
+    }
+    // 10 % off the jacket of the first delivery, other words on its line, and a charge that names no delivery.
+    const typed = S.month.lines
+      .filter((line: Json) => line.kind !== 'DEPOSIT_DEDUCTION')
+      .map((line: Json) => ({ kind: line.kind, description: line.ddtId === S.ddtA.id ? 'Racing jacket, second choice' : line.description, itemCode: line.itemCode, quantity: line.quantity, unitPrice: line.unitPrice, uom: line.uom, ...(line.ddtId === S.ddtA.id ? { discountPct: '10' } : {}), vatRatePct: line.vatRatePct, vatNature: line.vatNature, vatLegalRef: line.vatLegalRef, salesOrderLineId: line.salesOrderLineId, size: line.size, ddtId: line.ddtId, ...(line.chargeKind ? { chargeKind: line.chargeKind } : {}) }))
+    const changed = (await as('PUT', `/invoicing/invoices/${S.month.id}/lines`, { lines: [...typed, { kind: 'SERVICE', description: 'Special boxes, agreed by phone', quantity: '1', unitPrice: '50.00' }] })).invoice
+    expect(changed.netTotal).toBe(83700)
+    await as('PATCH', `/invoicing/invoices/${S.month.id}`, { internalNote: 'Made up: they were told on the phone' })
+    await move(() => new Date(Date.parse(`${TODAY()}T00:00:00Z`) - 75 * 86_400_000).toISOString().slice(0, 10))
+
+    const answer = await as('POST', `/invoicing/invoices/${S.month.id}/normal-now`, {})
+    const other = (await as('GET', `/invoicing/invoices/${answer.others[0]}`)).invoice
+    expect(answer.invoice.netTotal + other.netTotal).toBe(83700)
+    const parts = [answer.invoice, other]
+    const jacket = parts.flatMap((part: Json) => part.lines).filter((line: Json) => line.ddtId === S.ddtA.id)
+    expect(jacket).toEqual([expect.objectContaining({ description: 'Racing jacket, second choice', netAmount: 37800 })])
+    // What names no delivery stays on this one, and the answer says so.
+    expect(answer.stayed).toEqual(['Special boxes, agreed by phone'])
+    expect(answer.invoice.lines.map((line: Json) => line.description)).toContain('Special boxes, agreed by phone')
+    for (const part of parts) expect(part).toMatchObject({ docType: 'TD01', causale: null, internalNote: 'Made up: they were told on the phone', paymentTerms: { source: { kind: 'TERMS', termsId: ids.terms } } })
+    expect([...new Set(other.lines.map((line: Json) => line.ddtId))]).toHaveLength(1)
+
+    for (const part of parts) await as('DELETE', `/invoicing/invoices/${part.id}`, {})
+    await move((id) => days.find((row) => row.id === id)!.day)
+    S.month = (await as('POST', '/invoicing/invoices/deferred', { companyId: A.companyA, partyId: A.brand, month: MONTH() }, 201)).invoice
+    expect(S.month).toMatchObject({ docType: 'TD24', netTotal: 82900 })
+  })
+
+  it('too late, for goods that left with a delivery note on paper: the draft becomes an ordinary one as it is', async () => {
+    const typed = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD24', lines: [{ kind: 'SERVICE', description: 'Goods of a paper note, made up', quantity: '2', unitPrice: '30' }] }, 201)).invoice
+    const cite = (day: string) => admin(`UPDATE "Invoice" SET "documentRefs" = $2::jsonb WHERE id = $1`, [typed.id, JSON.stringify([{ kind: 'DDT', number: 'PAPER-7', date: day }])])
+    expect((await as('POST', `/invoicing/invoices/${typed.id}/normal-now`, {}, 404)).error.message).toContain('names no delivery note')
+    await cite(TODAY())
+    expect((await as('POST', `/invoicing/invoices/${typed.id}/normal-now`, {}, 409)).error.message).toContain('still in time')
+    await cite(new Date(Date.parse(`${TODAY()}T00:00:00Z`) - 75 * 86_400_000).toISOString().slice(0, 10))
+    const answer = await as('POST', `/invoicing/invoices/${typed.id}/normal-now`, {})
+    expect(answer).toMatchObject({ others: [], stayed: [], invoice: { id: typed.id, docType: 'TD01', netTotal: 6000 } })
+    expect(answer.invoice.documentRefs).toEqual([expect.objectContaining({ kind: 'DDT', number: 'PAPER-7' })])
+    await as('DELETE', `/invoicing/invoices/${typed.id}`, {})
+  })
+
   it('issued: one XSD-valid TD24 citing both DDTs, each line on its DDT', async () => {
     const issued = await issue(S.month.id)
     const xml = await downloaded(issued.invoice.xmlFileId)
