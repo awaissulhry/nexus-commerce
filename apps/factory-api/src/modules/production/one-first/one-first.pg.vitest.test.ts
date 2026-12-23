@@ -526,6 +526,27 @@ describe('another first piece in place of the one that is there', () => {
     expect(now.piece.another.lines[0].speaksFor).toBe(all - 1)
   })
 
+  it('a change on the black one still asks when the red one has its yes: each product and colour is asked for its own', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const black = await started(id)
+    const first = (await ok('sales', 'GET', door(id))).pieces.find((piece: Json) => piece.id === black.piece.id) as Json
+    await finish(black.basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${black.piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'A softer lining.' })
+    const instead = await another(id, { salesOrderLineId: first.salesOrderLineId, size: first.size, another: { pieceId: black.piece.id, old: 'OUT' } })
+    await ok('sales', 'POST', `/production/one-first/${instead.piece.id}/undo`, {})
+    // Now one of the other colour is made first, and they say yes to it.
+    const offer = await ok('sales', 'GET', door(id))
+    const colours = new Map((await linesOf(id)).map((line) => [line.id, line.colour]))
+    const other = [...colours].find(([lineId, colour]) => colour !== colours.get(first.salesOrderLineId) && (offer.lines as Json[]).some((line) => line.salesOrderLineId === lineId))![0]
+    const made = await another(id, { salesOrderLineId: other, size: (offer.lines as Json[]).find((line) => line.salesOrderLineId === other)!.sizes[0].size })
+    await finish((await admin<{ id: string }>('SELECT b.id::text AS id FROM "Bundle" b JOIN "FirstPiece" f ON f."workOrderId" = b."workOrderId" WHERE f.id = $1', [made.piece.id]))[0]!.id)
+    await ok('sales', 'POST', `/production/one-first/${made.piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const preview = await ok('sales', 'GET', `/production/orders/${id}/print-start`)
+    const waits = (preview.problems as Json[]).filter((problem) => problem.code === 'FIRST_YES_WAITS' || problem.code === 'REST_WITHOUT_YES')
+    expect(waits.length).toBeGreaterThan(0)
+    expect((preview.baskets.lines as Json[]).map((line) => colours.get(line.salesOrderLineId))).not.toContain(colours.get(first.salesOrderLineId))
+  })
+
   it('another one that is taken back again gives nobody a yes: what they said still asks at the print; the rest started, a piece is not taken back', async () => {
     const id = await order()
     const { piece: first, basket } = await started(id)

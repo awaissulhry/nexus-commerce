@@ -1,6 +1,8 @@
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
+import type { Compared } from '../../compliance/cert-gate/gate'
+import { pointWords } from '../../compliance/cert-gate/points'
 
 /**
  * Made-to-measure rules (B-W2b-248; PRD-017, PRD-201, PRD-202, PRD-203, PRD-204), pure: ONE check of a rider's measures
@@ -679,10 +681,16 @@ export function styleFindings(style: StyleFacts, template: { readonly id: string
 
 // ---- the one check ---------------------------------------------------------------------------------------------------
 
+/** "Not compared with the certificate: waist, height."; null: everything was, or it was not asked. */
+export const notComparedWords = (compared: Compared | null | undefined): string | null =>
+  !compared || (compared.main && compared.not.length === 0) ? null : compared.not.length === 0 ? 'The sizes say no body measures: nothing was compared with the certificate.' : `Not compared with the certificate: ${compared.not.map((point) => pointWords(point).en).join(', ')}.`
+
 export interface CertificateFacts {
   readonly allowed: boolean
   readonly outcome: string
   readonly reasons: readonly { readonly code: string; readonly message: string; readonly point?: string | undefined }[]
+  /** What of the measures was compared with the covered sizes (cert-gate Compared). */
+  readonly compared?: Compared | null | undefined
 }
 
 export interface MtmCheckInput {
@@ -775,6 +783,9 @@ export function mtmCheck(input: MtmCheckInput): MtmCheck {
       if (reason.code !== 'style_not_made_to_measure') blocks.push({ kind: 'CERTIFICATE', ref: reason.point ?? reason.code, message: reason.message, words: null })
     }
   }
+
+  const notCompared = notComparedWords(input.certificate?.compared)
+  if (notCompared) warnings.push({ kind: 'CERTIFICATE', ref: 'not_compared', message: notCompared, words: null })
 
   let consumption: ConsumptionRow[] | null = null
   if (style && input.lines !== null) {

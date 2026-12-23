@@ -1,4 +1,5 @@
 import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { workOrderMachine } from '@nexus/factory-domain/production/work-orders/machine'
@@ -32,6 +33,7 @@ import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { unitProblems } from '../print-start/units'
 import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { holdFirstPieces, keepWithoutYes, piecesAskedFor, yesProblemsOf } from '../one-first/yes'
 import type { PieceRow } from '../one-first/store'
@@ -182,8 +184,10 @@ function checkAnswer(workOrder: Pick<Header, 'id' | 'number' | 'status' | 'versi
   }
 }
 
-/** What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, and the certificate. */
-async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
+/**
+ * What the print asks of a whole order, asked of a work order released by hand: the customer's yes to the first piece, the certificate,
+ * and what a made-to-measure piece says of itself. */
+async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisionId: string | null, day: BusinessDate): Promise<{ readonly pieces: readonly PieceRow[]; readonly checks: readonly CheckResult[] }> {
   const orders = lineIds.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...lineIds] } }, select: { orderId: true }, distinct: ['orderId'] })
   await holdFirstPieces(tx, orders.map((order) => order.orderId))
   const problems: ExtraProblem[] = []
@@ -193,7 +197,7 @@ async function orderQuestions(tx: CommandTx, lineIds: readonly string[], revisio
     pieces.push(...mine.map(({ piece }) => piece))
     problems.push(...yesProblemsOf(mine))
   }
-  problems.push(...(await certificateProblems(tx, [revisionId])))
+  problems.push(...(await certificateProblems(tx, [revisionId])), ...(await unitProblems(tx, lineIds.map((id) => ({ id })), day)))
   const codes = [...new Set(problems.map((problem) => problem.code))]
   return {
     pieces,
@@ -275,7 +279,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
-    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null) : { pieces: [], checks: [] }
+    const asked = options.byHand && current.kind !== 'REPAIR' ? await orderQuestions(tx, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.revision?.id ?? null, todayOfCommand(tools)) : { pieces: [], checks: [] }
     const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
     if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })

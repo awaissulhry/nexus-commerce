@@ -106,7 +106,8 @@
       "certificates": "Ogni taglia coperta da un certificato valido",
       "email": "Il contatto ha un'email",
       "letterhead": "L'intestazione è completa"
-    }
+    },
+    "MTM_NOT_COMPARED": "Alcune misure di un pilota non sono state confrontate con il certificato."
   },
   "taxMode": {
     "IT_B2B": "Azienda italiana",

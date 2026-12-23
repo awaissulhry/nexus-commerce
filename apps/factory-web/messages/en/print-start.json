@@ -116,7 +116,9 @@
       "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later.",
       "NO_START_SIZE": "Line {line}: no start size is written. {size} is used.",
       "FIRST_YES_WAITS_one": "Line {line}: {count} piece waits for the customer’s yes to the first piece.",
-      "FIRST_YES_WAITS_other": "Line {line}: {count} pieces wait for the customer’s yes to the first piece."
+      "FIRST_YES_WAITS_other": "Line {line}: {count} pieces wait for the customer’s yes to the first piece.",
+      "MEASURES_NOT_COMPARED": "Line {line}: some measures of the person were not compared with the certificate.",
+      "NO_MEASURE_COMPARED": "Line {line}: no main measure of the person was compared with the certificate."
     },
     "floor": {
       "none": "The floor sees the picture of the product: this piece has no design.",
