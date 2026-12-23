@@ -335,7 +335,7 @@ async function shareOfOrder(db: Reader, orderId: string, invoiceIds: readonly st
     const freight = freightOf(invoiceId)
     const goods = billing ? shareOf(billing.grossTotal - freight, billing.part, billing.whole) : 0
     // B-OM-001: + its share of the small differences written off on it.
-    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
+    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + billing.movedHere + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
     // Of the invoice's own buyer only (never another customer's order, not even counted); named only when the reader reaches it.
     const buyers = othersOf(invoiceId).flatMap((id) => (others.has(id) && others.get(id)!.partyId === head?.buyerPartyId ? [others.get(id)!] : []))
     const named = buyers.filter((row) => can(actor, ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId })).sort((a, b) => a.number.localeCompare(b.number))

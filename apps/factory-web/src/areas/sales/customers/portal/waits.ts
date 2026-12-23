@@ -20,7 +20,7 @@ export type CustomerWaitKind = (typeof CUSTOMER_WAIT_KINDS)[number]
 
 const thingSchema = z.object({ kind: z.enum(CUSTOMER_WAIT_KINDS), words: z.object({ en: z.string(), it: z.string() }) })
 const orderSchema = z.object({ orderId: z.string(), number: z.string(), things: z.array(thingSchema) })
-export const customerWaitsSchema = z.object({ partyId: z.string(), orders: z.array(orderSchema) })
+export const customerWaitsSchema = z.object({ partyId: z.string(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
 
 export type CustomerWaitOrder = z.infer<typeof orderSchema>
 export type CustomerWaits = z.infer<typeof customerWaitsSchema>
@@ -35,6 +35,9 @@ export interface WaitsModel {
   readonly orders: readonly CustomerWaitOrder[] | null
   readonly problem: string | null
   readonly pictures: ReadPictures | null
+  /** What the customer finds in its portal; `priceListsHref`: the page of the price lists, for who may open it. */
+  readonly offer?: CustomerWaits['offer']
+  readonly priceListsHref?: string | null
 }
 
 /** Only this party's answer is drawn (an answer for another party is never shown: the brand wall, also on a late answer). */

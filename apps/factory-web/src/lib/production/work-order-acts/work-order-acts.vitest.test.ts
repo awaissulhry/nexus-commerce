@@ -68,7 +68,7 @@ describe('F-OP-114: Hold… and Release… from a work-order row — the lib’s
   it('Release…: the release check in the dialog, each condition in words, the open ones holding it', () => {
     const text = textOf(draw('wo-release-dialog'))
     // owr-s2-f15dep: the deposit is no release check any more (the dialog lists none); main kept the old pin — owr-ov-b2 drops it.
-    for (const words of ['Release check', 'Style revision', 'Bill of materials', 'Sizes']) expect(text, words).toContain(words)
+    for (const words of ['Release check', 'Style version', 'Bill of materials', 'Sizes']) expect(text, words).toContain(words)
     expect(text).not.toContain('Deposit')
     expect(text).toContain('Taking it back: cancel it with a reason; a different spec is a new work order.')
   })

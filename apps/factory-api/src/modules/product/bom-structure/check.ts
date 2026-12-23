@@ -133,7 +133,7 @@ export async function structureBlockersInCommand(tools: Pick<CommandTools, 'tx'>
   const targets = await readTargets(tx, records.flatMap((line) => (line.subAssemblyRevisionId ? [line.subAssemblyRevisionId] : [])), true)
   const edges = named ? await readEdges(tx) : []
   const styleCodes = await readStyleCodes(tx, edges.flatMap((edge) => [edge.fromStyleId, edge.toStyleId]))
-  const style = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: { id: true, sizes: true, baseSize: true, ppeCategory: true } })
+  const style = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: { id: true, sizes: true, baseSize: true, mtmAllowed: true, ppeCategory: true } })
   const recordOf = new Map(records.map((record) => [record.id, record]))
   const { blockers } = structureIssues({
     lines: lines.map((line) => structureLineOf(line, recordOf.get(line.id))),

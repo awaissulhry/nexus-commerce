@@ -51,8 +51,8 @@ describe('B-W2b-192 permissions and templates', () => {
 describe('a return in customer words', () => {
   it('names each status and whose move it is', () => {
     expect(returnStateOf('AUTHORISED')).toBe('SEND_IT_BACK')
-    expect(returnNextStep({ ...facts, status: 'REQUESTED', answerBy: '2026-11-10' })).toMatchObject({ forYou: false, code: 'WE_DECIDE', words: { en: 'We look at your request and answer by 2026-11-10.' } })
-    expect(returnNextStep({ ...facts, status: 'AUTHORISED', goodsDueBy: '2026-11-30' })).toMatchObject({ forYou: true, code: 'SEND_IT_BACK', words: { it: 'Stampate le istruzioni di reso e rispeditelo entro il 30/11/2026.' } })
+    expect(returnNextStep({ ...facts, status: 'REQUESTED', answerBy: '2026-11-10' })).toMatchObject({ forYou: false, code: 'WE_DECIDE', words: { en: 'We look at your request and answer by 10 Nov.' } })
+    expect(returnNextStep({ ...facts, status: 'AUTHORISED', goodsDueBy: '2026-11-30' })).toMatchObject({ forYou: true, code: 'SEND_IT_BACK', words: { it: 'Stampate le istruzioni di reso e rispeditelo entro il 30 nov.' } })
     expect(returnNextStep({ ...facts, status: 'INSPECTED', dispositions: ['CREDIT_ONLY', 'REPAIR'] }).words.en).toBe('Inspected: a credit note; we repair it and send it back.')
     expect(returnNextStep({ ...facts, status: 'REJECTED', rejectReason: 'Outside the return window.' }).words.en).toBe('Not accepted: Outside the return window.')
     // A question of ours comes first while the case is open.
@@ -85,7 +85,7 @@ describe('a return in customer words', () => {
 
 describe('a complaint in customer words', () => {
   it('says when we answer, and asks to read the letter only of who may read it', () => {
-    expect(complaintNextStep({ status: 'NEW', answerBy: '2026-11-11', openTask: false, readsAnswer: false }).words.en).toBe('We look into it and answer by 2026-11-11.')
+    expect(complaintNextStep({ status: 'NEW', answerBy: '2026-11-11', openTask: false, readsAnswer: false }).words.en).toBe('We look into it and answer by 11 Nov.')
     expect(complaintNextStep({ status: 'ANSWERED', answerBy: null, openTask: false, readsAnswer: true })).toMatchObject({ forYou: true, code: 'READ_ANSWER' })
     expect(complaintNextStep({ status: 'ANSWERED', answerBy: null, openTask: false, readsAnswer: false })).toMatchObject({ forYou: false, code: 'ANSWERED' })
   })
@@ -148,7 +148,7 @@ describe('what the customer sends', () => {
   })
 
   it('says what was opened and when we answer', () => {
-    expect(sentWords('RETURN', 'R-2026-0031', '2026-11-10')).toEqual({ en: 'Return request R-2026-0031 opened. We answer by 2026-11-10.', it: 'Richiesta di reso R-2026-0031 aperto. Rispondiamo entro il 10/11/2026.' })
+    expect(sentWords('RETURN', 'R-2026-0031', '2026-11-10')).toEqual({ en: 'Return request R-2026-0031 opened. We answer by 10 Nov.', it: 'Richiesta di reso R-2026-0031 aperto. Rispondiamo entro il 10 nov.' })
     expect(sentWords('COMPLAINT', 'C-2026-0019', null).en).toBe('Complaint C-2026-0019 opened. We answer within 2 working days.')
   })
 })

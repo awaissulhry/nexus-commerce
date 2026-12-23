@@ -7,7 +7,7 @@ import { defineContract, id, instant, output } from '@nexus/factory-domain/core/
  * name of a person.
  */
 
-export const MAIL_STATES = ['WORKS', 'TEST', 'PAUSED', 'NONE'] as const
+export const MAIL_STATES = ['WORKS', 'TEST', 'PAUSED', 'STOPPED', 'NONE'] as const
 
 const count = () => z.number().int().min(0)
 const company = { companyId: id(), name: z.string() }
@@ -17,7 +17,7 @@ export const settingsFacts = output({
   bank: z.array(output({ ...company, set: z.boolean(), may: z.boolean() })).nullable(),
   /**
    * What happens to a mail of each active company: WORKS · TEST (its service is in test mode: nothing reaches anybody) · PAUSED ·
-   * NONE (no sending address that is ready).
+   * STOPPED (the factory's own mailbox no longer lets us in, or does not answer) · NONE (no sending address that is ready).
    */
   mail: z.array(output({ ...company, state: z.enum(MAIL_STATES) })).nullable(),
   /** The office's own people: who may sign in, how many did in the last seven days, how many never used their invitation. */

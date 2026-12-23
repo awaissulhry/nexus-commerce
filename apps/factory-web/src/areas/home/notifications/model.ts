@@ -218,6 +218,8 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)
   if (kind === 'alert' && id) return recordAddress({ type: 'Alert', id, label: notification.record.label, companyId: notification.companyId }, built)
+  // What the customer says to the piece that was made first: Production › Now at the order, where the rest is one press.
+  if (kind === 'first' && record.type === 'SalesOrder' && built.has('/production/now')) return `/production/now?open=${encodeURIComponent(record.id)}`
   // A rule that got softer: its window in Settings › Rules, or the list of what was changed.
   if (kind === 'rule' && id && built.has('/admin/rules')) return id === 'changed' ? '/admin/rules?show=changed&when=month' : `/admin/rules?rule=${encodeURIComponent(id)}`
   // ── B-TH-224 (threads plan TH-1b; thread-G03, O-HOME-NOTIF.list-F01): a request opens in Incoming beside its list, and a

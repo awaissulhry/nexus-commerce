@@ -7,7 +7,7 @@ import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type Call
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import { actorOf } from '../../../core/context'
-import { readsHealthOfCall } from '../../safety/incidents/call-health'
+import { opensHealthOfCall, readsHealthOfCall } from '../../safety/incidents/call-health'
 import type { CallContext } from './access'
 import { siteNumberOf } from './emergency'
 import { placeReaderOf } from './place-words'
@@ -88,9 +88,9 @@ export const statusOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'seenAt' | 
 export const onTheWayOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'onTheWayAt' | 'onTheWayById' | 'comers'>): { readonly at: Date | null; readonly by: string | null } =>
   row.perPerson && isOpenCall(row.status) ? { at: row.comers[0]?.comingAt ?? null, by: row.comers[0]?.personId ?? null } : { at: row.onTheWayAt, by: row.onTheWayById }
 
-/** The health in a call for a person hurt (its words, its answer, who called): once it is closed only safety and the caller read it (safety/incidents/hurt-calls). */
+/** The health in a call for a person hurt (its words, its answer, who called): once it is closed only the caller reads it here; the safety people open it through their own door (safety/incidents/call-health). */
 export const readsHealth = (context: CallContext, row: Pick<CallRow, 'siteId' | 'station' | 'status' | 'workerId' | 'type'>): boolean =>
-  readsHealthOfCall(actorOf(context), scopeOfCall(row), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)
+  readsHealthOfCall(actorOf(context), { typeCode: row.type.code, status: row.status }, context.audience === 'floor' && row.workerId === context.actorId)
 
 /** A call's company and site, for can(). */
 export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ companyId: row.station.companyId, siteId: row.siteId })
@@ -441,6 +441,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       note: health ? row.note : null,
       /** A closed call for a person hurt keeps words this reader does not read: only the safety people do. */
       healthHidden: !health && row.healthErasedAt === null,
+      /** This reader may open them there: who called and what was said, each opening recorded (POST /safety/incidents/calls/:callId/open). */
+      healthOpens: !health && row.healthErasedAt === null && opensHealthOfCall(actorOf(context), scopeOfCall(row)),
       reasonCode: row.reasonCode,
       requestedQuantity: row.requestedQuantity === null ? null : decimalText(row.requestedQuantity.toString()),
       sentAt: toUtcIso(row.sentAt),

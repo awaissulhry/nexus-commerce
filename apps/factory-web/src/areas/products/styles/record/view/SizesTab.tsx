@@ -129,7 +129,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
   return (
     <Section id="pd-sizes-range" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(may ? answer : `${answer} ${t('sizes.readOnly')}`)} info={<p>{t('sizes.info')}</p>}>
       <div className="fw-pd-szrow">
-        <SizedChips style={style} model={model} actions={actions} />
+        <SizedChips style={style} model={model} actions={actions} unsaved={dirty} />
         {/* owr-s4-f11 (walk W11; design prod.js:207 `${p.mtm ? '' : …Sizes…Base size…}`): made to measure shows How it is sized only. */}
         {mtm ? null : (
         <>

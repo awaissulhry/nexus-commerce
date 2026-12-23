@@ -210,6 +210,7 @@ function TransportLine({ words, transport, courier, picked }: { readonly words: 
   const { t, price } = words
   if (!picked) return null
   if (transport === null) return <p className="fw-ppk-transport is-reading">{t('price.reading')}</p>
+  if (!transport.decided) return <p className="fw-ppk-transport">{t('price.open')}</p>
   if (transport.payer === 'FACTORY') return <p className="fw-ppk-transport">{t('price.factory')}</p>
   if (transport.payer === 'CUSTOMER_ACCOUNT') return <p className="fw-ppk-transport">{courier.kind === 'COURIER' && courier.name ? t('price.account', { courier: courier.name }) : t('price.accountOwn')}</p>
   if (transport.price === undefined) return <p className="fw-ppk-transport">{t('price.agreed')}</p>

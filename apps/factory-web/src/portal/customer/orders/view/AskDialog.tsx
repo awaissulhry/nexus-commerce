@@ -1,15 +1,15 @@
 'use client'
 
 import { useMemo, type KeyboardEvent } from 'react'
-import { Banner, Field, KeyValue, type KeyValueItem } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
 import { SizeGridEditor, type SizeGridCopy } from '@nexus/ui/grid/size-grid/index'
 import { Button, CheckboxCard, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { ChangeRules, ProductionAskKind } from '../api'
-import { askBodyOf, sampleKindsOf, splitCells, splitLines, takesDate, type AskDraft } from '../ask-model'
+import { sampleKindsOf, splitLines, takesDate, type AskDraft } from '../ask-model'
 // F-SA-246: the design change — its lines, their words, its files (from the device through the order's conversation, or already on it).
-import { designBodyOf, MAX_DESIGN_FILES, MAX_DESIGN_WORDS, type PickableFile, type StepKind } from '../ask-model'
+import { MAX_DESIGN_FILES, MAX_DESIGN_WORDS, type PickableFile, type StepKind } from '../ask-model'
 // B-SA-046b: which pieces a design change is for.
 import { appliesToOf, APPLIES_TO_CHOICES } from '../ask-model'
 import { ComposeFiles, type ComposeFilesModel } from '../../../../lib/request-compose/view/ComposeFiles'
@@ -33,11 +33,11 @@ export interface AskDialogModel {
   /** The customer's own name of the order ("Your order 12"). */
   number: string
   rules: ChangeRules | null
-  step: 'details' | 'impact'
   kind: StepKind
   draft: AskDraft
-  /** Why the step's main button cannot act (a key), or null. */
+  /** Why "Ask the factory" waits (a key), or null. */
   held: string | null
+  /** What it means, under the form; null: nothing to know. */
   impact: AskImpactModel | null
   busy: boolean
   /** A refusal in our words (a key). */
@@ -63,7 +63,6 @@ export interface DesignAskModel {
 
 export interface AskDialogActions {
   onBack?: () => void
-  onReview?: () => void
   onSend?: () => void
   onDraft?: (draft: AskDraft) => void
   onClose?: () => void
@@ -79,11 +78,10 @@ export interface AskDialogActions {
 export function AskDialog({ model, actions }: { model: AskDialogModel; actions?: AskDialogActions }) {
   const { t } = useOrderWords()
   const held = model.held ? t(model.held) : null
-  const go = () => (model.step === 'impact' ? actions?.onSend?.() : actions?.onReview?.())
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !held) {
       event.preventDefault()
-      go()
+      actions?.onSend?.()
     }
   }
   return (
@@ -104,7 +102,7 @@ function AskFooter({ model, actions, held }: { model: AskDialogModel; actions?: 
       <Button onClick={() => actions?.onBack?.()} heldReason={model.busy ? t('held.busy') : null}>
         {t('change.back')}
       </Button>
-      <Button variant="primary" heldReason={held} onClick={() => (model.step === 'impact' ? actions?.onSend?.() : actions?.onReview?.())}>
+      <Button variant="primary" heldReason={held} onClick={() => actions?.onSend?.()}>
         {model.busy ? <Spinner size={14} /> : null} {t('ask.send')}
       </Button>
     </>
@@ -116,9 +114,12 @@ export function AskDialogBody({ model, actions }: { model: AskDialogModel; actio
   const words = useOrderWords()
   if (model.state === 'loading') return <Loading rows={3} height={56} />
   if (model.state === 'error' || !model.rules) return <ReadFailed title={words.t('ask.failed')} onRetry={actions?.onRetry} />
-  if (model.kind === 'DESIGN') return model.step === 'details' ? <DesignDetails model={model} rules={model.rules} actions={actions} words={words} /> : <DesignReview model={model} rules={model.rules} actions={actions} words={words} />
-  if (model.step === 'details') return <AskDetails model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
-  return <AskReview model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />
+  return (
+    <div className="fw-pord-stack">
+      {model.kind === 'DESIGN' ? <DesignDetails model={model} rules={model.rules} actions={actions} words={words} /> : <AskDetails model={model} rules={model.rules} kind={model.kind} actions={actions} words={words} />}
+      {model.impact ? <AskImpact model={model.impact} onRetry={actions?.onRetryImpact} /> : null}
+    </div>
+  )
 }
 
 /** The DS size grid's words for the first part of a ship-what-is-ready. */
@@ -171,6 +172,8 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
   const set = (over: Partial<AskDraft>) => actions?.onDraft?.({ ...draft, ...over })
   const line = rules.lines.find((entry) => entry.lineId === draft.lineId) ?? null
   const noteRequired = kind === 'HOLD'
+  // The day is fixed: said before anything is typed, and no day is asked for.
+  const dayFixed = rules.frozen?.deliveryDate.state === 'BLOCKED' ? rules.frozen.deliveryDate.words : null
   return (
     <div className="fw-pord-stack">
       <p className="fw-pord-hint">{t(`ask.details.${kind}`)}</p>
@@ -223,7 +226,9 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
           ) : null}
         </>
       ) : null}
-      {takesDate(kind) ? (
+      {takesDate(kind) && dayFixed ? (
+        <Banner tone="info" title={dayFixed[locale]} />
+      ) : takesDate(kind) ? (
         <div className="fw-pord-fields">
           <Field label={t(`ask.date.${kind}`)} hint={rules.order.promiseDate ? t('ask.date.promise', { date: day(rules.order.promiseDate) }) : t('ask.date.optional')}>
             <DateField value={draft.requestedDate} min={model.today} onChange={(value) => set({ requestedDate: value })} clearable />
@@ -235,31 +240,6 @@ function AskDetails({ model, rules, kind, actions, words }: { model: AskDialogMo
           <Textarea value={draft.note} rows={3} maxLength={MAX_NOTE + 200} onChange={(event) => set({ note: event.target.value })} />
         </Field>
       </div>
-    </div>
-  )
-}
-
-// ── what it means, before it goes ──────────────────────────────────────────────────────────────────────────────────
-function AskReview({ model, rules, kind, actions, words }: { model: AskDialogModel; rules: ChangeRules; kind: ProductionAskKind; actions?: AskDialogActions; words: OrderWords }) {
-  const { t, day } = words
-  const body = askBodyOf(kind, rules, model.draft)
-  const line = body.lineId ? rules.lines.find((entry) => entry.lineId === body.lineId) ?? null : null
-  const items: KeyValueItem[] = [
-    { label: t('ask.review.what'), value: t(`ask.kind.${kind}.title`) },
-    ...(kind === 'SPLIT_SHIPMENT'
-      ? [{ label: t('ask.review.first'), value: splitCells(rules, model.draft).map((cell) => t('ask.review.cell', { seq: rules.lines.find((entry) => entry.lineId === cell.lineId)?.seq ?? '—', size: cell.size, count: cell.quantity })).join(' · ') }]
-      : []),
-    ...(line ? [{ label: t('ask.sample.line'), value: lineName(line, t) }] : []),
-    ...(body.sampleKind ? [{ label: t('ask.sample.kind'), value: t(`ask.sample.kinds.${body.sampleKind}`) }] : []),
-    ...(body.requestedDate ? [{ label: t(`ask.date.${kind}`), value: day(body.requestedDate) }] : []),
-    ...(body.note ? [{ label: t('ask.note.label'), value: body.note }] : []),
-  ]
-  return (
-    <div className="fw-pord-stack">
-      <p className="fw-pord-hint">{t('ask.review.hint')}</p>
-      <KeyValue labelCase="sentence" items={items} />
-      {model.impact ? <AskImpact model={model.impact} onRetry={actions?.onRetryImpact} /> : null}
-      <p className="fw-pord-sub">{t('change.sendKeys')}</p>
     </div>
   )
 }
@@ -322,6 +302,7 @@ function DesignDetails({ model, rules, actions, words }: { model: AskDialogModel
         <h3 className="fw-pord-h3">{t('ask.design.files')}</h3>
         <p className="fw-pord-sub">{t('ask.design.filesHint', { max: MAX_DESIGN_FILES })}</p>
         <Banner tone="info" title={t('ask.design.checked')} />
+        {design && design.scanning > 0 ? <Banner tone="info" title={t('ask.design.scanningLeft', { count: design.scanning })} /> : null}
         {design ? (
           <>
             <ComposeFiles model={design.upload} title={false} actions={{ onDrop: (files) => actions?.onUpload?.(files), onRemove: (key) => actions?.onUploadRemove?.(key), onRetry: () => actions?.onUploadRetry?.(), onSend: () => actions?.onUploadRetry?.() }} />
@@ -359,28 +340,4 @@ function DesignDetails({ model, rules, actions, words }: { model: AskDialogModel
   )
 }
 
-/** Step 3 of a design change: what is asked (lines, their words, the files), then what it means — never a guessed date. */
-function DesignReview({ model, rules, actions, words }: { model: AskDialogModel; rules: ChangeRules; actions?: AskDialogActions; words: OrderWords }) {
-  const { t } = words
-  const design = model.design ?? null
-  const body = designBodyOf(rules, model.draft, design?.uploaded ?? [])
-  const count = body.fileIds?.length ?? 0
-  const items: KeyValueItem[] = [
-    { label: t('ask.review.what'), value: t('ask.kind.DESIGN.title') },
-    { label: t('ask.design.lines'), value: rules.lines.filter((line) => body.lineIds.includes(line.lineId)).map((line) => lineName(line, t)).join(' · ') },
-    { label: t('ask.design.what'), value: body.note },
-    // B-SA-046b: which pieces it is for.
-    { label: t('ask.design.appliesTo.label'), value: t(`ask.design.appliesTo.${appliesToOf(model.draft)}`) },
-    { label: t('ask.design.files'), value: count > 0 ? t('ask.design.review.files', { count }) : t('ask.design.review.noFiles') },
-  ]
-  return (
-    <div className="fw-pord-stack">
-      <p className="fw-pord-hint">{t('ask.review.hint')}</p>
-      <KeyValue labelCase="sentence" items={items} />
-      {design && design.scanning > 0 ? <Banner tone="info" title={t('ask.design.scanningLeft', { count: design.scanning })} /> : null}
-      {model.impact ? <AskImpact model={model.impact} onRetry={actions?.onRetryImpact} /> : null}
-      <p className="fw-pord-sub">{t('change.sendKeys')}</p>
-    </div>
-  )
-}
 // ── end F-SA-246 ──

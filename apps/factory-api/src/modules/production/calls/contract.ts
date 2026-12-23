@@ -105,6 +105,8 @@ export const callOut = output({
   note: z.string().nullable(),
   /** A closed call for a person hurt: its words, its answer and who called are for safety only (`true`: this reader does not read them). */
   healthHidden: z.boolean(),
+  /** The reader may open them through the safety people's door. */
+  healthOpens: z.boolean(),
   /** B-W2b-81 (MES-137): what a material call asks: a tile of MATERIAL_REASONS and how much (decimal text, no unit). */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),

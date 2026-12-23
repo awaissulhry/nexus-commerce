@@ -107,22 +107,23 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(b, '/auth/office/me', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     expect(await count(`person:office:${planner.id}`)).toBe(BUDGET + 1)
     expect(await count(`person:office:${warehouse.id}`)).toBe(BUDGET)
-    // The sign-in pages' CSRF reads had no session: the address's budget. Nothing is ever counted on the web's address.
-    expect(await count(`anonymous:address:${NAT}`)).toBe(2)
+    // The sign-in pages' CSRF reads are urgent (every write asks for it first): in nobody's budget. Nothing is ever counted on the web's address.
+    expect(await count(`anonymous:address:${NAT}`)).toBe(0)
+    expect(await count(`urgent:address:${NAT}`)).toBe(2)
     expect(await h.redis.keys(`${ns}*${WEB}*`)).toEqual([])
   })
 
   it("counts who brings the server's proof for themselves, and everybody else at the address together, up to its ceiling", async () => {
     const c = await signedIn(manager, NAT)
-    // Three sign-ins of two requests; the reads of the two before counted for their own cookies.
-    expect(await count(`address:${NAT}`)).toBe(6)
+    // Three sign-ins; the reads of the two before counted for their own cookies.
+    expect(await count(`address:${NAT}`)).toBe(3)
     expect((await c.get('/auth/office/me')).status).toBe(200)
     const stranger = new Behind(app, NAT)
     const answers: Answer[] = []
-    for (let index = 0; index < CEILING - 6 + 1; index++) answers.push(await stranger.get('/health'))
-    // Of the 5 without a session the sign-ins had 3; then the budget refuses, and past 18 the ceiling, before any session is read.
-    expect(answers.map(({ status }) => status)).toEqual([200, 200, ...Array<number>(11).fill(429)])
-    expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.anonymous, LIMIT_WORDS.ceiling])
+    for (let index = 0; index < CEILING - 3 + 1; index++) answers.push(await stranger.get('/health'))
+    // 5 without a session; then the budget refuses, and past 18 the ceiling, before any session is read.
+    expect(answers.map(({ status }) => status)).toEqual([...Array<number>(BUDGET).fill(200), ...Array<number>(CEILING - 3 + 1 - BUDGET).fill(429)])
+    expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.house, LIMIT_WORDS.house])
     expect(answers.at(-1)!.response.headers['x-ratelimit-limit']).toBe(String(CEILING))
     // Whoever is signed in there goes on.
     expect((await c.get('/auth/office/me')).status).toBe(200)
@@ -134,7 +135,7 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(stranger, '/health', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     const refused = await stranger.get('/health')
     expect(refused.status).toBe(429)
-    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.anonymous })
+    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.house })
     // A made-up session cookie is a request without a session: the same spent budget, not a new one.
     const forged = await stranger.get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${tenant.id}.${planner.id}.not-a-real-token` } })
     expect(forged.status).toBe(429)
@@ -148,6 +149,26 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await count(`anonymous:address:${FORGER}`)).toBe(3)
   })
 
+  it('a session that has ended counts for its network; a live one there counts for itself', async () => {
+    const [HOME, HOUSE] = ['198.51.100.70', '198.51.100.71']
+    const ended: string[] = []
+    for (let n = 0; n < 3; n++) {
+      const browser = await signedIn(planner, `${HOME.slice(0, -1)}${5 + n}`)
+      ended.push(browser.cookies.get(SESSION_COOKIE)!)
+      expect((await browser.post('/auth/office/sign-out')).status).toBe(200)
+    }
+    const live = await signedIn(await addUser(h, tenant, { email: 'gf6.live@example.com', role: 'warehouse' }), HOME)
+    const ask = async (cookie: string) => (await new Behind(app, HOUSE).get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${cookie}` } })).status
+    // The first look finds each of them ended; from then on they are the network's, and its five without a session are soon used up.
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!)]).toEqual([401, 401, 401])
+    expect(await count(`address:${HOUSE}`)).toBe(0)
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!), await ask(ended[0]!)]).toEqual([401, 401, 429, 429])
+    expect(await count(`address:${HOUSE}`)).toBe(4)
+    expect(await count(`house:${HOUSE}`)).toBe(7)
+    expect(await ask(live.cookies.get(SESSION_COOKIE)!)).toBe(200)
+    expect(await count(`address:${HOUSE}`)).toBe(4)
+  })
+
   it("keeps the sign-in's own limit, apart from the budget: 10 a minute for one e-mail from one network, 120 for the network", async () => {
     expect([AUTH_RATE_LIMITS.signIn.max, AUTH_RATE_LIMITS.signIn.max * SIGN_IN_PEOPLE_OF_A_NETWORK]).toEqual([10, 120])
     const guesser = new Behind(app, GUESSER)
@@ -157,10 +178,10 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     for (let index = 0; index < 11; index++) tries.push(await attempt('nobody@example.com'))
     expect(tries).toEqual([...Array<number>(10).fill(401), 429])
     expect(await attempt('somebody.else@example.com')).toBe(401)
-    // Counted by the route's own limits; the budget holds only the CSRF read; the ceiling all 13.
+    // Counted by the route's own limits, and all 12 at the ceiling; nothing of it in the budget.
     expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(12)
-    expect(await count(`anonymous:address:${GUESSER}`)).toBe(1)
-    expect(await count(`address:${GUESSER}`)).toBe(13)
+    expect(await count(`anonymous:address:${GUESSER}`)).toBe(0)
+    expect(await count(`address:${GUESSER}`)).toBe(12)
     const ofOne = (await h.redis.keys(`${ns}*`)).filter((key) => key.includes('sign-in-of-one:'))
     expect(ofOne.length).toBeGreaterThanOrEqual(2)
     expect(ofOne.join()).not.toMatch(/@|nobody|somebody|example/)

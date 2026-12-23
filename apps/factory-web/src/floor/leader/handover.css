@@ -122,3 +122,29 @@
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-semibold);
 }
+
+/* Opened from the leader's day: filled in already, so the tiles are small (three a row, each with its number) and no keyboard comes up. */
+.fw-hand-tiles[data-three='true'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-hand-tiles[data-three='true'] > .fw-hand-tile {
+  position: relative;
+  min-height: 4rem;
+  padding: var(--nds-space-8) var(--nds-space-4) var(--nds-space-6);
+}
+.fw-hand-count {
+  position: absolute;
+  inset-block-start: var(--nds-space-6);
+  inset-inline-end: var(--nds-space-6);
+  min-width: 1.5rem;
+  border-radius: var(--nds-radius-pill);
+  background: var(--fw-dept-solid, var(--nds-text-2));
+  color: var(--nds-surface);
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.5rem;
+  text-align: center;
+}
+.fw-hand-facts > li {
+  padding-block: var(--nds-space-6);
+}

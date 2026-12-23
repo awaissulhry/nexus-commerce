@@ -206,7 +206,7 @@ export async function correctInCommand(tools: CommandTools, invoiceId: string, i
 export async function preparedLinesOf(caller: CommandCaller, invoice: InvoiceRow, lines: readonly LineInput[] | undefined): Promise<PreparedLine[] | null> {
   if (lines === undefined) return null
   const date = dayOf(invoice.issueDate ?? serverClock.now())
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, date, serverClock.now()))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, date, serverClock.now(), invoice.companyId))?.profile ?? null)
   return prepareLines(lines, profile)
 }
 

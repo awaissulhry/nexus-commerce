@@ -317,8 +317,10 @@ export function selectionHeld(ddts: ReadonlyArray<{ partyId: string; companyId: 
 }
 
 /** The type the rule suggests for these DDTs together: one DDT in its 12 days → TD01; else TD24 (one month). */
-export function suggestedType(ddts: ReadonlyArray<{ immediate: Pick<Deadline, 'state'> }>): 'TD01' | 'TD24' {
-  return ddts.length === 1 && ddts[0]!.immediate.state !== 'LATE' ? 'TD01' : 'TD24'
+export function suggestedType(ddts: ReadonlyArray<{ immediate: Pick<Deadline, 'state'> | null }>): 'TD01' | 'TD24' {
+  // A company outside Italy: one kind of invoice.
+  if (ddts.length > 0 && ddts.every((ddt) => ddt.immediate === null)) return 'TD01'
+  return ddts.length === 1 && ddts[0]!.immediate?.state !== 'LATE' ? 'TD01' : 'TD24'
 }
 
 // ---- the record: journey, next step, checks --------------------------------------------------------------------------------------
@@ -373,7 +375,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none'
+export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -425,8 +427,26 @@ export const CHECK_CODES = [
   'SELF_INVOICE_MISSING',
 ] as const
 
+/** What names one field that is missing: said by its own name, repaired at its own place. */
+const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
+  'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
+  'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },
+  'company/country/VAT_NUMBER': { key: 'check.COMPANY_VAT_NUMBER', fix: 'companyPage' },
+  'company/homeTaxRatePct/CHANGED': { key: 'check.HOME_TAX_CHANGED', fix: 'lines' },
+  'company/homeTaxRatePct': { key: 'check.HOME_TAX', fix: 'companyPage' },
+  'shipment/site/country': { key: 'check.GOODS_START_COUNTRY', fix: 'companyPage' },
+  'shipment/site': { key: 'check.GOODS_START', fix: 'companyPage' },
+  'company/bank': { key: 'check.BANK_MISSING', fix: 'bank' },
+}
+/** The missing fields a refusal names, as problems the page can lead to; empty: it names none. */
+export const namedProblems = (error: unknown): { code: string; path: string; message: string }[] =>
+  isApiError(error) && error.kind === 'conflict' ? error.issues.map((issue) => ({ code: '', path: issuePath(issue), message: '' })).filter((problem) => NAMED_CHECKS[problem.path] !== undefined) : []
+
 /** A failed check as words and where to fix it (never the API's English). */
 export function checkOf(problem: { code: string; path: string }): { key: string; fix: CheckFix } {
+  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site')]
+  if (named) return named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path
   let fix: CheckFix = 'none'
@@ -729,6 +749,8 @@ export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
+    const named = namedProblems(error)[0]
+    if (named) return { key: checkOf(named).key, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
@@ -785,3 +807,6 @@ export function withParams(search: string, next: Readonly<Record<string, string 
   const text = params.toString()
   return text ? `?${text}` : ''
 }
+
+/** Whether an invoice is an Italian document: only there its kind has an Italian code. A buyer of a company outside Italy is kept plainly. */
+export const ofItaly = (invoice: { readonly billTo: Readonly<Record<string, unknown>> }): boolean => invoice.billTo.kind !== 'PLAIN'

@@ -133,7 +133,7 @@ export function orderBandOf(input: {
   record: OrderRecord
   prefix: string
   facts: OrderBandFacts
-  /** "Ask…" opens the window with every ask. */
+  /** "Ask…" opens the window with every ask; absent: this person may ask nothing (the chat is in the band). */
   onAsk?: () => void
   /** Once it left: what is wrong with it, and the same order again; each only for a person who may (absent: not drawn). */
   onWrong?: () => void
@@ -155,7 +155,7 @@ export function orderBandOf(input: {
   const left = LEFT_STATUSES.has(order.status)
   const icon = (Icon: LucideIcon) => createElement(Icon, { size: 16, 'aria-hidden': true })
   const actions: PortalBandAction[] = [
-    ...(open ? [{ id: 'ask', label: t('band.ask'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(ArrowLeftRight), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []),
+    ...(open && input.onAsk ? [{ id: 'ask', label: t('band.ask'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(ArrowLeftRight), heldReason: facts.ask.held, onClick: () => input.onAsk?.() }] : []),
     ...(left && input.onWrong ? [{ id: 'wrong', label: t('band.wrong'), size: 'lg' as const, phone: order.status === 'DELIVERED' && input.onAgain ? ('none' as const) : ('band' as const), icon: icon(TriangleAlert), heldReason: facts.ask.held, onClick: input.onWrong }] : []),
     ...(order.status === 'DELIVERED' && input.onAgain ? [{ id: 'again', label: t('band.again'), variant: 'primary' as const, size: 'lg' as const, phone: 'band' as const, icon: icon(RefreshCw), heldReason: facts.ask.held, onClick: input.onAgain }] : []),
   ]

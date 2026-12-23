@@ -16,7 +16,7 @@ import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { IncidentPerson, IncidentRow } from '../api'
-import { addressTerms, filtered, INCIDENTS_BAR, INCIDENTS_PATH, tileActive, tileFilters, tilesOf, VIEWS, whereText, type IncidentsAddress, type TileId } from '../model'
+import { addressTerms, filtered, INCIDENTS_BAR, INCIDENTS_PATH, personName, tileActive, tileFilters, tilesOf, VIEWS, whereText, type IncidentsAddress, type TileId } from '../model'
 import type { IncidentsPageActions, IncidentsPageModel } from '../view-model'
 import '../incidents.css'
 import { DeadlineText, FilingStateTag, INCIDENT_NAMESPACES, KeysModal, KindTag, LIST_KEYS, NoIncidentsAccess, PeopleLaw, SectionFailed, SectionHead, SeverityTag, StatusTag, useWhen, useWords } from './parts'
@@ -289,7 +289,7 @@ function ListSection({ model, actions, onHelp }: { model: IncidentsPageModel; ac
         headerName: t('col.people'),
         minWidth: 200,
         flex: 1.6,
-        valueGetter: (params) => (params.data ? peopleOf(params.data).map((person) => person.employee?.name ?? person.outsideName ?? '').join(', ') || t('row.nobody') : ''),
+        valueGetter: (params) => (params.data ? peopleOf(params.data).map((person) => personName(person, t)).join(', ') || t('row.nobody') : ''),
       })
       built.splice(4, 0, {
         colId: 'injury',

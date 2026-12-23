@@ -1,3 +1,4 @@
+import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
 import { describe, expect, it } from 'vitest'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
@@ -10,7 +11,7 @@ const THAT_DAY = { legalName: 'Pelletteria Fittizia S.r.l.', tradeName: null, ad
 const TODAY: CompanyLegal = { ...THAT_DAY, reaOffice: 'BO', reaNumber: '0000002', shareCapital: '50000.00', soleShareholder: true, documentFooter: 'Foot of today' }
 const kept = keptPaperOf({ v: 1, company: THAT_DAY, colour: '#0b6e69', logoFileId: null, logoDarkFileId: null, bank: null, terms: { source: '', it: null, en: null }, deliverTo: null, sent: null, lines: [] })
 const { seller } = sellerOf({ ...THAT_DAY, regimeFiscale: 'RF01' })
-const { rea: _rea, ...silent } = seller!
+const { rea: _rea, ...silent } = seller! as FatturaPaSeller
 
 describe('the company on a paper made later', () => {
   it('kept that day: nothing of today is on it, not even what the seller does not say', () => {
@@ -30,6 +31,6 @@ describe('the company on a paper made later', () => {
       return dress.asIssued!.company(TODAY)
     }
     expect(company(silent)).toEqual(TODAY)
-    expect(company(seller!)).toEqual({ ...TODAY, reaOffice: 'MI', reaNumber: '0000001', shareCapital: '10000.00', soleShareholder: false })
+    expect(company(seller! as FatturaPaSeller)).toEqual({ ...TODAY, reaOffice: 'MI', reaNumber: '0000001', shareCapital: '10000.00', soleShareholder: false })
   })
 })

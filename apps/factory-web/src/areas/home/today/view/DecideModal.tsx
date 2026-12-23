@@ -239,9 +239,12 @@ export function DecideModal({
         <Button variant="secondary" onClick={() => onDialog({ kind: 'assign', key: item.key })} heldReason={heldOf('ASSIGN') ?? undefined}>
           <UserRound size={14} aria-hidden /> {t('today.actions.assign')}
         </Button>
-        <Button variant="secondary" onClick={() => onDialog({ kind: 'resolve', key: item.key })} heldReason={heldOf('RESOLVE') ?? undefined}>
-          <CheckCircle2 size={14} aria-hidden /> {t('today.actions.resolve')}
-        </Button>
+        {/* A person was hurt: nobody takes the row away by hand, so there is no such button. */}
+        {item.actions.verbs.includes('RESOLVE') && (
+          <Button variant="secondary" onClick={() => onDialog({ kind: 'resolve', key: item.key })} heldReason={heldOf('RESOLVE') ?? undefined}>
+            <CheckCircle2 size={14} aria-hidden /> {t('today.actions.resolve')}
+          </Button>
+        )}
         {offersVerb(item, 'SNOOZE') && (
           <Button variant="secondary" onClick={() => own('SNOOZE')} heldReason={ownHeld('SNOOZE') ?? undefined}>
             <AlarmClock size={14} aria-hidden /> {t('today.own.snooze')} <Kbd>H</Kbd>

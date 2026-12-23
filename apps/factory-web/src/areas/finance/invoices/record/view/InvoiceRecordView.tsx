@@ -12,7 +12,7 @@ import { hasRecordPage, recordAddress } from '../../../../../lib/records/record-
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { Invoice } from '../../../_shared/api'
-import { creditHeld, dayInstant, nextStepOf, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
+import { creditHeld, dayInstant, nextStepOf, ofItaly, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
 import { refundHref, xmlHref } from '../../daily/model'
 import { RECORD_TABS, type InvoiceDepthSlots, type InvoiceRecordActions, type InvoiceRecordModel, type RecordTab } from '../record-model'
 import { DEPTH } from '../../test-mode/depth'
@@ -216,7 +216,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           // SDI & documents' "Number and date"), the orders are the Lines card's "Orders" fact (LinesTab).
           meta: (
             <>
-              <Tag tone="neutral">{t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType })}</Tag>
+              <Tag tone="neutral">{ofItaly(invoice) ? t('record.typeChip', { type: t(`docType.${invoice.docType}`), code: invoice.docType }) : t(`docType.${invoice.docType}`)}</Tag>
               {model.can.price && pay && pay.state !== 'NONE' && <Tag tone={PAY_TONE[pay.state]}>{t(`pay.${pay.state}`, { count: pay.days })}</Tag>}
               {rejected && sdi?.deadline && <Tag tone="danger">{t(sdi.deadline.overdue ? 'record.resendOverdue' : 'record.resendBy', { date: day(sdi.deadline.deadline), count: sdi.deadline.workingDaysLeft })}</Tag>}
               {draft && invoice.deadline && (

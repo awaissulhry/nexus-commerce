@@ -26,6 +26,8 @@ export interface ForCustomer {
 }
 
 export interface OrderTopModel {
+  /** The order's name while nobody typed one: its first product. */
+  readonly subjectFrom?: string | null
   readonly header: HeaderDraft
   /** Field → a key of the part's words. */
   readonly headerErrors: Partial<Record<HeaderField, string>>
@@ -71,7 +73,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
       {picture ? <div className="fw-ot-pic">{picture}</div> : null}
       <div className={`fw-ot-fields is-${door}`} id="od-date" tabIndex={-1}>
         {customer ? <div className="fw-ot-customer">{customer}</div> : null}
-        <Field label={t('mail.subject')} error={error('subject')}>
+        <Field label={t('mail.subject')} error={error('subject')} hint={model.subjectFrom && !model.header.subject.trim() ? t('window.subjectFrom') : undefined}>
           {/* owr-gh-c-visual-p3 (V13-P23): the window opens on Subject, the one field needed (the DS Modal's `data-autofocus`; a held field
               cannot take it, so the window's first button does). */}
           <Input
@@ -80,7 +82,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
             value={model.header.subject}
             maxLength={SUBJECT_MAX}
             disabled={held}
-            placeholder={t('window.subjectPh')}
+            placeholder={model.subjectFrom ?? t('window.subjectPh')}
             autoComplete="off"
             onChange={(event) => actions?.onHeader?.('subject', event.target.value)}
             onBlur={() => actions?.onHeaderLeave?.('subject')}

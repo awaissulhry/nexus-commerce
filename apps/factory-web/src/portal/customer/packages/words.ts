@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDateTime, formatMoney } from '../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatMoney } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { Transport } from './api'
@@ -13,6 +13,7 @@ export interface PackageWords {
   readonly locale: Locale
   /** "Thu 24 Dec": a calendar day, or an instant in the factory's zone. */
   readonly day: (iso: string) => string
+  /** "22 Dec, 14:12"; another year than this one is said. A line breaks between the day and the time only. */
   readonly at: (iso: string) => string
   /** Whether a calendar day is today in the factory's zone. */
   readonly isToday: (day: string) => boolean
@@ -27,7 +28,12 @@ export function packageWordsOf(t: Translate, locale: Locale, now: () => Date = (
     locale,
     // A calendar day is written at noon UTC, so no zone moves it to the day before.
     day: (iso) => (iso.length <= 10 ? dayOf(new Date(`${iso}T12:00:00.000Z`), 'UTC') : dayOf(new Date(iso), DEFAULT_TIME_ZONE)),
-    at: (iso) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso) => {
+      const value = new Date(iso)
+      const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, ...options }).format(value)
+      const thisYear = part({ year: 'numeric' }) === new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, year: 'numeric' }).format(now())
+      return `${part({ day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) }).replace(/ /g, '\u00a0')}, ${part({ hour: '2-digit', minute: '2-digit', hour12: false })}`
+    },
     isToday: (day) => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE }).format(now()) === day,
     price: (transport) => (transport.price === undefined || transport.price === null ? null : formatMoney(transport.price / 100, transport.currency, locale)),
   }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, ShieldCheck, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, CloudOff, Ellipsis, Hand, History, Hourglass, Layers, Mic, Minus, Package, Plus, RotateCcw, Route, ShieldCheck, SlidersVertical, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../lib/department/model'
@@ -13,6 +13,10 @@ import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type
 import { ForYouList, handoverTimeOf, type ForYouPending } from '../../basket/home/view/ForYouList'
 import type { FreeBaskets } from '../free-baskets'
 import { FreeBasketsLines } from './FreeBasketsLines'
+import { DAY_NS } from '../day/model'
+import type { CountWaiting } from '../day/counts-wait'
+import { CountsWaitLines } from '../day/view/CountsWaitLines'
+import { DayPart, type DayAction, type DayModel } from '../day/view/DayPart'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { floorTime } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
@@ -73,6 +77,8 @@ export interface LeaderHomeViewModel {
   readonly forYou: readonly ForYouItem[]
   /** Baskets of people who left the team (free-baskets.ts). */
   readonly freeBaskets?: readonly FreeBaskets[]
+  /** New counts that wait for a leader's yes (day/counts-wait.ts). */
+  readonly countsWait?: readonly CountWaiting[]
   readonly groups: readonly LeaderGroup[]
   readonly total: number
   /** N27: the name of the department the Baskets part shows (the phone's head); null or absent: All departments. */
@@ -108,6 +114,10 @@ export interface LeaderHomeViewModel {
   readonly answers?: boolean
   /** owr-s5-14: the answer saved on this phone (its line's buttons are held, its ticks under them); null: none. */
   readonly pending?: ForYouPending | null
+  /** The leader's day (day/view/DayPart): the first screen; null or absent (an older server, no team): every basket at once, as before. */
+  readonly dayPart?: DayModel | null
+  /** Every basket is open (the day's last button), with the numbers over them. */
+  readonly allOpen?: boolean
 }
 
 export type LeaderHomeAction =
@@ -122,7 +132,7 @@ export type LeaderHomeAction =
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
   // owr-s5-6 (F3): the note's Voice chip plays its voice.
-  | { readonly type: 'playVoice' }
+  | { readonly type: 'playVoice'; readonly noteId?: string | null }
   // owb-fl-lm7: "✓ Seen" on a handover note (For you's line, or the Team part's note): hidden on this device only.
   | { readonly type: 'seen'; readonly item: ForYouItem }
   | { readonly type: 'handoverSeen' }
@@ -132,6 +142,8 @@ export type LeaderHomeAction =
   | { readonly type: 'askOpen' }
   // owr-s5-14 (W-83, W-19; P/fplus.js fCallCards, P/fsteps.js fAskCards): On my way · Solved, I take it · Answered on a For you line.
   | { readonly type: 'answer'; readonly item: ForYouItem; readonly step: 'ON_THE_WAY' | 'SOLVED' }
+  | DayAction
+  | { readonly type: 'myDay' }
   | DepartmentPickAction
 
 /** owr-s5-6 (F3; P/fplus.js HAND_T): each handover topic's icon. */
@@ -173,20 +185,69 @@ export function LeaderHomeView({ model, onAction, onFrame }: { readonly model: L
             {tb('leader.keptRead', { time: floorTime(model.keptAt, { locale: model.locale }) })}
           </p>
         ) : null}
-        {model.state === 'ready' && model.team ? model.part === 'baskets' ? <BasketsPart model={model} onAction={onAction} /> : <TeamPart model={model} team={model.team} onAction={onAction} /> : null}
+        {model.state === 'ready' && model.team ? model.part === 'baskets' ? model.dayPart && !model.allOpen ? <DayHome model={model} day={model.dayPart} onAction={onAction} /> : <BasketsPart model={model} onAction={onAction} /> : <TeamPart model={model} team={model.team} onAction={onAction} /> : null}
       </div>
       <DepartmentPickWindow model={model.pick} onAction={onAction} />
     </FloorFrameView>
   )
 }
 
+/** The first screen: who waits for the leader's answer before everything, then the day's card and what this moment asks. */
+function DayHome({ model, day, onAction }: { readonly model: LeaderHomeViewModel; readonly day: DayModel; readonly onAction: (action: LeaderHomeAction) => void }) {
+  const calls = model.forYou.some((item) => item.call !== null && item.call !== undefined)
+  const list = model.forYou.length > 0 ? <ForYou model={model} onAction={onAction} /> : null
+  return (
+    <>
+      {calls ? list : null}
+      <CountsWaitLines rows={model.countsWait ?? []} onOpen={(code) => onAction({ type: 'openBasket', code })} />
+      {model.handoverSaid ? (
+        <p role="status" className="fw-floor-notice" data-tone={model.handoverSaid.tone}>
+          {model.handoverSaid.words}
+        </p>
+      ) : null}
+      <DayPart model={day} onAction={onAction} handover={calls ? null : list} above={calls || (model.countsWait ?? []).some((row) => !row.own)} />
+      <FreeBasketsLines people={model.freeBaskets ?? []} />
+    </>
+  )
+}
+
+/** For you: the calls and asks that wait, changed designs, the note of the leader before. */
+function ForYou({ model, onAction }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void }) {
+  return (
+    <ForYouList
+      items={model.forYou}
+      locale={model.locale}
+      onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
+      onSeen={(item) => onAction({ type: 'seen', item })}
+      // owr-s5-14 (W-83, W-19): the waiting problems and asks as the prototype's cards, answered right here.
+      onAnswer={model.answers ? (item, step) => onAction({ type: 'answer', item, step }) : undefined}
+      pending={model.pending ?? null}
+      // owr-s5-6 (F3; P/fplus.js handCard 'new'): the new note's topic chips and Voice, as on the Team part.
+      chipsOf={(item) => {
+        if (item.kind !== 'HANDOVER') return null
+        const left = model.team?.handovers?.notes.find((one) => one.id === item.noteId) ?? null
+        const note = left ?? model.team?.handover
+        return note ? <HandChips note={note} team={left?.team ?? null} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice', noteId: item.noteId ?? null })} /> : null
+      }}
+      // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
+      pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
+    />
+  )
+}
+
 function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel; readonly onAction: (action: LeaderHomeAction) => void }) {
   const tb = useT(BASKET_NS)
   const tl = useT('floor-board')
+  const td = useT(DAY_NS)
   const numbers = model.numbers
   const shown = model.groups.reduce((sum, group) => sum + group.rows.length, 0)
   return (
     <>
+      {model.dayPart ? (
+        <FloorButton size="md" variant="secondary" className="fw-dy-back" icon={<ChevronLeft className="fw-bk-mirror" />} onClick={() => onAction({ type: 'myDay' })}>
+          {td('back')}
+        </FloorButton>
+      ) : null}
       {numbers ? (
         <div className="fw-ld-nums" role="group" aria-label={tb('leader.today')}>
           {TEAM_FILTERS.map((filter) => (
@@ -204,19 +265,7 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
         </div>
       ) : null}
       <FreeBasketsLines people={model.freeBaskets ?? []} />
-      <ForYouList
-        items={model.forYou}
-        locale={model.locale}
-        onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}
-        onSeen={(item) => onAction({ type: 'seen', item })}
-        // owr-s5-14 (W-83, W-19): the waiting problems and asks as the prototype's cards, answered right here.
-        onAnswer={model.answers ? (item, step) => onAction({ type: 'answer', item, step }) : undefined}
-        pending={model.pending ?? null}
-        // owr-s5-6 (F3; P/fplus.js handCard 'new'): the new note's topic chips and Voice, as on the Team part.
-        chipsOf={(item) => (item.kind === 'HANDOVER' && model.team?.handover ? <HandChips note={model.team.handover} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice' })} /> : null)}
-        // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
-        pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
-      />
+      {model.dayPart ? null : <ForYou model={model} onAction={onAction} />}
       {model.filter ? (
         <SectionHead title={tb(`leader.filter.${model.filter}`)} count={shown} tone="purple">
           <FloorButton size="md" variant="secondary" icon={<X />} onClick={() => onAction({ type: 'filter', filter: null })}>
@@ -454,12 +503,17 @@ function personSaid(person: LeaderPerson, tb: Translate): string {
  * then the Voice chip (slate, the mic): it plays the note's voice, so it is a 48 px button in the chip's look. Nothing when the note has
  * neither.
  */
-function HandChips({ note, voiceHeld, onPlay }: { readonly note: NonNullable<BasketTeam['handover']>; readonly voiceHeld: string | null; readonly onPlay: () => void }) {
+function HandChips({ note, team = null, voiceHeld, onPlay }: { readonly note: Pick<NonNullable<BasketTeam['handover']>, 'topics' | 'voice'>; /** Another team wrote it: its name. */ readonly team?: string | null; readonly voiceHeld: string | null; readonly onPlay: () => void }) {
   const th = useT(HAND_NS)
   const topics = handTopicsOf(note.topics)
-  if (topics.length === 0 && !note.voice) return null
+  if (topics.length === 0 && !note.voice && !team) return null
   return (
     <span className="fw-ld-chips">
+      {team ? (
+        <ToneChip tone="slate" icon={<Users />}>
+          <bdi>{team}</bdi>
+        </ToneChip>
+      ) : null}
       {topics.map((topic) => {
         const Icon = HAND_ICONS[HAND_ICON[topic]]
         return (

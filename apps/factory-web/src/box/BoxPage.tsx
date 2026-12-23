@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LAST_BOX_UNDO_MS } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { browserApi } from '../lib/api/browser'
+import { pictureReader } from '../lib/record-picture/api'
 import { useBoxActs } from '../lib/box-receipt/use-boxes'
 import { boxOf, forgetScan, scanAct, type BoxPageData } from './model'
 import { BoxPageView, BoxUnavailableView } from './view/BoxPageView'
@@ -17,6 +18,7 @@ import { BoxPageView, BoxUnavailableView } from './view/BoxPageView'
 export function BoxPage({ data }: { data: BoxPageData }) {
   const router = useRouter()
   const api = useMemo(() => browserApi({ company: data.company }), [data.company])
+  const pictures = useMemo(() => (data.door === 'portal' ? pictureReader(api) : null), [api, data.door])
   // The page read again (router.refresh) brings new data: it wins over the last answer.
   const [answer, setAnswer] = useState<{ of: BoxPageData; boxes: BoxPageData['boxes'] } | null>(null)
   const boxes = answer?.of === data ? answer.boxes : data.boxes
@@ -45,6 +47,7 @@ export function BoxPage({ data }: { data: BoxPageData }) {
   const received = boxOf({ boxes, seq: data.seq })?.received !== null
   return (
     <BoxPageView
+      pictures={pictures}
       model={{ ...data, boxes, busy, failure: failure?.why ?? null, byScan: byScan && received }}
       onAct={(what) => {
         setByScan(false)

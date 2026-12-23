@@ -5,6 +5,7 @@ import { answerByLink, answerInPortal, linkApproval, portalApproval, portalAppro
 import {
   askContract,
   decideForPartyContract, // B-PR-30a
+  askColleagueContract,
   holdContract,
   holdListContract,
   holdUndoContract,
@@ -22,6 +23,7 @@ import {
   setMailContract,
   withdrawContract,
 } from './contract'
+import { askColleague } from './ask-colleague'
 import { holdAnswers, undoHolds, waitingHolds } from './hold'
 import { manifest } from './manifest'
 import { designToOffice } from './design-to-office'
@@ -66,6 +68,8 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
 
   app.post('/portal/approvals/hold', { schema: holdContract }, async (request) => holdAnswers(app, request, request.body.answers, idempotencyKeyFrom(request)))
 
+  // A question with an amount in it, for who sees no prices: the colleagues who may answer read it in their bell (./ask-colleague.ts).
+  app.post('/portal/approvals/:requestId/ask-colleague', { schema: askColleagueContract }, async (request) => askColleague(app, request, request.params.requestId))
   app.get('/portal/approvals/holds', { schema: holdListContract }, async (request) => waitingHolds(app, request))
 
   app.post('/portal/approvals/holds/undo', { schema: holdUndoContract }, async (request) => undoHolds(app, request, request.body.holdIds, idempotencyKeyFrom(request)))

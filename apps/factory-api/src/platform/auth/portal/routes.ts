@@ -1,6 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { budgetKeyOf } from '../../../core/rate-limit'
+import { doorLimits } from '../sessions/door'
 import { AUTH_RATE_LIMITS, type AuthRateLimit } from '../sessions/office-auth'
 import { changeLocale, firstVisit, me, refresh, terms } from './account'
 import { askForLink } from './ask'
@@ -68,7 +69,7 @@ import { acceptWelcome, previewWelcome } from './welcome'
  * GET  /portal/company               B-W2b-196: what the factory holds for invoicing the organisation (read-only)
  *
  * Public routes: the abuse guard (platform/abuse: per address and network, a proof-of-work challenge after suspicious
- * traffic) and, on top, the per-address rate limits of office sign-in (sessions/office-auth.ts).
+ * traffic) and, on top, the limits of office sign-in: one e-mail from one network, and the network (sessions/door.ts).
  */
 export default defineRoutes('auth-portal', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
@@ -76,14 +77,14 @@ export default defineRoutes('auth-portal', manifest, async (app) => {
   // The codes of a signed-in person count for the PERSON, whatever cookie they bring: asked once the access check has read the session.
   const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, hook: 'preHandler' as const, keyGenerator: budgetKeyOf } })
 
-  app.post('/portal/signin/start', { schema: startContract, config: limit(limits.signIn) }, (request, reply) => startSignIn(app, request, reply, request.body))
-  app.post('/portal/signin/code', { schema: codeContract, config: limit(limits.signIn) }, (request, reply) => signInWithCode(app, request, reply, request.body))
+  app.post('/portal/signin/start', { schema: startContract, ...doorLimits(app, 'portal start', limits.signIn) }, (request, reply) => startSignIn(app, request, reply, request.body))
+  app.post('/portal/signin/code', { schema: codeContract, ...doorLimits(app, 'portal code', limits.signIn) }, (request, reply) => signInWithCode(app, request, reply, request.body))
   app.post('/portal/signin/link/preview', { schema: linkPreviewContract, config: limit(limits.tokenUse) }, (request, reply) => previewLink(app, request, reply, request.body))
   app.post('/portal/signin/link', { schema: linkContract, config: limit(limits.tokenUse) }, (request, reply) => continueLink(app, request, reply, request.body))
   app.post('/portal/invitation/preview', { schema: welcomePreviewContract, config: limit(limits.tokenUse) }, (request, reply) => previewWelcome(app, request, reply, request.body))
   app.post('/portal/invitation/accept', { schema: welcomeAcceptContract, config: limit(limits.tokenUse) }, (request, reply) => acceptWelcome(app, request, reply, request.body))
-  app.post('/portal/signin/password', { schema: passwordContract, config: limit(limits.signIn) }, (request, reply) => signInWithPassword(app, request, reply, request.body))
-  app.post('/portal/signin/ask', { schema: askContract, config: limit(limits.signIn) }, (request, reply) => askForLink(app, request, reply, request.body))
+  app.post('/portal/signin/password', { schema: passwordContract, ...doorLimits(app, 'portal password', limits.signIn) }, (request, reply) => signInWithPassword(app, request, reply, request.body))
+  app.post('/portal/signin/ask', { schema: askContract, ...doorLimits(app, 'portal ask', limits.signIn) }, (request, reply) => askForLink(app, request, reply, request.body))
   app.post('/portal/password/preview', { schema: passwordLinkPreviewContract, config: limit(limits.tokenUse) }, (request, reply) => previewPasswordLink(app, request, reply, request.body))
   app.post('/portal/password/set', { schema: passwordLinkSetContract, config: limit(limits.tokenUse) }, (request, reply) => setPasswordByLink(app, request, reply, request.body))
   app.post('/portal/sign-out', { schema: signOutContract }, (request, reply) => signOut(app, request, reply))

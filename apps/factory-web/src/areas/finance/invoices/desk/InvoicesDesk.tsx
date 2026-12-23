@@ -22,14 +22,14 @@ import { getInvoice, invoiceFromDdts, invoiceFromShipment } from '../../_shared/
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { abilitiesOf, readProblem, romeToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
+import { abilitiesOf, namedProblems, readProblem, romeToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
 import { getMoneyNumbers, type MoneyNumbers } from '../../_shared/numbers/api'
 import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, type AgeingRow, type Reminder } from '../../receivables/api'
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
 import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
-import { answerOf, beforeOf, deskAddressOf, failedAt, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
+import { answerOf, beforeOf, deskAddressOf, failedAt, fixLink, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
 import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
@@ -158,6 +158,8 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     } catch (error) {
       if (asking.current !== goodsKey) return
       const at = failedAt(error)
+      const missing = namedProblems(error)
+      if (missing.length > 0) return setPanel({ ...NO_PANEL, missing })
       setPanel({ ...NO_PANEL, problem: at?.includes('PRICE_TO_FOLLOW') ? 'check.OTHER' : at ? writeProblem(error).key : readProblem(error) })
     }
   }, [api, goodsKey])
@@ -393,8 +395,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             problem={sideProblem}
             openHref={draft ? invoiceHref(draft.id) : null}
             more={more}
-            partyHref={can.viewParties ? `${prefix}/sales/customers/${picked.row.party.id}` : null}
-            settingsHref={`${prefix}/finance/settings`}
+            linkOf={(fix) => fixLink(fix, { prefix, partyId: picked.row.party.id, companyId: picked.row.companyId, draft: draft ? invoiceHref(draft.id) : null, can })}
             onBefore={(before: Before) => setPanel((now) => ({ ...now, before }))}
             onGo={() => void invoiceAndSend()}
             onOpen={() => void openDraft()}

@@ -1,6 +1,7 @@
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
+import type { ToInvoiceRow } from '../to-invoice/api'
 import { NEED_TONE, type Need } from './model'
 
 /**
@@ -13,6 +14,8 @@ export type Point =
   | { readonly of: 'need'; readonly key: string; readonly order: string | null; readonly need: Need; readonly urgent?: true }
   | { readonly of: 'price'; readonly key: string; readonly order: string | null; readonly price: PriceWaiting }
   | { readonly of: 'lack'; readonly key: string; readonly order: string | null; readonly lack: PrintNeedRow }
+  /** Goods of it left and nobody made their invoice. */
+  | { readonly of: 'invoice'; readonly key: string; readonly order: string | null; readonly invoice: ToInvoiceRow }
   | { readonly of: 'item'; readonly key: string; readonly order: string | null; readonly item: TodayItem }
 
 export interface OrderRow {
@@ -63,19 +66,26 @@ const ASKED = 'ORDER_CHANGE_REQUEST'
 
 /**
  * Every point in the order the lists stand on Today. A sent order that is confirmed here is not asked a second time as "waits for your decision":
- * the Confirm takes over how urgent it is. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
+ * the Confirm takes over how urgent it is. Where a person was hurt (`first`) stands before every order. A wish of the customer that the reader has in their queue is not said a second time as what stops the print.
  */
-export function pointsOf(lists: { readonly prices: readonly PriceWaiting[]; readonly lacks: readonly PrintNeedRow[]; readonly needs: readonly Need[]; readonly needKey: (need: Need) => string; readonly items: readonly TodayItem[]; readonly numbers: OrderNumbers }): Point[] {
+export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; readonly prices: readonly PriceWaiting[]; readonly lacks: readonly PrintNeedRow[]; readonly needs: readonly Need[]; readonly needKey: (need: Need) => string; readonly items: readonly TodayItem[]; readonly first?: ReadonlySet<string>; readonly numbers: OrderNumbers }): Point[] {
   const confirmed = new Set(lists.needs.filter((need) => need.kind === 'confirm').map(orderOfNeed))
   const late = new Set(lists.items.filter((item) => item.kind === 'PORTAL_ORDER_REQUEST' && item.severity === 'HIGH').map((item) => orderOfItem(item, lists.numbers)))
   const asked = lists.items.filter((item) => item.kind === ASKED)
+  // The goods to invoice, each by its order: the queue's own words for the same goods are not said a second time.
+  const invoices = lists.invoices ?? []
   // A batch of wishes is one row of the queue, on its oldest order.
   const inQueue = (lack: PrintNeedRow): boolean => lack.kind === 'CUSTOMER_ASKS' && asked.some((item) => item.key.includes(lack.on.id) || (item.key.includes(':batch:') && orderOfItem(item, lists.numbers) === orderOfLack(lack)))
+  const hurt = (item: TodayItem): boolean => lists.first?.has(item.key) === true
   return [
+    ...lists.items.filter(hurt).map((item): Point => ({ of: 'item', key: item.key, order: null, item })),
     ...lists.prices.map((price): Point => ({ of: 'price', key: `price:${price.kind}:${price.recordId}`, order: orderKey(price.kind === 'ORDER' ? 'ORDER' : 'REQUEST', price.recordId), price })),
     ...lists.lacks.filter((lack) => !inQueue(lack)).map((lack): Point => ({ of: 'lack', key: `lack:${lack.kind}:${lack.on.id}${lack.maySolve ? '' : ':told'}`, order: orderOfLack(lack), lack })),
     ...lists.needs.map((need): Point => ({ of: 'need', key: lists.needKey(need), order: orderOfNeed(need), need, ...(need.kind === 'confirm' && late.has(orderOfNeed(need)) ? { urgent: true as const } : {}) })),
+    ...invoices.map((invoice): Point => ({ of: 'invoice', key: `to-invoice:${invoice.orderId}`, order: orderKey('ORDER', invoice.orderId), invoice })),
     ...lists.items.flatMap((item): Point[] => {
+      if (hurt(item)) return []
+      if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0) return []
       const order = orderOfItem(item, lists.numbers)
       return item.kind === 'PORTAL_ORDER_REQUEST' && confirmed.has(order) ? [] : [{ of: 'item', key: item.key, order, item }]
     }),
@@ -87,6 +97,7 @@ export function isUrgent(point: Point): boolean {
   if (point.of === 'item') return point.item.severity === 'HIGH'
   if (point.of === 'price') return point.price.left || point.price.state === 'TOO_HIGH'
   if (point.of === 'lack') return point.lack.stopsPrint
+  if (point.of === 'invoice') return false
   return point.urgent === true || NEED_TONE[point.need.kind] === 'red'
 }
 
@@ -95,7 +106,7 @@ const RANK: readonly ((point: Point) => boolean)[] = [
   (point) => (point.of === 'item' && point.item.kind === ASKED) || (point.of === 'lack' && point.lack.kind === 'CUSTOMER_ASKS'),
   (point) => point.of === 'lack' && point.lack.stopsPrint,
   isUrgent,
-  (point) => point.of === 'need',
+  (point) => point.of === 'need' || point.of === 'invoice',
   () => true,
 ]
 const rankOf = (point: Point): number => RANK.findIndex((test) => test(point))

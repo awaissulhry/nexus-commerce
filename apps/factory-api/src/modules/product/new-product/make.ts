@@ -8,13 +8,14 @@ import { PRODUCT_CODE_DIGITS, productCode } from '@nexus/factory-domain/sales/ot
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { coverAsInCommand } from '../../compliance/certificates/cover-as'
+import { coverWaits } from './cover'
 import { freeCode } from '../../sales/other-products/make'
 import { assertMayEditDraft } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
 import { chosenRevision, duplicateInCommand, partOffers, revisionsOf } from '../styles/duplicate'
 import { copyPicturesOfCopy } from '../styles/duplicate-pictures'
 import { createRevisionInCommand } from '../styles/revisions'
-import { contextOf, findStyleRow, readStyle } from '../styles/store'
+import { contextOf, findStyleRow, otherCustomers, readStyle } from '../styles/store'
 import { codeTaken } from '../styles/styles'
 import { askInTheSamePress, type ProductAsk } from './ask'
 import { mayReleaseOpen, releaseOpenInCommand } from './release'
@@ -60,9 +61,11 @@ export async function makeLike(caller: CommandCaller, body: LikeBody, idempotenc
     const code = await freeCode(() => productCode(body.name, randomInt(10 ** PRODUCT_CODE_DIGITS)), (drawn) => codeTaken(tools.tx, drawn))
     const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, productType: kind.productType as ProductType } } : {}) })
     // No part that needs one was ticked: it still gets its first draft, so it can go into use.
-    const revisionId = made.revision?.id ?? (await createRevisionInCommand(tools, made.style.id, { changeNote: `Made like ${source.code}.` })).id
-    const certificates = body.certificate ? await coverAsInCommand(tools, { from: source, to: { id: made.style.id, companyId: source.companyId, sizes: made.style.sizes }, colourwayMap: await colourwaysByCode(tools.tx, source.id, made.style.id) }) : []
+    const revisionId = made.revision?.id ?? (await createRevisionInCommand(tools, made.style.id, { changeNote: otherCustomers(source, body.brandPartyId) ? 'Made like another product.' : `Made like ${source.code}.` })).id
     const use = mayReleaseOpen(context, source.companyId) ? await releaseOpenInCommand(tools, made.style.id, revisionId) : { released: false, stops: [] }
+    // Said of the thing as it goes into use, and only when it is the same thing (./cover).
+    const certificateWaits = body.certificate ? await coverWaits(tools.tx, { released: use.released, fromRevisionId: made.copied.from.revisionId, toRevisionId: revisionId }) : null
+    const certificates = body.certificate && certificateWaits === null ? await coverAsInCommand(tools, { from: source, to: { id: made.style.id, companyId: source.companyId, brandPartyId: body.brandPartyId, sizes: made.style.sizes }, colourwayMap: await colourwaysByCode(tools.tx, source.id, made.style.id) }) : []
     const { version } = await tools.tx.style.findUniqueOrThrow({ where: { id: made.style.id }, select: { version: true } })
     return {
       product: { id: made.style.id, code: made.style.code, name: made.style.name, version },
@@ -70,6 +73,7 @@ export async function makeLike(caller: CommandCaller, body: LikeBody, idempotenc
       from: made.copied.from,
       ...use,
       copied: { steps: made.copied.routingSteps, materials: made.copied.bomLines, colours: made.copied.colourways, label: made.copied.label, pictures: 0, certificates },
+      certificateWaits,
       notes: [...made.notes],
     }
   })

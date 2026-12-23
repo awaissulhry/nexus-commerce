@@ -28,7 +28,7 @@ describe('R1 l.111 — one word for the order total', () => {
     expect(word('it', 'portal-orders', 'look.pay.total')).toBe("Totale dell'ordine")
   })
 
-  it('"VAT is added later": the same words in both places', () => {
+  it('"VAT comes with the invoice": the same words in both places', () => {
     for (const locale of ['en', 'it'] as const) expect(word(locale, 'portal-orders', 'look.pay.vatLater'), locale).toBe(word(locale, 'portal-order-page', 'money.vatLater'))
   })
 
@@ -44,9 +44,9 @@ describe('R1 l.111 — one word for the order total', () => {
     expect(read('./view/overview/LookCards.tsx')).toContain("{t('look.pay.total')} <strong>{sentence.total}</strong>")
   })
 
-  it('the Money tab draws totals.order under the same word, with "VAT is added later" when it is', () => {
+  it('the Money tab draws totals.order under the same word, with "VAT comes with the invoice" when it is', () => {
     const money = read('./view/MoneyTab.tsx')
-    expect(money).toContain("{ label: page('money.order'), value: money(read.totals.order), hint: [")
+    expect(money).toContain("{ label: page('money.order'), value: toCome ? page('money.toFollow') : money(read.totals.order), hint: [")
     expect(money).toContain("...(read.vatLater ? [page('money.vatLater')] : [])")
   })
 

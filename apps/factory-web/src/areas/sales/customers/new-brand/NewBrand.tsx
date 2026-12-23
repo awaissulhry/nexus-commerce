@@ -6,14 +6,14 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { companyPrefix } from '../../../../lib/session/session'
+import { companyPrefix, sellsAbroad } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { writeHref } from '../../../admin/privacy/model'
 import { stepUpProblem } from '../../../admin/shared/model'
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up'
 import { checkVies } from '../../../parties/_shared/api'
-import { recordHref, SIDES } from '../../../parties/_shared/model'
+import { plainIdentity, plainNumberOf, recordHref, SIDES } from '../../../parties/_shared/model'
 import { createNewBrand, lookWhileTyping, readReady, undoNewBrand, type Look, type Made, type Ready } from './api'
 import { LinkWindow } from './LinkWindow'
 import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, linkOf, NS, pressProblem, type LinkToGive, type NewBrandDraft } from './model'
@@ -58,7 +58,8 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     return () => void (here.current = false)
   }, [])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const [draft, setDraft] = useState<NewBrandDraft>(() => blankDraft())
+  const own = session.company?.country ?? 'IT'
+  const [draft, setDraft] = useState<NewBrandDraft>(() => blankDraft(null, own))
   const [ready, setReady] = useState<Ready | null>(null)
   const [look, setLook] = useState<Look | null>(null)
   const [tried, setTried] = useState(false)
@@ -75,7 +76,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   // ---- opened: blank, and what a login still misses. `companyId` of a several-company factory: that company's rules.
   useEffect(() => {
     if (!open) return
-    setDraft(blankDraft())
+    setDraft(blankDraft(null, own))
     setLook(null)
     setTried(false)
     setRefused(null)
@@ -86,6 +87,8 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     languagePicked.current = false
   }, [open])
   const askedCompany = draft.companyId ?? null
+  // Who sells: the company the customer is made for, else the one this page is of.
+  const plainTax = sellsAbroad(session.companies.find((company) => company.id === askedCompany) ?? session.company)
   const readAgain = useCallback(
     async (signal?: AbortSignal) => {
       try {
@@ -136,6 +139,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
 
   const change = (next: NewBrandDraft) => {
     if (next.person.language !== draft.person.language) languagePicked.current = true
+    if (plainTax && next.country !== draft.country) next = { ...next, identity: plainIdentity(next.identity, next.country, plainNumberOf(next.identity)) }
     const follows = next.country !== draft.country && !languagePicked.current
     setDraft(follows ? { ...next, person: { ...next.person, language: languageFor(next.country) } } : next)
     setRefused(null)
@@ -191,7 +195,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
       const answer = await createNewBrand(api, bodyOf(draft, ready, session.companies.length), key.current)
       made.current = answer
       // An EU business: VIES is asked at once, so its answer is kept as the proof (it never holds the window).
-      if (draft.withTax && draft.identity.taxMode === 'EU_B2B' && session.permissions.includes('parties.vies')) void checkVies(api, answer.party.id, draft.companyId === null && session.company ? { companyId: session.company.id } : {}).catch(() => undefined)
+      if (!plainTax && draft.withTax && draft.identity.taxMode === 'EU_B2B' && session.permissions.includes('parties.vies')) void checkVies(api, answer.party.id, draft.companyId === null && session.company ? { companyId: session.company.id } : {}).catch(() => undefined)
       onClose()
       onChanged?.()
       const link = linkOf(answer, draft)
@@ -226,6 +230,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
           code,
           codeProblem,
           busy,
+          plainTax,
           companies: session.companies.map((company) => ({ id: company.id, name: company.name })),
           rules: ready && !ready.rulesPublished ? { companyId: ready.company?.id ?? '', mayPublish: ready.mayPublish, ask: ready.ask, asked: asking.askedOf(ready.company?.id ?? ''), href: writeHref(prefix, ready.company?.id ?? null, 'PORTAL_TERMS') } : null,
           hrefOf: (partyId, customer) => recordHref(prefix, SIDES[customer ? 'customers' : 'suppliers'], partyId),

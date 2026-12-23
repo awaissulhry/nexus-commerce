@@ -32,29 +32,34 @@ export function hurtTimerPlan(dueAt: Date, now: Date): { readonly timerKey: stri
 
 export const isHurtTimer = (timerKey: string): boolean => timerKey === HURT_TIMER_KIND || timerKey.startsWith(`${HURT_TIMER_KIND}:-`)
 
-/** How a call for a hurt person ended. `helped`: somebody came and stood there (of any call of the same accident). */
+/**
+ * How a call for a hurt person ended. `helped`: somebody came and stood there (of any call of the same accident). `calledTwice`: the person had
+ * called before in the same accident, from another place, and no report names that call.
+ */
 export interface ClosedCall {
   readonly status: string
   readonly lapsed: boolean
   readonly callerId: string | null
   readonly closedById: string | null
   readonly helped: boolean
+  readonly calledTwice: boolean
 }
 
 /**
  * A closed call asks for a report: it was solved, the system closed it because nobody did, somebody else than the caller said that it was a
- * mistake, or the caller took it back when somebody stood there already: the help came, so something happened. Only one the caller took back
- * before anybody was there asks nothing. Where nobody is named (a tablet nobody is signed in on) it asks: one press says that it was a mistake.
+ * mistake, or the caller took it back when somebody stood there already: the help came, so something happened. So does the last of two calls of one
+ * accident: the first asks nothing itself, and calling twice is no slip of the finger. Only one call the caller took back before anybody was
+ * there asks nothing. Where nobody is named (a tablet nobody is signed in on) it asks: one press says that it was a mistake.
  */
 export function asksForReport(call: ClosedCall): boolean {
-  return call.status === 'SOLVED' || call.lapsed || calledOffByAnother(call) || takenBackWithHelp(call)
+  return call.status === 'SOLVED' || call.lapsed || calledOffByAnother(call) || takenBackWithHelp(call) || (call.status === 'CANCELLED' && call.calledTwice)
 }
 /** The one who called took it back, and somebody stood there already. */
 export function takenBackWithHelp(call: ClosedCall): boolean {
   return call.status === 'CANCELLED' && !call.lapsed && call.helped && !calledOffByAnother(call)
 }
 /** Somebody else than the caller closed it as a mistake: the safety people ask before they believe it. */
-export function calledOffByAnother(call: Omit<ClosedCall, 'helped'>): boolean {
+export function calledOffByAnother(call: Omit<ClosedCall, 'helped' | 'calledTwice'>): boolean {
   return call.status === 'CANCELLED' && !call.lapsed && (call.callerId === null || call.closedById !== call.callerId)
 }
 
@@ -65,11 +70,12 @@ export const hurtCallState = (facts: { readonly hasReport: boolean; readonly noR
 
 /**
  * Who reads the health in a call for a hurt person: its free words, its photos and voice notes, and the name of who called (GDPR art. 9).
- * While it is open everybody who hears it does: they must find the person and know what to bring. Once it is closed only the safety people
- * (the right to the protected people of an incident) and the one who called, about their own call. Any other kind of call: as before.
+ * While it is open everybody who hears it does: they must find the person and know what to bring. Once it is closed only the one who called,
+ * about their own call, and the system. The safety people open it through their one door, which writes down who looked (the API's
+ * safety/incidents openCall): no page and no file route shows it to them beside that. Any other kind of call: as before.
  */
-export function readsCallHealth(facts: { readonly hurt: boolean; readonly open: boolean; readonly protectedRight: boolean; readonly own: boolean }): boolean {
-  return !facts.hurt || facts.open || facts.protectedRight || facts.own
+export function readsCallHealth(facts: { readonly hurt: boolean; readonly open: boolean; readonly system: boolean; readonly own: boolean }): boolean {
+  return !facts.hurt || facts.open || facts.system || facts.own
 }
 
 /**

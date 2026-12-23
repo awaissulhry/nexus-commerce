@@ -7,7 +7,8 @@ import { defineManifest } from '../../core/manifest'
  * the tablet's company and site, scopeWhere() for the list).
  */
 export const manifest = defineManifest({
-  'POST /floor/sync': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  // Urgent: the tablet's queue brings its calls for help and its reports.
+  'POST /floor/sync': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
   'GET /floor/sync': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/sync/refused/:refusedId/discard': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /floor-sync/refused': { audiences: ['office'], permission: 'floorsync.view', scope: 'record' },

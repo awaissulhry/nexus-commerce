@@ -45,7 +45,13 @@ describe('a row of the customer’s own design', () => {
   })
   it('says its size range in the list (the grid’s Size chips), and still that the factory works on it', () => {
     const design = { id: OWN, code: 'ST-0011', name: 'Race suit No. 27', nameI18n: null, productType: 'SUIT', season: null, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null, description: null, baseSize: null, sizes: ['50', '52'], colourways: [] } as unknown as OwnDesign
-    expect(ownDesignInListOf(design)).toMatchObject({ sizes: ['50', '52'], range: '', colours: [], worksOnIt: true })
+    const facts = { last: new Map(), orders: new Map([[OWN, 2]]), agreed: new Map() }
+    expect(ownDesignInListOf(design, facts)).toMatchObject({ sizes: ['50', '52'], range: '', colours: [], worksOnIt: true, orders: 2, last: null })
+    // It waits for its design while it is a draft, for its price when it is released and none is agreed, and for nothing once one is.
+    const released = { ...design, status: 'ACTIVE' as const }
+    expect(ownDesignInListOf({ ...design, status: 'DRAFT' }, facts)).toMatchObject({ waitsFor: 'DESIGN' })
+    expect(ownDesignInListOf(released, facts)).toMatchObject({ waitsFor: 'PRICE' })
+    expect(ownDesignInListOf(released, { ...facts, agreed: new Map([[OWN, { low: '265.00', high: '265.00' }]]) })).not.toHaveProperty('waitsFor')
   })
   it('has no "no longer sold" in the draft’s problems (Send, the office’s draft)', () => {
     const line = { id: 'l1', kind: 'DESCRIBED', quantity: 2, sizes: [], byPerson: false, styleId: OWN, colourwayId: RED, garmentType: null } as unknown as Parameters<typeof customLineFactsOf>[0]

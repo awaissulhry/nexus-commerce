@@ -44,7 +44,7 @@
     "capped": "More bundles than one read follows: the tiles count the newest. Choose a site in the top bar."
   },
   "place": {
-    "line": "Line · {seq} {code}",
+    "line": "Line · {name}",
     "lineAny": "On the line",
     "subcontractor": "Subcontractor · {number}",
     "subcontractorAny": "At a subcontractor",
@@ -54,7 +54,7 @@
     "waiting": "Waiting for the first step",
     "finished": "Finished",
     "void": "Void",
-    "next": "Next: {seq} {code}"
+    "next": "Next: {name}"
   },
   "stuck": {
     "for": "{hours} h with no scan (limit {limit} h)"

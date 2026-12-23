@@ -10,7 +10,8 @@ import { BASKET_NS } from '../basket/parts'
 import { problemWordsOf } from '../basket/refusal'
 import { useFloor } from '../FloorApp'
 import type { TaskProblem } from '../tasks/shared/task-api'
-import { HAND_NS, handHeld, handPayload, NEW_HAND, postHandoverNote, sendHandoverVoice, toggleHandTopic, writeHandoverNote, type HandDraft } from './handover'
+import { HAND_NS, handFrom, handHeld, handPayload, NEW_HAND, postHandoverNote, sendHandoverVoice, toggleHandTopic, writeHandoverNote, type HandDraft, type HandFacts } from './handover'
+import { DAY_NS } from './day/model'
 import { HandoverWindowView, type HandAction, type HandStep } from './view/HandoverWindowView'
 
 /**
@@ -23,9 +24,12 @@ import { HandoverWindowView, type HandAction, type HandStep } from './view/Hando
  * A saved note closes the window; the home says "Saved. The next leader sees it first." and reads the team again (`onSaved`).
  */
 
+/** The note the office wrote, or the one that waits on this phone: what its Undo takes back. */
+export type HandSaved = { readonly noteId: string } | { readonly kept: { readonly clientEventId: string; readonly mayBeThere: boolean } }
+
 const EMPTY_STEP: HandStep = { recording: false, busy: false, failed: null }
 
-export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly open: boolean; readonly lineId: string; readonly onClose: () => void; readonly onSaved: (said: string) => void }) {
+export function HandoverWindow({ open, lineId, facts = null, saved = null, onClose, onSaved }: { readonly open: boolean; /** null: the leader's team has no line. */ readonly lineId: string | null; /** What the next leader finds (the leader's day); null: an older server. */ readonly facts?: HandFacts | null; /** The note of this shift, saved before. */ readonly saved?: { readonly topics: readonly string[]; readonly text: string | null } | null; readonly onClose: () => void; readonly onSaved: (said: string, note?: HandSaved) => void }) {
   const { api, queue, online, sessionEnded } = useFloor()
   const feedback = useConfirmFeedback()
   const t = useT(HAND_NS)
@@ -33,13 +37,16 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
   const [draft, setDraft] = useState<HandDraft>(NEW_HAND)
   const [step, setStep] = useState<HandStep>(EMPTY_STEP)
   const recorderOpened = useRef(0)
+  const nothing = useT(DAY_NS)('handover.nothing')
 
-  // A window opened again starts empty (P: UI.floor.hand is cleared by the save).
+  // A window opened again starts with what the app knows (without it: empty), not with what was left in it; a list read again behind it changes nothing.
+  const start = useRef({ facts, saved })
+  start.current = { facts, saved }
   useEffect(() => {
     if (!open) return
-    setDraft(NEW_HAND)
+    setDraft(start.current.facts ? handFrom(start.current.facts, start.current.saved, nothing) : NEW_HAND)
     setStep(EMPTY_STEP)
-  }, [open])
+  }, [open, nothing])
 
   // owr-s5-24 step 9 (b): a refusal in the floor's own words (basket/refusal.ts), never the office's English
   const wordsOf = (problem: TaskProblem): string => (problem.kind === 'refused' ? problemWordsOf(problem, tb) : t('failed'))
@@ -68,13 +75,14 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
         }
         feedback('success')
         setStep(EMPTY_STEP)
-        return onSaved(t('saved'))
+        return onSaved(t('saved'), { noteId: written.value.note.id })
       }
+      const asked = online
       const sent = await writeHandoverNote(api, queue, online, payload)
       if (sent.kept) {
         feedback('success')
         setStep(EMPTY_STEP)
-        return onSaved(t('savedHere'))
+        return onSaved(t('savedHere'), { kept: { clientEventId: sent.kept.clientEventId, mayBeThere: asked } })
       }
       if (!sent.answer.ok) {
         if (sent.answer.problem.kind === 'signedOut') return void sessionEnded()
@@ -84,7 +92,7 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
       }
       feedback('success')
       setStep(EMPTY_STEP)
-      onSaved(t('saved'))
+      onSaved(t('saved'), { noteId: sent.answer.value.note.id })
     } catch {
       feedback('error')
       setStep((now) => ({ ...now, busy: false, failed: t('failed') }))
@@ -120,5 +128,5 @@ export function HandoverWindow({ open, lineId, onClose, onSaved }: { readonly op
     }
   }
 
-  return <HandoverWindowView open={open} draft={draft} step={step} online={online} onAction={onAction} />
+  return <HandoverWindowView open={open} draft={draft} step={step} online={online} facts={facts} onAction={onAction} />
 }

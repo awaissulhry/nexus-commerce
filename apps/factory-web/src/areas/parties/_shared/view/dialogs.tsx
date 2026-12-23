@@ -12,6 +12,8 @@ import {
   blankAddress,
   blankContact,
   blankIdentity,
+  plainIdentity,
+  plainNumberOf,
   blankNewParty,
   BULK_MAX,
   contactDraftProblems,
@@ -273,6 +275,7 @@ export function IdentityFields({
   dateOptional = false,
   withCountry = true,
   undecided,
+  plain = false,
 }: {
   draft: IdentityDraft
   onChange: (next: IdentityDraft) => void
@@ -285,9 +288,11 @@ export function IdentityFields({
   withCountry?: boolean
   /** New: the first choice is "No tax details yet" (`on` while nothing else is chosen: no other field is asked). */
   undecided?: { readonly on: boolean; readonly onChange: (on: boolean) => void }
+  /** A company outside Italy sells: one number, and nothing of Italy. */
+  plain?: boolean
 }) {
   const t = useT('parties')
-  const fields = undecided?.on ? { vat: false, fiscal: false, sdi: false } : identityFields(draft.taxMode)
+  const fields = undecided?.on || plain ? { vat: false, fiscal: false, sdi: false } : identityFields(draft.taxMode)
   const set = <K extends keyof IdentityDraft>(field: K, value: IdentityDraft[K]) => onChange({ ...draft, [field]: value })
   const name = (field: string) => `${prefix}${field}`
   return (
@@ -301,12 +306,26 @@ export function IdentityFields({
         <Field label={t('field.taxCountry')} required error={shown(name('country'))}>
           <CountrySelect
             value={draft.country}
-            onChange={(value) => onChange({ ...draft, country: value, taxMode: blankIdentity(value, draft.vatNumber !== '' || draft.taxMode.endsWith('B2B')).taxMode })}
+            onChange={(value) => onChange(plain ? plainIdentity(draft, value, plainNumberOf(draft)) : { ...draft, country: value, taxMode: blankIdentity(value, draft.vatNumber !== '' || draft.taxMode.endsWith('B2B')).taxMode })}
             onBlur={() => leave(name('country'))}
           />
         </Field>
       )}
-      <Field label={t('field.taxMode')} required={!undecided} {...(undecided?.on ? {} : { hint: t(`taxModeHint.${draft.taxMode}`) })} error={undecided?.on ? undefined : shown(name('taxMode'))}>
+      {plain && (
+        <Field label={t('field.taxNumberPlain')} hint={t('field.taxNumberPlainHint')} error={shown(name('vatNumber')) ?? shown(name('fiscalCode'))}>
+          <Input
+            className="fw-pty-code"
+            value={undecided?.on ? '' : plainNumberOf(draft)}
+            autoComplete="off"
+            onChange={(event) => {
+              onChange(plainIdentity(draft, draft.country, event.target.value))
+              undecided?.onChange(event.target.value.trim() === '')
+            }}
+            onBlur={() => leave(name('vatNumber'))}
+          />
+        </Field>
+      )}
+      {!plain && <Field label={t('field.taxMode')} required={!undecided} {...(undecided?.on ? {} : { hint: t(`taxModeHint.${draft.taxMode}`) })} error={undecided?.on ? undefined : shown(name('taxMode'))}>
         <Select
           value={undecided?.on ? '' : draft.taxMode}
           onChange={(event) => {
@@ -321,7 +340,7 @@ export function IdentityFields({
             </option>
           ))}
         </Select>
-      </Field>
+      </Field>}
       {fields.vat && (
         <Field
           label={t(draft.taxMode === 'EXTRA_EU' ? 'field.foreignTaxId' : 'field.vatNumber')}
@@ -1051,6 +1070,7 @@ export function IdentityModal({
   refused,
   initial,
   first = false,
+  plain = false,
   onSave,
   onClose,
 }: {
@@ -1062,6 +1082,8 @@ export function IdentityModal({
   initial: IdentityDraft
   /** The party has no identity yet: the day may be left out (it starts today). */
   first?: boolean
+  /** A company outside Italy sells here. */
+  plain?: boolean
   onSave?: (draft: IdentityDraft) => void
   onClose?: () => void
 }) {
@@ -1107,7 +1129,7 @@ export function IdentityModal({
         onKeyDown={submitKeys(submit)}
       >
         {problem && <Banner tone={problem === 'problem.conflict' ? 'warning' : 'danger'} title={t(problem)} />}
-        <IdentityFields draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} />
+        <IdentityFields draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} plain={plain} />
         <p className="fw-pty-hint">{t('identity.documentsKeep')}</p>
       </form>
     </Modal>

@@ -125,7 +125,8 @@
       "title": "E-mail",
       "missing": "It has no address of its own: no mail leaves for it",
       "test": "It works in test only: no mail reaches a customer",
-      "paused": "It is paused: no mail leaves for it"
+      "paused": "It is paused: no mail leaves for it",
+      "stopped": "It does not work now: no mail leaves for it"
     },
     "letter": {
       "title": "Letter to the workers",

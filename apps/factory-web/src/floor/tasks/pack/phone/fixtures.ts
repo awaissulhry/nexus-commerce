@@ -51,6 +51,7 @@ const row = (extra: Partial<BoxRow>): BoxRow => {
     hold: null,
     packer: null,
     paper: null,
+    labelsDue: [],
     contents,
     ...extra,
   }
@@ -64,7 +65,7 @@ export const BOXES: Boxes = {
     row({}),
     NEXT,
     row({ shipmentId: 'box-3', customer: 'SEED-R1', package: null, courier: null, way: 'DRIVER', contents: [GLOVE()], packer: { name: 'Omar Demo', hidden: false, mine: false, since: '2026-12-22T08:20:00.000Z' } }),
-    row({ shipmentId: 'box-4', customer: 'SEED-M9', package: { id: 'pack-3', seq: 3 }, contents: [SUIT()], paper: { missing: ['DECLARATION'], who: { name: 'Quinn Demo', others: 0 } } }),
+    row({ shipmentId: 'box-4', customer: 'SEED-M9', package: { id: 'pack-3', seq: 3 }, contents: [SUIT()], paper: { missing: ['DECLARATION'], who: { name: 'Quinn Demo', others: 0 }, asked: null } }),
     row({ shipmentId: 'box-5', customer: 'SEED-A6', package: { id: 'pack-4', seq: 4 }, contents: [SUIT(1), GLOVE()], waits: { quantity: 1, until: '2026-12-29' }, day: '2026-12-29' }),
   ],
   packed: [row({ shipmentId: 'box-6', customer: 'SEED-T5', package: null, status: 'PACKED', contents: [JERSEY(2, 2)] })],
@@ -85,7 +86,7 @@ export const PACKAGING: BenchPackaging[] = [
   { id: 'type-l', name: 'Box L', kind: 'BOX', innerLengthCm: '80', innerWidthCm: '60', innerHeightCm: '40', tareKg: '1.1', maxWeightKg: '25' },
   { id: 'type-p', name: 'Pallet', kind: 'PALLET', innerLengthCm: '120', innerWidthCm: '80', innerHeightCm: null, tareKg: '20', maxWeightKg: null },
 ]
-export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
+export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, oldLabelMayCome: false, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
 export const shut = (seq: number, of: number, garments: number, kg: string, extra: Partial<BenchCarton> = {}): BenchCarton => carton(seq, garments, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, marksPrintedBefore: true, grossWeightKg: kg, ...extra })
 
 export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPage {
@@ -181,7 +182,7 @@ export function model(boxPage: BoxPage | null, extra: Extra = {}): BoxViewModel 
     other: { line: null, busy: false, problem: null },
     takeOut: null,
     courier: { open: false, busy: false, problem: null },
-    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }), why: labels[entry.id] === 'failed' ? 'validation_failed' : null })), fresh, online, busy: null, settling: false, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
+    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }), why: labels[entry.id] === 'failed' ? 'validation_failed' : null })), fresh, online, busy: null, settling: false, bare: boxPage.bench.cartons.find((entry) => entry.closed && entry.grossWeightKg === null)?.seq ?? null, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
     undo: null,
     busy: false,
     now: NOW,
@@ -240,12 +241,17 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'label-failed', label: 'The label did not print', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'failed' } }) },
     { id: 'label-slow', label: 'The label waits at the printer', model: model(PACKED, { fresh: true, labels: { 'carton-1': 'slow' } }) },
     { id: 'label-sent', label: 'The printer has the label and says no more', model: model(PACKED, { labels: { 'carton-1': 'sent' } }) },
+    { id: 'label-old', label: 'The address changed: its label is not good any more', model: model(PACKED, { labels: { 'carton-1': 'old' } }) },
+    { id: 'label-pdf', label: 'The label was made as a PDF: only who stands there knows whether it is on', model: model(PACKED, { labels: { 'carton-1': 'madePdf' } }) },
+    { id: 'two-labels', label: 'An older label is at the printer already: which one is right', model: model(page({ ...PACKED.box }, PACKED.bench.cartons.map((entry) => ({ ...entry, oldLabelMayCome: true }))), { labels: { 'carton-1': 'printing' } }) },
+    { id: 'not-weighed', label: 'Closed without a weight, not marked packed: the weight first', model: model(page({ ...PACKED.box, status: 'DRAFT' }, PACKED.bench.cartons.map((entry) => ({ ...entry, grossWeightKg: null, netWeightKg: null })))) },
     { id: 'opened-again', label: 'Opened again: its old label goes away', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
+    { id: 'opened-again-sent', label: 'Opened again: its old label is at the printer already', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, oldLabelMayCome: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
     { id: 'courier-label', label: 'The courier\'s label is bought (test)', model: model(page({ ...PACKED.box, courierLabels: { boxes: 1, test: true, printable: true }, courierNumber: { value: 'TEST-0001', scannable: false }, openAgain: 'COURIER_LABEL', note: { needed: true, number: 'DDT-2026-0031', printable: true, who: null } }, PACKED.bench.cartons)) },
     { id: 'not-marked', label: 'Every box closed, not marked packed', model: model(page({ ...PACKED.box, status: 'DRAFT' }, PACKED.bench.cartons)) },
     { id: 'taken', label: 'Somebody else packs it', model: model(page({ packer: { name: 'Omar Demo', hidden: false, mine: false, since: '2026-12-22T08:20:00.000Z' } }, [])) },
     { id: 'hold', label: 'On hold', model: model(page({ hold: 'CREDIT' }, [])) },
-    { id: 'paper', label: 'A paper of the law is missing', model: model(page({ ...FULL.box, paper: { missing: ['DECLARATION', 'LEAFLET'], who: { name: 'Quinn Demo', others: 0 } } }, FULL.bench.cartons)) },
+    { id: 'paper', label: 'A paper of the law is missing', model: model(page({ ...FULL.box, paper: { missing: ['DECLARATION', 'LEAFLET'], who: { name: 'Quinn Demo', others: 0 }, asked: null } }, FULL.bench.cartons)) },
     { id: 'other', label: 'Another piece', model: model(ONE_IN, { pack: PACK, other: { line: PACK.lines[1]!, busy: false, problem: null }, resting: true }) },
     { id: 'asked', label: 'The office is asked', model: model(ONE_IN, { pack: ASKED, undo: { words: 'Sent to the office', busy: false } }) },
     { id: 'waits', label: 'A piece joins later', model: model(page({ contents: [SUIT(1)], waits: { quantity: 1, until: '2026-12-29' }, day: '2026-12-29', baskets: [basket('cell-suit', 'BN-DEMO-0466J1-7', 1)] }, [carton(1, 1)]), { pack: WAITS }) },

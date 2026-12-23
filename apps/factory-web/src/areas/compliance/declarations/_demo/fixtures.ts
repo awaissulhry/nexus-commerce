@@ -61,6 +61,7 @@ const row = (n: number, over: Partial<DeclarationRow>): DeclarationRow => ({
   number: `DoC-${JKT.code}-IT-r2`,
   status: 'DRAFT',
   origin: 'GENERATED',
+  fileMissing: false,
   translationOfId: null,
   translationStatus: null,
   translationCheckedAt: null,

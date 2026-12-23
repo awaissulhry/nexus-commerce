@@ -14,6 +14,7 @@ import type { OrderLife, OrderLifeAnswer } from '@nexus/factory-domain/sales/ord
  *
  *   where    some pieces shipped: every one → Shipped, else "k of n shipped" · no basket of the line → the order's life · else the
  *            department of the line's basket furthest behind (the fewest steps done), or Ready to ship when none is left at a department
+ *            and Quality released its pieces (before that it waits for the release)
  *   basket   the line's first basket (the board's order) by its NAME, as the floor and the printed card say it ("B-0405"; owr-a-f8b, W9 —
  *            never its raw card code); none: "—"
  *   worker   that basket's worker, as the office read names it; none: "—"
@@ -27,6 +28,8 @@ export type LineWhere =
   | { readonly kind: 'life' }
   | { readonly kind: 'dept'; readonly dept: Department }
   | { readonly kind: 'ready' }
+  /** Every basket is past its last department, and Quality has not released all its pieces: no piece may leave before that. */
+  | { readonly kind: 'release' }
   /** owr-buildc-f6 (row 25): a line not shipped of a partly shipped order, no basket read, its pieces not all released: In production. */
   | { readonly kind: 'making' }
   /** owr-gh-s2-flow-words (glitch hunt T7): every piece still to make was closed short and none shipped — never "Ready to ship". */
@@ -60,7 +63,8 @@ export function lineWhereOf(line: Pick<Line, 'progress'>, baskets: Baskets): Lin
   const total = Math.max(0, line.progress.ordered - line.progress.closedShort)
   if (total === 0 && line.progress.shipped === 0 && line.progress.closedShort > 0) return { kind: 'closed' } // owr-gh-s2-flow-words (T7)
   if (line.progress.shipped > 0) return line.progress.shipped >= total ? { kind: 'shipped' } : { kind: 'partlyShipped', shipped: line.progress.shipped, total }
-  return basketsWhereOf(baskets) ?? { kind: 'life' }
+  const where = basketsWhereOf(baskets) ?? { kind: 'life' as const }
+  return where.kind === 'ready' && line.progress.released < total ? { kind: 'release' } : where
 }
 
 /**

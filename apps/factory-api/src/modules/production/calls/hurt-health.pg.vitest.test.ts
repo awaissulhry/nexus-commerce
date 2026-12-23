@@ -22,7 +22,7 @@ import { hurtCallClosed } from '../../safety/incidents/hurt-calls'
 
 /**
  * Who reads the health in a call for a person who is hurt, on the real app and a throwaway database (safety/incidents/call-health, THE rule):
- * everybody who hears it while it is open; once it is closed the safety people and the one who called. The words, the answer, the name, the
+ * everybody who hears it while it is open; once it is closed the one who called; the safety people through their own door, which records it. The words, the answer, the name, the
  * photos and voice notes, the history and the kept answers of the commands. And what the record keeps for safety: everybody who came, and
  * the report made of the call. Every name is made up.
  */
@@ -120,6 +120,8 @@ const ok = async (session: string, method: 'GET' | 'POST', url: string, payload?
   expect([200, 201], response.body).toContain(response.statusCode)
   return response.json()
 }
+/** What the safety people read of a closed call, through the door that records who looked. */
+const opened = async (id: string): Promise<Json> => (await ok('safety', 'POST', `/safety/incidents/calls/${id}/open`)).calls.find((entry: Json) => entry.id === id)
 /** Everything the database keeps for good or answers again: the history and the commands' kept answers. */
 const kept = async () => JSON.stringify([await admin('SELECT "before", "after", reason FROM "AuditLog" WHERE "recordType" = \'HelpCall\''), await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope LIKE 'production.%'`)])
 
@@ -138,14 +140,16 @@ describe('the health in a call for a person who is hurt', () => {
     await ok('helper', 'POST', `/production/calls/${id}/here`, {})
   })
 
-  it('once it is closed only safety and the one who called read the words, the answer and the name', async () => {
+  it('once it is closed only the one who called reads the words, the answer and the name, and safety through their door', async () => {
     const solved = (await ok('helper', 'POST', `/production/calls/${id}/solve`, { resolutionNote: ANSWER })).call
     expect(solved).toMatchObject({ status: 'SOLVED', note: null, resolutionNote: null, caller: null, healthHidden: true })
     const office = (await ok('office', 'GET', `/production/calls/${id}`)).call
     expect(office).toMatchObject({ note: null, resolutionNote: null, caller: null, calledBy: null, healthHidden: true, report: null })
     const listed = (await ok('office', 'GET', `/production/calls?siteId=${A.siteA1}&status=ANSWERED`).catch(() => ok('office', 'GET', `/production/calls?siteId=${A.siteA1}`))).calls as Json[]
     for (const row of listed.filter((entry) => entry.id === id)) expect(row).toMatchObject({ note: null, calledBy: null, healthHidden: true })
-    expect((await ok('safety', 'GET', `/production/calls/${id}`)).call).toMatchObject({ note: WORDS, resolutionNote: ANSWER, healthHidden: false })
+    // The safety people read it through their door only.
+    expect((await ok('safety', 'GET', `/production/calls/${id}`)).call).toMatchObject({ note: null, resolutionNote: null, healthHidden: true, healthOpens: true })
+    expect(await opened(id)).toMatchObject({ words: WORDS, answer: ANSWER })
   })
 
   it('no ready-made role of the office reads them through any route: the list, the call, its files, the paid pause; only place, time and state', async () => {
@@ -206,7 +210,7 @@ describe('the health in a call for a person who is hurt', () => {
     const second = (await hurt('tablet')).call.id as string
     await ok('office', 'POST', `/production/calls/${second}/cancel`, { reason: 'Made-up: only a scratch' })
     expect(await kept()).not.toContain('only a scratch')
-    expect((await ok('safety', 'GET', `/production/calls/${second}`)).call.note).toBe('Made-up: only a scratch')
+    expect((await opened(second)).words).toBe('Made-up: only a scratch')
     expect((await ok('office', 'GET', `/production/calls/${second}`)).call.note).toBeNull()
     // Somebody else said that it was a mistake: safety asks first. Their own mistake asks nothing.
     const systemCaller = callerFor(h.database, systemContext(A.tenant, newId()))
@@ -231,19 +235,85 @@ describe('the health in a call for a person who is hurt', () => {
     expect(await sees('office')).toEqual([200, 1])
     await ok('phone', 'POST', `/production/calls/station/${third}/solve`, {})
     expect(await sees('office')).toEqual([404, 0])
-    expect(await sees('safety')).toEqual([200, 1])
+    expect(await sees('safety')).toEqual([404, 0])
+    expect((await opened(third)).files).toMatchObject([{ id: fileId }])
   })
 
-  it('a call nobody closed, closed by the system when its person calls anew, waits for a report as well', async () => {
-    const old = (await hurt('phone')).call.id as string
-    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '3 hours', "createdAt" = "createdAt" - interval '3 hours', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = '${old}'; END $$`)
-    const anew = await hurt('phone')
-    expect(anew.call.id).not.toBe(old)
-    expect(await hurtCallClosed(callerFor(h.database, systemContext(A.tenant, newId())), { callId: old })).toBe(true)
-    const { calls } = await ok('safety', 'GET', '/safety/incidents/calls')
-    expect((calls as Json[]).find((entry) => entry.id === old)).toMatchObject({ closedByNobody: true })
-    // The new one is open: it asks nothing yet.
-    expect((calls as Json[]).some((entry) => entry.id === anew.call.id)).toBe(false)
+  describe('a person hurt who calls twice', () => {
+    const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
+    const asks = (callId: string) => hurtCallClosed(system(), { callId })
+    const waiting = async (callId: string) => ((await ok('safety', 'GET', '/safety/incidents/calls')).calls as Json[]).find((entry) => entry.id === callId)
+    const bells = async (callId: string) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "DueTimer" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 AND status::text = 'PENDING'`, [callId]))[0]!.n
+    const sentAtOf = async (callId: string) => (await admin<{ at: Date }>('SELECT "sentAt" AS at FROM "HelpCall" WHERE id = $1', [callId]))[0]!.at.toISOString()
+    const press = async (): Promise<string> => (await hurt('phone')).call.id as string
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    const before = (callId: string, time: string) => past(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '${time}', "createdAt" = "createdAt" - interval '${time}', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = '${callId}'`)
+    /** They called, nobody closed it, and hours later they call anew: the system closes the first. */
+    const oldAndNew = async (time = '3 hours'): Promise<[string, string]> => {
+      const old = await press()
+      await before(old, time)
+      const anew = await press()
+      expect(anew).not.toBe(old)
+      return [old, anew]
+    }
+    /** They called ten minutes ago and went on: the call from there takes the place of the first (who-hears.pg walks the presses). */
+    const movedOn = async (first: string): Promise<string> => {
+      await before(first, '10 minutes')
+      await past(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now(), "lapsedAt" = now() WHERE id = '${first}'`)
+      const next = await press()
+      expect(next).not.toBe(first)
+      await past(`UPDATE "HelpCall" SET "outcomeRecordType" = 'HelpCall', "outcomeRecordId" = '${next}' WHERE id = '${first}'`)
+      return next
+    }
+    const takeBack = (callId: string) => ok('phone', 'POST', `/production/calls/station/${callId}/cancel`, {})
+    const solve = (callId: string) => ok('phone', 'POST', `/production/calls/station/${callId}/solve`, {})
+    const noReport = (callId: string) => ok('safety', 'POST', `/safety/incidents/calls/${callId}/no-report`, { reason: 'BY_MISTAKE' })
+
+    it('an old call that nobody closed asks for a report of its own, also when the new one is taken back as a mistake', async () => {
+      const [old, anew] = await oldAndNew()
+      expect(await asks(old)).toBe(true)
+      expect(await waiting(old)).toMatchObject({ closedByNobody: true, calledAt: await sentAtOf(old) })
+      // The new one is open: it asks nothing yet.
+      expect(await waiting(anew)).toBeUndefined()
+      await takeBack(anew)
+      expect(await asks(anew)).toBe(false)
+      expect([Boolean(await waiting(old)), await waiting(anew)]).toEqual([true, undefined])
+      await noReport(old)
+    })
+
+    it('an old call and a real new one are two accidents: two reports, each with its own time', async () => {
+      const [old, anew] = await oldAndNew('75 hours')
+      await solve(anew)
+      expect([await asks(old), await asks(anew)]).toEqual([true, true])
+      expect(await waiting(old)).toMatchObject({ calledAt: await sentAtOf(old) })
+      expect(await waiting(anew)).toMatchObject({ calledAt: await sentAtOf(anew), closedByNobody: false })
+      await noReport(old)
+      await noReport(anew)
+    })
+
+    it('called again from another place: one accident, one report, also when the last call is taken back as a mistake', async () => {
+      const first = await press()
+      const last = await movedOn(first)
+      expect([await asks(first), await waiting(first), await waiting(last)]).toEqual([false, undefined, undefined])
+      await takeBack(last)
+      expect([await asks(first), await asks(last)]).toEqual([false, true])
+      expect(await waiting(first)).toBeUndefined()
+      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first), closedByNobody: false, calledOff: false, takenBack: false })
+      expect(await bells(last)).toBeGreaterThan(0)
+      await noReport(last)
+    })
+
+    it('three in a chain: the old one for itself, the two of today together', async () => {
+      const [old, first] = await oldAndNew()
+      const last = await movedOn(first)
+      await solve(last)
+      expect([await asks(old), await asks(first), await asks(last)]).toEqual([true, false, true])
+      expect(await waiting(old)).toMatchObject({ calledAt: await sentAtOf(old) })
+      expect(await waiting(first)).toBeUndefined()
+      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first) })
+      await noReport(old)
+      await noReport(last)
+    })
   })
 
   it('the report made of it stands on the call', async () => {

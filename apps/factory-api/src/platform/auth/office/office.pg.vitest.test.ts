@@ -2,10 +2,11 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOCKOUT } from '@nexus/factory-domain/auth/lockout/lockout'
 import { SESSION_COOKIE } from '../sessions/cookies'
-import { SIGN_IN_PEOPLE_OF_A_NETWORK } from '../sessions/office-auth'
+import { AUTH_RATE_LIMITS, SIGN_IN_PEOPLE_OF_A_NETWORK } from '../sessions/office-auth'
 import { SESSION_LIFETIME } from '../sessions/session-store'
 import { tokenHash } from '../sessions/secrets'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, PASSWORD, startHarness, START, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -432,7 +433,8 @@ describe('rate limit', () => {
     return statuses
   }
 
-  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', async () => {
+  // Many whole sign-ins, each with its password hashed: slow by nature on a busy machine.
+  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
     const [house, home] = ['203.0.113.60', '203.0.113.61']
     expect(await tries(app, house, ['x@example.com', ' X@example.com', 'x@example.com', 'x@example.com'])).toEqual([401, 401, 401, 429])
@@ -442,6 +444,19 @@ describe('rate limit', () => {
     expect(new Set(await tries(app, house, colleagues))).toEqual(new Set([401]))
     expect(await tries(app, house, ['one-more@example.com'])).toEqual([429])
     expect(await tries(app, home, ['one-more@example.com'])).toEqual([401])
+  })
+
+  it('with the real numbers: a factory sets up thirty tablets and invites its people in one morning, from one address', async () => {
+    const app = await h.app2({ tokenUse: AUTH_RATE_LIMITS.tokenUse })
+    const browser = new Browser(app)
+    await browser.get('/auth/csrf')
+    const statuses: Record<string, number[]> = {}
+    for (const [url, body] of [['/floor/device/enrol', { code: 'made-up-code', appVersion: '1.0.0' }], ['/auth/invitations/preview', { token: 'made-up-token' }]] as const) {
+      statuses[url] = []
+      for (let n = 0; n <= AUTH_RATE_LIMITS.tokenUse.max; n++) statuses[url].push((await browser.post(url, body)).status)
+    }
+    expect(AUTH_RATE_LIMITS.tokenUse.max).toBeGreaterThanOrEqual(4 * 30)
+    for (const all of Object.values(statuses)) expect([all.slice(0, -1).includes(429), all.at(-1)]).toEqual([false, 429])
   })
 
   it('counts the codes of signed-in people for each person: not for their address, and not anew with a new sign-in', async () => {

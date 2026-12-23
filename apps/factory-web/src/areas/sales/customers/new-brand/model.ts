@@ -43,17 +43,18 @@ export interface NewBrandDraft {
   readonly paymentTerms: string
 }
 
-export const blankDraft = (companyId: string | null = null): NewBrandDraft => ({
+/** `country`: a company outside Italy starts with its own. */
+export const blankDraft = (companyId: string | null = null, country = 'IT'): NewBrandDraft => ({
   type: 'BRAND',
   name: '',
-  country: 'IT',
-  person: { name: '', email: '', phone: '', language: 'it' },
+  country,
+  person: { name: '', email: '', phone: '', language: languageFor(country) },
   login: true,
   roleKey: FIRST_PERSON_ROLE,
   companyId,
   withTax: false,
-  identity: blankIdentity('IT', true),
-  address: blankAddress('IT', true),
+  identity: blankIdentity(country, true),
+  address: blankAddress(country, true),
   paymentTerms: '',
 })
 

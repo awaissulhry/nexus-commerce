@@ -655,7 +655,7 @@
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────
    The floor app sets `lang="ur"` and `dir="rtl"` on the page while it speaks Urdu (FloorApp; the office never does), so windows
-   portalled to <body> follow. The Urdu font (Noto Naskh Arabic, the floor layout's next/font) draws Urdu letters; Latin letters, codes
+   portalled to <body> follow. The Urdu font (Noto Naskh Arabic, app/fonts/urdu.css) draws Urdu letters; Latin letters, codes
    and digits fall back to the page's font. A little more line height for Naskh's marks, inside the floor's control sizes. */
 :lang(ur) {
   font-family: var(--fw-font-urdu, serif), var(--nds-font-sans, system-ui), sans-serif;

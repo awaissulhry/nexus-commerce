@@ -11,6 +11,7 @@ import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 import { listLocations, type SiteLocations } from '../../../_shared/stock/api'
 import {
+  approveAndWrite,
   addLine,
   applyCount,
   approveCount,
@@ -39,7 +40,7 @@ import {
   type CountRecord as CountRecordValue,
   type LineEntry,
 } from '../api'
-import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, sameQuantity, softLockedOf, TIME_ZONE, typedField, typedValue, type Phrase } from '../model'
+import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, firstTabOf, sameQuantity, softLockedOf, TIME_ZONE, typedField, typedValue, type Phrase } from '../model'
 import { openPdf, openStored, saveXlsx } from '../papers'
 import { CountsMessages } from '../parts'
 import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loaded, Notice, PlaceChoice, RecordDialog } from '../view-model'
@@ -47,6 +48,8 @@ import { CountRecordView } from './view/CountRecordView'
 // ---- B-TH-264: the docked thread on the count (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 // B-W2b-320: the places the count blocks (conn "Locations (blocked during a count)").
+import { newIdempotencyKey } from '../../../../lib/api/client'
+import { takeActBack } from '../../stock-now/now/api'
 import { blockedPlaces, type BlockedPlace } from '../depth/api'
 import { placesOfCount } from '../depth/model'
 
@@ -92,10 +95,10 @@ function CountRecordContainer({ countId }: { countId: string }) {
   const params = useSearchParams()
   const can = useMemo(() => countsCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const tab = recordTabOf(params?.get('tab'))
   const language: 'it' | 'en' = locale === 'en' ? 'en' : 'it'
 
   const [record, setRecord] = useState<Loaded<CountRecordValue>>({ status: 'loading' })
+  const tab = params?.get('tab') ? recordTabOf(params.get('tab')) : firstTabOf(record.status === 'ready' ? record.value.status : undefined)
   const [lines, setLines] = useState<LinesPart>(EMPTY_LINES)
   const [linesCursor, setLinesCursor] = useState<number | null>(null)
   const [diffs, setDiffs] = useState<CountRecordModel['diffs']>({ items: null, more: false, problem: null })
@@ -346,6 +349,23 @@ function CountRecordContainer({ countId }: { countId: string }) {
     [busy, dialog, load],
   )
 
+  const afterWritten = useCallback(() => {
+    void loadLines(null)
+    void loadDiffs(null)
+  }, [loadLines, loadDiffs])
+  /** The differences in the stock, with the Undo of that press; the snapshot's month soft-locked: the window asks why, and the reason goes with the next press. */
+  const written = useCallback(
+    async (write: (lockReason?: string) => ReturnType<typeof applyCount>, asked: Extract<RecordDialog, { kind: 'apply' }>) => {
+      const answer = await write(asked.lockReason?.trim() || undefined).catch((error: unknown) => {
+        if (softLockedOf(error) && (asked.lockReason === undefined || asked.lockReason === null)) setDialog({ ...asked, lockReason: '' })
+        throw error
+      })
+      setNotice({ tone: 'success', words: { key: 'done.applied', params: { count: answer.moves.length } }, undo: answer.moves[0]?.id ?? null })
+      return answer.count
+    },
+    [],
+  )
+
   const confirm = useCallback(() => {
     const count = current.current
     if (!count || !dialog) return
@@ -368,23 +388,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
         return
       }
       case 'apply': {
-        // gh-s4 (glitch hunt SK-4): the snapshot's month soft-locked → the window asks why, and the reason goes with the next Apply.
-        const lockReason = dialog.lockReason?.trim() || undefined
-        void step(
-          async () => {
-            const answer = await applyCount(api, count, lockReason).catch((error: unknown) => {
-              if (softLockedOf(error) && (dialog.lockReason === undefined || dialog.lockReason === null)) setDialog({ kind: 'apply', lockReason: '' })
-              throw error
-            })
-            setNotice({ tone: 'success', words: { key: 'done.applied', params: { count: answer.moves.length } } })
-            return answer.count
-          },
-          null,
-          () => {
-            void loadLines(null)
-            void loadDiffs(null)
-          },
-        )
+        void step(() => written((lockReason) => (dialog.yes ? approveAndWrite : applyCount)(api, count, lockReason), dialog), null, afterWritten)
         return
       }
       case 'signOff':
@@ -440,7 +444,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       }
       default:
     }
-  }, [api, dialog, diffs.items, step, loadLines, loadDiffs, allLines])
+  }, [api, dialog, diffs.items, step, written, afterWritten, loadLines, loadDiffs, allLines])
 
   const recounts = useCallback(
     (lineIds: readonly string[]) => {
@@ -577,6 +581,23 @@ function CountRecordContainer({ countId }: { countId: string }) {
         onSubmit: () => {
           const count = current.current
           if (count) void step(() => submitCount(api, count), { tone: 'success', words: { key: 'done.submitted' } }, () => void loadDiffs(null))
+        },
+        onYes: () => {
+          const count = current.current
+          if (count) void step(() => written((lockReason) => approveAndWrite(api, count, lockReason), { kind: 'apply', yes: true }), null, afterWritten)
+        },
+        onUndoWritten: (moveId) => {
+          const count = current.current
+          if (!count) return
+          void step(
+            async () => {
+              const back = await takeActBack(api, moveId, null, newIdempotencyKey())
+              setNotice({ tone: 'info', words: back.waits ? { key: 'done.backAsked', params: { number: back.waits.number } } : { key: 'done.back', params: { number: count.number } } })
+              return null
+            },
+            null,
+            () => void load(),
+          )
         },
         onDialog: openDialog,
         onConfirm: confirm,

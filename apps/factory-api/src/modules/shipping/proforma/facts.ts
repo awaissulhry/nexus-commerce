@@ -96,7 +96,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   })
   const orderLineIds = [...new Set(lines.map((line) => line.salesOrderLineId))]
   const orderLines = new Map(
-    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, vatRatePct: true, vatNature: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
+    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, priceToFollow: true, vatRatePct: true, vatNature: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
   )
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: { grossWeightKg: true } })
   const live = await db.ddt.findFirst({ where: { shipmentId, cancellations: { none: {} } }, select: { number: true } })
@@ -118,6 +118,11 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
     if (style.originCountry) origins.add(style.originCountry.toUpperCase())
     if (!orderLine) {
       problems.push(`${style.code} ${colour.code} ${line.size}: no order line prices it.`)
+      continue
+    }
+    if (orderLine.priceToFollow) {
+      const words = `${style.code} ${colour.code}: its price is still to come. Set the price on the order first.`
+      if (!problems.includes(words)) problems.push(words)
       continue
     }
     const unitPrice = (orderLine.sizes.find((size) => size.size === line.size)?.unitPrice ?? orderLine.unitPrice).toString()

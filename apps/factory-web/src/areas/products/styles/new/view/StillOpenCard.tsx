@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Factory, FileText, Flag, Image as ImageIcon, Layers, PackagePlus, Rocket, Route as RouteIcon, ShieldCheck, Shirt, Tag as TagIcon, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Factory, FileText, Flag, Image as ImageIcon, Layers, PackagePlus, Palette, Rocket, Route as RouteIcon, Ruler, ShieldCheck, Shirt, Tag as TagIcon, Timer, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button, Tag, type TagTone } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -18,9 +18,11 @@ export interface StillOpenActions {
   readonly onAsk: (row: OpenRow) => void
   /** RELEASE: the page's own window. The other things open where they are filled in (`href`). */
   readonly onRelease: () => void
+  /** COLOURWAY: the page's own window for a colour. */
+  readonly onColour: () => void
 }
 
-const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, ROUTE: RouteIcon }
+const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
 const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger' }
 
 /**
@@ -72,8 +74,8 @@ function Row({ row, asking, href, actions }: { readonly row: OpenRow; readonly a
       </span>
       <Tag tone={STOPS_TONE[row.stops]}>{t(`open.stops.${row.stops}`)}</Tag>
       {row.mine ? (
-        row.code === 'RELEASE' ? (
-          <Button size="sm" onClick={actions.onRelease}>{t('open.act.RELEASE')}</Button>
+        row.code === 'RELEASE' || row.code === 'COLOURWAY' ? (
+          <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
         ) : href ? (
           <Link className="nds-btn sm" href={href}>{t(`open.act.${row.code}`)}</Link>
         ) : null

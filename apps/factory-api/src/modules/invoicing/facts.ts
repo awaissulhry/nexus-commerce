@@ -1,14 +1,14 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueProblems, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
-import { billToOf, fatturaPaInputOf, sellerOf, type BillTo, type CompanySellerFacts, type ViesProof } from '@nexus/factory-domain/invoicing/document'
+import { billToOf, fatturaPaInputOf, isAbroadSeller, sellerOf, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
 import { checkFatturaPaInput } from '@nexus/factory-domain/invoicing/fatturapa/build'
-import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
 import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
+import { saleAbroad } from '@nexus/factory-domain/tax/abroad'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A17)
 import { poNumberProblemFor } from '../parties/company-terms/in-force'
@@ -23,6 +23,7 @@ import { depthIssueProblems } from './self-invoices/hooks'
 
 // B-W2b-396 (FIN-063): the euro equivalent in the file's Causale.
 import { checkedCausaleOf } from './language-currency/store'
+import { BANK_MISSING, goodsStartProblems, homeRateProblems, sellerAbroadOf, type SellerAbroad } from './abroad'
 import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
 /**
  * What the invoice core reads besides the invoice (B-W1-28; B-W1-07's party rules): the seller from the company's row,
@@ -41,10 +42,15 @@ export interface PartyFacts {
   readonly warnings: readonly PartyWarning[]
   /** The VIES check that proves a zero-rated EU sale, when there is one. */
   readonly viesProof: ViesProof | null
+  /** The seller is a company outside Italy: whether this customer is a business; absent: in Italy. */
+  readonly abroad?: { readonly business: boolean } | undefined
 }
 
-/** The party as it stands on `date` (its identity in force) at `instant` (the VIES window). Null: not visible. */
-export async function partyFacts(db: Reader, partyId: string, date: BusinessDate, instant: Date): Promise<PartyFacts | null> {
+/**
+ * The party as it stands on `date` (its identity in force) at `instant` (the VIES window), as a customer of `companyId`: a company outside
+ * Italy asks none of the Italian things of it. Null: not visible.
+ */
+export async function partyFacts(db: Reader, partyId: string, date: BusinessDate, instant: Date, companyId: string): Promise<PartyFacts | null> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true, status: true, kind: true, roles: true, legalName: true, country: true, language: true } })
   if (!party) return null
   // One query after the other: Prisma runs a select with several relations at once on one connection.
@@ -63,32 +69,49 @@ export async function partyFacts(db: Reader, partyId: string, date: BusinessDate
     addresses: addresses.map((address) => ({ kinds: address.kinds, isDefaultBillTo: address.isDefaultBillTo, isDefaultShipTo: address.isDefaultShipTo, line1: address.line1, line2: address.line2, city: address.city })),
     contacts: contacts.map((contact) => ({ email: contact.email, roles: contact.roles })),
   })
+  const seller = await sellerAbroadOf(db, companyId)
+  const address = registered ? { line1: registered.line1, line2: registered.line2, postalCode: registered.postalCode, city: registered.city, province: registered.province, country: registered.country } : null
+  if (seller) return factsAbroad(seller, { party, identity, vies, address })
   const proof = vies.state === 'VALID' && vies.proof && vies.proof.consultationNumber ? { checkId: vies.proof.id, consultationNumber: vies.proof.consultationNumber, checkedAt: toUtcIso(vies.proof.requestedAt) } : null
   return {
     party,
     identity,
     vies,
     profile: identity ? customerTaxProfile(party, identity, vies.state === 'VALID') : null,
-    address: registered ? { line1: registered.line1, line2: registered.line2, postalCode: registered.postalCode, city: registered.city, province: registered.province, country: registered.country } : null,
+    address,
     warnings,
     viesProof: identity?.taxMode === 'EU_B2B' ? proof : null,
   }
 }
 
+/** The customer of a company outside Italy: its tax is decided by where the goods go, also while its own tax details are missing. */
+function factsAbroad(seller: SellerAbroad, facts: Pick<PartyFacts, 'party' | 'identity' | 'vies' | 'address'>): PartyFacts {
+  const business = facts.party.kind === 'ORGANISATION'
+  return {
+    ...facts,
+    profile: { taxMode: facts.identity?.taxMode ?? 'EXTRA_EU', abroad: saleAbroad(seller, { country: facts.address?.country ?? facts.party.country, business }) },
+    // What the Italian e-invoice asks of a customer's record is asked of nobody here; what the paper needs, billToOf says.
+    warnings: [],
+    viesProof: null,
+    abroad: { business },
+  }
+}
+
 /** The buyer snapshot of these facts (FatturaPA's buyer and the VIES proof), or its problems. */
 export const billToFrom = (facts: PartyFacts): { readonly billTo: BillTo | null; readonly issues: readonly { path: string; message: string }[] } =>
-  billToOf({ legalName: facts.party.legalName, identity: facts.identity, address: facts.address, vies: facts.viesProof })
+  billToOf({ legalName: facts.party.legalName, identity: facts.identity, address: facts.address, vies: facts.viesProof, abroad: facts.abroad })
 
 /** The company's seller data (Company row). */
 export async function companyFacts(db: Reader, companyId: string): Promise<CompanySellerFacts | null> {
   const row = await db.company.findUnique({
     where: { id: companyId },
-    select: { legalName: true, vatNumber: true, fiscalCode: true, regimeFiscale: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, address: true },
+    select: { legalName: true, vatNumber: true, fiscalCode: true, regimeFiscale: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, address: true, country: true },
   })
   if (!row) return null
   const address = row.address as Partial<PostalAddress> | null
   return {
     legalName: row.legalName,
+    country: row.country,
     vatNumber: row.vatNumber,
     fiscalCode: row.fiscalCode,
     regimeFiscale: row.regimeFiscale,
@@ -99,7 +122,7 @@ export async function companyFacts(db: Reader, companyId: string): Promise<Compa
     inLiquidation: row.inLiquidation,
     address:
       address && typeof address === 'object' && typeof address.line1 === 'string' && typeof address.city === 'string'
-        ? { line1: address.line1, line2: address.line2 ?? null, postalCode: address.postalCode ?? '', city: address.city, province: address.province ?? null, country: address.country ?? 'IT' }
+        ? { line1: address.line1, line2: address.line2 ?? null, postalCode: address.postalCode ?? '', city: address.city, province: address.province ?? null, country: address.country ?? row.country }
         : null,
   }
 }
@@ -122,11 +145,12 @@ export function coreLineOf(line: LineRow): CoreLine | null {
 }
 
 /** The totals the lines compute now, or the problems of the lines that cannot be computed. */
-export function linesTotals(invoice: Pick<InvoiceRow, 'priceBasis' | 'currency'>, lines: readonly LineRow[]): { readonly computed: InvoiceTotals | null; readonly lineIssues: { path: string; message: string }[] } {
+export function linesTotals(invoice: Pick<InvoiceRow, 'priceBasis' | 'currency'>, lines: readonly LineRow[], abroad = false): { readonly computed: InvoiceTotals | null; readonly lineIssues: { path: string; message: string }[] } {
   const lineIssues: { path: string; message: string }[] = []
   const core = lines.map((line, index) => {
     const value = coreLineOf(line)
-    if (value === null) lineIssues.push({ path: `lines/${index}/vat`, message: `Line ${line.seq} has a VAT rate the invoice cannot carry: an Italian rate (22, 10, 5, 4), or 0 with its Natura and law.` })
+    if (value !== null && (value.vat.kind === 'ABROAD') !== abroad) lineIssues.push({ path: `lines/${index}/vat`, message: `Line ${line.seq} carries the tax of ${abroad ? 'an Italian company' : 'a company outside Italy'}: the company's country changed since. Make the invoice again.` })
+    else if (value === null) lineIssues.push({ path: `lines/${index}/vat`, message: `Line ${line.seq} has a VAT rate the invoice cannot carry: an Italian rate (22, 10, 5, 4), or 0 with its Natura and law.` })
     else lineIssues.push(...lineProblems(value, `lines/${index}`))
     return value
   })
@@ -136,7 +160,7 @@ export function linesTotals(invoice: Pick<InvoiceRow, 'priceBasis' | 'currency'>
 
 export interface IssueReview {
   readonly problems: readonly IssueProblem[]
-  readonly seller: FatturaPaSeller | null
+  readonly seller: InvoiceSeller | null
   readonly billTo: BillTo | null
   readonly party: PartyFacts | null
 }
@@ -146,11 +170,12 @@ export interface IssueReview {
  * TD02) its deposit request say now, at the invoice date `date` and the instant `instant`.
  */
 export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[], date: BusinessDate, instant: Date): Promise<IssueReview> {
-  const party = await partyFacts(db, invoice.buyerPartyId, date, instant)
+  const party = await partyFacts(db, invoice.buyerPartyId, date, instant, invoice.companyId)
+  const abroad = party?.abroad !== undefined
   const company = await companyFacts(db, invoice.companyId)
   const seller = company ? sellerOf(company) : { seller: null, issues: [{ path: 'company', message: 'The company is not found.' }] }
   const buyer = party ? billToFrom(party) : { billTo: null, issues: [{ path: 'party', message: 'The customer is not found.' }] }
-  const { computed, lineIssues } = linesTotals(invoice, lines)
+  const { computed, lineIssues } = linesTotals(invoice, lines, abroad)
   let deposit: { status: string; currency: string; amount: number; invoicedGross: number } | null = null
   if (invoice.docType === 'TD02' && invoice.depositRequestId) {
     const request = await db.depositRequest.findUnique({ where: { id: invoice.depositRequestId }, select: { status: true, currency: true, amount: true } })
@@ -159,7 +184,7 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   // FatturaPA's own rules, offline, with a stand-in number and the date (the real number is taken at issue), and the
   // DDTs, the credited invoice and the deposit invoices as the file will cite them (B-W1-51).
   let fatturaPa: readonly { path: string; code: string; message: string }[] = []
-  if (seller.seller && buyer.billTo && computed) {
+  if (seller.seller && !isAbroadSeller(seller.seller) && buyer.billTo && computed) {
     const refs = await issueReferences(db, invoice, lines)
     // B-W2b-396 (FIN-063): in another currency the file states its euro equivalent in the Causale (the rate the issue takes).
     const causale = await checkedCausaleOf(db, invoice, computed, date)
@@ -220,6 +245,8 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   ...(await depthIssueProblems(db, invoice)),
   // The account typed on it, when it is not the company's (any more): the library's terms take the company's again at the issue.
   ...(await accountProblems(db, invoice)),
+  ...(await goodsStartProblems(db, invoice, lines, abroad)),
+  ...(abroad ? [...(await homeRateProblems(db, invoice, lines)), ...(await bankProblems(db, invoice))] : []),
   // owr-s2-ov3 (BLOCKS A17): an order made without the PO number its customer's terms want — a warning (passed with a reason).
   ...(await poToFollowProblems(db, invoice, lines))]
   return { problems, seller: seller.seller, billTo: buyer.billTo, party }
@@ -286,6 +313,15 @@ export function purchaseOrdersOf(refs: unknown): { number: string; date: string 
 async function accountProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
   const source = storedSourceOf(invoice.paymentTerms)
   return source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, invoice.companyId, source.iban)) ? [{ code: 'PAYMENT_ACCOUNT', path: 'payment/iban', message: STRANGE_ACCOUNT }] : []
+}
+
+/** From a company outside Italy: an invoice to be paid that names no account to pay to. */
+async function bankProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
+  if (!['TD01', 'TD02', 'TD05'].includes(invoice.docType) || invoice.grossTotal <= 0) return []
+  const terms = paymentTermsOf(invoice.paymentTerms)
+  if (terms?.condition === 'TP03' || (terms?.installments[0] && terms.installments[0].method !== 'MP05')) return []
+  const company = await db.company.findUnique({ where: { id: invoice.companyId }, select: { iban: true, bankAccountNumber: true } })
+  return company?.iban || company?.bankAccountNumber || terms?.installments.some((part) => part.iban) ? [] : [BANK_MISSING]
 }
 
 /** The payment terms as stored (Invoice.paymentTerms), or null. */

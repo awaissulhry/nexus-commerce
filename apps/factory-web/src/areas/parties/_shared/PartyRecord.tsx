@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
-import { companyPrefix } from '../../../lib/session/session'
+import { companyPrefix, sellsAbroad } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { isDesigner } from '../../../lib/session/designer' // the designer's wall
 import { WithMessages } from '../../../record-panels/i18n'
@@ -401,6 +401,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
       viesRunning,
       saving,
       deals,
+      plainTax: sellsAbroad(session.company),
     } satisfies PartyRecordModel,
     thread,
     fields /* B-TH-280 */,

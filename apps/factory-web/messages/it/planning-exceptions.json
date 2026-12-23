@@ -204,6 +204,7 @@
     "BELOW_SAFETY_STOCK": "{material}: la giacenza scende a {projected} il {date}, sotto la scorta di sicurezza di {safety}.",
     "NEGATIVE_STOCK": "{material}: sono impegnati {quantity} in più della giacenza utilizzabile (un ricevimento non registrato, o giacenza spostata nel frattempo).",
     "LANE_OVERLOADED": "{lane} è prenotata al {pct}% dal {from} al {to} ({booked} di {available} min).",
+    "LANE_NO_HOURS": "Per {lane} non è impostato nessun orario di lavoro dal {from} al {to}, e ci sono {booked} min di lavoro prenotati.",
     "LANE_UNDERUSED": "{what} è sottoutilizzata.",
     "MOVE_LATER": "{what}: la fornitura può arrivare più tardi.",
     "WORKSHOP_OVERLOADED": {
@@ -240,6 +241,7 @@
     "firmLine": "L’ordine pianificato fisso: la riga in Cosa comprare e produrre",
     "moveFirm": "Anticipa l’ordine pianificato fisso: la riga in Cosa comprare e produrre",
     "order": "Apri l’ordine {number}",
+    "hours": "Imposta l’orario di lavoro di {lane}",
     "boardLane": "Apri {lane} sul tabellone",
     "capacity": "Capacità e carico di quella settimana",
     "line": "La riga in Cosa comprare e produrre",

@@ -159,7 +159,7 @@
     "noReverse": "Your role may not reverse moves.",
     "isReversal": "This move is itself a reversal.",
     "alreadyReversed": "Already reversed.",
-    "fromReceipt": "A receipt's moves are reversed with the whole receipt (Warehouse › Receipts).",
+    "fromReceipt": "A receipt's moves are reversed with the whole receipt (Warehouse › Deliveries).",
     "opening": "Opening stock is corrected with an adjustment, never reversed.",
     "countOfTwo": "Two people said yes to this count, so its way back needs two as well: take the whole count back under Stock › History.",
     "offline": "Offline: changes wait until the connection is back."

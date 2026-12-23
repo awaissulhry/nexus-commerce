@@ -47,7 +47,7 @@ import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
 import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { draftPrivacy } from '../../brand-privacy/portal' // N22
-import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { factsOf, factsOfLine, namedByCustomer, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
 import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
@@ -455,7 +455,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const removedLines = officeAdds ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
-  const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
+  const materials = officeAdds
+    ? await writer.inTenant(async (db) => materialsOf(db, row.partyId, writer.locale, writer.door === 'portal' ? await namedByCustomer(db, { companyId: row.companyId, partyId: row.partyId, day }) : undefined))
+    : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remade = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110 "Remake of SEED-SO-0013"): the office's read adds the past order's OFFICE number —
@@ -471,7 +473,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
   const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
-  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
+  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).

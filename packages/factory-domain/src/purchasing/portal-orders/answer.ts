@@ -271,7 +271,7 @@ export function portalAnswerSummary(counts: PortalAnswerCounts): string {
  */
 export function portalLineText(line: PortalAnsweredLine, substituteLabel: string | null = null): string {
   if (LINK_KINDS.has(line.kind)) return lineAnswerText(line as unknown as AnsweredLine)
-  const unit = uomText(line.asked.uom)
+  const unit = uomText(line.asked.uom, 'en')
   const asked = `${plain(line.asked.quantity)} ${unit} by ${line.asked.needDate}`
   const why = line.reason ? ` Reason: ${line.reason}` : ''
   if (line.kind === 'CHANGE') return `Line ${line.seq}: a change to agree (asked ${asked}): ${line.reason ?? ''}`.trim()

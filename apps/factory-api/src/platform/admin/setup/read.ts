@@ -15,7 +15,8 @@ import { USUAL_RUN_TIME } from '@nexus/factory-domain/planning/settings/settings
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { missingStarter } from '@nexus/factory-domain/plant/starter'
 import { languageOfWorker } from '@nexus/factory-domain/privacy/floor-languages'
-import { USUAL_SCALES, type UsualScale } from '@nexus/factory-domain/product/sizes/usual'
+import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { USUAL_SCALES, waitsForALook, type UsualScale } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { PRODUCTION_CALLS_MANAGE, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { helpButtonsOf } from '@nexus/factory-domain/production/calls/usual'
@@ -48,7 +49,7 @@ import type { SetupView } from './contract'
 /**
  * GET /admin/setup — what a factory has of the usual things and what it lacks, each part read only by who may read it:
  *   numbers      the series one order needs, per active company (numbering.view)
- *   sizes        the size lists (product.styles.view); the usual two are missing only when there is none at all
+ *   sizes        the size lists (product.styles.view); the usual two are missing only when there is none at all; `look`: nobody looked at their usual body measures
  *   departments  every department, and the work centres and the stations their kinds lack at a plant (as the departments' own read, or who keeps them)
  *   baskets      the active plants with "Make the baskets when I print" (production.settings.view)
  *   places       the active plants and the usual places each lacks (inventory.locations.view, over every customer: a place names them all)
@@ -134,10 +135,14 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
 
     let sizes: SetupView['sizes'] = null
     if (holds(actor, PRODUCT_STYLES_VIEW)) {
-      const scales = await client.sizeScale.findMany({ where: scopeWhere(actor, PRODUCT_STYLES_VIEW, SCALE_SCOPE) as Prisma.SizeScaleWhereInput, select: { status: true, _count: { select: { sizes: true } } } })
-      const lists = scales.filter(isList).length
+      const scales = await client.sizeScale.findMany({ where: scopeWhere(actor, PRODUCT_STYLES_VIEW, SCALE_SCOPE) as Prisma.SizeScaleWhereInput, orderBy: { code: 'asc' }, select: { id: true, name: true, status: true, usualMeasures: true, _count: { select: { sizes: true } } } })
+      const lists = scales.filter(isList)
+      const usual = lists.filter((scale) => scale.usualMeasures)
+      const measured = usual.length === 0 ? [] : await client.size.findMany({ where: { scaleId: { in: usual.map((scale) => scale.id) } }, select: { scaleId: true, code: true, bodyMeasures: true } })
+      // The same question as the garment's label asks (product/sizes/usual waitsForALook): a size with numbers of its own is the maker's word.
+      const look = usual.filter((scale) => measured.some((size) => size.scaleId === scale.id && waitsForALook(scale, { code: size.code, bodyMeasures: (size.bodyMeasures as BodyMeasures | null) ?? null }))).map(({ id, name }) => ({ id, name }))
       const may = mayWrite(actor, PRODUCT_STYLES_MANAGE, null)
-      sizes = { may, lists, missing: may ? (await missingScales(client)).map(({ code, name }) => ({ code, name })) : [] }
+      sizes = { may, lists: lists.length, look, missing: may ? (await missingScales(client)).map(({ code, name }) => ({ code, name })) : [] }
     }
 
     let departments: SetupView['departments'] = null

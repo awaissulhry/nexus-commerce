@@ -29,8 +29,8 @@
     "foot": "{company} · nessun prezzo in questa pagina",
     "label": "Scheda prodotto di {name}",
     "material": "Materiale",
-    "revisionLabel": "Revisione",
-    "noRevision": "Ancora nessuna revisione",
+    "revisionLabel": "Versione",
+    "noRevision": "Ancora nessuna versione",
     "ceClass": "Classe CE {class}",
     "ceClassStandard": "Classe CE {class} · {standard}",
     "noClass": "Ancora nessuna classe",
@@ -40,7 +40,7 @@
   },
   "overview": {
     "answer": {
-      "noRevision": "Ancora nessuna revisione.",
+      "noRevision": "Ancora nessuna versione.",
       "inOrders_one": "È in {count} ordine.",
       "inOrders_other": "È in {count} ordini.",
       "noOrders": "Ancora nessun ordine lo usa."
@@ -53,7 +53,7 @@
     "facts": {
       "title": "Dati del prodotto",
       "change": "Modifica",
-      "info": "I dati fissi di questo prodotto. Cambiano con il permesso di gestire i prodotti; il designer li cambia mentre la revisione più recente è una bozza.",
+      "info": "I dati fissi di questo prodotto. Cambiano con il permesso di gestire i prodotti; il designer li cambia mentre la versione più recente è una bozza.",
       "materials": "Materiali",
       "notChosen": "Non ancora scelto",
       "ceClass": "Classe CE {class}",
@@ -66,7 +66,7 @@
       "things_other": "{count} cose prima del rilascio.",
       "info": "Quello che manca a una bozza prima di poterla ordinare. Premi r per aprire il controllo.",
       "ready": "Pronto. Può rilasciarlo il responsabile di produzione o il titolare, o chi ha quel diritto.",
-      "released": "La revisione {revision} è rilasciata. Gli ordini la usano.",
+      "released": "La versione {revision} è rilasciata. Gli ordini la usano.",
       "more_one": "E ancora {count} cosa.",
       "more_other": "E ancora {count} cose."
     },
@@ -159,7 +159,8 @@
       "label": "Come si sceglie la taglia",
       "mtm": "Su misura",
       "sizes": "A taglie",
-      "busy": "Salvataggio…"
+      "busy": "Salvataggio…",
+      "unsaved": "Prima applica le taglie scelte, o annullale."
     },
     "answerLine": {
       "sizes_one": "{count} taglia, da {from} a {to}.",
@@ -174,14 +175,14 @@
       "waiting_one": "{count} scheda aspetta ancora.",
       "waiting_other": "{count} schede aspettano ancora."
     },
-    "lock": "La revisione {revision} è rilasciata: è bloccata.",
+    "lock": "La versione {revision} è rilasciata: è bloccata.",
     "answerShort": "Da {from} a {to}. La taglia base è {base}.",
     "sizesLabel": "Taglie",
     "marked": "Taglie (la taglia base è segnata)"
   },
   "mat": {
-    "lock": "La revisione {revision} è rilasciata: la sua distinta è bloccata.",
-    "lockCost": "La revisione {revision} è rilasciata: la sua distinta è bloccata. Un costo può cambiare in ogni momento."
+    "lock": "La versione {revision} è rilasciata: la sua distinta è bloccata.",
+    "lockCost": "La versione {revision} è rilasciata: la sua distinta è bloccata. Un costo può cambiare in ogni momento."
   },
   "more": {
     "title": "Altro",
@@ -195,7 +196,7 @@
       "level": "Livello CE {level}. L’etichetta va su ogni capo.",
       "none": "Ancora nessuna classe CE. Scegline una prima del rilascio."
     },
-    "lock": "La revisione {revision} è rilasciata: è bloccata.",
+    "lock": "La versione {revision} è rilasciata: è bloccata.",
     "class": {
       "title": "Classe di protezione",
       "info": "La classe dell’indumento protettivo (EN 17092): AAA è la più alta.",
@@ -235,19 +236,19 @@
       "none": "Ancora nessun pezzo del cartamodello.",
       "chip": "{name} ×{count}"
     },
-    "lock": "La revisione {revision} è rilasciata: i suoi pezzi del cartamodello sono bloccati.",
+    "lock": "La versione {revision} è rilasciata: i suoi pezzi del cartamodello sono bloccati.",
     "more": {
       "answer": "I file del cartamodello e ogni pezzo con il materiale, la scelta, il verso e le taglie.",
-      "info": "I file del cartamodello di ogni revisione e serie di taglie, e i pezzi del cartamodello per intero: quanti di ciascuno, la riga di materiale da cui si taglia, la scelta minima della pelle, il verso e le taglie. Chiusa per tenere la pagina corta."
+      "info": "I file del cartamodello di ogni versione e serie di taglie, e i pezzi del cartamodello per intero: quanti di ciascuno, la riga di materiale da cui si taglia, la scelta minima della pelle, il verso e le taglie. Chiusa per tenere la pagina corta."
     }
   },
   "versions": {
-    "answer": "Una revisione rilasciata è bloccata. Una modifica va nella revisione successiva.",
-    "noRevision": "Ancora nessuna revisione.",
+    "answer": "Una versione rilasciata è bloccata. Una modifica va nella versione successiva.",
+    "noRevision": "Ancora nessuna versione.",
     "revisions": {
-      "title": "Revisioni",
-      "info": "Ogni revisione di questo prodotto. Gli ordini usano quella rilasciata.",
-      "rev": "Revisione {revision}"
+      "title": "Versioni",
+      "info": "Ogni versione di questo prodotto. Gli ordini usano quella rilasciata.",
+      "rev": "Versione {revision}"
     },
     "flag": {
       "DRAFT": "Bozza",
@@ -256,7 +257,7 @@
     },
     "asks": {
       "title": "Modifiche chieste",
-      "info": "Che cosa le persone chiedono di cambiare. Una modifica va nella revisione successiva.",
+      "info": "Che cosa le persone chiedono di cambiare. Una modifica va nella versione successiva.",
       "none": "Nessuna modifica chiesta.",
       "held": "Le modifiche chieste non sono nel tuo ruolo.",
       "failed": "Non è stato possibile leggere le modifiche chieste.",
@@ -281,7 +282,7 @@
     },
     "history": {
       "title": "Che cosa è cambiato",
-      "info": "Ogni modifica scritta da una scheda di questo prodotto: il prodotto e le sue revisioni, i materiali, il percorso, le taglie. Quando, chi, che cosa. L’importo di un costo non è mai qui per le vendite o per il designer: è nella lista del titolare.",
+      "info": "Ogni modifica scritta da una scheda di questo prodotto: il prodotto e le sue versioni, i materiali, il percorso, le taglie. Quando, chi, che cosa. L’importo di un costo non è mai qui per le vendite o per il designer: è nella lista del titolare.",
       "none": "Ancora nessuna modifica. Qui compare una modifica su Materiali, Percorso, Taglie o Costo.",
       "failed": "Non è stato possibile leggere che cosa è cambiato.",
       "onlyYou": "lo vedi solo tu",
@@ -312,9 +313,9 @@
         "SIZES": "Taglie",
         "SIZES_CHANGED": "Taglie cambiate",
         "STATUS": "Stato",
-        "REVISION_STARTED": "Revisione",
-        "REVISION_RELEASED": "Revisione",
-        "DRAFT_DROPPED": "Revisione",
+        "REVISION_STARTED": "Versione",
+        "REVISION_RELEASED": "Versione",
+        "DRAFT_DROPPED": "Versione",
         "MATERIALS": "Distinta materiali cambiata",
         "LEATHERS": "Materiali tra cui scegliere",
         "ROUTE": "Percorso cambiato",
@@ -344,10 +345,10 @@
         "COST_CHANGED": "Costo cambiato"
       },
       "detail": {
-        "REVISION_STARTED": "Rev {subject} bozza",
-        "REVISION_RELEASED": "Rev {subject} rilasciata",
-        "DRAFT_DROPPED": "Rev {subject} bozza abbandonata",
-        "TECH_PACK_PDF": "Rev {subject}",
+        "REVISION_STARTED": "Versione {subject} bozza",
+        "REVISION_RELEASED": "Versione {subject} rilasciata",
+        "DRAFT_DROPPED": "Versione {subject} bozza abbandonata",
+        "TECH_PACK_PDF": "Versione {subject}",
         "PINS": "punti {subject}",
         "STANDARD_COST_KEPT": "versione {subject}",
         "STANDARD_COST_ASKED": "versione {subject}",
@@ -357,8 +358,8 @@
       }
     },
     "more": {
-      "answer": "Il confronto delle revisioni, ogni revisione per intero, le richieste e gli ordini di modifica, e gli ordini su revisioni più vecchie.",
-      "info": "Confronta due revisioni parte per parte; ogni revisione con il perché della modifica, chi l’ha rilasciata e che cosa ne è stato fatto; le richieste e gli ordini di modifica di questo prodotto; i preventivi e gli ordini aperti che usano ancora una revisione più vecchia. Chiusa per tenere la pagina corta."
+      "answer": "Il confronto delle versioni, ogni versione per intero, le richieste e gli ordini di modifica, e gli ordini su versioni più vecchie.",
+      "info": "Confronta due versioni parte per parte; ogni versione con il perché della modifica, chi l’ha rilasciata e che cosa ne è stato fatto; le richieste e gli ordini di modifica di questo prodotto; i preventivi e gli ordini aperti che usano ancora una versione più vecchia. Chiusa per tenere la pagina corta."
     }
   }
 }

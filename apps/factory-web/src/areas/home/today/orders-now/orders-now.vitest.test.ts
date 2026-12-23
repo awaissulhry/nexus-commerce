@@ -227,9 +227,9 @@ describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the de
     // the queue's read waits for a reader of no order; its rows and its "Show more" follow it
     expect(part).toMatch(/useEffect\(\(\) => \{\s*if \(!queued\) return\s*const control = new AbortController\(\)\s*fetchToday\(/)
     // … and beside the orders' acts, what only this person can solve (needs-all.vitest.test).
-    expect(part).toContain("const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []")
+    expect(part).toContain("const asked = queued ? (queue.status === 'ready' ? queue.value : null) : mine.status === 'ready' ? mine.value : null")
     // Both lists stand in one row for each order (one-order.vitest.test).
-    expect(part).toContain('items: asked, numbers: numbersOf(rows ?? []) }))')
+    expect(part).toContain('items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))')
     expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
     // ready and failed by what the reader reads: the sheet + the board, or the queue
     expect(part).toContain("const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null")

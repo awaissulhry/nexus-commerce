@@ -77,13 +77,14 @@ export async function feeLinesFor(tx: CommandTx, context: RequestContext, orderI
       left.push({ salesOrderLineId: fee.id, reason: `The ${FEE_WORDS[(fee.feeKind ?? 'DEVELOPMENT') as SalesFeeKind].toLowerCase()} of order ${fee.order.number} (line ${fee.seq}) is on ${holder.draft ? 'a draft invoice' : `invoice ${holder.number}`} already: a fee is invoiced once.` })
       continue
     }
-    const description = (fee.description?.trim() || `${FEE_WORDS[(fee.feeKind ?? 'DEVELOPMENT') as SalesFeeKind]}, ordine ${fee.order.number}`).slice(0, 1000)
+    const typed = (fee.description?.trim() || `${FEE_WORDS[(fee.feeKind ?? 'DEVELOPMENT') as SalesFeeKind]}, ordine ${fee.order.number}`).slice(0, 1000)
     const unitPrice = fee.unitPrice.toFixed(6)
-    const vat = vatOf({ salesOrderLineId: fee.id, orderId: fee.orderId, orderNumber: fee.order.number, description, itemCode: null, unitPrice, sizePrices: {}, vatRatePct: fee.vatRatePct === null || fee.vatRatePct.isZero() ? null : fee.vatRatePct.toFixed(2) })
+    const vat = vatOf({ salesOrderLineId: fee.id, orderId: fee.orderId, orderNumber: fee.order.number, description: typed, itemCode: null, unitPrice, sizePrices: {}, vatRatePct: fee.vatRatePct === null || fee.vatRatePct.isZero() ? null : fee.vatRatePct.toFixed(2) })
     if ('path' in vat) {
       problems.push(vat)
       continue
     }
+    const description = vat.kind === 'ABROAD' && !fee.description?.trim() ? `${fee.feeKind === 'SAMPLE' ? 'Samples' : fee.feeKind === 'TOOLING' ? 'Tooling' : 'Development'}, order ${fee.order.number}` : typed
     lines.push({ core: { kind: 'SERVICE', description, itemCode: null, quantity: new Dec(fee.quantity).toFixed(4), uom: null, unitPrice, discountPct: null, vat }, salesOrderLineId: fee.id, size: null, ddtId: null })
   }
   return { lines, left, problems }

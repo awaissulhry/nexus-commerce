@@ -216,11 +216,11 @@ describe('owr-s3-23 P-6, P-7 — the window\'s body as drawn (the frame is a por
       expect(html, locale).not.toContain('<svg class="fw-bcard-sample"')
     }
     const text = textOf(body(modelOf('no-cards')))
-    expect(text).toBe('0 pages on 0 sheets and 0 basket cards print. No piece of this order has a design page yet.')
+    expect(text).toBe('Nothing prints: this starts the work. No piece of this order has a design page yet.')
     expect(text).not.toContain('The basket card')
     expect(text).not.toContain('Basket 1')
     // (the words without their tags: a tag's end leaves a space before the full stop)
-    expect(textOf(body(modelOf('no-cards'), 'it'))).toMatch(/^Si stampano 0 pagine su 0 fogli e 0 schede cesto ?\. Nessun capo di questo ordine ha ancora una pagina di design\.$/)
+    expect(textOf(body(modelOf('no-cards'), 'it'))).toMatch(/^Non si stampa niente: così inizia il lavoro\./)
   })
 
   it('a site that prints its cards at cutting: the title and its one line, no sample (as before)', () => {

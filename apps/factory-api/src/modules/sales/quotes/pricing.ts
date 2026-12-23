@@ -5,7 +5,7 @@ import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { cellView, exactCell, missingView, prepareSheet, type PreparedSheet } from '@nexus/factory-domain/costing/sheet'
-import { lineCostOf, priceBasisOf, priceVersion, versionTaxModeOf, type LineCost, type PricedVersion, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { lineCostOf, priceBasisOf, priceVersion, type LineCost, type PricedVersion, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
@@ -19,7 +19,7 @@ import { withPersonFloor } from '../price-waterfall/floors'
 import { mtmCostTarget } from './mtm-line'
 // Tax details added after a draft was priced: its prices on the new basis.
 import { putOnBasis } from './on-basis'
-import { decimal, moneyLineOf, quotePartyOf, readLineRecords, storedVat, treatmentFor, VERSION_COLUMNS, type LineRecord, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from './store'
+import { decimal, moneyLineOf, quotePartyOf, saleTaxModeOf, readLineRecords, storedVat, treatmentFor, VERSION_COLUMNS, type LineRecord, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from './store'
 import { unitFingerprint } from '../mtm/fingerprint'
 // B-W2b-423 (KS4:01): an option's own cost joins the line's cost and margin.
 import { lineOptionsCost, quoteLineValues } from '../../costing/option-cost/line'
@@ -161,7 +161,7 @@ export async function costingCompanyOf(db: Reader, companyId: string): Promise<C
 
 /** The party's treatment now, or a 409 that says what is wrong; null: undecided, the customer has no tax details yet (the invoice asks for them). */
 export function decideTreatment(party: QuoteParty): VatTreatment | null {
-  if (!party.profile) return null
+  if (!party.profile || party.abroad?.taxWithInvoice) return null
   const treatment = treatmentFor(party.profile)
   if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: 'party/taxIdentity', message: treatment.problem }])
   return treatment
@@ -181,10 +181,10 @@ const sameDecimal = (stored: Prisma.Decimal | null, value: string | null): boole
  */
 export async function refreshVersion(tools: CommandTools, quote: QuoteRow, version: VersionRow, recost: ReadonlySet<string> | 'all'): Promise<Refreshed> {
   const { tx, now } = tools
-  const party = await quotePartyOf(tx, quote.partyId, businessDate(now), now)
+  const party = await quotePartyOf(tx, quote.partyId, businessDate(now), now, quote.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   const treatment = decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
+  const taxMode = saleTaxModeOf(party)
   const company = await costingCompanyOf(tx, quote.companyId)
   const cache: SheetCache = new Map()
 

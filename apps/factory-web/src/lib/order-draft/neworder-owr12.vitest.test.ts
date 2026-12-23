@@ -100,14 +100,13 @@ describe('P4 — "Remake of order N" in the Subject; no "Add from" row', () => {
       sendHeld: null,
       busy: false,
       deleteHeld: null,
-      deleteAsk: false,
       writeHeld: null,
       banner: null,
       sent: null,
       end: null,
     }
     const text = textOf(render(createElement(DraftWindowBody, { model, actions: { onClose: () => undefined, grid: shownGridOf(record.request) } })))
-    expect(text).toContain('Remake of Your order 13')
+    expect(text).toContain('The same as Your order 13')
     expect(text).toContain('The products, the sizes and the mockup come from that order.')
     expect(textOf(render(createElement(DraftWindowBody, { model: { ...model, remake: { order: 'Your order 13', linked: true } }, actions: { onClose: () => undefined, grid: shownGridOf(record.request) } })))).toContain('It is linked. Your lines below are used.')
     expect(text).not.toMatch(/Add from|SO-|RQ-/)

@@ -16,9 +16,9 @@ vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
 }))
 
 /** The look before a design goes to a customer: which design it is, its picture whatever the file is, and no send of what nobody saw. */
-const draw = (design: DesignLookModel['design'], replaces = false): string =>
+const draw = (design: DesignLookModel['design'], replaces = false, more: Partial<DesignLookModel> = {}): string =>
   renderToString(
-    createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DESIGNER_CONTACT_NS]) }, createElement(DesignLookWindow, { model: { open: true, customer: 'Seed Racing', order: 'SEED-SO-0107', design, busy: false, problem: null, replaces }, onSend: vi.fn(), onClose: vi.fn(), onOpenFile: vi.fn() })),
+    createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DESIGNER_CONTACT_NS]) }, createElement(DesignLookWindow, { model: { open: true, customer: 'Seed Racing', order: 'SEED-SO-0107', design, busy: false, problem: null, replaces, ...more }, onSend: vi.fn(), onClose: vi.fn(), onOpenFile: vi.fn() })),
   ).replaceAll('<!-- -->', '')
 
 const one = (file: Omit<DesignFile, 'id'>): DesignLookModel['design'] => ({ files: [{ id: file.name, ...file }] })
@@ -38,6 +38,14 @@ describe('the look', () => {
     expect(html).toContain('gets these 2 designs in one question')
     for (const file of files) expect(html).toContain(`src="${file.src}"`)
     expect(draw({ files: [files[0]!, { ...files[1]!, src: null, seen: false }] })).toContain('data-held="This file has no picture here. Open it first, then send it."')
+  })
+  it('says that one answer is for all of them, that a design they said yes to is asked again, and how many do not fit', () => {
+    const files = ['suit-21.png', 'suit-7.png'].map((name) => ({ id: name, name, src: `data:${name}`, pages: null, seen: true }))
+    expect(draw({ files })).toContain('is for all of them')
+    expect(draw({ files })).not.toMatch(/said yes to a design|not go/)
+    const html = draw({ files }, false, { saidYesOn: '12/12/2026', leftOut: 3 })
+    expect(html).toContain('They said yes to a design of this order on 12/12/2026.')
+    expect(html).toContain('3 more designs do not go: one question holds 2.')
   })
   it('a file without a picture here is opened first; then it may go', () => {
     expect(draw(one({ name: 'back.ai', src: null, pages: null, seen: false }))).toContain('data-held="This file has no picture here. Open it first, then send it."')

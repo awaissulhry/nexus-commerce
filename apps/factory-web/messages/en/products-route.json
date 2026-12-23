@@ -26,7 +26,7 @@
     "lineOthers_one": "{count} other route for a model or a customer.",
     "lineOthers_other": "{count} other routes for a model or a customer.",
     "lineEmpty": "The product’s route has no step yet.",
-    "lock": "Revision {revision} is released: it is frozen. Start the next revision to change it.",
+    "lock": "Version {revision} is released: it is frozen. Start the next version to change it.",
     "answerProduct": "The product’s route.",
     "answerProductFor": "Every order uses it, if no other route is chosen.",
     "answerModel": "a model: sales picks it on the order line.",
@@ -60,14 +60,14 @@
     "new": "New route…",
     "takeOut": "Take out",
     "takeOutOf": "Take out the route {name}",
-    "startRevision": "Start revision {revision}…"
+    "startRevision": "Start version {revision}…"
   },
   "held": {
     "noRight": "Only the production manager changes a route.",
     "archived": "This product is archived: its route stays as it is.",
-    "noRevision": "This product has no revision yet.",
-    "draftOpen": "Revision {revision} is released and revision {draft} is the draft: open revision {draft} to change the route.",
-    "released": "Revision {revision} is released. Start revision {next} to change the route.",
+    "noRevision": "This product has no version yet.",
+    "draftOpen": "Version {revision} is released and version {draft} is the draft: open version {draft} to change the route.",
+    "released": "Version {revision} is released. Start version {next} to change the route.",
     "busy": "Working on it…",
     "departmentsReading": "Reading the departments…",
     "departmentsFailed": "The departments could not be read: try again."
@@ -98,7 +98,7 @@
     "summary_other": "More: the depth of {count} steps (scan points, side by side, outside workshops, times, checkpoints, machine settings)",
     "stepsTitle_one": "{count} step in depth",
     "stepsTitle_other": "{count} steps in depth",
-    "stepsIntro": "Revision {revision}: what each step needs on the floor.",
+    "stepsIntro": "Version {revision}: what each step needs on the floor.",
     "minutesInBuilder": "The steps, their order, their departments and their minutes change in the route builder (\"Edit this route…\")."
   },
   "common": {
@@ -162,7 +162,9 @@
     },
     "note": {
       "NO_QUALITY": "This route has no quality check. You can save it.",
-      "twice": "{name} is there two times in a row. You can save it."
+      "twice": "{name} is there two times in a row. You can save it.",
+      "noMinutes_one": "{count} step has no minutes. You can save it: the plan counts no time for it.",
+      "noMinutes_other": "{count} steps have no minutes. You can save it: the plan counts no time for them."
     },
     "copy": {
       "label": "Start from a copy, then change it",
@@ -214,10 +216,10 @@
     "NAME_TAKEN": "This name is used by another department.",
     "FLOOR_FIXED": "This department has screens on the floor: its name stays and it cannot be closed.",
     "PRINTED": "The basket cards of this order are printed: the route of a line is fixed now.",
-    "NOT_DRAFT": "This revision is not a draft any more: its routes are frozen.",
+    "NOT_DRAFT": "This version is not a draft any more: its routes are frozen.",
     "CLOSED": "This department is closed: open it again before you change its name.",
     "CODE_TAKEN": "The operation code of this department is used by another operation of the library: give that one another code first.",
-    "NAME_TAKEN_ROUTE": "Another route of this revision has this name: give it another one.",
+    "NAME_TAKEN_ROUTE": "Another route of this version has this name: give it another one.",
     "NAME_TAKEN_TEMPLATE": "A ready-made route with this name is open already: give it another one.",
     "ONLY_PRODUCTION_MANAGER": "Only the production manager changes the route of one line.",
     "NOT_A_MODEL": "This is not a model route of this product for this customer.",

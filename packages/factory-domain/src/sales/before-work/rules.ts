@@ -11,8 +11,9 @@
  *   CUSTOMER    the customer was asked and has not answered
  *   CHANGE      the customer wants something else: the office passes it on, or answers
  *   YES         the customer said yes
+ *   BEFORE      the customer said yes, and the order got another picture since: the yes was for the picture before, so the office asks again
  */
-export const DESIGN_STEPS = ['NOT_NEEDED', 'NOBODY', 'DESIGNER', 'OFFICE', 'CUSTOMER', 'CHANGE', 'YES'] as const
+export const DESIGN_STEPS = ['NOT_NEEDED', 'NOBODY', 'DESIGNER', 'OFFICE', 'CUSTOMER', 'CHANGE', 'YES', 'BEFORE'] as const
 export type DesignStep = (typeof DESIGN_STEPS)[number]
 
 /**
@@ -25,7 +26,7 @@ export interface DesignFacts {
   /** Something of the order is no product of ours yet: it must be drawn. */
   readonly needed: boolean
   /** The newest question to the customer about the design; null: never asked. */
-  readonly ask: { readonly status: string; readonly at: Date; /** The customer's change was passed on to a designer. */ readonly passedAt: Date | null } | null
+  readonly ask: { readonly status: string; readonly at: Date; /** The customer's change was passed on to a designer. */ readonly passedAt: Date | null; /** The order has another picture since. */ readonly pictureBefore?: boolean } | null
   /** The designer's finished design that waits for the office; null: none waits. */
   readonly handedOver: Date | null
   /** A designer is on the order. */
@@ -36,7 +37,7 @@ export function designStepOf({ needed, ask, handedOver, withDesigner }: DesignFa
   // A design handed over after the last question is newer than its answer: the office looks first.
   if (handedOver && (!ask || handedOver > ask.at)) return 'OFFICE'
   if (ask?.status === 'OPEN') return 'CUSTOMER'
-  if (ask?.status === 'APPROVED') return 'YES'
+  if (ask?.status === 'APPROVED') return ask.pictureBefore ? 'BEFORE' : 'YES'
   if (ask?.status === 'APPROVED_WITH_CHANGES' || ask?.status === 'REFUSED') return ask.passedAt ? 'DESIGNER' : 'CHANGE'
   if (withDesigner) return 'DESIGNER'
   return needed ? 'NOBODY' : 'NOT_NEEDED'

@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { chooseInvoiceType } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { chooseAbroad, chooseInvoiceType } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { notInvoiced, type NotInvoicedRow } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOf } from '@nexus/factory-domain/invoicing/fatturapa/format'
@@ -12,6 +12,7 @@ import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companiesAbroad } from '../abroad'
 import { officeContextOf } from '../store'
 import type { CANDIDATE_HELD_REASONS } from './contract'
 import { invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
@@ -85,6 +86,7 @@ export async function fromDdtsCandidates(caller: CommandCaller, orderIds: readon
     const partyIds = [...new Set(ready.map((entry) => entry.ddt.partyId))]
     const parties = new Map((await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true } })).map((party) => [party.id, party]))
     const presets = await presetsOf(client, partyIds)
+    const abroad = await companiesAbroad(client, orders.map((order) => order.companyId))
     const numberOf = new Map(orders.map((order) => [order.id, order.number]))
 
     // One draft per customer, company, month and currency.
@@ -104,7 +106,7 @@ export async function fromDdtsCandidates(caller: CommandCaller, orderIds: readon
         const unit = price ? (price.sizePrices[entry.row.size] ?? price.unitPrice) : null
         return unit === null ? sum : sum + toMinorUnits(lineAmount(new Dec(unit), entry.row.toInvoice), currency)
       }, 0)
-      const choice = chooseInvoiceType(groupDdts.map((ddt) => ({ number: ddt.number, date: ddt.date })), today, undefined, 'body/docType', presets.get(partyId)?.preset ?? 'TD01')
+      const choice = abroad.has(companyId) ? chooseAbroad(groupDdts) : chooseInvoiceType(groupDdts.map((ddt) => ({ number: ddt.number, date: ddt.date })), today, undefined, 'body/docType', presets.get(partyId)?.preset ?? 'TD01')
       // B-OP-045: the orders of the group's own lines, and one row per (DDT, order).
       const orderIdsOf = [...new Set(entries.flatMap((entry) => (orderOfRow(entry.row) ? [orderOfRow(entry.row)!] : [])))]
       const pairs = groupDdts.flatMap((ddt) => [...new Set(entries.filter((entry) => entry.ddt.id === ddt.id).flatMap((entry) => (orderOfRow(entry.row) ? [orderOfRow(entry.row)!] : [])))].map((orderId) => ({ ddt, orderId })))

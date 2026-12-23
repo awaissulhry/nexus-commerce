@@ -530,7 +530,8 @@ export const rulesSchema = z.object({
     z.object({
       lineId: z.string(),
       seq: z.number(),
-      kind: z.enum(['SIZE_GRID', 'MADE_TO_MEASURE']),
+      /** A fee stands on the order too: nothing is asked of it (left out below), and it never holds the garments' asks. */
+      kind: z.enum(['SIZE_GRID', 'MADE_TO_MEASURE', 'FEE']),
       style: named.nullable(),
       colourway: named.nullable(),
       sizes: z.array(z.object({ size: z.string(), quantity: z.number(), offered: z.boolean() })),
@@ -551,7 +552,7 @@ export const rulesSchema = z.object({
       // F-OP-317 (order page walk #22): the local store's path through this app's `/api` (browserAddress), as the office reads do.
       picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional(),
     }),
-  ),
+  ).transform((lines) => lines.filter((line) => line.kind !== 'FEE')),
   // owr-s3-asks: the percent and its words are prices too (absent without the price right).
   cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), wholeOrderFee: price }).optional(),
   reasons: z.array(z.object({ code: z.string(), words, needsNote: z.boolean() })),
@@ -601,7 +602,8 @@ export const changeRequestSchema = z.object({
     .catch(undefined),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
-  shipTo: address.nullable(),
+  /** `id` null: an address typed for this order alone; it is in no address book. */
+  shipTo: address.extend({ id: z.string().nullable() }).nullable(),
   reasonCode: z.string().nullable(),
   reasonWords: words.nullable(),
   note: z.string().nullable(),
@@ -629,9 +631,12 @@ export const fetchRequests = (api: ApiClient, orderId: string, signal?: AbortSig
 
 export interface ChangeBody {
   readonly kind: 'CHANGE'
-  readonly cells: readonly { lineId: string; size: string; quantity: number }[]
+  /** None: no size is asked. */
+  readonly cells?: readonly { lineId: string; size: string; quantity: number }[]
   readonly requestedDate?: string | null
   readonly shipToAddressId?: string | null
+  /** An address typed for the whole order (in no address book). */
+  readonly shipTo?: LineShipTo
   readonly note?: string | null
   /** F-PR-23b (B-PR-27a): a line in another colourway of its style (its sizes as the cells ask, else as they are). */
   readonly colourways?: readonly { lineId: string; /** null: its own colour again, where the change that waits asks another. */ colourwayId: string | null }[]
@@ -785,7 +790,8 @@ export const approvalPageSchema = z.object({
     answer: z.object({ at: z.string(), typedName: z.string(), words: z.string().nullable() }).nullable(),
     version: z.number(),
   }),
-  content: z.object({ revisedOrder: revisedOrderSchema.nullable() }),
+  // The price of every line of the changed order and its fees, in the server's words; absent without the price right.
+  content: z.object({ priceFacts: z.array(z.object({ label: z.string(), value: z.string() })).optional(), revisedOrder: revisedOrderSchema.nullable() }),
   // gh-s1-words (glitch hunt 12-07, E10): the request's own files (the mockup the office sent) — what the yes is about.
   files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })).default([]),
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
@@ -830,9 +836,11 @@ export interface ReconfirmBody {
   readonly answer: string | null
   readonly typedName: string
   readonly version: number
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  readonly files: readonly string[]
 }
 export const answerApproval = (api: ApiClient, requestId: string, body: ReconfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ApprovalPage> =>
-  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, markup: null }, schema: approvalPageSchema, idempotencyKey })
+  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, files: [...body.files], markup: null }, schema: approvalPageSchema, idempotencyKey })
 
 // ── the order's documents (B-W2b-178; portal.customerDocuments.view) ───────────────────────────────────────────────────
 export const documentSchema = z.object({

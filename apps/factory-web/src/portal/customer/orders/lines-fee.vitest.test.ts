@@ -103,7 +103,9 @@ describe('PW-O03 — an order with a charge line (FEE) loads', () => {
   it('the rules of a change never list a charge line, so no window offers one (the API leaves charges out)', () => {
     expect(readFileSync(new URL('./view/Dialogs.tsx', import.meta.url), 'utf8')).not.toMatch(/record\.lines/)
     expect(rulesOf().lines.some((line) => (line.kind as string) === 'FEE')).toBe(false)
-    expect(rulesSchema.safeParse({ ...rulesOf(), lines: [{ ...rulesOf().lines[0]!, kind: 'FEE' }] }).success).toBe(false)
+    // A fee among the lines of the rules is left out, and what can be asked of the garments is read all the same.
+    const [first] = rulesOf().lines
+    expect(rulesSchema.parse({ ...rulesOf(), lines: [first!, { ...first!, lineId: 'fee', seq: 9, kind: 'FEE' }] }).lines.map((line) => line.lineId)).toEqual([first!.lineId])
   })
 })
 

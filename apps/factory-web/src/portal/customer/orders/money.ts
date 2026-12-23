@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { payToSchema } from '../documents/api'
 import { ADDS_UP_KEYS } from '@nexus/factory-domain/sales/portal-orders/money'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
@@ -38,6 +39,8 @@ export const moneySchema = z.object({
   invoices: z.array(z.object({ id: z.string(), kind: z.enum(['INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE']), number: z.string(), date: z.string(), amount: z.number(), open: z.number(), documentId: z.string().nullable() })),
   notices: z.array(z.object({ id: z.string(), stepId: z.string().nullable(), amount: z.number(), paidOn: z.string(), state: z.enum(['OPEN', 'RECORDED', 'DISMISSED']) })),
   may: z.object({ notify: z.boolean() }),
+  /** Where to pay by bank transfer while something is still to pay (`bank` null: the factory has no account on record). */
+  pay: z.object({ bank: payToSchema.nullable(), reference: z.string() }).nullable().optional().catch(undefined),
 })
 export type MoneyRead = z.infer<typeof moneySchema>
 export type PlanStep = MoneyRead['plan'][number]

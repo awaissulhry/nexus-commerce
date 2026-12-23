@@ -169,6 +169,8 @@ interface Scope {
   readonly companyId: string | null
   readonly actorId: string
   readonly year: number
+  /** Yeses of the customer that waited their seconds on a price this act changes: they are to our price before, so their person is told. */
+  readonly lost: { readonly heldById: string; readonly rowId: string; readonly companyId: string }[]
 }
 
 /** One office write on a customer's year: the checks, ONE command, the event, the sheet after (a row only just added kept). */
@@ -177,12 +179,17 @@ async function onSheet<Result>(spec: SheetCommand, work: (tools: CommandTools, s
   const actor = actorOf(context)
   const { party, companyId } = await customerFor(spec.caller, actor, spec.partyId, PRICE_LISTS_MANAGE, context)
   if (!isAgreedYear(spec.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
-  const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year }
+  const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year, lost: [] }
   let result: Result | null = null
   try {
     const outcome = await command(spec.caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input }, async (tools) => {
+      scope.lost.length = 0
       const done = await work(tools, scope)
       tools.emit({ type: 'agreed_price.changed', subject: party.id, companyId, payload: { partyId: party.id, year: spec.year } })
+      for (const heldById of new Set(scope.lost.map((yes) => yes.heldById))) {
+        const own = scope.lost.filter((yes) => yes.heldById === heldById)
+        tools.emit({ type: 'agreed_price.yes_not_taken', subject: party.id, companyId: own[0]!.companyId, payload: { partyId: party.id, year: spec.year, heldById, count: own.length, rowId: own[0]!.rowId, why: 'PRICE_CHANGED' } })
+      }
       return done
     })
     result = outcome.result
@@ -222,7 +229,7 @@ async function stepFor(tools: CommandTools, scope: Scope, stepId: string): Promi
 /** A later offer time than the stored one (the guard asks for it on a new price), on the command's clock. */
 const laterThan = (now: Date, before: Date): Date => (now.getTime() > before.getTime() ? now : new Date(before.getTime() + 1))
 
-const PRICE_COLUMNS = { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, agreedAt: true, agreedById: true, standingPrice: true, standingAgreedAt: true, standingAgreedById: true, version: true } as const
+const PRICE_COLUMNS = { id: true, companyId: true, unitPrice: true, state: true, offeredAt: true, agreedAt: true, agreedById: true, standingPrice: true, standingAgreedAt: true, standingAgreedById: true, version: true, yesHeldById: true } as const
 type PriceRow = Prisma.AgreedPriceGetPayload<{ select: typeof PRICE_COLUMNS }>
 const ASK_ANSWERED = 'pricing.askAnswered'
 
@@ -259,11 +266,15 @@ async function putPrice(tools: CommandTools, scope: Scope, stored: PriceRow, nex
       standingPrice: next.standing?.price ?? null,
       standingAgreedAt: next.standing?.at ?? null,
       standingAgreedById: next.standing?.byId ?? null,
+      // A yes of the customer that waits its seconds was a yes to the price before this one.
+      yesHeldUntil: null,
+      yesHeldById: null,
       updatedAt: tools.now,
       version: { increment: 1 },
     },
   })
   if (count !== 1) throw stale()
+  if (moves && stored.yesHeldById !== null) scope.lost.push({ heldById: stored.yesHeldById, rowId: stored.id, companyId: stored.companyId })
   tools.audit({ action, recordType: 'AgreedPrice', recordId: stored.id, companyId: stored.companyId, before: priceAudit(storedOf(stored)), after: priceAudit(next) })
   return { id: stored.id, version: stored.version + 1 }
 }

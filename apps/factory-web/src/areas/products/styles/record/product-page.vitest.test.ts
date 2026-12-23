@@ -528,6 +528,15 @@ describe('owr-s4-20c — the Overview as the design: How it is sized 34 px, Prod
     expect(css).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-pd-mchips \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
   })
 
+  it('sizes that are ticked and not applied are not thrown away by the press beside them: it waits and says why', () => {
+    const chipOf = (html: string) => html.slice(html.lastIndexOf('<button', html.indexOf('Made to measure', html.indexOf('fw-pd-sized'))), html.indexOf('Made to measure', html.indexOf('fw-pd-sized')))
+    const style = demoStyle()
+    const open = renderView(StyleDesign, recordModel('owner', { tab: 'sizes' }), 'en')
+    expect(chipOf(open)).not.toContain('Apply the ticked sizes first')
+    const ticked = renderView(StyleDesign, recordModel('owner', { tab: 'sizes', rangeDraft: { sizeScaleId: style.sizeScale.id, sizes: style.sizes.slice(0, 1), baseSize: null } }), 'en')
+    expect(chipOf(ticked)).toContain('Apply the ticked sizes first, or undo them.')
+  })
+
   it('(b) Product facts\' "Change" is KEPT: it is the only way to change the code, name, season, customer, customs and description', () => {
     const overview = source('./view/OverviewTab.tsx')
     expect(overview).toContain("{t('overview.facts.change')}")

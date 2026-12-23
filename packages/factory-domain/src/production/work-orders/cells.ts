@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeFitsStyle } from '../../product/styles/to-measure'
 
 /**
  * A work order's cells from sales order lines (B-W1-38; features MES-001, MES-002; plan A1 §2.4 E), pure. A work order
@@ -154,7 +155,7 @@ export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'sty
   if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > MAX_CELL_PIECES) {
     return [{ path: `${path}/quantity`, message: `Expected whole pieces from 0 (0 removes the cell) to ${MAX_CELL_PIECES}.` }]
   }
-  if (!target.anySize && !target.styleSizes.includes(size)) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
+  if (!target.anySize && !sizeFitsStyle(size, { sizes: target.styleSizes })) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
   const open = openSizes(line).find((entry) => entry.size === size)
   if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${size}.` }]
   if (quantity > open.open) {

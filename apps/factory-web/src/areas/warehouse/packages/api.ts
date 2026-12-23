@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LINE_ANSWERS, OFFER_ANSWERS, PACKAGE_COURIERS, PACKAGE_PAYERS, PACKAGE_PLACES, PACKAGE_STAGES, PACKAGE_STATES, STEP_KINDS, type LineAnswer, type OfferAnswer, type PackageCourier, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { LINE_ANSWERS, OFFER_ANSWERS, PACKAGE_COURIERS, PACKAGE_PAYERS, PAYER_CHOICES, PACKAGE_PLACES, PACKAGE_STAGES, PACKAGE_STATES, STEP_KINDS, type LineAnswer, type PayerChoice, type OfferAnswer, type PackageCourier, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_WARNINGS } from '@nexus/factory-domain/shipping-packages/words'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
@@ -34,7 +34,9 @@ export const officePackageSchema = z.object({
   to: address.nullable(),
   courier: z.object({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() }),
   label: z.object({ fileId: z.string(), name: z.string() }).nullable(),
-  transport: z.object({ payer: z.enum(PACKAGE_PAYERS), price: z.number().nullable().optional(), currency: z.string() }),
+  transport: z.object({ payer: z.enum(PACKAGE_PAYERS), /** False: nobody said who pays. */ decided: z.boolean().default(true), price: z.number().nullable().optional(), currency: z.string() }),
+  /** The office says with its yes who pays; `last`: what it said the last time for this customer. */
+  payerAsk: z.object({ last: z.enum(PAYER_CHOICES).nullable() }).nullable().default(null),
   wantedOn: z.string().nullable(),
   leavesOn: z.string().nullable(),
   word: z.string().nullable(),
@@ -97,13 +99,14 @@ export interface ChangeInput {
   readonly courier?: { readonly kind: PackageCourier; readonly name: string | null }
   readonly leavesOn?: string | null
   readonly transportPrice?: number | null
+  readonly payer?: PayerChoice
   readonly to?: OfficeAddress
   readonly words?: string | null
   /** "Send anyway": the words look like a price, and the writer means it. */
   readonly pricesInWordsOk?: true
 }
 const post = (api: ApiClient, packageId: string, act: string, body: object, key: string = newIdempotencyKey()): Promise<OfficePackage> => answered(api.post(at(packageId, act), { body, schema: one, idempotencyKey: key }))
-export const sayYes = (api: ApiClient, pack: OfficePackage, lines?: readonly LineInput[]): Promise<OfficePackage> => post(api, pack.id, '/yes', { version: pack.version, ...(lines && lines.length > 0 ? { lines } : {}) })
+export const sayYes = (api: ApiClient, pack: OfficePackage, lines?: readonly LineInput[], payer: PayerChoice | null = null): Promise<OfficePackage> => post(api, pack.id, '/yes', { version: pack.version, ...(lines && lines.length > 0 ? { lines } : {}), ...(payer ? { payer } : {}) })
 export const sendChange = (api: ApiClient, pack: OfficePackage, change: ChangeInput): Promise<OfficePackage> => post(api, pack.id, '/change', { version: pack.version, ...change, ...(change.lines && change.lines.length > 0 ? {} : { lines: undefined }) })
 export const sayNo = (api: ApiClient, pack: OfficePackage, code: RefusalCode, words: string | null, pricesInWordsOk = false): Promise<OfficePackage> => post(api, pack.id, '/no', { version: pack.version, code, words, ...(pricesInWordsOk ? { pricesInWordsOk } : {}) })
 export const takeBack = (api: ApiClient, pack: OfficePackage): Promise<OfficePackage> => post(api, pack.id, '/take-back', { version: pack.version, words: null })

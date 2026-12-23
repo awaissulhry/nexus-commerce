@@ -8,14 +8,15 @@ import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { ConformityRead, LibraryChip, LibraryRead, OpenItemsRead } from './api'
 import { documentsBandOf } from './band'
-import { chipsOf, conformityRowsOf, groupedRows, libraryRowOf, NS, payRowsOf, sectionsOf, totalsOf, type Grouping, type PayFacts } from './model'
+import { chipsOf, conformityRowsOf, groupedRows, libraryRowOf, NS, partOf, payRowsOf, sectionsOf, type DocumentsPart, type Grouping, type PayFacts } from './model'
 import type { CustomerDocument } from './preview/api'
 import { previewRowOf, versionLines } from './preview/model'
 import type { DocumentPreviewModel } from './preview/view/DocumentPreview'
 import { DocumentsCase, type DocumentsCaseBuilder } from './view/DocumentsCase'
 import type { DocumentsViewModel } from './view/DocumentsView'
 import type { PayDialogModel } from './view/PayDialog'
-import { moneyWriter } from './words'
+import { firstTicks } from './pay/desk'
+import { payDeskModelOf } from './pay/model'
 
 /**
  * SCR-186 — the customer's Documents (design portal.customer.documents; B-W2b-195), every state with MADE-UP data only (no
@@ -146,14 +147,23 @@ const intent = (status: 'CREATED' | 'WAITING' | 'SUCCEEDED' | 'FAILED', method: 
   finishedAt: status === 'SUCCEEDED' || status === 'FAILED' ? at(-1) : null,
   createdAt: at(-2),
 })
+/** Made up: an account of nowhere. */
+const ACCOUNT = { accountHolder: 'Pelletteria Esempio S.r.l.', iban: 'IT00X0000000000000000000001', bic: 'ESEMPIO0XXX', bankName: 'Banca Esempio' }
+const payable = (reference: string, seqs: readonly number[], told: OpenItemsRead['invoices'][number]['told'] = null) => ({
+  orders: seqs.map((seq) => ({ id: id(900 + seq), words: { ...customerNumberOf('ORDER', seq)!.words } })),
+  bank: ACCOUNT,
+  reference,
+  told,
+  mayTell: told === null,
+})
 const OPEN_ITEMS: OpenItemsRead = {
   asOf: TODAY,
   invoices: [
-    { invoiceId: id(60), number: 'FT-2026-0310', docType: 'TD01', issueDate: dayAt(-40), dueDate: dayAt(-10), dueDateKnown: true, daysLate: 10, total: 124_000, open: 124_000, currency: 'EUR', sdiStatus: 'DELIVERED', pdfFileId: id(4), xmlFileId: id(404), payment: null, canPay: true },
-    { invoiceId: id(62), number: 'FT-2026-0331', docType: 'TD01', issueDate: dayAt(-12), dueDate: dayAt(18), dueDateKnown: true, daysLate: 0, total: 248_000, open: 98_000, currency: 'EUR', sdiStatus: 'NOT_DELIVERABLE', pdfFileId: id(12), xmlFileId: id(412), payment: intent('FAILED', 'CARD', 'card_declined'), canPay: true },
-    { invoiceId: id(63), number: 'FT-2026-0340', docType: 'TD24', issueDate: dayAt(-2), dueDate: dayAt(28), dueDateKnown: true, daysLate: 0, total: 61_000, open: 61_000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: id(13), xmlFileId: id(413), payment: null, canPay: true },
+    { invoiceId: id(60), number: 'FT-2026-0310', docType: 'TD01', issueDate: dayAt(-40), dueDate: dayAt(-10), dueDateKnown: true, daysLate: 10, total: 124_000, open: 124_000, currency: 'EUR', sdiStatus: 'DELIVERED', pdfFileId: id(4), xmlFileId: id(404), payment: null, canPay: true, ...payable('FT-2026-0310', [30]) },
+    { invoiceId: id(62), number: 'FT-2026-0331', docType: 'TD01', issueDate: dayAt(-12), dueDate: dayAt(18), dueDateKnown: true, daysLate: 0, total: 248_000, open: 98_000, currency: 'EUR', sdiStatus: 'NOT_DELIVERABLE', pdfFileId: id(12), xmlFileId: id(412), payment: intent('FAILED', 'CARD', 'card_declined'), canPay: true, ...payable('FT-2026-0331', [41, 43]) },
+    { invoiceId: id(63), number: 'FT-2026-0340', docType: 'TD24', issueDate: dayAt(-2), dueDate: dayAt(28), dueDateKnown: true, daysLate: 0, total: 61_000, open: 61_000, currency: 'EUR', sdiStatus: 'SENT', pdfFileId: id(13), xmlFileId: id(413), payment: null, canPay: true, ...payable('FT-2026-0340', [44], { noticeId: id(700), paidOn: dayAt(-1), mayTakeBack: true }) },
   ],
-  deposits: [{ depositRequestId: id(80), orderNumber: '#45' /* owr-s3-11: the customer's own number, never the office series */, quoteDocument: '#51', dueDate: dayAt(5), daysLate: 0, total: 150_000, open: 150_000, currency: 'EUR', payment: null, canPay: true }],
+  deposits: [{ depositRequestId: id(80), orderNumber: '#45' /* owr-s3-11: the customer's own number, never the office series */, quoteDocument: '#51', dueDate: dayAt(5), daysLate: 0, total: 150_000, open: 150_000, currency: 'EUR', payment: null, canPay: true, ...payable('Deposit, order 45', [45]) }],
   byCurrency: [{ currency: 'EUR', open: 433_000, overdue: 124_000 }],
   counts: { invoices: 3, overdue: 1, deposits: 1 },
   card: { available: true, methods: ['CARD', 'SEPA_DEBIT'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },
@@ -282,6 +292,10 @@ function payOf(over: Partial<PayDialogModel> = {}): PayDialogModel {
 // ── the case ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 interface CaseInput {
   can?: Can
+  /** The side of the page; absent: as the page opens it. */
+  part?: DocumentsPart
+  /** What is ticked to pay; absent: as the page starts. */
+  ticked?: readonly string[]
   person?: keyof typeof PERSON
   prices?: boolean
   group?: LibraryChip
@@ -310,7 +324,7 @@ function shellOf(locale: Locale, input: CaseInput, page: Partial<DocumentsViewMo
     prefix: PREFIX,
     bell: { unread: 1, complete: true },
     notice: null,
-    band: input.closed ? { title: t('title'), back: { href: PREFIX, label: t('noAccess.home') } } : documentsBandOf({ t, asOf: page.chips?.state === 'loading' ? null : formatTime(at(0), { locale }), onStatement: statement ? () => undefined : null, statementHeld: input.facts?.offline ? t('held.offline') : null }),
+    band: input.closed ? { title: t('title'), back: { href: PREFIX, label: t('noAccess.home') } } : documentsBandOf({ t, tabs: can('portal.payments.view') ? { active: partOf({ part: input.part ?? null, group: input.group ?? 'ALL', q: input.q ?? '' }, true), href: (part) => `${PREFIX}/documents?part=${part}`, owed: page.toPay?.papers ?? null } : null, asOf: page.chips?.state === 'loading' ? null : formatTime(at(0), { locale }), onStatement: statement ? () => undefined : null, statementHeld: input.facts?.offline ? t('held.offline') : null }),
     live: 'live',
     legal: LEGAL[locale],
     privacyHref: '/privacy/00000000-0000-7000-8000-000000000001',
@@ -326,13 +340,14 @@ function pageOf(locale: Locale, input: CaseInput): DocumentsViewModel {
   const can = input.can ?? FINANCE
   const prices = input.prices ?? true
   const group = input.group ?? 'ALL'
-  const by = input.by ?? 'newest'
+  const by = input.by ?? 'order'
   const read = libraryOf(can, prices, group, input.versions === 'all' ? EARLIER : [])
   const facts: PayFacts = { preview: false, offline: false, mayPay: can('portal.payments.pay'), card: OPEN_ITEMS.card, ...input.facts }
   const held = facts.preview ? 'held.preview' : facts.offline ? 'held.offline' : null
-  const sections = sectionsOf(group, { toPay: can('portal.payments.view'), conformity: can('portal.customerDocuments.conformity') })
+  const seesToPay = can('portal.payments.view')
+  const part = partOf({ part: input.part ?? null, group, q: input.q ?? '' }, seesToPay)
+  const sections = sectionsOf(part, group, { conformity: can('portal.customerDocuments.conformity') })
   const open = input.openItems ?? OPEN_ITEMS
-  const money = moneyWriter(locale)
   const rows = groupedRows(read.items.map((item) => libraryRowOf(item, locale, new Set())), by)
   const matching = input.q ? rows.filter((row) => row.title.toLowerCase().includes(input.q!.toLowerCase())) : rows
   return {
@@ -341,18 +356,7 @@ function pageOf(locale: Locale, input: CaseInput): DocumentsViewModel {
     noPrices: !prices,
     notice: null,
     toPay: sections.toPay
-      ? {
-          state: 'ready',
-          rows: payRowsOf(open),
-          totals: totalsOf(open).map((total) => ({ open: money(total.open, total.currency), overdue: total.overdue > 0 ? money(total.overdue, total.currency) : null })),
-          overdue: open.counts.overdue,
-          facts,
-          today: TODAY,
-          selected: [],
-          busy: null,
-          held,
-          prefix: PREFIX, // B-TH-276: an invoice row's "Ask about this invoice" (its conversation page)
-        }
+      ? payDeskModelOf({ state: 'ready', rows: payRowsOf(open), ticked: input.ticked ?? firstTicks(payRowsOf(open)), today: TODAY, prefix: PREFIX, facts, held: held ? words(locale)(held) : null, mayNot: null })
       : null,
     library: { state: 'ready', rows: matching, total: input.q ? matching.length : read.count, group, q: input.q ?? '', by, versions: input.versions ?? 'current', selected: [], busy: null, held, updates: 0, more: false, loadingMore: false, prefix: PREFIX, ...input.library },
     conformity: sections.conformity ? { state: 'ready', styles: conformityRowsOf(CONFORMITY.styles, locale), busy: null, held, open: [JACKET.code] } : null,
@@ -388,25 +392,29 @@ export const designScreen = defineDesignScreen<DocumentsCaseBuilder>({
       model: docCase(),
       note: 'Which documents (the groups Finance sees, with counts); To pay oldest due first (overdue in words, the SDI state, the PDF and the XML in new tabs, Pay); All documents with their fixed version and fingerprint, NEW, Preview, Download (logged), ⋯ each file in a new tab; Download statement in the band (a new tab). B-TH-276: each invoice row says "Ask a question" — a real link to the invoice’s conversation page (`/open/Invoice/<id>?view=conversation`: its summary and its thread, no pop-up); an invoice’s or a credit note’s ⋯ in All documents has "Ask about this invoice" too.',
     },
+    { id: 'pay-none', label: 'To pay: nothing ticked', model: docCase({ ticked: [] }), note: 'The panel says what to do; on a phone “Pay…” waits.' },
+    { id: 'pay-many', label: 'To pay: two papers in one transfer', model: docCase({ ticked: [`invoice:${id(60)}`, `invoice:${id(62)}`] }), note: 'One sum, the account, both numbers for the transfer; no card (one paper at a time).' },
+    { id: 'pay-accounts', label: 'To pay: two accounts, one of them not on record', model: docCase({ ticked: [`invoice:${id(60)}`, `deposit:${id(80)}`], openItems: { ...OPEN_ITEMS, deposits: OPEN_ITEMS.deposits.map((row) => ({ ...row, bank: null })) } }) },
+    { id: 'papers', label: 'Papers: by order', model: docCase({ part: 'papers' }) },
     { id: 'quality', label: 'Quality: conformity per style', model: docCase({ can: QUALITY, person: 'quality', prices: false }), note: 'No prices: one line says so; no invoices or quotes. Conformity per style received: per shipment the declaration, the user information, the certificate valid on the shipping date and the reports; a missing document says "ask us".' },
     { id: 'buyer', label: 'A buyer (delivery papers and conformity)', model: docCase({ can: BUYER, person: 'buyer', prices: false }) },
     { id: 'viewer', label: 'A viewer (everything without prices)', model: docCase({ can: VIEWER, person: 'buyer', prices: false }) },
     { id: 'admin', label: 'The customer’s admin (everything)', model: docCase({ can: ADMIN, person: 'admin' }) },
     { id: 'chip-finance', label: 'Chip: invoices and statements', model: docCase({ can: ADMIN, person: 'admin', group: 'FINANCE' }), note: 'Home’s Invoices tile opens this: To pay and the invoices only (no conformity section).' },
     { id: 'chip-conformity', label: 'Chip: conformity', model: docCase({ can: ADMIN, person: 'admin', group: 'CONFORMITY' }), note: 'The conformity documents and the conformity per style; no To pay.' },
-    { id: 'by-order', label: 'Grouped by order', model: docCase({ by: 'order' }), note: 'Each order’s documents together (their PO first), documents of no order last.' },
+    { id: 'by-order', label: 'Grouped by order', model: docCase({ part: 'papers', by: 'order' }), note: 'Each order’s documents together (their PO first), documents of no order last.' },
     { id: 'by-style', label: 'Grouped by style', model: docCase({ can: QUALITY, person: 'quality', prices: false, by: 'style' }) },
     { id: 'versions', label: 'Earlier versions too', model: docCase({ can: QUALITY, person: 'quality', prices: false, versions: 'all' }), note: 'An earlier version stays readable and says "Replaced by v3"; the link opens the current one.' },
     { id: 'search-none', label: 'Search: nothing found', model: docCase({ q: 'ZZ-0000' }) },
     {
       id: 'loading',
       label: 'Loading',
-      model: docCase({ page: { ...loadingPage(false) }, library: { state: 'loading', rows: null } }),
+      model: docCase({ part: 'papers', page: { ...loadingPage(false) }, library: { state: 'loading', rows: null } }),
     },
     {
       id: 'loading-slow',
       label: 'Still loading after a second',
-      model: docCase({ can: ADMIN, person: 'admin', page: { ...loadingPage(true) }, library: { state: 'loading', rows: null } }),
+      model: docCase({ can: ADMIN, person: 'admin', part: 'papers', page: { ...loadingPage(true) }, library: { state: 'loading', rows: null } }),
     },
     {
       id: 'error',
@@ -416,7 +424,7 @@ export const designScreen = defineDesignScreen<DocumentsCaseBuilder>({
         return {
           can: ADMIN,
           person: 'admin',
-          page: { chips: { state: 'error', items: [] }, toPay: base.toPay ? { ...base.toPay, state: 'error', rows: [], totals: [], overdue: 0 } : null, conformity: base.conformity ? { ...base.conformity, state: 'error', styles: [] } : null },
+          page: { chips: { state: 'error', items: [] }, toPay: base.toPay ? { ...base.toPay, state: 'error', rows: [] } : null, conformity: base.conformity ? { ...base.conformity, state: 'error', styles: [] } : null },
           library: { state: 'error', rows: [] },
         }
       }),
@@ -477,6 +485,6 @@ export const designScreen = defineDesignScreen<DocumentsCaseBuilder>({
       model: docCase((locale) => ({ facts: { offline: true }, shell: { live: 'offline', notice: noticesOf({ offlineSince: formatTime(at(-1), { locale }) })[0] ?? null } })),
       note: 'What was loaded stays; every open and Pay is held with “No connection”.',
     },
-    { id: 'keys', label: 'The keys (the footer’s icon)', model: docCase({ library: { keysOpen: true, focusRow: 0 } }) },
+    { id: 'keys', label: 'The keys (the footer’s icon)', model: docCase({ part: 'papers', library: { keysOpen: true, focusRow: 0 } }) },
   ],
 })

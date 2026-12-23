@@ -4,6 +4,7 @@ import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { command, type CommandCaller } from '../../../core/command'
+import { importVatOf } from '../abroad'
 import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
@@ -58,6 +59,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       ready: issueStops(checks.problems).stops.length === 0,
       mail: { contacts, problem: await mailHindrance(tx, context, invoice, contacts) },
       taxOffice: await taxOfficeOf(tx, invoice.companyId),
+      importVatIn: await importVatOf(tx, lines, (invoice.billTo as { address?: { country?: string } } | null)?.address?.country ?? null),
       paper: asMoney('price', paper ? { document: JSON.parse(JSON.stringify(invoiceCopyOf(paper.issued, language))) as Record<string, unknown>, language, lookId: await lookAtIssue(tx, invoice) } : null),
     }
   }

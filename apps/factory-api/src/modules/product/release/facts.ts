@@ -18,6 +18,7 @@ import {
   type ScopeProblem,
   type ScopeStyle,
 } from '@nexus/factory-domain/product/release/scope'
+import { isToMeasureOnly, sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import { effectiveType, missingAttributes, REQUIRABLE_ATTRIBUTES, TYPE_LIMITS, type TypeRow } from '@nexus/factory-domain/product/types/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTx } from '../../../core/command'
@@ -93,7 +94,7 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
   const held = await readScopeRow(db, revision.id)
   const colourways = await readColourways(db, style.id)
   const sizes = await db.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, label: true } })
-  const scopeStyle: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: style.sizes }
+  const scopeStyle: ScopeStyle = { colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })), sizes: style.sizes, toMeasure: isToMeasureOnly(style) }
   const planned = orderedScope(held.scope, scopeStyle)
   const asked = orderedScope(options.asked ?? planned, scopeStyle)
   const problems = problemsOf(revision, planned, asked, scopeStyle)
@@ -201,7 +202,7 @@ async function stepsOf(db: Reader, steps: readonly { readonly id: string; readon
 async function certificateOf(db: Reader, style: BomStyleRow, ppeCategory: PpeCategory, colourways: readonly { id: string; code: string; status: string }[], scope: ReleaseScope, today: BusinessDate): Promise<GateCertificate> {
   if (!CERTIFIED_CATEGORIES.includes(ppeCategory)) return { required: false, notRequiredMessage: ppeCategory === 'NOT_PPE' ? NOT_PPE : CATEGORY_I, cells: [] }
   const active = colourways.filter((colourway) => colourway.status === 'ACTIVE')
-  const grid = active.flatMap((colourway) => style.sizes.filter((size) => inScope(scope, colourway.id, size)).map((size) => ({ colourway, size })))
+  const grid = active.flatMap((colourway) => sizesToMake(style).filter((size) => inScope(scope, colourway.id, size)).map((size) => ({ colourway, size })))
   if (grid.length === 0) return { required: true, notRequiredMessage: null, cells: [] }
   const variants = await db.variant.findMany({ where: { styleId: style.id, status: 'ACTIVE' }, select: { colourwayId: true, size: true } })
   const offered = new Set(variants.map((variant) => `${variant.colourwayId}|${variant.size}`))

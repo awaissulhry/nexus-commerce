@@ -255,6 +255,8 @@ export const availableIdsOf = (read: Pick<PortalOrderFiles, 'groups'> | null): S
 
 /** The uploads that go with the ask: sent (clean, AVAILABLE); one still held for the scan stays on the order and is left out. */
 export const sentUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'fileId' | 'problem'>[]): string[] => held.flatMap((file) => (file.problem === null && file.state === 'sent' && file.fileId ? [file.fileId] : []))
+/** Those that go with the ask at Send: up already, or still in this browser (by their key). */
+export const goingUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'fileId' | 'problem' | 'key'>[]): string[] => held.flatMap((file) => (file.problem !== null || file.state === 'failed' ? [] : [file.fileId ?? file.key]))
 export const scanningUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'problem'>[]): number => held.filter((file) => file.problem === null && file.state === 'scanning').length
 
 /** Our uploads held for the scan that the order's list now holds: clean, they go with the ask. */
@@ -379,13 +381,17 @@ export function impactViewOf(kind: AskKind, impact: AskImpact, options: { seesPr
 export const nothingToSay = (view: ImpactView): boolean =>
   !view.blocked && view.headline.tone === 'success' && view.cost.key === 'ask.impact.noPrice' && (view.earliest === null || view.earliest.key === 'ask.design.impact.date')
 
-/** Send waits for the impact (read, and nothing blocked): a key, or null. */
-export function impactHeld(impact: { state: 'loading' | 'error' | 'ready'; view: ImpactView | null } | null): string | null {
+/** Send waits for what it means (read, and nothing in it is fixed): a key, or null. */
+export function impactHeld(impact: { state: 'loading' | 'error' | 'ready'; view: ImpactView | null; problem?: string | null } | null): string | null {
   if (!impact) return null
   if (impact.state === 'loading') return 'ask.impact.reading'
-  if (impact.state === 'error' || !impact.view) return 'ask.impact.failedHeld'
+  if (impact.state === 'error' || !impact.view) return impact.problem ?? 'ask.impact.failedHeld'
   return impact.view.blocked ? 'ask.impact.blockedHeld' : null
 }
+
+/** What stands under the form: nothing while it is read, and nothing when there is nothing to know. */
+export const impactShown = <Impact extends { state: 'loading' | 'error' | 'ready'; view: ImpactView | null; problem?: string | null }>(impact: Impact | null, quiet: (view: ImpactView) => boolean = nothingToSay): Impact | null =>
+  !impact || impact.state === 'loading' || impact.problem || (impact.view && quiet(impact.view)) ? null : impact
 
 // ── refusals ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const ASK_CODES = ['NOT_OPEN', 'NOT_ASKABLE', 'WAITING', 'READY', 'LOCKED', 'ALREADY_URGENT', 'PAUSED', 'NOT_PAUSED', 'SHIPS_AS_READY', 'CLOSED_SHORT', 'CUT', 'LEATHER_CUT'] as const

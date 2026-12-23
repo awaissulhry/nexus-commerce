@@ -9,5 +9,6 @@ export const manifest = defineManifest({
   'POST /product/styles/:styleId/save-and-use/look': { audiences: ['office'], permission: 'product.bom.view', scope: 'record' },
   'POST /product/styles/:styleId/save-and-use': { audiences: ['office'], permission: 'product.bom.view', scope: 'record' },
   'POST /product/styles/:styleId/revisions/:revisionId/use-again': { audiences: ['office'], permission: 'product.bom.release', scope: 'record' },
+  'POST /product/styles/:styleId/take-version': { audiences: ['office'], permission: 'product.bom.release', scope: 'record' },
   'GET /product/styles/:styleId/who-gets-it': { audiences: ['office'], permission: 'product.bom.view', scope: 'record' },
 })

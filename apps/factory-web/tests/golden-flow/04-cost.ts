@@ -1,7 +1,11 @@
 import { expect } from '@playwright/test'
 import { keyPaths } from './_harness/checks'
 import { answerOf, press } from './_harness/ui'
+import { words } from './_harness/words'
 import { defineStage } from './_harness/stages'
+
+/** The product page's own words: its first tab, and the Cost tab nobody without the cost right may see. */
+const P = words('products')
 
 export default defineStage({
   proves: 'cost sheet: material by size + labour from minutes (finance sees the figures, complete; the production manager sees no cost: no Cost tab, no cost in the read)',
@@ -35,9 +39,9 @@ export default defineStage({
     await flow.step('the production manager opens the same address: no Cost tab, no cost figure', async () => {
       const manager = await flow.desk('manager')
       await manager.go(`/products/styles/${styleId}?tab=cost`)
-      await expect(manager.page.getByRole('link', { name: 'Overview & variants' }).first()).toBeVisible()
-      await expect(manager.page.getByRole('link', { name: 'Cost', exact: true })).toHaveCount(0)
-      await expect(manager.page.getByRole('tab', { name: 'Cost', exact: true })).toHaveCount(0)
+      await expect(manager.page.getByRole('link', { name: P('tab.overview'), exact: true }).first()).toBeVisible()
+      await expect(manager.page.getByRole('link', { name: P('tab.cost'), exact: true })).toHaveCount(0)
+      await expect(manager.page.getByRole('tab', { name: P('tab.cost'), exact: true })).toHaveCount(0)
       await expect(manager.page.getByText(/€\s?\d/)).toHaveCount(0)
       await flow.shot(manager.page, 'cost-manager')
       const blind = (await flow.read(manager.page, `${sheetPath}?companyId=${flow.companyId}`)).sheet

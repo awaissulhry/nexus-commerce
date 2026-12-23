@@ -28,7 +28,6 @@ describe('owb-po4.2 — the portal frame on the office’s rail and sub-sidebar'
     expect(railRows(html).map((tag) => /href="([^"]+)"/.exec(tag)![1])).toEqual([
       '/p/BRAND-ALPHA',
       '/p/BRAND-ALPHA/orders',
-      '/p/BRAND-ALPHA/customers',
       '/p/BRAND-ALPHA/catalogue',
       '/p/BRAND-ALPHA/people',
       '/p/BRAND-ALPHA/documents',

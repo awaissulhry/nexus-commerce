@@ -322,7 +322,7 @@ function Container() {
         t(`status.${row.order.status}`),
         row.order.workshop.name,
         row.order.workOrder.number,
-        row.open.map((entry) => `${entry.quantity} ${entry.uom}`).join(' + '),
+        row.open.map((entry) => `${entry.quantity} ${depth(`uom.${entry.uom}`)}`).join(' + '),
         `${row.openLines}/${row.kitLines}`,
         row.oldestSentAt?.slice(0, 10) ?? '',
         row.daysOut ?? '',

@@ -274,7 +274,6 @@
     "city": "Città",
     "province": "Provincia",
     "country": "Paese",
-    "countryHint": "Due lettere: IT, FR, DE …",
     "contactName": "Chi riceve la merce",
     "phone": "Telefono",
     "notes": "Note per il corriere",
@@ -285,7 +284,8 @@
       "postalCode": "Scrivete il CAP.",
       "capIt": "Un CAP italiano ha 5 cifre.",
       "city": "Scrivete la città.",
-      "country": "Due lettere, per esempio IT.",
+      "country": "Scegliete il paese.",
+      "province": "Un indirizzo italiano ha la provincia: due lettere, per esempio MI.",
       "tooLong": "È troppo lungo."
     },
     "failed": {

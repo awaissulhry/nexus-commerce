@@ -273,14 +273,14 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
           {initialOf(name)}
         </span>
       )}
-      {/* The logo is decoration beside the name in text: the theme is the `.dark` class, the dark logo a second image. */}
+      {/* The logo says the name, so no text repeats it. The theme is the `.dark` class, the dark logo a second image. */}
       {brand?.logoUrl && (
         <>
-          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt="" />
-          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt="" />}
+          <img className={`fw-psi-logo${split ? ' for-light' : ''}`} src={brand.logoUrl} alt={name ?? ''} />
+          {split && <img className="fw-psi-logo for-dark" src={brand.logoDarkUrl!} alt={name ?? ''} />}
         </>
       )}
-      <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>
+      {!brand?.logoUrl && <span className="fw-psi-brand-name">{name ?? t('head.portal')}</span>}
     </div>
   )
 }
@@ -713,7 +713,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   // "Send a new code" counts down to an instant: drawn in the browser only (its words are the browser's clock).
   const browser = useInBrowser()
   const problem = model.code ?? null
-  const fieldHeld = model.offline ? t('code.offline') : problem?.kind === 'triedOut' ? t('code.triedOut') : problem?.kind === 'expired' ? t('code.expired') : held
+  const fieldHeld = model.offline ? t('code.offline') : problem?.kind === 'triedOut' ? t('code.triedOut') : problem?.kind === 'expired' ? t('code.expired') : problem?.kind === 'useLink' ? t('code.useLink') : held
   const busy = Boolean(model.busy || model.checking)
   // "I forgot my password": the code and the new password go together, by the button.
   const reset = screen.reset === true

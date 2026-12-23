@@ -105,8 +105,10 @@ export function creditable(invoice: Pick<CreditedInvoice, 'docType' | 'netTotal'
 }
 
 /** The causale: the reason, the words, the invoice it cites (art. 26). */
-export function creditCausale(reason: CreditReason, text: string | null | undefined, credited: { readonly number: string; readonly issueDate: BusinessDate }): string {
+export function creditCausale(reason: CreditReason, text: string | null | undefined, credited: { readonly number: string; readonly issueDate: BusinessDate }, abroad = false): string {
   const words = text && text.trim() !== '' ? ` - ${text.trim()}` : ''
+  // From a company outside Italy: the same words without the Italian law.
+  if (abroad) return `Credit note: ${CREDIT_REASON_WORDS[reason].en}${words} - invoice ${credited.number}`.slice(0, MAX_CAUSALE)
   return `Nota di credito: ${CREDIT_REASON_WORDS[reason].it}${words} - rif. fattura n. ${credited.number} del ${formatDateIt(credited.issueDate)} (art. 26 DPR 633/1972)`.slice(0, MAX_CAUSALE)
 }
 
@@ -125,14 +127,14 @@ export function creditNoteDraft(invoice: CreditedInvoice, ask: CreditAsk, reason
   const problems: Issue[] = []
   const state = creditStateProblem(invoice)
   if (state) return { draft: null, problems: [{ path: 'invoice', message: state }] }
-  const causale = creditCausale(reason, reasonText, { number: invoice.number!, issueDate: invoice.issueDate! })
+  const causale = creditCausale(reason, reasonText, { number: invoice.number!, issueDate: invoice.issueDate! }, invoice.summary.some((entry) => entry.treatment.kind === 'ABROAD'))
   const lines: CreditLine[] = []
   if (ask.mode === 'FULL') {
     if (invoice.creditedGross > 0) return { draft: null, problems: [{ path: 'body/full', message: `Part of invoice ${invoice.number} is credited already: credit the rest by an amount or by lines.` }] }
     for (const entry of invoice.summary) {
       const amount = invoice.priceBasis === 'GROSS' ? entry.taxable + entry.vat : entry.taxable
       if (amount <= 0) continue
-      lines.push({ core: { kind: 'GOODS', description: `Storno totale fattura n. ${invoice.number} del ${formatDateIt(invoice.issueDate!)}`, quantity: '1', unitPrice: money(amount, invoice.currency), vat: entry.treatment }, salesOrderLineId: null, size: null })
+      lines.push({ core: { kind: 'GOODS', description: entry.treatment.kind === 'ABROAD' ? `Credit of the whole invoice ${invoice.number}` : `Storno totale fattura n. ${invoice.number} del ${formatDateIt(invoice.issueDate!)}`, quantity: '1', unitPrice: money(amount, invoice.currency), vat: entry.treatment }, salesOrderLineId: null, size: null })
     }
     return { draft: { priceBasis: invoice.priceBasis, lines, causale }, problems }
   }
@@ -179,7 +181,7 @@ export function creditNoteDraft(invoice: CreditedInvoice, ask: CreditAsk, reason
   } else if (!treatments.some((entry) => treatmentKey(entry) === treatmentKey(vat!))) {
     return { draft: null, problems: [{ path: 'body/vatRatePct', message: `Invoice ${invoice.number} charged no line at this VAT: credit at one of its own treatments.` }] }
   }
-  const description = (ask.description?.trim() || `${CREDIT_REASON_WORDS[reason].it} su fattura n. ${invoice.number} del ${formatDateIt(invoice.issueDate!)}`).slice(0, MAX_DESCRIPTION)
+  const description = (ask.description?.trim() || (vat.kind === 'ABROAD' ? `${CREDIT_REASON_WORDS[reason].en}, invoice ${invoice.number}` : `${CREDIT_REASON_WORDS[reason].it} su fattura n. ${invoice.number} del ${formatDateIt(invoice.issueDate!)}`)).slice(0, MAX_DESCRIPTION)
   lines.push({ core: { kind: 'SERVICE', description, quantity: '1', unitPrice: money(ask.amount, invoice.currency), vat }, salesOrderLineId: null, size: null })
   return { draft: { priceBasis: ask.basis, lines, causale }, problems }
 }

@@ -67,9 +67,9 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     expect(page).toContain('sendPaymentNotice(api, id, body, keyFor(body))')
     expect(read('./money.ts')).toContain('/payment-notices')
     expect(toldOn({ notices: [{ id: 'n', stepId: 's', amount: 1, paidOn: '2026-11-20', state: 'OPEN' }, { id: 'm', stepId: 's', amount: 1, paidOn: '2026-11-25', state: 'OPEN' }, { id: 'x', stepId: 's', amount: 1, paidOn: '2026-11-26', state: 'RECORDED' }] }, 's')).toBe('2026-11-25')
-    expect(textOf(draw('po6-money'))).toContain('I paid: tell the factory…')
+    expect(textOf(draw('po6-money'))).toContain('I paid it: tell the factory')
     const told = textOf(draw('po6-money-told'))
-    expect(told).not.toContain('I paid: tell the factory…')
+    expect(told).not.toContain('I paid it: tell the factory')
     expect(told).toContain('You told the factory ·') // owb-po-lm4: the design's flag on the step ("You told the factory · <day>")
   })
 

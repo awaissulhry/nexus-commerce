@@ -8,7 +8,7 @@ import { DEFAULT_TAX_RULES_CONFIG, type TaxRulesConfig } from '../tax/rules'
 import { stampDutyFor } from '../tax/stamp-duty'
 import { ITALIAN_VAT_RATES } from '../tax/vat-rates'
 import { computeVat, type PriceBasis, type VatComputation } from '../tax/vat-summary'
-import { nonTaxable, taxable, type VatTreatment } from '../tax/vat-treatment'
+import { nonTaxable, taxable, taxedAbroad, type VatTreatment } from '../tax/vat-treatment'
 
 /**
  * The invoice core (B-W1-28; plan A1 §2.4 G, §2.5 "Invoice"; FIN-054, FIN-057, FIN-061, FIN-098, FIN-099), pure: the
@@ -84,7 +84,10 @@ export const MAX_CAUSALE = 2000
 
 // ---- VAT as a line stores it -------------------------------------------------------------------------------------
 
-/** A line's VAT as the InvoiceLine row keeps it: the rate ("22.00", "0.00"), and at 0 the Natura and its law. */
+/**
+ * A line's VAT as the InvoiceLine row keeps it: the rate ("22.00", "0.00"), and at 0 the Natura and its law. Of a company outside Italy:
+ * no Natura, and always the reason beside the rate (the words of a zero, or the name of the tax).
+ */
 export interface StoredVat {
   readonly vatRatePct: string
   readonly vatNature: string | null
@@ -95,6 +98,7 @@ export interface StoredVat {
 export function treatmentOf(vat: StoredVat): VatTreatment | null {
   const rate = parseDecimal(vat.vatRatePct)
   if (rate === null) return null
+  if (vat.vatNature === null && vat.vatLegalRef !== null && vat.vatLegalRef.trim() !== '') return rate.lt(0) || rate.gt(100) ? null : taxedAbroad(rate.toFixed(2), vat.vatLegalRef)
   if (rate.isZero()) {
     if (!isNaturaCode(vat.vatNature) || vat.vatLegalRef === null || vat.vatLegalRef.trim() === '') return null
     return nonTaxable(vat.vatNature, vat.vatLegalRef)
@@ -106,6 +110,7 @@ export function treatmentOf(vat: StoredVat): VatTreatment | null {
 
 /** How a treatment is stored on a line. */
 export function storedVatOf(treatment: VatTreatment): StoredVat {
+  if (treatment.kind === 'ABROAD') return { vatRatePct: treatment.rate, vatNature: null, vatLegalRef: treatment.reason }
   return treatment.kind === 'TAXABLE'
     ? { vatRatePct: new Dec(treatment.rate).toFixed(2), vatNature: null, vatLegalRef: null }
     : { vatRatePct: '0.00', vatNature: treatment.natura, vatLegalRef: treatment.legalReference }
@@ -215,9 +220,9 @@ export function computeInvoiceTotals(lines: readonly CoreLine[], basis: PriceBas
     basis,
   )
   const summary = vat.summary.map((row) => ({
-    rate: row.treatment.kind === 'TAXABLE' ? new Dec(row.treatment.rate).toFixed(2) : null,
+    rate: row.treatment.kind === 'NON_TAXABLE' ? null : new Dec(row.treatment.rate).toFixed(2),
     nature: row.treatment.kind === 'NON_TAXABLE' ? row.treatment.natura : null,
-    legalRef: row.treatment.kind === 'NON_TAXABLE' ? row.treatment.legalReference : null,
+    legalRef: row.treatment.kind === 'NON_TAXABLE' ? row.treatment.legalReference : row.treatment.kind === 'ABROAD' ? row.treatment.reason : null,
     taxable: minor(row.taxable, currency),
     vat: minor(row.vat, currency),
     rounding: minor(row.rounding, currency),

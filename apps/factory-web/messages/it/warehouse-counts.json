@@ -195,7 +195,7 @@
     "startFirst": "Avvia prima l'inventario: le righe si creano all'avvio.",
     "linesClosed": "Dopo l'invio le righe sono storia.",
     "cancelled": "È annullato.",
-    "posted": "Le differenze sono registrate: storna un movimento in Movimenti.",
+    "posted": "Le differenze sono registrate: storna un movimento in Storia.",
     "reasonFirst": "Scrivi prima il motivo (almeno 3 caratteri).",
     "pickReason": "Scegli prima un motivo.",
     "reasonDetail": "Questo motivo richiede una nota.",
@@ -212,6 +212,8 @@
     "start": "Avvia il conteggio",
     "submit": "Invia",
     "approve": "Approva",
+    "yes": "Sì, scrivilo nella giacenza",
+    "undo": "Annulla",
     "apply_one": "Applica {count} differenza",
     "apply_other": "Applica {count} differenze",
     "signOff": "Firma"
@@ -398,7 +400,7 @@
     "required": "Serve una seconda persona",
     "requiredYes": "Sì: oltre il limite, o un valore è sconosciuto",
     "requiredNo": "No: sotto il limite",
-    "reversal": "Una differenza registrata si storna movimento per movimento in Movimenti.",
+    "reversal": "Una differenza scritta torna indietro in Giacenze › Storia: tutto il conteggio, con un secondo sì se ne era servito uno.",
     "lines": "Righe contate",
     "differing": "Righe con differenze",
     "value": "Valore delle differenze",
@@ -481,7 +483,7 @@
       "move": "Movimento"
     },
     "total": "Valore totale delle differenze:",
-    "reversal": "Storna ogni movimento in Movimenti: un inventario applicato non si annulla in blocco.",
+    "reversal": "Per annullarlo: Giacenze › Storia riporta indietro tutto il conteggio. Se una seconda persona ha detto sì, serve anche qui il sì di una seconda persona.",
     "lockReason": "Perché entra nel mese bloccato in modo provvisorio",
     "lockReasonHint": "Il giorno dell'inventario è in un mese che la contabilità ha bloccato in modo provvisorio. L'amministrazione legge questo motivo con i movimenti."
   },
@@ -524,8 +526,8 @@
     "started": "Conteggio avviato: le quantità attese sono fissate.",
     "submitted": "Inviato: le differenze sono valorizzate.",
     "approved": "Approvato: le differenze possono essere applicate.",
-    "applied_one": "{count} movimento di inventario registrato.",
-    "applied_other": "{count} movimenti di inventario registrati.",
+    "applied_one": "{count} differenza è nella giacenza.",
+    "applied_other": "{count} differenze sono nella giacenza.",
     "signedOff": "Inventario {number} firmato: l'elenco valorizzato è congelato.",
     "cancelled": "Inventario {number} annullato.",
     "edited": "Squadra e nota salvate.",
@@ -536,7 +538,9 @@
     "reasons_one": "Motivo salvato per {count} riga.",
     "reasons_other": "Motivo salvato per {count} righe.",
     "found": "La merce trovata è una riga dell'inventario.",
-    "removed": "Riga {seq} rimossa."
+    "removed": "Riga {seq} rimossa.",
+    "back": "L'inventario {number} è annullato: la giacenza è come prima.",
+    "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede l'inventario {number}."
   },
   "problem": {
     "TOO_EARLY": "Un inventario di fine anno si avvia alla sua data o dopo.",
@@ -553,7 +557,7 @@
     "NOT_COUNTING": "L'inventario non è più in conteggio: rileggilo.",
     "NOT_SUBMITTED": "L'inventario non è inviato: rileggilo.",
     "NOT_DRAFT": "L'inventario è già avviato: rileggilo.",
-    "NOT_CANCELLABLE": "Le differenze sono registrate: storna un movimento in Movimenti.",
+    "NOT_CANCELLABLE": "Le differenze sono registrate: storna un movimento in Storia.",
     "SIGNED_OFF": "Già firmato: l'elenco valorizzato è congelato.",
     "NOT_APPLIED": "Si firma dopo aver applicato le differenze.",
     "NOT_YEAR_END": "Solo un inventario di fine anno ha elenco valorizzato e firma.",
