@@ -12,14 +12,16 @@ export const LIVE = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED'] as const
 
 /** One drawing of a line, as ./artwork.ts `artworkOf` gives it. */
 type Artwork = Awaited<ReturnType<typeof import('./artwork').artworkOf>>[number]
+/** `current`: no newer version of it is there. */
+type LineDrawing = Artwork & { readonly current: boolean }
 
 /**
  * gh-s1-reads (glitch hunt 12-07, F13): `artworkOf` for every line of an order at once — the same files in the same order, in three
  * queries (the quote lines they were made from, those lines on every version of their quote, the files) instead of up to three per
  * line on every order read (a 30-line order cost ≈ 90 queries on each page load, write answer and 30 s poll).
  */
-export async function orderLinesArtwork(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, Artwork[]>> {
-  const out = new Map<string, Artwork[]>()
+export async function orderLinesArtwork(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, LineDrawing[]>> {
+  const out = new Map<string, LineDrawing[]>()
   if (lines.length === 0) return out
   const quoteLineIds = [...new Set(lines.flatMap((line) => (line.quoteLineId ? [line.quoteLineId] : [])))]
   const quoteLines = quoteLineIds.length > 0 ? await db.quoteLine.findMany({ where: { id: { in: quoteLineIds } }, select: { id: true, seq: true, styleId: true, quoteVersion: { select: { quoteId: true } } } }) : []
@@ -41,7 +43,7 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
       status: { in: [...LIVE] },
       OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, ...(allUpstream.length > 0 ? [{ recordType: 'QuoteLine', recordId: { in: allUpstream } }] : [])],
     },
-    select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true },
+    select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true, supersededAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
   })
   for (const line of lines) {
@@ -58,6 +60,7 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
         createdAt: toUtcIso(file.createdAt),
         from: file.recordType === 'SalesOrderLine' && file.recordId === line.id ? ('LINE' as const) : ('QUOTE_LINE' as const),
         portal: file.visibility.includes('PARTNER'),
+        current: file.supersededAt === null,
       })),
     )
   }

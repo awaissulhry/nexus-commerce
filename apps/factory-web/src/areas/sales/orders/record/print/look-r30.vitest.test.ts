@@ -32,7 +32,7 @@ describe('owr-s3-24 — the two notes are the design\'s note (office.js:160, :16
     expect(body(modelOf('ready'))).not.toContain('is-warn')
     // The yes was for the picture before: said the same way, and it stops nothing either.
     const before = body(modelOf('design-before'))
-    expect(before).toContain('The customer said yes to the picture before this one.')
+    expect(before).toContain('The customer was asked about the picture before this one.')
     expect(before).not.toContain('did not approve the design yet')
   })
 

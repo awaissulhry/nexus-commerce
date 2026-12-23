@@ -133,7 +133,7 @@ const sendOf = (page: Page): Locator => windowOf(page).getByRole('button', { nam
 
 export default defineStage({
   proves:
-    'the brand’s one draft order, keyboard only: its Designer starts it in its own words and reads no price, presses Send and reads who sends it, asks the factory designer in the draft’s conversation (the office-only note mentions the designer); its Buyer opens the same draft and sends it; nothing of Brand Beta on any page',
+    'the brand’s one draft order, keyboard only: its Designer starts it in its own words and reads no price, asks by name who may send it, asks the factory designer in the draft’s conversation (the office-only note mentions the designer); its Buyer opens the same draft and sends it; nothing of Brand Beta on any page',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -232,18 +232,19 @@ export default defineStage({
       await expect.poll(rowsOfProduct, { timeout: 60_000, message: 'ONE row of the grid shows the draft’s line' }).toHaveLength(1)
       // M-CP-2: no price anywhere — no price column in the whole grid (to its right edge), no Your price header, no amount, no currency in
       // the window.
-      const send = sendOf(page)
-      await seen(send, 60_000)
+      // Who fills an order and may not send it asks who may, by name: "Send to the factory" is not there for them.
+      const ask = win.getByRole('button', { name: OR('draftPage.askSend', { names: BRAND_ALPHA.portalPerson.name }), exact: true })
+      await seen(ask, 60_000)
+      await expect(sendOf(page)).toHaveCount(0)
       await expectNoMoney(grid, 'Brand Alpha’s Designer')
       await expect(grid.getByRole('columnheader', { name: LG('col.yourPrice') })).toHaveCount(0)
       expect(await win.innerText(), 'no money on the Designer’s draft').not.toMatch(/€|\bEUR\b/)
-      // owr-s2-6 (P6; plan.md wins over R5 — moved on purpose, was "Send held, aria-disabled"): Send is PRESSABLE for one who may not
-      // order; the press says who sends it in the window's line ("Only a colleague who may order sends it: …", or "ask your admin"),
-      // and nothing is sent — never the greyed held button, never by a cell.
-      await expect(send).not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
-      await keyOn(send)
-      const saidPrefix = OR('draftPage.sendHeldNone').split(':')[0]!
-      await seen(win.getByText(new RegExp(`^${escape(saidPrefix)}`)).first(), 60_000)
+      // The press tells her, and nothing goes to the factory; pressed again, it says that she has it already, and she is told once.
+      await expect(ask).not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
+      await keyOn(ask)
+      await seen(win.getByText(OR('draftPage.asked', { names: BRAND_ALPHA.portalPerson.name }), { exact: true }).first(), 60_000)
+      await keyOn(ask)
+      await seen(win.getByText(OR('draftPage.askedAlready', { names: BRAND_ALPHA.portalPerson.name }), { exact: true }).first(), 60_000)
       expect(((await flow.read(sales.page, `/sales/order-requests/${id}`)).request as { status: string }).status, 'the Designer’s press sends nothing').toBe('DRAFT')
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Designer: the draft')
       await flow.shot(page, 'cp-draft-designer')
@@ -277,6 +278,7 @@ export default defineStage({
     await flow.step('3 · the Buyer opens the same draft (keyboard only), reads its Your price column, and sends it to the factory', async () => {
       const buyer = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       const { page } = buyer
+      // (That she reads the ask in her bell is proven on the API, sales/portal-ordering/draft-files: no program writes bells on this stack.)
       await buyer.go(`/orders/new?draft=${draftId}`)
       // owb-po-f4b: the same window on the same draft — its Subject holds the Designer's words whole.
       const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })

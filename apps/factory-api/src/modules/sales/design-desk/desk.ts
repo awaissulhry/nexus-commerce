@@ -28,7 +28,9 @@ import { basketNameOfCode } from '../../production/baskets/name'
 import { openBasketPicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
+import { currentPictures } from '../orders/floor-picture'
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the step shown
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // session 6 (N22): THE rule of a file that shows prices
 
@@ -208,6 +210,8 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       .filter((row) => DESK_STATES.has(row.status) && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
       .slice(0, ASKED_MAX)
+    // Nobody can say yes to a design that was changed since: the office asks again.
+    const changed = await openAboutBefore(client, approvals)
     // The words of the change, for a card this reader has (the designer's wall left the others out above).
     const changeOf = (row: (typeof designRows)[number]): string | null => (row.status === 'REFUSED' || row.status === 'APPROVED_WITH_CHANGES' ? row.answer : null)
     const orderOf = new Map(orders.map((order) => [order.id, order]))
@@ -246,8 +250,11 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).
     // What a designer handed over goes before it: the order's picture may be the one the customer refused.
     const handed = designsSomewhere(actor) ? new Map<string, string>() : await handedOverFiles(client, [...orderIds, ...requests.map((request) => request.id)])
+    // Of a picture with versions the newest goes to the customer.
+    const newest = await currentPictures(client, [...handed.values(), ...orders.flatMap((order) => order.pictureFileId ?? []), ...requests.flatMap((request) => request.pictureFileId ?? [])])
     const sendOf = (order: { readonly id: string; readonly pictureFileId: string | null; readonly language: string }) => {
-      const pictureFileId = handed.get(order.id) ?? order.pictureFileId
+      const chosen = handed.get(order.id) ?? order.pictureFileId
+      const pictureFileId = chosen === null ? null : (newest.get(chosen) ?? chosen)
       return pictureFileId ? { pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null
     }
     // owr-s1-r5-3 (P office.js:84 `send` on every help / change card): a Draft / Sent order's send — its own picture, its customer's language.
@@ -334,13 +341,13 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         // owr-s1-r5-3: a Draft / Sent order's own design request — its card names the request (record REQUEST; `orderId` is its id).
         const request = approval.recordType === REQUEST_RECORD ? requestOf.get(approval.recordId) : undefined
         if (request) {
-          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, companyId: request.companyId, language: languageOf(request.party.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: request.number ?? '', subject: typedFor(actor, request, request.subject), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, companyId: request.companyId, language: languageOf(request.party.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: request.number ?? '', subject: typedFor(actor, request, request.subject), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status, changed: changed.has(approval.id),
             party: { code: request.party.code, name: nameOf(request.party) }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null, ...workingOn(request.id) }]
         }
         const orderId = designRecords.orderOf(approval) // owr-s1-r5-2
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
-        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, companyId: order.companyId, language: languageOf(order.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, companyId: order.companyId, language: languageOf(order.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status, changed: changed.has(approval.id),
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
           party: { code: order.party.code, name: nameOf(order.party) }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null, ...workingOn(order.id) }]
       }),

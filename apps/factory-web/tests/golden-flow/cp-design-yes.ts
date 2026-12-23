@@ -33,6 +33,7 @@ const F = words('order-record-flow')
 const BW = words('before-work')
 const DC = words('designer-contact')
 const PO = words('portal-orders')
+const AN = words('portal-answers') // the one window of every yes
 const RP = words('record-picture')
 const DW = words('order-draft') // the portal's order window: its Subject and "Send to the factory" (cp-portal-draft's)
 const LG = words('lines-grid') // session 2: THE lines grid — a row's tick, "Take out {count}" in its bar
@@ -178,12 +179,17 @@ export default defineStage({
       await buyer.go(`/orders/requests/${set.id}`)
       await seen(page.getByText(PO('look.notice.design')).first(), 60_000)
       await press(page.getByRole('button', { name: PO('look.notice.lookDesign') }).first())
-      const win = page.getByRole('dialog', { name: PO('designWindow.title') })
+      // The one window of every yes: the whole file, who signs, one press; for ten seconds it can be taken back, then the factory has it.
+      const win = page.getByRole('dialog', { name: new RegExp(`${escape(AN('window.titleOne', { name: '' }))}$`) })
       await seen(win, 30_000)
-      await seen(win.getByText(MOCKUP.name, { exact: true }).first(), 60_000) // what the office sent: the mockup, named
-      await win.getByLabel(new RegExp(`^${escape(PO('designWindow.name'))}`)).fill(BRAND_ALPHA.portalPerson.name)
-      await press(win.getByRole('button', { name: PO('designWindow.yes') }))
-      await seen(page.getByText(PO('designWindow.done.APPROVED')).first(), 60_000)
+      await expect(win.locator(`[aria-label*="${MOCKUP.name}"], [title*="${MOCKUP.name}"]`).or(win.getByText(MOCKUP.name)).first(), 'what the office sent: the mockup, named').toBeAttached({ timeout: 60_000 })
+      await expect(win.locator('canvas, img').first(), 'the file itself').toBeVisible({ timeout: 60_000 })
+      await seen(win.getByText(AN('window.signedMade', { name: BRAND_ALPHA.portalPerson.name }), { exact: true }))
+      const open = async () => ((await flow.read(sales.page, `/approvals-out?recordType=PortalOrderRequest&recordId=${set.id}`)).requests as Json[]).find((request) => request.kind === 'ARTWORK')!.status as string
+      await press(win.getByRole('button', { name: new RegExp(`^${escape(AN('window.yesOne'))}\\b`) }), 60_000)
+      await seen(page.getByText(new RegExp(`^${escape(AN('said.yes', { count: 1 })).split('\\.')[0]!}`)).first(), 60_000)
+      expect(await open(), 'the factory hears nothing while the yes can be taken back').toBe('OPEN')
+      await expect.poll(open, { timeout: 60_000, message: 'then the factory has the yes' }).toBe('APPROVED')
       await expect(page.getByText(PO('look.notice.design'))).toHaveCount(0, { timeout: 60_000 })
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Buyer: its Sent order and the design window')
       await flow.shot(page, 'design-yes-customer-yes')
