@@ -149,7 +149,12 @@ export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; a
         {/* owr-s2-36 step 3 (W-14f; the prototype focuses the field on open): the DS window's `[data-autofocus]` takes the first focus. */}
         <Input value={model.text} maxLength={CLAIM_TEXT_MAX} placeholder={t('textPh')} aria-label={t('textAria')} onChange={(event) => actions.onText?.(event.target.value)} data-autofocus="true" />
       </Field>
-      {typeof model.here === 'boolean' ? <CheckboxCard title={t('here')} description={t(model.here ? 'hereYes' : 'hereNo')} checked={model.here} selected={model.here} onChange={(event) => actions.onHere?.(event.target.checked)} /> : null}
+      {typeof model.here === 'boolean' ? (
+        <>
+          <CheckboxCard title={t('here')} description={t('hereYes')} checked={model.here} selected={model.here} onChange={(event) => actions.onHere?.(event.target.checked)} />
+          {model.here ? null : <p className="fw-claim-note">{t('hereNo')}</p>}
+        </>
+      ) : null}
       {model.photos ?? null}
       {model.failed ? <Banner tone="danger" title={model.failed} /> : null}
     </div>
