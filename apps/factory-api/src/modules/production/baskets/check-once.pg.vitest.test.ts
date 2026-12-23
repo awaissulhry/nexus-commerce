@@ -1167,6 +1167,7 @@ describe('who checks one basket after the other types the PIN once in ten minute
     await later(3)
     expect(await checkUntil()).not.toBeNull()
     expect(await asked(three, WITHOUT)).toEqual(PIN_ASKED)
+    expect(await asked(three, { notMakerStatement: true })).toEqual(PIN_ASKED)
     expect(await asked(four, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })).toEqual(PIN_ASKED)
     expect((await bench.get('/people/myday')).status).toBe(403)
   })
