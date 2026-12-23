@@ -90,7 +90,8 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
       ['account', 'nav.account'],
     ])
     const invoices = portalNavFor({ can: roleCan('supplier-invoices'), kinds: ['SUPPLIER'], everyPage: true })
-    expect(invoices.areas.map((area) => area.id)).toEqual(['home', 'supplier-documents', 'profile'])
+    // Who sees no order has our claims as a row of their own.
+    expect(invoices.areas.map((area) => area.id)).toEqual(['home', 'work', 'supplier-documents', 'profile'])
     expect(portalNavFor({ can: () => false, kinds: ['CUSTOMER'], everyPage: true }).areas).toEqual([])
     expect(portalNavFor({ can: everything, kinds: [], everyPage: true }).areas).toEqual([])
   })
@@ -155,7 +156,7 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     // B-TH-222: a customer's request opens its own page (its true state and its thread).
     // B-TH-253: a project opens its own page for every kind that has projects (customer, supplier, workshop); never a guest.
     // gh-c (glitch hunt C12): an approval opens Waiting for you on it; a declaration we ask opens Documents › We ask for.
-    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SubcontractOrder', 'AgreedPrice', 'Package', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'ApprovalRequest', 'SupplierDeclarationRequest', 'Project'])
+    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SupplierClaim', 'SubcontractOrder', 'AgreedPrice', 'Package', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'ApprovalRequest', 'SupplierDeclarationRequest', 'Project'])
     for (const kind of ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'] as const) expect(recordPageOf([kind], 'ApprovalRequest', 'a1')).toBe('/waiting?decide=a1')
     expect(recordPageOf(['GUEST'], 'ApprovalRequest', 'a1')).toBeNull()
     expect(recordPageOf(['SUPPLIER'], 'SupplierDeclarationRequest', 'd1')).toBe('/documents#requested')
@@ -217,7 +218,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
   // What is to pay is for who sees payments (Finance, the Admin): "Money & papers"; the others have "Papers" at the same address.
   const customerFull = ['home:nav.home', 'orders:nav.orders', 'products:nav.products', 'people:nav.people', 'documents:nav.moneyPapers', 'account:nav.account']
   const supplierOrders = ['home:nav.home', 'work:nav.purchaseOrders', 'deliveries:nav.deliveries', 'supplier-documents:nav.documents', 'profile:nav.profile']
-  const supplierPapers = ['home:nav.home', 'supplier-documents:nav.documents', 'profile:nav.profile']
+  const supplierPapers = ['home:nav.home', 'work:nav.claims', 'supplier-documents:nav.documents', 'profile:nav.profile']
   const workshop = ['home:nav.home', 'work:nav.jobs', 'supplier-documents:nav.documents', 'profile:nav.profile']
 
   it('every role of every kind: its areas, none with a count key (owr-s1-19)', () => {
@@ -275,7 +276,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
     // Design portal.frame bottom-bar: "Supplier: Home · Orders (or Jobs) · Deliveries · Documents + More (Profile)"; the DS bar turns a
     // More of one row into a fifth tab (bottomBarModel: a sheet with one row is a wasted tap); Sign out is in the person menu.
     expect(asSigned('supplier-orders')).toMatchObject({ tabs: ['home', 'work', 'deliveries', 'supplier-documents', 'profile'], more: [] })
-    expect(asSigned('supplier-invoices')).toMatchObject({ tabs: ['home', 'supplier-documents', 'profile'], more: [] })
+    expect(asSigned('supplier-invoices')).toMatchObject({ tabs: ['home', 'work', 'supplier-documents', 'profile'], more: [] })
     expect(asSigned('subcontractor-jobs')).toMatchObject({ tabs: ['home', 'work', 'supplier-documents', 'profile'], more: [] })
     expect(asSigned('guest-accountant')).toMatchObject({ tabs: ['home', 'accounting'], more: [] })
   })
@@ -285,7 +286,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
     expect(asSigned('customer-buyer').keys).toEqual({ h: '/', o: '/orders', p: '/production', d: '/documents' })
     expect(asSigned('customer-finance').keys).toEqual({ h: '/', o: '/orders', d: '/documents' })
     expect(asSigned('customer-designer').keys).toEqual({ h: '/', o: '/orders' }) // owb-b7: its Orders area opens the list (F-CP-152: New order before)
-    expect(asSigned('supplier-invoices').keys).toEqual({ h: '/', d: '/documents' })
+    expect(asSigned('supplier-invoices').keys).toEqual({ h: '/', o: '/orders/claims', d: '/documents' })
     expect(asSigned('subcontractor-jobs').keys).toEqual({ h: '/', o: '/jobs', d: '/documents' })
     expect(asSigned('guest-accountant').keys).toEqual({ h: '/', d: '/accounting' })
   })

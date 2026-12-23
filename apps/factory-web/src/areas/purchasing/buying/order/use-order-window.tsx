@@ -199,6 +199,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
             orders: [],
             always: null,
             askedBy: null,
+            replacement: null,
           }))
         const days = order.lines.map((line) => line.needDate).sort()
         change((current) => ({
@@ -361,5 +362,6 @@ function handLine(thing: OrderThing, quantity: string, comma: boolean): WindowLi
     orders: [],
     always: null,
     askedBy: null,
+    replacement: null,
   }
 }

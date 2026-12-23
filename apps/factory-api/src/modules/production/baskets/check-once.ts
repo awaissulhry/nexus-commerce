@@ -137,7 +137,7 @@ interface Looked {
 async function reached(caller: CommandCaller, context: Inspector, bundleId: string): Promise<{ readonly bundle: BundleRow; readonly header: FinalHeader }> {
   const bundle = await caller.withClient((db: Reader) => readBundle(db, bundleId))
   if (!bundle || (context.audience === 'floor' && bundle.siteId !== context.siteId)) throw new NotFoundError(NOT_A_BASKET_WORDS)
-  const header = await finalWorkOrder(caller, bundle.workOrderId, QUALITY_GARMENTS_RELEASE, NOT_A_BASKET_WORDS)
+  const header = await finalWorkOrder(caller, bundle.workOrderId, QUALITY_GARMENTS_RELEASE, NOT_A_BASKET_WORDS, 'UNKNOWN')
   if (context.audience === 'floor') {
     const view = await readBasket(caller, bundle.id)
     if (view.restricted !== null) throw new NotFoundError(NOT_A_BASKET_WORDS)
@@ -407,7 +407,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
 
 /** What the press did, with who can clear what the release waits for. The labels go on the printer after the commit (a resend: once). */
 async function answerOf(caller: CommandCaller, context: Inspector, passed: Passed, replayed: boolean): Promise<PassAndReleaseAnswer> {
-  const header = await finalWorkOrder(caller, passed.workOrderId, QUALITY_GARMENTS_RELEASE, NOT_A_BASKET_WORDS)
+  const header = await finalWorkOrder(caller, passed.workOrderId, QUALITY_GARMENTS_RELEASE, NOT_A_BASKET_WORDS, 'UNKNOWN')
   let problem: string | null = null
   if (passed.printed.length > 0 && passed.printerId !== null) {
     const { printer } = await pressPrinter(caller, header, passed.printerId).catch(() => ({ printer: null }))

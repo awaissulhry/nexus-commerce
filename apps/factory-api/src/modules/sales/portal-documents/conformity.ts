@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { classificationOf } from '@nexus/factory-domain/product/compliance/rules'
@@ -60,7 +61,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
   const tenant = await library.reader.inTenant(async (client) => {
     const revisions = await frozenRevisions(client, [...new Set(own.lines.map((line) => line.workOrderId))])
     const styleIds = [...new Set(own.orderLines.map((line) => line.styleId))]
-    const styles = await readStyles(client, styleIds)
+    const styles = await namedFor(client, await readStyles(client, styleIds), library.reader.locale)
     // B-TH-035 (WALL-G16): a certificate held by another brand is never shown — neither cited nor covering.
     const cited = citedIds.length === 0 ? [] : await client.certificate.findMany({ where: { AND: [{ id: { in: citedIds } }, heldByCompanyOr(partyId)] }, select: CERTIFICATE_SELECT })
     const covering = await coveringCertificates(client, styleIds, partyId)

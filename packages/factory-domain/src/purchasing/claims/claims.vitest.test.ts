@@ -146,6 +146,8 @@ describe("the claim's mail: the goods, the reason, the remedy — never a price"
     expect(mail.body.startsWith('Hello,')).toBe(true)
     expect(mail.body).toContain('we report a problem with the goods of delivery GR-2026-0003, order PO-2026-0012')
     expect(mail.body).toContain('We ask you to replace the goods.')
+    // One point at the end, also when the office typed one.
+    expect(claimMail({ ...base, language: 'en', reason: { label: 'Quality defect', note: 'Scratches across the hides. ' } }).body).toContain('Reason: Quality defect: Scratches across the hides.\n')
     const own = claimMail({ ...base, language: 'en', message: '  Please call me.  ' })
     expect(own.body).toBe('Dear Anna Rossi,\n\nPlease call me.\n\nKind regards')
   })

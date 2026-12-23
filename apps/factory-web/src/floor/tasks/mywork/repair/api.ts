@@ -52,6 +52,8 @@ const scanAnswer = z.object({
     goodQuantity: z.number(),
     scrapQuantity: z.number(),
     version: z.number(),
+    /** Absent: an office that does not say it yet. */
+    toQuality: z.boolean().optional(),
     row: row.nullable(),
   }),
   replayed: z.boolean(),

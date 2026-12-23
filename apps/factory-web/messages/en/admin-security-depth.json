@@ -421,6 +421,7 @@
     "noCode": "It only lowers rights: no fresh code is asked.",
     "save": "Save role",
     "saved": "Saved",
+    "done": "The role is saved.",
     "yes": "Allowed",
     "no": "Not allowed",
     "seen": "Seen",

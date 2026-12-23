@@ -148,6 +148,8 @@
     "another": "Another thing from {supplier}",
     "typeThing": "Type a name or a code",
     "notSold": "not bought from them before",
+    "replacement": "New ones were asked from {supplier} for bad goods. If you order it too, it comes twice.",
+    "replacementHidden": "New ones were asked for, for bad goods. If you order it too, it comes twice.",
     "noThing": "No material with this name.",
     "changeOnOrder": "Change the lines on the order",
     "noPrice_one": "{things} goes without a price. The paper says “price as agreed”.",

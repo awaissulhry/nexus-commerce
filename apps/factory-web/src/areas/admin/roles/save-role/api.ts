@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { GRAINS, roleSchema } from '../../shared/api'
+import { GRAINS, roleSchema, stillShowsSchema } from '../../shared/api'
 import type { RoleReview } from './model'
 
 /**
@@ -33,10 +33,10 @@ export interface RoleChange {
 export const reviewRole = (api: ApiClient, roleId: string, change: RoleChange) => api.post(`/auth/roles/${encodeURIComponent(roleId)}/review`, { body: change, schema: reviewSchema })
 
 export const saveRole = (api: ApiClient, roleId: string, body: RoleChange & { version: number }) =>
-  api.request('PATCH', `/auth/roles/${encodeURIComponent(roleId)}`, { body, schema: roleSchema, idempotencyKey: newIdempotencyKey() })
+  api.request('PATCH', `/auth/roles/${encodeURIComponent(roleId)}`, { body, schema: roleSchema.extend({ stillShows: stillShowsSchema }), idempotencyKey: newIdempotencyKey() })
 
 export const archiveRole = (api: ApiClient, roleId: string, body: { version: number; reason: string }) =>
-  api.post(`/auth/roles/${encodeURIComponent(roleId)}/archive`, { body, schema: roleSchema, idempotencyKey: newIdempotencyKey() })
+  api.post(`/auth/roles/${encodeURIComponent(roleId)}/archive`, { body, schema: roleSchema.extend({ stillShows: stillShowsSchema }), idempotencyKey: newIdempotencyKey() })
 
 export const restoreRole = (api: ApiClient, roleId: string, body: { version: number }) =>
   api.post(`/auth/roles/${encodeURIComponent(roleId)}/restore`, { body, schema: roleSchema, idempotencyKey: newIdempotencyKey() })

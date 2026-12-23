@@ -1,0 +1,156 @@
+{
+  "state": {
+    "loading": "Caricamento…",
+    "retry": "Riprova",
+    "WAITS_YOU": "Aspetta voi",
+    "YOU_SAID_YES": "Avete detto sì",
+    "YOU_SAID_NO": "Avete detto no",
+    "CLOSED": "Chiuso"
+  },
+  "tabs": {
+    "label": {
+      "orders": "Ordini e reclami",
+      "jobs": "Lavorazioni e reclami"
+    },
+    "orders": "Ordini",
+    "jobs": "Lavorazioni",
+    "claims": "Reclami"
+  },
+  "asked": {
+    "CREDIT": "Chiediamo una nota di credito",
+    "REPLACEMENT": "Chiediamo merce nuova"
+  },
+  "list": {
+    "title": "Reclami",
+    "which": "Quali reclami",
+    "show": {
+      "waiting": "Aspettano voi",
+      "open": "Aperti",
+      "all": "Tutti"
+    },
+    "none": {
+      "waiting": "Nessun reclamo aspetta voi",
+      "open": "Nessun reclamo aperto",
+      "all": "Nessun reclamo"
+    },
+    "noneBody": "Quando qualcosa non va nella merce che avete mandato, lo leggete qui e rispondete.",
+    "andMore_one": "e un'altra",
+    "andMore_other": "e altre {count}",
+    "order": "ordine {number}",
+    "more": "Questi sono i {count} più recenti.",
+    "failed": "I reclami non si sono caricati",
+    "failedBody": "Riprovate. Niente è perso."
+  },
+  "claim": {
+    "title": "Reclamo {number}",
+    "messages": "Messaggi sul reclamo {number}",
+    "whatIsWrong": "Che cosa non va",
+    "lines": "La merce",
+    "sent": "Inviato il",
+    "delivery": "Vostro DDT",
+    "numberDay": "{number} del {day}",
+    "order": "Nostro ordine",
+    "openOrder": "Apri l'ordine {number}",
+    "goods": "La merce",
+    "goodsBack": "Torna da voi",
+    "goodsBackOn": "Torna da voi con il nostro DDT {number}",
+    "yourCode": "vostro codice {code}",
+    "ourCode": "nostro codice {code}",
+    "yourLot": "vostro lotto {lot}",
+    "yourHide": "vostra pelle {hide}",
+    "saidAt": "Avete risposto il {at}.",
+    "quote": "«{words}»",
+    "missing": "Questo reclamo non c'è",
+    "missingBody": "È stato ritirato, o non è per la vostra azienda.",
+    "toList": "Tutti i reclami",
+    "failed": "Il reclamo non si è caricato"
+  },
+  "stands": {
+    "waits": {
+      "CREDIT": "Vi chiediamo una nota di credito",
+      "REPLACEMENT": "Vi chiediamo merce nuova"
+    },
+    "again": "Abbiamo letto la vostra risposta e ve lo chiediamo di nuovo",
+    "credit": "Ci mandate una nota di credito",
+    "newGoods": "Mandate merce nuova",
+    "newGoodsBy": "Mandate merce nuova entro il {day}",
+    "no": "Avete detto no. Lo leggiamo e vi scriviamo",
+    "closed": "Questo reclamo è chiuso"
+  },
+  "files": {
+    "title": "Foto e documenti",
+    "papers": "Documenti",
+    "pictures": "Foto",
+    "picture": "Foto",
+    "openPicture": "Foto {n} di {count}, apri",
+    "letter": "La nostra lettera di reclamo (PDF)",
+    "yours": "da voi",
+    "checking": "in controllo",
+    "problem": {
+      "type": "Solo PDF e foto",
+      "empty": "Questo file è vuoto",
+      "size": "Troppo grande: 15 MB al massimo",
+      "checking": "Ancora in controllo. Toglietelo, o riprovate tra un minuto"
+    }
+  },
+  "answer": {
+    "title": "La vostra risposta",
+    "go": "Rispondi",
+    "CREDIT": "Sì, una nota di credito",
+    "REPLACEMENT": "Sì, merce nuova…",
+    "NO": "No…",
+    "hint": "Avete 10 secondi per annullare. Una domanda? Scrivetela nei messaggi.",
+    "soon": "La vostra risposta parte tra pochi secondi",
+    "going": "La vostra risposta sta partendo…",
+    "mayNot": "Potete leggere questo reclamo. Risponde un collega che può approvare.",
+    "askAdmin": "Potete leggere questo reclamo. Per rispondere, chiedete a {names}."
+  },
+  "window": {
+    "title": {
+      "REPLACEMENT": "Sì, merce nuova",
+      "NO": "No"
+    },
+    "lead": {
+      "REPLACEMENT": "Diteci entro quando ci arriva.",
+      "NO": "Diteci perché. Lo leggiamo e vi scriviamo."
+    },
+    "by": "Ci arriva entro il",
+    "why": "Perché no",
+    "words": "Qualche parola, se volete",
+    "files": "Foto o documenti, se volete",
+    "filesHint": "PDF o foto, {count} al massimo",
+    "picked": "Che cosa parte con la risposta",
+    "back": "Indietro",
+    "sending": "Invio…",
+    "send": {
+      "REPLACEMENT": "Invia: merce nuova",
+      "NO": "Invia: no"
+    },
+    "missing": {
+      "by": "Scegliete il giorno",
+      "past": "Scegliete oggi o un giorno dopo",
+      "words": "Diteci perché"
+    },
+    "badFile": "Un file non può partire. Toglietelo, o riprovate",
+    "lostFile": "Un file non è partito. La vostra risposta è ancora qui: riprovate"
+  },
+  "soon": {
+    "CREDIT": "La vostra risposta parte: sì, una nota di credito",
+    "REPLACEMENT": "La vostra risposta parte: sì, merce nuova entro il {day}",
+    "NO": "La vostra risposta parte: no",
+    "undone": "Annullata. Non l'abbiamo ricevuta",
+    "late": "Troppo tardi: abbiamo già la vostra risposta"
+  },
+  "held": {
+    "preview": "Questa è un'anteprima: niente viene inviato",
+    "offline": "Nessuna connessione"
+  },
+  "problem": {
+    "lost": "Non sappiamo se la vostra risposta è partita. Riprovate: parte una volta sola",
+    "answered": "Questo reclamo ha già una risposta o è cambiato. Ecco come sta ora",
+    "gone": "Questo reclamo non c'è più",
+    "mayNot": "Non potete rispondere ai reclami. Chiedete al vostro amministratore",
+    "words": "Non abbiamo letto la vostra risposta. Guardatela e inviatela di nuovo",
+    "left": "La vostra risposta al reclamo non è partita. Aprite il reclamo e rispondete di nuovo"
+  }
+}

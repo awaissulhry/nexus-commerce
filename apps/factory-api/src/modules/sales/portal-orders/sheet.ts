@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { orderDepartmentsOf, type OrderDepartment } from './departments' // owb-po-lms1 (item 12); owr-s2-21: + the type
 import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the Draft and Sent rows' bar, every department to come
@@ -224,8 +225,8 @@ export async function orderProducts(app: FastifyInstance, request: FastifyReques
   })
   const ids = [...new Set([...own, ...(await inquiryStyleIds(request, companyId))])]
   if (ids.length === 0) return []
-  const styles = await reader.inTenant((client) =>
-    client.style.findMany({ where: { id: { in: ids }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] }),
+  const styles = await reader.inTenant(async (client) =>
+    namedFor(client, await client.style.findMany({ where: { id: { in: ids }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] }), reader.locale),
   )
   return styles.map((style) => ({ value: style.id, label: `${style.code} · ${style.name}` }))
 }

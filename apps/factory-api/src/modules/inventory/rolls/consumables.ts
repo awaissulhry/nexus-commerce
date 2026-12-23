@@ -11,7 +11,8 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { readReservations } from '../../planning/inputs'
-import { readPurchases, readStock } from '../../planning/store'
+import { thereAt } from '../../planning/readiness/there'
+import { readPurchases } from '../../planning/store'
 import { assertMayWrite, contextOf, mayWrite, readMaterial } from '../../product/materials/store'
 import { officeContextOf, siteFor } from '../ledger/access'
 import { fixed } from '../stock/read-kit'
@@ -71,7 +72,8 @@ export async function listConsumables(caller: CommandCaller, query: ConsumablesQ
     })
     const itemIds = items.map((item) => item.id)
     const planning = itemIds.length ? await client.itemPlanning.findMany({ where: { siteId: site.id, itemId: { in: itemIds } }, select: { id: true, itemId: true, itemColourId: true, method: true, minStock: true, maxStock: true, version: true } }) : []
-    const stock = await readStock(client, site.id, itemIds)
+    // Good, or only waiting for its check: what is bad or put aside is not there (as on "To buy").
+    const onHandOf = await thereAt(client, site.id, itemIds)
     const purchases = await readPurchases(client, site.id, itemIds)
     const reservations = (await readReservations(client, site.id, itemIds)).filter((row) => row.demandOpen)
     const colourIds = [...new Set(planning.flatMap((row) => (row.itemColourId ? [row.itemColourId] : [])))]
@@ -81,7 +83,6 @@ export async function listConsumables(caller: CommandCaller, query: ConsumablesQ
     // A row per item (every colour together) and one per colour the site keeps its own levels for.
     const sum = (entries: readonly { itemId: string; itemColourId: string | null; quantity: Decimal }[], itemId: string, colourId: string | null | 'all') =>
       entries.filter((entry) => entry.itemId === itemId && (colourId === 'all' || entry.itemColourId === colourId)).reduce((total, entry) => total.plus(entry.quantity), ZERO)
-    const onHandOf = stock.map((entry) => ({ itemId: entry.itemId, itemColourId: entry.itemColourId, quantity: new Dec(entry.quantity) }))
     const onOrderOf = purchases.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, quantity: new Dec(line.openQuantity.toString()) }))
     const reservedOf = reservations.map((row) => ({ itemId: row.itemId, itemColourId: row.itemColourId, quantity: new Dec(row.open) }))
     const rows = items.flatMap((item) => {

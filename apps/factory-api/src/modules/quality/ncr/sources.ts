@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { CLASS_RANK, type DefectClass, type QualityStage } from '@nexus/factory-domain/quality/defects/rules'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { FROM_DEFAULTS, holdDefaults, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
+import { FROM_DEFAULTS, holdDefaults, NCR_LIMITS, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readSiteStock } from '../../inventory/issue/store'
 import { readSubjects } from '../holds/store'
@@ -379,7 +379,8 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
       siteId: line.siteId,
       title: `Returned: ${line.description}`,
       titleParts: parts('RETURN_LINE', { description: line.description, rma: rma?.number ?? '' }),
-      description: [line.reasonNote, line.conditionNote].filter(Boolean).join(' ') || null,
+      // The report prints the description, and people send the report on: the inspector's own note stands beside the link, for the office.
+      description: line.reasonNote || null,
       foundOn: line.inspectedAt ?? line.receivedAt,
       quantityAffected: text(new Dec(line.quantity)),
       uom: 'PCS',
@@ -387,7 +388,7 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
       colourwayId: orderLine?.colourwayId ?? null,
       size: line.size,
       serial: line.serial,
-      links: [{ recordType: 'ReturnAuthorisation', recordId: line.returnId, note: `Line ${line.seq}` }],
+      links: [{ recordType: 'ReturnAuthorisation', recordId: line.returnId, note: `Line ${line.seq}${line.conditionNote ? `: ${line.conditionNote}` : ''}`.slice(0, NCR_LIMITS.note) }],
     }
   },
   Complaint: async (db, id) => {

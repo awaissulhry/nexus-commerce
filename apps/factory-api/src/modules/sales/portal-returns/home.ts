@@ -28,7 +28,7 @@ export const RETURN_COUNTS: HomeSource = Object.freeze<HomeSource>({
     const quality = can(reader.actor, PORTAL_COMPLAINTS_VIEW, reader.place)
     if (!sees && !quality) return { 'returns.open': null, 'returns.waiting_for_you': null, 'returns.complaints_open': null }
     return reader.inTenant(async (db) => {
-      const cases = sees ? await listCases(db, reader.place, { seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now }) : null
+      const cases = sees ? await listCases(db, reader.place, { seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now, locale: reader.locale }) : null
       const complaints = quality ? (await readComplaints(db, reader.place)).filter((row) => row.status !== 'CLOSED').length : null
       return {
         'returns.open': cases ? cases.filter((item) => item.open).length : null,

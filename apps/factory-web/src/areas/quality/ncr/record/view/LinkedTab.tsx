@@ -29,8 +29,9 @@ export function LinkedTab({ model, record, words, actions }: { model: NcrRecordM
     if (!note) return '—'
     const decision = /^Decision (\d+)$/.exec(note)
     if (decision) return r('linked.noteDecision', { seq: decision[1]! })
-    const line = /^Line (\d+)$/.exec(note)
-    return line ? r('linked.noteLine', { seq: line[1]! }) : note
+    // "Line 10", or with what the inspector wrote of it: "Line 10: …".
+    const line = /^Line (\d+)(:[^]*)?$/.exec(note)
+    return line ? `${r('linked.noteLine', { seq: line[1]! })}${line[2] ?? ''}` : note
   }
   const hrefOf = (link: Pick<NcrLink, 'recordType' | 'recordId' | 'label'>) => recordHref(model.prefix, { type: link.recordType, id: link.recordId, label: link.label })
 

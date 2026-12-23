@@ -10,7 +10,9 @@ import type { Page } from '@playwright/test'
  * It answers one sentence for each fault, none when the page is right.
  */
 export const phoneFaults = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    // A window that is still coming in lies over the page before it is seen: what moves comes to rest first.
+    await Promise.all(document.getAnimations().map((one) => (one.effect?.getComputedTiming().endTime === Infinity ? null : one.finished.catch(() => null))))
     const width = window.innerWidth
     const height = window.innerHeight
     const faults: string[] = []

@@ -1,4 +1,5 @@
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -255,7 +256,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   // The tenant's names of the customer's own label and our own collection only (the brand wall), and whether the factory works on
   // a Sent order's design (a yes/no: never a style id reaches the portal).
   const tenant = await reader.inTenant(async (client) => {
-    const styles = styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, productType: true, brandPartyId: true } }) : []
+    const styles = styleIds.length > 0 ? await namedFor(client, await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, productType: true, brandPartyId: true } }), reader.locale) : []
     const allowed = styles.map((style) => style.id)
     const colourways = colourwayIds.length > 0 && allowed.length > 0 ? await client.colourway.findMany({ where: { id: { in: colourwayIds }, styleId: { in: allowed } }, select: { id: true, name: true } }) : []
     const started = sentIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: sentIds }, partyId }, select: { id: true, styleIds: true } }) : []
@@ -284,8 +285,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId }), { orderIds, requestIds })
     const notes = new Map([...fromRequests].reverse().flatMap((row) => (row.salesOrderId ? [[row.salesOrderId, row.note] as const] : [])))
     const named = new Set(allowed)
-    const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id))
-    const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)))
+    const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id), reader.locale)
+    const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)), reader.locale)
     const leathers = new Map([...orderLeathers, ...requestLeathers].map(([lineId, leather]): [string, string] => [lineId, leather.name]))
     const told = { choices: await leatherChoicesOf(client, allowed), inWork: await linesInWork(client, own.orderLines.map((line) => line.id)) }
     return { told, styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }

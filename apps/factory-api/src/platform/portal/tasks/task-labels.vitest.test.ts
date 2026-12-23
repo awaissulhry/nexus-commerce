@@ -123,7 +123,9 @@ function fake(): { client: FactoryClient; reads: Read[] } {
       return (tables[name] ?? []).filter((row) => args.where.id.in.includes(row.id) && (args.where.partyId === undefined || row.partyId === args.where.partyId))
     },
   })
-  return { client: Object.fromEntries(Object.keys(tables).map((name) => [name, table(name)])) as unknown as FactoryClient, reads }
+  // No order's gate waits for these rounds (./sample-label.ts ordersOfRounds): a round reads its own words.
+  const orderGate = { findMany: async (args: { where: Read['where'] }) => (reads.push({ table: 'orderGate', where: args.where }), []) }
+  return { client: { ...Object.fromEntries(Object.keys(tables).map((name) => [name, table(name)])), orderGate } as unknown as FactoryClient, reads }
 }
 
 let made = 0
@@ -207,19 +209,19 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     const roundOfB = asked(AP.roundOfB, 'Campione · SR-2026-0020 · Prototipo · giro 1')
     const { client, reads } = fake()
     const labels = await partnerTaskLabelsOf(client, A, [round, swatch, roundOfB])
-    expect(labels.get(round.id)).toEqual({ words: { it: 'Campione · SR-2026-0012 · Pre-produzione · giro 2', en: 'Sample · SR-2026-0012 · Pre-production · round 2' }, yours: null, detail: null, approval: 'SAMPLE' })
+    // A round says what it is; our own number of it is never the customer's.
+    expect(labels.get(round.id)).toEqual({ words: { it: 'Campione · Pre-produzione · giro 2', en: 'Sample · Pre-production · round 2' }, yours: null, detail: { it: 'Pre-produzione · giro 2', en: 'Pre-production · round 2' }, approval: 'SAMPLE' })
     expect(labels.get(swatch.id)).toEqual({ words: { it: 'Tessuto · JKT-RACE · tessuto LIN-200 GRY', en: 'Fabric · JKT-RACE · fabric LIN-200 GRY' }, yours: null, detail: null, approval: 'FABRIC' })
     // The Italian reads as the task keeps it (the adapters' own words); the English has no Italian word.
-    expect(labels.get(round.id)!.words.it).toBe(round.recordLabel)
     expect(labels.get(swatch.id)!.words.it).toBe(swatch.recordLabel)
     expect(`${labels.get(round.id)!.words.en} ${labels.get(swatch.id)!.words.en}`).not.toMatch(/Campione|giro|Pre-produzione|Tessuto|tessuto/)
-    // BRAND WALL: B's round is never read for A (the round and the swatch are asked for by A's party only): A's request that names
-    // it keeps the words it was asked with, the kind's name in each language.
-    expect(labels.get(roundOfB.id)).toEqual({ words: { it: 'Campione · SR-2026-0020 · Prototipo · giro 1', en: 'Sample · SR-2026-0020 · Prototipo · giro 1' }, yours: null, detail: null, approval: 'SAMPLE' })
+    // BRAND WALL: B's round is never read for A (the round and the swatch are asked for by A's party only): A's request that names it says only what
+    // kind of thing it is, in each language.
+    expect(labels.get(roundOfB.id)).toEqual({ words: { it: 'Campione', en: 'Sample' }, yours: null, detail: null, approval: 'SAMPLE' })
     for (const table of ['approvalRequest', 'sampleRound', 'sampleSwatch']) expect(reads.find((read) => read.table === table)!.where.partyId, table).toBe(A)
-    // The office reads the same words (these records keep one label for every reader), with no party to keep to.
+    // The office reads our number too; a swatch has one label for every reader.
     const office = await officeTaskLabelsOf(fake().client, [round, swatch])
-    expect(office.get(round.id)).toEqual(labels.get(round.id)!.words)
+    expect(office.get(round.id)).toEqual({ it: round.recordLabel, en: 'Sample · SR-2026-0012 · Pre-production · round 2' })
     expect(office.get(swatch.id)).toEqual(labels.get(swatch.id)!.words)
   })
 

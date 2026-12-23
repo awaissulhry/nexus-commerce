@@ -10,6 +10,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { NotInAccessHere, saveText, useOffline } from '../orders/parts'
 import { fetchJob, fetchJobs, isJobChip, sendJobAct, type JobChip, type JobRow, type JobsRead } from './api'
+import { NS as CLAIMS_NS } from '../claims/model'
+import { useClaimsTab } from '../claims/use-tab'
 import { listBandOf } from './band'
 import { ACCEPT_DRAFT, acceptBody, acceptHeld, DECLINE_DRAFT, declineBody, declineHeld, jobHref, jobsCsv, kitDayOf, listQuery, NS, personHeld, writeProblem, type PersonFacts, type Words } from './model'
 import { useJobWords } from './words'
@@ -26,7 +28,7 @@ import { JobsListView } from './view/JobsListView'
  */
 export function SupplierJobsPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words']}>
+    <WithMessages namespaces={[NS, 'ds-words', CLAIMS_NS]}>
       <JobsContainer />
     </WithMessages>
   )
@@ -206,20 +208,24 @@ function JobsContainer() {
 
   const onNewChip = chip === 'NEW' || (chip === null && read?.chip === 'NEW')
   const accepting = rows.filter((row) => row.nextStep === 'ACCEPT')
+  const tabs = useClaimsTab('jobs')
   usePortalBand(
     allowed && state !== 'forbidden'
-      ? listBandOf({
-          t,
-          locale,
-          asOf: read?.asOf ?? null,
-          toAccept: read?.counts.toAccept ?? 0,
-          onNewChip,
-          acceptHeld: words.say(personHeld(facts, 'accept')),
-          rows: rows.length,
-          onAccept: () => (accepting.length === 1 ? openAccept(accepting[0]!) : openBulk(accepting.map((row) => row.id))),
-          onNewJobs: () => go('NEW', ''),
-          onExport: () => exportRows(null),
-        })
+      ? {
+          tabs,
+          ...listBandOf({
+            t,
+            locale,
+            asOf: read?.asOf ?? null,
+            toAccept: read?.counts.toAccept ?? 0,
+            onNewChip,
+            acceptHeld: words.say(personHeld(facts, 'accept')),
+            rows: rows.length,
+            onAccept: () => (accepting.length === 1 ? openAccept(accepting[0]!) : openBulk(accepting.map((row) => row.id))),
+            onNewJobs: () => go('NEW', ''),
+            onExport: () => exportRows(null),
+          }),
+        }
       : { title: t('list.title') },
   )
 

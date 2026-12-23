@@ -173,6 +173,15 @@ describe('the rules of the screen', () => {
   })
   // ── end B-TH-224 ──
 
+  it('a supplier’s answer to a claim opens the claim and says who, which and what comes, in both languages', () => {
+    const answered = { ...base, record: { type: 'SupplierClaim', id: 'c1', label: 'CLM-2026-0004' }, params: { supplier: 'Seed Tannery' }, actor: null, people: {}, anchor: null }
+    expect(openAddress(answered as never, OFFICE_PAGES)).toBe('/purchasing/claims/c1')
+    const said = (locale: 'en' | 'it', key: string) => sentenceWords({ ...answered, messageKey: `notifications.claims.${key}` } as never, createTranslator(locale, CATALOGUE[locale]['home-notifications']!), locale)
+    expect(said('en', 'credit')).toBe('Seed Tannery says yes to claim CLM-2026-0004: a credit note comes')
+    expect(said('en', 'replacement')).toBe('Seed Tannery says yes to claim CLM-2026-0004: new goods come')
+    expect(said('it', 'no')).toBe('Seed Tannery non accetta il reclamo CLM-2026-0004: leggi perché, poi decidi')
+  })
+
   it('the keys: e done, h snooze, m mute, ⇧E mark all read; writes held offline or while one is sent', () => {
     expect(pageKey({ key: 'e', shiftKey: false })).toBe('done')
     expect(pageKey({ key: 'E', shiftKey: true })).toBe('allRead')

@@ -311,7 +311,7 @@
     "noReturns": "Your role cannot list returns",
     "batchHint": "As printed on the label.",
     "words": "What happened, in the customer's words",
-    "wordsHint": "Write it as the customer said it; quality triages it.",
+    "wordsHint": "Write it as the customer said it; quality triages it. The customer reads this text.",
     "channel": "How it came in",
     "receivedOn": "Received on",
     "now": "Now",

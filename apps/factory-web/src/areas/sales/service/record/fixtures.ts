@@ -2,7 +2,7 @@ import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { CaseRecord } from '../api'
 import { actionsFor, BUSINESS_CASE, canFor, CLOSED_CASE, CONSUMER_CASE, CONTACTS, CUSTOMERS, inShell, LINK_FOUND, LINKS, MAILS, ME, PEOPLE, PREFIX, REASONS, recordOf, RIDER_CASE, ROWS, TODAY, type RoleCase } from '../demo/fixtures'
-import { caseDraftOf, coverDraftOf, emptyReturnDraft, repairDraftOf, type RecordTab } from '../model'
+import { caseDraftOf, coverDraftOf, emptyReturnDraft, BLANK_CASE_REPAIR, type RecordTab } from '../model'
 import type { RecordDialog, ServiceRecordModel } from './view-model'
 import { ServiceRecordView } from './view/ServiceRecordView'
 // ---- B-TH-259: the case's made-up docked thread (RecordFrame beside every tab) ----
@@ -103,7 +103,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'unlink', label: 'Unlink the order', model: dialog({ ...CONSUMER_CASE, links: LINKS }, { kind: 'unlink', linkId: LINKS[1]!.id, busy: false, notice: null }, 'linked') },
     { id: 'actions', label: 'Linked records & actions: repair, return, remake, credit — each says what it creates', model: base(CONSUMER_CASE, 'linked') },
     { id: 'actions-rider', label: 'Linked records & actions for a rider’s case: held — name the customer first', model: base(RIDER_CASE, 'linked') },
-    { id: 'repair', label: 'Make repair: the case’s problem goes with it', model: dialog(CONSUMER_CASE, { kind: 'repair', draft: repairDraftOf(CONSUMER_CASE), busy: false, notice: null }, 'linked') },
+    { id: 'repair', label: 'Make repair: the case’s problem goes with it', model: dialog(CONSUMER_CASE, { kind: 'repair', draft: BLANK_CASE_REPAIR, busy: false, notice: null }, 'linked') },
     { id: 'return-remake', label: 'Make RMA for a remake: the reason and the fit', model: dialog(CONSUMER_CASE, { kind: 'return', draft: { ...emptyReturnDraft('REMAKE'), reasonCode: 'WRONG_SIZE' }, reasons: { items: REASONS, problem: null }, busy: false, notice: null }, 'linked') },
     { id: 'return-no-shipment', label: 'Make RMA held: the garment did not leave on a shipment we know', model: dialog(recordOf(ROWS[1]!), { kind: 'return', draft: emptyReturnDraft('RETURN'), reasons: { items: REASONS, problem: null }, busy: false, notice: null }, 'linked') },
     { id: 'made-repair', label: 'Receipt: a repair opened and linked (Open it)', model: base({ ...CONSUMER_CASE, links: LINKS.slice(0, 1) }, 'linked', { notice: { key: 'repair.done', params: { number: 'DEMO-REP-0002' }, tone: 'success', link: { href: `${PREFIX}/sales/returns/repairs/demo`, label: { key: 'repair.open', params: { number: 'DEMO-REP-0002' } } } } }) },

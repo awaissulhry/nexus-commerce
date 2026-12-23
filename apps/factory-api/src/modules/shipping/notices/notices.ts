@@ -1,3 +1,4 @@
+import { productNamesIn, type ReaderLocale } from '../../../platform/portal/product-name'
 import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -48,9 +49,10 @@ async function noticeFactsOf(db: Reader, shipment: ShipmentHeader) {
   return { parcels, manualTrackingNumber: extra?.manualTrackingNumber ?? null, switchOn: settings?.customerNoticeOn === true, sentBefore: sent > 0 }
 }
 
-/** The parcels as the mail lists them: tracking number, carrier page and contents (style, colour, sizes). */
-async function noticeParcelsOf(db: Reader, shipmentId: string, parcels: readonly { id: string; seq: number; trackingNumber: string | null; trackingUrl: string | null; carrierParcelId: string | null; manualTrackingNumber: string | null; manualTrackingUrl: string | null }[]): Promise<NoticeParcel[]> {
+/** The parcels as the mail lists them, each product by the name its reader knows: tracking number, carrier page and contents (style, colour, sizes). */
+async function noticeParcelsOf(db: Reader, shipmentId: string, parcels: readonly { id: string; seq: number; trackingNumber: string | null; trackingUrl: string | null; carrierParcelId: string | null; manualTrackingNumber: string | null; manualTrackingUrl: string | null }[], language: ReaderLocale): Promise<NoticeParcel[]> {
   const { lines } = await readContents(db, shipmentId)
+  const names = await productNamesIn(db, [...new Set(lines.map((line) => line.workOrderSize.workOrder.style.id))], language)
   return parcels.map((parcel) => {
     const own = lines.filter((line) => line.parcelId === parcel.id || (line.parcelId === null && parcels.length === 1))
     const groups = new Map<string, { style: string; colour: string; sizes: Map<string, number> }>()
@@ -58,7 +60,7 @@ async function noticeParcelsOf(db: Reader, shipmentId: string, parcels: readonly
       const style = line.workOrderSize.workOrder.style
       const colour = line.workOrderSize.colourway
       const key = `${style.code}\u0000${colour.code}`
-      const group = groups.get(key) ?? { style: `${style.code} ${style.name}`, colour: colour.name, sizes: new Map<string, number>() }
+      const group = groups.get(key) ?? { style: `${style.code} ${names.get(style.id) ?? style.name}`, colour: colour.name, sizes: new Map<string, number>() }
       group.sizes.set(line.size, (group.sizes.get(line.size) ?? 0) + line.quantity)
       groups.set(key, group)
     }
@@ -183,18 +185,18 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
           identity = await sendingIdentity(tx, current.companyId, null, 'CONVERSATION')
         }
         const from = fromLine(identity, request.sender ? { name: request.sender.name, email: request.sender.email } : null)
-        const parcels = await noticeParcelsOf(tx, current.id, facts.parcels)
         const mails: Array<{ readonly outboundId: string; readonly email: string; readonly text: string }> = []
         for (const recipient of going) {
+          const locale = noticeLocaleOf(recipient.language, words.partyLanguage, words.order?.language)
           const mail = noticeMail({
-            locale: noticeLocaleOf(recipient.language, words.partyLanguage, words.order?.language),
+            locale,
             companyName: words.companyName,
             shipmentNumber: current.number,
             customerRef: words.customerRef, // B-OP-042
             carrierName: current.carrierName,
             manualTrackingNumber: facts.manualTrackingNumber,
             expectedDeliveryAt: current.status === 'SHIPPED' ? current.expectedDeliveryAt : null,
-            parcels,
+            parcels: await noticeParcelsOf(tx, current.id, facts.parcels, locale),
           })
           const outboundId = newId()
           await tx.emailOutbound.create({
