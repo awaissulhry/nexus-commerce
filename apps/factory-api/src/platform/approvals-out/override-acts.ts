@@ -93,7 +93,7 @@ export async function decideForPartyInCommand(
   adapterFor(current)
   // The record moved on (a newer revision, decided meanwhile), or its design was changed since: nothing is decided for the party.
   const held = await officeHeldOf(tx, current)
-  if (held) refuse({ code: 'HELD', message: held })
+  if (held) refuse(held)
   // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — passed with the reason the order carries
   // (the route's, or the second person's task's preview); the audit rows of this command keep it (`overridden`).
   await passChecks(tools, decideForChecks(kind), order.override ?? null)
