@@ -10,7 +10,7 @@ import type { Order } from '../../../api'
 import { dayInstant, promiseHeld, readOnlyOnPage, type Phrase } from '../../../model' // F-OP-104: promiseHeld; F-OO-141: Read-only sees no moves (the band's rule)
 import { amendHeld } from '../../../daily-model' // F-OP-104
 import { NAMESPACE as DEPTH } from '../../../depth/model'
-import { readOf } from '../../overview/model'
+import { readOf, stepsThroughOf } from '../../overview/model'
 import { leftAtOf, planSaysOf, planTagged, planWarns, promiseRowOf, type PlanSays } from '../../overview/dates' // walk #11: planTagged; owr-buildc-f5 (row 14): leftAtOf
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { useSearchParams } from 'next/navigation'
@@ -221,7 +221,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
               ))}
             </ul>
           ) : null}
-          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} />
+          <ShipSteps life={lifeOfOrder(order, model.flow.legs).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} through={order.status === 'PARTLY_SHIPPED' ? stepsThroughOf(order) : null} />
         </>
       ) : (
       <div className="fw-so-dates-grid">

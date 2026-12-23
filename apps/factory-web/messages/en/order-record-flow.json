@@ -42,6 +42,8 @@
   },
   "mockup": {
     "alt": "The mockup of {number}",
+    "approvedTitle": "The approved design is on no line yet",
+    "approvedSub": "Attach its page to its line: only then does the page print.",
     "noneTitle": "No mockup yet",
     "noneSub": "An A4 PDF, a JPG or a PNG. It can come later.",
     "attach": "Attach a mockup"
@@ -166,6 +168,7 @@
       "words": "The design and the pattern can start."
     },
     "stopAsk": "You may not decide this. Ask a person who may.",
+    "stopAskWho": "You may not decide this. Ask {who}.",
     "size": {
       "title": "Line {line} · Which size?",
       "words": "The customer wrote “{words}”. That is not one of our sizes.",
@@ -936,6 +939,7 @@
       "CONFIRMED": "Confirmed",
       "PRINTED": "Printed",
       "IN_PRODUCTION": "In production",
+      "part": "{step}: {count} of {of}",
       "QUALITY": "Quality check",
       "PACKED": "Packed",
       "SHIPPED": "Shipped"

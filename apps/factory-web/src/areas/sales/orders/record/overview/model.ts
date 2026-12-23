@@ -455,6 +455,27 @@ export function partlyGoneOf(progress: { readonly ordered: number; readonly ship
   return still > 0 ? { left: progress.shipped, still, here: progress.released > progress.shipped ? 'READY' : 'MAKING' } : null
 }
 
+/** How many pieces are through each of the last steps, of how many. */
+export interface StepsThrough {
+  readonly QUALITY: number
+  readonly PACKED: number
+  readonly SHIPPED: number
+  readonly of: number
+}
+/**
+ * An order of which only some pieces left: a step is done when all its pieces are through it, and says how many are until then. What Quality
+ * released; what left, with what stands on a packed shipment (not while another one is still open: nobody knows then how many are packed).
+ */
+export function stepsThroughOf(order: { readonly progress: Parameters<typeof partlyGoneOf>[0] & { readonly planned?: number | null | undefined }; readonly chain: { readonly shipments: readonly { readonly status: string }[] } }): StepsThrough | null {
+  const gone = partlyGoneOf(order.progress)
+  if (!gone || gone.left === 0) return null
+  const of = gone.left + gone.still
+  const open = order.chain.shipments.filter((shipment) => shipment.status === 'DRAFT' || shipment.status === 'PACKED')
+  const packed = open.length > 0 && open.every((shipment) => shipment.status === 'PACKED') ? (order.progress.planned ?? 0) : 0
+  const most = (count: number): number => Math.min(of, Math.max(gone.left, count))
+  return { QUALITY: most(order.progress.released), PACKED: most(gone.left + packed), SHIPPED: gone.left, of }
+}
+
 /**
  * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
  * for — each once: the print itself is not counted beside the points that stop it, nor a missing price or the sizes that come later twice.
@@ -582,7 +603,7 @@ export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: s
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
   const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, /* who reads no money is not told of a payment */ deposits: page.can.price === false ? null : (order.chain?.depositRequests ?? null), locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
   const card = waitingCardOf(rows, read, page.page?.waits.rows ?? null) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }
