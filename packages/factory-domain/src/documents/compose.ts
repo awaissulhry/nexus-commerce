@@ -440,10 +440,10 @@ function piecesOf(lines: readonly DocumentLine[], language: DocumentLanguage): s
   const byUnit = new Map<string, Decimal>()
   for (const line of lines) {
     if (line.counts === false) continue
-    const unit = isPieceUnit(line.uom) ? '' : unitShort(line.uom, language)
+    const unit = isPieceUnit(line.uom) ? '' : line.uom.trim().toUpperCase()
     byUnit.set(unit, (byUnit.get(unit) ?? new Dec(0)).plus(new Dec(line.quantity)))
   }
-  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unit}` : ''}`).join(' + ')
+  return [...byUnit].map(([unit, sum]) => `${formatQuantity(sum.toFixed(4), language)}${unit ? ` ${unitShort(unit, language, sum.toFixed(4))}` : ''}`).join(' + ')
 }
 
 function referenceFacts(input: DocumentInput, words: DocumentWords, look = false): ComposedFact[] {
