@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission, ScopeSet } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission, type ScopeSet } from '@nexus/factory-domain/core/permissions'
 import { SHEET_TYPES } from '@nexus/factory-domain/imports/job'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -57,17 +57,19 @@ const STYLES: Permission[] = ['product.styles.view', 'product.styles.manage']
 interface Person {
   readonly permissions: readonly Permission[]
   readonly companies: ScopeSet
+  readonly parties?: readonly string[]
 }
 const PEOPLE: Record<string, Person> = {
   product: { permissions: [...STYLES, ...IMPORTS, 'audit.read'], companies: 'all' },
   companyOne: { permissions: [...STYLES, ...IMPORTS], companies: [companyA] },
+  oneCustomer: { permissions: [...STYLES, ...IMPORTS], companies: 'all', parties: [newId()] },
   viewer: { permissions: ['product.styles.view'], companies: 'all' },
   planner: { permissions: ['workorders.view'], companies: 'all' },
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, person]) => {
-    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: 'all' }
+    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: 'all', parties: person.parties ?? 'all' }
     return [key, { audience: 'office', tenantId: tenant, actorId: IDS[key]!, grants: [grant] }]
   }),
 )
@@ -96,8 +98,8 @@ beforeAll(async () => {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [IDS[key], tenant, `${key}@example.com`, key])
     await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, grains) VALUES ($1, $2, $3, $4, $5, '{}')`, [roleId, tenant, `custom.${key.toLowerCase()}`, key, person.permissions])
     await admin(
-      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day')`,
-      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies],
+      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, $7, now() - interval '1 day')`,
+      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies, person.parties ?? []],
     )
   }
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
@@ -232,6 +234,11 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     expect(style.name).toBe('Giacca Touring Demo')
     const started = (await call('product', 'GET', `/product/commerce-import/jobs/${job.id}`)).json()
     expect(started.styles).toMatchObject([{ code: 'DEMO-TOUR', started: false, skus: 1 }])
+  })
+
+  it('a code answers its style, whatever customer that is of: a person kept to some customers starts no such import', async () => {
+    const refused = await start('oneCustomer', csv(['Any;Column', 'x;y']))
+    expect([refused.statusCode, refused.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]])
   })
 
   it('refuses in words: past development, a SKU on another cell, a size no scale holds, a tenant-wide job by a one-company person', async () => {

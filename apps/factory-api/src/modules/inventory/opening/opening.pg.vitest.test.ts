@@ -451,6 +451,9 @@ describe('who may import, and the tenant, company and site walls', () => {
     expect([one.statusCode, one.json().error.message]).toEqual([403, none.json().error.message])
     const { jobs } = await ok('importer', 'GET', `/inventory/opening/summary?siteId=${A.siteA1}`)
     expect((await call('oneCustomer', 'GET', `/imports/${jobs[0].id}`)).statusCode).toBe(404)
+    // Nor starts one of their own: a line of before answers its material, lot and place.
+    const start = await call('oneCustomer', 'POST', '/imports', { importerKey: 'inventory.opening', companyId: A.companyA, file: { originalName: 'made-up.csv', contentType: 'text/csv', sizeBytes: 3, sha256: 'a'.repeat(64) } })
+    expect([start.statusCode, start.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: one.json().error.message }]])
   })
 
   it('another tenant sees nothing of it: not the reports, the summary, the jobs; its own import never reaches tenant A', async () => {
