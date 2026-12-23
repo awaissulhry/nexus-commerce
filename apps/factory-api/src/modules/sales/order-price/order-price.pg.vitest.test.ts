@@ -1,4 +1,4 @@
-import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
+import { PAPER_AFTER_YES_WORDS, SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { pricesToldOf } from './told'
 import { priceYesOpen } from '../orders-depth/approval'
@@ -1029,6 +1029,36 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       }
     })
 
+    it('more pieces refused, then taken out again: what they said yes to needs no second yes; a question taken back is asked again', async () => {
+      const orderId = await confirmed(await sentOrder('Made-up suits, more and less again', 1))
+      const [line] = await linesNow(orderId)
+      const rule = newId()
+      await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: every order', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u."tenantId" = $2 AND u.email LIKE 'sam.sales%'`, [rule, world.tenantId, world.companyA, JSON.stringify({ combinator: 'and', rows: [] })])
+      const pieces = (quantity: number) => amend(orderId, { askCustomer: false, lines: [{ id: line!.id, sizes: [{ size: '50', quantity }] }] })
+      try {
+        await amend(orderId, { askCustomer: false, lines: [{ id: line!.id, unitPrice: '4500' }] })
+        await decide(orderId, 'approve')
+        await pieces(5)
+        await decide(orderId, 'reject')
+        // Other pieces after a no are another question; the ones they said yes to are none.
+        await pieces(4)
+        expect([(await yesTasks(orderId)).length, await says(orderId)]).toEqual([1, 'WAITS'])
+        await decide(orderId, 'reject')
+        await pieces(2)
+        expect([await yesTasks(orderId), await says(orderId)]).toEqual([[], null])
+        await pieces(6)
+        await as(owner, 'POST', `/sales/orders/${orderId}/approval/withdraw`, {})
+        expect([await yesTasks(orderId), await says(orderId), (await as(owner, 'GET', `/sales/orders/${orderId}/approval`)).may.ask]).toEqual([[], 'WAITS', true])
+        await as(owner, 'POST', `/sales/orders/${orderId}/approval`, {}, 201)
+        expect((await yesTasks(orderId)).length).toBe(1)
+        expect((await as(owner, 'POST', `/sales/orders/${orderId}/approval`, {}, 409)).error.message).toContain('already')
+        await decide(orderId, 'approve')
+        expect(await says(orderId)).toBeNull()
+      } finally {
+        await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+      }
+    })
+
     it('a rule that names no number asks again when the sum goes up: every order, and every order of one customer', async () => {
       const [{ code }] = (await admin<{ code: string }>('SELECT code FROM "Party" WHERE id = $1', [world.p1])) as [{ code: string }]
       for (const rows of [[], [{ id: 'r1', field: 'customerCode', operator: 'eq', value: code }]]) {
@@ -1108,7 +1138,9 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         const money = await as(buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
         const [row] = ((await as(buyer, 'GET', '/portal/sales-orders')).items as Json[]).filter((entry) => entry.id === orderId)
         const prices = ((await as(buyer, 'GET', '/portal/pricing/prices')).orders as Json[]).find((entry) => entry.id === orderId)!
-        return { lines, net: order.order.netAmount as number, list: row!.netAmount as number, total: money.totals.order as number, prices: (prices.lines as Json[]).map((line) => line.factory.price as string | null), text: JSON.stringify([order, money, row, prices]) }
+        const again = await as(buyer, 'GET', `/portal/reorder/orders/${orderId}`)
+        const rules_ = await as(buyer, 'GET', `/portal/sales-orders/${orderId}/change-requests/rules`)
+        return { lines, net: order.order.netAmount as number, list: row!.netAmount as number, total: money.totals.order as number, prices: (prices.lines as Json[]).map((line) => line.factory.price as string | null), again: (again.lines as Json[]).map((line) => line.unitPriceThen as string | null), fee: rules_.cancelFee, text: JSON.stringify([order, money, row, prices, again, rules_]) }
       }
       const before = await page()
       expect([before.lines, before.net, before.list]).toEqual([[[100, false, 20_000], [110, false, 22_000]], 42_000, 42_000])
@@ -1139,6 +1171,74 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       }
     })
 
+    describe('the price the customer knows is the one just before the change that waits, never an older one', () => {
+      const theirPage = async (orderId: string) => {
+        const order = await as(buyer, 'GET', `/portal/sales-orders/${orderId}`)
+        return { lines: (order.lines as Json[]).map((line) => (line.priceToFollow ? 'to come' : Number(line.unitPrice))), sizes: (order.lines as Json[]).map((line) => (line.sizes as Json[]).map((size) => (size.unitPrice === null ? null : Number(size.unitPrice)))), net: order.order.netAmount as number }
+      }
+
+      it('a price lowered earlier stays lowered, and a first price that stood on their page for weeks stays there; after a no too', async () => {
+        const orderId = await confirmed(await sentOrder('Made-up suits, lowered last month', 3))
+        const lineIds = (await linesNow(orderId)).map((line) => line.id)
+        await priced(orderId, ['100', '110', '120'], true)
+        await answer((await asksOn(orderId)).at(-1)!.id, 'APPROVED')
+        await amend(orderId, { askCustomer: false, lines: lineIds.map((id, index) => (index === 0 ? { id, unitPrice: '90' } : { id })) })
+        // The third one had no price, and got its first one without a question.
+        await toFollow([lineIds[2]!])
+        await priced(orderId, ['90', '110', '115'], false)
+        const before = await theirPage(orderId)
+        expect(before.lines).toEqual([90, 110, 115])
+        const rules = await amountRules(false)
+        try {
+          await amend(orderId, { askCustomer: true, lines: lineIds.map((id, index) => (index === 1 ? { id, unitPrice: '5000' } : { id })) })
+          expect(await theirPage(orderId)).toEqual(before)
+          await decide(orderId, 'reject')
+          expect(await theirPage(orderId)).toEqual(before)
+          // Refused, then a price nobody has to say yes to: that one is on their page, and it is the one they know when the next question comes.
+          await amend(orderId, { askCustomer: false, lines: lineIds.map((id, index) => (index === 1 ? { id, unitPrice: '105' } : { id })) })
+          expect((await theirPage(orderId)).lines).toEqual([90, 105, 115])
+          await amend(orderId, { askCustomer: false, lines: lineIds.map((id, index) => (index === 0 ? { id, unitPrice: '6000' } : { id })) })
+          expect((await theirPage(orderId)).lines).toEqual([90, 105, 115])
+        } finally {
+          await rules.off()
+        }
+      })
+
+      it('a size with a new price of its own, and a charge: neither is there before our yes, both are after it', async () => {
+        const orderId = await confirmed(await sentOrder('Made-up suits, one size dearer', 1))
+        const [line] = await linesNow(orderId)
+        await amend(orderId, { askCustomer: false, lines: [{ id: line!.id, unitPrice: '100' }] })
+        const before = await theirPage(orderId)
+        const rules = await amountRules(false)
+        try {
+          await amend(orderId, { askCustomer: true, lines: [{ id: line!.id, sizes: [{ size: '50', quantity: 2, unitPrice: '3000' }] }] })
+          expect(await theirPage(orderId)).toEqual(before)
+          await as(owner, 'POST', `/sales/orders/${orderId}/charges`, { version: await orderVersion(orderId), label: 'Made-up: express work', amount: '777' })
+          expect(await theirPage(orderId)).toEqual(before)
+          await decide(orderId, 'approve')
+          const after = await theirPage(orderId)
+          expect([after.sizes[0], after.net]).toEqual([[3000], 677_700])
+        } finally {
+          await rules.off()
+        }
+      })
+
+      it('no confirmation is made or sent with a price that our own side has not said yes to', async () => {
+        const orderId = await confirmed(await sentOrder('Made-up suits, no promise yet', 1))
+        const [line] = await linesNow(orderId)
+        const rules = await amountRules(false)
+        try {
+          await amend(orderId, { askCustomer: false, lines: [{ id: line!.id, unitPrice: '5000' }] })
+          for (const how of ['WAITS', 'NO'] as const) {
+            if (how === 'NO') await decide(orderId, 'reject')
+            for (const url of ['confirmation', 'confirmation/send']) expect((await as(owner, 'POST', `/sales/orders/${orderId}/${url}`, {}, 409)).error.message).toBe(PAPER_AFTER_YES_WORDS[how].en)
+          }
+        } finally {
+          await rules.off()
+        }
+      })
+    })
+
     it('the extra deposit of a priced change waits too: none before our yes, none after a no, one after the yes on what the order grew by', async () => {
       const orderId = await confirmed(await sentOrder('Made-up suits, dearer with a deposit', 1))
       const [line] = await linesNow(orderId)
@@ -1161,6 +1261,40 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         expect(now.map((row) => row.amount)).toContain(Math.round(((await gross()) - before) / 2))
         expect((await openQuestions(orderId)).map((ask) => ask.kind)).toEqual(['REVISED_ORDER'])
       } finally {
+        await rules.off()
+      }
+    })
+
+    it('the waiting deposit never stands in the way of our yes: a kind switched off meanwhile is not asked and its asker is told; an order split meanwhile keeps the whole deposit', async () => {
+      const offId = await confirmed(await sentOrder('Made-up suits, a deposit switched off', 1))
+      const orderId = await confirmed(await sentOrder('Made-up suits, split while it waits', 2))
+      const rules = await amountRules(false)
+      const deposits = (orderId: string) => admin<{ kind: string; amount: number }>(`SELECT kind::text AS kind, amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN' ORDER BY "createdAt"`, [orderId])
+      const grossOf = async (orderId: string) => (await one<{ gross: number }>('SELECT "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId])).gross
+      const dearer = async (orderId: string, lines: Json[], kind?: string) => as(owner, 'POST', `/sales/orders/${orderId}/priced-changes`, { version: await orderVersion(orderId), reason: 'Made-up: another leather', lines, deposit: { pct: '50', ...(kind ? { kind } : {}) } }, 201)
+      const penitential = (on: boolean) => force('UPDATE "SalesSettings" SET "caparraPenitenzialeEnabled" = $2 WHERE id = $1', [world.tenantId, on])
+      try {
+        const [only] = await linesNow(offId)
+        const was = await deposits(offId)
+        await penitential(true)
+        await dearer(offId, [{ id: only!.id, unitPrice: '5000' }], 'CAPARRA_PENITENZIALE')
+        await penitential(false)
+        await decide(offId, 'approve')
+        expect([await says(offId), await deposits(offId)]).toEqual([null, was])
+        const [setter] = await admin<{ id: string }>(`SELECT id FROM "User" WHERE "tenantId" = $1 AND email LIKE 'olga.owner%'`, [world.tenantId])
+        expect(await admin(`SELECT payload->>'what' AS what, payload->>'setById' AS "setById" FROM "OutboxEvent" WHERE type = 'sales_order.price_not_asked' AND subject = $1`, [offId])).toEqual([{ what: 'DEPOSIT', setById: setter!.id }])
+
+        const [one_, two] = await linesNow(orderId)
+        const [had, before] = [await deposits(orderId), await grossOf(orderId)]
+        await dearer(orderId, [{ id: one_!.id, unitPrice: '5000' }, { id: two!.id }])
+        const grew = (await grossOf(orderId)) - before
+        await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: two!.id }] }] }, 201)
+        await decide(orderId, 'approve')
+        const now = await deposits(orderId)
+        expect(now).toHaveLength(had.length + 1)
+        expect(now.map((row) => row.amount)).toContain(Math.round(grew / 2))
+      } finally {
+        await penitential(false)
         await rules.off()
       }
     })

@@ -489,6 +489,7 @@
         "customerRefusedPrice": "{customer} finds the price of {record} too high: it waits on us",
         "cameIn": "{customer} sent an order: {record}",
         "priceNotAsked": "{record}: your price has its yes, but nobody at {customer} can be asked here. Ask them yourself",
+        "depositNotAsked": "{record}: your change has its yes. Its deposit was not asked: this kind of deposit is switched off now",
         "cameWithoutPrice": "{customer} sent {record}: it has no price yet, you set it",
         "remindPrice": "{record} of {customer} waits for its price",
         "remindDesign": "{record} of {customer} waits for its design"

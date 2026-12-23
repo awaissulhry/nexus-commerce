@@ -6,6 +6,7 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ownDesignPlan, reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import { priceShown } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { countedPrices, linesAsCounted } from '../order-price/counted'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { portalWriter } from './writer' // od-s s.2: the draft's reads and its 409 through the portal's writer
@@ -86,7 +87,7 @@ async function orderLinesOf(request: FastifyRequest, reader: PortalReader, order
         orderDate: true,
         status: true,
         customerSeq: true, // B-TH-304
-        lines: { where: { takenOut: false }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, unitPrice: true, description: true, sizes: { select: { size: true, quantity: true } } }, orderBy: { seq: 'asc' } },
+        lines: { where: { takenOut: false }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, unitPrice: true, priceToFollow: true, netAmount: true, description: true, sizes: { select: { size: true, quantity: true } } }, orderBy: { seq: 'asc' } },
       },
     }),
   )
@@ -94,7 +95,9 @@ async function orderLinesOf(request: FastifyRequest, reader: PortalReader, order
   const revisionIds = [...new Set(order.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
   const revisions = revisionIds.length === 0 ? new Map<string, number>() : await reader.inTenant(async (db) => new Map((await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision])))
   // W2b-5 (B-W2b-280): a fee is not reordered: the past order shows its goods lines only.
-  return { order: { ...order, lines: order.lines.filter(isGoodsLine) }, revisions }
+  // The prices of then are the ones the customer knows: never one that our own second person has not said yes to.
+  const counted = (await reader.inTenant((db) => countedPrices(db, [order.id]))).get(order.id)
+  return { order: { ...order, lines: linesAsCounted(order.lines.filter(isGoodsLine), counted) }, revisions }
 }
 
 type OrderLines = Awaited<ReturnType<typeof orderLinesOf>>
@@ -102,7 +105,7 @@ type OrderLines = Awaited<ReturnType<typeof orderLinesOf>>
 function planOf(line: OrderLines['order']['lines'][number], revisions: OrderLines['revisions'], catalogue: CustomerCatalogue, seesPrices: boolean, colourwayId?: string): ReorderPlan {
   const past = {
     kind: line.kind,
-    unitPrice: line.unitPrice.toString(),
+    unitPrice: line.priceToFollow ? null : line.unitPrice.toString(),
     revision: line.styleRevisionId ? (revisions.get(line.styleRevisionId) ?? null) : null,
     sizes: line.sizes.filter((size) => size.size !== null && size.quantity > 0).map((size) => ({ size: size.size!, quantity: size.quantity })),
   }
@@ -133,7 +136,7 @@ export async function pastOrder(app: FastifyInstance, request: FastifyRequest, o
         sizesOrdered: line.sizes.filter((size) => size.size !== null).map((size) => ({ size: size.size!, quantity: size.quantity })),
         sizes: [...plan.sizes],
         pieces: plan.sizes.reduce((sum, size) => sum + size.quantity, 0),
-        unitPriceThen: asMoney('price', priceShown(line.unitPrice.toString()) as string | null),
+        unitPriceThen: asMoney('price', line.priceToFollow ? null : (priceShown(line.unitPrice.toString()) as string | null)),
         priceNow: asMoney('price', facts?.priceNow ? priceShown(facts.priceNow) : null),
         addable: plan.addable,
         needsColour: plan.needsColour,

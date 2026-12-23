@@ -1,3 +1,4 @@
+import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -193,9 +194,15 @@ async function readShippedInFull(db: FactoryClient, orderId: string): Promise<Se
   return new Set(shortLinesOf(await readOrderFacts(db, order)).filter((line) => line.quantity > 0 && line.shipped >= line.quantity).map((line) => line.id))
 }
 
+/** The order's lines at the prices the customer knows: a fee for cancelling is a share of these, never of a price our own side has not said yes to. */
+async function linesTheyKnow(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow) {
+  const counted = reader.seesPrices ? (await reader.inTenant((client) => countedPrices(client, [order.id]))).get(order.id) : null
+  return linesAsCounted(await request.withClient((client) => readLines(client, [order.id])), counted)
+}
+
 async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: string, now: Date): Promise<AskFacts> {
   const order = await partnerOrder(request, reader, orderId)
-  const lines = await request.withClient((client) => readLines(client, [order.id]))
+  const lines = await linesTheyKnow(request, reader, order)
   // B-PR-23: the change or cancel that waits (OPEN, or COUNTERED for the customer's answer); a production ask never holds them.
   // B-SA-046: a design change waits on its own (one per order), never holding a change or a cancel.
   const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, shipToTyped: true, reason: true }, orderBy: { createdAt: 'desc' } }))
@@ -903,7 +910,7 @@ export async function askImpact(app: FastifyInstance, request: FastifyRequest, o
 
 /** The facts every view of the order's requests needs (the names in the tenant's scope). */
 async function viewFacts(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow, rows: readonly RequestRow[]) {
-  const lines = await request.withClient((client) => readLines(client, [order.id]))
+  const lines = await linesTheyKnow(request, reader, order)
   const cells = await request.withClient((client) => readCells(client, rows.map((row) => row.id)))
   const addresses = await request.withClient((client) => addressesOf(client, rows.map((row) => row.shipToAddressId)))
   // B-PR-26: where each of our counter-offers stands (the customer reads its own approval requests).
