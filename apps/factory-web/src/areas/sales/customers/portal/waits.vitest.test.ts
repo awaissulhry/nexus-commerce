@@ -49,7 +49,7 @@ describe('owr-s2-19 step 1 — the read and its pure helpers', () => {
   })
 
   it('BRAND WALL: only the answer for THIS party is drawn (a late answer for another customer shows nothing); an order with no thing is left out', () => {
-    const answer = { partyId: BRAND_BETA.ids.order, offer: 'LISTED', orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
+    const answer = { partyId: BRAND_BETA.ids.order, offer: 'LISTED' as const, orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
     expect(ordersOfParty(answer, BRAND_BETA.ids.order).map((row) => row.number)).toEqual([BRAND_BETA.numbers.order])
     expect(ordersOfParty({ ...answer, partyId: BRAND_ALPHA.ids.order }, BRAND_BETA.ids.order)).toEqual([])
   })
