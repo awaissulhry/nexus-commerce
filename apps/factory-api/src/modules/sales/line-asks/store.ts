@@ -1,3 +1,4 @@
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -125,10 +126,10 @@ export async function readAskFiles(db: Reader, askIds: readonly string[], remove
 }
 
 /** The names of the asks' products and colours (the tenant's scope: each was checked against the customer's own catalogue when asked). */
-export async function readAskNames(db: Reader, asks: readonly Pick<AskRow, 'styleId' | 'colourwayId'>[]) {
+export async function readAskNames(db: Reader, asks: readonly Pick<AskRow, 'styleId' | 'colourwayId'>[], /** the customer reads them */ locale?: ReaderLocale) {
   const styleIds = [...new Set(asks.map((ask) => ask.styleId).filter((id): id is string => id !== null))]
   const colourwayIds = [...new Set(asks.map((ask) => ask.colourwayId).filter((id): id is string => id !== null))]
-  const styles = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
+  const styles = styleIds.length === 0 ? [] : await namedFor(db, await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }), locale)
   const colourways = colourwayIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })
   return { styles: new Map(styles.map((row) => [row.id, row])), colourways: new Map(colourways.map((row) => [row.id, row])) }
 }

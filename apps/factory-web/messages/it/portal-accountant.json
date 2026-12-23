@@ -34,6 +34,12 @@
     },
     "someMissing_one": "{count} mese di questo periodo non è ancora consegnato: chiedete all'amministrazione.",
     "someMissing_other": "{count} mesi di questo periodo non sono ancora consegnati: chiedete all'amministrazione.",
+    "open": "Ancora aperto in {month}",
+    "openOn": "Il {date}:",
+    "openWords": "Scritto per voi da {company} in quel giorno. Un punto chiuso nel frattempo va via da qui con la prossima esportazione del mese.",
+    "elsewhere": "Questo mese non è su questa pagina",
+    "elsewhereBody": "Questa pagina mostra la contabilità di {company}. Il mese può essere di un'altra azienda: entrate nel portale di quell'azienda e riaprite il messaggio.",
+    "ownMonths": "Mostra i mesi di {company}",
     "noneYet": "L'amministrazione non ha ancora consegnato nessun periodo",
     "noneYetBody": "Un mese compare qui quando l'amministrazione ne ha fatto l'esportazione contabile. Scrivete all'amministrazione qui sotto.",
     "refusedTitle": "Non ancora consegnato"

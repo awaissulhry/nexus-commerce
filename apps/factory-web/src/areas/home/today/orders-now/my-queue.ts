@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../../lib/api/client'
 import { fetchToday } from '../api'
 import { TODAY_INCLUDE, type TodayAnswer, type TodayItem } from '../model'
+import { doesOrderActs, readsTodayQueue } from './model'
 
 /**
  * What only THIS person can solve beside the orders' own acts: what they are asked to decide, their tasks, and where somebody named them. The
@@ -16,7 +17,18 @@ export interface MyQueue {
   /** There are more than these: the door to the whole list. */
   readonly more: boolean
   readonly alerts: number
+  /** So many of them are urgent: the line says it, so nothing red hides behind a quiet word. */
+  readonly urgent: number
 }
+
+/** The alerts for everybody who sees the thing. Where a person was hurt is a row of the reader: it is not counted here a second time. */
+export const alertsOf = (answer: Pick<TodayAnswer, 'counts' | 'first'>): number => Math.max(0, (answer.counts.tiles.find((tile) => tile.tile === 'ALERT')?.count ?? 0) - answer.first.length)
+
+/**
+ * How many of a list's rows are "for everybody": none for who does none of the orders' acts, because on Today their "Needs you" holds the alerts
+ * too (readsTodayQueue): the same number has to stand on both pages.
+ */
+export const forAllOf = (answer: Pick<TodayAnswer, 'counts' | 'first'>, permissions: readonly string[]): number => (readsTodayQueue(permissions.includes('orders.view') && doesOrderActs(permissions)) ? 0 : alertsOf(answer))
 
 export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'>[]): MyQueue => {
   const items = new Map<string, TodayItem>()
@@ -27,8 +39,8 @@ export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCurso
     items: [...items.values()],
     first,
     more: answers.some((answer) => answer.nextCursor !== null),
-    // What stands above as a row is not counted a second time.
-    alerts: Math.max(0, ...answers.map((answer) => (answer.counts.tiles.find((tile) => tile.tile === 'ALERT')?.count ?? 0) - answer.first.length)),
+    alerts: Math.max(0, ...answers.map(alertsOf)),
+    urgent: Math.max(0, ...answers.map((answer) => answer.counts.urgentAlerts ?? 0)),
   }
 }
 

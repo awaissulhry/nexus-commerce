@@ -15,7 +15,7 @@ import { buildRequests, planRaws, type Built } from './requests/build'
 import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, orderReached, type OrderRow, type Reader } from './store'
 import { assertEveryPartyAt } from './plan-wall' // gh-c WS-PU-10
 // owr-ov-f2 (BLOCKS F1, F9 the draft side; the override kit): the holds of a Draft PO passed with a reason.
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { draftChecksOf, oneCheckPerCode, passableHold, passedHolds, type DraftHoldFacts } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
 import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import { passChecks } from '../../platform/overrides/overrides'
@@ -228,12 +228,12 @@ export function holdFactsOf(context: OfficeContext, built: Built): DraftHoldFact
  * that stays hard is refused as today (draftLineOf with the flow's own `passing`, or draftLines' assertBuyable), before any
  * reason is asked; the ones this person may pass — a supplier that is no approved source of the material, its standing
  * (purchasing.supplier.override) — go through passChecks (409 `override/<CODE>` without a reason; the reason on the audit
- * rows). Returns the holds the draft then takes and the suppliers whose standing was passed.
+ * rows). `beside`: other stops of the same press, asked in the same window. Returns the holds the draft then takes and the suppliers whose standing was passed.
  */
-export async function passDraftHolds(tools: CommandTools, context: OfficeContext, entries: readonly { readonly built: Built; readonly path: string }[], override: OverrideInput | undefined, passing: readonly RequestHoldCode[]): Promise<{ readonly passing: RequestHoldCode[]; readonly standingPassed: Set<string> }> {
+export async function passDraftHolds(tools: CommandTools, context: OfficeContext, entries: readonly { readonly built: Built; readonly path: string }[], override: OverrideInput | undefined, passing: readonly RequestHoldCode[], beside: readonly CheckResult[] = []): Promise<{ readonly passing: RequestHoldCode[]; readonly standingPassed: Set<string> }> {
   const read = entries.map((entry) => ({ ...entry, facts: holdFactsOf(context, entry.built) }))
   for (const entry of read) if (entry.built.hold && !passableHold(entry.facts)) draftLineOf(entry.built, entry.path, {}, passing)
-  const passed = passedHolds(await passChecks(tools, oneCheckPerCode(read.flatMap((entry) => draftChecksOf(entry.facts))), override))
+  const passed = passedHolds(await passChecks(tools, [...oneCheckPerCode(read.flatMap((entry) => draftChecksOf(entry.facts))), ...beside], override))
   const standing = passed.includes('SUPPLIER_BLOCKED') ? read.filter((entry) => entry.built.hold?.code === 'SUPPLIER_BLOCKED').map((entry) => entry.built.supplier!.id) : []
   return { passing: passed, standingPassed: new Set(standing) }
 }

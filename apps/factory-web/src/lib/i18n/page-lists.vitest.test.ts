@@ -1,3 +1,5 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -26,6 +28,24 @@ describe('the lists of a page’s programs', () => {
     expect(of('/p/ACME/orders/new')).not.toEqual(of('/p/ACME/orders/0190f0e2-7777-7000-8000-000000000001'))
     expect(of('/sign-in')).toEqual(['ds-words'])
     expect([of('/no/such/page'), of(null)]).toEqual([[], []])
+  })
+
+  it('comments say nothing to the build: a quote mark in one hides no import', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'page-lists-'))
+    try {
+      writeFileSync(join(dir, 'b.ts'), "readsLists('undo')\n")
+      writeFileSync(join(dir, 'a.ts'), "import {\n  one, // the page's own\n  /* it's two */ two,\n} from './b'\nconst address = 'http://x' // readsLists('orders')\nreadsLists(NAME)\nconst NAME = 'records'\n")
+      expect([...readProgramLists(dir).of([join(dir, 'a.ts')])].sort()).toEqual(['records', 'undo'])
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('the table of all pages stays on the server: only its own part reads it', () => {
+    const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? all(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && !/vitest/.test(entry.name) ? [join(dir, entry.name)] : []))
+    const readers = all(SRC).filter((file) => /from '[^']*\/page-lists'/.test(readFileSync(file, 'utf8')) || /from '\.\/page-lists'/.test(readFileSync(file, 'utf8')))
+    expect(readers.map((file) => file.slice(SRC.length))).toEqual(['lib/i18n/ProgramLists.tsx'])
+    expect(readFileSync(join(SRC, 'lib/i18n/ProgramLists.tsx'), 'utf8')).not.toContain('use client')
   })
 
   it('a phone of the floor holds every list that a program of its pages reads, for the time without a network', () => {

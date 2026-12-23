@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
-const SELECTOR = ':where(:root:has(.fw-office)) :is(.nds-fchip, .nds-btn.nds-toolbar-fold-trigger)'
+const SELECTOR = `:where([data-fw-door='office']) :is(.nds-fchip, .nds-btn.nds-toolbar-fold-trigger)`
 
 /** The declarations of the rule whose selector is exactly `selector`. */
 const ruleOf = (selector: string): string | null => {
@@ -81,7 +81,7 @@ describe('owr-b-17 17.1 — the office’s pressed chip: a pale fill and the des
   })
 
   it('the office only: never the portal (its teal chip, owr-b-11) and never the floor (its own kit)', () => {
-    expect(SELECTOR).toContain(':root:has(.fw-office)')
+    expect(SELECTOR).toContain("[data-fw-door='office']")
     expect(SELECTOR).not.toContain('fw-portal')
     expect(SELECTOR).not.toContain('floor')
   })
@@ -102,7 +102,7 @@ describe('owr-b-17 17.1 — the office’s pressed chip: a pale fill and the des
 
   it('the portal keeps its own pressed chip: the same three references, read where its teal is set (the design’s ring in teal)', () => {
     const portal = readFileSync(new URL('../portal/shell/portal-shell.css', import.meta.url), 'utf8')
-    const at = portal.indexOf(':root:has(.fw-portal),\n:root:has(.fw-portal) .dark,\n.fw-portal {')
+    const at = portal.indexOf(`:root[data-fw-door='portal'],\n:root[data-fw-door='portal'] .dark,\n.fw-portal {`)
     expect(at).toBeGreaterThan(-1)
     const rule = portal.slice(at, portal.indexOf('}', at))
     expect(rule).toContain('--nds-fchip-on-border: var(--nds-primary);')

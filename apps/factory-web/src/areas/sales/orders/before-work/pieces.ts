@@ -15,8 +15,18 @@ export function requestPiecesOf(request: DraftRecord['request'], t: Translate, m
     open: open.map((entry) => (entry.what ? `${entry.label}: ${entry.what}` : entry.label)),
     sizes: [...sizes].map(([size, count]) => ({ size, count })),
     asks: confirmAsksOf(request.stillOpen, mayAddColour),
-    sheet: draftFilesOf(request).sheets[0]?.originalName ?? null,
+    sheets: sheetsSaid(request),
   }
+}
+
+/** Every measurement sheet that came, by its file's name, with the person it is of. */
+export function sheetsSaid(request: Pick<DraftRecord['request'], 'files' | 'customLines'>): string[] {
+  const people = (request.customLines ?? []).flatMap((line) => line.people)
+  return draftFilesOf(request).sheets.flatMap((file) => {
+    if (!file.originalName) return []
+    const of = people.flatMap((person) => (person.sheet?.id === file.id && person.name.trim() !== '' ? [person.name.trim()] : []))
+    return [of.length > 0 ? `${file.originalName} (${of.join(', ')})` : file.originalName]
+  })
 }
 
 /**

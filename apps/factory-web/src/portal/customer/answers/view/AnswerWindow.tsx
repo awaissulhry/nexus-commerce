@@ -36,6 +36,8 @@ export interface AnswerWindowProps {
   /** How many are asked after this one. */
   readonly left?: number
   readonly onClose: () => void
+  /** What was pressed to open it: the keyboard goes back there when the last question is answered. */
+  readonly returnFocusTo?: (() => HTMLElement | null) | undefined
   readonly onBig: (id: string | null) => void
   readonly onTick: (id: string) => void
   readonly onWrite: (id: string) => void
@@ -60,6 +62,7 @@ export function AnswerWindow(props: AnswerWindowProps) {
       onClose={props.onClose}
       closeHeld={busy ? t('window.sending') : null}
       initialFocus="dialog"
+      returnFocusTo={props.returnFocusTo}
       title={alone ? t('window.titleOne', { name: words.nameOf(asks[0]!) }) : t(`window.title.${noun}`, { count: asks.length })}
       subtitle={alone ? words.aboutOf(asks[0]!) : t('window.how')}
       footer={

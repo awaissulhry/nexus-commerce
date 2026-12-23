@@ -1,3 +1,4 @@
+import { LEATHER_NAME, type ReaderLocale, leatherNameIn } from '../../../platform/portal/product-name'
 import { isMaterialTopic } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import type { Reader } from './store'
@@ -36,6 +37,8 @@ export async function choiceLeatherOf(db: Reader, input: { readonly styleId: str
 export async function requestLineLeathersOf(
   db: Reader,
   lines: readonly { readonly id: string; readonly styleId: string | null; readonly materialValueId: string | null; readonly choices: unknown }[],
+  /** A customer reads them: in their language. */
+  locale?: ReaderLocale | null,
 ): Promise<Map<string, { valueId: string; name: string }>> {
   const valueOf = new Map<string, string>()
   // Confirm's fallback, once per style and picked word (a request often repeats a product with the same leather).
@@ -55,7 +58,7 @@ export async function requestLineLeathersOf(
   const out = new Map<string, { valueId: string; name: string }>()
   const valueIds = [...new Set(valueOf.values())]
   if (valueIds.length === 0) return out
-  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME })).map((value) => [value.id, leatherNameIn(value, locale)]))
   for (const [lineId, valueId] of valueOf) if (names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
   return out
 }

@@ -263,13 +263,18 @@ function Container() {
   }
 
   // ---- hold, let it go on ----
+  /** It stands on hold: the questions of the hold go away with the press. */
+  const closed = (say: () => void): void => {
+    setPane(null)
+    say()
+  }
   const putOnHold = () => {
     if (!row || !hold.reason) return
     const note = hold.note.trim() || null
     const reasonCode = hold.reason
     if (!hold.whole) {
       if (ticked.length === 0) return
-      return void act(row, { name: 'holdBaskets', body: { bundleIds: ticks, reasonCode, note }, words: t('hold.act'), send: (key) => holdBaskets(api, { bundleIds: ticked.map((basket) => basket.bundleId), reasonCode, note }, key), done: () => toast(t('said.heldBaskets', { baskets: named(ticked) }), 'success') })
+      return void act(row, { name: 'holdBaskets', body: { bundleIds: ticks, reasonCode, note }, words: t('hold.act'), send: (key) => holdBaskets(api, { bundleIds: ticked.map((basket) => basket.bundleId), reasonCode, note }, key), done: () => closed(() => toast(t('said.heldBaskets', { baskets: named(ticked) }), 'success')) })
     }
     const work = row.workOrders.filter((one) => !one.held)
     if (work.length === 0) return
@@ -279,13 +284,13 @@ function Container() {
       body: { versions, reasonCode, note },
       words: t('hold.act'),
       send: (key) => holdWork(api, { workOrderIds: work.map((one) => one.id), versions, reasonCode, note }, key),
-      done: (answer) => undoable(t('said.heldOrder', { order: row.number ?? '' }), (key) => liftHolds(api, answer.holds.map((one) => ({ workOrderId: one.workOrderId, holdId: one.id, version: one.version })), t('hold.takenBack'), key)),
+      done: (answer) => closed(() => undoable(t('said.heldOrder', { order: row.number ?? '' }), (key) => liftHolds(api, answer.holds.map((one) => ({ workOrderId: one.workOrderId, holdId: one.id, version: one.version })), t('hold.takenBack'), key))),
     })
   }
-  const letGo = () => {
-    if (!row) return
-    const holds = liftable(row)
-    if (holds.length > 0) void act(row, { name: 'lift', body: { holds }, words: t('hold.letGo'), send: (key) => liftHolds(api, holds, t('hold.goesOn'), key), done: () => toast(t('said.letGo', { order: row.number ?? '' }), 'success') })
+  const letGo = (target: NowRow | null = row) => {
+    if (!target) return
+    const holds = liftable(target)
+    if (holds.length > 0) void act(target, { name: 'lift', body: { holds }, words: t('hold.letGo'), send: (key) => liftHolds(api, holds, t('hold.goesOn'), key), done: () => toast(t('said.letGo', { order: target.number ?? '' }), 'success') })
   }
 
   // ---- the floor asks ----
@@ -331,6 +336,7 @@ function Container() {
 
   // ---- one piece first, the customer's answer, the rest ----
   const oneFirst = useOneFirst({ onChanged: () => void load(rowKey) })
+  const makeRest = (target: NowRow, withoutYes: boolean) => (target.orderId ? oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' }, withoutYes, target.reason === 'PART_LEFT' ? t('act.START_REST') : undefined) : undefined)
   const firstAnswer = (piece: NowFirst, answer: FirstAnswer, note: string | null, changed?: boolean) => {
     if (!row) return
     const before = { answer: piece.step === 'YES' ? ('SAID_YES' as const) : piece.step === 'CHANGE' ? ('CHANGE' as const) : ('MAKING' as const), note: piece.note }
@@ -392,7 +398,9 @@ function Container() {
             setOpen(target.key)
             setSide(true)
             if (next === 'START' && target.orderId) return setStarting(target.orderId)
-            if (next === 'REST' && target.orderId) return oneFirst.makeRest({ id: target.orderId, number: target.number ?? '' })
+            // Its reason stands in the row: one press is enough.
+            if (next === 'LET_GO') return letGo(target)
+            if ((next === 'REST' || next === 'START_REST') && target.orderId) return makeRest(target, false)
             // Only Sales may answer: the card for them stands written, one press sends it.
             if (next !== 'ASK_SALES') return
             const words = askWords(target, t)
@@ -419,7 +427,7 @@ function Container() {
           onOneFirst: () => (row?.orderId ? oneFirst.open(row.orderId) : undefined),
           onAnotherFirst: (piece) => (row?.orderId ? oneFirst.open(row.orderId, piece.id) : undefined),
           onFirstAnswer: firstAnswer,
-          onMakeRest: (withoutYes) => (row?.orderId ? oneFirst.makeRest({ id: row.orderId, number: row.number ?? '' }, withoutYes) : undefined),
+          onMakeRest: (withoutYes) => (row ? makeRest(row, withoutYes) : undefined),
           onChat: () => (row?.orderId ? chat?.open({ type: 'SalesOrder', id: row.orderId, label: row.number ?? '' }) : undefined),
           onAskText: setAskText,
           onAskSales: sendAsk,

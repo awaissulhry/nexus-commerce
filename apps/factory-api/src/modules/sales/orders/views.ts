@@ -1,3 +1,9 @@
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
+import { readsPeople } from '../portal-ordering/people'
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { STANDING_PRINT } from '../../production/print-start/store'
@@ -47,6 +53,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
 import type { BasketPictureView } from '../../production/baskets/pictures-contract'
 import { orderLinesArtwork } from '../configurator/line-designs'
+import { currentPictures } from './floor-picture'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -72,6 +79,7 @@ import { askedColourwaysOf, lineStateView, readLineStates } from './line-states'
 import { personHidden, refFor, typedFor, typedIn } from '../../brand-privacy/mask'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
+import { whoseLinesOf, type LineWithPeople } from '../portal-ordering/whose-lines'
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
 import { transportToCome } from './transport'
 import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
@@ -331,6 +339,8 @@ export interface LineArtwork {
   readonly name: string
   readonly contentType: string
   readonly sizeBytes: number
+  /** No newer version of it is there: only such a one goes to the customer. */
+  readonly current: boolean
 }
 
 /**
@@ -355,7 +365,7 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
     for (const file of entry.files) {
       if (seen.has(file.fileId) || !opens(file.fileId)) continue
       seen.add(file.fileId)
-      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes })
+      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, current: file.current })
     }
     out.set(entry.lineId, files)
   }
@@ -415,6 +425,9 @@ async function mockupLinesOf(db: Reader, order: OrderRow, lines: readonly { read
   return out
 }
 // ── end owr-s2-f3b ──
+
+/** A line of a whole team names the first ones and says how many more. */
+const NAMES_ON_A_LINE = 3
 
 /** B-SA-035b: the rider a made-to-measure line is made for, as the profile names itself — never a measurement. */
 export interface LineRider {
@@ -668,6 +681,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const mockups = await mockupLinesOf(db, order, facts.lines, viewer) // owr-s2-f3b: a yes / no, not by the reader's files.read
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
+  // That a price is missing and that a payment is open: only to who hears of it (a job reads all).
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  const hearsWaits = viewer === null || hearsMoneyWaits({ price: can(viewer, grainPermission('price'), scope), manage: can(viewer, ORDERS_MANAGE, scope), printStart: can(viewer, PRODUCTION_PRINT_START, scope), viewPayments: can(viewer, PAYMENTS_VIEW, scope) })
+  // For whom each line is, as the customer typed it: for who reads the people of a request (one rule).
+  const whose = viewer && readsPeople(viewer, { companyId: order.companyId, partyId: order.partyId }) ? await whoseLinesOf(db, order.partyId, facts.lines) : new Map<string, LineWithPeople>()
   // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
   // own name read (pricing/agreed-or-list orderLineLeatherNames, moved there from here); absent: not decided yet. A name, never a price.
   const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
@@ -810,7 +828,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         quantity: line.quantity,
         unitPrice: asMoney('price', text(line.unitPrice)!),
         priceSource: asMoney('price', priceSources.get(line.id) ?? null), // owr-s2-16b: AGREED · HAND; null: the list price
-        priceToFollow: line.priceToFollow, // owr-s4-ov4c (A19; S2's yes): its price is still to come (not a price: everybody reads it)
+        priceToFollow: line.priceToFollow && hearsWaits, // its price is still to come: said to who hears of it (hearsMoneyWaits)
         netAmount: asMoney('price', line.netAmount),
         vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
         vatNature: line.vatNature,
@@ -840,6 +858,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         mustBeDrawn: !line.feeKind && mustBeDrawn(line.styleId ? (styles.get(line.styleId) ?? null) : null),
         hasMockup: mockups.has(line.id), // owr-s2-f3b: any AVAILABLE artwork of the line or its quote line (office only; never a portal read)
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
+        madeFor: whose.get(line.id)?.names.length ? { names: whose.get(line.id)!.names.slice(0, NAMES_ON_A_LINE), count: whose.get(line.id)!.names.length } : null,
         material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet
       }
     }),
@@ -847,7 +866,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     chain: {
       quote: quote && version ? { id: quote.id, number: quote.number, versionId: version.id, revision: version.revision } : null,
       portalOrder, // B-OC-016
-      depositRequests: deposits.map((row) => {
+      depositRequests: (hearsWaits ? deposits : []).map((row) => {
         const view = depositViewOf(row)
         // The percentage as the database holds it ("30.0000" → "30"; deposits.ts's own text turns a whole "30" into "3").
         const depositPct = row.depositPct === null ? null : decimalText(row.depositPct.toString())
@@ -951,9 +970,11 @@ async function workflowFactsOf(db: Reader, orderId: string): Promise<{ pictureFi
   if (!row) return { pictureFileId: null, restricted: null, withDesigner: false }
   const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true } })
   const withDesigner = (await designerFollowed(db, [{ id: orderId, partyId: row.partyId, orderId, requestIds: requests.map((request) => request.id) }])).has(orderId)
-  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId: row.pictureFileId, restricted: null, withDesigner }
+  // The picture is the newest version of the file the order names: that one is shown, and that one goes to the customer.
+  const pictureFileId = row.pictureFileId ? ((await currentPictures(db, [row.pictureFileId])).get(row.pictureFileId) ?? row.pictureFileId) : null
+  if (!row.floorRestricted || row.floorRestrictedAt === null) return { pictureFileId, restricted: null, withDesigner }
   const by = row.floorRestrictedById ? await db.user.findUnique({ where: { id: row.floorRestrictedById }, select: { displayName: true } }) : null
-  return { pictureFileId: row.pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) }, withDesigner }
+  return { pictureFileId, restricted: { by: by?.displayName ?? '', at: toUtcIso(row.floorRestrictedAt) }, withDesigner }
 }
 
 export type OrderView = Awaited<ReturnType<typeof orderView>>

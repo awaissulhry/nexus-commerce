@@ -5,7 +5,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Mail, MailOpen, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { MenuItemDef } from '@nexus/ui/components'
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -24,7 +24,7 @@ import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + bac
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
 import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, markOfferedOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
-import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
+import { lineTargetOf, sizeFilesOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
 import { productFaceOf } from '../../product-cell/model'
@@ -224,14 +224,21 @@ function MockupDoor({ line, words, onOpen, children }: { line: OrdersSheetLine |
  */
 function SizeFileParts({ line, t, onOpen, onSizeFile }: { line: OrdersSheetLine; t: Translate; onOpen: (target: string) => void; onSizeFile: ((lineKey: string, file: File) => void) | undefined }) {
   const input = useRef<HTMLInputElement>(null)
-  if (line.sizeFile) {
-    const file = line.sizeFile
+  const files = sizeFilesOf(line)
+  if (files.length > 0) {
+    // Of several, each says whose it is (its file's name stands in its words); they are taken out where the people are.
+    const several = files.length > 1
     return (
       <span className="fw-osh-sizefile">
-        <Pill tone="neutral" icon={<FileText size={11} aria-hidden />} title={t('part.sizeFileOpen', { name: file.name })} aria-label={t('part.sizeFileOpen', { name: file.name })} onClick={() => onOpen(lineTargetOf('sizeFile', line.key))}>
-          {file.name}
-        </Pill>
-        {line.attachSize && (
+        {files.map((file) => {
+          const words = t('part.sizeFileOpen', { name: file.of ? `${file.name} (${file.of})` : file.name })
+          return (
+            <Pill key={file.id} tone="neutral" icon={<FileText size={11} aria-hidden />} title={words} aria-label={words} onClick={() => onOpen(lineTargetOf('sizeFile', line.key, file.id))}>
+              {several && file.of ? file.of : file.name}
+            </Pill>
+          )
+        })}
+        {line.attachSize && !several && line.sizeFile && (
           <Button size="sm" variant="quiet" aria-label={t('part.sizeFileRemove')} title={t('part.sizeFileRemove')} onClick={() => onOpen(lineTargetOf('removeSize', line.key))}>
             <X size={14} aria-hidden />
           </Button>
@@ -290,13 +297,16 @@ function LinePicture({ url, alt, none }: { url: string | null; alt: string; none
  * shows the department its work is in now ("3 Patch & print", the department's tone), every other order its life word. ONE chip for the
  * P row, its piece rows and the phone card, in both doors.
  */
+export const noteOf = (order: Pick<OrdersSheetOrder, 'life' | 'beingPacked' | 'partly'>): LifeNote | null =>
+  order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : order.life === 'SHIPPED' && order.partly ? { kind: 'PARTLY_SHIPPED', shipped: order.partly.shipped, total: order.partly.of } : null
+
 export function WhereChip({ order, department, size }: { order: OrdersSheetOrder; department: (no: number) => Department | null; size?: 'md' }) {
   // N16 (Session 3; picture 10): a step set by hand — ONE chip, a hand and the step; never the department now (a fact) nor a second chip.
   if (order.byHand) return <HandWhereChip life={order.life} factsLife={order.byHand.factsLife} {...(size ? { size } : {})} />
   const now = workNowOf(order)
   const dept = now !== null ? department(now) : null
   // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
-  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} stage={order.stageWord ?? null} note={order.life === 'READY_TO_SHIP' && order.beingPacked ? { kind: 'BEING_PACKED' } : null} {...(size ? { size } : {})} />
+  return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} stage={order.stageWord ?? null} note={noteOf(order)} {...(size ? { size } : {})} />
 }
 
 /** N16: the hand chip in the sheet's words — the step shown, its tip with the facts' own ("Set by hand. The facts say: Ready to ship."). */
@@ -605,7 +615,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       )
     case 'sizes':
       // owr-s5-f1011 (row 39): the size file's chip (and ×) when the door names it; else the sizes, and the paperclip for a reader who may.
-      if (line.sizeFile) {
+      if (sizeFilesOf(line).length > 0) {
         return (
           <span className="fw-osh-cellrow">
             <SizeFileParts line={line} t={t} onOpen={ctx.onOpen} onSizeFile={ctx.onSizeFile} />

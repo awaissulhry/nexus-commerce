@@ -3,6 +3,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { missingFor, type MissingRow } from '../../planning/readiness/missing'
 import { SITE_COLUMNS } from '../../planning/store'
+import { leathersOfOrder } from './leathers'
 import { draftGroupsOf, goodsLinesOf, printOrder, workOrdersOf } from './store'
 
 /**
@@ -14,14 +15,15 @@ import { draftGroupsOf, goodsLinesOf, printOrder, workOrdersOf } from './store'
  *   counted    false: nobody ever counted this material at the site. It may lie there: the app cannot know ("0 left" is another thing)
  *   comesOn    the day all of it is here; null: something of it is not ordered
  *   notCounted sewing thread, tape by the metre: no order counts it, so nobody says here that it is short
+ *   leathers   ordered in a leather its list of materials does not follow: the list's own leather is cut, and only this line says it
  *
  * An order made at two sites is asked at each. No money, no supplier and no customer is named.
  */
 export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
   const { order } = await printOrder(caller, orderId)
   return caller.withClient(async (client) => {
-    if (!PRINT_START_ORDER_STATUSES.includes(order.status)) return { orderId: order.id, planned: true, missing: [], notCounted: [] }
-    const lines = await goodsLinesOf(client, order.id)
+    if (!PRINT_START_ORDER_STATUSES.includes(order.status)) return { orderId: order.id, planned: true, missing: [], notCounted: [], leathers: [] }
+    const lines = await goodsLinesOf(client, order.id, true)
     const siteIds = [...new Set([...(await workOrdersOf(client, lines.map((line) => line.id))).map((workOrder) => workOrder.siteId), ...(await draftGroupsOf(client, order, lines)).flatMap((group) => (group.siteId ? [group.siteId] : []))])]
     const sites = await client.site.findMany({ where: { id: { in: siteIds } }, select: SITE_COLUMNS, orderBy: { code: 'asc' } })
     const lists = await client.bomLine.count({
@@ -43,7 +45,7 @@ export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
         lines.filter((line) => uses.some((use) => use.itemId === itemId && (line.styleRevisionId ? use.revisionId === line.styleRevisionId : use.styleId === line.styleId) && (use.colourwayId === null || use.colourwayId === line.colourwayId))).map((line) => line.seq)
       missing.push(...short.map((row) => shown(row, counted.has(row.item.id), linesOf(row.item.id))))
     }
-    return { orderId: order.id, planned: lists > 0, missing, notCounted: [...notCounted].map(([id, name]) => ({ id, name })) }
+    return { orderId: order.id, planned: lists > 0, missing, notCounted: [...notCounted].map(([id, name]) => ({ id, name })), leathers: await leathersOfOrder(client, lines) }
   })
 }
 

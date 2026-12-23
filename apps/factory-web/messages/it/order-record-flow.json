@@ -28,7 +28,7 @@
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
     "REMAKE": "Rifacimento",
-    "DESIGN_BEFORE": "Approvata: l’immagine precedente"
+    "DESIGN_BEFORE": "Grafica: l’immagine precedente"
   },
   "people": {
     "button": "Persone",
@@ -42,6 +42,8 @@
   },
   "mockup": {
     "alt": "Il mockup di {number}",
+    "approvedTitle": "La grafica approvata non è ancora su nessuna riga",
+    "approvedSub": "Allega la sua pagina alla riga: solo allora la pagina si stampa.",
     "noneTitle": "Nessun mockup ancora",
     "noneSub": "Un PDF A4, un JPG o un PNG. Può arrivare più tardi.",
     "attach": "Allega un mockup"
@@ -49,8 +51,10 @@
   "next": {
     "title": "Prossimo passo",
     "DRAFT": "Il cliente lo sta ancora scrivendo.",
+    "fillLines": "Compila le righe: che cosa ordinano e quanti capi.",
+    "confirmOurs": "Controlla le righe, poi conferma l’ordine.",
     "SENT": "Leggilo e conferma l’ordine.",
-    "CONFIRMED": "Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+    "CONFIRMED": "Stampa e avvia il lavoro: le pagine e i cartellini dei cesti.",
     "IN_PRODUCTION": "Ogni cesto segue il percorso della sua riga.",
     "READY_TO_SHIP": "Scegli come spedirlo.",
     "SHIPPED": "Il corriere lo consegna.",
@@ -164,6 +168,7 @@
       "words": "La grafica e il modello possono iniziare."
     },
     "stopAsk": "Questo non lo puoi decidere tu. Chiedi a chi può.",
+    "stopAskWho": "Questo non lo puoi decidere tu. Chiedi a {who}.",
     "size": {
       "title": "Riga {line} · Quale taglia?",
       "words": "Il cliente ha scritto “{words}”. Non è una delle nostre taglie.",
@@ -183,7 +188,7 @@
         "title": "{customer} dà sempre un numero d’ordine",
         "words": "Scrivilo, o vai avanti senza.",
         "without": "Vai avanti senza. La fattura lo chiederà di nuovo.",
-        "field": "Il loro numero"
+        "field": "Numero d'ordine del cliente"
       },
       "SIZES_TO_FOLLOW": {
         "title_one": "Riga {lines}: le taglie non ci sono ancora",
@@ -269,6 +274,11 @@
       "WAITS_MEASURES": "Questo ordine aspetterà: le misure non sono ancora controllate",
       "who": "È creato, non confermato. Lo chiediamo a {who}. Il cliente legge “confermato” solo dopo.",
       "nobody": "È creato, non confermato. Il cliente legge “confermato” solo dopo."
+    },
+    "becomesMeasured": {
+      "title_one": "Riga {seqs}: un capo si fa su misura",
+      "title_other": "Righe {seqs}: dei capi si fanno su misura",
+      "words": "Abbiamo la scheda misure della persona. Ogni capo ha una riga propria e si taglia secondo quella scheda."
     },
     "yesWhenPriced": {
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
@@ -520,7 +530,7 @@
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
       "CHANGE": "Grafica: il cliente chiede una modifica",
-      "BEFORE": "Il sì era per l’immagine precedente"
+      "BEFORE": "La domanda era per l’immagine precedente"
     },
     "again": "Chiedi di nuovo…"
   },
@@ -684,8 +694,8 @@
     },
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
-      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
-      "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
+      "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e i cartellini dei cesti.",
+      "atCutting": "Stampato: in questo sito i cartellini dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "waitsRelease": "Ogni pezzo è fatto. Manca il rilascio della qualità.",
       "waitsFinal": "Tutti i capi sono fatti. Manca il controllo finale.",
@@ -929,6 +939,7 @@
       "CONFIRMED": "Confermato",
       "PRINTED": "Stampato",
       "IN_PRODUCTION": "In produzione",
+      "part": "{step}: {count} di {of}",
       "QUALITY": "Controllo qualità",
       "PACKED": "Imballato",
       "SHIPPED": "Spedito"
@@ -1004,7 +1015,7 @@
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
         "CHANGE": "Il cliente chiede una modifica",
-        "BEFORE": "Il sì era per l’immagine precedente"
+        "BEFORE": "La domanda era per l’immagine precedente"
       },
       "chat": "Modifica della grafica: apri la chat"
     },
@@ -1121,7 +1132,7 @@
     "planHint": "date, materiale, fogli, il percorso di ogni riga",
     "facts": {
       "title": "Dati e collegamenti",
-      "theirNumber": "Il loro numero",
+      "theirNumber": "Numero d'ordine del cliente",
       "goesTo": "Va a",
       "madeFrom": "Nato da",
       "quote": "Offerta {number}",
@@ -1162,6 +1173,7 @@
       "FINANCE": "Amministrazione",
       "QUALITY": "Qualità",
       "OFFICE": "Tu, su questo ordine",
+      "SALES": "Vendite",
       "DECIDER": "La seconda persona, nelle Approvazioni"
     },
     "noList": "Non c’è ancora una distinta dei materiali: nessuno può dire cosa manca. Scrivila nella pagina del prodotto.",

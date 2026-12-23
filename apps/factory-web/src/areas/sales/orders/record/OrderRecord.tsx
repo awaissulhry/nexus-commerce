@@ -1,5 +1,6 @@
 'use client'
 
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useBeforePrint } from './before-print/use-before-print'
@@ -658,7 +659,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const pack = depth.model.techPack
   const madeFrom: { id: string; number: string } | null | undefined = !straight || !readsRequests || !pack ? null : pack.value ? (pack.value.inquiry ? { id: pack.value.inquiry.id, number: pack.value.inquiry.number } : null) : undefined
   // What the first print waits for: read once, said by the list on top, the next step, the band's button and what waits.
-  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'))
+  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'), hearsMoneyWaits(can))
   // ---- end B-TH-228
   // ---- F-OO-133 (B-OO-008: the owner change emits no event): the dock changed who answers This order's conversation — People only is
   // read again (Answers the customer and why); the other parts keep their figures.
@@ -1312,7 +1313,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a
         reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
-    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} others={flow.designLook.others} leftOut={flow.designLook.leftOut} saidYesOn={flow.model?.design.approved ? formatDate(flow.model.design.approved.at, { locale }) : null} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
+    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} others={flow.designLook.others} leftOut={flow.designLook.leftOut} saidNoAt={flow.designLook.saidNoAt} saidYesOn={flow.model?.design.approved ? formatDate(flow.model.design.approved.at, { locale }) : null} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
     <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />
     </VatCheckProvider>
     </CustomerOverrideProvider>

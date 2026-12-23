@@ -78,7 +78,7 @@ export const checkSchema = z.object({
 })
 export type CheckRecord = z.infer<typeof checkSchema>
 
-const listAnswer = z.object({ checks: z.array(checkRowSchema), counts: z.object({ open: z.number(), decided: z.number(), firstPiecesOpen: z.number() }), capped: z.boolean() })
+const listAnswer = z.object({ checks: z.array(checkRowSchema), counts: z.object({ open: z.number(), decided: z.number(), firstPiecesOpen: z.number() }), onlyNamed: z.number().default(0), capped: z.boolean() })
 export type CheckList = z.infer<typeof listAnswer>
 
 /** The site's checks (a floor device: its own site), newest first: Which check? asks the open first pieces. */
@@ -90,6 +90,19 @@ const one = z.object({ check: checkSchema })
 export async function fetchCheck(api: ApiClient, checkId: string): Promise<TaskOutcome<CheckRecord>> {
   const answer = await floorRead(api, `/quality/inprocess/checks/${seg(checkId)}`, { schema: one })
   return answer.ok ? { ok: true, value: answer.value.check } : answer
+}
+
+/** The work order a code names, and what the queue says of its checks on the line. The cutting is checked before there are tickets, so its page takes the work order's sheet too. */
+const orderScan = z.object({ outcome: z.string(), found: z.object({ type: z.string(), id: z.string(), code: z.string(), label: z.string().nullable() }).nullable(), words })
+export type ScannedOrder = { readonly id: string; readonly number: string; readonly style: string | null }
+
+/** `closed`: the order is known here and not theirs to check now, in the server's words. null: the code names no work order. */
+export async function fetchOrder(api: ApiClient, code: string): Promise<TaskOutcome<{ readonly order: ScannedOrder; readonly closed: { readonly it: string; readonly en: string } | null } | null>> {
+  const answer = await floorRead(api, '/quality/queue/scan', { query: { code, stage: 'IN_LINE' }, schema: orderScan })
+  if (!answer.ok) return answer
+  const { found, outcome, words: said } = answer.value
+  if (found?.type !== 'WORK_ORDER') return { ok: true, value: null }
+  return { ok: true, value: { order: { id: found.id, number: found.code, style: found.label }, closed: outcome === 'NOTHING' ? said : null } }
 }
 
 export interface Decision {
@@ -163,7 +176,7 @@ const tileSchema = z.object({
   checksToday: z.number(),
 })
 export type RovingTile = z.infer<typeof tileSchema>
-const rovingAnswer = z.object({ line: ref, day: z.string(), tiles: z.array(tileSchema), lineChecksToday: z.number(), asOf: z.string() })
+const rovingAnswer = z.object({ line: ref, day: z.string(), tiles: z.array(tileSchema), lineChecksToday: z.number(), onlyNamed: z.number().optional(), asOf: z.string() })
 export type RovingBoard = z.infer<typeof rovingAnswer>
 
 /** The tablet's line's operations as tiles, with today's latest light. */

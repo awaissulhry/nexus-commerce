@@ -126,7 +126,11 @@ export const invoiceDetail = output({
   vatSummary: money.cost(z.array(vatRow)),
   paymentTerms: terms.nullable(),
   creditOf: output({ id: id(), number: z.string(), issueDate: businessDate() }).nullable(),
-  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES) })),
+  credits: z.array(output({ id: id(), number: z.string(), issueDate: businessDate(), status: z.enum(INVOICE_STATUSES), /** What it takes off, above zero. */ amount: money.cost(z.number().int()) })),
+  /** An invoice: what goes to the bank now (paid: what went), its credit notes with a yes taken off. null: a credit note, or a voided one. */
+  transfer: money.cost(z.number().int().nullable()),
+  /** A credit note that is settled: with the payment of its invoice, or alone (its money came back, or somebody marked it). null: it is not settled. */
+  settled: z.enum(['WITH_INVOICE', 'ALONE']).nullable(),
   /** B-W2b-21 (Z8:05): the SDI file of several invoices (a lotto) it came in, and which of its bodies it is. */
   sdiFile: output({ id: id(), sdiIdentifier: z.string(), fileName: z.string(), invoiceCount: z.number().int(), bodyIndex: z.number().int(), xmlFileId: id().nullable() }).nullable(),
   /** B-W2b-21 (Z8:07): a credit note, the supplier claim it settles. */
@@ -358,6 +362,8 @@ export const payContract = defineContract({
     paidOn: businessDate(),
     /** The bank's words of the transfer; absent: they are not at hand (the payment gets a reference of its own). */
     paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(),
+    /** A credit note only: the supplier sent its money back (a credit note is never "paid" otherwise: it comes off what we pay). */
+    moneyBack: z.boolean().optional(),
     /** Paid as it is although a credit note for it is open. */
     whole: z.boolean().optional(),
     /** The bank has a payment for it already, and this is another one. */
@@ -387,6 +393,12 @@ export const sendToBuyerContract = defineContract({
   response: { 200: output({ invoice: invoiceDetail, mentioned: z.array(id()), notReached: z.array(id()) }) },
 })
 
+/** An invoice: the open claims of its order. A credit note: the claims it may be for, the one whose sum fits first; `may`: this person says which. */
+const claimFacts = { id: id(), number: z.string(), status: z.string(), net: money.cost(z.number().int().nullable()) }
+export const invoiceClaimsContract = defineContract({
+  params: invoiceParams,
+  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean() })), may: z.boolean() }) },
+})
 export const settleClaimContract = defineContract({
   params: invoiceParams,
   body: input({ version: version(), claimId: id() }),

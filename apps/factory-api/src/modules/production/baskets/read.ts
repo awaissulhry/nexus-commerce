@@ -52,7 +52,7 @@ import { newCountWaits } from './new-count-waits'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
 import { withoutName } from '@nexus/factory-domain/production/baskets/person-left-out'
-import { measuredPersonsOf, toMeasureOf } from './to-measure'
+import { fittedProfileOf, measuredPersonsOf, toMeasureOf } from './to-measure'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
@@ -290,7 +290,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     const helpTeam = workerTeam === null || !floor ? null : await helpedTeamOf(db, floor, businessDate(now, await siteTimeZone(db, card.workOrder.siteId)))
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
-    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, days }) : false
+    // While its release waits it is still the quality step's: who was given that step finishes it.
+    const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId ?? (standingCheck?.release === null ? checked.passStepId : null), days }) : false
     // owr-s5-6 (F2): the help-takes of the basket (their note says so), for its history.
     const helps = await db.dispatchAssignment.findMany({ where: { bundleIds: { has: bundleId }, note: HELP_TAKE_NOTE }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 20, select: { createdAt: true, workerId: true, workOrderOperationId: true } })
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
@@ -311,7 +312,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
     // At every other step it is read as it was typed: it can belong on the garment.
     const atMeasures = facts.place.operationId !== null && facts.stepDepartment.get(facts.place.operationId)?.workCentreKind === 'CUTTING'
-    const of = floor && madeTo && atMeasures ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null) : null
+    // An alteration that a fitting asked for: its sheet goes with the garment to every step.
+    const fitted = floor ? await fittedProfileOf(db, workOrderId) : null
+    const of = floor && ((madeTo && atMeasures) || fitted) ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId], fitted)).get(facts.own.workOrderSizeId) ?? null) : null
     const own = await lineOwnFactsOf(db, orderFacts)
     return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
   })

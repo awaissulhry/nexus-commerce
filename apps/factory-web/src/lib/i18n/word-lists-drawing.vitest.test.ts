@@ -175,6 +175,27 @@ describe.each(Object.keys(RENDERERS))('the word lists under the renderer of the 
     await close()
   })
 
+  it('a part that draws in another language than the page: the page stays, and its words come', async () => {
+    const { react, show, seen, later, close } = await page(which)
+    const { useWordsIn } = await import('./words-in')
+    // What the page's programs read by themselves is of the page's language: one label asks for its own list only.
+    const { readsLists } = await import('./program-lists')
+    readsLists('window-shell')
+    const asked: string[] = []
+    let let_go = (): void => undefined
+    const held = new Promise<void>((resolve) => (let_go = resolve))
+    answers = async (address) => (asked.push(address), held.then(() => right(address)))
+    const Label: FunctionComponent = () => react.createElement('p', null, useWordsIn('it', 'undo')('undo'))
+    await show(react.createElement(react.Suspense, { fallback: null }, react.createElement('p', null, 'the page'), react.createElement(Label)))
+    await later(20)
+    expect(seen()).toBe('the page|…')
+    let_go()
+    await later(20)
+    expect(seen()).toBe('the page|Annulla')
+    expect(asked.map((address) => address.split('/').slice(-2).join('/'))).toEqual(['it/undo.json'])
+    await close()
+  })
+
   it('what does not come is said on the page once a part waits for it, asked again by the press of its button, and then shows', async () => {
     const { react, lists, show, seen, doc, close } = await page(which)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -235,6 +256,44 @@ describe('a list that does not come', () => {
     }
     await lists.loadLists(['en/undo'])
     expect([lists.readList('en', 'undo')!.undo, doc.documentElement.dataset.words]).toEqual(['Undo', undefined])
+    await close()
+  })
+
+  it('words of the older version are asked for again a few times: when the right ones come they take their place, and the line goes', async () => {
+    const { lists, doc, close } = await page('React’s own')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let old = 5
+    answers = async (address) => (old-- > 0 ? Response.json({ version: 'older', words: { undo: 'older words', gone: 'x' } }) : right(address))
+    const ended = lists.loadLists(['en/undo'])!
+    await vi.advanceTimersByTimeAsync(500)
+    await ended
+    expect([lists.readList('en', 'undo')!.undo, doc.documentElement.dataset.words]).toEqual(['older words', 'other'])
+    let told = 0
+    lists.onList(() => void told++)
+    await vi.advanceTimersByTimeAsync(4 * 30_000 + 1000)
+    expect([lists.readList('en', 'undo')!.undo, lists.readList('en', 'undo')!.gone, doc.documentElement.dataset.words, told]).toEqual(['Undo', undefined, undefined, 1])
+    await close()
+  })
+
+  it('a page that is of an older version for good asks ten times, not for ever', async () => {
+    const { lists, close } = await page('React’s own')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let count = 0
+    answers = async () => (count++, Response.json({ version: 'newer', words: { undo: 'newer words' } }))
+    const ended = lists.loadLists(['en/undo'])!
+    await vi.advanceTimersByTimeAsync(500)
+    await ended
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(count).toBe(2 + 10)
+    await close()
+  })
+
+  it('a new version of the app is said in the same line, and goes when the server is back at this one; a part that does not come is said first', async () => {
+    const { lists, doc, close } = await page('React’s own')
+    lists.sayNewVersion(true)
+    expect(doc.documentElement.dataset.words).toBe('new')
+    lists.sayNewVersion(false)
+    expect(doc.documentElement.dataset.words).toBeUndefined()
     await close()
   })
 })

@@ -294,13 +294,14 @@ export type CustomerNext = (typeof CUSTOMER_NEXT)[number]
 /**
  * The customer's next step (codes: the pages say them in their own words): send us the garment, we estimate, answer the
  * estimate (theirs), we decide after a decline, we repair, we check it, it is on its way back, done, cancelled.
+ * `decided`: their return was looked at and the answer was "we repair it": no estimate is on its way until we begin one.
  */
-export function customerNext(stage: RepairStage, newest: { readonly status: EstimateStatus } | null): { code: CustomerNext; forYou: boolean } {
+export function customerNext(stage: RepairStage, newest: { readonly status: EstimateStatus } | null, decided = false): { code: CustomerNext; forYou: boolean } {
   switch (stage) {
     case 'AWAITING_GOODS':
       return { code: 'SEND_GARMENT', forYou: true }
     case 'RECEIVED':
-      return { code: 'WE_ESTIMATE', forYou: false }
+      return { code: decided && newest === null ? 'WE_REPAIR' : 'WE_ESTIMATE', forYou: false }
     case 'ESTIMATED':
       return newest?.status === 'SENT' ? { code: 'ANSWER_ESTIMATE', forYou: true } : newest?.status === 'DECLINED' ? { code: 'WE_DECIDE', forYou: false } : { code: 'WE_ESTIMATE', forYou: false }
     case 'APPROVED':

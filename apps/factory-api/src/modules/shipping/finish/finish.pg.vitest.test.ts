@@ -130,6 +130,10 @@ describe('one press in the office', () => {
     expect(again.status, again.text).toBe(200)
     expect(again.body.note.number).not.toBe(first)
     expect(again.body.boxes[0].grossWeightKg).toBe('5.1000')
+    // The page's history keeps the first packing: when it was packed, and when it was opened again.
+    const { shipment: read } = (await w.office('warehouse', 'GET', `/shipping/shipments/${shipment.id}`)).body
+    expect(read.openedAgain).toEqual([{ packedAt: expect.any(String), at: expect.any(String) }])
+    expect(read.openedAgain[0].packedAt < read.openedAgain[0].at && read.openedAgain[0].at < read.packedAt).toBe(true)
   })
 })
 

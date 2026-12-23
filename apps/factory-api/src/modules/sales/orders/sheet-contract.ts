@@ -76,6 +76,8 @@ const sheetLine = output({
    * version) — under the same wall: only to a reader of measurements over the customer (sales.measurements.view; body data). null: none.
    */
   sizeFile: output({ id: id(), name: z.string(), version: z.number().int() }).nullable().optional(),
+  /** Every size sheet of the line, and whose it is where a person of the row has it (their name); behind the same wall. Absent: none. */
+  sizeFiles: z.array(output({ id: id(), name: z.string(), version: z.number().int(), of: z.string().nullable() })).optional(),
   /**
    * Row 38 (prototype sheet.js:98 + :117; the lead's Q1): the leather select of a line the office types as a draft's (a Draft or Sent order
    * with orders.manage: the row's `may.editLines` DRAFT) — the leathers it may pick (its Material choice's, else its product's, else for a
@@ -100,6 +102,10 @@ const sheetRow = output({
   byHand: output({ factsLife: life }).nullable().default(null),
   /** ORDER only: quality released every piece and a basket is still being packed ("Checked, being packed", not yet "Ready to ship"). */
   beingPacked: z.boolean().default(false),
+  /** ORDER only: some of its pieces left and the others are still here ("Shipped 3 of 7", never "Shipped" alone); null: all, or none. */
+  partly: output({ shipped: z.number().int(), of: z.number().int() }).nullable().default(null),
+  /** REQUEST only: a person of the office started it (a draft of ours waits for us). */
+  ours: z.boolean().default(false),
   /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),
@@ -123,7 +129,7 @@ const sheetRow = output({
     sentAsText: z.boolean(),
     remakeOf: output({ id: id(), number: z.string() }).nullable(),
     withDesigner: z.boolean(),
-    /** BEFORE: the customer's yes was for the picture before. */
+    /** BEFORE: the customer was asked about the picture before, with a yes or without one. */
     design: z.enum(['WAITS', 'APPROVED', 'BEFORE', 'CHANGE']).nullable(),
     problems: z.number().int(),
     late: z.boolean(),
@@ -270,6 +276,8 @@ export const requestBandContract = defineContract({
       people: z.array(output({ id: id(), name: z.string(), customer: z.boolean() })).optional(),
       /** owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it — the sheet's "With the designer". */
       withDesigner: z.boolean(),
+      /** A person of the office started it: a draft waits for us, not for the customer. */
+      ours: z.boolean(),
       /**
        * owr-s1-r5-3: what "Send the design for approval" sends from the page — the request's own chosen picture and its customer's language;
        * null: no picture chosen yet.

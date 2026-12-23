@@ -8,7 +8,7 @@ export const waitsForApproval = (state: string): boolean => state === 'OPEN'
  * The designer's day, pure: what is still to draw, what is on its way to the customer's yes, and what the customer said yes to. One order is one card.
  *
  *   to draw    the orders and sent orders they were given or asked on; first what came back: a design the customer wants changed, or the office did not send. An order leaves the list
- *              while its design waits (the office looks, or the customer looks) and once the customer said yes; help asked after that brings it back
+ *              while its design waits (the office looks, or the customer looks) and once the customer said yes; help asked after that, or a new word of the customer passed on, brings it back
  *   on the way the office looks (their own design, which they may take back), or the customer looks; since when
  *   yes        the designs approved this week, each with what is left: its scan code
  */
@@ -46,7 +46,8 @@ export interface DeskWay {
   readonly number: string | null
   readonly subject: string | null
   readonly party: string
-  readonly who: 'OFFICE' | 'CUSTOMER'
+  /** AGAIN: the order has another design since the customer was asked: the office asks again. */
+  readonly who: 'OFFICE' | 'AGAIN' | 'CUSTOMER'
   readonly since: string
   /** Their own design at the office: "take it back". */
   readonly waits: { readonly passId: string; readonly version: number } | null
@@ -64,11 +65,14 @@ const openOf = (read: DeskRead): Map<string, Approval> => {
   return out
 }
 
+/** The office passed on a word of the customer after their yes: it is work again, with those words. */
+const wishAfter = (row: Asked): boolean => row.approvedAt != null && row.passed != null && row.passed.at > row.approvedAt
+
 /** Whether an order they are on is still to draw (see the head). */
 export function stillToDraw(row: Asked, open: { readonly sentAt: string } | undefined): boolean {
   if (row.waits) return false
   const settled = open?.sentAt ?? row.approvedAt ?? null
-  return settled === null || (isAsk(row) && row.since > settled)
+  return settled === null || (isAsk(row) && row.since > settled) || (!open && wishAfter(row))
 }
 
 /** The cards to draw: what came back first (the oldest first: it waits longest), then what was asked or given, the newest first. */
@@ -111,7 +115,7 @@ export function deskWorkOf(read: DeskRead): DeskWork[] {
       subject: row.subject,
       party: row.party.name,
       pieces: row.pieces ?? null,
-      back: row.sentBack ? { from: 'OFFICE', ...row.sentBack } : null,
+      back: row.sentBack ? { from: 'OFFICE', ...row.sentBack } : wishAfter(row) ? { from: 'CUSTOMER', by: null, at: row.passed!.at, words: null } : null,
       since: row.since,
       givenBy: row.givenBy ?? null,
       passed: row.passed ?? null,
@@ -125,7 +129,8 @@ export function deskWorkOf(read: DeskRead): DeskWork[] {
   return [...back, ...work.filter((row) => !row.back)]
 }
 
-/** On the way to a yes: the office's look first, then the customer's, the oldest first in each. */
+const WHO_FIRST: readonly DeskWay['who'][] = ['OFFICE', 'AGAIN', 'CUSTOMER']
+/** On the way to a yes: the office's look first, then what the office asks again, then the customer's look, the oldest first in each. */
 export function deskWayOf(read: DeskRead): DeskWay[] {
   const way = new Map<string, DeskWay>()
   const take = (row: DeskWay) => {
@@ -134,8 +139,8 @@ export function deskWayOf(read: DeskRead): DeskWay[] {
   }
   for (const row of read.asked) if (row.waits) take({ key: row.waits.passId, kind: row.kind, id: row.id, number: row.number, subject: row.subject, party: row.party.name, who: 'OFFICE', since: row.waits.since ?? row.since, waits: { passId: row.waits.passId, version: row.waits.version } })
   for (const row of read.approvals) if (row.waits) take({ key: row.waits.passId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: 'OFFICE', since: row.waits.since ?? row.sentAt, waits: { passId: row.waits.passId, version: row.waits.version } })
-  for (const row of read.approvals) if (waitsForApproval(row.state)) take({ key: row.approvalId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: 'CUSTOMER', since: row.sentAt, waits: null })
-  return [...way.values()].sort((a, b) => (a.who === b.who ? a.since.localeCompare(b.since) : a.who === 'OFFICE' ? -1 : 1))
+  for (const row of read.approvals) if (waitsForApproval(row.state)) take({ key: row.approvalId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: row.changed ? 'AGAIN' : 'CUSTOMER', since: row.sentAt, waits: null })
+  return [...way.values()].sort((a, b) => WHO_FIRST.indexOf(a.who) - WHO_FIRST.indexOf(b.who) || a.since.localeCompare(b.since))
 }
 
 /** A design dropped on a card: a picture a browser shows, or a PDF, of this size at most. */
@@ -151,7 +156,8 @@ export function designProblemOf(file: { readonly name: string; readonly type: st
 
 /** The yeses of the week, each with what is left; a scan code to place of an order that is not among them stands under them. */
 export function deskYesOf(read: DeskRead): { readonly done: NonNullable<DeskRead['done']>; readonly codes: NonNullable<DeskRead['codes']> } {
-  const done = read.done ?? []
+  const again = new Set(read.asked.filter(wishAfter).map((row) => row.id)) // a new wish since: it is to draw, not ready
+  const done = (read.done ?? []).filter((row) => !again.has(row.orderId))
   const named = new Set(done.map((row) => row.orderId))
   return { done, codes: (read.codes ?? []).filter((row) => !named.has(row.orderId)) }
 }

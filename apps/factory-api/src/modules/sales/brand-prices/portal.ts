@@ -1,3 +1,4 @@
+import { wordsSaidFor } from '../../../platform/portal/product-name'
 import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
@@ -109,7 +110,8 @@ async function portalCheckView(request: FastifyRequest, reader: PortalReader, fo
     rows: await rowsOf(client, order.id),
   }))
   const lines = linesAsCounted(stored, counted)
-  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))
+  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))], reader.locale))
+  const said = await reader.inTenant((client) => wordsSaidFor(client, lines, reader.locale))
   const check = checkOfOrder(order, lines, rows)
   const resultOf = new Map(check.lines.map((line) => [line.lineId, line]))
   const byLine = new Map(rows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -135,7 +137,7 @@ async function portalCheckView(request: FastifyRequest, reader: PortalReader, fo
     currency: order.currency,
     lines: lines.map((line) => {
       const result = resultOf.get(line.id)!
-      const label = line.description?.trim() || [names.styles.get(line.styleId)?.code, names.colourways.get(line.colourwayId)?.code].filter(Boolean).join(' ')
+      const label = said(line)?.trim() || [names.styles.get(line.styleId)?.code, names.colourways.get(line.colourwayId)?.code].filter(Boolean).join(' ')
       return {
         lineId: line.id,
         seq: line.seq,

@@ -155,7 +155,7 @@
     "label": "Sees money",
     "labelOf": "What money {name} sees",
     "sees": "sees",
-    "doesNotSee": "does not see",
+    "none": "sees no money",
     "short": {
       "price": "price",
       "cost": "cost",
@@ -923,6 +923,13 @@
     "live": "Live",
     "ended": "Ended",
     "end": "End",
+    "still": {
+      "line": "{person} still sees money ({money}) everywhere “{wider}” reaches, because of “{limited}”.",
+      "lineOne": "One person still sees money ({money}) everywhere “{wider}” reaches, because of “{limited}”.",
+      "do": "End one of the two, or limit “{wider}” in the same way.",
+      "more_one": "One more person still sees more money than they were given.",
+      "more_other": "{count} more people still see more money than they were given."
+    },
     "further": {
       "title": "These two roles do not go together for {name}",
       "has": "{name} sees more than they should: two roles do not go together",
@@ -1109,7 +1116,7 @@
       },
       "sales": {
         "name": "Sales",
-        "description": "Customers, quotes and orders; sees selling prices, not costs or margins."
+        "description": "Customers, quotes and orders; sees no prices: a line takes the price list of its customer, and whoever may see prices sets the rest."
       },
       "planner": {
         "name": "Planner",
@@ -1117,7 +1124,7 @@
       },
       "buyer": {
         "name": "Buyer",
-        "description": "Suppliers and purchase orders; sees purchase prices (the cost grain)."
+        "description": "Suppliers and purchase orders; sees what we pay, not our selling prices."
       },
       "warehouse": {
         "name": "Warehouse",

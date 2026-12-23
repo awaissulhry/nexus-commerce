@@ -20,6 +20,7 @@
     "account": "Account",
     "ordersJobs": "Ordini e lavorazioni",
     "purchaseOrders": "Ordini d'acquisto",
+    "claims": "Reclami",
     "jobs": "Lavorazioni",
     "deliveries": "Consegne",
     "profile": "Profilo",
@@ -50,7 +51,7 @@
     "group": {
       "orders": "Ordini",
       "documents": "Documenti",
-      "returns": "Resi",
+      "returns": "Resi e reclami",
       "jobs": "Lavorazioni",
       "pos": "Ordini d'acquisto",
       "samples": "Campioni",
@@ -200,12 +201,14 @@
       "SEND_MEASUREMENTS": "Misure da inviare",
       "UPLOAD_DOCUMENT": "Documenti richiesti",
       "ANSWER_MESSAGE": "Messaggi a cui rispondere",
+      "ANSWER_CLAIM": "Reclami a cui rispondere",
       "PAY_INVOICE": "Fatture da pagare",
       "CONFIRM_KIT": "Kit da confermare",
       "REPORT_PROGRESS": "Avanzamenti da comunicare",
       "ANSWER_QUESTIONNAIRE": "Questionari da compilare",
       "RECONFIRM_ORDER": "Ordini modificati da riconfermare",
-      "ACCEPT_PRICE": "Prezzi da accettare"
+      "ACCEPT_PRICE": "Prezzi da accettare",
+      "SEND_GOODS_BACK": "Resi da rispedire"
     }
   },
   "thread": {
@@ -279,6 +282,7 @@
       "Invoice": "Fattura",
       "Ddt": "DDT",
       "PurchaseOrder": "Ordine d'acquisto",
+      "SupplierClaim": "Reclamo",
       "SubcontractOrder": "Lavorazione",
       "ShipNotice": "Avviso di spedizione",
       "Party": "Account",
@@ -340,7 +344,8 @@
     "failed": "Non è stato possibile leggere le impostazioni e-mail.",
     "refused": "Impossibile salvare: le e-mail su ordini, consegne e fatture arrivano sempre subito.",
     "saveFailed": "Le impostazioni non sono state salvate. Riprovate.",
-    "defaultInstant": "Subito, di norma: un nostro messaggio spesso aspetta la vostra risposta."
+    "defaultInstant": "Subito, di norma: un nostro messaggio spesso aspetta la vostra risposta.",
+    "returnsAtOnce": "La nostra risposta a un reso arriva subito, anche se scegliete un riepilogo."
   },
   "still": {
     "title": "Ci siete ancora?",

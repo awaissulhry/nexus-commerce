@@ -1,3 +1,4 @@
+import { LEATHER_NAME, type ReaderLocale, leatherNameIn, namedFor, everyNameOf } from '../../platform/portal/product-name'
 import { countedPrices, type CountedOrder } from '../sales/order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
@@ -257,8 +258,11 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
   const stages = new Map((orders.length === 0 ? [] : await db.brandOrderProduction.findMany({ where: { salesOrderId: { in: orders.map((order) => order.id) } }, select: { salesOrderId: true, stage: true } })).map((row) => [row.salesOrderId, row.stage as string]))
   const styleIds = [...new Set([...lines.flatMap((line) => (line.styleId ? [line.styleId] : [])), ...goods.map((line) => line.styleId)])]
   const valueIds = [...new Set([...lines.flatMap((line) => (line.materialValueId ? [line.materialValueId] : [])), ...[...leathers.values()].flatMap((value) => (value ? [value] : []))])]
-  const styles = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style.name?.trim() || style.code]))
-  const values = new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  const kept = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
+  const styles = new Map((await namedFor(db, kept, scope.door === 'portal' ? scope.locale : null)).map((style) => [style.id, style.name?.trim() || style.code]))
+  // The search finds a line by any name of its product: the factory's stands on the papers.
+  const everyName = scope.door === 'portal' ? await everyNameOf(db, styleIds) : null
+  const values = new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME })).map((value) => [value.id, leatherNameIn(value, scope.door === 'portal' ? scope.locale : null)]))
   const parties = new Map((await sheetPartiesOf(db, [...new Set([...requests.map((request) => request.partyId), ...orders.map((order) => order.partyId)])])).map((party) => [party.id, party]))
   const customerOf = (partyId: string) => {
     const party = parties.get(partyId)
@@ -311,7 +315,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
         const agreed = hand !== null ? (liveAgreed ?? live) : liveAgreed
         const product = line.styleId ? (styles.get(line.styleId) ?? line.description ?? '') : (line.description ?? line.garmentType ?? '')
         const material = line.materialValueId ? (values.get(line.materialValueId) ?? null) : null
-        return lineOf({ lineId: line.id, seq: line.seq, product, material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: liveAgreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: scope.door === 'office' ? line.version : null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
+        return lineOf({ lineId: line.id, seq: line.seq, product, names: everyName?.get(line.styleId ?? ''), material, pieces: piecesOfLine(line), own: text(line.brandUnitPrice), ownVersion: line.version, editable, why, factory: text(factory), source, agreed: text(agreed), step: liveAgreed === null ? null : (steps.get(line.id) ?? null), factoryVersion: scope.door === 'office' ? line.version : null, styleId: line.styleId, colourwayId: line.colourwayId, stage: null })
       }),
     })
   }
@@ -348,6 +352,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
             lineId: line.id,
             seq: line.seq,
             product: styles.get(line.styleId) ?? line.description ?? '',
+            names: everyName?.get(line.styleId),
             material: leather ? (values.get(leather) ?? null) : null,
             pieces: line.quantity,
             own,
@@ -399,6 +404,8 @@ function lineOf(input: {
   lineId: string
   seq: number
   product: string
+  /** Its product's other names, for the search. */
+  names: readonly string[] | undefined
   material: string | null
   pieces: number
   own: string | null
@@ -420,7 +427,7 @@ function lineOf(input: {
   const result = compareLine(compare)
   return {
     compare,
-    words: [input.product, input.material ?? ''],
+    words: [input.product, input.material ?? '', ...(input.names ?? [])],
     styleId: input.styleId,
     colourwayId: input.colourwayId,
     view: {
@@ -733,7 +740,7 @@ export interface PriceChoiceFacts {
  * (the customer's own label or our collection, as the orders sheet's choices); a leather by its name. Read in the tenant's scope as the
  * person, every where naming the party, as the page's own read.
  */
-export async function portalPriceChoiceFacts(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<PriceChoiceFacts> {
+export async function portalPriceChoiceFacts(db: Reader, place: { readonly companyId: string; readonly partyId: string }, locale: ReaderLocale): Promise<PriceChoiceFacts> {
   const requests: Prisma.PortalOrderRequestWhereInput = { companyId: place.companyId, partyId: place.partyId, status: { in: [...PRICED_REQUEST_STATUSES] } }
   const orders: Prisma.SalesOrderWhereInput = { companyId: place.companyId, partyId: place.partyId, status: { not: 'CANCELLED' } }
   const goods: Prisma.SalesOrderLineWhereInput = { ...PRICED_LINE, takenOut: false, partyId: place.partyId, order: { is: orders } }
@@ -743,8 +750,8 @@ export async function portalPriceChoiceFacts(db: Reader, place: { readonly compa
   const leathers = await db.salesOrderLineOption.findMany({ where: { ...MATERIAL_GROUP, partyId: place.partyId, line: { is: goods } }, distinct: ['valueId'], select: { valueId: true } })
   const styleIds = [...new Set([...requestLines.flatMap((line) => (line.styleId ? [line.styleId] : [])), ...orderStyles.map((line) => line.styleId)])]
   const valueIds = [...new Set([...requestLines.flatMap((line) => (line.materialValueId ? [line.materialValueId] : [])), ...leathers.map((option) => option.valueId)])]
-  const styles = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: place.partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  const values = valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+  const styles = styleIds.length === 0 ? [] : await namedFor(db, await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: place.partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] }), locale)
+  const values = valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME, orderBy: [{ name: 'asc' }, { id: 'asc' }] }).then((rows) => rows.map((row) => ({ id: row.id, name: leatherNameIn(row, locale) })))
   return {
     orders: own.map(priceOrderChoice),
     products: styles.map((style) => ({ value: style.id, label: style.name?.trim() ? `${style.code} · ${style.name.trim()}` : style.code })),

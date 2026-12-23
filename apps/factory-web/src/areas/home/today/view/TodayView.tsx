@@ -260,6 +260,8 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
   }
 
   const needYou = queue?.needYou ?? null
+  // The alerts are everybody's, as Today says it; where a person was hurt is a row of the reader (orders-now/my-queue.ts).
+  const forAll = queue?.forAll ?? 0
   const first = keys[0] ?? null
   const kindLabel = (code: string, fallback: string) => t(`today.kind.${code}`) === `today.kind.${code}` ? fallback : t(`today.kind.${code}`)
 
@@ -270,7 +272,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
         {queue ? <UpdatedAsOf at={queue.asOf} now={model.now} /> : model.queue.status === 'loading' ? <span className="fw-today-muted">{t('today.band.reading')}</span> : null}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`today.live.${model.live}`)}</Tag>
         <strong className="fw-today-needyou" aria-live="polite">
-          {needYou === null ? '—' : t('today.band.needYou', { count: needYou })}
+          {needYou === null ? '—' : [t('today.band.forYou', { count: needYou - forAll }), ...(forAll > 0 ? [t('today.band.forAll', { count: forAll })] : [])].join(' · ')}
         </strong>
       </div>
       <div className="fw-today-actions">

@@ -61,6 +61,7 @@ import {
   type PortalAddress,
 } from './model'
 import { PortalSignInView, type PortalSignInViewModel, type SignInAction, type SignInBrand, type SignInScreen } from './view/PortalSignInView'
+import { DoorMark } from '../../lib/door-mark/DoorMark'
 
 /**
  * The live SCR-026 (B-W2b-164): one flow per entry address, drawn by `PortalSignInView`.
@@ -713,5 +714,10 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     }
   }
 
-  return <PortalSignInView model={start.kind === 'email' ? { ...model, officeHref: start.officeHref } : model} onAction={onAction} />
+  return (
+    <>
+      <DoorMark door="portal-signin" />
+      <PortalSignInView model={start.kind === 'email' ? { ...model, officeHref: start.officeHref } : model} onAction={onAction} />
+    </>
+  )
 }

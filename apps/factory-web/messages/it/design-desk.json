@@ -105,6 +105,7 @@
     "none": "Nessuna grafica è in viaggio.",
     "since": "da {when}",
     "OFFICE": "Guarda l’ufficio",
+    "AGAIN": "Cambiata nel frattempo: l’ufficio chiede di nuovo",
     "CUSTOMER": "Guarda il cliente"
   },
   "yes": {
@@ -113,6 +114,8 @@
     "on": "Sì {when}",
     "toPlace": "posiziona il codice",
     "placed": "il codice è posizionato",
+    "notOnPaper": "Pronto · non ancora sulla carta",
+    "whichPage": "quale pagina è di quale prodotto?",
     "ready": "Pronto",
     "place": "Posizionalo…",
     "others": "Altri ordini prima della stampa"

@@ -36,7 +36,7 @@
     "CHANGE_words": "“{words}”",
     "YES": "Design: {customer} said yes",
     "YES_sub": "Version {version} · {when}",
-    "BEFORE": "Design: the yes was for the picture before",
+    "BEFORE": "Design: the question was for the picture before",
     "BEFORE_sub": "{customer} said yes {when} · the order has another picture now",
     "again": "Ask again…",
     "give": "Give it to {name}",
@@ -83,7 +83,8 @@
     "size": "{size} × {count}",
     "more_one": "and {count} more size",
     "more_other": "and {count} more sizes",
-    "sheet": "{file} came. Fill the lines from it.",
+    "sheet_one": "{files} came. Fill the lines from it.",
+    "sheet_other": "{count} sheets of measures came: {files}. Fill the lines from them.",
     "change": "Change…",
     "fill": "Fill the lines…"
   },

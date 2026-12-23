@@ -22,7 +22,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
-import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { askedAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { unreadCounts } from '../../../platform/threads/reads'
 import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
@@ -56,6 +56,7 @@ import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
 import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
 import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
 import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
+import { officeStartedIds } from '../portal-ordering/requests'
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -152,6 +153,7 @@ const ORDER_ROW = {
 
 const REQUEST_ROW = {
   id: true,
+  createdById: true,
   number: true,
   version: true,
   companyId: true,
@@ -302,6 +304,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
   const orderFacts = await orderFactsOf(client, context, actor, own, orderRows, today)
   const requestFacts = await requestFactsOf(client, actor, requestRows, today)
+  const startedByUs = await officeStartedIds(client, requestRows.map((row) => row.createdById))
   const floor = await floorSaysOf(client, orderRows.map((row) => row.id))
   const scopes = unique(page.map((entry) => `${entry.row.partyId}|${entry.row.companyId}`))
   const onHold = new Set<string>()
@@ -361,6 +364,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         beingPacked: facts.beingPacked,
+        partly: facts.partly,
+        ours: false,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
@@ -413,6 +418,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       byHand: null, // N16: a Draft or Sent order has no step by hand
       factStatus: null,
       beingPacked: false, // nothing of it is made yet
+      partly: null,
+      ours: row.createdById !== null && startedByUs.has(row.createdById),
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
@@ -470,6 +477,8 @@ interface OrderFacts {
   /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
   readonly factsLife: OrderLife | null
   readonly beingPacked: boolean
+  /** Some of its pieces left, the others are still here. */
+  readonly partly: { readonly shipped: number; readonly of: number } | null
   readonly printed: boolean
   readonly pieces: number
   readonly label: 'RECEIVED' | 'WAITS' | null
@@ -539,7 +548,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     }
     // N16: the life SHOWN — a standing hand step's own word — and the facts' life beside it.
     const hand = handStepOf(row.status as SalesOrderStatus, standing.get(row.id))
-    const factsLifeOf = orderLifeOf({ order: lifeFacts }).life
+    const factsSaid = orderLifeOf({ order: lifeFacts })
+    const factsLifeOf = factsSaid.life
     const life = hand ? orderLifeOf({ order: { ...lifeFacts, handStep: hand } }).life : factsLifeOf
     const ownChanges: OpenChange[] = changes
       .filter((change) => change.orderId === row.id)
@@ -556,6 +566,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       life,
       factsLife: hand ? factsLifeOf : null,
       beingPacked: packing.has(row.id),
+      partly: !hand && factsSaid.note?.kind === 'PARTLY_SHIPPED' ? { shipped: factsSaid.note.shipped, of: pieces } : null,
       printed: printed.has(row.id),
       pieces,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',
@@ -594,17 +605,17 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  const yeses = new Map<string, (typeof approvals)[number]>()
+  const asked = new Map<string, (typeof approvals)[number]>()
   for (const approval of approvals) {
     const orderId = designRecords.orderOf(approval)
     if (!orderId || design.has(orderId)) continue
     const state = approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
     if (state) design.set(orderId, state)
-    if (state === 'APPROVED') yeses.set(orderId, approval)
+    if (state === 'APPROVED' || state === 'WAITS') asked.set(orderId, approval)
   }
-  // A yes for the picture before is no yes for what the order shows now, as on its own page.
-  const before = await yesesForBefore(client, [...yeses.values()])
-  for (const [orderId, approval] of yeses) if (before.has(approval.id)) design.set(orderId, 'BEFORE')
+  // Asked about the picture before, with a yes or without one: it is no yes for what the order shows now, as on its own page.
+  const before = await askedAboutBefore(client, [...asked.values()])
+  for (const [orderId, approval] of asked) if (before.has(approval.id)) design.set(orderId, 'BEFORE')
   // Remake of: the order is the replacement an RMA made for another order of the customer — named only when the reader sees it.
   const remakes = await client.returnAuthorisation.findMany({ where: { replacementOrderId: { in: ids }, salesOrderId: { not: null } }, select: { replacementOrderId: true, salesOrderId: true } })
   const originals = unique(remakes.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])))
@@ -680,7 +691,12 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
       const kind = sheetLineKindOf(line.kind)
       if (!kind) return []
       const style = line.styleId ? styles.get(line.styleId) : undefined
-      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees)) : undefined
+      const riders = roster.filter((person) => person.lineId === line.id && person.measurementFileId !== null)
+      const sheets = seesSheets
+        ? files.filter((file) => file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees) && ((file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id) || riders.some((person) => person.measurementFileId === file.id)))
+        : []
+      const sheet = sheets.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id)
+      const whose = (fileId: string): string | null => riders.flatMap((person) => (person.measurementFileId === fileId && person.name.trim() !== '' ? [person.name.trim()] : [])).join(', ') || null
       return [{
         id: line.id,
         seq: line.seq,
@@ -692,6 +708,7 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
         sizes: sizesWords(line.sizes),
         sizeFileId: sheet?.id ?? null,
         sizeFile: sheet ? { id: sheet.id, name: sheet.originalName, version: sheet.version } : null, // owr-s5-f1011 (row 39, Q3): the same file, the same wall
+        ...(sheets.length > 0 ? { sizeFiles: sheets.map((file) => ({ id: file.id, name: file.originalName, version: file.version, of: whose(file.id) })) } : {}),
         leather: typed.has(row.id)
           ? sheetLeatherOf({ choices: choicesOf(line.choices), offered: line.styleId ? (styleLeathers.get(line.styleId) ?? []) : isNewKind(line) ? (orderLeathers.get(row.partyId) ?? []) : [], written: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : null })
           : null, // owr-s5-f1011 (row 38)

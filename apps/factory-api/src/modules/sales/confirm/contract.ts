@@ -20,12 +20,15 @@ const question = output({
   words: z.string(),
   /** TICK: a tick is its yes · WORDS: it needs a reason · STOP: this person may not pass it. */
   answer: z.enum(['TICK', 'WORDS', 'STOP']),
+  /** STOP: who may, by name; none: nobody is known. */
+  who: z.array(z.string()).optional(),
 })
 const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })
 
 /** What the window says and never asks. */
-/** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet). */
-const note = output({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })
+/** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet) · BECOMES_MEASURED: a row in
+ * words whose person sent a sheet of measures. */
+const note = output({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES', 'BECOMES_MEASURED']), who: z.array(z.string()), /** BECOMES_MEASURED: the customer's rows. */ seqs: z.array(z.number().int()).optional() })
 
 const prices = output({
   currency: z.string(),

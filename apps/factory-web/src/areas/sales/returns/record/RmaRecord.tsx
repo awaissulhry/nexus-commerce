@@ -50,11 +50,11 @@ import {
   repairHref,
   returnsCan,
   romeToday,
-  takenOf,
   type DecisionDraft,
   type Words,
 } from '../model'
-import { MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { useWhichGarment } from './use-which-garment'
+import { gradesOf, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -258,6 +258,18 @@ function Container({ returnId }: { returnId: string }) {
     onDone: (words, tone = 'success') => setReceipt({ tone, words }),
   })
   depthReload.current = depth.reload
+  const which = useWhichGarment({
+    api,
+    rma,
+    may: can.manage,
+    latest: () => latest.current,
+    onAnswer: (next) => {
+      latest.current = next
+      setRma(next)
+    },
+    onRefused: () => void load(),
+    onDone: (words) => setReceipt({ tone: 'success', words }),
+  })
   // B-W2b-368: the remake part, read while a line is decided or drafted Remake.
   const remakeLines = rma ? rma.lines.filter((line) => (line.disposition ?? decisions[line.id]?.disposition) === 'REMAKE').length : 0
   const remake = useRemakeOutcome({ api, returnId, version: rma?.version ?? null, remakeLines, permissions: session.permissions, offline, prefix, reload: () => void load() })
@@ -305,9 +317,21 @@ function Container({ returnId }: { returnId: string }) {
   }
 
   // ---- the dialogs' writes -------------------------------------------------------------------------------------------------
+  /** A garment that somebody graded or decided since the grade window opened goes out of it, and is named. True: there was one. */
+  const leaveOut = (now: Rma): boolean => {
+    if (dialog?.kind !== 'grade') return false
+    const still = gradesStillOpen(dialog.lines, now.lines)
+    if (still.gone.length === 0) return false
+    setDialog(still.lines.length > 0 ? { ...dialog, lines: still.lines } : null)
+    setDialogProblem({ key: 'grade.gone', params: { count: still.gone.length, lines: still.gone.map((id) => now.lines.find((line) => line.id === id)?.seq ?? '?').join(', ') } })
+    return true
+  }
+
   const submitDialog = async () => {
     const current = latest.current
     if (!current || !dialog || dialogBusy) return
+    // The page may have read itself again behind the window (a connection that was lost): then the server would take the press.
+    if (leaveOut(current)) return
     setDialogBusy(true)
     setDialogProblem(null)
     try {
@@ -318,13 +342,9 @@ function Container({ returnId }: { returnId: string }) {
           await after({ key: 'done.received', params: { number: current.number } })
           break
         case 'grade':
-          await gradeReturn(
-            api,
-            current,
-            dialog.lineIds.map((lineId) => ({ lineId, grade: dialog.grade as never, cause: (dialog.cause || null) as never, conditionNote: dialog.note.trim() || null })),
-          )
+          await gradeReturn(api, current, gradesOf(dialog.lines))
           setDialog(null)
-          await after({ key: 'done.graded', params: { count: dialog.lineIds.length } })
+          await after({ key: 'done.graded', params: { count: gradesOf(dialog.lines).length } })
           break
         case 'replacement': {
           const answer = await makeReplacementOrder(api, current, { internalNote: dialog.note.trim() || null }, dialogKey.current)
@@ -359,7 +379,8 @@ function Container({ returnId }: { returnId: string }) {
       }
     } catch (error) {
       setDialogProblem(refusalOf(error))
-      void load()
+      const now = await load()
+      if (now) leaveOut(now)
     } finally {
       setDialogBusy(false)
     }
@@ -457,14 +478,13 @@ function Container({ returnId }: { returnId: string }) {
     const open = addLines
     if (!current || !open || open.busy) return
     const returnable = open.returnable.value?.lines ?? []
-    const taken = takenOf(current)
-    if (addLinesProblems(open.lines, returnable, taken).length > 0) {
+    if (addLinesProblems(open.lines, returnable).length > 0) {
       setAddLines({ ...open, showProblems: true })
       return
     }
     setAddLines({ ...open, busy: true, problem: null, showProblems: true })
     try {
-      const answer = await addReturnLines(api, current, addLinesBody(open.lines, returnable, taken), addKey.current)
+      const answer = await addReturnLines(api, current, addLinesBody(open.lines, returnable), addKey.current)
       setRma(answer.return)
       setAddLines(null)
       setReceipt({ tone: 'success', words: { key: 'addLines.done', params: { count: answer.lineIds.length } } })
@@ -532,6 +552,7 @@ function Container({ returnId }: { returnId: string }) {
     personId: session.user.id, // B-TH-259
     depth: depth.model,
     remakeLine: remake.lineOf, // B-W2b-368
+    which: which.model,
   }
 
   return (
@@ -573,6 +594,9 @@ function Container({ returnId }: { returnId: string }) {
         onDialogSubmit: () => void submitDialog(),
         onDecision: (lineId, patch) => setDecisions((current) => ({ ...current, [lineId]: { ...(current[lineId] ?? { disposition: '', outcome: '', credit: '' }), ...patch } })),
         onDecide: (lineIds) => void decide(lineIds),
+        onWhichGarment: which.onWhichGarment,
+        onProtective: which.onProtective,
+        onWhichAgain: which.onWhichAgain,
         onMakeRepair: (lineId) => void openRepair(lineId),
         onNewRepairDraft: (patch) => setNewRepair((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current)),
         onNewRepairSubmit: () => void submitRepair(),

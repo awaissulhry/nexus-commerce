@@ -64,6 +64,8 @@ export interface RequestOptions<T> {
   /** For the API's idempotent writes. */
   idempotencyKey?: string
   signal?: AbortSignal
+  /** The call is finished by the browser also when the page is closed or loaded again meanwhile: a small body only (64 KB for all of them). */
+  keepalive?: boolean
   /** B-W2b-169: a call's own header (a link's unlock key, `x-factory-link-unlock`); never a cookie, token or CSRF header. */
   headers?: Readonly<Record<string, string>>
   /**
@@ -136,6 +138,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         credentials: 'same-origin',
         cache: 'no-store',
         signal: request.signal,
+        ...(request.keepalive ? { keepalive: true } : {}),
       })
     } catch (cause) {
       if ((cause as { name?: string } | null)?.name === 'AbortError') throw cause

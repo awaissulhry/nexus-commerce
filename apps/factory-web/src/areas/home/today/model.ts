@@ -120,6 +120,8 @@ export const todaySchema = z.object({
   counts: z.object({
     total: z.number().int(),
     now: z.number().int(),
+    /** Of the alerts, those that are urgent. */
+    urgentAlerts: z.number().int().optional(),
     // W2a: TASK and MENTION are categories the API may count too; the screen draws the tiles it knows.
     tiles: z.array(z.object({ tile: z.enum(['ALL', ...ROW_CATEGORIES, 'DUE_TODAY', 'OVERDUE']), count: z.number().int(), complete: z.boolean() })),
     byKind: z.array(z.object({ kind: z.string(), label: z.string(), count: z.number().int(), complete: z.boolean() })),
@@ -230,6 +232,8 @@ export interface QueueData {
   readonly asOf: string
   readonly total: number
   readonly needYou: number
+  /** Of them, the alerts that Today counts beside "Needs you": for everybody who sees the thing, not only for the reader. */
+  readonly forAll?: number
   readonly now: number
   /** The three tiles, always (0 is an answer). */
   readonly tiles: readonly QueueTile[]

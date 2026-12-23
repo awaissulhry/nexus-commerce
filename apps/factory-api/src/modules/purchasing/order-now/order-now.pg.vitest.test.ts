@@ -543,8 +543,35 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     for (const row of rows) expect(row.replacement).toEqual({ supplier: expect.stringMatching(/\S/) })
     const theirs = ((await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')).requests as Json[]).filter((row) => row.item.id === ZIP)
     expect(theirs.map((row) => row.replacement)).toEqual(theirs.map(() => ({ supplier: null })))
+    // The window says it too, before anybody orders it twice.
+    const seen = await as('POST', '/purchasing/order-now/window', { ...place, supplierId: rows[0]!.supplier.id, requests: rows.slice(0, 1).map((row) => ({ kind: row.kind, id: row.refId })) })
+    expect(seen.lines).toMatchObject([{ replacement: rows[0]!.replacement }])
     await replica(`UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made-up.' WHERE id = $1`, [claim])
     expect((await listed()).every((row) => row.replacement === null)).toBe(true)
+  })
+
+  it('two buyers press at the same moment for a thing that is on no list: one order is made, the other is asked once and goes on with a tick', async () => {
+    const glue = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-GLUE-1', 'name', 'Seed glue'))).* FROM "Item" i WHERE id = $2`, [glue, ZIP])
+    const body = (over: Json = {}) => ({ ...place, lines: [{ itemId: glue, quantity: '4', uom: 'PCS', unitPrice: '2.00' }], needDate: addDays(today(), 20), how: 'LATER', ...over })
+    const first = () => buyer.post('/purchasing/order-now', body(), { headers: { 'idempotency-key': key() } }).then((answer) => ({ status: answer.status, body: answer.body as Json }))
+    const second = () => walls.inject({ method: 'POST', url: '/purchasing/order-now', headers: { 'x-test-session': 'helper', 'idempotency-key': key() }, payload: body() }).then((answer) => ({ status: answer.statusCode, body: answer.json() as Json }))
+    const both = await Promise.all([first(), second()])
+    expect(both.map((answer) => answer.status).sort(), JSON.stringify(both.map((answer) => answer.body))).toEqual([201, 409])
+    const made = both.find((answer) => answer.status === 201)!.body.order
+    const issue = both.find((answer) => answer.status === 409)!.body.error.issues[0]
+    expect(issue).toMatchObject({ path: 'override/JUST_ORDERED', message: expect.stringContaining(made.number), words: { it: expect.stringContaining('arriva due volte') } })
+    expect(issue.message).toContain('Seed glue on an order that did not go yet')
+    const orders = async () => (await admin<{ n: number }>(`SELECT count(DISTINCT "purchaseOrderId")::int AS n FROM "PurchaseOrderLine" WHERE "itemId" = $1`, [glue]))[0]!.n
+    expect(await orders()).toBe(1)
+    // Somebody else, on purpose: with the tick it goes.
+    await wall('helper', 'POST', '/purchasing/order-now', body({ override: { reason: '', codes: ['JUST_ORDERED'] } }), 201)
+    expect(await orders()).toBe(2)
+    // An hour later nobody is asked.
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(`UPDATE "PurchaseOrderLine" SET "createdAt" = "createdAt" - interval '61 minutes' WHERE "itemId" = $1`, [glue])
+    await admin('SET session_replication_role = DEFAULT')
+    await wall('helper', 'POST', '/purchasing/order-now', body(), 201)
   })
 
   it('goods that came and wait for their check are stock tomorrow: the number "always" asks for nothing more, and says them while it still does', async () => {
@@ -583,6 +610,11 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await comes(await place('BIN'), '5')
     const less = (Number(before.numbers.missing) - 5).toFixed(4)
     expect(await stock()).toMatchObject({ numbers: { onHold: '4.0000', missing: less }, cover: { toBuy: less } })
+    // Somebody asks for it: the line says what is here already, to who reaches every customer.
+    const wish = (await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: ZIP, quantity: '3', uom: 'PCS', needDate: addDays(today(), 20), reason: 'For the winter run (made-up).' }, 201)).request
+    const asked = (rows: readonly Json[]) => rows.find((row) => row.kind === 'ASKED' && row.refId === wish.id)?.asked
+    expect(asked(await listed())).toMatchObject({ here: { usable: '5.0000', waiting: '0.0000' } })
+    expect(asked((await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')).requests)).toMatchObject({ here: null })
     // "You want so many always" counts the good ones only.
     await wall('always', 'PUT', '/planning/always', { siteId: siteA1, itemId: ZIP, itemColourId: null, always: '6' })
     expect((await listed()).find((row) => row.kind === 'REORDER')).toMatchObject({ reorder: { usable: '5.0000', triggered: true } })

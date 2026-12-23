@@ -27,12 +27,12 @@ import { weigh } from '../../admin/security/two-factor'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { activeAdmins, heldRoles, liveAssignment } from './access'
-import { assertMoneyStaysWhereGiven, lockPeople } from './money-reach'
+import { assertMoneyStaysWhereGiven, lockPeople, stillShows } from './money-reach'
 import { assertKeepsAnAdmin, assertOwnerActsOnOwner, assertOwnerGivesPrices, assertWithinAssignerScope, assignmentAudit, assignmentViewOf, ASSIGNMENT_SELECT, giveRoles, findAssignment, listAssignments } from './assignments'
 import type { AssignBody, CreateRoleBody, EditRoleBody, EndAssignmentBody } from './contract'
 import { syncRolesInCommand } from './sync'
 import { isOutdated, systemRoleChanges } from './system-roles'
-import { assertEveryCustomer } from '../every-customer'
+import { assertEveryCustomer, readsPeopleWithRoles } from '../every-customer'
 
 /**
  * Roles and assignments (plan A1 §3.11; features PLT-029, PLT-030, PLT-032). Every change is ONE command with its
@@ -288,7 +288,7 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
         const holding = await tx.roleAssignment.findMany({ where: { roleId, endedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { id: true, userId: true } })
         const people = [...new Set(holding.map((row) => row.userId))]
         await lockPeople(tx, people)
-        await assertMoneyStaysWhereGiven(tx, people, new Set(holding.map((row) => row.id)), now, () => 'body', true)
+        await assertMoneyStaysWhereGiven(tx, people, new Set(holding.map((row) => row.id)), now, () => 'body', { named: readsPeopleWithRoles(request) })
       }
       if (mfaChanged) emit({ type: 'security.two_factor_changed', subject: roleId, payload: { roleId, requireMfa: after.requireMfa } })
       const change = contentChange({ permissions: before.permissions as Permission[], grains: before.grains.filter(isGrain) }, after)
@@ -299,7 +299,10 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
         after: { name: after.name, description, requireMfa: after.requireMfa, permissions: after.permissions, grains: after.grains, ...change },
         ...(body.reason ? { reason: body.reason } : {}),
       })
-      return roleWithHolders(tx, roleId, now)
+      // It shows less money now: whoever sees it all the same, through two others of their roles, is said.
+      const lost = change.grainsRemoved
+      const holders = lost.length === 0 ? [] : await tx.roleAssignment.findMany({ where: { roleId, endedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }] }, distinct: ['userId'], select: { userId: true } })
+      return { ...(await roleWithHolders(tx, roleId, now)), stillShows: await stillShows(tx, holders.map((row) => row.userId), now, readsPeopleWithRoles(request), lost) }
     },
   )
   return result
@@ -357,7 +360,7 @@ export async function endAssignment(auth: OfficeAuth, request: FastifyRequest, a
       const ended = await tx.roleAssignment.update({ where: { id: assignmentId }, data: { endedAt: now, endedById: context.actorId }, select: ASSIGNMENT_SELECT })
       const view = assignmentViewOf(ended, now)
       audit({ recordType: 'RoleAssignment', recordId: assignmentId, before: assignmentAudit(assignmentViewOf(row, now)), after: { endedAt: view.endedAt }, ...(body.reason ? { reason: body.reason } : {}) })
-      return view
+      return { ...view, stillShows: await stillShows(tx, [row.userId], now, readsPeopleWithRoles(request)) }
     },
   )
   return result

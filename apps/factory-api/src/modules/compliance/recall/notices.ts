@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import { draftNotice, type DraftFacts } from '@nexus/factory-domain/compliance/recall/drafts'
 import { noticePaper } from '@nexus/factory-domain/compliance/recall/paper'
+import { holdsCustomerWords, withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
 import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_LIMITS, wordsProblems, type AuthorityChannel, type NoticeDecision, type NoticeStatus } from '@nexus/factory-domain/compliance/recall/rules'
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
@@ -51,7 +52,7 @@ const NOTICE_SELECT = {
   note: true,
   version: true,
   createdAt: true,
-  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true } },
+  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true, description: true, sourceType: true, sourceId: true } },
   file: { select: { id: true, originalName: true, sizeBytes: true, status: true } },
 } as const satisfies Prisma.AuthorityNoticeSelect
 export type NoticeRow = Prisma.AuthorityNoticeGetPayload<{ select: typeof NOTICE_SELECT }>
@@ -70,10 +71,17 @@ export async function marketNames(db: Reader, codes: Iterable<string>): Promise<
   return out
 }
 
+/** Of these NCRs, those raised from what a customer sent or said: a short sentence of theirs may stand in the finding without its mark. */
+async function ncrsOfCustomers(db: Reader, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set()
+  return new Set((await db.nonconformance.findMany({ where: { id: { in: [...ids] }, sourceType: { in: ['Complaint', 'ReturnLine', 'ReturnAuthorisation'] } }, select: { id: true } })).map((row) => row.id))
+}
+
 /** The views of notices (names of people and markets read once). */
 export async function noticeViews(db: Reader, context: OfficeContext, rows: readonly NoticeRow[]): Promise<NoticeView[]> {
   const people = await namesFor(db, rows.map((row) => row.sentById))
   const markets = await marketNames(db, rows.map((row) => row.marketCode))
+  const fromCustomer = await ncrsOfCustomers(db, rows.filter((row) => row.status === 'DRAFT').flatMap((row) => (row.registerEntry.sourceType === 'Nonconformance' ? (row.registerEntry.sourceId ?? []) : [])))
   return rows.map((row) => {
     const scope = { companyId: row.companyId, partyId: row.registerEntry.partyId }
     const manage = mayOn(context, RECALL_MANAGE, scope)
@@ -90,6 +98,7 @@ export async function noticeViews(db: Reader, context: OfficeContext, rows: read
       channel: row.channel,
       decision: row.decision,
       words: wordsOf(row.words),
+      customerSpoke: row.status === 'DRAFT' && (holdsCustomerWords(row.registerEntry.description) || fromCustomer.has(row.registerEntry.sourceId ?? '')),
       status: row.status,
       sentAt: iso(row.sentAt),
       sentBy: people(row.sentById),
@@ -180,7 +189,11 @@ export async function noticesOfEntry(db: Reader, context: OfficeContext, entryId
 
 // ---- draft and edit --------------------------------------------------------------------------------------------------------
 
-/** The facts a draft is made from: the entry, its company and style. */
+/** What the customer of the return said and typed that opened this entry (another record did: then everything behind the mark stays inside). */
+const customerNotesOf = async (db: Reader, entry: Pick<EntryRecord, 'sourceType' | 'sourceId'>): Promise<(string | null)[]> =>
+  entry.sourceType === 'ReturnAuthorisation' && entry.sourceId !== null ? (await db.returnLine.findMany({ where: { returnId: entry.sourceId }, select: { reasonNote: true, description: true } })).flatMap((line) => [line.reasonNote, line.description]) : []
+
+/** The facts a draft is made from: the entry, its company and style. What a customer said stays inside. */
 export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { readonly wholeStyle: boolean; readonly batchNumbers: readonly string[]; readonly serialCount: number }): Promise<DraftFacts> {
   const names = await draftNames(db, entry.companyId, entry.styleId)
   return {
@@ -190,7 +203,7 @@ export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { rea
     wholeStyle: scope?.wholeStyle ?? false,
     batchNumbers: scope?.batchNumbers ?? entry.batchNumbers,
     serialCount: scope?.serialCount ?? entry.serials.length,
-    description: entry.description,
+    description: withoutCustomerWords(entry.description, await customerNotesOf(db, entry)),
     investigation: entry.investigation,
     risk: entry.risk,
     actionTaken: entry.actionTaken,

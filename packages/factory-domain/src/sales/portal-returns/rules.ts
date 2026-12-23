@@ -5,6 +5,7 @@ import { COMPLAINT_LIMITS, type ComplaintStatus } from '../../quality/complaints
 import { AMOUNT_REFUSAL_WORDS, amountRefusalOf } from '../returns/amounts'
 import { isFinal, RETURN_LIMITS, type ReturnDisposition, type ReturnGrade, type ReturnLineKind, type ReturnStatus } from '../returns/rules'
 import { dayWords } from '../change-requests/rules'
+import { returnOutcomeWords } from './outcome-words'
 
 /**
  * Returns and complaints from outside (B-W2b-192; SAL-334, SAL-424; design portal.customer.returns "Returns & claims" and
@@ -138,8 +139,12 @@ export interface ReturnFacts {
   readonly rejectReason: string | null
   /** The office asked the customer something on this case (an OPEN partner task). */
   readonly openTask: boolean
+  /** The customer pressed "Mark as sent" on their Home: the goods are on their way. */
+  readonly saidSent?: boolean
   /** What the decided lines give the customer, once decided. */
   readonly dispositions: readonly ReturnDisposition[]
+  /** The sizes the exchanged garments come in. */
+  readonly exchangeSizes?: readonly (string | null)[]
 }
 
 /**
@@ -158,6 +163,7 @@ export function returnNextStep(facts: ReturnFacts): NextStep {
           : { en: 'We look at your request and answer soon.', it: 'Esaminiamo la richiesta e rispondiamo a breve.' },
       }
     case 'AUTHORISED':
+      if (facts.saidSent) return { forYou: false, code: 'ON_ITS_WAY', words: { en: 'You told us that it is on its way. We tell you when it is here.', it: 'Ci avete detto che la merce è in viaggio. Vi avvisiamo quando arriva.' } }
       return {
         forYou: true,
         code: 'SEND_IT_BACK',
@@ -168,7 +174,7 @@ export function returnNextStep(facts: ReturnFacts): NextStep {
     case 'RECEIVED':
       return { forYou: false, code: 'WE_INSPECT', words: { en: 'We received the goods and are inspecting them.', it: 'Abbiamo ricevuto la merce e la stiamo controllando.' } }
     case 'INSPECTED':
-      return { forYou: false, code: 'WE_CARRY_OUT', words: outcomeSentence(facts.dispositions) }
+      return { forYou: false, code: 'WE_CARRY_OUT', words: outcomeSentence(facts.dispositions, facts.exchangeSizes) }
     case 'CLOSED':
       return { forYou: false, code: 'DONE', words: { en: 'Closed.', it: 'Chiuso.' } }
     case 'REJECTED':
@@ -182,17 +188,7 @@ export function returnNextStep(facts: ReturnFacts): NextStep {
   }
 }
 
-/** What a decided line gives the customer (never the internal cause, a stock move or an amount). */
-export const DISPOSITION_WORDS: Readonly<Record<ReturnDisposition, Words>> = Object.freeze({
-  REPAIR: { en: 'We repair it and send it back', it: 'Lo ripariamo e ve lo rispediamo' },
-  REMAKE: { en: 'We make it again', it: 'Lo rifacciamo' },
-  REPLACE: { en: 'A replacement', it: 'Una sostituzione' },
-  CREDIT_ONLY: { en: 'A credit note', it: 'Una nota di credito' },
-  RETURN_UNCHANGED: { en: 'Sent back to you as it came', it: 'Vi viene rispedito com’è arrivato' },
-  SCRAP: { en: 'Not sent back', it: 'Non viene rispedito' },
-  // B-W2b-346 (SAL-351).
-  SIZE_EXCHANGE: { en: 'The same garment in another size', it: 'Lo stesso capo in un’altra taglia' },
-})
+export { DISPOSITION_WORDS, dispositionWordsOf } from './outcome-words'
 
 /** The inspection's grade in customer words (the cause found is the office's). */
 export const GRADE_WORDS: Readonly<Record<ReturnGrade, Words>> = Object.freeze({
@@ -203,11 +199,9 @@ export const GRADE_WORDS: Readonly<Record<ReturnGrade, Words>> = Object.freeze({
   UNUSABLE: { en: 'Not usable', it: 'Non utilizzabile' },
 })
 
-function outcomeSentence(dispositions: readonly ReturnDisposition[]): Words {
-  const kinds = [...new Set(dispositions)]
-  if (kinds.length === 0) return { en: 'Inspected: we decide what happens next.', it: 'Controllato: decidiamo come procedere.' }
-  const join = (locale: Locale) => kinds.map((kind) => DISPOSITION_WORDS[kind][locale].toLowerCase()).join(locale === 'it' ? '; ' : '; ')
-  return { en: `Inspected: ${join('en')}.`, it: `Controllato: ${join('it')}.` }
+function outcomeSentence(dispositions: readonly ReturnDisposition[], sizes: readonly (string | null)[] = []): Words {
+  if (dispositions.length === 0) return { en: 'Inspected: we decide what happens next.', it: 'Controllato: decidiamo come procedere.' }
+  return { en: `Inspected: ${returnOutcomeWords(dispositions, 'en', sizes)}.`, it: `Controllato: ${returnOutcomeWords(dispositions, 'it', sizes)}.` }
 }
 
 export const MILESTONE_STEPS = ['ASKED', 'DECIDED', 'BACK_WITH_US', 'INSPECTED', 'OUTCOME'] as const

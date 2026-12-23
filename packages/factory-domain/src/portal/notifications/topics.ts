@@ -34,8 +34,14 @@ export const DEFAULT_FREQUENCY: PartnerEmailFrequency = 'DAILY'
 // topic keeps the daily summary; a stored setting (or the one switch, or the unsubscribe link) always wins.
 export const DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, PartnerEmailFrequency>>> = Object.freeze({ MESSAGES: 'INSTANT' })
 
-/** A non-essential topic's default when the person stored none. */
-export const defaultFrequencyOf = (topic: PartnerEmailTopic): PartnerEmailFrequency => DEFAULT_FREQUENCIES[topic] ?? DEFAULT_FREQUENCY
+/**
+ * The accountant (a guest) hears of one thing: a month was handed over. That is one e-mail a month, and they wait for it, so for them a document
+ * that is ready is mailed as it happens; what they choose themselves wins here too.
+ */
+export const GUEST_DEFAULT_FREQUENCIES: Readonly<Partial<Record<PartnerEmailTopic, PartnerEmailFrequency>>> = Object.freeze({ DOCUMENTS: 'INSTANT' })
+
+/** A non-essential topic's default when the person stored none. `guest`: the accountant's. */
+export const defaultFrequencyOf = (topic: PartnerEmailTopic, guest = false): PartnerEmailFrequency => (guest ? GUEST_DEFAULT_FREQUENCIES[topic] : undefined) ?? DEFAULT_FREQUENCIES[topic] ?? DEFAULT_FREQUENCY
 // ---- end B-TH-045
 
 export const LOCKED_REASON = { it: 'Servono per gestire i vostri ordini.', en: 'Needed to run your orders.' } as const
@@ -45,7 +51,7 @@ export const TOPIC_WORDS: Readonly<Record<PartnerEmailTopic, { readonly it: stri
   DATES: { it: 'Date cambiate', en: 'Dates changed' },
   SHIPPED: { it: 'Spedizioni', en: 'Shipped' },
   INVOICES: { it: 'Fatture', en: 'Invoices' },
-  CLAIMS: { it: 'Reclami', en: 'Claims' },
+  CLAIMS: { it: 'Resi e reclami', en: 'Returns and claims' },
   DOCUMENTS: { it: 'Documenti pronti', en: 'Documents ready' },
   MESSAGES: { it: 'Messaggi', en: 'Messages' },
   REMINDERS: { it: 'Promemoria', en: 'Reminders' },
@@ -57,14 +63,14 @@ export const isTopic = (value: unknown): value is PartnerEmailTopic => typeof va
 export const isFrequency = (value: unknown): value is PartnerEmailFrequency => typeof value === 'string' && (PARTNER_EMAIL_FREQUENCIES as readonly string[]).includes(value)
 
 /** How often a topic reaches the person: a transactional one always as it happens; else the stored row, else its default (B-TH-045). */
-export function frequencyOf(topic: PartnerEmailTopic, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>): PartnerEmailFrequency {
+export function frequencyOf(topic: PartnerEmailTopic, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false): PartnerEmailFrequency {
   if (isTransactional(topic)) return TRANSACTIONAL_FREQUENCY
-  return stored.get(topic) ?? defaultFrequencyOf(topic)
+  return stored.get(topic) ?? defaultFrequencyOf(topic, guest)
 }
 
 /** Every topic with its frequency, whether it is locked, and whether it is the default (no row). */
-export function settingsOf(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>) {
-  return PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, frequency: frequencyOf(topic, stored), locked: isTransactional(topic), stored: !isTransactional(topic) && stored.has(topic) }))
+export function settingsOf(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false) {
+  return PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, frequency: frequencyOf(topic, stored, guest), locked: isTransactional(topic), stored: !isTransactional(topic) && stored.has(topic) }))
 }
 
 /** All non-essential mail is off (the one switch, or the unsubscribe link). */

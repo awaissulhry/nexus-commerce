@@ -62,10 +62,10 @@ export function shellOf(locale: Locale, over: Partial<PortalShellViewModel> = {}
 // ── the overview ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export function overviewOf(over: { accessUntil?: string | null; endsSoon?: boolean; preview?: boolean; months?: Overview['months']; givenBy?: string | null } = {}): Overview {
   const months: Overview['months'] = over.months ?? [
-    { month: '2026-10', lock: { level: 'SOFT', lockedAt: '2026-11-15T09:12:00.000Z' }, batches: 2 },
-    { month: '2026-09', lock: { level: 'HARD', lockedAt: '2026-10-15T08:40:00.000Z' }, batches: 1 },
-    { month: '2026-08', lock: { level: 'HARD', lockedAt: '2026-09-16T10:05:00.000Z' }, batches: 1 },
-    { month: '2026-07', lock: { level: 'HARD', lockedAt: '2026-08-18T14:30:00.000Z' }, batches: 1 },
+    { month: '2026-10', lock: { level: 'SOFT', lockedAt: '2026-11-15T09:12:00.000Z' }, batches: 2, exportIds: [id(100), id(110)] },
+    { month: '2026-09', lock: { level: 'HARD', lockedAt: '2026-10-15T08:40:00.000Z' }, batches: 1, exportIds: [id(120)] },
+    { month: '2026-08', lock: { level: 'HARD', lockedAt: '2026-09-16T10:05:00.000Z' }, batches: 1, exportIds: [id(130)] },
+    { month: '2026-07', lock: { level: 'HARD', lockedAt: '2026-08-18T14:30:00.000Z' }, batches: 1, exportIds: [id(140)] },
   ]
   const list = months.map((entry) => entry.month)
   return {
@@ -189,6 +189,14 @@ const monthsOf = (key: string): string[] => {
   return numbers.map((number) => `${year}-${String(number).padStart(2, '0')}`)
 }
 
+/** What October still has open, in the office's words (the re-export looked at the payments again). */
+const OPEN: Readonly<Record<string, PeriodRead['period']['months'][number]['open']>> = {
+  '2026-10': [
+    { code: 'SHIPMENTS_INVOICED', count: 1, explanation: 'DDT 412 di Moto Esempio: la fattura parte il 3 novembre.', number: 'EXP-2026-0012', writtenAt: '2026-11-05T10:20:00.000Z' },
+    { code: 'PAYMENTS_PLACED', count: 2, explanation: 'Due acconti senza ordine: li abbiniamo appena il cliente ci dice quale.', number: 'EXP-2026-0014', writtenAt: '2026-11-12T16:45:00.000Z' },
+  ],
+}
+
 /** A period's answer as the API gives it (the handed-over months July … October 2026). */
 export function periodOf(key: string, over: Partial<Pick<PeriodRead, 'exports' | 'invoices' | 'registers'>> = {}): PeriodRead {
   const months = monthsOf(key)
@@ -203,7 +211,7 @@ export function periodOf(key: string, over: Partial<Pick<PeriodRead, 'exports' |
       kind: months.length === 1 ? 'MONTH' : months.length === 3 ? 'QUARTER' : 'YEAR',
       start: `${months[0]}-01`,
       end: `${months[months.length - 1]}-${new Date(Date.UTC(Number(months[months.length - 1]!.slice(0, 4)), Number(months[months.length - 1]!.slice(5, 7)), 0)).getUTCDate()}`,
-      months: months.map((month) => ({ month, shared: shared.includes(month), lock: LOCKS[month] ?? null })),
+      months: months.map((month) => ({ month, shared: shared.includes(month), lock: LOCKS[month] ?? null, open: OPEN[month] ?? [] })),
     },
     exports: [...exports],
     invoices: [...invoices],

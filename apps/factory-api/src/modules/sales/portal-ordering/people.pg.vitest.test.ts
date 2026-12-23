@@ -19,6 +19,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
 import { rosterRecords } from '../../../platform/privacy/erasure/sources/records'
 import type { PersonFacts } from '../../../platform/privacy/erasure/sources/type'
 import { acceptRequest, confirmRequest, listOfficeRequests, officeRequestView } from './office'
+import { officeDraftView } from './office-drafts'
 
 /**
  * B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4; review A5, F1, F2; walls W-CP-1, W-CP-3; money M-CP-2) on the local stack,
@@ -319,7 +320,7 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
     }
   })
 
-  it('the office reads the roster, the parts sent later and who saved it; a sheet is named only with sales.measurements.view; accept stays held', async () => {
+  it('who may not read the people reads how many they are; the parts sent later and who saved it; a sheet is named only with sales.measurements.view; accept stays held', async () => {
     const noSheets = officeWith(['orders.view', 'threads.read', 'files.read'])
     const row = (await listOfficeRequests(noSheets, { status: 'DRAFT', partyId: partyA })).requests.find((entry) => entry.id === G.mixed)!
     expect(row.draft).toMatchObject({ people: 2, later: ['LOGOS', 'PEOPLE'], lastEditedBy: names.aBuyer })
@@ -327,16 +328,29 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
     expect(row.pieces).toBe(42)
     const view = await officeRequestView(noSheets, G.mixed)
     expect(view.request.customLines.map((line) => [line.seq, line.kind])).toEqual([[1, 'DESCRIBED'], [2, 'MADE_TO_MEASURE']])
-    expect(view.request.customLines[1]!.people.map((person) => person.name)).toEqual(['Made-up Luca Neri', 'Made-up Sara Blu'])
+    // Who they are (name, number, size, note) is for a reader of measurements and for who manages the order; the others count them.
+    expect(view.request.customLines[1]).toMatchObject({ peopleHidden: true, people: [{ name: '', number: null, size: null, sheet: null, note: null }, { name: '', number: null, size: null, sheet: null, note: null }] })
+    expect(JSON.stringify(view)).not.toMatch(/Luca Neri|Sara Blu/)
+    const draftRead = await officeDraftView(h.app, noSheets as never, G.mixed)
+    expect(draftRead.request.customLines[1]).toMatchObject({ peopleHidden: true, people: [{ name: '', size: null }, { name: '', size: null }] })
+    expect(JSON.stringify(draftRead)).not.toMatch(/Luca Neri|Sara Blu/)
+    for (const right of ['orders.manage', 'sales.measurements.view']) {
+      const reads = await officeRequestView(officeWith(['orders.view', 'threads.read', 'files.read', right]), G.mixed)
+      expect(reads.request.customLines[1]!.people.map((person) => person.name), right).toEqual(['Made-up Luca Neri', 'Made-up Sara Blu'])
+      expect(reads.request.customLines[1]!.peopleHidden, right).toBe(false)
+    }
     // A sent request with a person measured by a sheet: locked and nameless without sales.measurements.view, named with it.
     const sentDraft = await mtmDraft()
     const sheet = await upload('aBuyer', sentDraft.id, 'SHEET', 'made-up-office-measures.pdf', 'application/pdf', pdf('office measures'), sentDraft.lineId)
     const read = await ok('aBuyer', 'GET', base(sentDraft.id))
     const named = await ok('aBuyer', 'POST', `${base(sentDraft.id)}/lines/${sentDraft.lineId}/people`, { version: read.request.version, people: [{ name: 'Made-up Rider', measureBy: 'SHEET', measurementFileId: sheet.id }] })
     const sent = await ok('aBuyer', 'POST', `${base(sentDraft.id)}/send`, { version: named.request.version })
-    const locked = await officeRequestView(noSheets, sentDraft.id)
+    const locked = await officeRequestView(officeWith(['orders.view', 'orders.manage', 'threads.read', 'files.read']), sentDraft.id)
     expect(locked.request.customLines[0]!.people[0]!.sheet).toEqual({ id: sheet.id, originalName: null, locked: true })
     expect(JSON.stringify(locked)).not.toContain('made-up-office-measures.pdf')
+    const counted = await officeRequestView(noSheets, sentDraft.id)
+    expect(counted.request.customLines[0]).toMatchObject({ peopleHidden: true, people: [{ name: '', sheet: null, measureBy: 'SHEET' }] })
+    expect(JSON.stringify(counted)).not.toMatch(/Made-up Rider|made-up-office-measures/)
     const open = await officeRequestView(officeWith(['orders.view', 'threads.read', 'files.read', 'sales.measurements.view']), sentDraft.id)
     expect(open.request.customLines[0]!.people[0]!.sheet).toEqual({ id: sheet.id, originalName: 'made-up-office-measures.pdf', locked: false })
     // Accept stays held while a described or made-to-measure line is not mapped (B-CP-077: map it first); a made-to-measure line is

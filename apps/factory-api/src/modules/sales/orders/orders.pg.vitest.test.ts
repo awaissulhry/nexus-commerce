@@ -972,6 +972,7 @@ describe('what the order screens read (SCR-039): the deposit as paid and sent, t
     expect((await finance.signIn(NS.a, user.email, user.password)).status).toBe(200)
     await enrolTotp(h, finance)
     SESSIONS['a.priceOnly'] = office('a', ['orders.view', 'money.price'])
+    SESSIONS['a.payments'] = office('a', ['orders.view', 'payments.view'])
   }, 60_000)
 
   it('a deposit request carries what was paid on it and its latest bank-details page; a TD02 names its request', async () => {
@@ -1000,9 +1001,11 @@ describe('what the order screens read (SCR-039): the deposit as paid and sent, t
     expect(after.chain.depositRequests[0].link.id).toBe(second.link.id)
     expect(after.chain.invoices).toEqual([expect.objectContaining({ id: draft.id, docType: 'TD02', status: 'DRAFT', depositRequestId: deposit.id })])
     // No price grain: neither the amount nor what was paid; the page's state is no money.
-    const viewer = (await ok('a.viewer', 'GET', orderUrl(order.id))).order
-    expect(viewer.chain.depositRequests[0]).not.toHaveProperty('paidAmount')
+    const viewer = (await ok('a.payments', 'GET', orderUrl(order.id))).order
+    for (const field of ['amount', 'paidAmount']) expect(viewer.chain.depositRequests[0]).not.toHaveProperty(field)
     expect(viewer.chain.depositRequests[0].link).toMatchObject({ state: 'LIVE' })
+    // Who only sees orders does not hear of a payment at all.
+    expect((await ok('a.viewer', 'GET', orderUrl(order.id))).order.chain.depositRequests).toEqual([])
     // B-OM-022: "Stop the page" itself is links.manage (the Owner): a person without it is refused (the id alone opens nothing).
     expect((await call('a.viewer', 'POST', `/links/${second.link.id}/revoke`, {})).status).toBe(403)
   })
@@ -1214,7 +1217,7 @@ describe('the lines carry their picture and their artwork count, by the readerâ€
   it('B-SA-035b: the line lists the artwork files the reader may open â€” the same ones artworkCount counts, never one still uploading', async () => {
     const lines = await linesOf('a.files')
     // owr-s3-7b: the row is written at 2048 bytes; seedFile raises a seeded PDF to SEED_PDF_BYTES (12 288: its page embeds Inter).
-    expect(lines.BLK.artwork).toEqual([{ fileId: files.artwork, name: 'T-SA035 logo.pdf', contentType: 'application/pdf', sizeBytes: 12_288 }])
+    expect(lines.BLK.artwork).toEqual([{ fileId: files.artwork, name: 'T-SA035 logo.pdf', contentType: 'application/pdf', sizeBytes: 12_288, current: true }])
     expect(lines.BLK.artwork).toHaveLength(lines.BLK.artworkCount)
     expect(lines.RED.artwork).toEqual([])
     expect(JSON.stringify(lines.BLK.artwork)).not.toContain(files.pending)

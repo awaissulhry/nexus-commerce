@@ -2,8 +2,9 @@
 
 import { useId } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import { ddtProblems, MOVE_OF, noteKeyOf } from '../../model'
 import type { RepairActions, RepairDialog, RepairModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
@@ -32,6 +33,8 @@ export function RepairDialogs({ model, actions }: { model: RepairModel; actions?
       return <CancelDialog model={model} dialog={dialog} actions={actions} />
     case 'scrap':
       return <ScrapDialog model={model} dialog={dialog} actions={actions} />
+    case 'sheet':
+      return <SheetDialog model={model} dialog={dialog} actions={actions} />
   }
 }
 
@@ -166,6 +169,16 @@ function ShipDialog({ model, dialog, actions }: { model: RepairModel; dialog: Ex
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('send.body')}</p>
+        <Banner tone="info" title={t('send.stays')} />
+        {model.repair.hearsOfIt &&
+          (model.repair.hearsOfIt.people > 0 ? (
+            <>
+              <p className="fw-q-hint">{t('send.told', { count: model.repair.hearsOfIt.people, customer: model.repair.party.legalName })}</p>
+              <MailNowLine hand="message" quiet />
+            </>
+          ) : (
+            <Banner tone="warning" title={t(model.repair.hearsOfIt.inPortal > 0 ? 'send.nobodyReads' : 'send.nobody', { customer: model.repair.party.legalName })} />
+          ))}
         {unrepairedPpe && <Banner tone="warning" title={t('send.unrepairedPpe')} />}
         {live && <Checkbox checked={dialog.useLive} onChange={(event) => actions?.onDialog?.({ ...dialog, useLive: event.target.checked })} label={t('send.useLive', { number: live.number })} />}
         {!dialog.useLive && (
@@ -197,6 +210,63 @@ function CancelDialog({ model, dialog, actions }: { model: RepairModel; dialog: 
         <p className="fw-q-hint">{t(model.repair.receivedAt ? 'repairCancel.bodyHere' : 'repairCancel.body')}</p>
         <Field label={t('cancel.reason')} required htmlFor={id}>
           <Textarea id={id} rows={3} value={dialog.reason} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value })} />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+/** The longest text of a sheet (the server's own limit). */
+const SHEET_WORDS = 1000
+
+/** The sheet for whoever alters the garment: the points of the fitting as they will stand on it, and what somebody writes for it. */
+function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: Extract<RepairDialog, { kind: 'sheet' }>; actions?: RepairActions }) {
+  const t = useWords()
+  const ids = { words: useId(), language: useId() }
+  const fitting = model.repair.fitting
+  if (!fitting) return null
+  const garment = model.repair.garment
+  const held = model.dialogBusy ? t('quality:common.working') : dialog.words.length > SHEET_WORDS ? t('sheet.tooLong', { count: SHEET_WORDS }) : fitting.points.length === 0 && !dialog.words.trim() ? t('sheet.needed') : null
+  return (
+    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('sheet.title')} size="md" footer={<Footer held={held} busy={model.dialogBusy} label={t('sheet.go')} actions={actions} />}>
+      <div className="fw-q-stack">
+        {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
+        <p className="fw-q-hint">{t('sheet.what')}</p>
+        <p>
+          <strong>{[garment.style ? `${garment.style.code} ${garment.style.name}` : null, garment.colourway?.name, garment.size, garment.serial].filter(Boolean).join(' · ') || model.repair.number}</strong>
+        </p>
+        {!garment.serial && <Banner tone="warning" title={t('sheet.noSerial', { number: model.repair.number })} />}
+        {fitting.points.length > 0 && (
+          <div>
+            <p className="fw-q-hint">{t('sheet.points')}</p>
+            <ul className="fw-q-lines">
+              {fitting.points.map((point) => (
+                <li key={point.name}>
+                  {point.name} <strong>{point.change}</strong>
+                  {point.noted ? ` · ${t('sheet.noted')}` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {fitting.notes && (
+          <div>
+            <p className="fw-q-hint">{t('sheet.notes')}</p>
+            <p className="fw-rr-said-lines">{fitting.notes}</p>
+            <Button size="sm" onClick={() => actions?.onDialog?.({ ...dialog, words: [dialog.words.trim(), fitting.notes].filter(Boolean).join('\n') })}>
+              {t('sheet.take')}
+            </Button>
+            <p className="fw-q-hint">{t('sheet.untaken')}</p>
+          </div>
+        )}
+        <Field label={t('sheet.words')} hint={t('sheet.wordsHint')} required={fitting.points.length === 0} htmlFor={ids.words}>
+          <Textarea id={ids.words} rows={3} value={dialog.words} onChange={(event) => actions?.onDialog?.({ ...dialog, words: event.target.value })} />
+        </Field>
+        <Field label={t('sheet.language')} htmlFor={ids.language}>
+          <Select id={ids.language} value={dialog.language} onChange={(event) => actions?.onDialog?.({ ...dialog, language: event.target.value === 'en' ? 'en' : 'it' })}>
+            <option value="it">{t('sheet.it')}</option>
+            <option value="en">{t('sheet.en')}</option>
+          </Select>
         </Field>
       </div>
     </Modal>

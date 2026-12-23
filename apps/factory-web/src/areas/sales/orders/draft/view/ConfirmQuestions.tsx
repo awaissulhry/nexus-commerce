@@ -68,7 +68,8 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const priceLater = look?.notes.find((note) => note.code === 'PRICE_LATER') ?? null
   const who = priceLater ? whoSaid(priceLater.who, f) : null
   const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
-  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED')
+  const measured = look?.notes.find((note) => note.code === 'BECOMES_MEASURED')?.seqs ?? []
+  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED' && note.code !== 'BECOMES_MEASURED')
   const priceSaid = priceSaidOf(look)
   const elsewhere = linesElsewhereOf(look)
   const stillOpen = model.stillOpen ?? []
@@ -95,7 +96,11 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       {questions.map((question) => {
         const said = questionSaid(question, answers, f, locale, model.customer)
         const done = answered(question, answers)
-        if (question.answer === 'STOP') return <Banner key={question.code} tone="danger" title={said.title ?? said.words}>{said.title ? `${said.words} ${f('cf.stopAsk')}` : f('cf.stopAsk')}</Banner>
+        if (question.answer === 'STOP') {
+          const deciders = whoSaid(question.who ?? [], f)
+          const ask = deciders ? f('cf.stopAskWho', { who: deciders }) : f('cf.stopAsk')
+          return <Banner key={question.code} tone="danger" title={said.title ?? said.words}>{said.title ? `${said.words} ${ask}` : ask}</Banner>
+        }
         const number = question.code === PO_NUMBER
         return (
           <StopAnswer
@@ -129,7 +134,8 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
           </Banner>
         )
       })}
-      {priceLater || stillOpen.length > 0 || known.length > 0 || elsewhere.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
+      {priceLater || stillOpen.length > 0 || known.length > 0 || elsewhere.length > 0 || measured.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
+      {measured.length > 0 ? <Banner className="fw-cf-note" tone="info" title={f('cf.becomesMeasured.title', { count: measured.length, seqs: measured.join(', ') })}>{f('cf.becomesMeasured.words')}</Banner> : null}
       {elsewhere.map((place) => (
         <Banner key={place.words} className="fw-cf-note" tone="info" title={f('cf.elsewhere', { count: place.seqs.length, seqs: place.seqs.join(', ') })}>
           {place.words}

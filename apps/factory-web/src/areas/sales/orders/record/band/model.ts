@@ -307,11 +307,17 @@ export function designApprovedOf(requests: readonly { readonly kind: string; rea
   return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
+/** Whether a question about the design is open: a new one takes its place, also when it was about the picture before. */
+export const designAskOpen = (requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[]): boolean =>
+  [...requests].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.status === 'OPEN'
+
 export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined }[] | null | undefined): DesignState | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   if (!latest) return null
+  // Asked about a picture that the order has not any more: the customer can not say yes to it, and a yes was for the one before.
+  if (latest.pictureBefore && (latest.status === 'OPEN' || latest.status === 'APPROVED')) return 'BEFORE'
   if (latest.status === 'OPEN') return 'WAITS'
-  if (latest.status === 'APPROVED') return latest.pictureBefore ? 'BEFORE' : 'APPROVED'
+  if (latest.status === 'APPROVED') return 'APPROVED'
   if (latest.status === 'APPROVED_WITH_CHANGES' || latest.status === 'REFUSED') return 'CHANGE'
   return null
 }
@@ -337,11 +343,12 @@ export const readsDesignState = (permissions: readonly string[]): boolean => per
 
 /**
  * What "Send the design…" asks the customer about: the order's picture when one is chosen, and every line's design, each once. An order of four
- * suits is asked with its four designs, not with the one that happens to be its picture. None: there is nothing to send yet.
+ * suits is asked with its four designs, not with the one that happens to be its picture. Of a drawing with versions only the newest. None: there is
+ * nothing to send yet.
  */
-export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string }[] | undefined }[] } | null): string[] {
+export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string; readonly current?: boolean | undefined }[] | undefined }[] } | null): string[] {
   if (!order) return []
-  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])]
+  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).filter((file) => file.current !== false).map((file) => file.fileId))])]
 }
 /** One question holds so many designs; the others are said in the window. */
 export const DESIGNS_IN_ONE = APPROVAL_LIMITS.files

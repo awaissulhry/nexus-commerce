@@ -20,6 +20,7 @@
     "account": "Account",
     "ordersJobs": "Orders & jobs",
     "purchaseOrders": "Purchase orders",
+    "claims": "Claims",
     "jobs": "Jobs",
     "deliveries": "Deliveries",
     "profile": "Profile",
@@ -50,7 +51,7 @@
     "group": {
       "orders": "Orders",
       "documents": "Documents",
-      "returns": "Returns",
+      "returns": "Returns & claims",
       "jobs": "Jobs",
       "pos": "Purchase orders",
       "samples": "Samples",
@@ -200,12 +201,14 @@
       "SEND_MEASUREMENTS": "Measurements to send",
       "UPLOAD_DOCUMENT": "Documents we asked for",
       "ANSWER_MESSAGE": "Messages to answer",
+      "ANSWER_CLAIM": "Claims to answer",
       "PAY_INVOICE": "Invoices to pay",
       "CONFIRM_KIT": "Kits to confirm",
       "REPORT_PROGRESS": "Progress to report",
       "ANSWER_QUESTIONNAIRE": "Questionnaires to fill in",
       "RECONFIRM_ORDER": "Changed orders to re-confirm",
-      "ACCEPT_PRICE": "Prices to accept"
+      "ACCEPT_PRICE": "Prices to accept",
+      "SEND_GOODS_BACK": "Returns to send back"
     }
   },
   "thread": {
@@ -279,6 +282,7 @@
       "Invoice": "Invoice",
       "Ddt": "Delivery note",
       "PurchaseOrder": "Purchase order",
+      "SupplierClaim": "Claim",
       "SubcontractOrder": "Job",
       "ShipNotice": "Ship notice",
       "Party": "Account",
@@ -340,7 +344,8 @@
     "failed": "The e-mail settings could not be read.",
     "refused": "These settings could not be saved: order, delivery and invoice e-mails always come as they happen.",
     "saveFailed": "The settings were not saved. Try again.",
-    "defaultInstant": "As it happens by default: a message from us often waits for your answer."
+    "defaultInstant": "As it happens by default: a message from us often waits for your answer.",
+    "returnsAtOnce": "Our answer to a return comes at once, also when you choose a summary."
   },
   "still": {
     "title": "Still there?",

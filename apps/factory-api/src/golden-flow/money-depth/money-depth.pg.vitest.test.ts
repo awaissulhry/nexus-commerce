@@ -1157,7 +1157,12 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
     const blocked = (releaseCheck.checks as Json[]).filter((entry) => entry.state === 'BLOCKED').map((entry) => entry.code)
     expect(blocked.filter((code) => code !== 'MATERIAL'), JSON.stringify(releaseCheck.checks)).toEqual([])
     const current = (await ok(P.planner, 'GET', `/production/work-orders/${workOrder.id}`)).workOrder
-    const released = (await ok(P.planner, 'POST', `/production/work-orders/${workOrder.id}/release`, { version: current.version, ...(blocked.includes('MATERIAL') ? { materialOverride: { reason: 'The leather for the unit comes with the next delivery (made up).' } } : {}) })).workOrder
+    const release = { version: current.version, ...(blocked.includes('MATERIAL') ? { materialOverride: { reason: 'The leather for the unit comes with the next delivery (made up).' } } : {}) }
+    // Whose measures a piece is cut to is asked first; the planner may not see the name, asks Sales and ticks it.
+    const asked = await ok(P.planner, 'POST', `/production/work-orders/${workOrder.id}/release`, release, 409)
+    expect(pathsOf(asked)).toEqual(['override/MADE_FOR'])
+    expect(asked.error.message).toBe('Line 10 is cut to the measures of one person. You may not see whose: ask Sales if they are the right ones.')
+    const released = (await ok(P.planner, 'POST', `/production/work-orders/${workOrder.id}/release`, { ...release, override: { reason: '', codes: ['MADE_FOR'], ticked: ['MADE_FOR'] } })).workOrder
     expect(released).toMatchObject({ status: 'RELEASED', kind: 'MADE_TO_MEASURE' })
     await settle()
     const back = (await ok(P.owner, 'GET', templateUrl)).template

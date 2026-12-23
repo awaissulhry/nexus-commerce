@@ -56,7 +56,7 @@ export const PACKAGE_RULES: Readonly<Record<AccountingPackage, PackageRule>> = O
 
 /** The words every answer and file note carries about the layout (Q7) and the hand-over. */
 export const LAYOUT_WORDS =
-  "Nexus's default layout: the accountant's software and its import layout are to confirm with the accountant (Q7). Nothing is sent to the accountant or to any authority; a person hands the files over."
+  "Nexus's default layout: the accountant's software and its import layout are to confirm with the accountant (Q7). Nothing is sent to any authority; an accountant with access has the files on their own page, else a person hands them over."
 
 export interface PackageProblem {
   readonly code: 'YEAR_END_NOT_THIS_PERIOD' | 'PACKAGE_GRAIN' | 'PACKAGE_TWICE'

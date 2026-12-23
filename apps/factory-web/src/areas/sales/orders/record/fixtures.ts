@@ -713,7 +713,7 @@ const OUTCOME_PREVIEW: AmendPreview = {
     reacceptanceNeeded: true,
   },
   workOrders: {
-    extra: [{ workOrderSizeId: '0190f0e2-9191-7000-8000-0000000021c1', salesOrderLineId: LINE_BLK, size: '50', count: 1, words: { en: '1 piece of 50 is already cut', it: '1 pezzo della 50 è già tagliato' } }],
+    extra: [{ workOrderSizeId: '0190f0e2-9191-7000-8000-0000000021c1', salesOrderLineId: LINE_BLK, size: '50', count: 1, words: { en: '1 piece of 50 is already in the works', it: '1 pezzo della 50 è già tagliato' } }],
     needsOutcome: true,
     words: CHANGE_WORDS.chooseExtra(1), // op-fx1: the API's own words of this view (work-order-plan.ts), as every fixture is an answer it gives
     // owr-s1-s7-2: its outcomes for the Owner — an amendment carries a charge; WO-00021 still makes its 2, so SCRAP is held.
@@ -769,7 +769,7 @@ const F_OP_129: DesignCase<RecordCase>[] = [
   // ---- F-OL-05: the Review window's production part (was the edit strip): each work order follows now or waits for production ----
   { id: 'lines-review-wo-sales', label: 'Lines · Sales · Review and save: WO-00023 (a draft) follows now; WO-00022 is released — it waits for production, decided on this page', model: base('sales', asSales(production), { linesTab: tabWith(asSales(production), fewerRed, { review: reviewOf(redPreview(false)) }) }) }, // B-CP-011
   { id: 'lines-review-wo-owner', label: 'Lines · Owner · Review and save: both work orders follow in the click (R-4); WO-00022\'s work sheet is printed again', model: base('owner', production, { linesTab: tabWith(production, fewerRed, { review: reviewOf(redPreview(true)) }) }) },
-  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Leave the cut pieces to production" picked for you', model: base('owner', production, { linesTab: tabWith(production, fewerBlack50, { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
+  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Leave the pieces in the works to production" picked for you', model: base('owner', production, { linesTab: tabWith(production, fewerBlack50, { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
   { id: 'lines-review-outcome-none', label: 'Lines · Owner · Review and save under cut, nothing picked yet: Save changes held until its outcome is picked', model: base('owner', production, { linesTab: tabWith(production, fewerBlack50, { review: reviewOf(OUTCOME_PREVIEW) }) }) },
   { id: 'f-op-129-ship-tracking', label: 'F-OP-129 · Owner · Shipments: "BRT, booked by hand" with its typed number, No live tracking and Track ›; GLS labels with their parcel numbers (typing held: labels bought)', model: base('owner', withShipments([TYPED_ROW, LABELLED_ROW]), { tab: 'shipments' }) },
   { id: 'f-op-129-ship-tracking-sales', label: 'F-OP-129 → F-OS-101 · Sales · Shipments: the typed number read only, no door (D2: hidden without the right, never held)', model: base('sales', withShipments([{ ...TYPED_ROW, mayTypeTracking: { allowed: false, code: 'NO_RIGHT', why: null } }]), { tab: 'shipments' }) },
@@ -799,7 +799,7 @@ const CANCEL_CUT = {
   status: 'IN_PROGRESS',
   version: 7,
   cancellable: true, // owr-ov-b4 (B33): cut pieces are a warning; the press asks why
-  warning: { en: '8 pieces are cut: lower the work order to the cut instead', it: "8 pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato" },
+  warning: { en: '8 pieces are in the works: lower the work order to these instead', it: "8 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi" },
   cut: { pieces: 8, cells: [{ cellId: '0190f0e2-7a7a-7000-8000-0000000021c1', size: 'M', colourwayId: '0190f0e2-7a7a-7000-8000-0000000000b1', quantity: 4, cut: 4 }, { cellId: '0190f0e2-7a7a-7000-8000-0000000021c2', size: 'L', colourwayId: '0190f0e2-7a7a-7000-8000-0000000000b1', quantity: 4, cut: 4 }] },
   issued: [{ itemId: '0190f0e2-7a7a-7000-8000-0000000000e1', itemColourId: null, label: 'DEMO-LEATHER-BLK', baseUom: 'dm2', quantity: '96.0' }],
   atWorkshop: [],
@@ -856,7 +856,7 @@ const F_OO_105: DesignCase<RecordCase>[] = [
   { id: 'f-oo-105-holds-sales', label: 'F-OO-105 · Sales · the same holds: Lift the hold… held — production does it (a planner or the production manager)', model: base('sales', production, { tab: 'overview', production: ready(holdsRead(NO_RIGHTS)), workOrderActs: woActs('sales'), liveState: 'live' }) },
   { id: 'f-oo-105-read-only', label: 'F-OO-105 · Read-only · the same holds: the words only — no door, no button', model: readOnlyCase(base('sales', production, { tab: 'overview', production: ready(holdsRead(NO_RIGHTS)), workOrderActs: woActs('sales'), liveState: 'live' })) },
   { id: 'f-oo-105-deposit', label: 'owr-s2-f15dep · Finance · a confirmed order whose deposit is open: no strip; Requests & changes › Waiting on the customer "The deposit is open" — Record the payment', model: base('finance', confirmed, { tab: 'overview', production: ready(CONFIRMED_READ), liveState: 'live' }) },
-  { id: 'f-oo-105-deposit-manager', label: 'owr-s2-f15dep · Production manager · the same open deposit: its row\'s door is Money › Payments (no payment right)', model: base('manager', confirmed, { tab: 'overview', production: ready(CONFIRMED_READ), liveState: 'live' }) },
+  { id: 'f-oo-105-deposit-manager', label: 'owr-s2-f15dep · Production manager · the same open deposit: its row\'s door is Money › Payments (no payment right)', model: base('manager', confirmed, { can: { ...canOf('manager'), printStart: true } /* they start the work, as their real role does */, tab: 'overview', production: ready(CONFIRMED_READ), liveState: 'live' }) },
   { id: 'f-oo-105-credit', label: 'F-OO-105 · Owner · a credit hold: "Credit hold — waits for Finance’s yes" — Approve: Credit override and Refuse…', model: d323('owner', { ...waitingOrder, openApprovals: [CREDIT_TASK] }, { tab: 'overview' }, { approval: { value: { ...APPROVAL_CREDIT, reasons: [{ reason: 'CREDIT_HOLD' }] }, problem: null } }) }, // F-OO-106: no `waits` (the order read sends none: the yes's read says why)
   { id: 'f-oo-105-more', label: 'F-OO-105 · Owner · five strips (a release held by the credit, the three holds, an open nonconformance): four, then "Show 1 more"', model: base('owner', { ...production, openApprovals: [CREDIT_TASK] }, { tab: 'overview', production: ready(holdsRead(MANAGE_ALL, [blockerOf('NONCONFORMANCE', 'US', 'An open nonconformance', '2026-11-15T10:00:00Z', { type: 'WorkOrder', id: WORK_ORDERS[1]!.id })])), workOrderActs: woActs('owner'), liveState: 'live' }) },
 ]

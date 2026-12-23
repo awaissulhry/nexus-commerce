@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { customerSaid, toldApart } from '@nexus/factory-domain/compliance/recall/register-words'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds as holdsGrant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
@@ -38,7 +39,7 @@ import { mayOn as mayOnCapa } from '../capa/access'
 import { readCapa } from '../capa/store'
 import { closeHoldInCommand } from '../holds/holds'
 import { containmentHoursOf } from './settings'
-import { linkTarget, prefillFrom, type Prefill } from './sources'
+import { customerTextsOf, linkTarget, prefillFrom, type Prefill } from './sources'
 import {
   actionViews,
   concessionViews,
@@ -328,13 +329,19 @@ async function openRegister(tools: CommandTools, row: NcrRow, description: strin
   const style = await tools.tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true } })
   if (!style || style.ppeCategory === 'NOT_PPE') return null
   const workOrder = row.workOrderId ? await tools.tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, styleId: true } }) : null
+  // The finding in our words; what the customer said in the return or the complaint it was raised from stands behind their mark.
+  const said = await customerTextsOf(tools.tx, row)
+  const title = toldApart(said.title, said.texts)
+  const finding = toldApart(description?.trim() || (row.description ?? ''), said.texts)
+  const ours = description?.trim() ? finding.ours || `Nonconformance ${row.number}.` : `Nonconformance ${row.number}${title.ours ? `: ${title.ours.replace(/\.$/, '')}` : ''}.${finding.ours ? ` ${finding.ours}` : ''}`
+  const theirs = [...new Set(description?.trim() ? finding.theirs : [...title.theirs, ...finding.theirs])]
   const opened = await openRegisterEntryFor(tools, {
     companyId: row.companyId,
     kind: 'NON_CONFORMITY',
     styleId: row.styleId,
     workOrderIds: workOrder && workOrder.styleId === row.styleId ? [workOrder.id] : [],
     serials: row.serial ? [row.serial] : [],
-    description: (description?.trim() || `Nonconformance ${row.number}: ${row.title}.${row.description ? ` ${row.description}` : ''}`).slice(0, 2000),
+    description: `${ours}${theirs.map(customerSaid).join('')}`.slice(0, 2000),
     reportedAt: row.foundOn,
     source: { type: NCR_RECORD, id: row.id },
   })

@@ -1,4 +1,4 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf, notLooked } from '@nexus/factory-domain/sales/returns/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { problemKey, type Tone } from '../../quality/_shared/model'
 // F-CP-160: the money wall's hold of a return's credit decision (the API's B-CP-026).
@@ -9,6 +9,7 @@ import type {
   DdtFreight,
   DdtTransportBy,
   DecisionLine,
+  DecisionPreview,
   GoodsOutcome,
   HandMove,
   Issue,
@@ -21,6 +22,7 @@ import type {
   Repair,
   RepairAction,
   RepairKind,
+  RepairPatch,
   RepairStage,
   ReturnAction,
   ReturnableLine,
@@ -206,7 +208,7 @@ export function returnHeld(action: ReturnAction, rma: Pick<Rma, 'status' | 'line
     case 'issueReturnDdt':
       return received.length === 0 ? { key: 'held.nothingArrived' } : received.some((line) => line.disposition === 'RETURN_UNCHANGED' || line.goodsOutcome === 'BACK_TO_CUSTOMER') ? { key: 'held.notNow' } : { key: 'held.noBack' }
     case 'cancel':
-      return final ? state : { key: 'held.closeInstead' }
+      return final ? state : { key: rma.status === 'REQUESTED' ? 'held.rejectInstead' : 'held.closeInstead' }
     case 'close': {
       if (final) return state
       if (rma.status === 'REQUESTED') return { key: 'held.authoriseFirst' }
@@ -332,6 +334,48 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
   return repairHeld(action, repair)
 }
 
+/**
+ * The return's next step, the one main button of its page: first everything with the goods that are here (decide, replace, repair, the note for what
+ * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
+ */
+export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings'>): ReturnStep | null {
+  const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
+  const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
+  if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
+  if (may('makeReplacement')) return 'makeReplacement'
+  if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
+  if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
+  if (may('receive')) return 'receive'
+  return may('close') ? 'close' : null
+}
+/** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
+export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
+
+/**
+ * The repair's next step, the one main button of its page. "We repair it" was said on a return, or a fitting asked for it: nobody waits for an estimate unless one is begun. A
+ * protective garment is checked before it is sent, and repaired again when it failed. Null: nothing is left to do.
+ */
+export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting'>, estimated = false): RepairAction | null {
+  const ordered = repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED'
+  switch (repair.stage) {
+    case 'AWAITING_GOODS':
+      return 'receive'
+    case 'RECEIVED':
+      return ordered ? 'startRepair' : (repair.source.returnLine || repair.fitting) && !estimated ? 'makeWorkOrder' : 'estimate'
+    case 'ESTIMATED':
+      return 'approve'
+    case 'APPROVED':
+      return ordered ? 'startRepair' : 'makeWorkOrder'
+    case 'IN_REPAIR':
+      return 'finishRepair'
+    case 'REPAIRED':
+      return !repair.safety.required || repair.safety.state === 'PASSED' ? 'ship' : repair.safety.state === 'FAILED' ? 'reopenRepair' : 'safetyCheck'
+    default:
+      return null
+  }
+}
+
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {
   estimate: 'ESTIMATED',
@@ -358,6 +402,10 @@ export interface DecisionDraft {
   readonly credit: string
   /** B-W2b-352: SIZE_EXCHANGE: the size the customer gets instead (one of the style's other sizes, from the outcomes). */
   readonly exchangeSize?: string
+  /** Why goods with a named fault go back into stock all the same. */
+  readonly why?: string
+  /** The place picked for the goods, for each outcome that puts them into stock. */
+  readonly places?: Partial<Record<GoodsOutcome, string>>
 }
 
 export const EMPTY_DECISION: DecisionDraft = Object.freeze({ disposition: '', outcome: '', credit: '' })
@@ -375,8 +423,11 @@ export const PICKABLE_DISPOSITIONS: readonly ReturnDisposition[] = ['REPAIR', 'R
 export const outcomesFor = (disposition: ReturnDisposition | ''): readonly GoodsOutcome[] => (disposition ? OUTCOMES_BY_DISPOSITION[disposition] : [])
 
 /** The outcome a draft sends: the typed one when it fits, else the line's suggested one when it fits, else the first. */
-export function outcomeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome'>): GoodsOutcome | null {
-  const options = outcomesFor(draft.disposition)
+export function outcomeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind'>): GoodsOutcome | null {
+  const every = outcomesFor(draft.disposition)
+  // A free row names no style, colour and size: nothing of it goes into any place of the stock (the server's rule).
+  const some = line.kind === 'FREE' ? every.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : every
+  const options = some.length > 0 ? some : every
   if (options.length === 0) return null
   if (draft.outcome && options.includes(draft.outcome)) return draft.outcome
   if (line.suggestedOutcome && options.includes(line.suggestedOutcome)) return line.suggestedOutcome
@@ -391,9 +442,40 @@ export function decisionLinesOf(drafts: Readonly<Record<string, DecisionDraft>>,
     if (!draft || !draft.disposition) continue
     const credit = price && draft.credit.trim() !== '' ? minorOf(draft.credit) : null
     const exchangeSize = draft.disposition === 'SIZE_EXCHANGE' && draft.exchangeSize ? { exchangeSize: draft.exchangeSize } : {}
-    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize })
+    out.push({ lineId: line.id, disposition: draft.disposition, goodsOutcome: outcomeOf(draft, line), ...(credit !== null ? { creditAmount: credit } : {}), ...exchangeSize, ...(asksWhy(draft, line) || (draft.why?.trim() && outcomeOf(draft, line) === 'RESTOCK') ? { outcomeReason: draft.why?.trim() || null } : {}), ...placeOf(draft, line) })
   }
   return out
+}
+
+/** The place picked for the outcome that is sent (one picked for another outcome stays with that one). */
+function placeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind'>): Pick<DecisionLine, 'toLocationId'> {
+  const outcome = outcomeOf(draft, line)
+  const id = outcome ? draft.places?.[outcome] : undefined
+  return id ? { toLocationId: id } : {}
+}
+
+/** A protective garment on its way to the market (second quality, or back to the customer): what was found is said first. */
+export function needsCause(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'ppe' | 'cause' | 'safety'>): boolean {
+  const outcome = outcomeOf(draft, line)
+  return !line.safety && outcome !== null && asksCause(line, outcome)
+}
+
+/** Back into stock although a fault was named: the decision asks why. */
+export const asksWhy = (draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'restockAsksWhy'>): boolean => line.restockAsksWhy === true && outcomeOf(draft, line) === 'RESTOCK'
+
+/** What the preview refuses, in words that say what to do. */
+export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind' | 'ppe' | 'cause'>[]): Words[] {
+  return (preview?.lines ?? []).flatMap((line) =>
+    line.problems.map((problem): Words => {
+      const params = { seq: line.seq }
+      if (problem.path.endsWith('/cause')) return { key: 'decide.problem.cause', params }
+      if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
+      const row = lines.find((entry) => entry.id === line.lineId)
+      if (problem.path.endsWith('/outcomeReason')) return { key: row && notLooked(row) ? 'decide.problem.look' : 'decide.problem.why', params }
+      if (row?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
+      return { key: 'decide.problem.line', params }
+    }),
+  )
 }
 
 // ── F-CP-160 (customer page lane, the money wall; Owner answer A, the API's B-CP-026) ──
@@ -413,6 +495,8 @@ export function decisionDraftProblems(drafts: Readonly<Record<string, DecisionDr
     const draft = drafts[line.id]
     if (!draft || !draft.disposition) continue
     if (draft.disposition === 'SIZE_EXCHANGE' && !draft.exchangeSize) out.push({ key: 'depth:exchange.pickSize', params: { seq: line.seq } })
+    if (needsCause(draft, line)) out.push({ key: 'decide.problem.cause', params: { seq: line.seq } })
+    if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: notLooked(line) ? 'decide.problem.look' : 'decide.problem.why', params: { seq: line.seq } })
     // F-CP-160: a credit is an amount this reader cannot see (B-CP-026): a credit-only line is decided by a price holder.
     if (creditsBlind(draft, price)) out.push({ key: BLIND_PRICE_KEY })
     if (price && draft.credit.trim() !== '') {
@@ -436,8 +520,9 @@ export function effectOf(decision: { disposition: ReturnDisposition; goodsOutcom
 }
 
 /** Why an outcome may not be picked for a line (the decision preview's held sentence, read in our words). */
-export function outcomeHeldKey(outcome: GoodsOutcome, line: Pick<ReturnLine, 'safety' | 'ppe' | 'grade'>, held: string | null): string | null {
+export function outcomeHeldKey(outcome: GoodsOutcome, line: Pick<ReturnLine, 'safety' | 'ppe' | 'grade' | 'kind'>, held: string | null): string | null {
   if (held === null) return null
+  if (line.kind === 'FREE' && STOCK_OUTCOMES.includes(outcome)) return 'decide.held.which'
   if (line.safety) return 'decide.held.safety'
   if (outcome === 'RESTOCK') return line.ppe ? 'decide.held.ppeRestock' : 'decide.held.restock'
   if (outcome === 'SECOND_QUALITY' || outcome === 'QUARANTINE') return 'decide.held.place'
@@ -458,23 +543,23 @@ export const returnableKey = (line: Pick<ReturnableLine, 'invoiceLineId' | 'sale
 
 const pieces = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : null)
 
-/** The lines already on the return, by the key of what may come back: their seq (their pieces change on the Lines tab). */
+/** The lines already on the return, by the key of what may come back: their seq. */
 export function takenOf(rma: Pick<Rma, 'lines'>): Record<string, number> {
   return Object.fromEntries(rma.lines.map((line) => [returnableKey(line), line.seq]))
 }
 
-/** The lines typed, never one already on the return. */
-function picked(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[], taken: Readonly<Record<string, number>>): { line: ReturnableLine; draft: NewReturnLineDraft; quantity: number | null }[] {
+/** The lines typed. One of an item the return has already is one more line of it (its own reason and words), within what is left. */
+function picked(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[]): { line: ReturnableLine; draft: NewReturnLineDraft; quantity: number | null }[] {
   return returnable.flatMap((line) => {
     const key = returnableKey(line)
-    const draft = taken[key] === undefined ? lines[key] : undefined
+    const draft = lines[key]
     return draft && draft.quantity.trim() !== '' && draft.quantity.trim() !== '0' ? [{ line, draft, quantity: pieces(draft.quantity) }] : []
   })
 }
 
 /** What stops Add lines before the API is asked (keys; the cell's own refusal names the numbers). */
-export function addLinesProblems(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[] | null, taken: Readonly<Record<string, number>>): Words[] {
-  const chosen = picked(lines, returnable ?? [], taken)
+export function addLinesProblems(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[] | null): Words[] {
+  const chosen = picked(lines, returnable ?? [])
   if (chosen.length === 0) return [{ key: 'newReturn.problem.lines' }]
   const out: Words[] = []
   for (const entry of chosen) {
@@ -486,8 +571,8 @@ export function addLinesProblems(lines: Readonly<Record<string, NewReturnLineDra
 }
 
 /** The lines Add lines sends (POST /sales/returns/:id/lines). */
-export function addLinesBody(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[], taken: Readonly<Record<string, number>>): NewReturnBody['lines'] {
-  return picked(lines, returnable, taken).map((entry) => ({
+export function addLinesBody(lines: Readonly<Record<string, NewReturnLineDraft>>, returnable: readonly ReturnableLine[]): NewReturnBody['lines'] {
+  return picked(lines, returnable).map((entry) => ({
     ...(entry.line.invoiceLineId ? { invoiceLineId: entry.line.invoiceLineId } : { salesOrderLineId: entry.line.salesOrderLineId, size: entry.line.size }),
     quantity: entry.quantity ?? 0,
     reasonCode: entry.draft.reasonCode,
@@ -520,15 +605,18 @@ export interface NewRepairDraft {
 
 export const BLANK_REPAIR: NewRepairDraft = Object.freeze({ returnLineId: '', serial: '', partyId: '', kind: 'REPAIR', problem: '', received: false, inboundDdtNumber: '', inboundDdtDate: '', internalNote: '' })
 
+/** What was typed where the window says that the customer reads it. */
+const forCustomer = (problem: string): Pick<NewRepairBody, 'problem' | 'customerReads'> => (problem.trim() ? { problem: problem.trim(), customerReads: ['problem'] } : {})
+
 export function newRepairBody(draft: NewRepairDraft, companyId: string): NewRepairBody {
   const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  if (draft.returnLineId) return { returnLineId: draft.returnLineId, kind: draft.kind, ...(draft.problem.trim() ? { problem: draft.problem.trim() } : {}), internalNote: text(draft.internalNote) }
+  if (draft.returnLineId) return { returnLineId: draft.returnLineId, kind: draft.kind, ...forCustomer(draft.problem), internalNote: text(draft.internalNote) }
   return {
     companyId,
     ...(draft.partyId ? { partyId: draft.partyId } : {}),
     kind: draft.kind,
     serial: text(draft.serial),
-    ...(draft.problem.trim() ? { problem: draft.problem.trim() } : {}),
+    ...forCustomer(draft.problem),
     internalNote: text(draft.internalNote),
     ...(draft.received ? { received: { inboundDdtNumber: text(draft.inboundDdtNumber), inboundDdtDate: draft.inboundDdtDate || null } } : {}),
   }
@@ -754,4 +842,41 @@ export const liveConcerns = (change: { type: string; fields: Readonly<Record<str
 /** Today in the factory's zone (Europe/Rome), YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** The repair's words stand on the office's page only: the customer reads other ones, or none. (What they asked for themselves they read as they sent it.) */
+export const onlyOffice = (repair: Pick<Repair, 'problem' | 'customerReads'>): boolean => !!repair.customerReads && !repair.customerReads.asSent && repair.customerReads.problem !== repair.problem
+
+export interface IntakeDraft {
+  readonly kind: RepairKind
+  readonly problem: string
+  readonly inboundDdtNumber: string
+  readonly inboundDdtDate: string
+  readonly internalNote: string
+}
+
+/** The repair as its window opens: words that only the office reads never stand in the field that the customer reads. */
+export const intakeOf = (repair: Repair): IntakeDraft => ({
+  kind: repair.kind,
+  problem: onlyOffice(repair) ? '' : repair.problem,
+  inboundDdtNumber: repair.inboundDdt?.number ?? '',
+  inboundDdtDate: repair.inboundDdt?.date ?? '',
+  internalNote: repair.internalNote ?? '',
+})
+
+/** What the window changed. */
+export function repairPatchOf(draft: IntakeDraft, repair: Repair): RepairPatch {
+  const patch: RepairPatch = {}
+  const text = (value: string) => (value.trim() === '' ? null : value.trim())
+  if (draft.kind !== repair.kind) patch.kind = draft.kind
+  const words = draft.problem.trim()
+  // Empty where only the office reads: nothing changes.
+  if (onlyOffice(repair) ? words !== '' : words !== repair.problem) {
+    patch.problem = words
+    if (!repair.customerReads?.asSent) patch.customerReads = ['problem']
+  }
+  if (text(draft.inboundDdtNumber) !== (repair.inboundDdt?.number ?? null)) patch.inboundDdtNumber = text(draft.inboundDdtNumber)
+  if ((draft.inboundDdtDate || null) !== (repair.inboundDdt?.date ?? null)) patch.inboundDdtDate = draft.inboundDdtDate || null
+  if (text(draft.internalNote) !== repair.internalNote) patch.internalNote = text(draft.internalNote)
+  return patch
 }

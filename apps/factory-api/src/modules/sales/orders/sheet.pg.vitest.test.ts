@@ -73,7 +73,7 @@ describe('SH-1 one list over both records', () => {
     // `late`: late by the one rule of Sales; null: it is not.
     // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
     // `waitsFor`: whose yes a waiting order waits for (who manages it); `measuresToReview`: the reader looks at the rider's measures.
-    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'ours', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
@@ -313,11 +313,44 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     const page = await sheet('sales', '?limit=100')
     const order = rowOf(page, w.ids.so2)
     expect(order, 'SEED-SO-0002 is listed').toBeDefined()
+    // Only some of its pieces left: the row says how many of how many, so nobody reads it as done.
+    const [stored] = await w.admin<{ status: string; total: number }>(`SELECT o.status::text AS status, (SELECT sum(l.quantity - coalesce(l."closedShortQuantity", 0))::int FROM "SalesOrderLine" l WHERE l."orderId" = o.id AND l.kind <> 'FEE') AS total FROM "SalesOrder" o WHERE o.id = $1`, [w.ids.so2])
+    expect(stored!.status).toBe('PARTLY_SHIPPED')
+    expect(order!.partly).toEqual({ shipped: expect.any(Number), of: stored!.total })
+    expect(order!.partly.shipped).toBeGreaterThan(0)
+    expect(order!.partly.shipped).toBeLessThan(stored!.total)
+    expect(page.rows.filter((row) => row.kind === 'REQUEST').every((row) => row.partly === null)).toBe(true)
+    // A draft says who started it: ours waits for our lines, the customer's for the customer.
+    const starters = new Map((await w.admin<{ id: string; ours: boolean }>(`SELECT r.id, coalesce(u.audience::text = 'OFFICE', false) AS ours FROM "PortalOrderRequest" r LEFT JOIN "User" u ON u.id = r."createdById" WHERE r."tenantId" = $1`, [w.tenant])).map((row) => [row.id, row.ours]))
+    for (const row of page.rows) expect(row.ours, row.id).toBe(row.kind === 'REQUEST' && starters.get(row.id) === true)
     expect(lineOf(order, F.blk)!.place).toEqual({ departmentNo: expected!.departmentNo, problem: true })
     expect((order!.departments as Json[]).map((step) => step.no)).toContain(expected!.departmentNo)
     if (F.red) expect(lineOf(order, F.red)!.place).toBeNull()
     for (const row of page.rows.filter((entry) => entry.kind === 'REQUEST')) for (const line of row.lines as Json[]) expect(line.place, `${row.id} ${line.id}`).toBeNull()
     expect(JSON.stringify(page.rows.flatMap((row) => (row.lines as Json[]).map((line) => line.place)))).not.toMatch(/worker|team|basket|WO-/i)
+  })
+
+  it('the order says that a payment is open and that a price is missing only to who hears of it; never a sum without the price right', async () => {
+    const deposit = newId()
+    await w.planted([
+      { sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 30, 'EUR', 12300, '2099-01-01', 'TD02', 'Made-up rule' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so2] },
+      { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = true WHERE id = $1`, values: [F.blk] },
+    ])
+    const read = async (who: Parameters<OfficeWorld['get']>[0]) => {
+      const answer = await w.get(who, `/sales/orders/${w.ids.so2}`)
+      expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
+      const { order } = answer.json() as { order: Json }
+      return { open: (order.chain.depositRequests as Json[]).filter((row) => row.id === deposit), missing: (order.lines as Json[]).some((line) => line.priceToFollow === true) }
+    }
+    try {
+      const [priced, sales, onlyReads] = [await read('priced'), await read('sales'), await read('measures')]
+      expect([priced.open.length, priced.missing, priced.open[0]!.amount]).toEqual([1, true, 12300])
+      expect([sales.open.length, sales.missing]).toEqual([1, true])
+      expect(sales.open[0]).not.toHaveProperty('amount')
+      expect(onlyReads).toEqual({ open: [], missing: false })
+    } finally {
+      await w.planted([{ sql: `DELETE FROM "DepositRequest" WHERE id = $1`, values: [deposit] }, { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = false WHERE id = $1`, values: [F.blk] }])
+    }
   })
 
   it('row 40 WALL: the problem flag only with workorders.view over the order — the place itself behind the production wall as the bar', async () => {
@@ -341,6 +374,18 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
       expect(lineOf(rowOf(page, w.ids.rq1), F.lineA), who).toMatchObject({ sizeFileId: null, sizeFile: null })
       expect(JSON.stringify(page), who).not.toContain(SHEET_NAME)
       expect(JSON.stringify(page), who).not.toContain(F.file)
+    }
+    // Whose it is: the person of the row who has it, for the same readers.
+    expect(seen.sizeFiles).toEqual([{ id: F.file, name: SHEET_NAME, version: 1, of: null }])
+    const person = newId()
+    await w.planted([
+      { sql: `INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") SELECT $1, "tenantId", "partyId", "requestId", id, 90, 'Made-up Ada', 'SHEET', $3 FROM "PortalOrderRequestLine" WHERE id = $2`, values: [person, F.lineA, F.file] },
+    ])
+    try {
+      expect(lineOf(rowOf(await sheet('measures', '?limit=100'), w.ids.rq1), F.lineA)!.sizeFiles).toEqual([{ id: F.file, name: SHEET_NAME, version: 1, of: 'Made-up Ada' }])
+      expect(JSON.stringify(await sheet('sales', '?limit=100'))).not.toMatch(/Made-up Ada|sizeFiles/)
+    } finally {
+      await w.planted([{ sql: `DELETE FROM "PortalOrderRequestPerson" WHERE id = $1`, values: [person] }])
     }
     // An ORDER line has none (no command files one on an order line).
     for (const line of rowOf(await sheet('measures', '?limit=100'), w.ids.so2)!.lines as Json[]) expect(line.sizeFile).toBeNull()

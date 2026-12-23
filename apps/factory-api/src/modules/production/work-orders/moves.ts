@@ -106,8 +106,8 @@ export const CUT_PIECES = 'CUT_PIECES'
 
 /** The words of a cancel with pieces already cut (409 `override/CUT_PIECES` without a reason); the way out named. */
 export const CUT_PIECES_WORDS = (count: number): Words => ({
-  en: `${count} pieces are cut: lower the work order to the cut instead`,
-  it: `${count} pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato`,
+  en: `${count} pieces are in the works: lower the work order to these instead`,
+  it: `${count} pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi`,
 })
 
 /** Each cell of the work order with what is already cut of it (the database's floor, factory_work_order_cell_floor). */

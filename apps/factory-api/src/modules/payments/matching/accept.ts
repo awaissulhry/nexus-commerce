@@ -15,7 +15,7 @@ import { noteOf, WRITE_OFF_REFUSAL_WORDS, type WriteOffReason } from '@nexus/fac
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
-import { honourPeriodLocks } from '../../accounting/period-guard'
+import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../../sales/deposits/deposits'
 import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../bank/store'
@@ -23,7 +23,8 @@ import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
 import { officeContextOf, readPayment } from '../store'
 import { depositUndoVerdict, reopenEmptyDeposits } from '../undo'
-import { askOtherAmount, lockSupplierInvoices, payWithLine, takeMatch, unpayWithLine, type LinePays } from '../../payables/to-pay/paid-by-bank'
+import type { LineLeft } from '@nexus/factory-domain/payables/to-pay/rules'
+import { askOtherAmount, lineLeftOut, lockSupplierInvoices, payWithLine, takeMatch, unpayWithLine, type PaidWithLine } from '../../payables/to-pay/paid-by-bank'
 import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
@@ -100,6 +101,25 @@ function paymentReferenceOf(line: Pick<LineRow, 'id' | 'bankReference'>): string
   return own !== null && bankReferenceProblem(own) === null ? own : `BANKLINE-${line.id.toUpperCase()}`
 }
 
+/**
+ * The same, never counted twice: refused while a payment that stands has it. One that was taken back (voided) keeps its own, for the history, so
+ * the line accepted again gets the next number after it ("…/2").
+ */
+async function freeReferenceOf(tools: CommandTools, line: Pick<LineRow, 'id' | 'companyId' | 'bankReference'>): Promise<string> {
+  const own = paymentReferenceOf(line)
+  const found = await tools.tx.payment.findMany({ where: { companyId: line.companyId, OR: [{ externalRef: own }, { externalRef: { startsWith: `${own}/` } }] }, select: { id: true, status: true, externalRef: true, createdAt: true } })
+  // "…/2" is this transfer again only when it was made by this line, or by one with the same words of the bank: a bank writes such words of its own too.
+  const again = found.filter((row) => row.externalRef !== own && /^\/\d+$/.test(row.externalRef.slice(own.length)))
+  const ours = again.length === 0 ? [] : await tools.tx.bankMatch.findMany({ where: { paymentId: { in: again.map((row) => row.id) }, OR: [{ bankLineId: line.id }, ...(line.bankReference ? [{ bankLine: { companyId: line.companyId, bankReference: line.bankReference } }] : [])] }, select: { paymentId: true } })
+  const counted = found.find((row) => row.status !== 'VOIDED' && (row.externalRef === own || ours.some((match) => match.paymentId === row.id)))
+  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${businessDate(counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
+  const taken = new Set(found.map((row) => row.externalRef))
+  let next = own
+  for (let turn = 2; taken.has(next); turn++) next = `${own}/${turn}`
+  if (bankReferenceProblem(next) !== null) return `BANKLINE-${line.id.toUpperCase()}${next.slice(own.length)}`
+  return next
+}
+
 /** The line, read in the command under its company's matching lock, with no live acceptance yet. */
 async function openLine(tools: CommandTools, lineId: string): Promise<LineRow> {
   const line = await tools.tx.bankLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS })
@@ -140,12 +160,8 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
     if (difference.refusal) throw writeOffRefused(difference.refusal)
     if (writeOff.reason === 'OTHER' && noteOf(writeOff.note) === null) throw writeOffRefused('NOTE_NEEDED')
   }
-  const externalRef = paymentReferenceOf(line)
-  const counted = await tx.payment.findFirst({ where: { companyId: line.companyId, externalRef }, select: { id: true, createdAt: true } })
-  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${businessDate(counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
-  const today = businessDate(tools.now)
-  const value = line.valueOn ? day(line.valueOn) : null
-  const receivedOn = value !== null && value <= today ? value : day(line.bookedOn)
+  const externalRef = await freeReferenceOf(tools, line)
+  const receivedOn = receivedDay(line, tools.now)
   const payment = await insertPayment(tools, { companyId: line.companyId, partyId, amount: line.amount, currency: line.currency, receivedOn, externalRef, method: 'BANK_TRANSFER', internalNote: null }, override)
   const written: Allocated[] = await allocateInCommand(tools, payment, plan.allocations.map((allocation) => (allocation.kind === 'INVOICE' ? { invoiceId: allocation.id, amount: allocation.amount } : { depositRequestId: allocation.id, amount: allocation.amount })), 'items')
   if (writeOff && difference.kind !== null) {
@@ -164,6 +180,10 @@ async function afterAcceptance(tools: CommandTools, line: LineRow, match: { read
   await refreshSuggestions(tools, line.companyId, others)
 }
 
+/** What became of the supplier's invoice a line names (none: null). */
+type Did = PaidWithLine | { readonly supplierInvoice: null; readonly invoice: null }
+const NO_SUPPLIER = { supplierInvoice: null, invoice: null } as const
+
 interface AcceptInput {
   /** Money out: another amount than the supplier's invoice asks, and the person says that it is this one all the same. */
   readonly allTheSame?: boolean | undefined
@@ -172,7 +192,7 @@ interface AcceptInput {
 }
 
 /** Accepts one suggestion inside a command (its row locked by the caller). Answers what it recorded. `context`: a supplier's invoice is paid with it (null: its own command pays it). */
-async function acceptInCommand(tools: CommandTools, match: MatchRow, input: AcceptInput, context: OfficeContext | null = null): Promise<{ paymentId: string | null; recorded: boolean; supplierInvoice: LinePays | null }> {
+async function acceptInCommand(tools: CommandTools, match: MatchRow, input: AcceptInput, context: OfficeContext | null = null): Promise<{ paymentId: string | null; recorded: boolean } & Did> {
   if (match.acceptedAt !== null) throw new ConflictError(match.reversedAt ? 'This match was taken back: choose again for the line.' : 'This match is accepted already.')
   const line = await openLine(tools, match.bankLineId)
   const items = match.invoiceIds.length + match.depositRequestIds.length
@@ -191,7 +211,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
   tools.audit({ action: 'payments.bank.accept', recordType: 'BankMatch', recordId: match.id, companyId: line.companyId, after: { bankLineId: line.id, partyId: match.partyId, confidence: match.confidence, reasons: match.reasons, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, amount: markMoney('price', line.amount) } })
   tools.emit({ type: 'bank_match.accepted', subject: match.id, companyId: line.companyId, payload: { matchId: match.id, bankLineId: line.id, partyId: match.partyId, paymentId, supplierInvoiceId: match.supplierInvoiceId, recorded, chosenByPerson: match.reasons.includes('CHOSEN_BY_PERSON') } })
   await afterAcceptance(tools, line, { id: match.id, invoiceIds: match.invoiceIds, depositRequestIds: match.depositRequestIds, paymentId })
-  return { paymentId, recorded, supplierInvoice: match.supplierInvoiceId && context ? await payWithLine(tools, context, match.supplierInvoiceId, input.periodLockOverride) : null }
+  return { paymentId, recorded, ...(match.supplierInvoiceId && context ? await payWithLine(tools, context, match.supplierInvoiceId, line, input.periodLockOverride) : NO_SUPPLIER) }
 }
 
 /** A suggestion the office may see (404) and accept (403). */
@@ -338,13 +358,27 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
       tools.audit({ action: 'payments.bank.choose', recordType: 'BankMatch', recordId: matchId, companyId: current.companyId, after: { bankLineId: current.id, partyId: body.partyId, confidence, reasons, invoiceIds, depositRequestIds, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, amount: markMoney('price', current.amount) } })
       tools.emit({ type: 'bank_match.accepted', subject: matchId, companyId: current.companyId, payload: { matchId, bankLineId: current.id, partyId: body.partyId, paymentId, supplierInvoiceId: body.supplierInvoiceId ?? null, recorded, chosenByPerson: true } })
       await afterAcceptance(tools, current, { id: matchId, invoiceIds, depositRequestIds, paymentId })
-      return { matchId, bankLineId: current.id, version: 1, paymentId, recorded, supplierInvoice: body.supplierInvoiceId ? await payWithLine(tools, context, body.supplierInvoiceId, body.periodLockOverride) : null }
+      return { matchId, bankLineId: current.id, version: 1, paymentId, recorded, ...(body.supplierInvoiceId ? await payWithLine(tools, context, body.supplierInvoiceId, current, body.periodLockOverride) : NO_SUPPLIER) }
     })
     return result
   })
 }
 
-/** POST /payments/bank/matches/accept: up to 50 suggestions at once (the sure ones), all or none. */
+/** The day a line's money is booked as received: the bank's value day, else (or while it lies ahead) the day it was booked. */
+const receivedDay = (line: Pick<LineRow, 'valueOn' | 'bookedOn'>, now: Date): string => {
+  const value = line.valueOn ? day(line.valueOn) : null
+  return value !== null && value <= businessDate(now) ? value : day(line.bookedOn)
+}
+
+/** A customer's payment that would go into a closed month: left out of a press of many, by the number it pays, and accepted alone with the reason. */
+async function customerLeftOut(tools: CommandTools, match: MatchRow, line: LineRow): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
+  if (line.amount <= 0 || match.invoiceIds.length + match.depositRequestIds.length === 0) return null
+  if (!(await periodLockPreview(tools.tx, { companyId: line.companyId, day: receivedDay(line, tools.now), refused: '' }))) return null
+  const invoices = await tools.tx.invoice.findMany({ where: { id: { in: match.invoiceIds } }, select: { number: true }, orderBy: { number: 'asc' } })
+  return { number: invoices.map((invoice) => invoice.number).join(', ') || (line.bankReference ?? '—'), why: 'CLOSED_MONTH' }
+}
+
+/** POST /payments/bank/matches/accept: up to 50 suggestions at once (the sure ones), all or none; one that needs a word first is left out and named. */
 export async function acceptMany(caller: CommandCaller, body: { readonly companyId: string; readonly matches: readonly { readonly matchId: string; readonly version: number }[]; readonly writeOff?: WriteOffAsk | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), 'payments.bank.view', { companyId: body.companyId })) throw new NotFoundError('Company not found.')
@@ -366,10 +400,19 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
   }
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.acceptMany', idempotencyKey, input: body }, async (tools) => {
-      const accepted: { matchId: string; bankLineId: string; version: number; paymentId: string | null; recorded: boolean; supplierInvoice: LinePays | null }[] = []
+      const accepted: ({ matchId: string; bankLineId: string; version: number; paymentId: string | null; recorded: boolean } & Did)[] = []
+      const left: { matchId: string; number: string; why: LineLeft }[] = []
       await lockSupplierInvoices(tools, found.map((row) => row.supplierInvoiceId))
       const tolerance = (await toleranceOf(tools.tx, body.companyId)).amount
       for (const entry of body.matches) {
+        // A line that needs a word first (a closed month, another amount) is left out and named: the others go in.
+        const named = found.find((row) => row.id === entry.matchId)!
+        const movement = lines.find((candidate) => candidate.id === named.bankLineId)!
+        const out = body.matches.length === 1 ? null : named.supplierInvoiceId ? await lineLeftOut(tools, context, named.supplierInvoiceId, movement) : await customerLeftOut(tools, named, movement)
+        if (out) {
+          left.push({ matchId: entry.matchId, ...out })
+          continue
+        }
         // Each row at the version read (command() guards one record; the batch checks each the same way).
         const bumped = await tools.tx.bankMatch.updateMany({ where: { id: entry.matchId, version: entry.version }, data: { version: entry.version + 1 } })
         if (bumped.count !== 1) throw new ConflictError('A match changed since it was read: look again.')
@@ -386,7 +429,8 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
         }
         accepted.push({ matchId: row.id, bankLineId: row.bankLineId, version: row.version, ...(await acceptInCommand(tools, row, { writeOff }, context)) })
       }
-      return { companyId: body.companyId, accepted }
+      if (accepted.length === 0) throw new DomainError('conflict', `Each of these lines needs a word first: accept them one by one (${left.map((entry) => entry.number).join(', ')}).`, [{ path: 'refusal/ONE_BY_ONE', message: 'Accept them one by one.' }])
+      return { companyId: body.companyId, accepted, left }
     })
     return result
   })

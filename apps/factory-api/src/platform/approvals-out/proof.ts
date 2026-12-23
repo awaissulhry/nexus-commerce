@@ -1,3 +1,4 @@
+import { namedFor, wordsSaidFor } from '../portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { shortDayOf } from '@nexus/factory-domain/approvals-out/rules'
@@ -60,13 +61,14 @@ export const PROOF_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
   async content(client, request, locale: ApprovalLocale) {
     const line = await client.salesOrderLine.findUnique({ where: { id: request.recordId }, select: LINE })
     if (!line) return { facts: [], revisedOrder: null }
-    const style = await client.style.findUnique({ where: { id: line.styleId }, select: { code: true, name: true } })
+    const [style] = await namedFor(client, await client.style.findMany({ where: { id: line.styleId }, select: { id: true, code: true, name: true } }), locale)
     const colourway = await client.colourway.findUnique({ where: { id: line.colourwayId }, select: { code: true, name: true } })
+    const description = (await wordsSaidFor(client, [line], locale))(line)
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: `${line.order.number} · ${words(locale, 'riga', 'line')} ${line.seq}` },
         { label: words(locale, 'Modello', 'Style'), value: `${style?.code ?? ''} ${style?.name ?? ''}${colourway ? ` · ${colourway.code} ${colourway.name}` : ''}`.trim() },
-        ...(line.description ? [{ label: words(locale, 'Descrizione', 'Description'), value: line.description }] : []),
+        ...(description ? [{ label: words(locale, 'Descrizione', 'Description'), value: description }] : []),
         { label: words(locale, 'Cosa controllare', 'What to check'), value: words(locale, 'Nomi e numeri scritti giusti, colori, posizione dei loghi.', 'Names and numbers spelled right, colours, logo placement.') },
       ],
       revisedOrder: null,

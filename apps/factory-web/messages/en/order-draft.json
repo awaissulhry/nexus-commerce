@@ -83,6 +83,8 @@
         "what": "What is there"
       },
       "empty": "No one named yet: add the people, or attach their measurement sheet to this row.",
+      "hidden_one": "{count} person. Who manages the order or the measures reads who it is.",
+      "hidden_other": "{count} people. Who manages the order or the measures reads who they are.",
       "inSheet": "People: in the attached sheet",
       "personMenu": "More for {name}",
       "privacy": "The names and measures of your riders and team are personal data: we use them only to make this order, and at the factory only the people who handle measurements open the measurement sheets.",
@@ -334,6 +336,7 @@
     "draftRowFactory": "{open} still open · saved {when} by the factory",
     "customer": "Customer",
     "customerHeld": "Pick the customer first.",
+    "newCustomer": "New customer “{name}”…",
     "prospect": "A prospect, not a customer yet?",
     "request": "New request in Incoming",
     "typed": "Type a catalogue order now"

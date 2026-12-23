@@ -15,12 +15,13 @@ import { tellOrderTeamsChanged } from '../../../../production/teams/teams-change
 import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
+import { keepDrawingPrinted, printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
 import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
+import { printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
@@ -221,6 +222,26 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     }
   }
 
+  /** The approved drawing itself, all its pages: read first, then kept in the history, then printed. What cannot be read is not said to be printed. */
+  const [drawingBusy, setDrawingBusy] = useState(false)
+  const printTheDrawing = async () => {
+    const drawing = preview?.drawing
+    if (!drawing || drawingBusy) return
+    setDrawingBusy(true)
+    setProblem(null)
+    try {
+      const print = await printableOf(api, drawing.files)
+      await keepDrawingPrinted(api, orderId, drawing.files.map((file) => file.fileId), newIdempotencyKey())
+      await print()
+    } catch (error) {
+      const said = writeProblem(error)
+      setProblem({ key: said.key, detail: said.detail ?? null })
+    } finally {
+      setDrawingBusy(false)
+      load()
+    }
+  }
+
   /** The page says which team got the order, with its Undo (the order's own Team part offers the same to whoever comes later). */
   const sayTeam = () => {
     const team = preview?.onlyTeam
@@ -271,6 +292,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     materials,
     firstPiece,
     prefix: companyPrefix(session.company?.code ?? ''),
+    drawingBusy,
     held,
     busy,
     writeProblem: problem,
@@ -296,6 +318,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
             setProblem(null)
           },
           onStart: () => void start(),
+          onDrawing: () => void printTheDrawing(),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,

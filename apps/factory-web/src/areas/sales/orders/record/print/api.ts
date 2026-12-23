@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional(), /** For whom the line is, by name; absent: nobody can say, or this reader may not know. */ who: z.string().optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -66,6 +66,8 @@ export const previewSchema = z.object({
   floorFiles: z.array(z.object({ fileId: z.string(), name: z.string().nullable(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(z.string()), stays: z.enum(['PRICES', 'OTHER']).nullable() })).default([]),
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
+  /** The approved drawing of the whole order, when a product has no page of its own: one press prints it. */
+  drawing: z.object({ files: z.array(z.object({ fileId: z.string(), /** null: this person may not open it. */ name: z.string().nullable(), contentType: z.string() })), printedAt: z.string().nullable() }).nullable().default(null),
   designWaits: z.boolean().default(false),
   designBefore: z.boolean().default(false),
   /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
@@ -85,6 +87,10 @@ export type PrintPreview = z.infer<typeof previewSchema>
 export function printStartPreview(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PrintPreview> {
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
+
+/** The approved drawing goes to the printer: the order's history keeps it, and no door of the print asks for it any more. */
+export const keepDrawingPrinted = (api: ApiClient, orderId: string, fileIds: readonly string[], idempotencyKey: string): Promise<{ readonly printedAt: string | null }> =>
+  api.post(`/production/orders/${enc(orderId)}/print-drawing`, { body: { fileIds }, schema: z.object({ printedAt: z.string().nullable() }), idempotencyKey })
 
 /** What of the material is missing for the order, by name (read apart: the window opens without waiting for it). */
 export const materialsSchema = z.object({
@@ -109,6 +115,7 @@ export const materialsSchema = z.object({
     }),
   ),
   notCounted: z.array(z.object({ id: z.string(), name: z.string() })),
+  leathers: z.array(z.object({ styleId: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).nullable(), cut: z.array(z.string()), lines: z.array(z.number()) })).default([]),
 })
 export type MaterialsRead = z.infer<typeof materialsSchema>
 export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })

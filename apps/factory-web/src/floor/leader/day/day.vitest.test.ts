@@ -22,6 +22,8 @@ import { answersOf, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, hand
 import { countsWaitingOf } from './counts-wait'
 import { CountsWaitLines } from './view/CountsWaitLines'
 import { DayPart, type DayModel } from './view/DayPart'
+import { ToNameLines } from './view/ToNameLines'
+import { teamToName } from './to-name'
 import { ShareBody } from './view/ShareWindowView'
 
 /** The team leader's day on the phone. Made-up people and baskets. */
@@ -38,6 +40,7 @@ const DAY: LeaderDayRead = {
   shares: [{ bundleId: 'b-1', key: 'stan' }, { bundleId: 'b-2', key: 'omar' }, { bundleId: 'b-3', key: null }],
   waits: 3,
   offers: [{ key: 'petra', away: true, shares: [{ bundleId: 'b-4', key: 'stan' }] }, { key: 'stan', away: false, shares: [{ bundleId: 'b-5', key: 'omar' }] }],
+  toName: [],
   mayBeLate: [{ bundleId: 'b-1', why: 'MAY', then: [] }, { bundleId: 'b-5', why: 'DAY_OVER', then: [] }],
   late: [],
 }
@@ -151,6 +154,21 @@ const page = (model: DayModel, locale?: (typeof LOCALES)[number]) => draw(create
 const taps = (html: string) => (html.match(/<button/g) ?? []).length
 
 describe('the first screen', () => {
+  it('a restricted basket at its check: two rows at most, a button only where somebody can be named; the window gets those people alone', () => {
+    const row = (n: number, people: { key: string; name: string }[] = []) => ({ kind: n === 1 ? ('IN_LINE' as const) : ('CHECK' as const), bundleId: `b-${n}`, code: `BN-DEMO-${n}`, operationId: `op-${n}`, people })
+    const quinn = { key: 'w-9', name: 'Quinn Demo' }
+    for (const locale of LOCALES) {
+      const html = draw(createElement(ToNameLines, { rows: [row(1, [quinn]), row(2), row(3, [quinn])], onName: () => undefined }), locale)
+      expect(html.match(/<button/g)).toHaveLength(1)
+      expect(html).not.toContain('Quinn Demo')
+      expect(html).not.toContain('toName.')
+    }
+    expect(draw(createElement(ToNameLines, { rows: [], onName: () => undefined }))).toBe('')
+    expect(teamToName(team(), row(1, [quinn])).people.map((person) => person.name)).toEqual(['Quinn Demo'])
+    // While nothing is cut the row has the work order's number, said as it is.
+    expect(draw(createElement(ToNameLines, { rows: [{ ...row(1, [quinn]), code: 'WO-DEMO-7', uncut: true }], onName: () => undefined }))).toContain('WO-DEMO-7')
+  })
+
   it('the number of missing people is a button that leads to where it is set; it names nobody, and the other numbers are none', () => {
     for (const locale of LOCALES) {
       const html = page(dayModel({ away: null }, { moment: 'START', missing: 2 }), locale)

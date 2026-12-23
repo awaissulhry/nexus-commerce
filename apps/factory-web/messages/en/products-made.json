@@ -113,7 +113,14 @@
     "otherUnit": "It is counted in another unit. Take this one out and add the new one.",
     "noColour": "No colour yet",
     "colourOf": "Colour of {name}",
-    "askNew": "Ask the office to add it to the materials."
+    "askNew": "Ask the office to add it to the materials.",
+    "leather": {
+      "title": "A customer can pick {leather}, and this list does not change",
+      "cut": "{cut} is cut then. To repair it:",
+      "none": "Nothing in this list stands for it. To repair it:",
+      "open": "The materials in full",
+      "library": "The library of options"
+    }
   },
   "patterns": {
     "title": "Patterns",

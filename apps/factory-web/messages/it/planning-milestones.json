@@ -8,7 +8,7 @@
     "notRead": "Non ancora letto",
     "updates_one": "{count} modifica · Mostra",
     "updates_other": "{count} modifiche · Mostra",
-    "search": "Ordine o riferimento del cliente",
+    "search": "Ordine o numero d'ordine del cliente",
     "add": "Aggiungi gate",
     "more": "Altro",
     "keys": "Scorciatoie da tastiera",
@@ -196,7 +196,7 @@
       "body": "Questa scadenza non è più tra gli ordini aperti (il gate è stato tolto, o l'ordine è spedito o chiuso)."
     },
     "order": "Ordine",
-    "customerRef": "Riferimento del cliente {ref}",
+    "customerRef": "Numero d'ordine del cliente {ref}",
     "target": "Obiettivo",
     "actual": "Effettiva",
     "owner": "Pianificatore",

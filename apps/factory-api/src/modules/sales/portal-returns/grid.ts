@@ -1,3 +1,4 @@
+import { linesWordedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -21,7 +22,7 @@ import { assertMayUpload, portalReader, type PortalReader } from './access'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase } from './bar'
 import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
-import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, sharedFilesOf, type CaseRma, type Reader } from './store'
+import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, readStatusOf, saidSentKey, sharedFilesOf, type CaseRma, type Reader } from './store'
 import { complaintItem, stylesOf } from './views'
 
 /**
@@ -74,6 +75,7 @@ const PORTAL_GRID_LINE = {
   reasonNote: true,
   receivedQuantity: true,
   disposition: true,
+  exchangeSize: true,
   outcomeWanted: true,
   parentLineId: true,
   removedAt: true,
@@ -102,20 +104,20 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
   const read = await reader.inTenant(async (db) => {
     const rmas = await readReturns(db, place)
     const ids = rmas.map((row) => row.id)
-    const lines = ids.length ? await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = ids.length ? await linesWordedFor(db, await db.returnLine.findMany({ where: { returnId: { in: ids } }, select: PORTAL_GRID_LINE, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] }), reader.locale) : []
     const live = lines.filter((line) => line.removedAt === null)
     const complaints = await readComplaints(db, place)
     const tasks = await openTasksOn(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...complaints.map((row) => ({ type: COMPLAINT_RECORD, id: row.id }))])
     const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, now) : null
     const photos = (await sharedFilesOf(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])).filter((file) => file.kind === 'PHOTO')
-    const sold = await soldFactsOf(db, lines)
+    const sold = await soldFactsOf(db, lines, reader.locale)
     const orderIds = [...new Set([...sold.values()].flatMap((facts) => (facts.orderLine ? [facts.orderLine.orderId] : [])))]
     const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, select: { id: true, customerSeq: true, customerRef: true } }) : []
     const reasons = await reasonWords(db, RETURN_REASON_LIST)
     const cells = reader.seesPrices ? await amountCellsOf(db, rmas, live, sold) : new Map<string, AmountCell>()
     const removers = withRemoved ? [...new Set(lines.flatMap((line) => (line.removedAt && line.removedById ? [line.removedById] : [])))] : []
     const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId: place.partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
-    const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
+    const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, reader.locale)
     return { rmas, lines, complaints, tasks, answerBy, photos, sold, orders, reasons, cells, yours, styles }
   })
   const orderOf = new Map(read.orders.map((row) => [row.id, row]))
@@ -127,10 +129,10 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
 
   const cases = read.rmas.map((rma) => caseOf(rma))
   function caseOf(rma: CaseRma) {
-    const status = rma.status as ReturnStatus
+    const status = readStatusOf(rma, read.tasks)
     const own = read.lines.filter((line) => line.returnId === rma.id)
     const live = own.filter((line) => line.removedAt === null)
-    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+    const next = returnNextStep({ status, goodsDueBy: dayOrNull(rma.goodsDueBy), answerBy: status === 'REQUESTED' ? read.answerBy : null, rejectReason: status === 'REJECTED' ? rma.statusReason : null, openTask: read.tasks.has(`${RETURN_RECORD}:${rma.id}`), saidSent: read.tasks.has(saidSentKey(rma.id)), exchangeSizes: live.map((line) => line.exchangeSize), dispositions: live.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
     const open = isOpenReturn(status)
     const casePhotos = photosOf(RETURN_RECORD, rma.id)
     const cells = live.flatMap((line) => (read.cells.has(line.id) ? [read.cells.get(line.id)!] : []))
@@ -210,8 +212,12 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     ...read.complaints.filter((row) => keeps(complaintBarCase(row))).map((row) => row.id),
   ])
   const words = (query.q ?? '').trim().toLowerCase()
+  // Found by any name the product has: the factory's stands on the papers.
+  const styleOf = new Map(read.lines.flatMap((line) => ((id) => (id ? [[line.id, id] as const] : []))(read.sold.get(lineKeyOf(line))?.style?.id)))
+  const everyName = words === '' ? null : await reader.inTenant((db) => everyNameOf(db, [...styleOf.values()]))
+  const namesOf = (lineId: string): readonly string[] => everyName?.get(styleOf.get(lineId) ?? '') ?? []
   const matches = (texts: readonly (string | null | undefined)[]) => words === '' || texts.some((text) => (text ?? '').toLowerCase().includes(words))
-  const foundCases = cases.filter((entry) => kept.has(entry.id)).filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
+  const foundCases = cases.filter((entry) => kept.has(entry.id)).filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [...namesOf(row.id), row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
   const foundComplaints = complaints.filter((item) => kept.has(item.id)).filter((item) => matches([item.number, item.yourRef, ...item.items.flatMap((entry) => [entry.description, entry.serial])]))
   const chip = (entry: { open: boolean; next: { forYou: boolean } }) => ({ open: entry.open, forYou: entry.next.forYou })
   const count = (entry: Exclude<Tab, 'NOT_EQUAL'>) => foundCases.filter((item) => inChip(entry, chip(item))).length + foundComplaints.filter((item) => inChip(entry, chip(item))).length
@@ -244,7 +250,7 @@ export async function portalPictures(app: FastifyInstance, request: FastifyReque
     const lines = await db.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) }, removedAt: null }, select: { id: true, returnId: true, salesOrderLineId: true, invoiceLineId: true }, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] })
     const shared = (await sharedFilesOf(db, place.partyId, [...rmas.map((row) => ({ type: RETURN_RECORD, id: row.id })), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])).filter((file) => file.kind === 'PHOTO')
     const photos = shared.length ? await db.storedFile.findMany({ where: { id: { in: shared.map((file) => file.id) } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }) : []
-    const sold = await soldFactsOf(db, lines)
+    const sold = await soldFactsOf(db, lines, reader.locale)
     const goods = lines.flatMap((line) => {
       const orderLine = sold.get(lineKeyOf(line))?.orderLine
       return orderLine ? [{ lineId: line.id, styleId: orderLine.styleId, colourwayId: orderLine.colourwayId }] : []

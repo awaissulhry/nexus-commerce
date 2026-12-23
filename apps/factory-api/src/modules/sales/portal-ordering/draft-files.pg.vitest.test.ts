@@ -22,6 +22,8 @@ import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/po
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
+import { PARTNER_RULES } from '../../../platform/portal/notifications/rules'
+import { partyReaders } from '../../../platform/portal/tasks/people'
 import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as officeRemoveFamilyFile, refuseEndedRequestFile } from '../file-acts/acts' // s3-files
 import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
 import { styleDraftOfRequest } from './style-draft'
@@ -240,11 +242,38 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(design.pictureWords).toBeNull()
     expect(await admin('SELECT f."originalName" AS name FROM "StyleImage" i JOIN "StoredFile" f ON f.id = i."fileId" WHERE i."styleId" = $1', [design.styleId])).toEqual([{ name: 'made-up-front.png' }])
     expect((await call('aBuyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket of a sheet', kind: 'suit', pictureFileId: sheet.id })).status).toBe(400)
+    // One that shows prices: not for who sees none, and it says no more than for a file that is not there.
+    await admin('UPDATE "StoredFile" SET priced = true WHERE id = $1', [picture.id])
+    expect((await call('aDesigner', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket with prices', kind: 'suit', pictureFileId: picture.id })).status).toBe(400)
+    await admin('UPDATE "StoredFile" SET priced = false WHERE id = $1', [picture.id])
     const [{ scale, version }] = (await admin<{ scale: string; version: number }>('SELECT s."sizeScaleId" AS scale, r.version FROM "Style" s, "PortalOrderRequest" r WHERE s.id = $1 AND r.id = $2', [G.style, draft.id])) as [{ scale: string; version: number }]
     const office = officeWith(['orders.view', 'threads.read', 'files.read', 'files.upload', 'product.styles.view', 'product.styles.manage'])
     const body = { version, code: 'MADE-UP-PIC-1', productType: 'JACKET' as const, sizeScaleId: scale, sizes: ['50'], baseSize: '50', ppeCategory: 'NOT_PPE' as const }
     await expect(styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [sheet.id] })).rejects.toThrow('Pick logos or references of this draft')
     expect((await styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [picture.id] })).files.notCarried).toEqual([])
+  })
+
+  it('who fills a draft and may not send it asks: whoever may order reads it in the bell, once; nothing goes to the factory; another customer finds nothing', async () => {
+    const draft = await draftWithLine('aDesigner')
+    await admin('UPDATE "PortalOrderRequest" SET subject = $2, version = version + 1 WHERE id = $1', [draft.id, 'Made-up race suits'])
+    const url = `/portal/order-requests/${draft.id}/ask-to-send`
+    expect((await call('aDesigner', 'POST', `/portal/order-requests/${draft.id}/send`, { version: draft.version + 1 })).status).toBe(403)
+    const asked = await ok('aDesigner', 'POST', url)
+    expect(asked).toEqual({ names: expect.arrayContaining([(await admin<{ name: string }>('SELECT "displayName" AS name FROM "User" WHERE id = $1', [ids.aBuyer]))[0]!.name]), again: false })
+    expect(await ok('aDesigner', 'POST', url)).toEqual({ ...asked, again: true })
+    const events = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'portal_order_request.send_asked' AND subject = $2`, [T, draft.id])
+    expect(events.map((row) => row.payload)).toEqual([{ requestId: draft.id, partyId: partyA, askedById: ids.aDesigner }])
+    // The news: for whoever may order here, never for the one who asks, and it names the draft by its own words.
+    const rule = PARTNER_RULES.find((one) => one.events.includes('portal_order_request.send_asked'))!
+    const [news] = await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => rule.drafts({ tx: client, now: h.clock.now() } as never, events[0]!.payload))
+    expect(news).toMatchObject({ messageKey: 'portal.order_request.ask_to_send', record: { type: 'PortalOrderRequest', id: draft.id, label: 'Made-up race suits' }, partyId: partyA })
+    const readers = await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => partyReaders(client, T, partyA, news!.companyId, h.clock.now()))
+    const told = readers.filter((reader) => news!.forReader!(reader)).map((reader) => reader.personId)
+    expect(told).toContain(ids.aBuyer)
+    expect(told).not.toContain(ids.aDesigner)
+    expect((await call('aBuyer', 'POST', url)).status, 'who may send sends').toBe(409)
+    expect((await call('bBuyer', 'POST', url)).status).toBe(404)
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1', [draft.id]))[0]!.status).toBe('DRAFT')
   })
 
   it('the office reads them; a measurement sheet is named only with sales.measurements.view (else locked, no name)', async () => {

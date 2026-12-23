@@ -358,9 +358,28 @@
     "disputed": "Contestata al fornitore il {date}",
     "voided": "Annullata il {date}",
     "rulesTitle": "Separazione dei compiti",
-    "rules": "Chi ha digitato una fattura non la approva; una fattura consegnata dallo SDI può approvarla chiunque approvi. Approvare non la paga: il pagamento si registra quando il bonifico è partito dalla banca."
+    "rules": "Dietro ogni fattura ci sono due persone: chi l’ha digitata, ha detto per quale ordine è o ha accettato una differenza non la approva. Approvare non la paga: il pagamento si registra quando il bonifico è partito dalla banca."
+  },
+  "credit": {
+    "nothing": "nessun pagamento",
+    "settled": "Chiusa",
+    "title": "Che cosa toglie",
+    "comesOff": "Si toglie da",
+    "invoice": "fattura {number}",
+    "none": "nessuna fattura ancora: di’ quale",
+    "settledOn": "Chiusa il",
+    "notYet": "Non ancora",
+    "amount": "Si toglie da quello che paghiamo",
+    "gross": "Si toglie da quello che paghiamo: {amount}",
+    "moneyBack": "Il fornitore ha rimandato i soldi…",
+    "unpay": "Non era chiusa…",
+    "alone": "Non si toglie da nessun pagamento: il fornitore ha rimandato i soldi. Non è vero?"
   },
   "payment": {
+    "unpay": "Non era pagata…",
+    "less": "Meno la nota di credito {number}",
+    "goes": "Va alla banca",
+    "went": "È andato alla banca",
     "title": "Pagamento",
     "due": "Scadenza",
     "paidOn": "Pagata il",
@@ -380,11 +399,24 @@
     "condition": "Condizione {code} come dice la fattura."
   },
   "dialog": {
+    "unpay": {
+      "title": "Riportare indietro {number}?",
+      "body": "È di nuovo da pagare. Usalo quando i soldi non sono partiti dalla banca.",
+      "bodyCredit": "È di nuovo aperta e si toglie da quello che paghiamo.",
+      "confirm": "Riporta indietro"
+    },
+    "moneyBack": {
+      "title": "Il fornitore ha rimandato i soldi di {number}?",
+      "body": "Allora non si toglie più da nessuna fattura. Di’ il giorno in cui i soldi sono arrivati in banca.",
+      "paidOn": "Arrivati il",
+      "confirm": "I soldi sono tornati"
+    },
     "note": "Nota (facoltativa)",
     "reason": "Motivo",
     "reasonOptional": "Motivo (facoltativo)",
     "reasonNeeded": "Indica prima un motivo.",
     "approve": {
+      "bodyCredit": "La nota di credito di {supplier} si toglie poi da quello che gli paghiamo.",
       "title": "Approvare {number}?",
       "body": "La fattura di {supplier} diventa pagabile. Non la paga: segnala pagata quando il bonifico è partito dalla banca.",
       "knows": "Conosco {supplier}: dico di sì io alla sua prima fattura",
@@ -425,6 +457,7 @@
       "confirm": "Annulla fattura"
     },
     "pay": {
+      "goes": "{amount} vanno alla banca: {whole} meno la nota di credito {numbers}.",
       "title": "Segna pagata {number}",
       "body": "Registra il giorno in cui il bonifico è partito dalla banca e il suo riferimento.",
       "paidOn": "Pagata il",
@@ -474,6 +507,8 @@
     }
   },
   "notice": {
+    "moneyBack": "Il fornitore ha rimandato i soldi: non si toglie più da niente.",
+    "unpaid": "Riportata indietro: è di nuovo aperta.",
     "approved": "Approvata.",
     "accepted": "Differenza accettata per iscritto.",
     "sentToBuyer_one": "Inviata all'acquisti: avvisata {count} persona.",
@@ -494,9 +529,35 @@
     "named": "È per la fattura {number}: si toglie da quello che paghiamo.",
     "namedNone": "Ora non è per nessuna fattura."
   },
+  "claims": {
+    "withVat": "{amount} con IVA",
+    "withoutVat": "{amount} senza IVA",
+    "title": "Merce difettosa: questa fattura la fa pagare tutta",
+    "SENT": "Il fornitore ha il reclamo {number} di {amount}. Non ha ancora risposto.",
+    "SENTPlain": "Il fornitore ha il reclamo {number}. Non ha ancora risposto.",
+    "ACCEPTED": "Il fornitore ha detto sì al reclamo {number}: {amount}. La sua nota di credito si detrae quando arriva.",
+    "ACCEPTEDPlain": "Il fornitore ha detto sì al reclamo {number}. La sua nota di credito si detrae quando arriva.",
+    "open": "Apri {number}",
+    "isIt": "Questa nota di credito è per il reclamo {number}?",
+    "fits": "L’importo torna: {amount}.",
+    "differs": "Il reclamo chiede {amount}, un importo diverso da questa nota di credito.",
+    "sameOrder": "È dello stesso ordine.",
+    "closes": "Con un sì il reclamo si chiude e chi ha comprato la merce lo sa. Non si può annullare.",
+    "askWho": "Lo dice chi segue i reclami.",
+    "yes": "Sì, per {number}",
+    "which": "Quale reclamo",
+    "done": "Il reclamo {number} è chiuso con questa nota di credito.",
+    "doneMatched": "Questa nota di credito è del reclamo {number}, già chiuso prima.",
+    "failed": "Non è riuscito. Guarda di nuovo: il reclamo o la nota di credito è cambiato nel frattempo."
+  },
   "refusal": {
+    "CREDIT_NOTE_NOT_PAID": "Una nota di credito non si paga: si toglie da quello che paghiamo.",
+    "WITH_ITS_INVOICE": "È stata tolta quando è stata pagata la sua fattura: riporta indietro quel pagamento, e questa è di nuovo aperta.",
+    "NOT_PAID": "Non è pagata: non c’è niente da riportare indietro.",
+    "BANK_LINE": "La banca dice che è pagata: riporta indietro prima il movimento.",
     "NOT_RECEIVED": "Si approva solo una fattura ricevuta.",
     "OWN_INVOICE": "Hai inserito tu questa fattura, quindi la approva un'altra persona.",
+    "OWN_MAPPING": "Hai detto tu per quale ordine è, o che non ne ha: la approva un’altra persona.",
     "NO_LINES": "La fattura non ha righe: aggiungile prima dal suo PDF.",
     "NOT_MATCHED": "Prima abbina ogni riga di merce o di lavorazione al suo ordine (o segnala come fattura senza ordine).",
     "WAITING_GOODS": "La merce fatturata non è ancora tutta arrivata: approvala quando è ricevuta, oppure accetta per iscritto ogni differenza.",

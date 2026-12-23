@@ -12,7 +12,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
-import { lastChangeOf, markPlanOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
+import { lastChangeOf, lineFileOf, markPlanOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
 import { useCoalesced, useLive, downloadText, type LiveState } from '../../hooks'
@@ -384,7 +384,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     [rowOf],
   )
   const openLine = useCallback(
-    (act: 'mockup' | 'sizeFile' | 'removeSize', lineKey: string) => {
+    (act: 'mockup' | 'sizeFile' | 'removeSize', target: string) => {
+      const { lineKey, fileId } = lineFileOf(target)
       const found = lineOf(lineKey)
       if (!found) return
       const { row, line } = found
@@ -394,7 +395,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         else router.push(pageOf(prefix, row))
         return
       }
-      const file = line.sizeFile
+      const file = (fileId ? line.sizeFiles?.find((entry) => entry.id === fileId) : null) ?? line.sizeFile
       if (!file) return
       if (act === 'sizeFile') {
         // Row 39: the file opens through its preview address (files.read and the measurements wall: the server's; each opening audited).

@@ -1,3 +1,4 @@
+import { languageOfParty, productNamesByCode } from '../../../platform/portal/product-name'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -76,9 +77,12 @@ async function papersOf(db: Reader, shipment: ShipmentHeader): Promise<Paper[]> 
     if (file) papers.push({ fileId: file.id, kind: 'PACKING_LIST', number: version?.number ?? null, style: null, language: version?.language ?? null, originalName: file.originalName, contentType: file.contentType, sizeBytes: Number(file.sizeBytes) })
   }
   const read = await readDocuments(db, shipment)
-  for (const entry of linkDocuments(read.facts.shared, read.documents.documents)) {
+  const shared = linkDocuments(read.facts.shared, read.documents.documents)
+  // Who opens the link signed in nowhere: the product in the customer's language.
+  const names = await productNamesByCode(db, shared.flatMap((entry) => entry.style?.code ?? []), await languageOfParty(db, shipment.partyId))
+  for (const entry of shared) {
     if (entry.kind !== 'DECLARATION_OF_CONFORMITY' && entry.kind !== 'USER_INFORMATION') continue
-    papers.push({ fileId: entry.fileId, kind: entry.kind, number: entry.number, style: entry.style ? { code: entry.style.code, name: entry.style.name } : null, language: entry.language, originalName: entry.originalName, contentType: entry.contentType, sizeBytes: entry.sizeBytes })
+    papers.push({ fileId: entry.fileId, kind: entry.kind, number: entry.number, style: entry.style ? { code: entry.style.code, name: names.get(entry.style.code) ?? entry.style.name } : null, language: entry.language, originalName: entry.originalName, contentType: entry.contentType, sizeBytes: entry.sizeBytes })
   }
   return papers
 }

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { explanationProblems, intrastatCheck, paymentsPlacedCheck, periodEndedCheck, storedChecks, totalsAddUp, yearEndCheck } from './checks'
+import type { BusinessDate } from '../core/time'
+import { checksFor, explanationProblems, intrastatCheck, missingNumbers, numbersWholeCheck, paymentsPlacedCheck, periodEndedCheck, storedChecks, totalsAddUp, yearEndCheck } from './checks'
 import { intrastatCells, intrastatDocuments, intrastatFileRows, intrastatRowOf, isEuSale, type IntrastatLineFacts } from './intrastat'
 import { buyerOfBillTo, fileRows, paymentDocument, salesJournalDocument, type SalesInvoiceFacts } from './journals'
 import { canonicalJson, differenceOf, fingerprint, heldDocuments, parseManifest, type ExportDocument } from './manifest'
 import { packageProblems } from './packages'
-import { databaseHardLockWords, dayWords, hardLockedWords, isYearEndPeriod, lockPhrases, monthLabel, PERIOD_LOCK_ISSUES, periodOfDays, periodOfMonth, periodWords, phraseMatches, softLockedWords, yearEndMonthNumber } from './periods'
+import { databaseHardLockWords, dayWords, hardLockedWords, isYearEndPeriod, lockPhrases, monthLabel, openMonthsBefore, PERIOD_LOCK_ISSUES, periodOfDays, periodOfMonth, periodWords, phraseMatches, softLockedWords, yearEndMonthNumber } from './periods'
 import { periodLockOverride } from './contracts'
-import { yearEndDocuments } from './year-end'
+import { apartFromTotal, valuationSheet, yearEndDocuments } from './year-end'
 
 /**
  * The accounting exports' pure rules (B-W2a-39; FIN-046, LOG-098, LOG-100): periods and the closing phrase, what a
@@ -251,5 +252,67 @@ describe('the named checks', () => {
     const docs = yearEndDocuments({ companyId: 'co', yearEndDay: '2026-12-31', counts: [{ id: 'c', number: 'CNT-2026-0001', version: 6, siteId: 's1', siteCode: 'A1', status: 'SIGNED_OFF', signedOffAt: null, pdfFileId: 'f1', sheetFileId: 'f2' }], valuation: [] })
     expect(docs.map((doc) => [doc.recordType, doc.number])).toEqual([['StockCount', 'CNT-2026-0001'], ['StockValuation', '2026-12-31']])
     expect(paymentDocument({ id: 'p', version: 1, receivedOn: '2026-10-29', reference: 'R', method: 'BANK_TRANSFER', currency: 'EUR', amount: 100, placed: 100, refunded: 0, paysInvoices: ['FT-1'], paysDeposits: 0, customerCode: 'P1', customerName: 'Cliente' }).rows[0]!.at(-1)).toBe('FT-1')
+  })
+})
+
+describe('a hole in the invoice numbers', () => {
+  const paper = (value: number, day: string) => ({ value, invoiceId: `i${value}`, day: day as BusinessDate })
+  const month = (start: string, end: string) => ({ start: start as BusinessDate, end: end as BusinessDate })
+  const OCTOBER_DAYS = month('2026-10-01', '2026-10-31')
+  it('is said once, in the month of the invoice after it', () => {
+    const run = { startValue: 1, used: [paper(1, '2026-10-02'), paper(3, '2026-10-09'), paper(6, '2026-11-04'), paper(7, '2026-11-05')] }
+    expect(missingNumbers(run, OCTOBER_DAYS)).toEqual([{ value: 2, next: 'i3' }])
+    expect(missingNumbers(run, month('2026-11-01', '2026-11-30'))).toEqual([{ value: 4, next: 'i6' }, { value: 5, next: 'i6' }])
+    expect(missingNumbers(run, month('2026-12-01', '2026-12-31'))).toEqual([])
+  })
+  it('counts from the first number of the series: what a paper booklet had before is no hole', () => {
+    expect(missingNumbers({ startValue: 41, used: [paper(41, '2026-10-02'), paper(42, '2026-10-02')] }, OCTOBER_DAYS)).toEqual([])
+    expect(missingNumbers({ startValue: 1, used: [paper(2, '2026-10-02')] }, OCTOBER_DAYS)).toEqual([{ value: 1, next: 'i2' }])
+    expect(missingNumbers({ startValue: 1, used: [] }, OCTOBER_DAYS)).toEqual([])
+  })
+  it('passes when they follow each other, and names what is missing', () => {
+    expect(numbersWholeCheck([])).toMatchObject({ code: 'INVOICE_NUMBERS_WHOLE', passed: true, count: 0 })
+    expect(numbersWholeCheck([{ number: 'T-00002', nextInvoiceId: 'i3' }])).toMatchObject({ passed: false, count: 1, fixes: [{ recordType: 'Invoice', recordId: 'i3', number: 'T-00002' }] })
+    expect(checksFor(['PAYMENTS'])).toContain('INVOICE_NUMBERS_WHOLE')
+  })
+})
+
+describe('broken goods on hold whose money the supplier gave back', () => {
+  const row = (over: object = {}) => ({ category: 'LEATHER', siteCode: 'A1', itemCode: 'LTH-1', itemName: 'Leather', colourCode: null, lotCode: 'L-1', lotId: 'l1', workOrderNumber: null, quantity: '10.0000', uom: 'FT2', hides: 2, value: 10_000, currency: 'EUR', valued: 'YES', dependsOnMethod: false, ...over })
+  const back = (quantity: string) => [{ lotId: 'l1', quantity, claims: ['CLM-1'] }]
+  it('stand on a line of their own with no value; the rest of the lot keeps its part; nothing is lost', () => {
+    expect(apartFromTotal([row()], [])).toEqual([row()])
+    const [good, broken, ...more] = apartFromTotal([row()], back('2.5'))
+    expect(more).toEqual([])
+    expect(good).toMatchObject({ quantity: '7.5000', value: 7_500, hides: 2 })
+    expect(broken).toMatchObject({ quantity: '2.5000', value: 0, hides: 0, moneyBack: { value: 2_500, claims: ['CLM-1'] } })
+  })
+  it('the whole lot, never more than stands there, over two places one after the other', () => {
+    expect(apartFromTotal([row()], back('10'))).toMatchObject([{ quantity: '10.0000', value: 0, hides: 2, moneyBack: { value: 10_000 } }])
+    expect(apartFromTotal([row()], back('99'))).toMatchObject([{ value: 0, moneyBack: { value: 10_000 } }])
+    expect(apartFromTotal([row(), row({ siteCode: 'A2' }), row({ lotId: 'l2' }), row({ lotId: null })], back('12')).map((entry) => [entry.siteCode, entry.quantity, entry.value])).toEqual([['A1', '10.0000', 0], ['A2', '8.0000', 8_000], ['A2', '2.0000', 0], ['A1', '10.0000', 10_000], ['A1', '10.0000', 10_000]])
+  })
+  it('the file has the two columns only when there is such a line, and the column of values adds up without it', () => {
+    expect(valuationSheet([row()], 'en').headings).toHaveLength(13)
+    const sheet = valuationSheet(apartFromTotal([row()], back('2.5')), 'it')
+    expect(sheet.headings.slice(-2)).toEqual(['Valore non contato', 'Perché'])
+    expect(sheet.rows.map((cells) => cells.slice(-2))).toEqual([[null, null], [{ minor: 2_500, currency: 'EUR' }, 'In attesa: il fornitore ha reso i soldi (CLM-1)']])
+  })
+})
+
+describe('months that were jumped over before a month is locked', () => {
+  const locked = (month: string, over: Partial<{ locked: boolean }> = {}) => ({ start: periodOfMonth(month).start, end: periodOfMonth(month).end, locked: true, ...over })
+  it('October is locked, November is not, December comes: November; a lifted lock counts as open', () => {
+    expect(openMonthsBefore('2026-12', [locked('2026-10')], [])).toEqual(['2026-11'])
+    expect(openMonthsBefore('2026-12', [locked('2026-10'), locked('2026-11', { locked: false })], [])).toEqual(['2026-11'])
+    expect(openMonthsBefore('2026-12', [locked('2026-10'), locked('2026-11')], [])).toEqual([])
+  })
+  it('a month handed to the accountant and never locked is open too, across a year; a lock over several months covers each', () => {
+    expect(openMonthsBefore('2027-01', [], ['2026-11-01'])).toEqual(['2026-11', '2026-12'])
+    expect(openMonthsBefore('2027-01', [{ start: '2026-10-01', end: '2026-12-31', locked: true }], [])).toEqual([])
+  })
+  it('a factory that never closed a month jumped over none; at most the two years before', () => {
+    expect(openMonthsBefore('2026-12', [], [])).toEqual([])
+    expect(openMonthsBefore('2030-01', [locked('2020-01')], [])).toHaveLength(24)
   })
 })

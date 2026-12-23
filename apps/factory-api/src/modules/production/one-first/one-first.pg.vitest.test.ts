@@ -455,6 +455,40 @@ describe('a wish of the customer that nobody settled, by every door that starts 
     await ok('manager', 'POST', url, { version: workOrder.version, materialOverride, override: { reason: REASON, codes: codesOf(no).map((path) => path.slice('override/'.length)) } })
     expect((await kept('WorkOrder', workOrder.id)).length).toBeGreaterThan(0)
   })
+
+  it('a design the customer has not approved yet: "Make one first", a release by hand and many at once ask it too', async () => {
+    const id = await order()
+    const pick = await pickOf(id)
+    const [so] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`,
+      [newId(), A.tenant, so!.companyId, id, so!.partyId],
+    )
+    const words = { en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' }
+    const no = await call('sales', 'POST', door(id), pick)
+    expect(no.statusCode, no.body).toBe(409)
+    expect(codesOf(no)).toContain('override/DESIGN_WAITS')
+    expect(no.body).toContain(words.en)
+    expect(await workOf(id)).toEqual([])
+
+    const [line] = await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [id])
+    const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: line!.id }] }, 201)
+    const byHand = await call('manager', 'POST', `/production/work-orders/${workOrder.id}/release`, { version: workOrder.version, materialOverride: { reason: 'Made-up: it comes tomorrow' } })
+    expect(byHand.statusCode, byHand.body).toBe(409)
+    expect(codesOf(byHand)).toContain('override/DESIGN_WAITS')
+    const preview = (await ok('manager', 'POST', '/views/bulk/preview', { listKey: 'production.work-orders.release', ids: [workOrder.id], changes: { status: 'RELEASED' } })).rows[0] as Json
+    expect(JSON.stringify(preview.refusal.said)).toContain(words.it)
+  })
+
+  it('a closed line: no first piece of it, and no other customer reads why', async () => {
+    const id = await order()
+    const pick = await pickOf(id)
+    await force(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = quantity, "closedShortAt" = now(), "closedShortById" = $2, "closeShortReason" = 'Test: they do not want it' WHERE "orderId" = $1`, [id, newId()])
+    const no = await call('sales', 'POST', door(id), pick)
+    expect(no.statusCode, no.body).toBe(409)
+    expect(codesOf(no)).toEqual(['refusal/NOTHING_OPEN'])
+    expect(await workOf(id)).toEqual([])
+  })
 })
 
 /** The lines of an order with their colour and their pieces. */

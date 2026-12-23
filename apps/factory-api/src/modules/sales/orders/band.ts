@@ -18,7 +18,9 @@ import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O1
 import { personHidden, typedFor } from '../../brand-privacy/mask'
 import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
 import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row 7): "With the designer", the sheet's ONE rule
+import { currentPictures } from './floor-picture'
 import { holdsInForce } from '../../parties/holds/holds' // owr-s2-f1 (finish row 1): the band's "Customer on hold", the sheet's rule
+import { officeStartedIds } from '../portal-ordering/requests'
 
 /**
  * owb-of1 step 2 (order workflow, plan.md § 5i "the band", settle L3: Draft and Sent orders keep today's office page
@@ -112,6 +114,8 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       // owr-s2-fl2 (full list row 7, the Owner's yes 2026-12-02; prototype rec.js:104 `!o.design`): the customer's Factory designer (or
       // backup) follows it — the sheet's "With the designer" (designer-helps.ts designerFollowed, ONE rule); the People card hides
       // "Give the graphics to the designer" then.
+      // Whose draft it is: ours (a person of the office started it) or the customer's.
+      ours: (await officeStartedIds(client, [request.createdById])).size > 0,
       withDesigner: (await designerFollowed(client, [{ id: request.id, partyId: request.partyId, orderId: null, requestIds: [request.id] }])).has(request.id),
       // owr-s2-f1 (finish audit OFFICE-ORDERS row 1; prototype rec.js:81 the band's flags): "Customer on hold" — a hold in force on the
       // customer for the request's company (the orders sheet's rule, sheet.ts holdsInForce). (Restricted: the office read's own flag.)
@@ -119,7 +123,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       // owr-s1-r5-3 (no-stops row 5; P core.js:749 designAsk): what "Send the design for approval" sends from this page — the request's own
       // chosen picture (a file of the request: the mockup the customer approves; never the first line's design picture, which is the
       // style's) and its customer's language, as the design desk's card; null: no picture chosen yet (the door says so).
-      send: own?.pictureFileId ? { pictureFileId: own.pictureFileId, language: own.party.language === 'en' ? ('en' as const) : ('it' as const) } : null,
+      send: own?.pictureFileId ? { pictureFileId: (await currentPictures(client, [own.pictureFileId])).get(own.pictureFileId) ?? own.pictureFileId, language: own.party.language === 'en' ? ('en' as const) : ('it' as const) } : null,
     }
   })
 }

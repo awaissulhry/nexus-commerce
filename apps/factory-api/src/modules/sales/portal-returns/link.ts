@@ -103,7 +103,8 @@ export async function linkClaim(app: FastifyInstance, request: FastifyRequest, l
     const company = await db.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } })
     const party = await db.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const only = await casesOfLink(db, link.id)
-    const options = { seesPrices: false, readsComplaints: true, now }
+    const locale = language ?? localeOf(party?.language ?? undefined)
+    const options = { seesPrices: false, readsComplaints: true, now, locale }
     const cases = await listCases(db, place, options, only)
     const complaints = []
     for (const item of cases) {
@@ -111,7 +112,7 @@ export async function linkClaim(app: FastifyInstance, request: FastifyRequest, l
       const row = await readComplaint(db, place, item.id)
       if (row) complaints.push(await complaintRecord(db, place, row, { ...options, mayUpload: true }))
     }
-    return { record, scope, company, party, cases, complaints, items: itemsOf(await returnableFor(db, place, scope, now), false), reasons: await returnReasons(db) }
+    return { record, scope, company, party, cases, complaints, items: itemsOf(await returnableFor(db, place, scope, now, locale), false), reasons: await returnReasons(db) }
   })
   if (!page) throw linkUnavailable()
   return {
@@ -247,10 +248,11 @@ export async function linkClaimCase(app: FastifyInstance, request: FastifyReques
   const link = claimLinkOf(request)
   const found = isUuid(caseId) ? await linkCase(request, link, caseType, caseId) : null
   if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.')
-  const options = { seesPrices: false, readsComplaints: true, now: appClock(app).now() }
-  return systemOf(request, link).withClient(async (db) =>
-    found.rma ? { return: await returnRecord(db, placeOf(link), found.rma, { ...options, mayRequest: false, mayUpload: true }) } : { complaint: await complaintRecord(db, placeOf(link), found.complaint!, { ...options, mayUpload: true }) },
-  )
+  return systemOf(request, link).withClient(async (db) => {
+    const party = await db.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
+    const options = { seesPrices: false, readsComplaints: true, now: appClock(app).now(), locale: localeOf(party?.language ?? undefined) }
+    return found.rma ? { return: await returnRecord(db, placeOf(link), found.rma, { ...options, mayRequest: false, mayUpload: true }) } : { complaint: await complaintRecord(db, placeOf(link), found.complaint!, { ...options, mayUpload: true }) }
+  })
 }
 
 // ---- from a tracking page ------------------------------------------------------------------------------------------------

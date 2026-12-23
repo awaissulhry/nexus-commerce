@@ -67,6 +67,8 @@ const portalPiece = output({
   /** The order by its customer's own number and PO. */
   order: output({ id: id(), seq: z.number().int().nullable(), ref: z.string().nullable() }),
   name: z.string(),
+  /** What the delivery's papers call it, where that is another name. */
+  paperName: z.string().nullable(),
   colour: z.string(),
   /** null: made to measure (one garment, one rider). */
   size: z.string().nullable(),

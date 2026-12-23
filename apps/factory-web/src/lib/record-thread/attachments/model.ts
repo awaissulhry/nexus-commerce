@@ -88,7 +88,8 @@ export function refusalOf(file: { name: string; type?: string; size: number }): 
 export type DraftAudience = 'OFFICE' | 'PARTY'
 
 /** The composer's audiences (composer/model COMPOSER_MODES): a note, a reply by e-mail, a message in the portal (B-TH-237). */
-export type TrayMode = 'note' | 'reply' | 'portal'
+/** `mail`: an e-mail whose files the send itself shows to the customer (as the chat does): only its size is counted here. */
+export type TrayMode = 'note' | 'reply' | 'portal' | 'mail'
 
 /** B-TH-237: a reply by e-mail and a message in the portal both reach the customer. */
 const reachesCustomer = (mode: TrayMode): boolean => mode === 'reply' || mode === 'portal'
@@ -151,7 +152,7 @@ export function trayHeld(files: readonly DraftFile[], mode: TrayMode): Problem |
   if (failed > 0) return { key: 'held.failed', params: { count: failed } }
   if (files.filter((file) => file.phase !== 'refused').length > MAX_FILES) return { key: 'held.tooMany', params: { max: MAX_FILES } }
   if (officeInReply(files, mode).length > 0) return { key: 'held.officeFile' }
-  if (mode === 'reply' && mailBytes(files) > MAIL_MAX) return { key: 'held.mailLimit' }
+  if ((mode === 'reply' || mode === 'mail') && mailBytes(files) > MAIL_MAX) return { key: 'held.mailLimit' }
   return null
 }
 

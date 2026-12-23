@@ -14,6 +14,8 @@ import type {
   RepairPreview,
   RepairRow,
   Returnable,
+  ReturnableLine,
+  ReturnLine,
   Rma,
 } from './api'
 import type {
@@ -21,6 +23,7 @@ import type {
   DdtDraft,
   DecisionDraft,
   FinishReason,
+  IntakeDraft,
   NewRepairDraft,
   NewReturnLineDraft,
   ReceiptDraft,
@@ -160,9 +163,36 @@ export type RmaTab = (typeof RMA_TABS)[number]
 export const MERGED_RMA_TABS: Readonly<Record<string, RmaTab>> = Object.freeze({ activity: 'lines' })
 // ---- end B-TH-259
 
+/** The look at one line that came back, as typed; `was`: what the line said when the window opened. */
+export interface GradeDraft {
+  readonly id: string
+  readonly grade: string
+  readonly cause: string
+  readonly note: string
+  readonly was: string
+}
+type GradedLine = Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>
+const looked = (grade: string | null, cause: string | null, note: string | null): string => JSON.stringify([grade ?? '', cause ?? '', (note ?? '').trim()])
+/** What the line says now: empty, or its grade to be corrected (until it is decided). */
+export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '', was: looked(line.grade, line.cause, line.conditionNote) })
+/** What is sent: the lines with a grade that say something new, each with its own. */
+export const gradesOf = (lines: readonly GradeDraft[]) =>
+  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+/** A cause or a note without a grade would be lost with the press: the first such line. */
+export const withoutGrade = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => line.grade === '' && (line.cause !== '' || line.note.trim() !== '')) ?? null
+/** After a refused press: a line that somebody graded or decided since the window opened goes out of it, never written over. */
+export function gradesStillOpen(lines: readonly GradeDraft[], now: readonly (GradedLine & Pick<ReturnLine, 'disposition'>)[]): { readonly lines: readonly GradeDraft[]; readonly gone: readonly string[] } {
+  const open = lines.filter((draft) => {
+    const line = now.find((entry) => entry.id === draft.id)
+    return !!line && line.disposition === null && looked(line.grade, line.cause, line.conditionNote) === draft.was
+  })
+  return { lines: open, gone: lines.filter((line) => !open.includes(line)).map((line) => line.id) }
+}
+
 export type RmaDialog =
   | { readonly kind: 'receive'; readonly draft: ReceiptDraft }
-  | { readonly kind: 'grade'; readonly lineIds: readonly string[]; readonly grade: string; readonly cause: string; readonly note: string }
+  /** Each garment has its own grade, cause and note; one without a grade is left for later. */
+  | { readonly kind: 'grade'; readonly lines: readonly GradeDraft[] }
   | { readonly kind: 'decide'; readonly lineIds: readonly string[] }
   | { readonly kind: 'replacement'; readonly note: string }
   | { readonly kind: 'ddt'; readonly draft: DdtDraft; readonly preview: DdtPreview | null; readonly previewing: boolean }
@@ -204,6 +234,16 @@ export interface RmaModel {
   readonly depth?: RmaDepthModel
   /** B-W2b-368 (XF1:03): a line's remake outcome (./outcome-remake), drawn by the container; absent or null: nothing to say. */
   readonly remakeLine?: (lineId: string, disposition: string) => ReactNode
+  /** Free rows: which garment is it? What this customer got and may send back, read when a row asks. */
+  readonly which?: WhichModel
+}
+
+export interface WhichModel {
+  readonly returnable: readonly ReturnableLine[] | null
+  readonly problem: string | null
+  /** The row whose answer is on its way, and the one that was refused. */
+  readonly busy: string | null
+  readonly refused: { readonly lineId: string; readonly words: Words } | null
 }
 
 export interface RmaActions extends CloseActions, NewRepairActions, RmaDepthActions {
@@ -221,6 +261,10 @@ export interface RmaActions extends CloseActions, NewRepairActions, RmaDepthActi
   onDialogSubmit?: () => void
   onDecision?: (lineId: string, patch: Partial<DecisionDraft>) => void
   onDecide?: (lineIds: readonly string[]) => void
+  /** A free row is this delivered garment (once, never back) · a protective garment or not, then why (null: taken back) · read the garments again. */
+  onWhichGarment?: (lineId: string, sold: ReturnableLine) => void
+  onProtective?: (lineId: string, protective: boolean | null, reason?: string) => void
+  onWhichAgain?: () => void
   onDecisionPreview?: () => void
   onMakeRepair?: (lineId: string) => void
   onCloseOpen?: () => void
@@ -243,13 +287,7 @@ export function tabOfAddress<T extends string>(tabs: readonly T[], merged: Reado
 }
 // ---- end B-TH-259
 
-export interface IntakeDraft {
-  readonly kind: Repair['kind']
-  readonly problem: string
-  readonly inboundDdtNumber: string
-  readonly inboundDdtDate: string
-  readonly internalNote: string
-}
+export type { IntakeDraft } from './model'
 
 export type RepairDialog =
   | { readonly kind: 'receive'; readonly ddtNumber: string; readonly ddtDate: string; readonly note: string }
@@ -257,6 +295,8 @@ export type RepairDialog =
   | { readonly kind: 'workOrder'; readonly options: RepairOptions | null; readonly problem: string | null; readonly seqs: readonly number[] }
   | { readonly kind: 'ship'; readonly draft: DdtDraft; readonly note: string; readonly preview: DdtPreview | null; readonly previewing: boolean; readonly useLive: boolean }
   | { readonly kind: 'cancel'; readonly reason: string }
+  /** The sheet for whoever alters the garment: `words` written for them; the fitter's notes stand beside, never in it by themselves. */
+  | { readonly kind: 'sheet'; readonly words: string; readonly language: 'it' | 'en' }
   // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
   | { readonly kind: 'scrap'; readonly reason: string }
 

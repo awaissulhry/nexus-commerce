@@ -72,6 +72,9 @@ describe('the lists mirror factory-domain', () => {
       'me',
     )
     for (const problem of every) expect(APPROVAL_CODES as readonly string[]).toContain(problem.code)
+    // Who mapped its lines reads why, in our words (it said "The change was refused as it stands").
+    const mapped = { number: 'X', status: 'RECEIVED', source: 'SDI', kind: 'INVOICE', matchStatus: 'NO_PO', createdById: null, mappedByIds: ['me'], xmlFileId: 'x', unaccepted: 0, linesNet: null, netTotal: 1, lines: 1 } as const
+    expect(approvalProblems(mapped, 'me').map((problem) => refusalPhrase(problem.code))).toEqual([{ key: 'refusal.OWN_MAPPING' }])
     expect(new Set(REFUSAL_CODES).size).toBe(REFUSAL_CODES.length)
   })
 })
@@ -400,3 +403,11 @@ describe('B-TH-268: the supplier invoice on RecordFrame — Lines · Match · Ap
   })
 })
 // ---- end B-TH-268
+
+describe('a supplier’s credit note is never "paid"', () => {
+  it('the API’s hold and its refusals have their own words in both languages; a way back is named', () => {
+    for (const code of ['CREDIT_NOTE_NOT_PAID', 'WITH_ITS_INVOICE', 'NOT_PAID', 'BANK_LINE']) expect(refusalPhrase(code)).toEqual({ key: `refusal.${code}` })
+    const cases = recordScreen.cases.filter((entry) => entry.id.startsWith('credit-'))
+    expect(cases.map((entry) => entry.id)).toEqual(['credit-names-none', 'credit-named', 'credit-alone', 'credit-money-back'])
+  })
+})

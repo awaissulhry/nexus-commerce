@@ -3,9 +3,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Lock } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Button, Input, Spinner } from '@nexus/ui/primitives'
+import { Input, Spinner } from '@nexus/ui/primitives'
 import { firstName } from '@nexus/factory-domain/auth/partners/welcome-message'
 import { passwordFault } from '@nexus/factory-domain/auth/password/rules'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { useT } from '../../../lib/i18n/provider'
 import { KeepBox, NewPasswordField } from './PasswordParts'
 import type { PortalSignInViewModel, SignInAction, SignInScreen } from './PortalSignInView'
@@ -33,7 +34,7 @@ export function NewPasswordStep({ model, screen, held, problem, onAction }: { re
   }
   return (
     <Card padded className="fw-psi-card">
-      <form className="fw-psi-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{t('newPassword.title', { name: firstName(screen.name) })}</h1>
           <p>{screen.madeBy ? t('newPassword.leadBy', { person: screen.madeBy, organisation: screen.organisation, company: screen.company }) : t('newPassword.lead', { organisation: screen.organisation, company: screen.company })}</p>
@@ -47,9 +48,9 @@ export function NewPasswordStep({ model, screen, held, problem, onAction }: { re
         <NewPasswordField inputRef={field} label={t('newPassword.label')} value={password} onChange={setPassword} person={person} tried={tried} refused={model.passwordRefused} autoFocus={model.autoFocus} />
         {screen.mayKeep && <KeepBox checked={keep} onChange={setKeep} />}
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (screen.problem ? t('welcome.notYet') : working ? t('newPassword.saving') : null)}>
+          <SubmitButton variant="primary" size="lg" block heldReason={held ?? (screen.problem ? t('welcome.notYet') : working ? t('newPassword.saving') : null)}>
             {working ? <Spinner size={14} /> : null} {working ? t('newPassword.saving') : t('newPassword.submit')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
         </div>
         <p className="fw-psi-hint">{t('newPassword.note')}</p>

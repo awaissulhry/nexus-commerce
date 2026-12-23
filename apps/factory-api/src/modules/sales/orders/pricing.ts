@@ -303,7 +303,7 @@ async function priceStopBeside(db: Reader, ctx: { readonly taxMode: SaleTaxMode;
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */; /** s2-lines-tabs: false — a size the product does not have stays on the line (SIZE_ON_LINE_ONLY) */ readonly managesStyles?: boolean | undefined },
+  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; /** the order's: a line without words of its own says its product's name in it */ readonly language?: string | null | undefined; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */; /** s2-lines-tabs: false — a size the product does not have stays on the line (SIZE_ON_LINE_ONLY) */ readonly managesStyles?: boolean | undefined },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -320,7 +320,7 @@ export async function newLineDraft(
   if (stops.length > 0) return [...stops, ...(await priceStopBeside(db, ctx, input, agreed))]
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {
-    target = await lineTarget(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, styleRevisionId: undefined }, null, at)
+    target = await lineTarget(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, styleRevisionId: undefined }, null, at, ctx.language)
   } catch (error) {
     if (error instanceof ValidationError) return [...(error.issues ?? [{ path: at, message: error.message }])]
     throw error

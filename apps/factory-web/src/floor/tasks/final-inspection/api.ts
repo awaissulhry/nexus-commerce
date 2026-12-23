@@ -46,7 +46,7 @@ export const benchRowSchema = z.object({
   ready: z.boolean(),
 })
 export type BenchRow = z.infer<typeof benchRowSchema>
-const benchAnswer = z.object({ workOrders: z.array(benchRowSchema) })
+const benchAnswer = z.object({ workOrders: z.array(benchRowSchema), /** Restricted orders this person is not named for; absent: an older server. */ onlyNamed: z.number().default(0) })
 
 const check = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
 

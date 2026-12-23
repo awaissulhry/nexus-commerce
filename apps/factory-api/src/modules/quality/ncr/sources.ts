@@ -2,9 +2,10 @@ import type { Uom } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { CLASS_RANK, type DefectClass, type QualityStage } from '@nexus/factory-domain/quality/defects/rules'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { FROM_DEFAULTS, holdDefaults, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
+import { FROM_DEFAULTS, holdDefaults, NCR_LIMITS, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readSiteStock } from '../../inventory/issue/store'
+import { garmentName, lineKeyOf, soldFactsOf, typedOnRow } from '../../sales/returns/store'
 import { readSubjects } from '../holds/store'
 import type { Reader } from './store'
 
@@ -89,6 +90,9 @@ const worst = (classes: readonly DefectClass[]): DefectClass | null => (classes.
 export interface ReadOptions {
   readonly defectIds?: readonly string[] | undefined
 }
+
+/** The title of an NCR of one returned row. */
+const returnedTitle = (garment: string): string => `Returned: ${garment}`
 
 const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: ReadOptions) => Promise<Draft | null>>> = Object.freeze({
   Inspection: async (db, id, options) => {
@@ -377,9 +381,10 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
       label: `Return ${rma?.number ?? ''} line ${line.seq}`,
       companyId: rma?.companyId ?? null,
       siteId: line.siteId,
-      title: `Returned: ${line.description}`,
+      title: returnedTitle(line.description),
       titleParts: parts('RETURN_LINE', { description: line.description, rma: rma?.number ?? '' }),
-      description: [line.reasonNote, line.conditionNote].filter(Boolean).join(' ') || null,
+      // The report prints the description, and people send the report on: the inspector's own note stands beside the link, for the office.
+      description: line.reasonNote || null,
       foundOn: line.inspectedAt ?? line.receivedAt,
       quantityAffected: text(new Dec(line.quantity)),
       uom: 'PCS',
@@ -387,7 +392,7 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
       colourwayId: orderLine?.colourwayId ?? null,
       size: line.size,
       serial: line.serial,
-      links: [{ recordType: 'ReturnAuthorisation', recordId: line.returnId, note: `Line ${line.seq}` }],
+      links: [{ recordType: 'ReturnAuthorisation', recordId: line.returnId, note: `Line ${line.seq}${line.conditionNote ? `: ${line.conditionNote}` : ''}`.slice(0, NCR_LIMITS.note) }],
     }
   },
   Complaint: async (db, id) => {
@@ -415,6 +420,22 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
     }
   },
 })
+
+/**
+ * What the customer wrote in the record an NCR was raised from (nothing: the source is the factory's own), and the title of an NCR of one returned row
+ * with the garment as we name it, when the row says it in their words.
+ */
+export async function customerTextsOf(db: Reader, source: { readonly sourceType: string | null; readonly sourceId: string | null; readonly title: string }): Promise<{ readonly texts: readonly string[]; readonly title: string }> {
+  const nothing = { texts: [], title: source.title }
+  if (source.sourceId === null) return nothing
+  if (source.sourceType === 'Complaint') return { texts: (await db.complaint.findMany({ where: { id: source.sourceId }, select: { description: true } })).map((row) => row.description), title: source.title }
+  if (source.sourceType !== 'ReturnLine' && source.sourceType !== 'ReturnAuthorisation') return nothing
+  const lines = await db.returnLine.findMany({ where: source.sourceType === 'ReturnLine' ? { id: source.sourceId } : { returnId: source.sourceId }, select: { reasonNote: true, description: true, size: true, salesOrderLineId: true, invoiceLineId: true } })
+  const sold = await soldFactsOf(db, lines)
+  const rows = lines.map((line) => ({ note: line.reasonNote, typed: typedOnRow(line, sold.get(lineKeyOf(line))), garment: garmentName(sold.get(lineKeyOf(line)), line.size) }))
+  const named = rows.find((row) => row.typed !== null && source.title === returnedTitle(row.typed).slice(0, NCR_LIMITS.title))
+  return { texts: rows.flatMap((row) => [row.note, row.typed]).filter((text) => text !== null), title: named ? (named.garment ? returnedTitle(named.garment) : 'Returned') : source.title }
+}
 
 /** The prefill of an NCR raised from this record (null: no such record for this caller). */
 export async function prefillFrom(db: Reader, fromType: NcrFromType, fromId: string, options: ReadOptions = {}): Promise<Prefill | null> {

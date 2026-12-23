@@ -1,3 +1,4 @@
+import { namedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -27,7 +28,7 @@ import {
 import { PORTAL_CUSTOMER_DOCUMENTS_CONFORMITY, PORTAL_CUSTOMER_DOCUMENTS_FINANCE, PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-pr-4
 import { shownNamesFor } from '../../../platform/files/shown-names'
-import { unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
+import { filesOfWaitingMails, unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
 import { withoutDraftFiles } from '../../../platform/files/draft-read' // s2-draft-files
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
@@ -199,7 +200,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     // By their shown names from here on: a title and the search are made of them too.
     const shared = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price))
     // What one of their people wrote in a chat and that has not gone: its papers are theirs alone until then.
-    const unsent = await reader.inTenant((tenant) => unsentPortalFiles(tenant, shared.map((file) => file.id)))
+    const unsent = await reader.inTenant(async (tenant) => new Set([...(await unsentPortalFiles(tenant, shared.map((file) => file.id))), ...(await filesOfWaitingMails(tenant, shared.map((file) => file.id)))]))
     const listed = shared.filter((file) => !unsent.has(file.id))
     const shown = await shownNamesFor(request, listed.map((file) => file.id))
     const files = listed.map((file) => ({ ...file, originalName: shown.get(file.id)?.shown ?? file.originalName }))
@@ -243,7 +244,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     const codes = uniq([...creations.values()].map((created) => text(created.details.styleCode)))
     const byCode = await readStylesByCode(client, codes)
     const styleIds = uniq([...compliance.map((row) => row.styleId), ...byCode.map((row) => row.id), ...own.files.filter((file) => file.recordType === 'Style').map((file) => file.recordId)])
-    const styles = await readStyles(client, styleIds)
+    const styles = await namedFor(client, await readStyles(client, styleIds), reader.locale)
+    const everyName = await everyNameOf(client, styleIds)
     const withdrawnStyles = uniq(compliance.filter((row) => row.status === 'WITHDRAWN').map((row) => row.styleId))
     const issued = await readIssuedDocumentsOfStyles(client, withdrawnStyles)
     const invoiceFiles = invoiceFileIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: invoiceFileIds }, status: 'AVAILABLE' }, select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true } }) : []
@@ -253,7 +255,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     // record, a copy of a copy …) is never listed, counted or opened — left out as if it were not there.
     // N22 (session 6): and, for a designer, a shipment's papers unless the Admin shares the addresses.
     const walled = new Set([...(await contentWalledFor(client, reader.session.partyId, fileIds)), ...(await shippingPapersHeld(client, { actor: reader.actor, partyId: reader.session.partyId }, fileIds))])
-    return { sources, wrong, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
+    return { sources, wrong, compliance, generated, creations, byCode, styles, everyName, issued, invoiceFiles, opened, lastVisitAt, walled }
   })
   // The DDTs the shipment copies are of (the partner reads its own DDTs).
   const ddtIds = uniq([...tenant.creations.values()].filter((created) => created.details.documentKind === 'DDT').map((created) => text(created.details.documentId)))
@@ -352,7 +354,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
       isNew: false,
       // fix-portal-numbers-1: the office's order and quote numbers are only matched (printed on the papers the customer holds).
       // owb-po-f1b: a shipment's office number (printed on its papers) is only matched, never shown.
-      search: [file.originalName, forRecord?.label, file.recordType === 'Shipment' ? shipmentOf.get(file.recordId)?.number : null, forRecord?.order?.number, forRecord?.order?.customerRef, style?.code, style?.name, reference, quote?.number].filter((value): value is string => typeof value === 'string'),
+      search: [file.originalName, forRecord?.label, file.recordType === 'Shipment' ? shipmentOf.get(file.recordId)?.number : null, forRecord?.order?.number, forRecord?.order?.customerRef, style?.code, style?.name, ...(style ? (tenant.everyName.get(style.id) ?? []) : []), reference, quote?.number].filter((value): value is string => typeof value === 'string'),
     })
   }
 

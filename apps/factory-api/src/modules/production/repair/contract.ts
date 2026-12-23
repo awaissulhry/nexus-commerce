@@ -65,6 +65,8 @@ const scanAnswer = output({
     goodQuantity: z.number().int(),
     scrapQuantity: z.number().int(),
     version: z.number().int(),
+    /** OUT: Quality had found the fault, so the basket stands at Quality again and is looked at as it is now. */
+    toQuality: z.boolean(),
     /** The queue's row as it stands now (null once scanned out). */
     row: queueRow.nullable(),
   }),

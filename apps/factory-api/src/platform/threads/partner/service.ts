@@ -1,3 +1,4 @@
+import type { ReaderLocale } from '../../portal/product-name'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
@@ -33,6 +34,7 @@ import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../files/files'
 import { keepVoiceLength } from '../floor/voice-length'
 import { assertOutsideUploadsOpen, outsideUploadsWordsIn } from '../../files/multipart/outside'
+import { ownerOf } from '../../files/owned'
 import { normaliseContentType } from '../../files/rules'
 import type { FilesRuntime } from '../../files/service'
 // ---- end B-TH-085
@@ -255,10 +257,10 @@ function namedRoles(book: FaceBook | null, keys: ReadonlyMap<string, string | nu
 }
 
 /** The lines the page's quiet lines name, in the tenant's scope (the office's own reader); fails closed (no words) on any error. */
-async function portalQuietLines(request: FastifyRequest, tenantId: string, ref: RecordRef, rows: readonly MessageRow[]): Promise<Map<string, QuietLineWords>> {
+async function portalQuietLines(request: FastifyRequest, tenantId: string, ref: RecordRef, rows: readonly MessageRow[], locale: ReaderLocale): Promise<Map<string, QuietLineWords>> {
   if (ref.type !== 'SalesOrder' || !rows.some((row) => quietLineIdOf(row) !== null)) return new Map()
   try {
-    return await systemCallerOf(request)(tenantId).withClient((db) => quietLineWordsOf(db, { recordType: ref.type, recordId: ref.id }, rows))
+    return await systemCallerOf(request)(tenantId).withClient((db) => quietLineWordsOf(db, { recordType: ref.type, recordId: ref.id }, rows, locale))
   } catch {
     return new Map()
   }
@@ -414,7 +416,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   }))
   const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
   // owr-s1-c2: who made each quiet line, the lines they name, the named factory writers' roles (one tenant read for the lines).
-  const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
+  const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown, caller.session.person.locale.toLowerCase().startsWith('it') ? 'it' : 'en'), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
   // Two ticks: somebody of the office opened the chat after a message of theirs (read in the tenant's scope; answered as a yes, never who).
   const theirs = read.shown.filter((row) => sideOf(row.direction) === 'PARTNER' && !read.gone.has(row.id) && !erased.has(row.id))
@@ -870,7 +872,9 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   // the announce, owr-s1-23; the portal's own read answers it since owr-s1-25) and its own
   // cap (PORTAL_VOICE_PER_RECORD), counted apart from the 50 files — a voice never fills the files' room, nor a file the voices'.
   const contentType = normaliseContentType(body.contentType)
-  const kind = portalFileKindOf(contentType, { voice: true })
+  const asSent = portalFileKindOf(contentType, { voice: true })
+  // A photo of a record whose photos are its module's own evidence (a claim's: files/owned.ts) goes with the conversation as any other file.
+  const kind = ownerOf(ref.type, asSent) ? 'ATTACHMENT' : asSent
   if (kind === 'AUDIO' && !voiceLengthFits(body.durationSeconds)) throw voiceTooLong('portal', caller.session.person.locale)
   // The party's own uploads on the record (made by the system for the portal: no office person made them), voice and the rest apart.
   const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: LIVE_FILE_STATUS /* s3-files: a removed file frees its room (put back never counts again) */, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))

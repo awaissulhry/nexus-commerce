@@ -30,11 +30,13 @@ describe('owr-s1-f12b: the design desk sends the design at once', () => {
     expect(body).toEqual({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'o-1', question: 'Approve SO-2026-0042', dueAt: '2026-12-12T12:00:00.000Z', fileIds: ['f-pic'], send: false, language: 'it' })
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-2026-0042', pictureFileId: 'f-pic', language: 'it', today: '2026-12-05', question: (n) => `Approve ${n}`, recipient: { email: 'lia.cliente@example.com' } })).toMatchObject({ send: true, email: 'lia.cliente@example.com' })
     // Both callers build it there — never a second copy of the body.
-    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: designQuestion, recipient: to, others: designs.slice(1) })')
+    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: romeToday(), question: designQuestion, recipient: to, others: look.fileIds.slice(1) })')
     // The desk: the same body for the designer's send, with the design dropped on the card (its record type: a Draft / Sent order's card asks on its request).
     expect(read('./DesignDeskPage.tsx')).toContain('designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: romeToday(), question: designQuestion })')
     // The office looks first: the ONE window "Look and send…", then the same body (areas/_shared/design-look).
     expect(read('./use-desk-send.ts')).toContain('if (!card.toOffice) {')
+    // What goes without a new file is asked at the press, in ONE place for the order, the sent order and the desk.
+    for (const page of ['./use-desk-send.ts', '../../sales/orders/record/band/use-order-flow.ts', '../../sales/orders/draft/use-request-design.ts']) expect(read(page), page).toContain('nextDesignOf(api, ')
     expect(read('../../_shared/design-look/use-design-send.tsx')).toContain('...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type,')
   })
 

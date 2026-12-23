@@ -1,3 +1,4 @@
+import { languageOfParty, type ReaderLocale } from '../../../platform/portal/product-name'
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -73,13 +74,13 @@ async function repairsOfLink(db: Reader, linkId: string): Promise<Set<string>> {
   }))
 }
 
-const OPTIONS = (now: Date) => ({ seesPrices: false, mayRequest: true, mayUpload: true, preview: false, now })
+const OPTIONS = (now: Date, locale: ReaderLocale) => ({ locale, seesPrices: false, mayRequest: true, mayUpload: true, preview: false, now })
 
 /** GET /link/claim/repair */
 export async function linkRepairPage(_app: FastifyInstance, request: FastifyRequest) {
   const link = claimLinkOf(request)
   const place = placeOf(link)
-  const repairs = await systemOf(request, link).withClient(async (db) => customerRepairs(db, place, await repairsOfLink(db, link.id)))
+  const repairs = await systemOf(request, link).withClient(async (db) => customerRepairs(db, place, await languageOfParty(db, place.partyId), await repairsOfLink(db, link.id)))
   return { offered: true, kinds: [...REPAIR_KINDS], repairs, photos: { max: DEPTH_LIMITS.photos, damage: DEPTH_LIMITS.damagePhotos } }
 }
 
@@ -133,7 +134,7 @@ export async function linkRepairRecord(app: FastifyInstance, request: FastifyReq
   const link = claimLinkOf(request)
   const row = await linkRepair(request, link, repairId)
   if (!row) throw new NotFoundError('Repair not found.')
-  return { repair: await systemOf(request, link).withClient((db) => customerRepairView(db, row, OPTIONS(appClock(app).now()))) }
+  return { repair: await systemOf(request, link).withClient(async (db) => customerRepairView(db, row, OPTIONS(appClock(app).now(), await languageOfParty(db, row.partyId)))) }
 }
 
 export async function linkRepairPhoto(files: FilesRuntime, request: FastifyRequest, body: RepairPhotoUpload & { readonly repairId: string }, idempotencyKey?: string) {

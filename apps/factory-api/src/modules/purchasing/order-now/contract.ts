@@ -63,6 +63,8 @@ export const orderWindowContract = defineContract({
           orders: z.array(z.string()),
           always: z.string().nullable(),
           askedBy: z.string().nullable(),
+          /** Somebody was asked to send new ones for bad goods and did not settle it: ordered too, it comes twice. `supplier` null: the reader does not reach every customer. */
+          replacement: output({ supplier: z.string().nullable() }).nullable(),
         }),
       ),
       /** What cannot be ordered here now, and why (it left the list, its supplier is held). */
@@ -169,6 +171,8 @@ export const orderedContract = defineContract({
       /** More orders than the page shows. */
       more: z.boolean(),
       /** Came whole in the last two weeks: what it waits for now. */
+      /** More came in these two weeks than `came` holds: it is the newest ones. */
+      cameMore: z.boolean(),
       came: z.array(
         output({
           id: id(),

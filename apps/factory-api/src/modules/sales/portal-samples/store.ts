@@ -101,13 +101,6 @@ export const readTechPackVersions = (db: Reader, revisionIds: readonly string[])
 export const readTechPackVersion = (db: Reader, documentId: string) =>
   db.generatedDocument.findUnique({ where: { id: documentId }, select: { ...VERSION_SELECT, kind: true, recordType: true } })
 
-/** A style's name in the reader's language, else as typed. */
-export function nameIn(style: Pick<StyleRow, 'name' | 'nameI18n'>, locale: 'it' | 'en'): string {
-  const names = style.nameI18n as Record<string, unknown> | null
-  const local = names && typeof names[locale] === 'string' ? (names[locale] as string).trim() : ''
-  return local || style.name
-}
-
 // ---- B-TH-069 (threads plan TH-5, PROJ.portal-F03): the projects of the portal's company the person is a MEMBER of (their own
 // RecordFollower rows; the partner role reads its party's member rows and projects only), open ones first, then by target date.
 // Number, name, status and target date only: never the lead, the goal or the outcome (hidden columns).

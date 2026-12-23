@@ -83,6 +83,8 @@
         "what": "Cosa c'è"
       },
       "empty": "Ancora nessuno indicato: aggiungete le persone, o allegate la loro scheda misure a questa riga.",
+      "hidden_one": "{count} persona. Chi è lo legge chi gestisce l’ordine o le misure.",
+      "hidden_other": "{count} persone. Chi sono lo legge chi gestisce l’ordine o le misure.",
       "inSheet": "Persone: nella scheda allegata",
       "personMenu": "Altro per {name}",
       "privacy": "Nomi e misure dei vostri piloti e del vostro team sono dati personali: li usiamo solo per realizzare questo ordine, e in fabbrica le schede misure le aprono solo le persone che si occupano delle misure.",
@@ -334,6 +336,7 @@
     "draftRowFactory": "{open} ancora aperti · salvata {when} dalla fabbrica",
     "customer": "Cliente",
     "customerHeld": "Scegli prima il cliente.",
+    "newCustomer": "Nuovo cliente “{name}”…",
     "prospect": "Un potenziale cliente, non ancora cliente?",
     "request": "Nuova richiesta in In arrivo",
     "typed": "Scrivi subito un ordine da catalogo"

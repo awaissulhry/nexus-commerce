@@ -28,6 +28,9 @@ const dockLine = z.object({
   safety: z.boolean(),
   reasonCode: z.string(),
   reason: words.nullable(),
+  /** The customer's words, and the inspector's: an open seam or a tear in them takes "back to stock" away. */
+  reasonNote: z.string().nullable().optional(),
+  conditionNote: z.string().nullable().optional(),
   quantity: z.number(),
   receivedQuantity: z.number(),
   expected: z.number(),
@@ -39,12 +42,17 @@ const dockLine = z.object({
   goodsOutcome: z.string().nullable(),
   place: z.string().nullable(),
   version: z.number(),
+  /** A row in the customer's own words names no product: until the office says which garment it is, it counts as a protective one. */
+  kind: z.enum(['SOLD', 'FREE']).optional(),
+  ppeKnown: z.boolean().optional(),
 })
 export type DockLine = z.infer<typeof dockLine>
 
 const dock = z.object({
   id: z.string(),
   number: z.string(),
+  /** What stands on the parcel ("#4"). */
+  customerNumber: z.string().nullable().optional(),
   site: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   customerRef: z.string().nullable(),
   status: z.enum(['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED', 'CLOSED', 'REJECTED', 'CANCELLED']),

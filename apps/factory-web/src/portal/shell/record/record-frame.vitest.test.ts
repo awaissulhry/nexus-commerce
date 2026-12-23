@@ -223,7 +223,7 @@ describe('B-TH-273 — no Ask modal: "Ask a question" focuses the docked box, el
     expect(frame).toContain('const room = visibleFoot - scrollerTop - top - 16')
     expect(frame).not.toMatch(/- 16 - bars/)
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
-    expect(css).toContain(".fw-portal:has(.fw-prf[data-mode='stacked'][data-view='thread']) .fw-pfoot,\n.fw-portal:has(.fw-prf[data-mode='stacked'][data-view='thread']) .nds-pab-host {\n  display: none;")
+    expect(css).toContain(".fw-portal[data-thread='open'] .fw-pfoot,\n.fw-portal[data-thread='open'] .nds-pab-host {\n  display: none;")
   })
   // pt-w2 W2.3: the docked conversation's own tests (its count, read only while on screen, a removed message) live with the thread now:
   // portal/shell/thread/thread.vitest.test.ts.

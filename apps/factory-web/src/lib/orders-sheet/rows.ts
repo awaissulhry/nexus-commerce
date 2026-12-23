@@ -346,7 +346,16 @@ export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${o
  */
 export type SheetLineAct = 'mockup' | 'sizeFile' | 'removeSize'
 
-export const lineTargetOf = (act: SheetLineAct, lineKey: string): string => `${act}:${lineKey}`
+export const lineTargetOf = (act: SheetLineAct, lineKey: string, fileId?: string): string => `${act}:${lineKey}${fileId ? `#${fileId}` : ''}`
+
+/** A line's own target: its line, and the one file of several it names (none: the line's first). */
+export function lineFileOf(key: string): { readonly lineKey: string; readonly fileId: string | null } {
+  const [lineKey = '', fileId] = key.split('#')
+  return { lineKey, fileId: fileId ?? null }
+}
+
+/** The size files a line shows: each with the person it is of. */
+export const sizeFilesOf = (line: Pick<OrdersSheetLine, 'sizeFile' | 'sizeFiles'>): NonNullable<OrdersSheetLine['sizeFiles']> => (line.sizeFiles?.length ? line.sizeFiles : line.sizeFile ? [{ ...line.sizeFile, of: null }] : [])
 
 /**
  * owr-s5-f1011 (row 38, the lead's addition to P's select): a line that is not a catalogue line may also take words that are not in its
@@ -364,12 +373,16 @@ export function parseTarget(target: string): { readonly act: string; readonly ke
 }
 
 /**
- * The act column's main button: Confirm (office) / Send… (customer) on a draft the person may, else Open. owr-s2-15 (prototype
+ * The act column's main button: Confirm (office; "Fill the lines" on an empty one of ours) / Send… (customer) on a draft the person may, else Open. owr-s2-15 (prototype
  * sheet.js:91 `main = o.life === 'draft' ? … : Open›`): a Sent order's main button is Open, also in the office — its Confirm is the blue
  * "Confirm" chip in Waits · news (and the bulk band's Confirm).
  */
 export function mainActOf(order: OrdersSheetOrder, kind: SheetKind): { readonly act: SheetAct; readonly primary: boolean } {
-  if (kind === 'office' && order.life === 'DRAFT' && order.may.confirm) return { act: 'confirm', primary: true }
+  if (kind === 'office' && order.life === 'DRAFT' && order.may.confirm) {
+    if (order.lines.some((line) => line.product !== null || !!line.text?.trim())) return { act: 'confirm', primary: true }
+    // Nothing is ordered on it yet, so there is nothing to confirm: ours waits for its lines, the customer's for the customer.
+    return order.ours ? { act: 'addLine', primary: true } : { act: 'open', primary: false }
+  }
   if (kind === 'portal' && order.life === 'DRAFT' && order.may.send) return { act: 'send', primary: true }
   return { act: 'open', primary: false }
 }

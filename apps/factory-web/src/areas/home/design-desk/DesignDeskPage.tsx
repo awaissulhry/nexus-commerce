@@ -89,7 +89,8 @@ function DeskContainer() {
       const language = card.language
       return designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: romeToday(), question: designQuestion })
     },
-    onLook: (card, fileId) => designSend.look({ record: recordOf(card), number: card.number, fileId, language: card.language, customer: card.party, partyId: null, order: card.number ?? nameOf(card) }),
+    noDesign: office('design.noPicture'),
+    onLook: (card, { fileIds, saidNoAt }) => designSend.look({ record: recordOf(card), number: card.number, fileId: fileIds[0]!, others: fileIds.slice(1), saidNoAt: saidNoAt ?? null, language: card.language, customer: card.party, partyId: null, order: card.number ?? nameOf(card) }),
     // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English.
     refused: (error) => {
       const said = flowProblemOf(error, 'design.failed')

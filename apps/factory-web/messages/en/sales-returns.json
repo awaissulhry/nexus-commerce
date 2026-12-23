@@ -178,7 +178,8 @@
       "place": "The site has no such place.",
       "ppeRestock": "A used protective garment is never restocked as new.",
       "restock": "Only a new or like-new garment goes back into stock as new.",
-      "safety": "A protective garment returned for a defect: repair, quarantine or scrap only."
+      "safety": "A protective garment with a fault: repair, quarantine or scrap only.",
+      "which": "Say which garment it is first."
     },
     "hint": "Decide this line:",
     "outcome": "Where the goods go",
@@ -188,9 +189,29 @@
     "problem": {
       "creditNumber": "Line {seq}: the credit is not an amount.",
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
-      "line": "Line {seq} cannot be decided so: check it."
+      "line": "Line {seq} cannot be decided so: check it.",
+      "why": "Line {seq}: a fault was named. Say why it goes back into stock all the same.",
+      "which": "Line {seq}: say first which garment it is. Then it can go into stock or be credited.",
+      "place": "Line {seq}: say in which place the goods go.",
+      "noPlace": "Line {seq}: this site has no place for these goods yet. Make one in Warehouse › Locations, or decide another way.",
+      "look": "Line {seq}: a protective garment. Grade it “No fault found”, or say why it goes back into stock.",
+      "cause": "Line {seq}: a protective garment. Say first what was found: “Change the grade…”, then “No fault found”, “Normal wear” or another cause."
     },
-    "repairNext": "After the decision, make the repair order from this line."
+    "repairNext": "After the decision, make the repair order from this line.",
+    "why": "Why does it go back into stock all the same?",
+    "whyHint": "A fault was named. Your words are kept with the decision.",
+    "whyKept": "Back into stock all the same: {why}",
+    "place": "Which place",
+    "placeHint": "Never the place of the good garments: only the place tells them apart. Asked once; the next time this one stands.",
+    "pickPlace": "Pick the place…",
+    "toPlaces": "Make one in Warehouse › Locations",
+    "noPlace": {
+      "RESTOCK": "This site has no place for finished goods yet.",
+      "QUARANTINE": "This site has no place for goods that wait for quality yet.",
+      "SECOND_QUALITY": "This site has no place for second quality yet."
+    },
+    "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press.",
+    "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -229,7 +250,8 @@
     "workOrder": "Repair work order {number} made: release it in Production.",
     "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned.",
     "authorised": "{number} is authorised.",
-    "rejected": "{number} is rejected."
+    "rejected": "{number} is rejected.",
+    "sheet": "The sheet is ready to print. It is kept nowhere: print it again here when it is needed."
   },
   "effect": {
     "credit": "A credit",
@@ -269,7 +291,8 @@
     "byCauseOpen": "By cause: known after the inspection",
     "now": {
       "COMPANY": "Us",
-      "CUSTOMER": "The customer"
+      "CUSTOMER": "The customer",
+      "DIFFERS": "It differs: see the cause of each garment"
     }
   },
   "grade": {
@@ -282,10 +305,20 @@
     "pick": "Pick a grade",
     "submit_one": "Grade {count} line",
     "submit_other": "Grade {count} lines",
-    "title_one": "Grade {count} line",
-    "title_other": "Grade {count} lines"
+    "window": "Look at what came back",
+    "gradeOf": "Grade of line {seq}",
+    "causeOf": "Cause of line {seq}",
+    "noteOf": "What you found on line {seq}",
+    "noteHint": "For the office only. The customer does not read it.",
+    "pickFor": "Pick a grade for line {seq}",
+    "nothingNew": "Nothing new yet",
+    "oneForAll": "{count} pieces, one grade for all of them.",
+    "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
+    "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
+    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market."
   },
   "held": {
+    "rejectInstead": "Say no with Reject: the customer reads why.",
     "authoriseFirst": "Authorise or reject the return first.",
     "cancelRepaired": "Repaired: the garment goes back to the customer (send it back).",
     "cancelWorkOrderFirst": "Cancel repair work order {number} first (Production › Work orders).",
@@ -384,9 +417,11 @@
     "photoCount_other": "{count} photos",
     "photos": "Photos",
     "receivedOf": "{received} of {count} pieces received",
-    "safety": "A protective garment returned for a defect: it goes back on the market only after a safety check (repair, quarantine or scrap).",
+    "safety": "A protective garment with a fault: it goes back on the market only after a safety check (repair, quarantine or scrap).",
     "stockMoved": "{quantity} into {place}",
-    "suggested": "Suggested outcome"
+    "suggested": "Suggested outcome",
+    "change": "Change the grade…",
+    "safetyOut": "Nothing wrong with it? Change its grade: cause “No fault found”."
   },
   "intake": {
     "addPhotos": "Add photos",
@@ -425,7 +460,17 @@
     "uploading": "Sending the photos…",
     "viewOnly": "You can view, not change.",
     "when": "When",
-    "words": "Customer’s description"
+    "words": "Customer’s description",
+    "officeWords": "Only the office reads these words:",
+    "takeWords": "Take these words for the customer",
+    "problemNew": "The customer reads what you write here. Empty: nothing changes.",
+    "problemSent": "For the office. The customer keeps reading what they sent.",
+    "readsThis": "The customer reads this.",
+    "readsNone": "Only the office reads this. The customer reads nothing here.",
+    "readsOther": "Only the office reads this. The customer reads: “{words}”",
+    "fitting": "What the fitting of {day} found",
+    "fittingHeld": "It stands on the fitting. People who may read measures see it.",
+    "problemHint": "The customer reads this text."
   },
   "kind": {
     "ALTERATION": "Alteration",
@@ -517,8 +562,8 @@
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
     },
-    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads those words; what you type here stays in the office.",
-    "problemHint": "In the customer’s words",
+    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads this text.",
+    "problemHint": "In the customer’s words. The customer reads this text.",
     "problemLabel": "Problem",
     "received": "The garment came with the customer (it starts received)",
     "safetyNeeded": "A protective garment: it goes back only after a passed safety check.",
@@ -833,7 +878,12 @@
     "preview": "Preview the DDT",
     "title": "Send back {number}",
     "unrepairedPpe": "A protective garment going back unrepaired and unchecked: tell the customer in writing that it may no longer protect.",
-    "useLive": "Use DDT {number}, already issued under Shipping"
+    "useLive": "Use DDT {number}, already issued under Shipping",
+    "stays": "Press it when the garment goes. It cannot be taken back: the paper gets its number, and the customer reads “Sent back”.",
+    "told_one": "{count} person of {customer} hears it at once, in the portal and by e-mail: what was done, and who brings it.",
+    "told_other": "{count} people of {customer} hear it at once, in the portal and by e-mail: what was done, and who brings it.",
+    "nobody": "Nobody of {customer} uses the portal, so nobody is told. Tell them yourself.",
+    "nobodyReads": "Nobody of {customer} may read returns in the portal, so nobody is told. Tell them yourself."
   },
   "ship": {
     "cancelled": "Cancelled",
@@ -966,7 +1016,7 @@
       "note": "Note",
       "when": "When"
     },
-    "estimateLater": "There is no estimate sheet: write the price and the customer’s yes in the note.",
+    "estimateLater": "Does the customer pay? Make the estimate on its tab: they say yes there. If we pay, make the work order at once.",
     "from": "{from} → {to}",
     "history": "Stage history",
     "moves": "Repair stages",
@@ -1002,7 +1052,7 @@
     "sub": "Pick more of what the customer sends back from its invoiced and shipped lines: never more than is left.",
     "submit_one": "Add {count} line",
     "submit_other": "Add {count} lines",
-    "taken": "Already line {seq} of this return: change its pieces on the Lines tab.",
+    "taken": "Line {seq} of this return has some of it already: add one more here when it has another fault.",
     "done_one": "{count} line added.",
     "done_other": "{count} lines added."
   },
@@ -1020,12 +1070,12 @@
   },
   "authorise": {
     "title": "Authorise return {number}",
-    "body": "The customer asked for this return. Once authorised, the customer’s pages show it, and the goods can be received.",
+    "body": "The customer hears it at once, in their portal and by mail: what to send back, where to and until which day. No portal? Then write to them yourself.",
     "submit": "Authorise"
   },
   "reject": {
     "title": "Reject return {number}",
-    "body": "The return closes as rejected. The customer reads your reason.",
+    "body": "The return closes as rejected. The customer hears it at once and reads your reason. No portal? Then write to them yourself.",
     "reason": "Why (the customer reads it)",
     "submit": "Reject the return"
   },
@@ -1037,5 +1087,71 @@
       "PORTAL": "The customer’s portal",
       "LINK": "A claim link"
     }
+  },
+  "which": {
+    "title": "Line {seq}: which garment is it?",
+    "why": "The customer wrote: “{words}”. Until somebody says it, it counts as a protective garment.",
+    "garment": "What this customer got",
+    "reading": "Reading what the customer got…",
+    "pick": "Pick the garment…",
+    "pickFirst": "Pick the garment first.",
+    "this": "It is this one",
+    "order": "order {number}",
+    "none": "Nothing this customer got has enough pieces left to come back.",
+    "failed": "What the customer got could not be read.",
+    "again": "Try again",
+    "notThere": "Not in the list? Is it a protective garment?",
+    "yes": "Yes, protective",
+    "no": "No",
+    "saidYes": "Line {seq} is a protective garment.",
+    "saidNo": "Line {seq} is not a protective garment.",
+    "change": "Change",
+    "changeOf": "Change the answer of line {seq}",
+    "held": "Your role can’t open or change returns (sales).",
+    "done": {
+      "linked": "Line {seq} is {garment}.",
+      "yes": "Line {seq} is a protective garment.",
+      "yesRegister": "Line {seq} is a protective garment with a defect: write it in the PPE register by hand (Compliance).",
+      "no": "Line {seq} is not a protective garment.",
+      "back": "Line {seq}: the answer is taken back."
+    },
+    "titleBilled": "Line {seq}: is it a protective garment?",
+    "whyBilled": "“{words}” was billed without a product. Until somebody says it, it counts as a protective garment.",
+    "protective": "Is it a protective garment?",
+    "whyNone": "Why is it not a protective garment?",
+    "whyNoneHint": "Kept in the history.",
+    "whyNoneNeeded": "Say why first.",
+    "saveNone": "It is none"
+  },
+  "said": {
+    "customer": "The customer says:",
+    "wants": "wants: {wish}",
+    "wish": {
+      "none": "you decide",
+      "REPLACE": "another one",
+      "REPAIR": "a repair",
+      "CREDIT": "the money back",
+      "REMAKE": "made again",
+      "NOTICE_ONLY": "only to tell us"
+    }
+  },
+  "sheet": {
+    "print": "Alteration sheet…",
+    "title": "The sheet for whoever alters the garment",
+    "what": "It goes with the garment. It shows the garment’s number and nobody’s name.",
+    "points": "On the sheet:",
+    "notes": "The fitter wrote. It is not on the sheet:",
+    "take": "Take these words",
+    "words": "More words for the sheet",
+    "wordsHint": "What whoever sews must know. No name, and nothing about the person.",
+    "needed": "The fitting names no point: write what to do.",
+    "language": "Language of the sheet",
+    "it": "Italian",
+    "en": "English",
+    "go": "Print",
+    "noSerial": "This garment has no number. Write {number} on it, so that two garments never get each other’s sheet.",
+    "noted": "the fitter noted something here",
+    "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
+    "tooLong": "At most {count} characters: make it shorter."
   }
 }

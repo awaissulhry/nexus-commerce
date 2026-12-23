@@ -155,7 +155,7 @@
     "label": "Vede i soldi",
     "labelOf": "Quali importi vede {name}",
     "sees": "vede",
-    "doesNotSee": "non vede",
+    "none": "non vede importi",
     "short": {
       "price": "prezzi",
       "cost": "costi",
@@ -923,6 +923,13 @@
     "live": "In vigore",
     "ended": "Chiuso",
     "end": "Chiudi",
+    "still": {
+      "line": "{person} vede ancora i soldi ({money}) ovunque vale “{wider}”, per via di “{limited}”.",
+      "lineOne": "Una persona vede ancora i soldi ({money}) ovunque vale “{wider}”, per via di “{limited}”.",
+      "do": "Togli uno dei due, oppure limita “{wider}” allo stesso modo.",
+      "more_one": "Anche un’altra persona vede ancora più soldi di quanti gliene sono stati dati.",
+      "more_other": "Anche altre {count} persone vedono ancora più soldi di quanti gliene sono stati dati."
+    },
     "further": {
       "title": "Questi due ruoli non vanno insieme per {name}",
       "has": "{name} vede più di quanto dovrebbe: due ruoli non vanno insieme",
@@ -1109,7 +1116,7 @@
       },
       "sales": {
         "name": "Commerciale",
-        "description": "Clienti, offerte e ordini; vede i prezzi di vendita, non costi o margini."
+        "description": "Clienti, offerte e ordini; non vede i prezzi: una riga prende il listino del suo cliente, il resto lo mette chi vede i prezzi."
       },
       "planner": {
         "name": "Pianificatore",
@@ -1117,7 +1124,7 @@
       },
       "buyer": {
         "name": "Acquisti",
-        "description": "Fornitori e ordini d'acquisto; vede i prezzi d'acquisto (i costi)."
+        "description": "Fornitori e ordini d'acquisto; vede quanto paghiamo, non i nostri prezzi di vendita."
       },
       "warehouse": {
         "name": "Magazzino",

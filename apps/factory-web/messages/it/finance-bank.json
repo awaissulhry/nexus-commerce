@@ -256,6 +256,7 @@
       "DEPOSIT_INVOICE_ISSUED": "La fattura di questo acconto ha il suo numero: restituisci i soldi con una nota di credito.",
       "BANK_PAID_MORE": "La banca ha pagato più di quanto chiede la fattura. Forse ha pagato due fatture insieme: guarda le parole della banca.",
       "BANK_PAID_LESS": "La banca ha pagato meno di quanto chiede la fattura. Forse è una parte, o qui manca una nota di credito.",
+      "ONE_BY_ONE": "Ognuno di questi movimenti chiede prima una parola: accettali uno per uno.",
       "PAID_A_SUPPLIER": "Questo movimento ha pagato la fattura di un fornitore: li riporta indietro chi può pagare i fornitori.",
       "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello."
     }
@@ -266,11 +267,18 @@
     "same": "È comunque questa fattura. Resta da pagare.",
     "held": "Gli importi sono diversi: guarda le due cifre, poi spunta che è questa."
   },
+  "leftOut": {
+    "CLOSED_MONTH": "La fattura {number} è rimasta fuori: il suo mese è chiuso. Accetta quel movimento a parte e scrivi perché.",
+    "AMOUNT": "La fattura {number} è rimasta fuori: la banca ha pagato un altro importo. Guarda quel movimento a parte."
+  },
   "acceptedNow": {
     "customers_one": "{count} incasso di un cliente registrato e collocato.",
     "customers_other": "{count} incassi di clienti registrati e collocati.",
     "PAID_one": "{count} fattura di un fornitore è pagata, nel giorno della banca.",
     "PAID_other": "{count} fatture di fornitori sono pagate, nel giorno della banca.",
+    "PAID_TWICE": "La fattura {number} risultava già pagata il {day}. Il fornitore ha ricevuto i soldi due volte?",
+    "IN_LIST_one": "{count} fattura di un fornitore è nella lista dei pagamenti di una settimana già approvata: si segna come pagata lì.",
+    "IN_LIST_other": "{count} fatture di fornitori sono nella lista dei pagamenti di una settimana già approvata: si segnano come pagate lì.",
     "WAITS_YES_one": "{count} fattura di un fornitore aspetta ancora un sì: di’ di sì, poi che è pagata con questo movimento.",
     "WAITS_YES_other": "{count} fatture di fornitori aspettano ancora un sì: di’ di sì, poi che sono pagate con questi movimenti.",
     "AMOUNT_one": "{count} fattura di un fornitore chiede un importo diverso da quello pagato dalla banca: è ancora da pagare. Guarda le due cifre.",
@@ -295,7 +303,7 @@
     "willRecord_other": "Registra {count} incassi di clienti.",
     "willPay_one": "Segna come pagata {count} fattura di un fornitore, nel giorno della banca.",
     "willPay_other": "Segna come pagate {count} fatture di fornitori, nel giorno della banca.",
-    "nothingGoes": "Nulla va alla banca. Tutti o nessuno.",
+    "nothingGoes": "Nulla va alla banca. Il movimento di un fornitore che chiede prima una parola resta fuori, e lo diciamo.",
     "paysOther": "chi paga i fornitori dice che la fattura è pagata",
     "save_one": "Accetta {count} abbinamento",
     "save_other": "Accetta {count} abbinamenti",

@@ -15,6 +15,7 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf, type FloorDeviceWord } from '../lib/floor-offline/FloorOfflineLine'
 import { wordsForDevice } from './frame/device-words'
 import { useListsHere, WordListsLater } from '../lib/i18n/lists'
+import { sayNewVersion } from '#word-lists'
 import { messagesFor } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
@@ -27,7 +28,7 @@ import { numberKindsOf } from './queue/actions'
 import { FloorQueue, type QueueSnapshot } from './queue/queue'
 import { browserStorage } from './queue/storage'
 import { DeviceReporter, readBattery, readNetwork, sendDeviceState } from './queue/report'
-import { AppUpdater, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
+import { AppUpdater, mayTakeByHand, queuedCount, updateStep, VERSION_CHECK_MS, type UpdateSnapshot, type UpdateStep } from './queue/update'
 import { shellQueueOf, type ShellQueue } from './shell/banner'
 import { followCall } from './tasks/help/follow'
 import { hurtsWaiting, pressHurt } from './tasks/help/hurt'
@@ -47,6 +48,7 @@ import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
+import { NUMBER, SPEAKS } from './problem/here'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
@@ -461,6 +463,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => {
     if (step === 'apply') updater.apply()
   }, [updater, step])
+  // The reload brought the old version once more: a person at a screen at rest is told, and presses when they like.
+  const tellVersion = mayTakeByHand({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
+  useEffect(() => sayNewVersion(tellVersion), [tellVersion])
 
   // The tablet's own state for the office (B-W2a-42): at start, when the queue empties or fills, and every few minutes.
   const queuedNow = useRef(queued)
@@ -616,6 +621,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => {
     const html = document.documentElement
     html.lang = spoken
+    html.dataset[SPEAKS] = spoken
     // owb-fl7: Urdu reads right to left — the floor's root only (this app; the office never sets it). Pop-ups portalled to <body>
     // follow, as they follow the density. The Urdu font is applied by `:lang(ur)` (floor.css).
     html.dir = dirOf(spoken)
@@ -758,6 +764,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
+  useEffect(() => void (document.documentElement.dataset[NUMBER] = siteNumber), [siteNumber])
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
   const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })

@@ -168,8 +168,10 @@ const lineView = output({
   // ── B-SA-035b: the artwork files themselves (files.read; the same files artworkCount counts), newest first — the Lines tab opens
   // them in the thread's ONE viewer; and a made-to-measure line's rider, only with sales.measurements.view over the customer (null
   // otherwise, and on every other line): the rider's name, the garment type, the profile's revision — never a measurement.
-  artwork: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int() })),
+  artwork: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), /** No newer version of it is there. */ current: z.boolean() })),
   rider: output({ profileId: id(), name: z.string(), garmentType: z.string(), revision: z.number().int() }).nullable(),
+  /** For whom the line is, as the customer typed the people on its row (the first names and how many in all): only with sales.measurements.view, null otherwise. */
+  madeFor: output({ names: z.array(z.string()), count: z.number().int() }).nullable(),
   // ── end B-SA-035b ──
   /**
    * owr-s2-f3b (finish plan-S2-f3 rows 12 + 34; prototype rec.js:511 "… still waits for a mockup", files.js:25-31): whether the line has

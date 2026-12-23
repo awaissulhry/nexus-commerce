@@ -171,6 +171,7 @@
     "languageOne": "Scritta in {language}",
     "words": "Testo ({language})",
     "wordsHint": "Cosa legge l'autorità: il prodotto, cosa è stato riscontrato, il rischio, l'azione correttiva.",
+    "customerSpoke": "Qui ha parlato un cliente, e le sue parole restano in fabbrica: leggi la voce e questo testo prima di inviarlo.",
     "addLanguage": "Aggiungi lingua",
     "addLanguagePlaceholder": "de",
     "languageCode": "Scrivi un codice lingua di due o tre lettere (de, fr …).",

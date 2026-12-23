@@ -11,7 +11,9 @@ import { romeToday } from '../../costing/model'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 // B-W2b-425: the leather area check, dual approval and the payment batch.
+import { takeBackPaid } from '../../money/to-pay/api'
 import { AreaCheck } from '../area-check/AreaCheck'
+import { InvoiceClaimsBeside } from '../claims/InvoiceClaimsBeside'
 import { DualApproval } from '../dual-approval/DualApproval'
 import { PaymentBatch } from '../payment/PaymentBatch'
 import {
@@ -36,7 +38,7 @@ import {
   type LineFigures,
   type SupplierInvoice,
 } from '../api'
-import { amountOf, decimalOf, mappingInputOf, payablesCanOf, readProblem, recordTouched, tabOf, writeProblem } from '../model'
+import { amountOf, decimalOf, mappingInputOf, payablesCanOf, readProblem, recordTouched, tabOf, writeProblem, refusalPhrase } from '../model'
 import type { LineDraft, Loaded, RecordDialog, SupplierInvoiceModel } from './record-model'
 import { SupplierInvoiceView } from './view/SupplierInvoiceView'
 // ---- B-TH-268: the docked thread on the supplier invoice (RecordFrame; Activity's tools in its "⋯") ----
@@ -215,6 +217,15 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
         return void write((k) => voidInvoice(api, invoiceId, version(), open.reason.trim(), k), { tone: 'success', phrases: [{ key: 'notice.voided' }] })
       case 'pay':
         return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k), { tone: 'success', phrases: [{ key: 'notice.paid' }] })
+      case 'moneyBack':
+        return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k, true), { tone: 'success', phrases: [{ key: 'notice.moneyBack' }] })
+      case 'unpay':
+        return void write(async (k) => {
+          const answer = await takeBackPaid(api, { items: [{ id: invoiceId, version: version() }], reason: open.reason.trim() }, k)
+          const code = answer.results[0]?.refusals[0]?.code
+          setNotice(answer.takenBack > 0 ? { tone: 'success', phrases: [{ key: 'notice.unpaid' }] } : { tone: 'danger', phrases: [refusalPhrase(code ?? 'other')] })
+          return getInvoice(api, invoiceId)
+        }, null)
       case 'names':
         return void write((k) => nameInvoice(api, invoiceId, version(), open.creditOfId || null, k), (next) => ({ tone: 'success', phrases: [next.creditOf ? { key: 'notice.named', params: { number: next.creditOf.number } } : { key: 'notice.namedNone' }] }))
       case 'withoutOrder':
@@ -245,6 +256,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       depth={
         value
           ? {
+              claims: value.status === 'VOIDED' || value.claim ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,
               dual: tab === 'approval' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,
               // B-TH-268: the payment batch lives in Approval & payment.

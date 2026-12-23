@@ -107,7 +107,7 @@
   },
   "list": {
     "tableLabel": "Ordini di vendita",
-    "search": "Cerca numero, ordine del cliente, cliente, modello o marchio",
+    "search": "Cerca numero, numero d'ordine del cliente, cliente, modello o marchio",
     "rowsLabel": "Righe",
     "layoutLabel": "Mostra gli ordini come",
     "keyView": "Elenco o bacheca",
@@ -120,7 +120,7 @@
     "countMore_other": "{count} ordini mostrati, altri da caricare",
     "more": "Mostra altri 50",
     "customerRef": "Ord. cliente {ref}",
-    "noCustomerRef": "Senza ordine del cliente",
+    "noCustomerRef": "Senza numero d'ordine del cliente",
     "depositDue": "scade il {date}",
     "depositOverdue": "scaduto il {date}",
     "units_one": "{count} capo",
@@ -228,13 +228,14 @@
       "customerHold": "Il cliente è in sospeso: guarda il blocco prima di confermare",
       "noProduct": "Una riga non ha ancora un prodotto: leggi il testo e sceglilo",
       "noPrice": "Una riga non ha ancora un prezzo di fabbrica",
+      "priceTold": "Manca ancora un prezzo. Lo mette l’amministrazione.",
       "ask": "Il cliente chiede: {what}",
       "cancel": "Il cliente chiede di annullare l’ordine",
       "held": "L’ordine è in pausa: {why}",
       "heldBare": "L’ordine è in pausa",
       "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
-      "designBefore": "Il sì del cliente era per l’immagine precedente",
+      "designBefore": "La domanda al cliente era per l’immagine precedente",
       "designWaits": "La grafica attende l’approvazione del cliente",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",
@@ -251,7 +252,7 @@
       "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
       "fileSends": "Il cliente invia un file",
       "fileChecks": "Il cliente controlla il nostro file: {what}",
-      "notPrinted": "Le pagine e le schede dei cesti non sono ancora stampate",
+      "notPrinted": "Le pagine e i cartellini dei cesti non sono ancora stampati",
       "pageLost": "Il reparto ha perso una pagina di {basket}: stampala di nuovo",
       "chooseShip": "Scegli come spedirlo",
       "shipDraft": "La spedizione {number} è una bozza: imballala",
@@ -335,7 +336,7 @@
     "dockLabel": "La conversazione dell'ordine",
     "more": "Altro per questo ordine",
     "tabsLabel": "Sezioni dell'ordine",
-    "customerRef": "Ordine del cliente {ref}",
+    "customerRef": "Numero d'ordine del cliente {ref}",
     "fromQuote": "Dall'offerta {number} v{revision}",
     "changed": "Questo ordine è cambiato alle {time}",
     "reload": "Ricarica",
@@ -472,10 +473,10 @@
       "none": "Versione del cartamodello: la sceglie la produzione"
     },
     "freezeUnread": "Non siamo riusciti a leggere le regole di blocco dell'azienda: si controllano quando rivedi.",
-    "floorsUnread": "Non siamo riusciti a leggere cosa è tagliato: si controlla quando rivedi.",
+    "floorsUnread": "Non siamo riusciti a leggere cosa è in lavorazione: si controlla quando rivedi.",
     "cell": {
       "minShipped": "Minimo {count}: {shipped} già spediti",
-      "minCut": "{count} già tagliati",
+      "minCut": "{count} già in lavorazione",
       "locked": "Serve il sì del cliente da {stage} (regola dell'azienda): un cambio qui va accettato dal cliente.",
       "lockedForGood": "Non si può più cambiare da {stage}.",
       "priceShipped_one": "{count} spedito: il prezzo resta. Un prezzo spedito si cambia con una nota di credito.",
@@ -537,11 +538,11 @@
   },
   "orderFacts": {
     "ref": {
-      "title": "Ordine del cliente di {number}",
-      "same": "È già l'ordine del cliente",
-      "go": "Cambia l'ordine del cliente",
+      "title": "Numero d'ordine del cliente per {number}",
+      "same": "È già il numero d'ordine del cliente",
+      "go": "Cambia il numero",
       "hint": "Vuoto: nessuno. Si stampa sull'ordine e sui suoi documenti.",
-      "done": "L'ordine del cliente è cambiato."
+      "done": "Il numero d'ordine del cliente è cambiato."
     },
     "shipTo": {
       "title": "Dove si spedisce {number}",
@@ -1045,7 +1046,7 @@
   "amend": {
     "failed": "Non è stato possibile verificare la modifica.",
     "field": {
-      "customerRef": "Ordine del cliente",
+      "customerRef": "Numero d'ordine del cliente",
       "requestedDate": "Data richiesta"
     },
     "held": {
@@ -1065,8 +1066,8 @@
       "wo": {
         "change": "{number} {before} → {after}",
         "cancel": "{number} annullato",
-        "keepsCut_one": "{number} tiene il suo {count} pezzo già tagliato",
-        "keepsCut_other": "{number} tiene i suoi {count} pezzi già tagliati",
+        "keepsCut_one": "{number} tiene il suo {count} pezzo già in lavorazione",
+        "keepsCut_other": "{number} tiene i suoi {count} pezzi già in lavorazione",
         "new": "Un nuovo ordine di lavoro: {after} capi",
         "someone": "Un ordine di lavoro",
         "now": "segue subito",
@@ -1195,7 +1196,7 @@
     "shipTo": "Il cliente non ha un indirizzo di consegna valido: aggiungilo prima al cliente.",
     "promiseDate": "La data promessa è oggi o dopo.",
     "requestedDate": "La data richiesta è oggi o dopo.",
-    "customerRef": "L'ordine del cliente è troppo lungo.",
+    "customerRef": "Il numero d'ordine del cliente è troppo lungo.",
     "deposit": "L'acconto è sopra 0 e al massimo 100 per cento, oppure nessuno.",
     "number": "L'azienda non ha una numerazione per gli ordini: un amministratore la aggiunge in Numerazione.",
     "terms": "I termini di pagamento non sono validi.",
@@ -1295,7 +1296,7 @@
     "DEPOSITS_CANCELLED_other": "{count} acconti non ancora pagati si annullano con l'ordine: al cliente non vengono più chiesti.",
     "PAYMENT_STEPS_CANCELLED_one": "Si annulla {count} scadenza aperta del piano di pagamento.",
     "PAYMENT_STEPS_CANCELLED_other": "Si annullano {count} scadenze aperte del piano di pagamento.",
-    "WORK_ORDERS_OPEN": "I suoi ordini di lavoro aperti ({refs}) seguono l'annullamento: ognuno si annulla, o tiene quello che è già tagliato e la produzione decide.",
+    "WORK_ORDERS_OPEN": "I suoi ordini di lavoro aperti ({refs}) seguono l'annullamento: ognuno si annulla, o tiene quello che è già in lavorazione e la produzione decide.",
     "WORK_ORDERS_MADE": "I suoi ordini di lavoro già fatti ({refs}) non cambiano: i capi restano; la produzione decide che cosa farne (magazzino).",
     "LEATHER_CUT_one": "La pelle è già stata tagliata: {count} pelle su {refs}.",
     "LEATHER_CUT_other": "La pelle è già stata tagliata: {count} pelli su {refs}.",
@@ -1458,7 +1459,7 @@
     "contactHint": "Se c'è, si sceglie il contatto per gli ordini.",
     "contactDefault": "Quello del cliente",
     "noEmail": "senza e-mail",
-    "customerRef": "Ordine del cliente",
+    "customerRef": "Numero d'ordine del cliente",
     "customerRefHint": "Il loro numero d'ordine, stampato sui documenti.",
     "numberLoading": "Lettura del prossimo numero…",
     "numberUnknown": "Il numero si dà alla conferma dell'ordine.",
@@ -1887,7 +1888,7 @@
     },
     "facts": {
       "title": "Dati dell'ordine",
-      "customerRef": "Ordine del cliente"
+      "customerRef": "Numero d'ordine del cliente"
     }
   },
   "mtm": {
@@ -1990,7 +1991,7 @@
   "split": {
     "action": "Dividi in nuovi ordini…",
     "title": "Dividi {number} in nuovi ordini",
-    "body": "Sposta righe, o parte delle loro taglie, in nuovi ordini a sé, ognuno con il proprio indirizzo di consegna, ordine del cliente e date. Una riga con un piano di consegne o con opzioni si sposta intera.",
+    "body": "Sposta righe, o parte delle loro taglie, in nuovi ordini a sé, ognuno con il proprio indirizzo di consegna, numero d'ordine del cliente e date. Una riga con un piano di consegne o con opzioni si sposta intera.",
     "keeps": "I nuovi ordini mantengono prezzi, condizioni e stagione; l'acconto resta qui.",
     "part": "Parte {n}",
     "addPart": "Un'altra parte",
@@ -2160,6 +2161,7 @@
       "money": "Importi ›",
       "changes": "Modifiche ›"
     },
+    "payment": "Aspetta un pagamento. L’amministrazione ne sa di più.",
     "deposit": {
       "open": "L'acconto è aperto",
       "part": "L'acconto è pagato in parte"
@@ -2186,6 +2188,7 @@
   "bandMenu": {
     "makeWorkOrders": "Crea ordini di lavoro…",
     "changeShipTo": "Cambia l'indirizzo di consegna…",
+    "changeCustomerRef": "Cambia il numero d'ordine del cliente…",
     "whoAnswers": "Chi risponde al cliente…"
   },
   "elsewhere": {
@@ -2519,7 +2522,7 @@
         "making": "Cosa fa",
         "dates": "Date"
       },
-      "infoBody": "Ogni ordine di lavoro di questo ordine, con i soli capi di questo ordine. Una riga apre le sue taglie; Invio la apre da tastiera, ‹ › passano tra gli ordini di lavoro. Urgente (fabbrica) è la nostra urgenza; l'urgenza del cliente è in Produzione ora.",
+      "infoBody": "Ogni ordine di lavoro di questo ordine, con i soli capi di questo ordine. Una riga apre le sue taglie; Invio la apre da tastiera, ‹ › passano tra gli ordini di lavoro. Urgente (fabbrica) è la nostra urgenza; l'urgenza del cliente è in Produzione › Adesso.",
       "ownOf": "{own} di {total}",
       "decision": {
         "more_one": "Produrre {count} in più: {what}",
@@ -2535,7 +2538,9 @@
         "byOrder": "l'ordine ha cambiato la riga {seq}",
         "byOrderLines": "l'ordine ha cambiato {count} righe",
         "proposed": "proposta il {date}"
-      }
+      },
+      "neverStarted_one": "{count} riga non è ancora in lavoro",
+      "neverStarted_other": "{count} righe non sono ancora in lavoro"
     },
     "step": {
       "cut": "Tagliati",

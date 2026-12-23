@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { GuestExportView, GuestFileView, GuestInvoiceView, GuestOverviewAnswer, GuestPeriodAnswer, GuestRegisterView, GuestZipBody } from '@nexus/factory-domain/accounting/guest/contracts'
 import { batchStanding, GUEST_ZIP, isJournal, purchaseKindOf, REGISTER_PACKAGES, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, type ZipFolder } from '@nexus/factory-domain/accounting/guest/files'
+import { openPoints, openPointsFile, type OpenPoint } from '@nexus/factory-domain/accounting/guest/open-points'
 import { dayShared, handedOverMonths, latestHandedOver, periodChoices } from '@nexus/factory-domain/accounting/guest/periods'
-import { monthOfDay } from '@nexus/factory-domain/accounting/periods'
+import { monthOfDay, periodEnded, periodOfMonth, type Month } from '@nexus/factory-domain/accounting/periods'
 import { accessEndsSoon } from '@nexus/factory-domain/auth/partners/rules'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
@@ -15,7 +16,7 @@ import { attachmentDisposition, DOWNLOAD_URL_SECONDS } from '../../../platform/f
 import { processFiles } from '../../../platform/files/service'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { guestGrantOf, guestReaderOf, guestRefusal, type GuestGrant, type GuestReader } from './access'
-import { exportedBatches, givenByOf, invoicesBetween, liveLocks, lockOver, type StoredFileRow } from './store'
+import { exportedBatches, givenByOf, invoicesBetween, liveLocks, lockOver, type BatchRow, type StoredFileRow } from './store'
 import { indexCsv, writeZip, type ZipEntry } from './zip'
 
 /**
@@ -30,6 +31,9 @@ import { indexCsv, writeZip, type ZipEntry } from './zip'
  *   POST /portal/accounting/zip                        the whole period, its XML, or the files chosen, as ONE zip written
  *                                                      here (never stored), with an index; one audit row
  *
+ * What a check of a month left open stands beside the month, in the words the office wrote for the accountant (open-points.ts), and as a text file in
+ * the zip of the period. A month that is handed over is told to the accountant (platform/portal/notifications/rules/accounting.ts).
+ *
  * Reads run in the tenant's system scope only after the guest grant (access.ts) named the company and the period. Files
  * only: what names a file (number, day, the other party, the SDI state) and never an amount or a record. Every download
  * is in the audit log (`portal.accountingDownload`, `portal.accountingZip`); an office preview reads but never downloads
@@ -38,6 +42,14 @@ import { indexCsv, writeZip, type ZipEntry } from './zip'
 
 export const DOWNLOAD_ACTION = 'portal.accountingDownload'
 export const ZIP_ACTION = 'portal.accountingZip'
+
+/** Whether a batch covers this month. */
+const ofMonth = (batch: BatchRow, month: Month): boolean => monthOfDay(batch.periodStart) <= month && month <= monthOfDay(batch.periodEnd)
+/** What is still open in a month, in the office's words (batches: oldest first). */
+const openIn = (batches: readonly BatchRow[], month: Month, now: Date): OpenPoint[] =>
+  openPoints(batches.filter((batch) => ofMonth(batch, month)).map((batch) => ({ ...batch, exportedAt: toUtcIso(batch.exportedAt) })), periodEnded(periodOfMonth(month), businessDate(now)))
+/** How long a file of a zip may wait for its turn at the file store: a year's zip asks for many at once, and the store's other callers keep their share. */
+const ZIP_TURN_WAIT_MS = 75_000
 
 const fileView = (row: StoredFileRow | null): GuestFileView | null => (row && row.status === 'AVAILABLE' ? { id: row.id, name: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, sha256: row.sha256 } : null)
 
@@ -63,7 +75,8 @@ export async function guestOverview(app: FastifyInstance, request: FastifyReques
     },
     months: [...handedOver].reverse().map((month) => {
       const lock = lockOver(locks, month)
-      return { month, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null, batches: batches.filter((batch) => monthOfDay(batch.periodStart) <= month && month <= monthOfDay(batch.periodEnd)).length }
+      const own = batches.filter((batch) => ofMonth(batch, month))
+      return { month, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null, batches: own.length, exportIds: own.map((batch) => batch.id) }
     }),
     choices: (({ months, quarters, years }) => ({ months: [...months], quarters: [...quarters], years: [...years] }))(periodChoices(handedOver)),
     latest: latestHandedOver(handedOver),
@@ -157,7 +170,7 @@ export async function guestPeriod(app: FastifyInstance, request: FastifyRequest,
       end: grant.period.end,
       months: grant.share.months.map((entry) => {
         const lock = lockOver(locks, entry.month)
-        return { month: entry.month, shared: entry.shared, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null }
+        return { month: entry.month, shared: entry.shared, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null, open: openIn(grant.batches, entry.month, reader.clock.now()) }
       }),
     },
     exports: material.exports,
@@ -218,7 +231,7 @@ async function readAll(reader: GuestReader, files: readonly Listed[]): Promise<(
     while (next < files.length) {
       const index = next++
       const file = files[index]!
-      out[index] = await storeCall(() => runtime.storage.read(reader.system, file.row.storeAccountId, file.row.storageKey, GUEST_ZIP.fileBytes))
+      out[index] = await storeCall(() => runtime.storage.read(reader.system, file.row.storeAccountId, file.row.storageKey, GUEST_ZIP.fileBytes, { maxRateWaitMs: ZIP_TURN_WAIT_MS }))
     }
   }
   await Promise.all(Array.from({ length: Math.min(4, files.length) }, worker))
@@ -241,7 +254,9 @@ export async function guestZip(app: FastifyInstance, request: FastifyRequest, re
   // refusal in words (409), never an outage.
   if (!included.some(Boolean)) throw guestRefusal('FILE_UNAVAILABLE')
   const index = indexCsv(files.map((entry, at) => ({ path: paths[at]!, what: entry.what, number: entry.number, date: entry.date, sha256: entry.row.sha256, sizeBytes: entry.row.sizeBytes, included: included[at]! })))
-  const entries: ZipEntry[] = [{ path: 'index.csv', bytes: index }, ...files.flatMap((_, at) => (bytes[at] ? [{ path: paths[at]!, bytes: bytes[at]! }] : []))]
+  // The whole period says what is still open in it, in the office's words, as the page does.
+  const words = body.what === 'PERIOD' ? openPointsFile(grant.share.months.map((entry) => ({ month: entry.month, points: openIn(grant.batches, entry.month, reader.clock.now()) })), reader.session.company.name, reader.session.person.locale === 'en' ? 'en' : 'it') : null
+  const entries: ZipEntry[] = [{ path: 'index.csv', bytes: index }, ...(words ? [{ path: words.name, bytes: Buffer.from(words.text, 'utf8') }] : []), ...files.flatMap((_, at) => (bytes[at] ? [{ path: paths[at]!, bytes: bytes[at]! }] : []))]
   const now = reader.clock.now()
   const zip = writeZip(entries, now)
   const name = zipNameOf(reader.session.company.code, grant.period.key, body.what)

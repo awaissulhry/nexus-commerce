@@ -1,3 +1,4 @@
+import { boxesNamedFor, linesWordedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -126,8 +127,8 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   // owb- po2.6 (S3's seam, ss1): a shipment that goes through the factory's warehouse first — where it is there, as S3 answers it (the
   // tenant's scope after the partner read found the shipments; S3's party filter keeps the brand wall; no person field).
   const legs = await reader.inTenant((client) => atWarehouseOf(client, { partyId: reader.session.partyId, shipmentIds: read.shipments.map((row) => row.id) }))
-  const boxes = await reader.inTenant((client) => boxesOf(client, read.shipments, portalBoxReader(reader)))
-  const names = await reader.inTenant((client) => namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))]))
+  const boxes = await reader.inTenant(async (client) => boxesNamedFor(client, await boxesOf(client, read.shipments, portalBoxReader(reader)), reader.locale))
+  const names = await reader.inTenant((client) => namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))], reader.locale))
   const lineOf = new Map(read.lines.map((line) => [line.id, line]))
   const styleOf = (lineId: string) => {
     const style = names.styles.get(lineOf.get(lineId)?.styleId ?? '')
@@ -245,7 +246,7 @@ export async function claimsOf(reader: ReturnType<typeof portalReader>, order: {
   const read = await reader.inTenant(async (client) => {
     const where = { companyId: place.companyId, partyId: place.partyId, salesOrderId: order.id }
     const rmas = returns ? await client.returnAuthorisation.findMany({ where, select: { id: true, status: true, channel: true, requestedAt: true, customerNote: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], take: 50 }) : []
-    const lines = rmas.length > 0 ? await client.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) }, removedAt: null /* s4 (N28) */ }, select: { returnId: true, seq: true, description: true }, orderBy: [{ seq: 'asc' }] }) : []
+    const lines = rmas.length > 0 ? await linesWordedFor(client, await client.returnLine.findMany({ where: { returnId: { in: rmas.map((row) => row.id) }, removedAt: null /* s4 (N28) */ }, select: { returnId: true, seq: true, description: true, salesOrderLineId: true }, orderBy: [{ seq: 'asc' }] }), reader.locale) : []
     const cases = await client.complaint.findMany({ where, select: { id: true, status: true, channel: true, receivedAt: true, description: true }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: 50 })
     return { rmas, lines, cases }
   })

@@ -247,6 +247,20 @@ let level2: Json
 describe('a late customer nobody reminds stands on Today', () => {
   const rows = async (session: string) => ((await ok(call(session, 'GET', '/home/today?limit=200&kind=CUSTOMER_LATE'))).items as Json[]).filter((item) => item.record.id === SAMPLE())
 
+  it('a little of their money that lies on nothing hides nobody; as much as is late does: they paid, and nobody placed it', async () => {
+    const add = async (cents: number) => {
+      await admin('ALTER TABLE "Payment" DISABLE TRIGGER USER')
+      const rowsChanged = await admin(`UPDATE "Payment" SET amount = amount + $2 WHERE id = (SELECT id FROM "Payment" WHERE status = 'RECEIVED' AND "partyId" = $1 AND amount > coalesce((SELECT sum(a.amount) FROM "PaymentAllocation" a WHERE a."paymentId" = "Payment".id), 0) ORDER BY id LIMIT 1) RETURNING id`, [ids.P1, cents])
+      await admin('ALTER TABLE "Payment" ENABLE TRIGGER USER')
+      expect(rowsChanged).toHaveLength(1)
+    }
+    expect(await rows('finance')).toHaveLength(1)
+    await add(41_000)
+    expect(await rows('finance')).toEqual([])
+    await add(-41_000)
+    expect(await rows('finance')).toHaveLength(1)
+  })
+
   it('for who writes the reminders, without an amount; not for a reader, nor for another company', async () => {
     const [row] = await rows('finance')
     expect(row).toMatchObject({ kind: 'CUSTOMER_LATE', category: 'ALERT', record: { type: 'Invoice', id: SAMPLE() }, words: { sentence: { key: 'CUSTOMER_LATE.ONE' } } })

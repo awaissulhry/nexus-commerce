@@ -295,5 +295,40 @@ describe('work-order changes in Home › Approvals (B-SA-044)', () => {
     await ok('owner', 'POST', `/production/work-order-changes/${change.id}/decline`, { version: change.version, words: 'Made-up: not after all.' })
     expect(changeRows(await approvals('owner')).filter((item) => item.record.id === WORK_ORDER)).toEqual([])
   })
+
+  it('what people asked about their own data stands on Today from a week before the time the law gives is over, until it is answered; how many, never who', async () => {
+    const asked = async (person: Person) => (await ok(person, 'GET', '/home/today?limit=200&kind=DATA_ASKED')).items as Json[]
+    const open = await admin<{ id: string; dueAt: Date; extendedDueAt: Date | null; status: string; companyId: string }>(`SELECT id, "dueAt", "extendedDueAt", status::text AS status, "companyId" FROM "DataRequest" WHERE "tenantId" = $1 AND "companyId" = $2 AND status IN ('RECEIVED', 'IN_PROGRESS')`, [A.tenant, A.companyA])
+    expect(open.length).toBeGreaterThan(1)
+    const due = async (when: string) => {
+      for (const row of open) await force(`UPDATE "DataRequest" SET "dueAt" = ${when}, "extendedDueAt" = NULL WHERE id = $1`, [row.id])
+    }
+    const mine = async (person: Person) => (await asked(person)).filter((row) => row.record.id === A.companyA)
+    await due(`now() + interval '20 days'`)
+    expect(await mine('owner')).toEqual([])
+    await due(`now() + interval '3 days'`)
+    const [soon] = await mine('owner')
+    expect(soon).toMatchObject({ category: 'APPROVAL', state: 'SOON', severity: 'MEDIUM', words: { sentence: { key: 'DATA_ASKED.SOON', params: { count: open.length } } }, why: 'You answer what people ask about their data.' })
+    // It is work with an answer: nobody takes it off by hand, and one more that is late is said again to who looked at it.
+    expect(soon!.actions).toMatchObject({ snoozable: false })
+    expect(soon!.actions.verbs).not.toContain('RESOLVE')
+    const press = await call('owner', 'POST', `/home/today/rows/${encodeURIComponent(soon!.key)}/resolve`, { condition: soon!.condition, version: soon!.actions.version, note: 'Made-up: done' })
+    expect([press.statusCode >= 400, (await mine('owner')).length]).toEqual([true, 1])
+    await force(`UPDATE "DataRequest" SET "dueAt" = now() - interval '1 day' WHERE id = $1`, [open[0]!.id])
+    const [one] = await mine('owner')
+    expect(one).toMatchObject({ state: 'LATE', severity: 'HIGH', words: { sentence: { key: 'DATA_ASKED.LATE', params: { count: 1 } }, blocks: { key: 'DATA_ASKED.moreSoon', params: { count: open.length - 1 } } } })
+    expect(one!.condition).not.toBe(soon!.condition)
+    await due(`now() - interval '1 day'`)
+    const [late] = await mine('owner')
+    expect(late).toMatchObject({ severity: 'HIGH', words: { sentence: { key: 'DATA_ASKED.LATE', params: { count: open.length } }, blocks: { key: 'DATA_ASKED.blocks' } } })
+    expect(late!.condition).not.toBe(one!.condition)
+    // Nobody is named, and who answers no such request reads nothing of it.
+    const people = await admin<{ personRecordId: string | null }>(`SELECT "personRecordId" FROM "DataRequest" WHERE "tenantId" = $1`, [A.tenant])
+    for (const { personRecordId } of people) if (personRecordId) expect(JSON.stringify(late)).not.toContain(personRecordId)
+    expect(await mine('sales')).toEqual([])
+    // Longer time was given in writing: the later day counts.
+    for (const row of open) await force(`UPDATE "DataRequest" SET "extendedDueAt" = now() + interval '40 days', "extensionReason" = 'made-up' WHERE id = $1`, [row.id])
+    expect(await mine('owner')).toEqual([])
+    for (const row of open) await force(`UPDATE "DataRequest" SET "dueAt" = $2, "extendedDueAt" = $3, "extensionReason" = NULL WHERE id = $1`, [row.id, row.dueAt, row.extendedDueAt])
+  })
 })
-// ── end B-SA-044 ──

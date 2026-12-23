@@ -358,9 +358,28 @@
     "disputed": "Disputed with the supplier on {date}",
     "voided": "Voided on {date}",
     "rulesTitle": "Separation of duties",
-    "rules": "Whoever typed an invoice does not approve it; an invoice delivered by SDI may be approved by anyone who approves. Approving does not pay it: payment is recorded once the transfer left the bank."
+    "rules": "Two people stand behind every invoice: whoever typed it, said which order it is for, or accepted a difference does not approve it. Approving does not pay it: payment is recorded once the transfer left the bank."
+  },
+  "credit": {
+    "nothing": "no payment",
+    "settled": "Settled",
+    "title": "What it takes off",
+    "comesOff": "Comes off",
+    "invoice": "invoice {number}",
+    "none": "no invoice yet: say which one",
+    "settledOn": "Settled on",
+    "notYet": "Not yet",
+    "amount": "Comes off what we pay",
+    "gross": "Comes off what we pay: {amount}",
+    "moneyBack": "The supplier sent its money back…",
+    "unpay": "It was not settled…",
+    "alone": "It comes off no payment: the supplier sent the money back. Is that not true?"
   },
   "payment": {
+    "unpay": "It was not paid…",
+    "less": "Less credit note {number}",
+    "goes": "Goes to the bank",
+    "went": "Went to the bank",
     "title": "Payment",
     "due": "Due",
     "paidOn": "Paid on",
@@ -380,11 +399,24 @@
     "condition": "Condition {code} as the invoice says."
   },
   "dialog": {
+    "unpay": {
+      "title": "Take {number} back?",
+      "body": "It is to pay again. Use it when the money did not leave the bank.",
+      "bodyCredit": "It is open again, and comes off what we pay.",
+      "confirm": "Take it back"
+    },
+    "moneyBack": {
+      "title": "Did the supplier send the money of {number} back?",
+      "body": "Then it comes off no invoice any more. Say the day the money came into your bank.",
+      "paidOn": "Came in on",
+      "confirm": "The money came back"
+    },
     "note": "Note (optional)",
     "reason": "Reason",
     "reasonOptional": "Reason (optional)",
     "reasonNeeded": "Give a reason first.",
     "approve": {
+      "bodyCredit": "{supplier}'s credit note then comes off what we pay them.",
       "title": "Approve {number}?",
       "body": "{supplier}'s invoice becomes payable. It does not pay it: mark it paid once the transfer left the bank.",
       "knows": "I know {supplier}: I say yes to their first invoice myself",
@@ -425,6 +457,7 @@
       "confirm": "Void"
     },
     "pay": {
+      "goes": "{amount} goes to the bank: {whole} less credit note {numbers}.",
       "title": "Mark {number} paid",
       "body": "Record the day the transfer left the bank and its reference.",
       "paidOn": "Paid on",
@@ -474,6 +507,8 @@
     }
   },
   "notice": {
+    "moneyBack": "The supplier sent its money back: it comes off nothing any more.",
+    "unpaid": "Taken back: it is open again.",
     "approved": "Approved.",
     "accepted": "Difference accepted in words.",
     "sentToBuyer_one": "Sent to the buyer: {count} person told.",
@@ -494,9 +529,35 @@
     "named": "It is for invoice {number}: it comes off what we pay.",
     "namedNone": "It is for no invoice now."
   },
+  "claims": {
+    "withVat": "{amount} with VAT",
+    "withoutVat": "{amount} without VAT",
+    "title": "Broken goods: this invoice asks for all of them",
+    "SENT": "Claim {number} for {amount} is with the supplier. They have not answered yet.",
+    "SENTPlain": "Claim {number} is with the supplier. They have not answered yet.",
+    "ACCEPTED": "The supplier said yes to claim {number}: {amount}. Their credit note comes off when it is here.",
+    "ACCEPTEDPlain": "The supplier said yes to claim {number}. Their credit note comes off when it is here.",
+    "open": "Open {number}",
+    "isIt": "Is this credit note for claim {number}?",
+    "fits": "The sum fits: {amount}.",
+    "differs": "The claim asks {amount}, another sum than this credit note.",
+    "sameOrder": "It is of the same order.",
+    "closes": "With a yes the claim closes, and who bought the goods hears it. It cannot be taken back.",
+    "askWho": "Somebody who looks after claims says it.",
+    "yes": "Yes, for {number}",
+    "which": "Which claim",
+    "done": "Claim {number} is closed with this credit note.",
+    "doneMatched": "This credit note belongs to claim {number}, which was closed before.",
+    "failed": "It did not work. Look again: the claim or the credit note changed meanwhile."
+  },
   "refusal": {
+    "CREDIT_NOTE_NOT_PAID": "A credit note is not paid: it comes off what we pay.",
+    "WITH_ITS_INVOICE": "It was taken off when its invoice was paid: take that payment back, and it is open again.",
+    "NOT_PAID": "It is not paid: there is nothing to take back.",
+    "BANK_LINE": "The bank says it is paid: take the bank's line back first.",
     "NOT_RECEIVED": "Only a received invoice is approved.",
     "OWN_INVOICE": "You entered this invoice, so someone else approves it.",
+    "OWN_MAPPING": "You said which order it is for, or that it has none, so someone else approves it.",
     "NO_LINES": "The invoice has no lines: add them from its PDF first.",
     "NOT_MATCHED": "Map every goods or subcontract line to its order (or mark it as an invoice without PO) first.",
     "WAITING_GOODS": "The goods invoiced have not all arrived yet: approve it once they are received, or accept each difference in words.",

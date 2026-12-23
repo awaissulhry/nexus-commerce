@@ -1,13 +1,33 @@
 import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
-import { answerHeld, decidedForPartyPageWords, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
+import { answerHeld, decidedForPartyPageWords, DESIGN_CHANGED_WORDS, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../core/command'
 import { sameWords, type ApprovalContent, type Fact } from './adapter'
+import { openAboutBefore } from './picture-before'
 import { adapterOf } from './records'
 import { filesOf, refOf, type PartnerRow } from './store'
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // F-PR-16, fix-pr-10
+
+/**
+ * Why the record itself takes no answer now: it moved on (its adapter's rule), or its design is another one since the question. ONE rule for the page, the
+ * list, the chat, the link and the answer. Read as the tenant's system.
+ */
+export async function recordHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0], locale: ApprovalLocale): Promise<{ readonly words: string | null; readonly changed: boolean }> {
+  const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
+  const words = adapter?.answerHeld ? await adapter.answerHeld(client, refOf(row), locale) : null
+  if (words !== null) return { words, changed: false }
+  const changed = (await openAboutBefore(client, [row])).size > 0
+  return { words: changed ? DESIGN_CHANGED_WORDS[locale] : null, changed }
+}
+
+/** The same for the office's own door ("the customer said yes"): what the office does about it, under a code of its own, so that the page says it in the reader's language. */
+export async function officeHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0]): Promise<{ readonly code: 'DESIGN_CHANGED' | 'HELD'; readonly message: string } | null> {
+  const { words, changed } = await recordHeldOf(client, row, 'en')
+  if (changed) return { code: 'DESIGN_CHANGED', message: 'The design was changed since this question. Ask the customer again.' }
+  return words ? { code: 'HELD', message: words } : null
+}
 
 /**
  * What a partner reads of one request (B-W2b-184; design links.approve: what we ask, the kind's own panel — revised order
@@ -33,7 +53,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     const content: ApprovalContent = adapter ? await adapter.content(client, ref, locale) : { facts: [], revisedOrder: null }
     const company = await client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
     const files = await filesOf(client, row.id)
-    const recordHeld = status === 'OPEN' && adapter?.answerHeld ? await adapter.answerHeld(client, ref, locale) : null
+    const { words: recordHeld, changed } = status === 'OPEN' ? await recordHeldOf(client, row, locale) : { words: null, changed: false }
     // ---- F-PR-16 (B-TH-303's rule, the same as the party's tasks: platform/portal/tasks/partner-label.ts): the party reads its own
     // order and quote numbers ("#12 · revision 2"), never the office's shared series — in the record's words, the facts, the revised
     // order and why it is held. Only this request's party's rows are read. The office's reads (office.ts) keep the office's numbers.
@@ -51,6 +71,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       company,
       files,
       recordHeld: recordHeld === null ? null : refs.own(recordHeld),
+      changed,
       // gh-s1-walk2-order (E16, S5's walk 2): the question too — "…the design of order SO-2026-0001" read "#16" everywhere else.
       question: refs.own(questionIn(row.question, locale)), // the app's own question, and a design's in both languages: the reader's own
     }
@@ -112,6 +133,8 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     files: facts.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     /** What the person may answer now; `held` says why not (answered, withdrawn, expired before, the record moved on; past the due day it still answers, late). */
     may: { answer: held === null, withChanges: held === null && KIND_RULES[kind].withChanges, held },
+    /** The order has another design since it was asked: nobody answers this one, a new question comes. */
+    changed: facts.changed,
     locale,
   }
 }

@@ -2,8 +2,9 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CircleAlert } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import { withUnit } from '../../../../../_shared/stock/model'
@@ -14,9 +15,9 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
 import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
-import type { PrintPreview, PrintProblem } from '../api'
+import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf, saidOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -28,13 +29,20 @@ export interface StartAsksModel {
   readonly preview: PrintPreview
   readonly answers: StartAnswers
   /** The missing materials by name; null: being read, or not to be read. */
-  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[] } | null
+  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[]; /** Ordered in a leather its list does not follow. */ readonly leathers?: MaterialsRead['leathers'] } | null
   /** The company's path, for the places where a point is solved; null: no link. */
   readonly prefix: string | null
+  /** The drawing is on its way to the printer. */
+  readonly drawingBusy?: boolean
 }
+/** Who may not open the order's files cannot print them either: the tick stays. */
+export const opensDrawing = (drawing: PrintPreview['drawing']): boolean => drawing !== null && drawing.files.every((file) => file.name !== null)
+
 export interface StartAsksActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
+  /** "Print the drawing" beside the approved drawing that no page of the order shows. */
+  readonly onDrawing?: () => void
   /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
   readonly labelAct?: (styleId: string) => ReactNode
 }
@@ -57,7 +65,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
     // Words the server has in both languages win.
-    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
+    const words = saidOf(problem, locale)
+    if (words !== null) return words
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }
@@ -119,8 +128,9 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             key={ask.key}
             done={done}
             title={t(`start.ask.${ask.key}`)}
-            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[(preview.drawing?.files ?? []).flatMap((file) => file.name ?? []).join(', '), t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
+            {...(ask.key === 'DRAWING' && actions?.onDrawing && opensDrawing(preview.drawing) ? { aside: <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button> } : {})}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' || ask.key === 'DESIGN' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}
@@ -129,6 +139,17 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>
       ) : null}
+      {(materials?.leathers ?? []).map((leather) => {
+        const name = leather.nameI18n?.[locale] ?? leather.name
+        return (
+          <Banner key={`${leather.styleId}:${leather.name}`} tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={leather.cut.length > 0 ? t('start.leather.title', { leather: name, cut: leather.cut.join(', ') }) : t('start.leather.none', { leather: name })}>
+            <p>
+              {t('start.leather.line', { lines: t('start.material.lines', { count: leather.lines.length, lines: leather.lines.join(', ') }) })}{' '}
+              {prefix ? <Link href={`${prefix}/products/styles/${encodeURIComponent(leather.styleId)}?tab=made`}>{t('start.leather.open')}</Link> : null}
+            </p>
+          </Banner>
+        )
+      })}
       {good.length > 0 || noList || onlyNamed ? (
         <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
           {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}

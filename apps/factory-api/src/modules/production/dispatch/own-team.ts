@@ -4,6 +4,7 @@ import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { basketPlacesOf } from '../baskets/board-store'
+import { atTheCheck, checksOf, qualitySteps } from '../baskets/named-checks'
 import { basketScopesOf, basketTeamsOf } from '../baskets/store'
 import { leaderTeam } from '../baskets/team'
 import { systemView } from '../scans/access'
@@ -22,7 +23,9 @@ import { giveDaysOf, givesToday, todayAt } from './gives'
  *   - the team the caller leads today at the device's site (baskets/team leaderTeam);
  *   - each basket's teams (baskets/store basketTeamsOf: the basket read's one rule) and its order's floor restriction;
  *   - whether the caller was given the basket today (a restricted basket given to the leader is inside their need to know);
- *   - whether the person the act is for is in the caller's team today, or in another one (TeamMember).
+ *   - whether the person the act is for is in the caller's team today, or in another one (TeamMember); not asked of somebody who checks and
+ *     releases, for baskets that stand at their final check, nor for the whole quality step given to who does its checks (Quality is nobody's team).
+ * A step given while no basket stands there yet is judged on all baskets of its work order: another team's restricted order stays refused.
  * A restricted basket of another team refuses at once (409 `refusal/RESTRICTED_OTHER_TEAM`); the warnings come back for the act's
  * command to pass with its other checks in ONE go (platform/overrides passChecks: the audit rows carry `overridden`). The office has
  * no team of its own: none for it (its rights and the brand wall check it, as before).
@@ -50,6 +53,22 @@ async function teamsOfPerson(db: Reader, workerId: string, day: Date): Promise<s
   return (await db.teamMember.findMany({ where: { employeeId: worker.employeeId, since: { lte: day }, OR: [{ until: null }, { until: { gte: day } }] }, select: { teamId: true } })).map((row) => row.teamId)
 }
 
+async function checksOnly(db: Reader, floor: FloorContext, baskets: readonly { readonly bundleId: string; readonly operationId: string | null }[], personId: string): Promise<boolean> {
+  if ((await atTheCheck(db, baskets)).size !== baskets.length) return false
+  const site = await db.site.findUnique({ where: { id: floor.siteId }, select: { companyId: true } })
+  return site !== null && (await checksOf(db, { tenantId: floor.tenantId, companyId: site.companyId, siteId: floor.siteId }, personId)).final
+}
+
+/** Whether every step given whole is a quality step, and the person does the checks there or on the line. */
+async function stepsForChecks(db: Reader, floor: FloorContext, steps: readonly WholeStep[], personId: string): Promise<boolean> {
+  const ids = [...new Set(steps.map((step) => step.operationId))]
+  if (ids.length === 0 || (await qualitySteps(db, ids)).size !== ids.length) return false
+  const site = await db.site.findUnique({ where: { id: floor.siteId }, select: { companyId: true } })
+  if (site === null) return false
+  const does = await checksOf(db, { tenantId: floor.tenantId, companyId: site.companyId, siteId: floor.siteId }, personId)
+  return does.final || does.inLine
+}
+
 /** The own-team warnings of a floor team leader's hand act (see the file's head); refuses another team's restricted basket. */
 export async function ownTeamChecks(caller: CommandCaller, context: DispatchContext, input: OwnTeamInput): Promise<readonly CheckResult[]> {
   if (context.audience !== 'floor') return []
@@ -65,7 +84,9 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
     const bundles = ids.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, workOrderId: true, workOrderSizeId: true } })
     const places = await basketPlacesOf(db, bundles.map((bundle) => bundle.id))
     // A whole-step act touches the baskets standing at that step now.
-    const touched = bundles.filter((bundle) => named.includes(bundle.id) || steps.some((step) => step.workOrderId === bundle.workOrderId && places.get(bundle.id)?.operationId === step.operationId))
+    const standing = bundles.filter((bundle) => named.includes(bundle.id) || steps.some((step) => step.workOrderId === bundle.workOrderId && places.get(bundle.id)?.operationId === step.operationId))
+    // None stands there yet: the work order's own baskets say whose it is.
+    const touched = standing.length > 0 ? standing : bundles
     const scopes = await basketScopesOf(db, touched)
     const mine = await givesToday(db, floor.siteId, await giveDaysOf(db, floor.siteId, now), floor.actorId)
     const baskets = touched.map((bundle) => {
@@ -75,7 +96,14 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
     })
     // The leader giving themself work is never another team's person.
     const theirTeams = input.personId === null || input.personId === floor.actorId ? [] : await teamsOfPerson(db, input.personId, dayColumn(today))
-    const person = input.personId === null || input.personId === floor.actorId ? null : { inTeam: team !== null && theirTeams.includes(team.id), inOtherTeam: theirTeams.some((id) => id !== team?.id) }
+    // The final check is nobody's team's (baskets/read.ts): naming who checks, for baskets that stand at their check, is no loan from another team.
+    const forCheck =
+      input.personId !== null &&
+      theirTeams.length > 0 &&
+      (named.length === 0
+        ? await stepsForChecks(db, floor, steps, input.personId)
+        : touched.length > 0 && (await checksOnly(db, floor, touched.map((bundle) => ({ bundleId: bundle.id, operationId: places.get(bundle.id)?.operationId ?? null })), input.personId)))
+    const person = input.personId === null || input.personId === floor.actorId || forCheck ? null : { inTeam: team !== null && theirTeams.includes(team.id), inOtherTeam: theirTeams.some((id) => id !== team?.id) }
     return ownTeamOf({ leaderTeamId: team?.id ?? null, baskets, person })
   })
   if (outcome.refusal) refuse(outcome.refusal)

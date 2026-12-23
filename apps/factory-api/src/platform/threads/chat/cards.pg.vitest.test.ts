@@ -182,7 +182,7 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     await gone(id)
   })
 
-  it('the order got another picture while the question was open: the office reads that the yes was for the picture before', async () => {
+  it('the order got another picture while the question was open: the customer can not say yes to it any more, and the office reads why', async () => {
     const picture = (name: string) => storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: name, contentType: 'image/png', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'] })
     const [asked, other] = [await picture('Made-up first.png'), await picture('Made-up second.png')]
     const show = (id: string) => planted(h, [{ sql: `UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = $3 WHERE id = $1`, values: [order, id, h.clock.now()] }])
@@ -190,10 +190,26 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     const copy = await fileOf(id)
     await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [copy.id, asked.id] }])
     const before = async () => (await officeRequest(officeAs(h, world, world.office.owner, everywhere([...OWNER, 'partners.approvals.view', 'orders.view'])) as never, id)).request.pictureBefore
+    const mine = async () => {
+      const [list, page] = [await buyer.get('/portal/approvals'), await buyer.get(`/portal/approvals/${id}`)]
+      const row = (list.body.items as { id: string; version: number; changed: boolean; may: { answer: boolean } }[]).find((one) => one.id === id)!
+      return { version: row.version, row: [row.changed, row.may.answer], page: [page.body.changed, page.body.may.answer, page.body.may.held], card: (await cardsOf(buyer)).some((card) => card.requests.some((request) => request.id === id)) }
+    }
     await show(asked.id)
     expect(await before()).toBe(false)
+    expect(await mine()).toMatchObject({ row: [false, true], page: [false, true, null], card: true })
     await show(other.id)
     expect(await before()).toBe(true)
+    const now = await mine()
+    expect(now).toMatchObject({ row: [true, false], page: [true, false, expect.stringMatching(/This design was changed since|Questa grafica è cambiata/)], card: false })
+    // A page that was open before the change: the yes is refused in the same words, and nothing waits.
+    const late = await yes(buyer, [{ id, version: now.version }])
+    expect(late.rows).toEqual([expect.objectContaining({ held: false, refusal: expect.objectContaining({ message: now.page[2] }) })])
+    expect((await statusOf(id)).status).toBe('OPEN')
+    // The first picture again: it is the one they were asked about, and they can say yes.
+    await show(asked.id)
+    expect(await mine()).toMatchObject({ row: [false, true], page: [false, true, null], card: true })
+    await show(other.id)
     await planted(h, [{ sql: `UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL WHERE id = $1`, values: [order] }])
     await gone(id)
   })

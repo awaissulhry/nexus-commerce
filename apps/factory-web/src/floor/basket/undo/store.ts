@@ -64,6 +64,10 @@ export type UndoEntry =
       /** One basket given: the row that holds it now, and the basket. */
       readonly assignment?: { readonly id: string; readonly version: number }
       readonly bundleId?: string
+      /** The give named the whole step, no basket: it is taken back whole. */
+      readonly wholeStep?: boolean
+      /** What the bar calls it when it is no basket: a work order's number, never cut down to a basket's name. */
+      readonly called?: string
       /** S5 N25: a whole order given: its history group (ONE Undo takes every basket back) and how many baskets went. */
       readonly group?: { readonly id: string; readonly count: number; /** The baskets' names, for an Undo that leaves one. */ readonly names?: Readonly<Record<string, string>> }
       /** Baskets shared out to several people in one press: the bar says how many, no name. */

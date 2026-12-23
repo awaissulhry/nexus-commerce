@@ -13,6 +13,7 @@ import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/facto
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { printsByItself } from '../../../platform/print/rules'
 import { basketPicturesOf } from '../../production/baskets/pictures'
 import { filePictures, linePictureKey, portalLinePictureFiles } from '../../product/images/small-pictures'
 import { departmentLooks, hereOfDevice } from '../../production/baskets/store'
@@ -309,7 +310,7 @@ export async function phoneBox(callers: PackCallers, shipmentId: string): Promis
       baskets: known,
       noCard: shipment.status === 'DRAFT' ? await piecesWithoutCard(db, shipment, known) : [],
       points: shipment.status === 'DRAFT' && (await pointsOpen(db, shipment)),
-      note: { needed: shipment.ddtRequired, number: documents.ddt?.number ?? null, printable: documents.ddt?.fileId != null && settings?.documentPrinterId != null, who: who(SHIPPING_DDT_ISSUE, placeOf(shipment)) },
+      note: { needed: shipment.ddtRequired, number: documents.ddt?.number ?? null, printable: documents.ddt?.fileId != null && settings?.documentPrinterId != null && printsByItself(await db.printer.findUniqueOrThrow({ where: { id: settings.documentPrinterId }, select: { mode: true } })), who: who(SHIPPING_DDT_ISSUE, placeOf(shipment)) },
       sends: who(SHIPPING_MANAGE, placeOf(shipment)),
       courierNumber: { value: shipment.manualTrackingNumber ?? shipment.parcels.find((parcel) => parcel.trackingNumber !== null)?.trackingNumber ?? null, scannable: scannable(shipment, documents.ddt ? 1 : 0) },
       courierLabels: labelled.length === 0 ? null : { boxes: labelled.length, test: labelled.some((parcel) => isTestLabel(parcel.carrierParcelId)), printable: settings?.labelPrinterId != null },

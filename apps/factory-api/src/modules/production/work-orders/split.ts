@@ -70,7 +70,7 @@ async function belowCut(db: Parameters<typeof cutCellsOf>[0], tenantId: string, 
     const cell = byId.get(ask.cellId)
     const floor = cell ? (cut.get(cell.id) ?? 0) : 0
     if (!cell || floor === 0 || cell.quantity - ask.quantity >= floor) return []
-    return [{ path: `body/cells/${index}/quantity`, message: `${cellLabel(cell)}: ${floor} piece(s) are already cut and stay on this work order; move at most ${cell.quantity - floor}.` }]
+    return [{ path: `body/cells/${index}/quantity`, message: `${cellLabel(cell)}: ${floor} piece(s) are already in the works and stay on this work order; move at most ${cell.quantity - floor}.` }]
   })
 }
 

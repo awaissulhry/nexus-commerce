@@ -15,7 +15,11 @@ const orderParams = input({ orderId: id() })
 
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code;
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional(), /** Of a line made to one person's measures: for whom, by name; only for a reader of measurements. */ who: z.string().optional() })
+
+/** `name`: only for who may open the order's files. */
+const drawing = output({ files: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string() })), printedAt: instant().nullable() })
+export const printDrawingContract = defineContract({ params: orderParams, body: z.strictObject({ fileIds: z.array(id()).min(1).max(100).optional() }), response: { 200: drawing } })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,
@@ -66,8 +70,10 @@ export const printStartPreviewContract = defineContract({
       teams: z.array(output({ name: z.string(), inCharge: z.boolean() })),
       /** The files the floor gets with this print, and what stays in the office (`stays`: why). `name`: only for who may open the order's files. */
       floorFiles: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(id()), stays: z.enum(['PRICES', 'OTHER']).nullable() })),
+      /** The approved drawing of the whole order, when a product has no page of its own: one press prints it (./drawing.ts). */
+      drawing: drawing.nullable(),
       designWaits: z.boolean(),
-      /** The customer said yes to the picture before this one. */
+      /** The customer was asked about the picture before this one, with a yes or without one. */
       designBefore: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
@@ -93,6 +99,8 @@ export const materialsAtPrintContract = defineContract({
       ),
       /** On its list and not counted for orders (planning/counted). */
       notCounted: z.array(output({ id: id(), name: z.string() })),
+      /** Ordered in a leather its list of materials does not follow: `cut` is what is cut instead (none: the list has no leather). */
+      leathers: z.array(output({ styleId: id(), name: z.string(), nameI18n: z.record(z.string(), z.string()).nullable(), cut: z.array(z.string()), lines: z.array(z.number().int()) })),
     }),
   },
 })

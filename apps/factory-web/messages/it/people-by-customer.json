@@ -49,6 +49,7 @@
   },
   "refused": {
     "forbidden": "Solo il titolare e un amministratore lo cambiano.",
+    "moneyFurther": "Non concesso: questa persona vede i soldi solo per alcuni clienti, aziende o sedi, e questo permesso vale per tutti. Concedilo dalla sua pagina, limitato allo stesso modo.",
     "stale": "Qualcuno lo ha cambiato nel frattempo. Leggi di nuovo la pagina.",
     "gone": "Questa persona o questo cliente non c’è più.",
     "offline": "Non è stato possibile raggiungere la fabbrica. Riprova.",

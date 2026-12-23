@@ -31,6 +31,12 @@ describe('partner e-mail settings (B-W2b-167, COL-063)', () => {
     expect(frequencyOf('MESSAGES', stored)).toBe('INSTANT')
     expect(frequencyOf('DOCUMENTS', stored)).toBe('DAILY')
     expect(frequencyOf('MESSAGES', new Map([['MESSAGES', 'DAILY']]))).toBe('DAILY')
+    // The accountant hears of a month that was handed over at once; what they choose themselves wins.
+    expect(frequencyOf('DOCUMENTS', stored, true)).toBe('INSTANT')
+    expect(frequencyOf('DATES', stored, true)).toBe('WEEKLY')
+    expect(frequencyOf('REMINDERS', stored, true)).toBe('DAILY')
+    expect(frequencyOf('DOCUMENTS', rowsOfChange({ nonEssential: 'OFF' }), true)).toBe('OFF')
+    expect(settingsOf(stored, true).find((entry) => entry.topic === 'DOCUMENTS')).toEqual({ topic: 'DOCUMENTS', frequency: 'INSTANT', locked: false, stored: false })
     expect(frequencyOf('MESSAGES', rowsOfChange({ nonEssential: 'OFF' }))).toBe('OFF')
     expect(settingsOf(stored).find((entry) => entry.topic === 'MESSAGES')).toEqual({ topic: 'MESSAGES', frequency: 'INSTANT', locked: false, stored: false })
     expect(settingsOf(stored).find((entry) => entry.topic === 'SHIPPED')).toEqual({ topic: 'SHIPPED', frequency: 'INSTANT', locked: true, stored: false })
@@ -60,6 +66,15 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     }
     expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Confirm order PO-1')
     expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Confermate l'ordine PO-1 (entro il 5 nov)")
+  })
+
+  it('tells the accountant which month was handed over, and in which export it changed', () => {
+    const said = (messageKey: string, recordLabel: string, params: Record<string, unknown>, locale: 'it' | 'en') => partnerSentence({ messageKey, recordLabel, params }, locale, 'Factory Spa')
+    expect(said('portal.accounting.ready', 'October 2026', {}, 'en')).toBe('October 2026 is ready: the accounting files of Factory Spa')
+    expect(said('portal.accounting.ready', 'ottobre 2026', {}, 'it')).toBe('È pronto ottobre 2026: i file contabili di Factory Spa')
+    expect(said('portal.accounting.changed', 'October 2026', { number: 'EXP-2026-0014' }, 'en')).toBe('Something changed in October 2026: the new files of Factory Spa are in EXP-2026-0014')
+    expect(said('portal.accounting.changed', 'ottobre 2026', { number: 'EXP-2026-0014' }, 'it')).toBe('Qualcosa è cambiato in ottobre 2026: i nuovi file di Factory Spa sono in EXP-2026-0014')
+    expect(said('portal.accounting.more', 'October 2026', { number: 'EXP-2026-0014' }, 'en')).toBe('There are more files for October 2026: Factory Spa added them in EXP-2026-0014')
   })
 
   // Next round PR-6 (D5): "Reminder: Accept quote — (by 13 Nov)" — the API labels a record with no number of its own "—"; the bell
@@ -122,6 +137,10 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(one.text).toContain('Manage e-mails: https://web.example/p/P0001?dialog=email-settings')
     expect(one.text).toContain('https://web.example/p/unsubscribe#token=pu1.')
     expect(one.text).toContain('Order, delivery and invoice mail keeps coming')
+    // The accountant has no orders: their mail says nothing of them, and the two links stay.
+    const theirs = composeNotificationMail({ recipientName: 'Anna', item, links, footer, locale: 'en', guest: true })
+    expect(`${theirs.text}${theirs.html}`).not.toContain('needed to run your orders')
+    expect(theirs.text).toContain('Unsubscribe from non-essential mail: https://web.example/p/unsubscribe#token=pu1.')
     expect(one.html).toContain('&lt;Factory&gt;')
     expect(one.html).not.toContain('<Factory>')
     const digest = composeDigestMail({ recipientName: 'Anna', company: 'Factory Spa', weekly: false, items: [item, item], more: 3, links, footer, locale: 'it' })

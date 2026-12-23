@@ -160,6 +160,7 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
                 <td>
                   <b>{[line.item.name, line.colour?.name].filter(Boolean).join(', ')}</b>
                   <span className="fw-bn-hint">{whatFor(line, t)}</span>
+                  {line.replacement ? <span className="fw-bn-warn">{line.replacement.supplier ? t('window.replacement', { supplier: line.replacement.supplier }) : t('window.replacementHidden')}</span> : null}
                 </td>
                 <td className="fw-bn-num" data-label={t('col.howMany')}>
                   <span className="fw-bn-amount">

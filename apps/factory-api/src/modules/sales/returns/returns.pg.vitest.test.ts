@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { newId } from '@nexus/factory-domain/core/ids'
 // B-CP-011: the Owner's grants, from his template.
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
@@ -209,7 +210,8 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_ITEM' }] }, 201)
     rma2 = made.return
     const line = rma2.lines[0]
-    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: false })
+    // Billed without a product: it counts as a protective garment until somebody says it.
+    expect(line).toMatchObject({ invoice: { number: 'FT-2026-00001' }, ppe: true, asksWhich: true })
     // B-CP-011: the value is a price: the Owner reads it; Sales' answer holds none.
     expect(line).not.toHaveProperty('receivedValue')
     expect((await recordOf(rma2.id, 'owner')).lines[0].receivedValue).toBe(0)
@@ -288,8 +290,15 @@ describe('the dock: find, receive with photos, grade (LOG-114, QHS-117)', () => 
     const [line] = await admin(`SELECT "inspectedById", "inspectedAt" FROM "ReturnLine" WHERE id = $1`, [rma1.lines[0].id])
     expect(line?.inspectedById).toBeTruthy()
     expect((await events('return.graded', rma1.id)).length).toBe(1)
+    // A grade is put right while the line is not decided: the new one stands, and the history keeps both.
+    const wrong = await ok('dock', 'POST', `/sales/returns/${rma1.id}/grades`, { version: graded.return.version, lines: [{ lineId: rma1.lines[0].id, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
+    expect(wrong.return.lines[0]).toMatchObject({ grade: 'LIKE_NEW', cause: null })
+    const right = await ok('dock', 'POST', `/sales/returns/${rma1.id}/grades`, { version: wrong.return.version, lines: [{ lineId: rma1.lines[0].id, grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'Zip tape torn out of the left front seam.' }] })
+    expect(right.return.lines[0]).toMatchObject({ grade: 'DAMAGED', cause: 'OUR_DEFECT', suggestedOutcome: 'REPAIR' })
+    const kept = await admin(`SELECT before->>'grade' AS b, after->>'grade' AS a FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.gradeLine' ORDER BY at, id`, [rma1.lines[0].id])
+    expect(kept).toEqual([{ b: null, a: 'DAMAGED' }, { b: 'DAMAGED', a: 'LIKE_NEW' }, { b: 'LIKE_NEW', a: 'DAMAGED' }])
     // The floor decides nothing.
-    expect((await refused('dock', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: graded.return.version, lines: [{ lineId: rma1.lines[0].id, disposition: 'REPAIR' }] }, 403)).code).toBe('forbidden')
+    expect((await refused('dock', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: right.return.version, lines: [{ lineId: rma1.lines[0].id, disposition: 'REPAIR' }] }, 403)).code).toBe('forbidden')
   })
 })
 
@@ -481,6 +490,65 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     const line10 = added.return.lines.find((line: Json) => line.seq === 10)
     await ok('sales', 'PATCH', `/sales/returns/${made.return.id}/lines/${line10.id}`, { version: added.return.version, reasonCode: 'DEFECT', reasonNote: 'The armour pocket tore at the shoulder seam.' })
     expect(await read()).toMatchObject({ shipmentIds: [shipments['52'], shipments['54']], version: 2 })
+  })
+
+  it('what the inspector wrote stays on the return: the register entry has the finding by its name, the NCR has the note beside the link, not in the words it prints', async () => {
+    await force(`UPDATE "ShipmentLine" SET quantity = 5 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'Too small.' }] }, 201)
+    expect(made.registerEntries).toEqual([])
+    const lineId = made.return.lines[0].id as string
+    const received = await ok('sales', 'POST', `/sales/returns/${made.return.id}/receipts`, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId, quantity: 1 }] }, 201)
+    const graded = await ok('sales', 'POST', `/sales/returns/${made.return.id}/grades`, { version: received.return.version, lines: [{ lineId, grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'MADE-UP remark: the seam of line 4 again.' }] })
+    const { prefill } = await ok('owner', 'GET', `/quality/ncr/prefill?recordType=ReturnLine&recordId=${lineId}`)
+    expect(prefill).toMatchObject({ description: 'Too small.' })
+    const ncr = (await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: lineId }, severity: 'MAJOR' }, 201)).record
+    expect(ncr.ncr.description).toBe('Too small.')
+    expect(ncr.links).toContainEqual(expect.objectContaining({ recordType: 'ReturnAuthorisation', note: 'Line 10: MADE-UP remark: the seam of line 4 again.' }))
+    const decided = await ok('sales', 'POST', `/sales/returns/${made.return.id}/decisions`, { version: graded.return.version, lines: [{ lineId, disposition: 'REPAIR', goodsOutcome: 'REPAIR' }] })
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [decided.registerEntries[0].entryId])
+    expect(entry!.description).toMatch(/line 10: .*found our defect at the inspection\. The customer: Too small\.$/)
+    expect(entry!.description).not.toContain('MADE-UP')
+
+    // The notice to an authority says the finding, never what the customer said.
+    await force(`INSERT INTO "MarketProfile" (id, "tenantId", code, name, "docLanguages") VALUES ($1, $2, 'NL', 'Netherlands', '{en,it}')`, [newId(), T])
+    const { notice } = await ok('owner', 'POST', `/compliance/register/${decided.registerEntries[0].entryId}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
+    expect(JSON.stringify(notice.words)).toContain('found our defect at the inspection.')
+    expect(JSON.stringify(notice.words)).not.toMatch(/The customer:|Too small/)
+    expect(notice.customerSpoke).toBe(true)
+  })
+
+  it('an NCR of a return gives the register its finding, and the customer’s words behind their mark; what the office wrote itself stays', async () => {
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'It pulls at the back.' }] }, 201)
+    let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
+    expect(record.ncr.description).toBe('It pulls at the back.')
+    ;({ record } = await ok('owner', 'PATCH', `/quality/ncr/${record.ncr.id}`, { version: record.ncr.version, description: 'It pulls at the back.\nThe back panel is 2 cm short.' }))
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
+    expect(entry!.description).toBe(`Nonconformance ${record.ncr.number}: ${record.ncr.title}. The back panel is 2 cm short. The customer: It pulls at the back.`)
+
+    // A few words of theirs between two of ours stay in the finding: then the draft for an authority says that a customer spoke here.
+    ;({ record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201))
+    ;({ record } = await ok('owner', 'PATCH', `/quality/ncr/${record.ncr.id}`, { version: record.ncr.version, description: 'Seam open. It pulls. Lot 4.' }))
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const { notice } = await ok('owner', 'POST', `/compliance/register/${record.register.id}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
+    expect(JSON.stringify(notice.words)).not.toContain('The customer:')
+    expect(notice.customerSpoke).toBe(true)
+  })
+
+  it('a free row that is linked is named by the garment that was sold; what the customer typed stands behind their mark', async () => {
+    const TYPED = 'my old red one with the open zip'
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ kind: 'FREE', description: TYPED, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'The zip opened.' }] }, 201)
+    const linked = await ok('sales', 'POST', `/sales/returns/${made.return.id}/lines/${made.return.lines[0].id}/link`, { version: made.return.version, salesOrderLineId: RED_LINE, size: '52' })
+    // The row keeps the customer's words, on the return.
+    expect(linked.return.lines[0].description).toBe(TYPED)
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE "sourceType" = 'ReturnAuthorisation' AND "sourceId" = $1`, [made.return.id])
+    expect(entry!.description).toMatch(new RegExp(`^Return ${made.return.number} line 10: .*size 52, returned for defect\\. The customer: ${TYPED} The customer: The zip opened\\.$`))
+    expect(withoutCustomerWords(entry!.description, [TYPED, 'The zip opened.'])).toMatch(/returned for defect\.$/)
+    // An NCR of it is named so too: the words the customer typed go behind the mark.
+    let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const [other] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
+    expect(withoutCustomerWords(other!.description, [])).toMatch(new RegExp(`^Nonconformance ${record.ncr.number}: Returned: .*, size 52\\.$`))
   })
 })
 

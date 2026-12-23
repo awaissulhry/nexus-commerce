@@ -19,8 +19,8 @@
       "hint": "Il fascio da cui è tagliato, cucito o fatto il primo capo."
     },
     "cutting": {
-      "label": "Scansiona un fascio del materasso",
-      "hint": "I suoi pezzi si controllano sul modello."
+      "label": "Scansiona un fascio del materasso o il foglio dell'ordine di lavoro",
+      "hint": "I pezzi si controllano sul modello. Se non c'è ancora un fascio: il numero dell'ordine di lavoro."
     },
     "eol": {
       "label": "Scansiona il fascio a fine linea",
@@ -297,6 +297,10 @@
     "NEXT_REPORTED": {
       "message": "L'operazione successiva ha già preso il fascio.",
       "fix": "Chiedi al tuo capo squadra di aprire la rilavorazione."
+    },
+    "NAMED_ONLY": {
+      "message": "Ordine riservato: lo controlla solo chi il capo squadra ha scelto oggi.",
+      "fix": "Chiedi al capo squadra: ti sceglie con un tocco dalla sua pagina. Poi aprilo di nuovo."
     }
   },
   "colourWord": {

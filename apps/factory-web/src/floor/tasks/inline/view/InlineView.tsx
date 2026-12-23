@@ -18,12 +18,13 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { TaskProblem } from '../../shared/task-api'
 import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway' // owr-ov-c54web (C54)
+import { OnlyNamed } from '../../shared/view/OnlyNamed'
 import { ListFooter, ProblemState, TaskCard, TaskLine, Ticks, type PinProblem, type TickState } from '../../shared/view/TaskParts'
 import { MeasureStep as SharedMeasureStep } from '../../shared/view/MeasureStep'
 import { tilesOf, type PickerReason } from '../../reasons/model'
 import { glyphOf } from '../../reasons/view/ReasonPicker'
 import type { BundleCard } from '../../scans/model'
-import type { CheckRecord, CheckRow, LineDhu, RovingBoard, RovingTile, StageDefect } from '../api'
+import type { CheckRecord, CheckRow, LineDhu, RovingBoard, RovingTile, ScannedOrder, StageDefect } from '../api'
 import {
   approveHeld,
   checkWords,
@@ -76,7 +77,7 @@ export type ScanKind = Exclude<InlineKind, 'ROVING'>
 
 export type InlineStep =
   | { readonly kind: 'noPermission' }
-  | { readonly kind: 'kinds'; readonly open: readonly CheckRow[] | null }
+  | { readonly kind: 'kinds'; readonly open: readonly CheckRow[] | null; /** Restricted orders this person is not named for: a number, never which. */ readonly onlyNamed?: number }
   | { readonly kind: 'scan'; readonly check: ScanKind; readonly wrong?: { readonly why: 'notBundle' | 'notFound' | 'notOnTablet' | 'otherFactory' | 'typo'; readonly code: string } | null }
   | { readonly kind: 'loading'; readonly code: string }
   | { readonly kind: 'fpOperation'; readonly card: BundleCard }
@@ -92,7 +93,7 @@ export type InlineStep =
     }
   | { readonly kind: 'fpSign'; readonly record: CheckRecord; readonly outcome: 'APPROVED' | 'REJECTED'; readonly busy?: boolean; readonly pin?: PinProblem }
   | { readonly kind: 'fpDone'; readonly record: CheckRecord }
-  | { readonly kind: 'cutting'; readonly card: BundleCard; readonly draft: CuttingDraft; readonly defects: DefectList; readonly busy?: boolean }
+  | { readonly kind: 'cutting'; /** The bundle scanned; null: the work order's own sheet. */ readonly card: BundleCard | null; readonly order?: ScannedOrder; readonly draft: CuttingDraft; readonly defects: DefectList; readonly busy?: boolean }
   | { readonly kind: 'roving'; readonly board: RovingBoard | null; readonly asOf: string | null }
   | { readonly kind: 'rovingTile'; readonly tile: RovingTile; readonly draft: RovingDraft; readonly defects: DefectList; readonly busy?: boolean }
   | { readonly kind: 'eol'; readonly card: BundleCard; readonly asOf: string | null; readonly busy?: boolean }
@@ -306,7 +307,8 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
               })}
             </FloorTileGrid>
           </section>
-          <FirstPieceRows rows={step.open} t={t} time={time} send={send} />
+          <OnlyNamed count={step.onlyNamed} />
+          {step.onlyNamed && step.open?.length === 0 ? null : <FirstPieceRows rows={step.open} t={t} time={time} send={send} />}
         </>
       )
       break
@@ -460,7 +462,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
     }
 
     case 'cutting': {
-      const { card, draft } = step
+      const { card, order, draft } = step
       const rejected = Math.min(draft.rejected, draft.pieces)
       const busyWords = !online ? t('kindHeld.online') : step.busy ? t('busy') : null
       actions = [
@@ -473,8 +475,8 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
         <>
           <div className="fw-task-split">
             <div className="fw-floor-stack">
-              <BundleCardFacts card={card} t={t} number={number} />
-              <QuantityPad label={t('cutting.pieces')} value={draft.pieces} onChange={(value) => send({ type: 'cuttingPieces', value })} min={1} max={Math.max(1, card.bundle.quantity * 20)} showPad={false} {...padWords(t)} />
+              {card ? <BundleCardFacts card={card} t={t} number={number} /> : order ? <TaskCard icon={<Scissors />} type={t('fact.workOrder')} code={order.number} id="fw-in-card" facts={order.style ? [{ label: t('fact.style'), value: order.style }] : []} /> : null}
+              <QuantityPad label={t('cutting.pieces')} value={draft.pieces} onChange={(value) => send({ type: 'cuttingPieces', value })} min={1} max={card ? Math.max(1, card.bundle.quantity * 20) : ORDER_PIECES} showPad={false} {...padWords(t)} />
             </div>
             <div className="fw-floor-stack">
               <QuantityPad label={t('cutting.rejected')} value={draft.rejected} onChange={(value) => send({ type: 'cuttingRejected', value })} min={0} max={draft.pieces} quickValues={[0]} showPad={false} {...padWords(t)} />
@@ -507,10 +509,13 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
             <p className="fw-floor-muted" aria-busy="true">
               {t('roving.loading')}
             </p>
+          ) : step.board.tiles.length === 0 && step.board.onlyNamed ? (
+            <OnlyNamed count={step.board.onlyNamed} />
           ) : step.board.tiles.length === 0 ? (
             <FloorState tone="info" icon={<TrafficCone />} title={t('roving.empty.title')} text={t('roving.empty.body')} />
           ) : (
             <section className="fw-floor-stack" aria-labelledby="fw-in-roving">
+              <OnlyNamed count={step.board.onlyNamed} />
               <h2 id="fw-in-roving" className="fw-floor-section-title">
                 {t('roving.title')}
               </h2>
@@ -744,6 +749,9 @@ function BundleCardFacts({ card, t, number, asOf, time }: { card: BundleCard; t:
   )
 }
 
+/** How many pieces can be typed for a work order's own sheet, which says no bundle's number. */
+const ORDER_PIECES = 2_000
+
 /** The site's first pieces waiting for approval: one row each, tap opens it (the list's keys in its footer). */
 function FirstPieceRows({ rows, t, time, send }: { rows: readonly CheckRow[] | null; t: Translate; time: (value: string) => string; send: (action: InlineAction) => void }) {
   if (rows === null) return null
@@ -926,14 +934,14 @@ function Notice({ notice, refusal, t }: { notice: TaskProblem | null; refusal: (
   if (notice.kind === 'refused') {
     const own = refusal(notice.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={notice}>
         {own ? `${own.message} ${own.fix}` : `${notice.message} ${notice.fix ?? ''}`.trim()}
       </TaskLine>
     )
   }
   const kind = notice.kind === 'stepUp' ? 'forbidden' : notice.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={notice}>
       {t(`problem.${kind}.title`)}
     </TaskLine>
   )

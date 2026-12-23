@@ -281,6 +281,19 @@ describe('below the minimum (SCM-281)', () => {
     expect(protector).toMatchObject({ basis: 'REORDER_POINT', minimum: '24.0000', onHand: '10.0000' })
     expect(protector.position).toBe((Number(protector.onHand) + Number(protector.onOrder) - Number(protector.reserved)).toFixed(4))
     expect(protector.below).toBe(Number(protector.position) <= 24)
+    // Ten that are bad are not there; ten that only wait for their check are.
+    const lots = async (set: string) => {
+      await admin(`SET session_replication_role = 'replica'`)
+      try {
+        await admin(`UPDATE "Lot" SET ${set} WHERE "itemId" = $1`, [A.protector])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      return (await ok('viewer', 'GET', `/inventory/low-stock?siteId=${A.siteA1}&below=false`)).rows.find((row: Json) => row.item.id === A.protector)
+    }
+    expect(await lots(`"qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault'`)).toMatchObject({ onHand: '0.0000', position: (Number(protector.position) - 10).toFixed(4) })
+    expect(await lots(`"qualityStatus" = 'QUARANTINE', "qualityNote" = NULL`)).toMatchObject({ onHand: '10.0000', position: protector.position })
+    expect(await lots(`"qualityStatus" = 'RELEASED'`)).toMatchObject({ onHand: '10.0000' })
     const liningRow = list.rows.find((row: Json) => row.item.id === A.lining)
     expect(liningRow).toMatchObject({ basis: 'MIN_MAX', minimum: '50.0000', colour: { id: A.liningGRY } })
     const below = list.rows.filter((row: Json) => row.below)

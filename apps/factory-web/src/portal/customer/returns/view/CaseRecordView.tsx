@@ -6,6 +6,7 @@ import { Banner, Card, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
 import { Button } from '@nexus/ui/primitives'
+import { sizeOnPaper } from '@nexus/factory-domain/product/styles/to-measure'
 import { FileRow, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { CaseFile, CaseDocument, ComplaintRecord, ReturnRecord } from '../api'
 import { complaintSteps, disciplineSteps, lineBySeq, returnSteps, viaKey, type RecordTab } from '../model'
@@ -190,7 +191,7 @@ function ReturnRequest({ model, record, actions }: { model: CaseRecordViewModel;
               columns={2}
               items={[
                 { label: t('request.pieces'), value: String(line.pieces) },
-                { label: t('request.size'), value: line.size ?? '—' },
+                { label: t('request.size'), value: line.size ? sizeOnPaper(line.size, locale) : '—' },
                 { label: t('request.serial'), value: line.serial ?? '—' },
                 { label: t('request.reason'), value: [line.reason.words[locale], line.reasonNote].filter(Boolean).join(': ') },
               ]}
@@ -240,6 +241,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
           <Card padded className="fw-pret-labelcard">
             <p className="fw-pret-strong">{progress.goodsDueBy ? t('status.sendBy', { date: day(progress.goodsDueBy) }) : t('status.sendBack')}</p>
             {progress.sendTo ? <p className="fw-pret-hint">{t('status.sendTo', { site: progress.sendTo })}</p> : null}
+            {progress.sendToAddress !== undefined && record.status === 'AUTHORISED' ? <p className="fw-pret-hint">{progress.sendToAddress?.[locale] ?? t('status.askAddress')}</p> : null}
             <p className="fw-pret-hint">{t('status.labelHint')}</p>
             {model.labelHref ? (
               <div className="fw-pret-buttons">
@@ -345,7 +347,7 @@ function ComplaintRequest({ model, record, actions }: { model: CaseRecordViewMod
               { label: t('request.opened'), value: at(request.opened) },
               { label: t('request.via'), value: t(viaKey(request.via)) },
               { label: t('request.item'), value: request.item.style ? `${request.item.style.code} ${request.item.style.name}` : '—' },
-              { label: t('request.size'), value: request.item.size ?? '—' },
+              { label: t('request.size'), value: request.item.size ? sizeOnPaper(request.item.size, locale) : '—' },
               { label: t('request.serial'), value: request.item.serial ?? '—' },
               { label: t('request.batch'), value: request.item.batchNumber ?? '—' },
               {

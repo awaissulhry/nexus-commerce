@@ -6,6 +6,7 @@ import { Banner, Card, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../../lib/forms/SubmitButton'
 import { PasswordInput, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -152,7 +153,7 @@ function SignInForm({ model, actions }: { model: OfficeApprovalViewModel; action
     <Card padded className="fw-ap-card">
       <h2 className="fw-ap-h2">{t('office.signIn.title')}</h2>
       <p className="fw-ap-hint">{t('office.signIn.body')}</p>
-      <form className="fw-ap-signin" noValidate onSubmit={submit} aria-busy={model.busy || undefined}>
+      <form method="post" className="fw-ap-signin" noValidate onSubmit={submit} aria-busy={model.busy || undefined}>
         {model.problem && <Banner tone="danger">{t(`office.problem.${model.problem}`)}</Banner>}
         <Field label={t('office.signIn.company')} hint={t('office.signIn.companyHint')} error={shown.company ? t(shown.company) : undefined}>
           <Input id="fw-ap-signin-company" value={company} onChange={(event) => setCompany(event.target.value)} autoComplete="organization" autoCapitalize="off" spellCheck={false} />
@@ -164,10 +165,10 @@ function SignInForm({ model, actions }: { model: OfficeApprovalViewModel; action
           <PasswordInput id="fw-ap-signin-password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
         </Field>
         <div className="fw-ap-signin-actions">
-          <Button type="submit" variant="primary" block heldReason={model.busy ? t('office.signIn.busy') : null}>
+          <SubmitButton variant="primary" block heldReason={model.busy ? t('office.signIn.busy') : null}>
             {model.busy ? <Spinner size={14} /> : null}
             {t('office.signIn.go')}
-          </Button>
+          </SubmitButton>
         </div>
         <div className="fw-ap-signin-links">
           <Button variant="link" asChild>

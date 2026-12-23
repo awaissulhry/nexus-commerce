@@ -45,7 +45,7 @@ import { mayOnThread } from '../../../platform/threads/records'
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 // B-CP-075: the lines of the customer's own kinds, their people, the parts it sends later, who saved it last.
-import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
+import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, readsPeople, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 import { customLineProblems } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { readPeople, type PersonRow } from './store'
 import { gridFieldsOf } from './store' // s2-grid
@@ -508,7 +508,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const sheetOf = sheetNamesOf(sheets, new Set(sheets.flatMap((file) => (mayOpenPriced(file, seesPrices(actor)) ? [] : [file.id]))), sheetsLocked) // s2-request-files
   const sheetLines = sheetLinesOf(stored)
   // owb- po1.3 (settle 4), the office twin of the portal's view: + each custom line's material (its "Material" choice, else its colourway).
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */ }))
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf, readsPeople(actor, scope)), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */ }))
   // ---- end B-CP-075
   const totals = draftTotals(lines.map((line) => ({ sizes: line.sizes, unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), true)
   const open = row.status === 'SENT'
@@ -1218,7 +1218,7 @@ async function passConfirmChecks(tools: CommandTools, current: RequestRow, body:
 const addressesOf = async (tx: CommandTx, current: RequestRow) => ({ partyId: current.partyId, addressIds: await addressIdsOfRequest(tx, current), because: { type: 'PortalOrderRequest', id: current.id, number: current.number } })
 
 /** The checks themselves, one for each code, and the sizes the window asks at their lines: the Confirm passes them, its look only reads them. */
-async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[]; /** The addresses the customer added that this order goes to, as they were before this yes. */ readonly newAddresses: readonly AddressShown[] }> {
+async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly planned: readonly PlannedLine[]; readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[]; /** The addresses the customer added that this order goes to, as they were before this yes. */ readonly newAddresses: readonly AddressShown[] }> {
   const { tx, now } = tools
   const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
   const problems: Issue[] = []
@@ -1236,7 +1236,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
   if (body.as === 'ORDER' && checks.every((check) => check.overridable || check.code === SIZE_NOT_NAMED)) {
     const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
     // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" names the request's own lines ("Line 2: sizes come later"), not the order's places.
-    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined && line.kind !== 'MADE_TO_MEASURE').map((line) => line.requestSeq))]
+    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined && line.kind !== 'MADE_TO_MEASURE' && line.measured !== true).map((line) => line.requestSeq))]
     if (isIssueList(order)) {
       for (const issue of order) {
         const check = kitCheckOf(issue)
@@ -1245,7 +1245,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
       }
     }
   }
-  return { checks: oneByCode(checks), sizeQuestions, problems, newAddresses }
+  return { checks: oneByCode(checks), sizeQuestions, problems, newAddresses, planned: plan.lines }
 }
 // ---- end owr-s2-ov2a
 
@@ -1313,7 +1313,7 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     // A line without its product cannot be planned: its own words above say so.
     if (held === null) throw error
     heldWords(error)
-    return { checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
+    return { planned: [], checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
   })
   // Where a line goes when it does not go with the order, in full, as the order takes it.
   const lines = await readLines(tools.tx, [current.id])

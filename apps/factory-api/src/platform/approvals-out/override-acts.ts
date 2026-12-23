@@ -15,6 +15,7 @@ import { ensureThread, writeMessage } from '../threads/threads'
 import type { RecordAdapter, RecordReverseFacts, ReverseInput } from './adapter'
 import { adapterOf } from './records'
 import { partyLocaleOf, settleInCommand } from './settle'
+import { officeHeldOf } from './page'
 import { localeOf, lockRequest, RECORD, refOf, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
 
 /**
@@ -89,10 +90,10 @@ export async function decideForPartyInCommand(
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
   // The customer pressed an answer some seconds ago and may still take it back: the own word goes first.
   if (await waitingHoldOf(tx, current.id)) refuse({ code: 'HELD', message: HOLD_REFUSALS.ANSWERING.en })
-  const adapter = adapterFor(current)
-  // The record moved on (a newer revision, decided meanwhile): nothing is decided for the party.
-  const held = adapter.answerHeld ? await adapter.answerHeld(tx, refOf(current), 'en') : null
-  if (held) refuse({ code: 'HELD', message: held })
+  adapterFor(current)
+  // The record moved on (a newer revision, decided meanwhile), or its design was changed since: nothing is decided for the party.
+  const held = await officeHeldOf(tx, current)
+  if (held) refuse(held)
   // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — passed with the reason the order carries
   // (the route's, or the second person's task's preview); the audit rows of this command keep it (`overridden`).
   await passChecks(tools, decideForChecks(kind), order.override ?? null)

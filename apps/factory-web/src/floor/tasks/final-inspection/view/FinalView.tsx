@@ -11,6 +11,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import type { TaskProblem } from '../../shared/task-api'
+import { OnlyNamed } from '../../shared/view/OnlyNamed'
 import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
@@ -150,7 +151,7 @@ export interface JobModel {
 
 export type FinalStep =
   | { kind: 'loading'; code?: string | null }
-  | { kind: 'pick'; rows: BenchRowModel[]; scanned?: { code: string; why: 'notFound' | 'notReady'; status?: string } | null }
+  | { kind: 'pick'; /** Restricted orders this person is not named for: a number, never which. */ onlyNamed?: number; rows: BenchRowModel[]; scanned?: { code: string; why: 'notFound' | 'notReady'; status?: string } | null }
   | { kind: 'gate'; order: OrderModel }
   | { kind: 'plan'; order: OrderModel; plan: Plan; field: PlanField | null; maxLot: number; picks?: readonly LotPick[]; picked?: ReadonlySet<string> }
   | { kind: 'checklist'; order: OrderModel; inspection: InspectionModel; group: ChecklistGroup; failing: string | null }
@@ -362,7 +363,8 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {step.scanned.why === 'notFound' ? t('pick.notFound', { code: step.scanned.code }) : t('pick.notReady', { code: step.scanned.code, status: statusWord(t, step.scanned.status ?? '') })}
             </TaskLine>
           ) : null}
-          {step.rows.length === 0 ? (
+          <OnlyNamed count={step.onlyNamed} />
+          {step.rows.length === 0 && step.onlyNamed ? null : step.rows.length === 0 ? (
             <FloorState tone="info" icon={<ShieldCheck />} title={t('pick.empty.title')} text={t('pick.empty.body')} />
           ) : (
             <section className="fw-floor-stack" aria-labelledby="fw-final-rows">
@@ -1044,7 +1046,7 @@ function ResultLine({ inspection, t }: { inspection: InspectionModel; t: Transla
 function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt: Translate }) {
   if (problem.kind === 'forbidden' && problem.path === 'maker') {
     return (
-      <TaskLine tone="danger" icon={<UserRoundX />} alert>
+      <TaskLine tone="danger" icon={<UserRoundX />} alert answers={problem}>
         {t('maker.made')}
       </TaskLine>
     )
@@ -1052,14 +1054,14 @@ function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt
   if (problem.kind === 'refused') {
     const own = refusalWords(t, problem.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={problem}>
         {own ? `${own.message} ${own.fix ?? ''}` : `${problem.message} ${problem.fix ?? ''}`}
       </TaskLine>
     )
   }
   const kind = problem.kind === 'stepUp' ? 'forbidden' : problem.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={problem}>
       {`${tt(`problem.${kind}.title`)}: ${tt(`problem.${kind}.body`)}`}
     </TaskLine>
   )
@@ -1067,6 +1069,7 @@ function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt
 
 /** The screen's words for a release check's code (a 409 `checks/<CODE>`), else null (the API's words show). */
 function refusalWords(t: Translate, code: string): { message: string; fix: string | null } | null {
+  if (code === 'NAMED_ONLY') return { message: t('named.message'), fix: t('named.fix') }
   const message = t(`check.${code}`)
   if (message === `check.${code}`) return null
   return { message: t('refusedCheck', { check: message }), fix: t(`fix.${code}`) }

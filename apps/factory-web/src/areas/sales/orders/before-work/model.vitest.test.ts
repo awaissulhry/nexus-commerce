@@ -19,7 +19,7 @@ const facts = (over: Partial<LineFacts> = {}): LineFacts => ({
   me: 'u-9',
   before: before('NOBODY'),
   price: price('MISSING', false),
-  pieces: { count: 2, lines: 1, open: [], sizes: [{ size: '50', count: 1 }, { size: '52', count: 1 }], sheet: null },
+  pieces: { count: 2, lines: 1, open: [], sizes: [{ size: '50', count: 1 }, { size: '52', count: 1 }], sheets: [] },
   may: { manage: true, look: true, pass: true, answer: true, draws: false },
   when: () => '22/12/2026, 10:20',
   day: (day) => day.split('-').reverse().join('/'),
@@ -90,10 +90,13 @@ describe('"Before the work starts"', () => {
     const w = beforeWordsFor('en')
     expect(line({}, 'PIECES')).toMatchObject({ ready: true, acts: [{ act: 'lines' }] })
     expect(sizesSaid(facts().pieces, w)).toBe('50 × 1 · 52 × 1')
-    const open = { count: 2, lines: 2, open: ['Row 2: Size'], sizes: [], sheet: null }
+    const open = { count: 2, lines: 2, open: ['Row 2: Size'], sizes: [], sheets: [] }
     expect(line({ pieces: open }, 'PIECES')).toMatchObject({ ready: false, mine: true, title: { key: 'pieces.open', params: { count: 1 } }, acts: [{ act: 'fill' }] })
     expect(sizesSaid(open, w)).toBe('Row 2: Size')
-    expect(line({ pieces: { ...open, sheet: 'sizes.xlsx' } }, 'PIECES').sub).toMatchObject({ key: 'pieces.sheet' })
+    expect(line({ pieces: { ...open, sheets: ['sizes.xlsx'] } }, 'PIECES').sub).toMatchObject({ key: 'pieces.sheet', params: { count: 1, files: 'sizes.xlsx' } })
+    // Every sheet that came by its name, with its person: one of two is no news of the other.
+    expect(line({ pieces: { ...open, sheets: ['a.jpg (Made-up Ada)', 'b.jpg (Made-up Bo)'] } }, 'PIECES').sub).toMatchObject({ key: 'pieces.sheet', params: { count: 2, files: 'a.jpg (Made-up Ada) · b.jpg (Made-up Bo)' } })
+    expect(line({ pieces: { ...open, sheets: Array.from({ length: 9 }, (_, at) => `${at + 1}.jpg`) } }, 'PIECES').sub?.params?.files).toBe('1.jpg · 2.jpg · 3.jpg · 4.jpg · 5.jpg · 6.jpg · + 3')
     expect(sizesSaid({ ...facts().pieces, sizes: ['44', '46', '48', '50', '52', '54', '56', '58'].map((size) => ({ size, count: 1 })) }, w)).toContain('and 2 more sizes')
   })
 

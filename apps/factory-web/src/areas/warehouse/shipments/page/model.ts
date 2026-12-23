@@ -54,18 +54,32 @@ export function boxesOf(shipment: Pick<Shipment, 'lines' | 'parcels' | 'salesOrd
 }
 
 export interface PageEvent {
-  readonly key: 'made' | 'packed' | 'note' | 'left' | 'arrived' | 'cancelled' | 'back'
+  readonly key: 'made' | 'packed' | 'opened' | 'note' | 'annulled' | 'left' | 'arrived' | 'cancelled' | 'back'
   readonly at: string
   readonly number?: string
   /** Why it was taken back, in the person's own words. */
   readonly why?: string | null
 }
 
-/** What happened, the newest first; who did it stands in the history beside the page. */
-export function eventsOf(shipment: Pick<Shipment, 'createdAt' | 'packedAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | 'cameBack'>, note: { readonly number: string; readonly at: string } | null): PageEvent[] {
+/** A delivery note of the shipment: the one that stands, or one that was annulled and keeps its number. */
+export interface PageNote {
+  readonly number: string
+  readonly at: string
+  readonly annulledAt: string | null
+}
+
+/** What happened, the newest first: every packing and every paper, also those taken back; who did it stands in the history beside the page. */
+export function eventsOf(shipment: Pick<Shipment, 'createdAt' | 'packedAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | 'cameBack' | 'openedAgain'>, notes: readonly PageNote[]): PageEvent[] {
   const out: PageEvent[] = [{ key: 'made', at: shipment.createdAt }]
   if (shipment.packedAt) out.push({ key: 'packed', at: shipment.packedAt })
-  if (note) out.push({ key: 'note', at: note.at, number: note.number })
+  for (const again of shipment.openedAgain ?? []) {
+    if (again.packedAt) out.push({ key: 'packed', at: again.packedAt })
+    out.push({ key: 'opened', at: again.at })
+  }
+  for (const note of notes) {
+    out.push({ key: 'note', at: note.at, number: note.number })
+    if (note.annulledAt) out.push({ key: 'annulled', at: note.annulledAt, number: note.number })
+  }
   if (shipment.shippedAt) out.push({ key: 'left', at: shipment.shippedAt })
   if (shipment.deliveredAt) out.push({ key: 'arrived', at: shipment.deliveredAt })
   for (const back of shipment.cameBack ?? []) {

@@ -1,4 +1,4 @@
-import { isSafetyReturn, suggestedOutcome, type GoodsOutcome } from '@nexus/factory-domain/sales/returns/rules'
+import { heldForSafety, notLooked, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
 import type { DockLine, DockReturn, ParcelCondition, ReceiptBody, ReturnGrade } from './api'
 
 /**
@@ -106,17 +106,29 @@ export function lineToGrade(dock: DockReturn, wanted: string | null): DockLine |
   return waiting.find((line) => line.id === wanted) ?? waiting[0] ?? null
 }
 
-/** Why restocking as new is held for this grade (factory-domain restockHeldWords' cases), as a code the screen words. */
-export type RestockHeld = 'safety' | 'usedPpe' | 'notNew' | null
-export function restockHeldOf(line: Pick<DockLine, 'ppe' | 'reasonCode' | 'cause'>, grade: ReturnGrade): RestockHeld {
-  if (isSafetyReturn({ ppe: line.ppe, reasonCode: line.reasonCode, cause: (line.cause as never) ?? null })) return 'safety'
-  if (grade === 'NEW' || (grade === 'LIKE_NEW' && !line.ppe)) return null
-  return line.ppe ? 'usedPpe' : 'notNew'
+type Judged = Pick<DockLine, 'ppe' | 'reasonCode' | 'cause' | 'reasonNote' | 'conditionNote' | 'kind' | 'description' | 'style' | 'colourway'>
+const judged = (line: Judged, grade: ReturnGrade): GradedLine => ({
+  grade,
+  cause: (line.cause as never) ?? null,
+  ppe: line.ppe,
+  reasonCode: line.reasonCode,
+  reasonNote: line.reasonNote,
+  conditionNote: line.conditionNote,
+  ownWords: wordsBeside(line.description, [line.style?.name, line.colourway?.name]),
+})
+
+/** Why it does not go back to the stock as new for this grade (factory-domain's rules), as a code the screen words. */
+export type RestockHeld = 'safety' | 'usedPpe' | 'notNew' | 'fault' | 'look' | null
+export function restockHeldOf(line: Judged, grade: ReturnGrade): RestockHeld {
+  const graded = judged(line, grade)
+  if (heldForSafety(graded)) return 'safety'
+  if (restockHeldWords(graded) !== null) return line.ppe ? 'usedPpe' : 'notNew'
+  return restockAsksWhy(graded) ? (notLooked(graded) ? 'look' : 'fault') : null
 }
 
-/** Where the return policy suggests the garment goes after this grade (the office decides: the floor only shows it). */
-export function suggestionOf(line: Pick<DockLine, 'ppe' | 'reasonCode' | 'cause'>, grade: ReturnGrade): { outcome: GoodsOutcome; held: RestockHeld } {
-  return { outcome: suggestedOutcome({ grade, cause: (line.cause as never) ?? null, ppe: line.ppe, reasonCode: line.reasonCode }), held: restockHeldOf(line, grade) }
+/** Where the return policy suggests the garment goes after this grade (the office decides: the floor only shows it); null: not before somebody says which garment it is. */
+export function suggestionOf(line: Judged, grade: ReturnGrade): { outcome: GoodsOutcome | null; held: RestockHeld } {
+  return { outcome: suggestionFor(line.kind ?? 'SOLD', judged(line, grade)), held: restockHeldOf(line, grade) }
 }
 
 /** Where the goods of this return go now: a decided line's place, else the inspection place until the office decides. */

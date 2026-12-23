@@ -243,7 +243,9 @@
     "tooLong": "Troppo lungo: {max} caratteri al massimo.",
     "addressFromList": "Scegli un indirizzo dall’elenco, o Nuovo indirizzo…",
     "number": "Un numero, come 12 o 12,5.",
-    "fromList": "Scegli una voce dell’elenco."
+    "fromList": "Scegli una voce dell’elenco.",
+    "people_one": "{count} persona",
+    "people_other": "{count} persone"
   },
   "order": {
     "sizeStays": "Una riga ha la sua taglia: scegline un’altra, o togli la riga.",

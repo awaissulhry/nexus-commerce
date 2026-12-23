@@ -1,3 +1,5 @@
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
+import { productNamesIn, type ReaderLocale, everyNameOf } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import { JOIN_ORDER_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -33,6 +35,8 @@ export interface PieceOf extends PieceRef {
   readonly lineSeq: number
   readonly styleId: string
   readonly styleName: string
+  /** What the delivery's papers call it, where its reader knows it by another name. */
+  readonly paperName: string | null
   readonly styleCode: string
   /** What kind of garment it is; null: nobody said (only the same product is of its kind). */
   readonly kind: string | null
@@ -103,19 +107,43 @@ const LINE = {
   styleId: true,
   colourwayId: true,
   sizeText: true,
-  style: { select: { code: true, name: true, productType: true, productTypeProfileId: true, sizes: true } },
+  style: { select: { code: true, name: true, nameI18n: true, productType: true, productTypeProfileId: true, sizes: true } },
   colourway: { select: { name: true } },
 } as const
 
+type NamedLine = { readonly id: string; readonly orderId: string; readonly styleId: string; readonly style: { readonly name: string } }
+/**
+ * What the delivery note calls each line's product: what is printed on it once it is issued, whatever the product is called today; before that, the
+ * name it will be printed with, in the language of the line's ORDER (shipping/ddt).
+ */
+async function papersNameOf(db: Reader, lines: readonly NamedLine[], languageOf: (orderId: string) => ReaderLocale): Promise<(line: NamedLine) => string> {
+  const styleIds = [...new Set(lines.map((line) => line.styleId))]
+  const names = { it: await productNamesIn(db, styleIds, 'it'), en: await productNamesIn(db, styleIds, 'en') }
+  const all = await everyNameOf(db, styleIds)
+  const issued = await db.ddt.findMany({ where: { shipment: { is: { lines: { some: { salesOrderLineId: { in: lines.map((line) => line.id) } } } } }, cancellations: { none: {} } }, select: { lines: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }] })
+  const printed = new Map<string, string>()
+  for (const paper of issued) for (const entry of Array.isArray(paper.lines) ? (paper.lines as { salesOrderLineId?: unknown; description?: unknown }[]) : []) if (typeof entry?.salesOrderLineId === 'string' && typeof entry.description === 'string') printed.set(entry.salesOrderLineId, entry.description)
+  return (line) => {
+    const words = printed.get(line.id)
+    // The printed words begin with the product's name: the longest of its names they begin with, else what stands before the first comma.
+    if (words !== undefined) return [...(all.get(line.styleId) ?? [line.style.name])].filter((name) => words.startsWith(name)).sort((a, b) => b.length - a.length)[0] ?? words.split(', ')[0]!.trim()
+    return names[languageOf(line.orderId)].get(line.styleId) ?? line.style.name
+  }
+}
+
 /** What these order lines are, whatever state their order is in (a package's lines keep their names when the order ends). */
-export async function pieceNames(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, Omit<PieceOf, 'size'>>> {
+export async function pieceNames(db: Reader, partyId: string, lineIds: readonly string[], /** a customer reads it: the product in their language */ locale?: ReaderLocale): Promise<Map<string, Omit<PieceOf, 'size'>>> {
   const ids = [...new Set(lineIds)]
   if (ids.length === 0) return new Map()
   const lines = await db.salesOrderLine.findMany({ where: { id: { in: ids }, partyId }, select: LINE })
-  const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, customerSeq: true, customerRef: true } })).map((order) => [order.id, order]))
+  const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, customerSeq: true, customerRef: true, language: true } })).map((order) => [order.id, order]))
+  const names = locale ? await productNamesIn(db, [...new Set(lines.map((line) => line.styleId))], locale) : null
+  const onPapers = locale ? await papersNameOf(db, lines, (orderId) => paperLanguageOf(orders.get(orderId)?.language)) : null
   return new Map(
     lines.map((line) => {
       const order = orders.get(line.orderId)
+      const styleName = names?.get(line.styleId) ?? line.style.name
+      const printed = onPapers?.(line) ?? null
       return [
         line.id,
         {
@@ -126,7 +154,8 @@ export async function pieceNames(db: Reader, partyId: string, lineIds: readonly 
           orderRef: order?.customerRef?.trim() || null,
           lineSeq: line.seq,
           styleId: line.styleId,
-          styleName: line.style.name,
+          styleName,
+          paperName: printed === styleName ? null : printed,
           styleCode: line.style.code,
           kind: kindOfGarment(line.style),
           colourwayId: line.colourwayId,

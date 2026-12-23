@@ -75,6 +75,10 @@ export type CancelExportBody = z.infer<typeof cancelExportBody>
 export const locksQuery = input({ companyId: id().optional(), status: z.enum(LOCK_STATUSES).optional() })
 export type LocksQuery = z.infer<typeof locksQuery>
 
+/** GET /accounting/locks/waiting: what still waits before a month is locked. */
+export const locksWaitingQuery = input({ companyId: id(), month: month() })
+export type LocksWaitingQuery = z.infer<typeof locksWaitingQuery>
+
 export const lockBody = input({
   companyId: id(),
   month: month(),
@@ -184,6 +188,8 @@ export type ExportRowView = z.infer<typeof exportRowView>
 const held = output({ allowed: z.boolean(), reason: z.string().nullable() })
 
 export const exportRecordView = exportRowView.extend({
+  /** The accountants who have it on their page now, by name: nobody hands the files over to them. Empty: none has access, or it is not exported. */
+  seenBy: z.array(z.string()),
   checks: z.array(checkView),
   manifest: z.array(
     output({
@@ -227,6 +233,26 @@ export const lockView = output({
 export type LockView = z.infer<typeof lockView>
 
 export const locksAnswer = output({ locks: z.array(lockView) })
+/**
+ * What still waits up to the last day of the month (accounting locks/waiting.ts). It stops nothing: it is said before the lock. A count is
+ * null for a person without the right of the page behind it.
+ */
+export const locksWaitingAnswer = output({
+  month: z.string().regex(MONTH),
+  /** The months before it that stand open, after the first one that was locked or handed over: the oldest first, and whether the accountant has its files. */
+  openBefore: z.array(output({ month: z.string().regex(MONTH), handedOver: z.boolean() })),
+  /** The month's files were made for the accountant. */
+  handedOver: z.boolean(),
+  /** Invoices of suppliers received up to the month's last day, and nobody said yes or no. */
+  supplierInvoices: z.number().int().nullable(),
+  /** Credit notes of suppliers, the same. */
+  creditNotes: z.number().int().nullable(),
+  /** Papers the tax office sent that the app could not record; null too for who sees only some suppliers. */
+  taxOfficePapers: z.number().int().nullable(),
+  /** Lines of the bank that nobody placed. */
+  bankLines: z.number().int().nullable(),
+})
+export type LocksWaiting = z.infer<typeof locksWaitingAnswer>
 export const lockAnswer = output({ lock: lockView, warnings: z.array(output({ code: z.string(), message: z.string() })) })
 
 export const monthView = output({
@@ -241,7 +267,7 @@ export const monthView = output({
 export const periodsAnswer = output({ company: companyRef, year: z.number().int(), yearEndMonth: z.string(), months: z.array(monthView) })
 
 /** One sum of a package (its amount marked with the package's grain): TAXABLE, VAT, GROSS (journals), RECEIVED,
- * REFUNDED, NOT_PLACED (payments), VALUE (Intrastat, the stock pack). */
+ * REFUNDED, NOT_PLACED (payments), VALUE (Intrastat, the stock pack), MONEY_BACK (broken goods left out of the stock pack's total). */
 const priceSum = output({ key: z.string(), currency: z.string().nullable(), amount: money.price(z.number().int()) })
 const costSum = output({ key: z.string(), currency: z.string().nullable(), amount: money.cost(z.number().int()) })
 

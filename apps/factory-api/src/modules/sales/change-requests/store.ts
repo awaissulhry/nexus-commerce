@@ -1,3 +1,4 @@
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import {
@@ -126,12 +127,12 @@ export interface LineCatalogue {
 }
 
 /** Per line: its style's range, the sizes offered in its colourway, and the names. */
-export async function readCatalogue(db: Reader, lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string }[]): Promise<Map<string, LineCatalogue>> {
+export async function readCatalogue(db: Reader, lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string }[], /** a customer reads the names */ locale?: ReaderLocale): Promise<Map<string, LineCatalogue>> {
   const out = new Map<string, LineCatalogue>()
   if (lines.length === 0) return out
   const styleIds = [...new Set(lines.map((line) => line.styleId))]
   const colourwayIds = [...new Set(lines.map((line) => line.colourwayId))]
-  const styles = new Map((await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } })).map((row) => [row.id, row]))
+  const styles = new Map((await namedFor(db, await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }), locale)).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   const variants = await db.variant.findMany({ where: { styleId: { in: styleIds }, colourwayId: { in: colourwayIds }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })
   for (const line of lines) {

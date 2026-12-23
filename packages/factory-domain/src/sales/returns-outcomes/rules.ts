@@ -1,6 +1,6 @@
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
-import { isFinal, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '../returns/rules'
+import { CAUSE_FIRST_WORDS, isFinal, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '../returns/rules'
 import { dayWords } from '../change-requests/rules'
 
 /**
@@ -118,8 +118,10 @@ export interface SendBackLine {
   readonly graded: boolean
   readonly disposition: ReturnDisposition | null
   readonly goodsOutcome: GoodsOutcome | null
-  /** A protective garment returned for a defect (or found defective or misused): never back as it came. */
+  /** A protective garment with a fault (sales/returns heldForSafety): never back as it came. */
   readonly safety: boolean
+  /** A protective garment of which nobody said what was found at the look (asksCause). */
+  readonly noCause?: boolean
   /** The live return DDT that carries it already, if any. */
   readonly onDdt: string | null
 }
@@ -133,7 +135,8 @@ export function sendBackHeld(line: SendBackLine): string | null {
   if (line.onDdt) return `Line ${line.seq} travels back with DDT ${line.onDdt} already.`
   if (line.disposition !== null && !goesBackUnchanged(line)) return `Line ${line.seq} is decided otherwise.`
   if (line.disposition === null && !line.graded) return `Line ${line.seq} is not inspected yet: grade it first.`
-  if (line.disposition === null && line.safety) return 'A protective garment returned for a defect goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
+  if (line.disposition === null && line.safety) return 'A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
+  if (line.disposition === null && line.noCause) return `Line ${line.seq}: ${CAUSE_FIRST_WORDS}`
   return null
 }
 

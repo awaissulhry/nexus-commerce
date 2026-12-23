@@ -1,5 +1,6 @@
 'use client'
 
+import type { StepsThrough } from '../../overview/model'
 import type { Late } from '@nexus/factory-domain/production/late'
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type ReactNode } from 'react'
@@ -52,7 +53,7 @@ import './flow-parts.css'
  * act: the picked file onto the first line that waits for its mockup — files.upload + orders.manage; owr-s2-f3c). Left out, named: P's
  * stage "letter" (the order's text on the page) and its TXT tile — an order without a picture is not always one that came as text.
  */
-export function MockupViewer({ orderId, number, read, source = 'order', attach = null }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource; /** owr-buildc-f5f6s (row 21): "Attach a mockup" — the picked file (null or absent: not for this reader, or no line waits for one). */ readonly attach?: ((file: File) => void) | null }) {
+export function MockupViewer({ orderId, number, read, source = 'order', attach = null, approved = false }: { /** The customer said yes to the order's design: it is there, and on no line yet. */ readonly approved?: boolean; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource; /** owr-buildc-f5f6s (row 21): "Attach a mockup" — the picked file (null or absent: not for this reader, or no line waits for one). */ readonly attach?: ((file: File) => void) | null }) {
   const f = useFlowWords()
   const picker = useRef<HTMLInputElement>(null)
   const { src } = useRecordPicture({ source, recordId: orderId, read })
@@ -73,8 +74,8 @@ export function MockupViewer({ orderId, number, read, source = 'order', attach =
       {none ? (
         <MockCap
           tile={null}
-          name={f('mockup.noneTitle')}
-          sub={f('mockup.noneSub')}
+          name={f(approved ? 'mockup.approvedTitle' : 'mockup.noneTitle')}
+          sub={f(approved ? 'mockup.approvedSub' : 'mockup.noneSub')}
           wrap
           end={
             attach ? (
@@ -124,11 +125,15 @@ export interface NextFacts {
   readonly release?: boolean
   /** The pieces that are ready stand on a shipment that did not leave yet: its number, and whether its box is packed. */
   readonly shipment?: { readonly number: string; readonly packed: boolean } | null
+  /** A draft of our own (absent: the customer's): is something ordered on it yet. */
+  readonly draft?: 'EMPTY' | 'FILLED'
   /** Some pieces left and others are still here: what those wait for — a shipment of theirs, or the work. */
   readonly here?: 'READY' | 'MAKING' | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
+  // A draft of our own waits for us: its lines first, then the Confirm.
+  if (life === 'DRAFT' && next.draft) return next.draft === 'EMPTY' ? 'next.fillLines' : 'next.confirmOurs'
   // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
   // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
   if (life === 'CONFIRMED' && next.printed) return 'next.printed'
@@ -298,7 +303,7 @@ export function LifeSteps({ life, stage, hand = null }: { readonly life: OrderLi
  * (an empty circle). From the order's life (and its printed work orders); a draft or sent order draws none.
  */
 export const SHIP_STEPS = ['CONFIRMED', 'PRINTED', 'IN_PRODUCTION', 'QUALITY', 'PACKED', 'SHIPPED'] as const
-export function shipStepsOf(life: OrderLife, printed: boolean, packing = false): { readonly id: (typeof SHIP_STEPS)[number]; readonly done: boolean }[] {
+export function shipStepsOf(life: OrderLife, printed: boolean, packing = false, through: StepsThrough | null = null): { readonly id: (typeof SHIP_STEPS)[number]; readonly done: boolean; /** Not all its pieces are through it: how many are. */ readonly part?: { readonly count: number; readonly of: number } }[] {
   if (life === 'DRAFT' || life === 'SENT' || life === 'WITHDRAWN') return []
   const after = (lives: readonly OrderLife[]) => lives.includes(life)
   const made = after(['READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'])
@@ -310,11 +315,14 @@ export function shipStepsOf(life: OrderLife, printed: boolean, packing = false):
     PACKED: made && !packing,
     SHIPPED: after(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']),
   }
-  return SHIP_STEPS.map((id) => ({ id, done: done[id] }))
+  return SHIP_STEPS.map((id) => {
+    const count = through && (id === 'QUALITY' || id === 'PACKED' || id === 'SHIPPED') ? through[id] : null
+    return through && count !== null && count < through.of ? { id, done: false, part: { count, of: through.of } } : { id, done: done[id] }
+  })
 }
-export function ShipSteps({ life, printed, packing = false }: { readonly life: OrderLife; readonly printed: boolean; /** Quality released it and a basket is still being packed: "Packed" is not done. */ readonly packing?: boolean }) {
+export function ShipSteps({ life, printed, packing = false, through = null }: { readonly life: OrderLife; readonly printed: boolean; /** Quality released it and a basket is still being packed: "Packed" is not done. */ readonly packing?: boolean; /** Only some pieces left: how many are through each step. */ readonly through?: StepsThrough | null }) {
   const f = useFlowWords()
-  const steps = shipStepsOf(life, printed, packing)
+  const steps = shipStepsOf(life, printed, packing, through)
   if (steps.length === 0) return null
   return (
     <ol className="fw-flow-steps2" aria-label={f('owr.steps.list')}>
@@ -323,8 +331,8 @@ export function ShipSteps({ life, printed, packing = false }: { readonly life: O
           <span className="fw-flow-steps2-d" aria-hidden="true">
             {step.done ? <Check size={10} /> : null}
           </span>
-          <span>{f(`owr.steps.${step.id}`)}</span>
-          <span className="fw-flow-vh">{step.done ? f('lm.steps.done') : f('lm.steps.todo')}</span>
+          <span>{step.part ? f('owr.steps.part', { step: f(`owr.steps.${step.id}`), count: step.part.count, of: step.part.of }) : f(`owr.steps.${step.id}`)}</span>
+          {step.part ? null : <span className="fw-flow-vh">{step.done ? f('lm.steps.done') : f('lm.steps.todo')}</span>}
         </li>
       ))}
     </ol>

@@ -29,6 +29,20 @@ describe('what is still to draw', () => {
     expect(stillToDraw({ ...row, why: 'CONFIRMED', since: '2026-12-22T08:00:00Z', approvedAt: '2026-12-19T10:00:00Z' }, undefined)).toBe(false)
   })
 
+  it('a word of the customer that is passed on after their yes is work again, with the words, and no longer ready; one from before is not', () => {
+    const row = asked('a', { approvedAt: '2026-12-22T10:00:00Z', passed: { by: 'Sam Seed', at: '2026-12-22T11:00:00Z', words: 'The number on the back too.' } })
+    const yes = { record: 'ORDER' as const, approvalId: 'y-a', orderId: 'a', number: 'SEED-a', subject: 'Seed a', party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-22T10:00:00Z', code: null }
+    const read = desk({ asked: [row], done: [yes] } as never)
+    expect(deskWorkOf(read)).toMatchObject([{ id: 'a', back: { from: 'CUSTOMER', at: '2026-12-22T11:00:00Z' }, passed: { words: 'The number on the back too.' } }])
+    expect(deskYesOf(read).done).toEqual([])
+    expect(draw(read)).toContain('The number on the back too.')
+    const before = desk({ asked: [{ ...row, passed: { ...row.passed!, at: '2026-12-22T09:00:00Z' } }], done: [yes] } as never)
+    expect(deskWorkOf(before)).toEqual([])
+    expect(deskYesOf(before).done).toHaveLength(1)
+    // The customer looks at the next one already: it is on its way, once.
+    expect(deskWorkOf({ ...read, approvals: [approval('q-9', 'a', { sentAt: '2026-12-22T12:00:00Z' })] })).toEqual([])
+  })
+
   it('what came back stands first, the oldest first: the customer\u2019s change, and a design the office did not send; one order is one card', () => {
     const read = desk({
       asked: [asked('new'), asked('changed'), asked('kept', { sentBack: { by: 'Sam Seed', at: '2026-12-22T07:00:00Z', words: 'The logo is cut.' } })],
@@ -52,6 +66,20 @@ describe('on the way to a yes, and the yes', () => {
     expect(page).toContain('The office looks')
     expect(page).toContain('The customer looks')
     expect(page.match(/Take it back/g)).toHaveLength(1)
+  })
+
+  it('a yes whose drawing is on no paper is not plain "Ready": it says so, and what is asked', () => {
+    const yes = { record: 'ORDER' as const, approvalId: 'y-a', orderId: 'a', number: 'SEED-a', subject: 'Seed a', party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-22T10:00:00Z', code: null }
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('Ready · not on paper yet')
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('which page is which product?')
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }), {}, 'it')).toContain('Pronto · non ancora sulla carta')
+    expect(draw(desk({ done: [yes] }))).not.toContain('not on paper')
+  })
+
+  it('a design that was changed since waits for the office’s new question, never for the customer', () => {
+    const read = desk({ approvals: [approval('q-1', 'waits', { sentAt: '2026-12-20T10:00:00Z' }), approval('q-2', 'changed', { sentAt: '2026-12-21T10:00:00Z', changed: true })] })
+    expect(deskWayOf(read).map((row) => [row.id, row.who])).toEqual([['changed', 'AGAIN'], ['waits', 'CUSTOMER']])
+    expect([draw(read).includes('Changed since: the office asks again'), draw(read, {}, 'it').includes('l’ufficio chiede di nuovo')]).toEqual([true, true])
   })
 
   it('a yes of the week with what is left; the scan codes of the others under it, each order once', () => {

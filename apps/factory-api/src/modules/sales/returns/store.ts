@@ -1,3 +1,5 @@
+import { onlyWordsOf } from '@nexus/factory-domain/compliance/recall/register-words'
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -8,23 +10,29 @@ import {
   effectWords,
   expectsGoods,
   followUpOf,
-  freightPayerOf,
-  isSafetyReturn,
+  freightPayerNow,
+  heldForSafety,
   restockHeldWords,
   returnActions,
+  restockAsksWhy,
   RETURN_REASON_LIST,
   statusWords,
   STOCK_OUTCOMES,
-  suggestedOutcome,
+  suggestionFor,
   trackingOf,
+  treatedAsProtective,
   valueOf,
+  wordsBeside,
   type GoodsOutcome,
+  type GradedLine,
   type ReturnCause,
   type ReturnDisposition,
   type ReturnGrade,
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { creditedBefore } from './before'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
@@ -98,6 +106,8 @@ export const FLOOR_RMA_COLUMNS = {
   siteId: true,
   partyId: true,
   number: true,
+  // The customer's own number ("#4"): what stands on the parcel.
+  customerSeq: true,
   customerRef: true,
   salesOrderId: true,
   status: true,
@@ -159,7 +169,7 @@ export type FloorLineRow = Prisma.ReturnLineGetPayload<{ select: typeof FLOOR_LI
 
 // B-W2b-341 (SAL-343): the fee withheld from the credit and its rule (the dock never reads the fee).
 // s4 (N28): who took a row out and why (the office's words: never to the floor or a customer).
-export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true, removedById: true, removeReason: true } as const satisfies Prisma.ReturnLineSelect
+export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true, removedById: true, removeReason: true, protective: true, outcomeReason: true } as const satisfies Prisma.ReturnLineSelect
 export type LineRow = Prisma.ReturnLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
 export const RECEIPT_COLUMNS = {
@@ -212,7 +222,7 @@ export interface SoldFacts {
 }
 
 /** The order lines and invoice lines the lines name, with their order, invoice, style and colourway (flat reads). */
-export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[]): Promise<Map<string, SoldFacts>> {
+export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }[], /** a customer reads it: the products in their language */ locale?: ReaderLocale): Promise<Map<string, SoldFacts>> {
   const orderLineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
   const invoiceLineIds = [...new Set(lines.flatMap((line) => (line.invoiceLineId ? [line.invoiceLineId] : [])))]
   const invoiceLines = invoiceLineIds.length
@@ -225,7 +235,8 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   const orders = orderLines.length ? await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.orderId))] } }, select: { id: true, number: true, currency: true } }) : []
   const invoices = invoiceLines.length ? await db.invoice.findMany({ where: { id: { in: [...new Set(invoiceLines.map((line) => line.invoiceId))] } }, select: { id: true, number: true, issueDate: true, currency: true } }) : []
   const styleIds = [...new Set(orderLines.map((line) => line.styleId))]
-  const styles = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const kept = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const styles = await namedFor(db, kept, locale)
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const orderOf = new Map(orders.map((row) => [row.id, row]))
   const invoiceOf = new Map(invoices.map((row) => [row.id, row]))
@@ -251,13 +262,36 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   return facts
 }
 
+/** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
+export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+
+/** The garment for the PPE register: its style, colour and size, nothing that anybody typed. Null: no garment is named. */
+export const garmentName = (sold: SoldFacts | undefined, size: string | null): string | null =>
+  sold?.style ? soldName({ description: `${sold.style.code} ${sold.style.name}${sold.colourway ? `, ${sold.colourway.name}` : ''}` }, size) : null
+
+/** What the customer typed on the row: a free row's own words, or those of a described order line. Null: the row says the garment as we name it. */
+export function typedOnRow(line: { readonly description: string; readonly size: string | null }, sold: SoldFacts | undefined): string | null {
+  const said = line.description.trim()
+  if (onlyWordsOf(said, [sold?.style?.code, sold?.style?.name, sold?.colourway?.code, sold?.colourway?.name, 'size', line.size])) return null
+  // The words of our invoice are ours, unless they repeat what the customer wrote on the order line.
+  return said === sold?.invoiceLine?.description.trim() && !sold.orderLine?.description ? null : said
+}
+
 export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }): string => `${line.salesOrderLineId ?? '-'}|${line.invoiceLineId ?? '-'}`
 
 /** The currency of what a line sold: the invoice's, else the order's. */
 export const currencyOf = (sold: SoldFacts | undefined): string | null => sold?.invoiceLine?.currency ?? sold?.orderLine?.currency ?? null
 
-/** What `pieces` of the line are worth, net (minor units): the invoice line's amount, else the order line's. */
-export function lineValue(sold: SoldFacts | undefined, pieces: number): number | null {
+/**
+ * What `pieces` of the line are worth, net (minor units): the invoice line's amount, else the order line's. `before`: the pieces of it that
+ * were credited already (./before.ts): then what is left up to these pieces, so all rows together are the line's amount to the cent.
+ */
+export function lineValue(sold: SoldFacts | undefined, pieces: number, before = 0): number | null {
+  if (before > 0 && pieces > 0) {
+    const [upTo, taken] = [lineValue(sold, before + pieces), lineValue(sold, before)]
+    return upTo === null || taken === null ? null : upTo - taken
+  }
   if (!sold) return null
   const currency = currencyOf(sold)
   if (!currency) return null
@@ -343,13 +377,16 @@ export interface RecordFacts {
   readonly policy: ReturnPolicy
   /** B-W2b-16: the repair orders made from each line that are not cancelled. */
   readonly repairs: Map<string, number>
+  /** The pieces of the same sold line credited before each line (./before.ts). */
+  readonly before: Map<string, number>
 }
 
 /** Everything the record shows (flat reads, in order). */
 export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFacts> {
   const lines = await readLines(db, rma.id)
-  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id, back: null /* not one said by mistake */ }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const sold = await soldFactsOf(db, lines)
+  const before = await creditedBefore(db, lines, true)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { id: true, code: true, legalName: true } })
   const companyRow = await db.company.findUnique({ where: { id: rma.companyId }, select: { id: true, code: true, legalName: true } })
   const company = companyRow ? { id: companyRow.id, code: companyRow.code, name: companyRow.legalName } : null
@@ -363,7 +400,7 @@ export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFa
   const ddts = await sourceDdtsOf(db as CommandTx, { type: 'ReturnAuthorisation', id: rma.id })
   const policy = await policyOf(db, rma.companyId)
   const repairs = await liveRepairsByLine(db, lines.map((line) => line.id))
-  return { rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs }
+  return { rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs, before }
 }
 
 /** B-W2b-16: the repair orders made from each of these lines that are not cancelled (one per garment received). */
@@ -390,17 +427,17 @@ const price = <T>(value: T) => asMoney('price', value)
 export const w2aDispositionOf = (disposition: string | null): ReturnDisposition | null => (disposition === null ? null : (disposition as ReturnDisposition))
 
 /** One line of the record (prices and credit values marked with the price grain). */
-export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reasons' | 'linePhotos' | 'moves'>) {
+export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reasons' | 'linePhotos' | 'moves' | 'before'>) {
   const sold = facts.sold.get(lineKeyOf(line))
-  const ppe = sold?.style?.ppe ?? false
+  const ppe = treatedAsProtective(line, sold?.style)
   const reason = facts.reasons.get(line.reasonCode)
   const currency = currencyOf(sold)
-  const value = lineValue(sold, line.receivedQuantity)
+  const value = lineValue(sold, line.receivedQuantity, facts.before.get(line.id))
   const moves = facts.moves.get(line.id) ?? []
   const place = moves[0]?.locationCode ?? null
   const decided = line.disposition !== null
   const decision = decided ? { disposition: w2aDispositionOf(line.disposition)!, goodsOutcome: line.goodsOutcome as GoodsOutcome | null, creditAmount: line.creditAmount } : null
-  const graded = line.grade ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe, reasonCode: line.reasonCode } : null
+  const graded = gradedOf(line, ppe, sold)
   const amountText = decision && decision.creditAmount !== null && currency ? `${fromMinorUnits(decision.creditAmount, currency).toFixed(2)} ${currency}` : null
   return {
     id: line.id,
@@ -413,7 +450,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     style: sold?.style ? { id: sold.style.id, code: sold.style.code, name: sold.style.name } : null,
     colourway: sold?.colourway ?? null,
     ppe,
-    safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
+    safety: heldForSafety(judgedOf(line, ppe, sold)),
     description: line.description,
     serial: line.serial,
     batchNumber: line.batchNumber,
@@ -421,6 +458,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     reasonCode: line.reasonCode,
     reason: reason ? { code: line.reasonCode, labelIt: reason.labelIt, labelEn: reason.labelEn, active: reason.active } : null,
     reasonNote: line.reasonNote,
+    wanted: line.outcomeWanted,
     currency,
     unitPrice: price(line.unitPrice === null ? null : line.unitPrice.toString()),
     discountPct: price(line.discountPct === null ? null : line.discountPct.toString()),
@@ -434,7 +472,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     inspectedAt: iso(line.inspectedAt),
     inspectedById: line.inspectedById,
     photos: facts.linePhotos.get(line.id) ?? 0,
-    suggestedOutcome: graded ? suggestedOutcome(graded) : null,
+    suggestedOutcome: graded ? suggestionFor(line.kind, graded) : null,
     restockHeld: graded ? restockHeldWords(graded) : null,
     disposition: w2aDispositionOf(line.disposition),
     goodsOutcome: line.goodsOutcome,
@@ -448,8 +486,33 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     stock: moves.map((move) => ({ moveId: move.id, locationId: move.locationId, locationCode: move.locationCode, quantity: move.quantity })),
     replacementLineId: line.replacementLineId,
     version: line.version,
+    // Which garment it is, where no product says it: what the office said of it, and whether it is still to be asked.
+    kind: line.kind,
+    protective: sold?.style ? null : line.protective,
+    asksWhich: !sold?.style && line.protective === null && line.disposition === null && line.removedAt === null && (line.receivedQuantity > 0 || expectsGoods(line)),
+    // A fault was named: back into stock only with a reason; the reason it was decided with.
+    restockAsksWhy: graded ? restockAsksWhy(graded) : false,
+    outcomeReason: line.outcomeReason,
   }
 }
+
+/** A line as the outcome rules read it: whether it counts as protective, and every word that may name a fault. */
+export const judgedOf = (
+  line: Pick<FloorLineRow, 'grade' | 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'description'>,
+  ppe: boolean,
+  product: { readonly style: { readonly name: string } | null; readonly colourway: { readonly name: string } | null; readonly orderLine?: SoldFacts['orderLine']; readonly invoiceLine?: SoldFacts['invoiceLine'] } | undefined,
+): Omit<GradedLine, 'grade'> & { readonly grade: ReturnGrade | null } => ({
+  grade: line.grade as ReturnGrade | null,
+  cause: line.cause as ReturnCause | null,
+  ppe,
+  reasonCode: line.reasonCode,
+  reasonNote: line.reasonNote,
+  conditionNote: line.conditionNote,
+  ownWords: wordsBeside(line.description, [product?.invoiceLine?.description, product?.orderLine?.description, product?.style?.name, product?.colourway?.name]),
+})
+
+/** The same once it is graded; null: not yet. */
+export const gradedOf = (...[line, ppe, product]: Parameters<typeof judgedOf>): GradedLine | null => (line.grade ? { ...judgedOf(line, ppe, product), grade: line.grade as ReturnGrade } : null)
 
 /** The record: header, lines, receipts, status steps, what it offers now, the policy in force (office). */
 export function returnView(facts: RecordFacts, now: Date) {
@@ -464,6 +527,7 @@ export function returnView(facts: RecordFacts, now: Date) {
   return {
     id: rma.id,
     number: rma.number,
+    customerNumber: customerRefOf('RETURN', rma.customerSeq),
     companyId: rma.companyId,
     company: facts.company,
     siteId: rma.siteId,
@@ -529,7 +593,7 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).
     closeWarnings: closeWarningsFor(facts.lines, facts.repairs, facts.ddts.live.length > 0),
-    policy: { ...facts.policy, freightPaidByNow: freightPayerOf(facts.policy, (received.find((line) => line.cause)?.cause as ReturnCause | undefined) ?? null) },
+    policy: { ...facts.policy, freightPaidByNow: freightPayerNow(facts.policy, received.map((line) => line.cause as ReturnCause | null)) },
     stockOutcomes: [...STOCK_OUTCOMES],
     version: rma.version,
     createdAt: toUtcIso(rma.createdAt),

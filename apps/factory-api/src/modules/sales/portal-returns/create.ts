@@ -1,3 +1,4 @@
+import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../../../platform/portal/product-name'
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -62,9 +63,13 @@ export async function answerByFor(db: Reader, companyId: string, now: Date): Pro
 }
 
 /** What of the party may come back, kept to a claim link's shipment or order (a shipment: its order lines and sizes). */
-export async function returnableFor(db: Reader, place: Place, scope: ClaimScope, now: Date): Promise<ReturnableRow[]> {
+export async function returnableFor(db: Reader, place: Place, scope: ClaimScope, now: Date, /** its page is read: the products in the reader's language */ locale?: ReaderLocale): Promise<ReturnableRow[]> {
   const policy = await policyOf(db, place.companyId)
-  const rows = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now, { partyId: place.partyId }) // FR-1h: the customer's own sight
+  const kept = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now, { partyId: place.partyId }) // FR-1h: the customer's own sight
+  const names = locale ? await productNamesIn(db, [...new Set(kept.flatMap((row) => (row.style ? [row.style.id] : [])))], locale) : null
+  const wordsOf = (row: ReturnableRow) => ({ description: row.description, styleId: row.style?.id ?? null, colourwayId: row.colourway?.id ?? null })
+  const said = await wordsSaidFor(db, kept.map(wordsOf), locale)
+  const rows = kept.map((row) => ({ ...row, description: said(wordsOf(row)) ?? row.description, style: row.style ? { ...row.style, name: names?.get(row.style.id) ?? row.style.name } : null }))
   if (!scope.shipmentId) return rows
   const shipped = await db.shipmentLine.findMany({ where: { shipmentId: scope.shipmentId, partyId: place.partyId }, select: { salesOrderLineId: true, size: true } })
   const keys = new Set(shipped.map((line) => `${line.salesOrderLineId}|${line.size ?? ''}`))

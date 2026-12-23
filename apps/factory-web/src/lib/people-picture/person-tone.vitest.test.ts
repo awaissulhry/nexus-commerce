@@ -18,7 +18,7 @@ describe('owr-b-62: the person\'s own colour', () => {
   it('every colour a name can have has its rule on the root (a window drawn outside the shell takes it too)', () => {
     const css = read('./person-tone.css')
     for (const tone of PICTURE_TONES) {
-      expect(css, tone).toContain(`:root:has(.fw-person-${tone}) {\n  --fw-person-bg: var(--nds-grid-tone-${tone}-bg);\n  --fw-person-fg: var(--nds-grid-tone-${tone}-fg);\n  --fw-person-rule: var(--nds-grid-tone-${tone}-rule);\n}`)
+      expect(css, tone).toContain(`:root[data-fw-person='${tone}'] {\n  --fw-person-bg: var(--nds-grid-tone-${tone}-bg);\n  --fw-person-fg: var(--nds-grid-tone-${tone}-fg);\n  --fw-person-rule: var(--nds-grid-tone-${tone}-rule);\n}`)
     }
   })
 

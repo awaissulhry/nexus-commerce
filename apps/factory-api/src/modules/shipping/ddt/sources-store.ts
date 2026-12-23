@@ -1,3 +1,4 @@
+import { productNamesIn } from '../../../platform/portal/product-name'
 import { zoneOf } from './store'
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -234,7 +235,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
           safetyCheckedAt: true,
           repairedAt: true,
           shippedAt: true,
-          style: { select: { code: true, name: true, nameI18n: true, ppeCategory: true, ppeStandard: true, ppeClass: true } },
+          style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } },
           colourway: { select: { name: true } },
         },
       })
@@ -250,7 +251,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         code: style?.code ?? null,
         description: garmentDescription(
           {
-            styleName: style ? localised(style.name, style.nameI18n, language) : null,
+            styleName: style ? ((await productNamesIn(db, [style.id], language)).get(style.id) ?? style.name) : null,
             colourway: repair?.colourway?.name ?? null,
             size: repair?.size ?? null,
             serial: repair?.serial ?? null,
@@ -279,10 +280,11 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
           id: true,
           quantity: true,
           serials: true,
-          shipmentLine: { select: { size: true, salesOrderLine: { select: { orderId: true } }, workOrderSize: { select: { colourway: { select: { name: true } }, workOrder: { select: { batchNumber: true, style: { select: { code: true, name: true, nameI18n: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } } } } } },
+          shipmentLine: { select: { size: true, salesOrderLine: { select: { orderId: true } }, workOrderSize: { select: { colourway: { select: { name: true } }, workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } } } } } },
         },
         orderBy: { id: 'asc' },
       })
+      const names = await productNamesIn(db, [...new Set(lines.map((line) => line.shipmentLine.workOrderSize.workOrder.style.id))], language)
       // The brand wall: the customer's own order numbers only, as on the note of a whole shipment.
       const carried = new Set(lines.map((line) => line.shipmentLine.salesOrderLine.orderId))
       const refs = part ? (await orderRefsOfShipment(db, part.shipment)).filter((order) => carried.has(order.id)) : []
@@ -295,7 +297,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
             sourceLineId: line.id,
             seq: (index + 1) * 10,
             code: style.code,
-            description: garmentDescription({ styleName: localised(style.name, style.nameI18n, language), colourway: line.shipmentLine.workOrderSize.colourway.name, size: line.shipmentLine.size, batchNumber, serial: line.serials.length > 0 ? [...line.serials].sort().join(', ') : null, ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass } }, language),
+            description: garmentDescription({ styleName: names.get(style.id) ?? style.name, colourway: line.shipmentLine.workOrderSize.colourway.name, size: line.shipmentLine.size, batchNumber, serial: line.serials.length > 0 ? [...line.serials].sort().join(', ') : null, ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass } }, language),
             quantity: String(line.quantity),
             uom: 'PCS',
             batchNumber,
@@ -319,7 +321,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         select: { id: true, seq: true, description: true, serial: true, batchNumber: true, receivedQuantity: true, disposition: true, goodsOutcome: true },
         orderBy: [{ seq: 'asc' }, { id: 'asc' }],
       })
-      const receipts = await db.returnReceipt.findMany({ where: { returnId: header.id }, select: { customerDdtNumber: true, customerDdtDate: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+      const receipts = await db.returnReceipt.findMany({ where: { returnId: header.id, back: null /* not one said by mistake */ }, select: { customerDdtNumber: true, customerDdtDate: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
       // FR-1i (review F-H1, the brand wall): the DDT goes to the customer: no lot of ours they do not reach (a batch of a work order
       // of no customer, or of another customer's), as the return's papers (returns-depth/scan.ts). The serial stays as typed.
       const hidden = await hiddenLinksOf(db, { partyId: header.partyId }, lines)

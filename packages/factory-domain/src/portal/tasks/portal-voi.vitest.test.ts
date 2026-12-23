@@ -14,7 +14,7 @@ const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 /** A "voi" imperative opens the sentence: "Pagate", "Confermate", "Rispondete", "Inviate". */
 const VOI_FIRST = /^\p{Lu}\p{Ll}+(ate|ete|ite)\b/u
 /** A "tu" imperative opens the sentence: the words the portal used to say ("Paga", "Conferma", "Rispondi", "Invia"). */
-const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma)\b/
+const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma|Rispedisci|Segna)\b/
 /** A label that says "tu" to a "voi" reader in one breath (PR-3's MIXED_LABEL, widened to these verbs). */
 const MIXED = /\b(vostr[aeio]|voi)\b/
 

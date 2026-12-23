@@ -245,7 +245,7 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
       [20, 'RED', 6, '440', 264000, '22.00', 58080, '292.791', 175675, 88325, '33.4564', false],
     ])
     const [blk] = quote.lines
-    expect(blk).toMatchObject({ styleId: jacket, styleRevisionId: revision1, styleRevision: { revision: 1, status: 'DRAFT' }, description: 'SEED-JKT-01 Seed leather jacket - Black', costMissing: [] })
+    expect(blk).toMatchObject({ styleId: jacket, styleRevisionId: revision1, styleRevision: { revision: 1, status: 'DRAFT' }, description: 'SEED-JKT-01 Giacca in pelle seed - Black', costMissing: [] })
     expect(blk.sizes.map((row: Json) => [row.size, row.quantity, row.unitPrice, row.certificate.outcome])).toEqual([
       ['50', 2, null, 'covered'],
       ['52', 4, null, 'covered'],
@@ -517,6 +517,21 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
     expect(quote).toMatchObject({ status: 'CANCELLED', current: { status: 'CANCELLED' } })
     const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/lines`, { version: quote.version, styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '450' }, 409)
     expect(error.message).toContain('cancelled')
+  })
+})
+
+describe('the words of a line follow its colour, when nobody typed them', () => {
+  it('a line in another colour names it; words that a person typed stay', async () => {
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1 }, 201)).quote
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: grid([['50', 1]]), unitPrice: '450' })
+    const [made] = quote.lines
+    const names = Object.fromEntries((await admin<{ id: string; name: string }>('SELECT id, name FROM "Colourway" WHERE id = ANY($1::uuid[])', [[BLK, RED]])).map((row) => [row.id, row.name]))
+    expect(made.description).toContain(` - ${names[BLK]}`)
+    await editLine('boss', made.id, { colourwayId: RED })
+    expect(quote.lines[0].description).toBe(made.description.replace(` - ${names[BLK]}`, ` - ${names[RED]}`))
+    await editLine('boss', made.id, { description: 'The jackets of Anna' })
+    await editLine('boss', made.id, { colourwayId: BLK })
+    expect(quote.lines[0].description).toBe('The jackets of Anna')
   })
 })
 

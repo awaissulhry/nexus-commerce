@@ -27,7 +27,8 @@ import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
 import { adapterOf } from './records'
-import { readOfficeRow, RECORD, refOf, REQUEST_GONE, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
+import { officeHeldOf } from './page'
+import { readOfficeRow, RECORD, REQUEST_GONE, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
 
 /**
  * Decide for the customer, and put its answer back (B-PR-30a, B-PR-30b; production plan §3 "Decide for a brand, undo —
@@ -167,7 +168,7 @@ const actSettings = (request: FastifyRequest, outcome: 'AT_ONCE' | 'SECOND_PERSO
 
 /** POST /approvals-out/:requestId/decide-for-party. */
 export async function decideForParty(request: FastifyRequest, requestId: string, body: DecideForBody, idempotencyKey?: string) {
-  const { context, actor, row, adapter } = await reach(request, requestId)
+  const { context, actor, row } = await reach(request, requestId)
   const auth = officeAuthOf(request.server)
   requireStepUp(auth, request)
   const kind = row.kind as ApprovalKind
@@ -181,8 +182,8 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
   await notWaiting(request, row, body.version)
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.
-  const held = adapter.answerHeld ? await request.withClient((client) => adapter.answerHeld!(client, refOf(row), 'en')) : null
-  if (held) refuse({ code: 'HELD', message: held })
+  const held = await request.withClient((client) => officeHeldOf(client, row))
+  if (held) refuse(held)
   // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — the warning before anything is asked or
   // written; passed with a reason, the override goes with the act (and with a second person's task, to be passed again in its yes).
   const checks = decideForChecks(kind)

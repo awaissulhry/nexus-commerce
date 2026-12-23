@@ -28,7 +28,7 @@
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
     "REMAKE": "Remake",
-    "DESIGN_BEFORE": "Approved: the picture before"
+    "DESIGN_BEFORE": "Design: the picture before"
   },
   "people": {
     "button": "People",
@@ -42,6 +42,8 @@
   },
   "mockup": {
     "alt": "The mockup of {number}",
+    "approvedTitle": "The approved design is on no line yet",
+    "approvedSub": "Attach its page to its line: only then does the page print.",
     "noneTitle": "No mockup yet",
     "noneSub": "An A4 PDF, a JPG or a PNG. It can come later.",
     "attach": "Attach a mockup"
@@ -49,6 +51,8 @@
   "next": {
     "title": "Next step",
     "DRAFT": "The customer still writes it.",
+    "fillLines": "Fill the lines: what they order, and how many.",
+    "confirmOurs": "Check the lines, then confirm the order.",
     "SENT": "Read it and confirm the order.",
     "CONFIRMED": "Print and start the work: the pages and the basket cards.",
     "IN_PRODUCTION": "Each basket follows the route of its line.",
@@ -164,6 +168,7 @@
       "words": "The design and the pattern can start."
     },
     "stopAsk": "You may not decide this. Ask a person who may.",
+    "stopAskWho": "You may not decide this. Ask {who}.",
     "size": {
       "title": "Line {line} · Which size?",
       "words": "The customer wrote “{words}”. That is not one of our sizes.",
@@ -183,7 +188,7 @@
         "title": "{customer} always gives an order number",
         "words": "Type it, or go on without it.",
         "without": "You go on without it. The invoice asks for it again.",
-        "field": "Their number"
+        "field": "Customer's order number"
       },
       "SIZES_TO_FOLLOW": {
         "title_one": "Line {lines}: the sizes are not there yet",
@@ -269,6 +274,11 @@
       "WAITS_MEASURES": "This order will wait: the measures are not checked yet",
       "who": "It is made, not confirmed. {who} is asked. The customer hears “confirmed” only after that.",
       "nobody": "It is made, not confirmed. The customer hears “confirmed” only after that."
+    },
+    "becomesMeasured": {
+      "title_one": "Line {seqs}: a garment is made to measure",
+      "title_other": "Lines {seqs}: garments are made to measure",
+      "words": "Their person sent a sheet of measures. Each gets a line of its own and is cut to that sheet."
     },
     "yesWhenPriced": {
       "title": "A second person is asked when the price is there",
@@ -520,7 +530,7 @@
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
       "CHANGE": "Design: the customer asks a change",
-      "BEFORE": "The yes was for the picture before"
+      "BEFORE": "The question was for the picture before"
     },
     "again": "Ask again…"
   },
@@ -929,6 +939,7 @@
       "CONFIRMED": "Confirmed",
       "PRINTED": "Printed",
       "IN_PRODUCTION": "In production",
+      "part": "{step}: {count} of {of}",
       "QUALITY": "Quality check",
       "PACKED": "Packed",
       "SHIPPED": "Shipped"
@@ -1004,7 +1015,7 @@
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
         "CHANGE": "The customer asks a change",
-        "BEFORE": "The yes was for the picture before"
+        "BEFORE": "The question was for the picture before"
       },
       "chat": "Design change: open the chat"
     },
@@ -1121,7 +1132,7 @@
     "planHint": "dates, material, papers, the way of each line",
     "facts": {
       "title": "Facts and links",
-      "theirNumber": "Their number",
+      "theirNumber": "Customer's order number",
       "goesTo": "Goes to",
       "madeFrom": "Made from",
       "quote": "Quote {number}",
@@ -1162,6 +1173,7 @@
       "FINANCE": "Finance",
       "QUALITY": "Quality",
       "OFFICE": "You, on this order",
+      "SALES": "Sales",
       "DECIDER": "The second person, in Approvals"
     },
     "noList": "No list of materials yet, so nobody can say what is short. Write it on the product’s page.",

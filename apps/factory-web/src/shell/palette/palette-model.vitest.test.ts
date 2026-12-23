@@ -105,6 +105,15 @@ describe('the palette finds records (B-W2a-32)', () => {
     expect(results[2]).toMatchObject({ kind: 'all', total: 7, href: '/w/DEMO/search?q=ORD-2026-00042' })
   })
 
+  it('a return as its parcel says it ("Return #4") stands under Exact number: both customers’, and no "nobody has this number"', () => {
+    const both = [hit('ReturnAuthorisation', 'RMA-DEMO-1', 'number', 1), hit('ReturnAuthorisation', 'RMA-DEMO-2', 'number', 2)]
+    expect(paletteResults('Return #4', { ...source, records: answered('Return #4', both) }).map((result) => [result.kind, groupOf(result)])).toEqual([
+      ['record', 'exact'],
+      ['record', 'exact'],
+      ['all', 'records'],
+    ])
+  })
+
   it('says a number nobody has, and that it is being looked for while the search answers', () => {
     expect(paletteResults('FT-2026-99999', { ...source, records: answered('FT-2026-99999', []) })).toEqual([{ kind: 'number', id: 'number:FT-2026-99999', text: 'FT-2026-99999', looking: false }])
     const loading: PaletteRecords = { query: 'FT-2026-99999', state: 'loading', hits: [], total: 0, allHref: null }

@@ -207,6 +207,25 @@ describe('the look at a Confirm', () => {
     expect(look.held).toBeTruthy()
     expect((await call('reader', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })).statusCode).toBe(403)
   })
+  it('what this person may not decide says who may, by name', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+    const [keeper, role, given] = [newId(), newId(), newId()]
+    await force(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up Paola Products', 'ACTIVE')`, [keeper, A.tenant, `products-${keeper}@example.com`])
+    await force(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'made-up-products', 'Products (test)', $3, false)`, [role, A.tenant, ['home.view', 'product.styles.manage']])
+    await force(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}', now() - interval '1 day')`, [given, A.tenant, keeper, role])
+    await force(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [G.style])
+    try {
+      const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+      const stop = (look.questions as Json[]).find((question) => question.code === 'STYLE_ARCHIVED')
+      expect(stop).toMatchObject({ answer: 'STOP', who: ['Made-up Paola Products'] })
+      expect((look.questions as Json[]).filter((question) => question.answer !== 'STOP').every((question) => question.who === undefined)).toBe(true)
+    } finally {
+      await force(`UPDATE "Style" SET status = 'ACTIVE' WHERE id = $1`, [G.style])
+      await force(`DELETE FROM "RoleAssignment" WHERE id = $1`, [given])
+      await force(`DELETE FROM "Role" WHERE id = $1`, [role])
+      await force(`DELETE FROM "User" WHERE id = $1`, [keeper])
+    }
+  })
 })
 
 describe('everything that stands in the way is said at once', () => {
@@ -259,6 +278,11 @@ describe('everything that stands in the way is said at once', () => {
     const said = await leathers()
     expect(said).toEqual([{ code: 'LEATHER', stops: 'NOTHING', words: expect.stringContaining('is ordered in Kangaroo; its list of materials says'), on: { type: 'Style', id: G.style, label: expect.any(String) }, leather: { ordered: 'Kangaroo', listed: expect.stringMatching(/cowhide/i) } }])
     expect((await lookNow(draft)).held).toBeNull()
+    // A row in the customer's words that gets its product only in this window: its leather in words is compared with that product's list.
+    const inWords = await draftWith({ kind: 'DESCRIBED', description: 'Made-up jackets as in the picture', quantity: 1, choices: [{ topic: 'Material', options: ['Cowhide', 'Kangaroo'], picked: 'Kangaroo' }] })
+    const row = (await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1`, [inWords.id]))[0]!.id
+    const picked = await ok('sales', 'POST', `${requestUrl(inWords.id)}/confirm/look`, { version: inWords.version, as: 'ORDER', map: [{ lineId: row, into: [{ styleId: G.style, colourwayId: G.black, sizes: [{ size: '50', quantity: 1 }] }] }] })
+    expect((picked.ahead as Json[]).filter((stop) => stop.code === 'LEATHER')).toMatchObject([{ on: { id: G.style }, leather: { ordered: 'Kangaroo' } }])
     // The leather the list says is no news.
     await inLeather(cowhide)
     expect(await leathers()).toEqual([])

@@ -264,6 +264,7 @@
     "refused": "L’ufficio non ha preso la scansione di {code}.",
     "saidIn": "{code} entrato: la riparazione è iniziata.",
     "saidOut": "{code} uscito: buoni {good}, scartati {scrap}.",
+    "saidOutQuality": "{code}: buoni {good}, scartati {scrap}. Portalo in Qualità: lì lo controllano di nuovo.",
     "offline": "L’elenco delle riparazioni non è ancora stato letto su questo tablet. Compare qui quando torna la rete.",
     "error": {
       "title": "Elenco delle riparazioni non caricato",

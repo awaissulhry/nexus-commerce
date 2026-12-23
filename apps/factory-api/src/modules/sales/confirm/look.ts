@@ -1,5 +1,6 @@
 import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -7,7 +8,10 @@ import type { AddressShown } from '@nexus/factory-domain/parties/address-approva
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { officePeopleWho } from '../../../platform/auth/who-may'
+import { officePeopleWho, officePeopleWhoEach } from '../../../platform/auth/who-may'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
+import { ORDER_STOP_RIGHTS, type OrderStopCode } from '@nexus/factory-domain/sales/orders/order-stops'
 import { serverClock } from '../../../core/time'
 import { NAMES_MAX, setsPrices } from '../order-price/read'
 import { confirmStops, leatherAhead, printStops, type Ahead } from './ahead'
@@ -29,10 +33,14 @@ class LookAnswer extends Error {
     readonly newAddresses: readonly AddressShown[] = [],
     readonly prices: ConfirmPrices | null = null,
     readonly lineAddresses: readonly { readonly seq: number; readonly addressId: string | null; readonly words: string }[] = [],
+    readonly measured: readonly number[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
 }
+
+/** The customer's rows in words of which a person sent a sheet of measures: that garment is made to measure, on a line of its own; nobody asked for it in those words. */
+export const becomesMeasured = (planned: readonly PlannedLine[]): number[] => [...new Set(planned.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.people?.length === 1 && line.people[0]!.sheet === true).map((line) => line.requestSeq))]
 
 /** The stops as the window asks them: a size at its line, each other stop by its tick or its words; the price is said, never asked. */
 export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
@@ -41,6 +49,9 @@ export function questionsOf(checks: readonly CheckResult[]): { readonly question
     priceLater: checks.some((check) => check.code === PRICE_TO_FOLLOW && check.overridable),
   }
 }
+
+/** The right that passes a stop, or that takes away what stops: a product that is not ready is made ready by who keeps the products. */
+const rightOf = (code: string) => (code === 'STYLE_ARCHIVED' || code === 'COLOURWAY_NOT_ACTIVE' || code === 'SIZE_NOT_OFFERED' ? PRODUCT_STYLES_MANAGE : (ORDER_STOP_RIGHTS[code as OrderStopCode] ?? null))
 
 /**
  * POST /sales/order-requests/:requestId/confirm/look — everything the Confirm would ask, BEFORE the press, for the same body: the Confirm's own
@@ -56,15 +67,19 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
   const { questions, priceLater } = questionsOf(met.checks)
   const now = serverClock.now()
   return caller.withClient(async (client) => {
+    // What this person may not decide says who may.
+    const rights = new Map(questions.flatMap((question) => { const right = question.answer === 'STOP' ? rightOf(question.code) : null; return right ? [[question.code, right] as const] : [] }))
+    const deciders = rights.size > 0 ? await officePeopleWhoEach(client, context.tenantId, Object.fromEntries([...rights].map(([code, right]) => [code, (actor: Actor) => can(actor, right, scope)])), now) : {}
     const later = priceLater && !met.waits.some((wait) => wait.code === 'WAITS_YES') ? await askedWhenPriced(client, scope, context, now) : null
     return {
       usualDay: await usualDayFor(client, scope, now),
       sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
-      questions,
+      questions: questions.map((question) => (deciders[question.code] ? { ...question, who: deciders[question.code]!.slice(0, NAMES_MAX).map((person) => person.name) } : question)),
       notes: [
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
         ...(later ? [later] : []),
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
+        ...(met.measured.length > 0 ? [{ code: 'BECOMES_MEASURED' as const, who: [], seqs: [...met.measured] }] : []),
       ],
       newAddresses: met.newAddresses.map((address) => ({ ...address })),
       // A new one stands above the button already.
@@ -83,7 +98,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now)), ...(await leatherAhead(tools.tx, met.current, met.planned))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses, becomesMeasured(met.planned))
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

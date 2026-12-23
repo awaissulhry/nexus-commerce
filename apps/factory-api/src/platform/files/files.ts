@@ -75,7 +75,7 @@ import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order f
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
-import { unsentPortalFiles } from '../threads/chat/unsent-files'
+import { filesOfWaitingMails, unsentPortalFiles } from '../threads/chat/unsent-files'
 import { questionFileOnlyNarrows, questionFileStays } from './question-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
@@ -285,6 +285,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   if ((office || context.audience === 'partner') && row.visibility.includes('PARTNER')) {
     const tenant = office ? caller : tenantSystemOf(caller, context.tenantId)
     if (!tenant || (await tenant.withClient((client) => unsentPortalFiles(client, [row.id], office ? null : context.actorId))).size > 0) throw new NotFoundError('File not found.')
+    // A mail of ours in its ten seconds shows nothing yet.
+    if (!office && (await tenant.withClient((client) => filesOfWaitingMails(client, [row.id]))).size > 0) throw new NotFoundError('File not found.')
   }
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
@@ -318,7 +320,7 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
  */
 // The designer's wall (platform/threads/designer-wall holdsFile): a file named with its `kind` and `visibility` that is the customer's
 // words (a voice note, a file of its general conversation) is as unknown to a factory designer as a wrong id.
-async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
+export async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
@@ -1065,7 +1067,7 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   // A customer's message that has not gone: its files are nobody's but its writer's yet, for the office and for a colleague of theirs.
   const asTenant = context.audience === 'office' ? caller : context.audience === 'partner' ? tenantSystemOf(caller, context.tenantId) : null
   const shared = listed.filter((row) => row.visibility.includes('PARTNER')).map((row) => row.id)
-  const waits = asTenant && shared.length > 0 ? await asTenant.withClient((client) => unsentPortalFiles(client, shared)) : new Set<string>()
+  const waits = asTenant && shared.length > 0 ? await asTenant.withClient(async (client) => new Set([...(await unsentPortalFiles(client, shared)), ...(context.audience === 'partner' ? await filesOfWaitingMails(client, shared) : [])])) : new Set<string>()
   const shut = context.audience === 'office' && record.recordType === PRICE_LIST_PDF_RECORD ? await shutListPdfs(caller, record.recordId, listed.map((row) => row.id)) : record.recordType === TECH_PACK_RECORD ? await shutTechPackCopies(caller, record.recordId, listed.map((row) => row.id)) : new Set<string>()
   const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !shut.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.

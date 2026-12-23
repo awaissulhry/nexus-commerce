@@ -1,3 +1,4 @@
+import { everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -368,7 +369,7 @@ function inChip(chip: ProductionChip, row: ListRow): boolean {
 
 /** Every row in the customer's own order, searched, with the chips' counts and the rows of the chip asked. */
 export async function listRows(read: ProductionRead, query: ListQuery, now: Date): Promise<{ chips: { chip: ProductionChip; count: number; words: Words }[]; items: ListRow[] }> {
-  const styles = (await read.reader.inTenant((client) => namesOf(client, [...new Set(goodsOf(read.lines).map((line) => line.styleId))], []))).styles
+  const styles = (await read.reader.inTenant((client) => namesOf(client, [...new Set(goodsOf(read.lines).map((line) => line.styleId))], [], read.reader.locale))).styles
   const ordered = brandList(
     read.orders.map((order) => urgencyRowOf(read, order)),
     { partyId: read.partyId, urgencyOn: read.settings.urgencyOn },
@@ -381,8 +382,11 @@ export async function listRows(read: ProductionRead, query: ListQuery, now: Date
     if (order) rows.push(await listRowOf(read, styles, order, now))
   }
   const q = query.q?.trim().toLowerCase() ?? ''
+  // Found by any name the product has: the factory's stands on the papers.
+  const everyName = q === '' ? null : await read.reader.inTenant((client) => everyNameOf(client, goodsOf(read.lines).map((line) => line.styleId)))
+  const namesOfOrder = (orderId: string): readonly string[] => (everyName ? goodsOf(read.lines.filter((line) => line.orderId === orderId)).flatMap((line) => everyName.get(line.styleId) ?? []) : [])
   // owr-s3-11: the office's number is matched (it is printed on the order confirmation), never answered.
-  const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name])].some((value) => value !== null && value.toLowerCase().includes(q))
+  const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name]), ...namesOfOrder(row.id)].some((value) => value !== null && value.toLowerCase().includes(q))
   // N33: the bar keeps its rows first (./bar.ts); the search and the chips read only those.
   const keeps = productionKeeps(productionAsks(read.reader.actor, query.f), read.today)
   const productsOf = (orderId: string): string[] => [...new Set(goodsOf(read.lines.filter((line) => line.orderId === orderId)).map((line) => line.styleId))]
@@ -406,7 +410,7 @@ export async function productionProducts(app: FastifyInstance, request: FastifyR
     return readLines(client, orders.map((order) => order.id))
   })
   const ids = [...new Set(goodsOf(lines).map((line) => line.styleId))]
-  const { styles } = await reader.inTenant((client) => namesOf(client, ids, []))
+  const { styles } = await reader.inTenant((client) => namesOf(client, ids, [], reader.locale))
   return ids
     .flatMap((id) => {
       const style = styles.get(id)
@@ -578,7 +582,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   const tenant = await reader.inTenant(async (client) => ({
     work: await readWork(client, read.partyId, own.lines, { words: true }),
     history: await orderHistory(client, order.id),
-    names: await namesOf(client, [...new Set(own.lines.map((line) => line.styleId))], [...new Set(own.lines.map((line) => line.colourwayId))]),
+    names: await namesOf(client, [...new Set(own.lines.map((line) => line.styleId))], [...new Set(own.lines.map((line) => line.colourwayId))], reader.locale),
     facts: goodsOf(own.lines).length > 0 ? await readOrderProductionFacts(client, keeperPlanningContext(reader.session.tenantId, String(request.id)), order.id, now, { health: false }) : null,
   }))
   const facts = tenant.facts && tenant.facts.order.partyId === read.partyId ? tenant.facts : null

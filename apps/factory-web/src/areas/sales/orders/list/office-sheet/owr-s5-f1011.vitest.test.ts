@@ -7,7 +7,7 @@ import { I18nProvider, ReaderProvider } from '../../../../../lib/i18n/provider'
 import { fixedDepartments } from '../../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../../lib/department/words'
 import { line as partLine, order as partOrder } from '../../../../../lib/orders-sheet/fixtures'
-import { OTHER_WORDS, cellValueOf, commitOf, heldWhyOf, lineTargetOf, mayType, parseTarget, takesWords } from '../../../../../lib/orders-sheet/rows'
+import { OTHER_WORDS, cellValueOf, commitOf, heldWhyOf, lineFileOf, lineTargetOf, mayType, parseTarget, takesWords } from '../../../../../lib/orders-sheet/rows'
 import { IdentityCell, ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/view/SheetCells'
 import { DayCellEditor, pickerDayOf } from '../../../../../lib/orders-sheet/view/DayCellEditor'
 import type { OrderDraftPort } from '../../../../../lib/order-draft/api-port'
@@ -146,6 +146,12 @@ describe('row 39 — the size file: chip · × · paperclip', () => {
     expect(html).toContain('aria-label="Take the file out"')
     expect(html).not.toContain('>Size file<')
     expect(sizes(partLine(order.key, 1, { sizeFileId: SHEET.id, sizeFile: SHEET }))).not.toContain('Take the file out')
+    // Two people with a sheet each: a chip each with whose it is, and each opens its own file.
+    const two = sizes(partLine(order.key, 1, { sizeFileId: SHEET.id, sizeFile: SHEET, attachSize: true, sizeFiles: [{ ...SHEET, of: 'Made-up Ada' }, { id: 'f-2', name: 'bo.pdf', version: 1, of: 'Made-up Bo' }] }), { onSizeFile: noop })
+    for (const words of ['Made-up Ada</', 'Made-up Bo</', `Open ${SHEET.name} (Made-up Ada)`, 'Open bo.pdf (Made-up Bo)']) expect(two).toContain(words)
+    expect(two).not.toContain('Take the file out')
+    expect(lineFileOf(parseTarget(lineTargetOf('sizeFile', 'REQUEST:r-1/line-2', 'f-2')).key)).toEqual({ lineKey: 'REQUEST:r-1/line-2', fileId: 'f-2' })
+    expect(lineFileOf('REQUEST:r-1/line-2')).toEqual({ lineKey: 'REQUEST:r-1/line-2', fileId: null })
   })
 
   it('no file: the sizes and, for a reader who may (and a door that takes it), the paperclip with the draft page’s file types', () => {

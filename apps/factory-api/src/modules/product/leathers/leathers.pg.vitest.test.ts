@@ -185,6 +185,26 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
     ])
     // owr-s4-15b: the product's leathers ARE its main material (the ONE rule's first step), the main one first.
     expect(view.mainMaterial).toEqual(view.leathers.map((row: Json) => row.name))
+    // Kangaroo takes the cowhide's place in the list: both picks change what is made. Without its effect the cowhide is cut, and it is said.
+    expect(view.notInList).toEqual([])
+    const target = (itemId: string) => admin(`UPDATE "OptionEffect" SET "targetItemId" = $2 WHERE "itemId" = $1`, [kangaroo, itemId])
+    const [effect] = await admin<{ targetItemId: string }>(`SELECT "targetItemId"::text AS "targetItemId" FROM "OptionEffect" WHERE "itemId" = $1`, [kangaroo])
+    await target(goat)
+    try {
+      const alone = (await ok('maker', 'GET', leathersUrl(jacket))).notInList as Json[]
+      expect(alone).toEqual([expect.objectContaining({ valueId: view.leathers[1].valueId, name: view.leathers[1].name })])
+      expect(alone[0]!.cut).toContain(view.leathers[0].name)
+    } finally {
+      await target(effect!.targetItemId)
+    }
+    // The standard leather with an effect of its own on another thing (its lining): it is still what is cut, so nothing is said.
+    const own = newId()
+    await admin(`INSERT INTO "OptionEffect" SELECT (jsonb_populate_record(e, jsonb_build_object('id', $1::text, 'valueId', $2::text, 'itemId', $3::text, 'targetItemId', (SELECT i.id::text FROM "Item" i WHERE i."tenantId" = e."tenantId" AND i.kind <> 'LEATHER' AND i.id <> $3::uuid ORDER BY i.code LIMIT 1)))).* FROM "OptionEffect" e WHERE e."itemId" = $4`, [own, view.leathers[0].valueId, lining, kangaroo])
+    try {
+      expect((await ok('maker', 'GET', leathersUrl(jacket))).notInList).toEqual([])
+    } finally {
+      await admin(`DELETE FROM "OptionEffect" WHERE id = $1`, [own])
+    }
     version = view.version
     groupId = view.groupId
     cowValue = view.leathers[0].valueId

@@ -325,5 +325,9 @@
     "back": "Back",
     "empty": "Type a number",
     "range": "From {min} to {max}"
+  },
+  "named": {
+    "message": "This order is restricted: only who the team leader names today checks it.",
+    "fix": "Ask the team leader. They name you with one press on their own page; then open it again."
   }
 }

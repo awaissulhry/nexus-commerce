@@ -1,3 +1,5 @@
+import { namesOf as everyNameOf } from '../../product/style-texts/texts'
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import { DRAFT_REQUEST, LISTED_REQUEST } from './listed'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
@@ -320,9 +322,9 @@ export const readProfiles = (db: Reader, profileIds: readonly string[]) =>
 
 // ---- the tenant's reads (office scope, after the partner read found the order) ------------------------------------------
 
-/** The styles and colourways the lines name: code and name only. */
-export async function namesOf(db: Reader, styleIds: readonly string[], colourwayIds: readonly string[]) {
-  const styles = styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: [...styleIds] } }, select: { id: true, code: true, name: true, sizes: true } }) : []
+/** The styles and colourways the lines name: code and name only, a style's name in the reader's language. */
+export async function namesOf(db: Reader, styleIds: readonly string[], colourwayIds: readonly string[], locale: ReaderLocale) {
+  const styles = styleIds.length > 0 ? await namedFor(db, await db.style.findMany({ where: { id: { in: [...styleIds] } }, select: { id: true, code: true, name: true, sizes: true } }), locale) : []
   const colourways = colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: [...colourwayIds] } }, select: { id: true, code: true, name: true } }) : []
   return { styles: new Map(styles.map((row) => [row.id, row])), colourways: new Map(colourways.map((row) => [row.id, row])) }
 }
@@ -330,8 +332,11 @@ export async function namesOf(db: Reader, styleIds: readonly string[], colourway
 /** The party's styles among these whose code or name holds the words searched. */
 export async function stylesMatching(db: Reader, styleIds: readonly string[], q: string): Promise<Set<string>> {
   if (styleIds.length === 0) return new Set()
-  const rows = await db.style.findMany({ where: { id: { in: [...styleIds] }, OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] }, select: { id: true } })
-  return new Set(rows.map((row) => row.id))
+  // Any name it has: the one this reader sees, the other language's, and the factory's (it stands on the papers).
+  const rows = await db.style.findMany({ where: { id: { in: [...styleIds] } }, select: { id: true, code: true, name: true, nameI18n: true } })
+  const names = await everyNameOf(db, rows)
+  const asked = q.toLowerCase()
+  return new Set(rows.filter((row) => [row.code, ...(names.get(row.id) ?? [row.name])].some((name) => name.toLowerCase().includes(asked))).map((row) => row.id))
 }
 
 interface StatusAudit {

@@ -5,12 +5,13 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
-import { romeToday } from '../_shared/model'
+import { dayInstant, romeToday } from '../_shared/model'
 import { MoneyTop } from '../money/top/MoneyTop'
 import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, mayUndoAccepted, type BankAddress, type Phrase } from './model'
 import { putAway as backToMatch, reverseMatch, type Accepted, type BankLine } from './api'
@@ -65,7 +66,7 @@ function Bank() {
       onAnswer: () => void lines.reload(),
     })
   }
-  const lines = useLines(api, can, companyId, address, go, accepted)
+  const lines = useLines(api, can, companyId, address, go, (day) => formatDate(dayInstant(day), { locale }), accepted)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const importing = useImport(api, can, companyId, address.importing, () => void lines.reload(), guard)
   const figures = useFigures(api, can, companyId, address, go, today, locale)

@@ -33,7 +33,8 @@ import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming
 import '../office-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
-import { personToneClass } from '../../../lib/people-picture/model'
+import { useDoorMark } from '../../../lib/door-mark/DoorMark'
+import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
 import { BandSlotContext, useBandSlotHost } from '../band-slot'
 // B-W2b-F41: the rail's and the area navigation's own words (the ds-words catalogue).
@@ -230,6 +231,7 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
 export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onLanguage, onStart, bellList, onAct, onPaletteQuery, onRefresh, onDismissRefused }: OfficeShellViewProps) {
+  useDoorMark('office', personToneOf(model.user.displayName))
   const t = useT('shell')
   const named = useScopedT('shell')
   // B-W2b-F41: AppRail's and WorkspaceSubheader's words in the person's language, read from the catalogue as

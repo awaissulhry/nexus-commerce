@@ -1,3 +1,4 @@
+import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { agreedOrListPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // owr-s4-1: the ONE price function
@@ -125,7 +126,7 @@ const STYLE_SELECT = {
  * The catalogue of a customer of a company on a day. `styleIds`: only these styles (a draft's, an order's); undefined:
  * every style the chain prices.
  */
-export async function readCatalogue(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds?: readonly string[] }): Promise<CustomerCatalogue> {
+export async function readCatalogue(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds?: readonly string[]; /** the customer reads the answer: `codes` name each product in its language */ readonly locale?: ReaderLocale | null }): Promise<CustomerCatalogue> {
   const company = await db.company.findUnique({ where: { id: input.companyId }, select: { currency: true } })
   const currency = company?.currency ?? 'EUR'
   // owr-s4-1: the chain (as before) and the customer's own agreed prices, from the one price function's module.
@@ -171,6 +172,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
       agreed: agreed.get(row.id) ?? null, // owr-s4-1
     })
   }
+  const named = await namedFor(db, rows, input.locale)
   const unsold = [...new Set(input.styleIds ?? [])].filter((id) => !styles.has(id))
   const own = unsold.length === 0 ? [] : await ownDesignsOf(db, { companyId: input.companyId, partyId: input.partyId, offered: [], styleIds: unsold })
   // PR-25: the factory's open range asked for and not offered (read above already: no other read; the colours were walled above).
@@ -181,7 +183,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
     styles,
     own: new Map(own.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])),
     factoryRange: new Map(range.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])), // PR-25
-    codes: new Map(rows.map((row) => [row.id, { code: row.code, name: row.name }])),
+    codes: new Map(named.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }
 }

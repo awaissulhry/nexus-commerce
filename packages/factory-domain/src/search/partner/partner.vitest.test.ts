@@ -74,6 +74,8 @@ describe('portal search: the contract, the groups and the permission', () => {
     // B-TH-069: a supplier's and a workshop's projects too (one outside company per project; never a customer's).
     expect(GROUPS_OF_KIND.SUPPLIER).toContain('projects')
     expect(GROUPS_OF_KIND.SUBCONTRACTOR).toContain('projects')
+    // Our claims are found by whoever sends us goods.
+    for (const kind of ['SUPPLIER', 'SUBCONTRACTOR'] as const) expect(GROUPS_OF_KIND[kind]).toContain('returns')
     expect(GROUPS_OF_KIND.SUPPLIER[0]).toBe('pos')
     expect(GROUPS_OF_KIND.SUBCONTRACTOR[0]).toBe('jobs')
     for (const groups of Object.values(GROUPS_OF_KIND)) for (const group of groups) expect(PARTNER_SEARCH_GROUPS).toContain(group)

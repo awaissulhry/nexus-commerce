@@ -68,6 +68,7 @@ export const listsComing = (_names: readonly string[]): Promise<void> | null => 
 
 /** Asks again for what did not come (the browser only). */
 export const askAgain = (): void => undefined
+export const sayNewVersion = (_is: boolean): void => undefined
 
 /** The lists that programs read by themselves (program-lists.ts; the browser only). */
 export const noteProgramLists = (_lists: readonly string[]): void => undefined

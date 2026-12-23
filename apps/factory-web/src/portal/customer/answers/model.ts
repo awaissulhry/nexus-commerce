@@ -70,6 +70,16 @@ export interface ColleagueAsk {
 export const colleagueAsksOf = (approvals: readonly WaitingApproval[], locale: Locale): ColleagueAsk[] =>
   approvals.flatMap((row) => (row.status === 'OPEN' && row.waitingForBuyer && !row.held ? [{ id: row.id, kind: row.kind, about: row.words[locale], order: row.order ?? null, colleagues: row.colleagues }] : []))
 
+/** A question about a design that is another one by now: nobody answers it, and the reader learns why. */
+export interface ChangedAsk {
+  readonly id: string
+  readonly kind: ApprovalKind
+  readonly about: string
+  readonly order: Ask['order']
+}
+export const changedAsksOf = (approvals: readonly WaitingApproval[], locale: Locale): ChangedAsk[] =>
+  approvals.flatMap((row) => (row.status === 'OPEN' && row.changed === true && !row.held ? [{ id: row.id, kind: row.kind, about: row.words[locale], order: row.order ?? null }] : []))
+
 /** The order's number alone, as the customer reads it ("#14 · line 2" → 14); null: the words name none. */
 export function orderNoOf(about: string): number | null {
   const match = /(?:^|\s)#(\d+)\b/.exec(about)
@@ -174,15 +184,18 @@ const isOnePicture = (ask: Ask): boolean => isPictured(ask) && ask.files.length 
 /**
  * What the window shows, one after the other. The ones with ONE picture (designs, samples, materials) go together with one yes: their card
  * shows all there is to see. One with more pictures or a PDF is asked alone, all of it drawn; so is anything with a day, lines or an amount,
- * with its facts: nobody says yes to what the window did not show. `pressed`: the one whose picture was pressed is asked first and alone, so the
- * yes is for that one; the others follow.
+ * with its facts: nobody says yes to what the window did not show. `pressed`: the one whose picture was pressed is asked, and nothing after it: a
+ * second quick press must never be a yes to another one. The others stay on the page.
  */
 export function stepsOf(asks: readonly Ask[], pressed: string | null = null): readonly (readonly Ask[])[] {
   const first = asks.find((ask) => ask.id === pressed)
-  if (first) return [[first], ...stepsOf(asks.filter((ask) => ask !== first))]
+  if (first) return [[first]]
   const together = asks.filter(isOnePicture)
   return [...(together.length > 0 ? [together] : []), ...[...asks.filter((ask) => isPictured(ask) && !isOnePicture(ask)), ...asks.filter((ask) => !isPictured(ask))].map((ask) => [ask])]
 }
+
+/** The next question of a row takes no answer in its first moment: a quick second press was meant for the one before it. */
+export const STEP_REST_MS = 1_000
 
 /** One press is answered within moments; two answers further apart are two presses, each with its own Undo. */
 const ONE_PRESS_MS = 1_500

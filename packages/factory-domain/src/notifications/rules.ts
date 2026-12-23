@@ -237,7 +237,13 @@ export const MESSAGE_TEMPLATES = {
   // B-TH-224 (threads plan TH-1b): one word — request (Sales › Incoming).
   'notifications.inquiries.assigned': { en: '{actor} gave you request {record}', it: '{actor} ti ha affidato la richiesta {record}' },
   // B-TH-015: a new request, to the people who answer requests (its company and customer), not to who made it.
+  // A supplier answered a claim in its portal: to who sent it, else to who keeps claims.
+  'notifications.claims.credit': { en: '{supplier} says yes to claim {record}: a credit note comes', it: '{supplier} accetta il reclamo {record}: arriva una nota di credito' },
+  'notifications.claims.replacement': { en: '{supplier} says yes to claim {record}: new goods come', it: '{supplier} accetta il reclamo {record}: arriva merce nuova' },
+  'notifications.claims.no': { en: '{supplier} says no to claim {record}: read why, then decide', it: '{supplier} non accetta il reclamo {record}: leggi perché, poi decidi' },
   'notifications.inquiries.newRequest': { en: 'New request {record} came in: take it or give it to someone', it: 'È arrivata la nuova richiesta {record}: prendila o affidala a qualcuno' },
+  // Somebody outside wrote where nobody follows (an accountant on the accounting page, a supplier, a workshop, an invited inspector): to who answers there ({title}: who).
+  'notifications.outsideAsks': { en: '{title} wrote to us and waits for an answer ({record})', it: '{title} ci ha scritto e aspetta una risposta ({record})' },
   // ---- B-TH-068 / B-TH-071 (threads plan TH-5, PROJ-G05, PROJ-G14): a person added to a record by a colleague (a project, an order
   // …: "added by Marco", told once), taken out of a project by its lead, and the lead's nudge for a project past its target date and
   // quiet for 14 days (it suggests, never acts).
@@ -323,7 +329,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },
+  'notifications.returns.here': { en: '{customer}: the goods of return {record} are here ({pieces})', it: '{customer}: la merce del reso {record} è arrivata ({pieces})' },
+  'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here ({pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})' },
   'notifications.returns.customerAsks': { en: '{customer} wants to send something back: {record}', it: '{customer} vuole restituire qualcosa: {record}' },
+  'notifications.returns.customerSent': { en: '{customer} sent the goods back: {record} is on its way', it: '{customer} ha rispedito la merce: {record} è in viaggio' },
   'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
   'notifications.orders.customerRefusedPrice': { en: '{customer} finds the price of {record} too high: it waits on us', it: '{customer} trova troppo alto il prezzo di {record}: ora tocca a noi' },
   'notifications.orders.customerApprovedSample': { en: '{customer} approved the sample of {record}', it: '{customer} ha approvato il campione di {record}' },
@@ -398,6 +407,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.payables.yesAsked': { en: 'Invoice {record} of {title} waits for your yes', it: 'La fattura {record} di {title} aspetta il tuo sì' },
   'notifications.payables.yesSaid': { en: '{actor} said yes to invoice {record} of {title}: it can be paid', it: '{actor} ha detto sì alla fattura {record} di {title}: si può pagare' },
   'notifications.payables.noSaid': { en: '{actor} said no to invoice {record} of {title}: the reason is on it', it: '{actor} ha detto no alla fattura {record} di {title}: il motivo è lì' },
+  'notifications.payables.claimSettled': { en: 'Claim {record}: the credit note of {title} is here, and the claim is closed', it: 'Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso' },
   'notifications.money.sdiRejected': { en: 'Invoice {record} was rejected by SDI: fix it and send it again with the same number and date', it: 'La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data' },
   'notifications.money.overdue': { en: '{record}: {count} overdue invoices, a reminder waits for a yes', it: '{record}: {count} fatture scadute, un sollecito attende un sì' },
   'notifications.money.reconciliationDifference': { en: 'Payments do not reconcile at {record}: {count} payment checks failed', it: 'I pagamenti non quadrano in {record}: {count} controlli sui pagamenti non superati' },
@@ -457,6 +467,7 @@ export function sentenceOf(
     left: typeof params.left === 'number' ? String(params.left) : '',
     // F-PR-05b: the customer of an issue's task (told only to a person who reads that customer's record).
     customer: typeof params.customer === 'string' ? params.customer : '',
+    supplier: typeof params.supplier === 'string' ? params.supplier : '',
     // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',

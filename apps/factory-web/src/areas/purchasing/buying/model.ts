@@ -1,3 +1,4 @@
+import { OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 import { orderChatText, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
@@ -63,8 +64,13 @@ export function buyingRights(permissions: Iterable<string>): BuyingRights {
 }
 
 // ---- a row of "To buy" ----
-/** What is left of it, in its base unit; null: not known (somebody asked for it). */
-export const leftOf = (row: BuyRequest): string | null => row.plan?.usableStock ?? row.reorder?.usable ?? null
+/** What is left of it, in its base unit; null: not known, or not this reader's to read. */
+export const leftOf = (row: BuyRequest): string | null => row.plan?.usableStock ?? row.reorder?.usable ?? row.asked?.here?.usable ?? null
+/** What is here and only waits for its check, beside the parts a plan's line says itself (`cover`); null: nothing. */
+export const waitsOf = (row: BuyRequest): string | null => {
+  const waits = row.reorder?.waiting ?? row.asked?.here?.waiting ?? '0'
+  return Number(waits) > 0 ? waits : null
+}
 /** The number wanted always; null: none. */
 export const wantedAlwaysOf = (row: BuyRequest): string | null => row.reorder?.level ?? null
 
@@ -193,6 +199,8 @@ export interface WindowLine {
   readonly orders: readonly string[]
   readonly always: string | null
   readonly askedBy: string | null
+  /** A supplier was asked to send new ones for bad goods; its name null: not this reader's to read. */
+  readonly replacement: { readonly supplier: string | null } | null
 }
 
 export const lineKey = (request: RequestRef | null, itemId: string, colourId: string | null): string => (request ? `${request.kind}:${request.id}` : `hand:${itemId}:${colourId ?? '-'}`)
@@ -215,6 +223,7 @@ export function linesFrom(facts: OrderWindowFacts, typed: Readonly<Record<string
       orders: line.orders,
       always: line.always,
       askedBy: line.askedBy,
+      replacement: line.replacement,
     }
   })
 }
@@ -245,6 +254,19 @@ export const withoutPrice = (lines: readonly WindowLine[], seesCost: boolean): r
 
 /** The stop a thing without a price passes with these words. */
 export const NO_PRICE_STOP = 'LINE_NOT_PRICED'
+
+/**
+ * Two answers to "do it anyway" as one: the order asks in two steps (what is wrong with the things, then with the sending), and a yes given in the
+ * first stands in the second. A stop passed with a tick stays a tick beside one that has words.
+ */
+export function joined(first: OverrideInput | undefined, second: OverrideInput | undefined): OverrideInput | undefined {
+  if (!first || !second) return second ?? first
+  const ticks = (answer: OverrideInput): readonly string[] => answer.ticked ?? (answer.reason.trim() === '' ? answer.codes : [])
+  const ticked = [...new Set([...ticks(first), ...ticks(second)])]
+  // Both were asked for words: both are kept, one after the other, as long as the history takes.
+  const reason = [...new Set([first.reason.trim(), second.reason.trim()])].filter(Boolean).join(' · ').slice(0, OVERRIDE_REASON.max)
+  return { reason, codes: [...new Set([...first.codes, ...second.codes])], ...(reason !== '' && ticked.length > 0 ? { ticked } : {}) }
+}
 
 export interface OrderDraft {
   readonly companyId: string

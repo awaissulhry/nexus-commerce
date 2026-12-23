@@ -1,3 +1,4 @@
+import { everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -170,8 +171,10 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     return true
   })
   // owr-s4-f8: the customer's own designs not offered yet, after its offered ones (the same filters: words, kind, "Your designs").
-  const own = (await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: all.map((style) => style.id) }))).filter((style) => {
-    if (q && !`${style.code} ${style.name}`.toLowerCase().includes(q)) return false
+  const designs = await reader.inTenant((db) => ownDesignsOf(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, offered: all.map((style) => style.id) }))
+  const designNames = q ? await reader.inTenant((db) => everyNameOf(db, designs.map((style) => style.id))) : null
+  const own = designs.filter((style) => {
+    if (q && !`${style.code} ${style.name} ${(designNames?.get(style.id) ?? []).join(' ')}`.toLowerCase().includes(q)) return false
     if (query.category && style.productType !== query.category) return false
     return query.range !== 'OPEN_RANGE'
   })

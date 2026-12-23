@@ -3,6 +3,7 @@ import type { FanOutRule } from '../fan-out'
 import { ALERT_RULES } from './alerts'
 import { APPROVAL_RULES } from './approvals'
 import { ASSIGNMENT_RULES } from './assignments'
+import { OUTSIDE_ASK_RULES } from './outside-asks'
 import { THREAD_RULES } from './threads'
 // B-W2a-35: machine requests to maintenance, jobs to their technician.
 import { PEOPLE_RULES } from './people'
@@ -27,6 +28,8 @@ import { QUALITY_ALERT_RULES } from '../../../modules/quality/rules/notices'
 // B-W2b-125: a new incident report to the safety roles; an INAIL filing's reminders before and at its 48-hour deadline.
 import { INCIDENT_RULES } from '../../../modules/safety/incidents/notices'
 import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
+// A supplier answered a claim in its portal.
+import { CLAIM_RULES } from '../../../modules/purchasing/claims/notices'
 // A stock count waits for its second person, or for who may correct the stock.
 import { COUNT_NOTICE_RULES } from '../../../modules/inventory/counts/notices'
 // B-W2b-177: a document of a record stops being valid soon (SYSTEM to the record's owner and followers).
@@ -55,6 +58,7 @@ import { PAYMENT_NOTICE_RULES } from '../../../modules/receivables/notices/rules
 // B-W2b-403: money notifications (an invoice rejected by SDI, invoices overdue, a reconciliation difference).
 import { MONEY_RULES } from './money'
 import { SUPPLIER_INVOICE_YES_NOTICES } from '../../../modules/payables/to-pay/yes-notices'
+import { CLAIM_SETTLED_NOTICES } from '../../../modules/payables/to-pay/claim-notices'
 // B-W2b-GB29 (G217): a schedule published to the floor, to the leaders of the lines it covers.
 import { SCHEDULE_PUBLISH_RULES } from '../../../modules/planning/schedule/notices'
 // B-W2b-GB29 (G221): a pre-production gate marked done or started before, to its owner.
@@ -82,7 +86,8 @@ import { BRAND_PRICE_NOTICE_RULES } from '../../../modules/sales/brand-prices/no
  * adds a source of notifications adds its file here, one line (a merge point): B-W2a-33 the alerts its rules raise
  * (category ALERT, the rule's recipients), B-W2a-23 a finished export (SYSTEM, its asker).
  */
-export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RULES, ...ASSIGNMENT_RULES, ...APPROVAL_RULES, ...PLANT_RULES, ...PEOPLE_RULES,
+export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RULES,
+  ...OUTSIDE_ASK_RULES, ...ASSIGNMENT_RULES, ...APPROVAL_RULES, ...PLANT_RULES, ...PEOPLE_RULES,
   // B-W2a-33: the exception rules' alerts (ALERT to the rule's recipients; ASSIGNMENT to an alert's assignee).
   ...ALERT_RULES,
   // B-W2a-65: a safety complaint (ALERT to who acknowledges it and who follows complaints up).
@@ -110,6 +115,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...RELEASE_WAIT_RULES,
   // inventory.count_changed, submitted (APPROVAL to who may say the second yes, or apply it); settled when it is answered.
   ...COUNT_NOTICE_RULES,
+  ...CLAIM_RULES,
   // B-W2b-177: a document expires within 30, then 7 days (SYSTEM to who added it and the record's followers).
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).
@@ -139,6 +145,7 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...MONEY_RULES,
   // A supplier's invoice waits for a yes (APPROVAL to who may say it, once); yes or no said (APPROVAL to who prepared it).
   ...SUPPLIER_INVOICE_YES_NOTICES,
+  ...CLAIM_SETTLED_NOTICES,
   // B-W2b-GB29 (G217): planning.schedule_published with "Notify line leaders" on (SYSTEM to the leads of the lines it covers).
   ...SCHEDULE_PUBLISH_RULES,
   // B-W2b-GB29 (G221): order_gate.changed PASSED (SYSTEM) or STARTED_BEFORE (ALERT) to the gate's owner.

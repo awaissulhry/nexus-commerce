@@ -138,13 +138,16 @@ describe('the scan code on the papers (SAL-346)', () => {
       authorisedOn: '2026-11-10',
       goodsDueBy: '2026-11-25',
       freightPaidBy: 'BY_CAUSE',
-      lines: [{ seq: 10, description: 'Jacket RED 52', size: '52', quantity: 1, serial: 'SN-1', lot: 'BT-1' }],
+      lines: [{ seq: 10, description: 'Jacket RED 52', size: '52', quantity: 1, serial: 'SN-1', lot: 'BT-1' }, { seq: 20, description: 'Jacket RED 52', said: 'A seam is open. '.repeat(20), size: '52', quantity: 1, serial: null, lot: null }],
       policyName: 'Brands and dealers',
       conditions: 'Unused, with labels.',
       withdrawal: null,
     })
     expect(papers.scanCode).toBe('RET-7K3F9QX2MB')
-    expect(papers.sections[0]!.table!.rows).toEqual([['10', 'Jacket RED 52', '52', '1', 'SN-1', 'BT-1']])
+    expect(papers.sections[0]!.table!.rows[0]).toEqual(['10', 'Jacket RED 52', '52', '1', 'SN-1', 'BT-1'])
+    // Two garments of one size: the customer's words tell them apart, cut where they are long.
+    expect(papers.sections[0]!.table!.rows[1]![1]).toMatch(/^Jacket RED 52: “A seam is open\. .*…”$/)
+    expect(papers.sections[0]!.table!.rows[1]![1]!.length).toBeLessThan(170)
     expect(papers.facts.map((fact) => fact.label)).toContain('Send it by')
     expect(papers.label.lines[0]).toBe('Made-up Brand · Return #7')
     expect(papers.sections[1]!.lines[2]).toContain('Without Made-up Brand #7 the parcel cannot be recognised.')

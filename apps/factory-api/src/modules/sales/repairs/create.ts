@@ -20,6 +20,7 @@ import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
+import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
 import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 
@@ -58,6 +59,8 @@ export interface CreateBody {
   /** B-W2b-342 (SAL-384): the work the customer asks for. */
   readonly workWanted?: string | null | undefined
   readonly received?: { readonly at?: string | undefined; readonly inboundDdtNumber?: string | null | undefined; readonly inboundDdtDate?: BusinessDate | null | undefined } | null | undefined
+  /** Which of these texts were written for the customer to read; the others are the office's. */
+  readonly customerReads?: readonly (typeof CUSTOMER_TEXTS)[number][] | undefined
 }
 
 export const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -505,6 +508,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
         inboundDdtNumber: p.inboundDdtNumber,
         inboundDdtDate: p.inboundDdtDate,
         ownerId: p.ownerId,
+        // Written for the customer, as the window said (../repairs-depth/own-words.ts).
+        customerReads: (body.customerReads ?? []).filter((field) => blank(body[field])),
       },
     })
     tools.emit({

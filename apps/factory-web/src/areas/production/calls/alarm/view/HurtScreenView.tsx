@@ -77,17 +77,16 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
       }
     >
       <div className="fw-hurt" role="alert">
+        {/* A touch screen: these two under the title, far from the letters and the suggested words of a keyboard (hurt-screen.css shows them here or at the foot). */}
+        <div className="fw-hurt-touch fw-hurt-others">{others}</div>
         <Ambulance className="fw-hurt-icon" aria-hidden />
         {model.another ? <p className="fw-hurt-another">{t('another')}</p> : null}
         <p className="fw-hurt-where">{model.place === null ? t('unknown') : t('where', { place: model.place })}</p>
         {model.who ? <p className="fw-hurt-line">{t('who', { name: model.who })}</p> : null}
         <p className="fw-hurt-line">{model.nobodyThere ? t('sinceThere') : t('since', { time: model.elapsed })}</p>
         <EmergencyLine number={model.number} />
-        {/* A touch screen: here, and not at the foot, where the keyboard of a person who types had its Enter (hurt-screen.css shows one of the two). */}
-        <div className="fw-hurt-touch">
-          {come}
-          {others}
-        </div>
+        {/* And the answer here, not at the foot, where the keyboard of a person who types had its Enter. */}
+        {come ? <div className="fw-hurt-touch">{come}</div> : null}
         {model.failed ? (
           <div ref={failed}>
             <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} />

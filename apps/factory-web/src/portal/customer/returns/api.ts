@@ -96,6 +96,8 @@ export const returnRecordSchema = z.object({
     decision: words.nullable(),
     goodsDueBy: z.string().nullable(),
     sendTo: z.string().nullable(),
+    /** The address in one line, while the goods are still to be sent (null: ask us); absent on an older read. */
+    sendToAddress: words.nullish(),
     instructions: z.boolean(),
     parcels: z.array(z.object({ receivedAt: z.string(), parcels: z.number(), carrier: z.string().nullable(), trackingNumber: z.string().nullable() })),
     inspection: z.array(z.object({ seq: z.number(), received: z.number(), grade: codeWords.nullable(), outcome: codeWords.nullable() })),

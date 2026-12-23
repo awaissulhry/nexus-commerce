@@ -120,15 +120,15 @@ describe('what one window asks', () => {
     expect(stepsOf([])).toEqual([])
   })
 
-  it('a picture that is pressed is asked first and alone, whatever it is: the yes, the title and the button are for that one', () => {
+  it('a picture that is pressed is asked alone, whatever it is, and nothing after it: two presses are never two answers', () => {
     const picture = [{ id: 'f', originalName: 'front.png', contentType: 'image/png' }]
     const pdf = [{ id: 'd', originalName: 'drawing.pdf', contentType: 'application/pdf' }]
     const asks = [ask(1, { files: picture, name: 'Seed suit' }), ask(2, { files: pdf, name: 'Seed jacket' }), ask(3, { kind: 'REPROMISE' }), ask(4, { files: picture, name: 'Seed gloves' })]
     const ids = (pressed: string | null) => stepsOf(asks, pressed).map((step) => step.map((one) => one.id))
     expect(ids(null)).toEqual([['ask-1', 'ask-4'], ['ask-2'], ['ask-3']])
-    expect(ids('ask-2'), 'a PDF').toEqual([['ask-2'], ['ask-1', 'ask-4'], ['ask-3']])
-    expect(ids('ask-3'), 'a question alone').toEqual([['ask-3'], ['ask-1', 'ask-4'], ['ask-2']])
-    expect(ids('ask-4'), 'one of the pictures that go together').toEqual([['ask-4'], ['ask-1'], ['ask-2'], ['ask-3']])
+    expect(ids('ask-2'), 'a PDF').toEqual([['ask-2']])
+    expect(ids('ask-3'), 'a question alone').toEqual([['ask-3']])
+    expect(ids('ask-4'), 'one of the pictures that go together').toEqual([['ask-4']])
     expect(ids('gone'), 'answered meanwhile').toEqual(ids(null))
     for (const one of asks) {
       const shown = stepsOf(asks, one.id)[0]!

@@ -31,7 +31,7 @@ describe('owr-s3-fin2 row 53 (office.js:163-164): a piece with no page keeps its
     const text = textOf(body(withNoPage))
     expect(text).toContain('Patch 0 of 0 pages · code on the basket card only')
     expect(text).toContain('Each piece keeps the scan code on one printed page at least. A piece with no page that prints keeps its code on the basket card. Each loose sheet carries the code')
-    expect(textOf(body(withNoPage, 'it'))).toContain('codice su solo la scheda cesto')
+    expect(textOf(body(withNoPage, 'it'))).toContain('codice su solo il cartellino del cesto')
   })
 
   it('every piece has a page: neither words', () => {
@@ -82,7 +82,7 @@ describe('owr-s3-fin2 row 49 (app.js:165): after Print again the office is told 
     expect(againDoneOf({ pages: 2, cards: 1, changedBaskets: 0, solvedCalls: 0 }, say('en'))).toBe('Printed again: 2 pages and 1 basket card. The scan codes are the same.')
     expect(againDoneOf({ pages: 1, cards: 0, changedBaskets: 3, solvedCalls: 1 }, say('en'))).toBe('Printed again: 1 page and 0 basket cards. The scan codes are the same. 3 baskets on the floor say “The design changed”. The worker who lost the page is told.')
     expect(againDoneOf({ pages: 0, cards: 1, changedBaskets: 1, solvedCalls: 0 }, say('en'))).toContain('1 basket on the floor says “The design changed”.')
-    expect(againDoneOf({ pages: 1, cards: 1, changedBaskets: 0, solvedCalls: 1 }, say('it'))).toBe('Stampato di nuovo: 1 pagina e 1 scheda cesto. I codici sono gli stessi. Chi ha perso la pagina viene avvisato.')
+    expect(againDoneOf({ pages: 1, cards: 1, changedBaskets: 0, solvedCalls: 1 }, say('it'))).toBe('Stampato di nuovo: 1 pagina e 1 cartellino del cesto. I codici sono gli stessi. Chi ha perso la pagina viene avvisato.')
   })
 
   it('the window says it when its print sheet closes; an older answer without the counts reads 0', () => {

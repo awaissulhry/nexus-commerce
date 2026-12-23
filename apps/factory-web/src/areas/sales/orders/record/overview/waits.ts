@@ -130,6 +130,8 @@ export interface WaitMay {
   readonly ship: boolean
   /** owr-s2-waits2 (L-7): reads prices (money.price) — "A line has no factory price yet" is said only to them. */
   readonly prices?: boolean
+  /** Hears that a price is missing or a payment open, without a sum (hearsMoneyWaits). */
+  readonly hearsWaits?: boolean
   /** owr-s2-waits2 (L-7): sets a line's price (money.price + orders.manage: the Lines tab's amendment) — P's `turn` otto. */
   readonly setPrice?: boolean
 }
@@ -255,8 +257,8 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
   // owr-s2-waits2 (look L-7; P rec.js:507): "A line has no factory price yet" · Open Lines — once, while a goods line of a confirmed order
   // waits for its price (the order read's `priceToFollow`, ov4c), never once withdrawn; said only to who reads prices, the
   // price setter's turn (P `turn` otto). P adds it right after the floor's asks: it shares their number (5) and, with no start, follows them.
-  if (may.prices && facts.life && !NO_PRICE_LIVES.has(facts.life) && (facts.lines ?? []).some((line) => line.priceToFollow === true && line.kind !== 'FEE' && !line.closedShort)) {
-    add({ p: 5, kind: 'NO_PRICE', id: 'price', on: 'US', since: null, words: words('waits.row.noPrice'), door: go(true, 'lines', null), mine: !!may.setPrice })
+  if ((may.prices || may.hearsWaits) && facts.life && !NO_PRICE_LIVES.has(facts.life) && (facts.lines ?? []).some((line) => line.priceToFollow === true && line.kind !== 'FEE' && !line.closedShort)) {
+    add({ p: 5, kind: 'NO_PRICE', id: 'price', on: 'US', since: null, words: words(may.prices ? 'waits.row.noPrice' : 'waits.row.priceTold'), door: go(true, 'lines', null), mine: !!may.setPrice })
   }
   // 6 — the office's file asks (a priced one the reader has no words for is counted on Files, never a row) and the customer's own.
   for (const ask of facts.fileAsks ?? []) {

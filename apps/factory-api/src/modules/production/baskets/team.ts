@@ -28,6 +28,7 @@ import { giveDaysOf, givenSince, givesToday, type GivenSince } from '../dispatch
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
+import { atTheCheck, namedChecks, uncutOf } from './named-checks'
 import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import { handoversOf } from './handovers'
@@ -169,7 +170,13 @@ export async function teamHome(caller: CommandCaller) {
     // S5 N25 (G1): who each basket was given to today.
     const placed = facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId }))
     // After midnight what the night shift was given before it still stands, under what was given since (dispatch/gives.ts giveDays).
-    const givenTo = givenRowsOf(await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now)), placed)
+    const gives = await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now))
+    const givenTo = givenRowsOf(gives, placed)
+    // The team's own restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts).
+    const restricted = own.filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
+    // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
+    const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
+    const toName = await namedChecks(db, { tenantId: context.tenantId, siteId: context.siteId, baskets: [...restricted, ...(await uncutOf(db, { siteId: context.siteId, teamId: team.id }))], checkHere, gives, namesWorkers: subject === 'WORKER', now })
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -302,6 +309,7 @@ export async function teamHome(caller: CommandCaller) {
       leaderId: context.actorId,
       deviceId: context.deviceId,
       own,
+      namedOnly: checkHere,
       nobodys: nobodys.facts,
       departments,
       ofTeam: { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] },
@@ -325,7 +333,7 @@ export async function teamHome(caller: CommandCaller) {
       handover,
       handovers,
       more,
-      day: theDay,
+      day: { ...theDay, toName },
     }
   })
 }

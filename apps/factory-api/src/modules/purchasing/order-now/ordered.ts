@@ -60,11 +60,12 @@ async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOr
     where: { AND: [where, { status: { in: ['RECEIVED', 'CLOSED'] }, goodsReceipts: { some: posted } }] },
     select: { id: true, number: true, companyId: true, partyId: true, party: { select: { legalName: true, tradeName: true } }, lines: THINGS, goodsReceipts: { where: { status: 'POSTED' }, orderBy: { postedAt: 'desc' }, select: { postedAt: true, lines: { select: { lots: { select: { qualityStatus: true, requiresCrViTest: true, crViStatus: true, qualityNote: true } } } } } } },
   })
-  const lately = rows.sort((a, b) => b.goodsReceipts[0]!.postedAt!.getTime() - a.goodsReceipts[0]!.postedAt!.getTime()).slice(0, LATELY)
+  const all = rows.sort((a, b) => b.goodsReceipts[0]!.postedAt!.getTime() - a.goodsReceipts[0]!.postedAt!.getTime())
+  const lately = all.slice(0, LATELY)
   const lines = new Map(lately.flatMap((order) => order.lines.map((line) => [line.id, order.id] as const)))
   const billed = lines.size === 0 ? [] : await client.supplierInvoiceLine.findMany({ where: { purchaseOrderLineId: { in: [...lines.keys()] }, invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } }, select: { purchaseOrderLineId: true } })
   const withInvoice = new Set(billed.map((row) => lines.get(row.purchaseOrderLineId!)))
-  return lately.map((order) => ({
+  const came = lately.map((order) => ({
     id: order.id,
     number: order.number,
     supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
@@ -75,6 +76,8 @@ async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOr
     waitsTest: order.goodsReceipts.some((receipt) => receipt.lines.some((line) => line.lots.some((lot) => onlyWaits(holdWhyOf({ ...lot, noted: lot.qualityNote !== null }, { byHold: false, atHoldPlace: false }))))),
     invoice: can(actor, PAYABLES_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? withInvoice.has(order.id) : null,
   }))
+  // Only the newest stand here: the page says so when there are more.
+  return { came, cameMore: all.length > LATELY }
 }
 
 /** Our orders' numbers a line's day puts at stake, each once. */
@@ -157,7 +160,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     })
     const rank = (row: (typeof orders)[number]): number => (MINE.includes(row.state) ? 0 : row.daysLate > 0 ? 1 : 2)
     orders.sort((a, b) => rank(a) - rank(b) || b.daysLate - a.daysLate || (a.comes?.day ?? '9999').localeCompare(b.comes?.day ?? '9999') || b.number.localeCompare(a.number))
-    return { asOf: toUtcIso(now), today, orders, more: rows.length > PAGE, came: await cameLately(client, actor, asked, now) }
+    return { asOf: toUtcIso(now), today, orders, more: rows.length > PAGE, ...(await cameLately(client, actor, asked, now)) }
   })
 }
 

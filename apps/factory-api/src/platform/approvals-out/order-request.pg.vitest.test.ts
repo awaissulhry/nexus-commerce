@@ -332,6 +332,19 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect(await said()).toEqual(['APPROVED', false, false])
     await drawing('Made-up, another drawing.png', Buffer.concat([PNG, Buffer.from('Made-up')]))
     expect(await said()).toEqual(['BEFORE', true, true])
+    // A newer version of that drawing: the order shows it as the current one, and "Ask again" goes out with it alone (an older one is refused).
+    const files = await admin<{ id: string; name: string }>(`SELECT id, "originalName" AS name FROM "StoredFile" WHERE "recordId" = $1 AND category = 'ARTWORK' ORDER BY "createdAt" DESC, id`, [line])
+    const old = files.find((file) => file.name === 'Made-up, another drawing.png')!.id
+    h.clock.advance(60_000)
+    await drawing('Made-up, another drawing 2.png', Buffer.concat([PNG, Buffer.from('Made-up, version 2')]))
+    const next = (await one<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" = 'Made-up, another drawing 2.png'`, [line])).id
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "seriesId" = '${old}', "versionNo" = 2 WHERE id = '${next}'; UPDATE "StoredFile" SET "supersededAt" = now() WHERE id = '${old}'; COMMIT`)
+    const shown = ((await as(owner.browser, 'GET', `/sales/orders/${orderId}`)).order.lines as { id: string; artwork: { fileId: string; current: boolean }[] }[]).find((one) => one.id === line)!.artwork
+    expect([shown.find((file) => file.fileId === old)!.current, shown.find((file) => file.fileId === next)!.current]).toEqual([false, true])
+    const ask = (fileIds: string[], status: number) => as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: 'Made-up: and now?', fileIds, send: false }, status)
+    await ask(shown.map((file) => file.fileId), 400)
+    await ask(shown.filter((file) => file.current).map((file) => file.fileId), 201)
+    expect((await sheetRow())?.news.design).toBe('WAITS')
   })
 })
 
@@ -362,9 +375,34 @@ describe('owr-s1-r5-3 the office doors of a Draft order’s design', { timeout: 
 
 describe('owr-s1-r5-4 the portal’s Draft / Sent page: the design that waits for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('R5-4 the Draft order’s read names its waiting design; customer B never reads it; answered, it names none and the yes is on the thread', async () => {
-    const waiting = (await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND status = 'OPEN'`, [raceKit])).id
-    const read = await as(buyerA, 'GET', `/portal/order-requests/${raceKit}`)
-    expect(read.request.designApproval).toEqual({ requestId: waiting })
+    const open = async () => (await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND status = 'OPEN'`, [raceKit])).id
+    const design = async () => (await as(buyerA, 'GET', `/portal/order-requests/${raceKit}`)).request.designApproval
+    // The same picture under another name (R5-3) is no new one: the design still waits for them.
+    const old = await open()
+    expect(await design()).toEqual({ requestId: old })
+    const badge = async (id: string) => [JSON.stringify((await as(buyerA, 'GET', '/portal/tasks')).items).includes(id), ((await as(buyerA, 'GET', '/portal/home')).counts as { key: string; value: number }[]).find((count) => count.key === 'approvals.to_answer')!.value] as const
+    const [task, toAnswer] = await badge(old)
+    expect(task).toBe(true)
+    // The office chooses another picture while its question is open: nobody says yes to the one before, and the office asks again.
+    h.clock.advance(60_000)
+    const other = await storeGeneratedFile(h.files, system(), { companyId: world.companyA, recordType: 'PortalOrderRequest', recordId: raceKit, kind: 'PHOTO', originalName: 'Made-up other picture.png', contentType: 'image/png', body: Buffer.concat([PNG, Buffer.from('Made-up other')]) })
+    const { version } = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [raceKit])
+    await as(owner.browser, 'POST', `/sales/order-requests/${raceKit}/picture`, { fileId: other.id, version })
+    expect(await design()).toBeNull()
+    // No badge asks for a yes that nobody can give.
+    expect(await badge(old)).toEqual([false, toAnswer - 1])
+    expect((await as(buyerA, 'GET', `/portal/approvals/${old}`)).may).toMatchObject({ answer: false, held: expect.stringMatching(/changed since|è cambiata/) })
+    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/before-work`)).design).toMatchObject({ step: 'BEFORE', approvalId: old })
+    // "The customer said yes" at the office: refused under a code of its own, so the page says in the reader's language to ask again.
+    await stepUp(h, manager.browser, manager.secret)
+    const stale = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [old])
+    const said = await as(manager.browser, 'POST', `/approvals-out/${old}/decide-for-party`, { version: stale.version, decision: 'APPROVED', typedName: 'Made-up buyer on the phone', reason: 'Made-up: their buyer said yes by phone.' }, 409)
+    expect(pathsOf(said).at(-1)).toBe('refusal/DESIGN_CHANGED')
+    await as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: raceKit, question: 'Made-up: and this one?', fileIds: [other.id], send: false, override: { reason: 'Made-up: the picture was changed', codes: ['REPLACES_WAITING'] } }, 201)
+    const waiting = await open()
+    expect(waiting).not.toBe(old)
+    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/before-work`)).design).toMatchObject({ step: 'CUSTOMER', approvalId: waiting })
+    expect(await design()).toEqual({ requestId: waiting })
     await as(buyerB, 'GET', `/portal/order-requests/${raceKit}`, undefined, 404)
     // The office's read of the same draft carries none (its own list is GET /approvals-out).
     expect((await as(owner.browser, 'GET', `/sales/order-requests/${raceKit}/draft`)).request.designApproval).toBeNull()

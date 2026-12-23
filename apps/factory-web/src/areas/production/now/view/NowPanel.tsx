@@ -187,8 +187,8 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
       {row.holds.length > 0 ? (
         <section className="fw-pn-answer">
           <Banner tone="warning" icon={<PauseCircle size={16} aria-hidden />} title={t('why.HOLD')}>
-            {row.holds.map((hold) => (
-              <p key={`${hold.holdId}:${hold.workOrderId ?? ''}`}>{[wordsIn(hold.words, locale), sinceWords(hold.since, say)].filter(Boolean).join(' · ')}</p>
+            {[...new Set(row.holds.map((hold) => [wordsIn(hold.words, locale), sinceWords(hold.since, say)].filter(Boolean).join(' · ')))].map((words) => (
+              <p key={words}>{words}</p>
             ))}
             {quality ? <p>{t('hold.qualityLets')}</p> : null}
           </Banner>
@@ -223,7 +223,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
                 <Printer size={14} aria-hidden /> {t('act.START')}
               </Button>
             ) : null}
-            {rights.start && row.orderId && (row.firsts.length === 0 ? (row.pieces ?? 0) : row.others) > 1 ? (
+            {rights.start && row.orderId && row.oneFirst && (row.firsts.length === 0 || row.others > 1) ? (
               <Button onClick={actions.onOneFirst}>
                 <Sparkles size={14} aria-hidden /> {t('start.oneFirst')}
               </Button>
@@ -231,6 +231,37 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
             {rights.start && row.orderId ? null : (
               <span className="fw-pn-muted">{t('start.who')}</span>
             )}
+          </div>
+        </section>
+      ) : null}
+      {row.toStart > 0 && row.orderId ? (
+        <section className="fw-pn-answer">
+          <Banner tone="warning" title={t('why.PART_LEFT', { count: row.toStart })}>
+            <p>{t('partLeft.line', { count: row.toStart })}</p>
+            {model.restStops.map((stop) => (
+              <p key={stop}>{stop}</p>
+            ))}
+          </Banner>
+          <div className="fw-pn-buttons">
+            {rights.start ? (
+              <Button variant="primary" disabled={busy} onClick={() => actions.onMakeRest(false)}>
+                <Printer size={14} aria-hidden /> {t('act.START_REST')}
+              </Button>
+            ) : (
+              <span className="fw-pn-muted">{t('start.who')}</span>
+            )}
+          </div>
+        </section>
+      ) : null}
+      {row.leftOut > 0 && row.orderId ? (
+        <section className="fw-pn-answer">
+          <Banner tone="warning" title={t('why.leftOut', { count: row.leftOut })}>
+            <p>{t('leftOut.line', { count: row.leftOut })}</p>
+          </Banner>
+          <div className="fw-pn-buttons">
+            <Button asChild>
+              <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}?tab=lines`}>{t('leftOut.open')}</Link>
+            </Button>
           </div>
         </section>
       ) : null}

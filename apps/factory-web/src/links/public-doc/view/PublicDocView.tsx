@@ -5,6 +5,7 @@ import { Award, Download, ExternalLink, FileCheck2, Info, QrCode as QrIcon, Sear
 import { Banner, Card, Disclosure, EmptyState, Field, FileRow, KeyValue } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -493,7 +494,7 @@ function LookupCard({ model, actions, first = false }: { model: PublicDocViewMod
   return (
     <Card padded className="fw-pd-card fw-pd-lookup" aria-labelledby="fw-pd-lookup">
       <SectionHead id="fw-pd-lookup" icon={lookup.problem === 'unknown' ? <SearchX size={18} aria-hidden /> : <QrIcon size={18} aria-hidden />} title={t('lookup.heading')} hint={t('lookup.hint')} />
-      <form className="fw-pd-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-pd-form" onSubmit={submit} noValidate>
         <Field label={t('lookup.label')} error={error}>
           <Input
             value={lookup.text}
@@ -508,9 +509,9 @@ function LookupCard({ model, actions, first = false }: { model: PublicDocViewMod
             autoFocus={first}
           />
         </Field>
-        <Button type="submit" variant={first ? 'primary' : 'secondary'} heldReason={lookup.wait ? t('lookup.held') : lookup.busy ? t('lookup.opening') : null}>
+        <SubmitButton variant={first ? 'primary' : 'secondary'} heldReason={lookup.wait ? t('lookup.held') : lookup.busy ? t('lookup.opening') : null}>
           {lookup.busy && <Spinner size={14} />} {lookup.busy ? t('lookup.opening') : t('lookup.open')}
-        </Button>
+        </SubmitButton>
       </form>
       {waitWords && <Banner tone="warning" title={waitWords} />}
       {lookup.checking && (

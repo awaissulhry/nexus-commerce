@@ -19,7 +19,8 @@ import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
-import { newLabelsCame } from '../leaving/labels-came'
+import { newLabelsCame, noteCame } from '../leaving/labels-came'
+import { useNoteLate } from '../leaving/use-note-late'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, leavesWith, packHeld, packProblem, PACK_NS, paperLabels, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem, overSaid } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
@@ -64,6 +65,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const locale = useLocale()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const noteLate = useNoteLate()
   const [facts, setFacts] = useState<PackFacts | null>(null)
   const [draft, setDraft] = useState<PackDraft | null>(null)
   const [readFailed, setReadFailed] = useState(false)
@@ -227,7 +229,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (asked.length > 0 && door.askAll(asked.map(({ work, error, before }) => ({ error, item: work.item, before })), (next, said) => void press(next, said))) return
     if (finished.current.size === 0) {
       door.close()
-      const said = packProblem(failed)
+      const said = packProblem(failed, locale)
       setProblem(said)
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
@@ -256,13 +258,15 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const whyNot = (error: unknown): string => {
       const asks = doorStopsOf(error)
       if (asks) return asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ')
-      const said = packProblem(error)
+      const said = packProblem(error, locale)
       return said.detail ?? t(said.key)
     }
     const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // A label sent to a printer is no label on the box: a silent printer is said while the box is still there, or the driver.
     for (const { shipment, labels } of done)
       void newLabelsCame(api, shipment.id, [...(labels.boxIds ?? []), ...(labels.coming ?? [])]).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))
+    // Nor is a delivery note sent to the paper printer with the driver.
+    for (const { shipment, note } of done) if (note.printed) void noteCame(api, shipment.id).then((said) => (said === 'LATE' ? noteLate(shipment) : undefined))
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
     const ids = done.map((entry) => entry.shipment.id)

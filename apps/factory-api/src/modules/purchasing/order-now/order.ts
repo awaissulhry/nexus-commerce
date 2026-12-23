@@ -1,8 +1,9 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { JUST_ORDERED_MINUTES, justOrderedCheck } from '@nexus/factory-domain/purchasing/order-now/just-ordered'
 import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -13,13 +14,15 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyMailReady } from '../../../platform/email-out/outbound'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { markConverted } from '../ask-to-buy/convert'
+import { namesOf } from '../ask-to-buy/store'
 import { draftLineOf, draftLines, passDraftHolds, type DraftLine } from '../from-plan'
 import { lineAudit, linesChanged, removeLines } from '../lines'
-import { contactProblems, onOrder } from '../orders'
+import { contactProblems, onOrder, orderWall } from '../orders'
 import { assertEveryPartyAt } from '../plan-wall'
 import { wouldAsk } from '../po-approvals/gate'
 import { assertCompliant } from '../qualification/gate'
 import { assertMayBuy, lockRequests, resolveRequests } from '../requests/convert'
+import { productionOrderWhere } from '../sample-orders/store'
 import { overridesOf, refusal } from '../send'
 import { assertMay, dayOf, officeContextOf, officeOrder, quantityText, readLines, readOrder, SITE_COLUMNS, type OrderRow } from '../store'
 import { checksOf, isCancelledLine, letterheadProblems, readFacts } from '../views'
@@ -133,6 +136,40 @@ async function letItGo(tools: CommandTools, context: OfficeContext, orderId: str
   return { order: headOf(order), going: { how, goesAt: toUtcIso(goesAt) }, waitsForYes, chat: how === 'WHATSAPP' ? await chatOf(tools, order) : null }
 }
 
+/** What a colleague ordered of these things for this site just now (they are on no list, so nothing else says it); this person's own orders are no question. */
+async function justOrdered(tools: CommandTools, context: OfficeContext, things: readonly { readonly siteId: string; readonly itemId: string; readonly itemColourId: string | null }[]): Promise<CheckResult[]> {
+  if (things.length === 0) return []
+  const since = new Date(tools.now.getTime() - JUST_ORDERED_MINUTES * 60_000)
+  const lines = await tools.tx.purchaseOrderLine.findMany({
+    where: {
+      OR: things.map((thing) => ({ siteId: thing.siteId, itemId: thing.itemId, itemColourId: thing.itemColourId })),
+      cancelledAt: null,
+      createdAt: { gte: since },
+      purchaseOrder: { status: { notIn: ['CANCELLED', 'DECLINED'] }, createdById: { not: context.actorId }, ...productionOrderWhere },
+    },
+    select: { quantity: true, uom: true, createdAt: true, itemId: true, itemColourId: true, item: { select: { name: true } }, itemColour: { select: { name: true } }, purchaseOrder: { select: { id: true, number: true, status: true, createdById: true } } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 100,
+  })
+  // Which of these orders this person may open: the wall of the list "Ordered".
+  const open = new Set((lines.length === 0 ? [] : await tools.tx.purchaseOrder.findMany({ where: { AND: [orderWall(actorOf(context)), { id: { in: lines.map((line) => line.purchaseOrder.id) } }] }, select: { id: true } })).map((order) => order.id))
+  const names = await namesOf(tools.tx, lines.flatMap((line) => (line.purchaseOrder.createdById ? [line.purchaseOrder.createdById] : [])))
+  const check = justOrderedCheck(
+    lines.map((line) => ({
+      key: `${line.itemId}|${line.itemColourId ?? ''}`,
+      orderId: line.purchaseOrder.id,
+      thing: [line.item.name, line.itemColour?.name].filter(Boolean).join(', '),
+      quantity: quantityText(line.quantity),
+      uom: line.uom,
+      by: names.get(line.purchaseOrder.createdById ?? '') ?? null,
+      number: open.has(line.purchaseOrder.id) ? line.purchaseOrder.number : null,
+      draft: line.purchaseOrder.status === 'DRAFT' || line.purchaseOrder.status === 'PENDING_APPROVAL',
+      minutes: Math.max(0, Math.floor((tools.now.getTime() - line.createdAt.getTime()) / 60_000)),
+    })),
+  )
+  return check ? [check] : []
+}
+
 export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const place = { companyId: body.companyId, siteId: body.siteId, partyId: body.supplierId }
@@ -153,11 +190,12 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
     body.lines.forEach((line, index) => {
       if (!line.request && !line.itemId) throw new ValidationError('Name the thing to order.', [{ path: `body/lines/${index}/itemId`, message: 'Required.' }])
     })
-    await lockRequests(tools, context.tenantId, listed)
+    const byHand = body.lines.flatMap((line) => (line.request ? [] : [{ siteId: body.siteId, itemId: line.itemId!, itemColourId: line.itemColourId ?? null }]))
+    await lockRequests(tools, context.tenantId, listed, byHand)
     const built = listed.length === 0 ? [] : await resolveRequests(tx, actorOf(context), { requests: listed }, today)
     if (built.some((entry) => entry.companyId !== body.companyId || entry.siteId !== body.siteId)) throw new ValidationError('One order goes to one site: order the things of the other site from there.', [{ path: 'body/siteId', message: 'Not the site of every thing.' }])
     assertMayBuy(context, listed, built)
-    const passed = await passDraftHolds(tools, context, built.map((entry, at) => ({ built: entry, path: `body/lines/${listed[at]!.index}` })), body.override, [])
+    const passed = await passDraftHolds(tools, context, built.map((entry, at) => ({ built: entry, path: `body/lines/${listed[at]!.index}` })), body.override, [], await justOrdered(tools, context, byHand))
 
     const lines = body.lines.map((line, index): DraftLine => {
       const at = listed.findIndex((entry) => entry.index === index)

@@ -1,0 +1,52 @@
+import type { Words } from '../../sales/portal-ordering/rules'
+import type { ExtraProblem } from './checks'
+
+/**
+ * What the window of "Print and start" says beside its questions, before the press. "Make the rest" and "Start the rest" have no window: they ask
+ * the same, each with a tick of its own, so nobody starts what nobody told them. Pure.
+ */
+export interface Untold {
+  /** The newest design still waits for the customer's answer, or they were asked about the picture before, with a yes or without one. */
+  readonly design: { readonly waits: boolean; readonly before: boolean }
+  /** Ordered in one leather, cut in another (product/leathers/rules cutInstead). */
+  readonly leathers: readonly { readonly name: Words; readonly cut: readonly string[]; readonly lines: readonly number[] }[]
+  /** The made-to-measure lines, with whose measures each is cut to; null: this person may not see whose. */
+  readonly riders: readonly { readonly line: number; readonly name: string | null }[]
+}
+
+/** The history's word for the press that prints the approved drawing. */
+export const PRINT_DRAWING_ACTION = 'production.printDrawing'
+
+/** The last word of the customer about the design is no yes, and nobody asked again. Asked at every door, the print's window too. */
+export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE'): ExtraProblem =>
+  ask('DESIGN_NO', answer === 'REFUSED'
+    ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
+    : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
+
+/** The approved drawing of the whole order, that no paper of these lines shows. Asked at every door; nothing once it was printed. */
+export const drawingNotPrinted = (): ExtraProblem =>
+  ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
+
+const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
+const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })
+const linesOf = (lines: readonly number[]): Words => ({ en: `Line ${lines.join(', ')}`, it: `Riga ${lines.join(', ')}` })
+
+export function untoldProblems(facts: Untold): ExtraProblem[] {
+  const { design, leathers, riders } = facts
+  return [
+    ...(design.waits ? [ask('DESIGN_WAITS', { en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' })] : []),
+    ...(design.before ? [ask('DESIGN_BEFORE', { en: 'The customer was asked about the picture before this one.', it: 'La domanda al cliente era per l’immagine precedente.' })] : []),
+    ...(leathers.length > 0
+      ? [ask('LEATHER_NOT_FOLLOWED', both(leathers.map(({ name, cut, lines }) => ({
+          en: cut.length > 0 ? `${linesOf(lines).en}: ordered in ${name.en}, cut in ${cut.join(', ')}.` : `${linesOf(lines).en}: ordered in ${name.en}, and its list of materials does not have it.`,
+          it: cut.length > 0 ? `${linesOf(lines).it}: ordinato in ${name.it}, si taglia ${cut.join(', ')}.` : `${linesOf(lines).it}: ordinato in ${name.it}, e la sua lista dei materiali non ce l’ha.`,
+        }))))]
+      : []),
+    ...(riders.length > 0
+      ? [ask('MADE_FOR', both(riders.map(({ line, name }) => ({
+          en: name === null ? `Line ${line} is cut to the measures of one person. You may not see whose: ask Sales if they are the right ones.` : `Line ${line} is cut to the measures of ${name}.`,
+          it: name === null ? `La riga ${line} si taglia sulle misure di una persona. Non puoi vedere di chi: chiedi alle vendite se sono quelle giuste.` : `La riga ${line} si taglia sulle misure di ${name}.`,
+        }))))]
+      : []),
+  ]
+}
