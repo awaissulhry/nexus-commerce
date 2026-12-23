@@ -321,8 +321,22 @@ describe('"The goods are here"', () => {
     await grade(id, rows[0]!.id)
     await ok('decider', 'POST', `/sales/returns/${id}/decisions`, { version: (await dockOf(id)).version, lines: [{ lineId: rows[0]!.id, disposition: 'RETURN_UNCHANGED', goodsOutcome: 'BACK_TO_CUSTOMER' }] })
     expect((await statusOf(id)).status).toBe('RECEIVED')
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+      for (const userId of [owner, keeper]) await client.recordFollower.create({ data: { id: newId(), recordType: 'ReturnAuthorisation', recordId: id, userId, reason: 'CHOSE' }, select: { id: true } })
+    })
+    await hear((await eventsOf('return.received', id))[1]!)
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: second.receiptId })
     expect((await statusOf(id)).status).toBe('INSPECTED')
+    // The owner hears that the second box is not here, and not a second time as a follower; a decision that ends in the same status is news.
+    const moved = (await eventsOf('return.status_changed', id)).at(-1)!
+    expect(moved.payload).toMatchObject({ from: 'RECEIVED', to: 'INSPECTED' })
+    await hear(moved)
+    await hear((await eventsOf('return.received_back', id))[0]!)
+    const heardBy = async (userId: string) => (await heard(id)).filter((entry) => entry.userId === userId).map((entry) => entry.messageKey)
+    expect(await heardBy(owner)).toEqual(['notifications.returns.here', 'notifications.returns.notHere'])
+    expect(await heardBy(keeper)).toEqual(['notifications.following.changed'])
+    await hear({ ...moved, eventId: newId(), correlationId: newId() })
+    expect(await heardBy(owner)).toHaveLength(3)
   })
 
   it('nobody owns the return: whoever keeps returns hears it', async () => {
@@ -330,6 +344,23 @@ describe('"The goods are here"', () => {
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
     await hear((await eventsOf('return.received', id))[0]!)
     expect((await heard(id)).map((entry) => entry.userId)).toEqual(expect.arrayContaining([owner, keeper]))
+  })
+
+  it('who owns the return and follows it hears one bell for one arrival; a colleague who only follows hears that it changed', async () => {
+    const id = await aReturn(P1, 21)
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+      for (const userId of [owner, keeper]) await client.recordFollower.create({ data: { id: newId(), recordType: 'ReturnAuthorisation', recordId: id, userId, reason: 'CHOSE' }, select: { id: true } })
+    })
+    const heardBy = async (userId: string) => (await heard(id)).filter((entry) => entry.userId === userId).map((entry) => entry.messageKey)
+    const here = await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, said(await dockOf(id)), 201)
+    for (const type of ['return.status_changed', 'return.received']) await hear((await eventsOf(type, id))[0]!)
+    expect(await heardBy(owner)).toEqual(['notifications.returns.here'])
+    expect(await heardBy(keeper)).toEqual(['notifications.following.changed'])
+    await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here/back`, { receiptId: here.receiptId })
+    await hear((await eventsOf('return.status_changed', id))[1]!)
+    await hear((await eventsOf('return.received_back', id))[0]!)
+    expect(await heardBy(owner)).toEqual(['notifications.returns.here', 'notifications.returns.notHere'])
+    expect(await heardBy(keeper)).toEqual(['notifications.following.changed', 'notifications.following.changed'])
   })
 
   it('the wall: another plant and another customer’s worker press nothing', async () => {

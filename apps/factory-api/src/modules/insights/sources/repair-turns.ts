@@ -18,7 +18,7 @@ const MAX_REPAIRS = 1000
 export const repairTurns: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const found = await db.repairOrder.findMany({
-      where: { AND: [repairWall(viewer.actor), { stage: { in: ['RECEIVED', 'ESTIMATED', 'APPROVED', 'IN_REPAIR', 'REPAIRED'] } }] },
+      where: { AND: [repairWall(viewer.actor), { stage: { in: ['AWAITING_GOODS', 'RECEIVED', 'ESTIMATED', 'APPROVED', 'IN_REPAIR', 'REPAIRED'] } }] },
       orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
       take: MAX_REPAIRS,
       select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true, stage: true, workOrderId: true, returnLineId: true, receivedAt: true, repairedAt: true, createdAt: true, safetyCheckRequired: true, safetyCheckResult: true, safetyCheckedAt: true },

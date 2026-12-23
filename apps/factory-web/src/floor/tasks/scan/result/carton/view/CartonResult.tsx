@@ -1,6 +1,6 @@
 'use client'
 
-import { Package, ShieldAlert } from 'lucide-react'
+import { Lock, Package, ShieldAlert } from 'lucide-react'
 import type { FloorTone } from '@nexus/ui/floor'
 import { formatNumber } from '../../../../../../lib/i18n/format'
 import type { Locale } from '../../../../../../lib/i18n/locales'
@@ -21,6 +21,7 @@ export function CartonResult({ card, locale }: { card: CartonScanCard; locale: L
   const d = useT('floor-pack-depth')
   const p = useT('floor-pack')
   const f = useT('floor')
+  const b = useT('floor-box')
   const kg = (text: string) => formatNumber(Number.parseFloat(text), locale, { maximumFractionDigits: 2 })
   const weight = card.grossKg === null ? d('carton.notWeighed') : card.netKg !== null && card.netKg !== card.grossKg ? d('carton.grossNet', { gross: kg(card.grossKg), net: kg(card.netKg) }) : d('carton.kg', { weight: kg(card.grossKg) })
   return (
@@ -45,6 +46,14 @@ export function CartonResult({ card, locale }: { card: CartonScanCard; locale: L
             <ShieldAlert />
           </span>
           {d('scanCard.hold', { reason: d(`gate.reason.${card.hold}`) })}
+        </p>
+      ) : null}
+      {card.onlyNamed ? (
+        <p className="fw-floor-notice" data-tone="info" role="note">
+          <span className="fw-floor-inline-icon" aria-hidden="true">
+            <Lock />
+          </span>
+          {b('named.ask')}
         </p>
       ) : null}
       <FloorFacts

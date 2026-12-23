@@ -74,7 +74,7 @@
   "pct": "{value} %",
   "policy": {
     "conditions": "Condizioni",
-    "conditionsHint": "A parole: in che stato deve tornare la merce",
+    "conditionsHint": "A parole: in che stato deve tornare la merce. Il foglio di un capo con un difetto non lo stampa",
     "days_one": "{count} giorno",
     "days_other": "{count} giorni",
     "due": "Merce da rendere entro",

@@ -70,15 +70,28 @@ export async function assertNamedFor(caller: CommandCaller, context: FloorContex
 /** Which of these work orders are closed to this person. The restriction is read with the tenant's system view: the floor's role reads no order. */
 export async function closedWorkOrders(caller: CommandCaller, floor: FloorContext, workOrderIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (workOrderIds.length === 0) return new Set()
-  const restricted = await systemView(caller).withClient(async (db: Reader) => {
-    const rows = await restrictedOrdersOf(db, workOrderIds)
-    if (rows.size === 0 || !holds(actorOf(floor), 'floor.lead')) return rows
-    const led = await ledOrders(db, floor, [...new Set([...rows.values()].flatMap((orders) => [...orders]))])
-    return new Map([...rows].filter(([, orders]) => ![...orders].some((order) => led.has(order))))
-  })
-  if (restricted.size === 0 || (await caller.withClient((db: Reader) => scanSubjectFor(db, floor.siteId))) !== 'WORKER') return new Set()
+  const restricted = await systemView(caller).withClient((db: Reader) => restrictedOrdersOf(db, workOrderIds))
+  const closed = await closedAmong(caller, floor, [...restricted.values()].flatMap((orders) => [...orders]))
+  // One that makes for several orders is open to who may see one of them.
+  return new Set([...restricted].filter(([, orders]) => [...orders].every((order) => closed.has(order))).map(([workOrderId]) => workOrderId))
+}
+
+/** Which of these ORDERS are closed to this person: the same question, where the work is known by its order and not by a work order (a box to pack). */
+export async function closedOrders(caller: CommandCaller, floor: FloorContext, salesOrderIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (salesOrderIds.length === 0) return new Set()
+  const restricted = await systemView(caller).withClient((db: Reader) => db.salesOrder.findMany({ where: { id: { in: [...new Set(salesOrderIds)] }, floorRestricted: true }, select: { id: true } }))
+  return closedAmong(caller, floor, restricted.map((order) => order.id))
+}
+
+/** Of these restricted orders, those this person neither leads nor is named for today. */
+async function closedAmong(caller: CommandCaller, floor: FloorContext, restrictedIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const asked = [...new Set(restrictedIds)]
+  if (asked.length === 0) return new Set()
+  const led = holds(actorOf(floor), 'floor.lead') ? await systemView(caller).withClient((db: Reader) => ledOrders(db, floor, asked)) : new Set<string>()
+  const left = asked.filter((order) => !led.has(order))
+  if (left.length === 0 || (await caller.withClient((db: Reader) => scanSubjectFor(db, floor.siteId))) !== 'WORKER') return new Set()
   const days = await giveDays(caller, floor.siteId, serverClock.now())
   const given = await caller.withClient((db: Reader) => givesToday(db, floor.siteId, days, floor.actorId))
   const named = await systemView(caller).withClient((db: Reader) => namedOrdersOf(db, given))
-  return new Set([...restricted].filter(([, orders]) => ![...orders].some((order) => named.has(order))).map(([workOrderId]) => workOrderId))
+  return new Set(left.filter((order) => !named.has(order)))
 }

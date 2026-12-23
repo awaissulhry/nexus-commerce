@@ -59,6 +59,12 @@ async function checksOnly(db: Reader, floor: FloorContext, baskets: readonly { r
   return site !== null && (await checksOf(db, { tenantId: floor.tenantId, companyId: site.companyId, siteId: floor.siteId }, personId)).final
 }
 
+/** Baskets past their check are given for packing only, and who packs is of no team of its own. */
+async function packsHere(db: Reader, floor: FloorContext, personId: string): Promise<boolean> {
+  const site = await db.site.findUnique({ where: { id: floor.siteId }, select: { companyId: true } })
+  return site !== null && (await checksOf(db, { tenantId: floor.tenantId, companyId: site.companyId, siteId: floor.siteId }, personId)).packs
+}
+
 /** Whether every step given whole is a quality step, and the person does the checks there or on the line. */
 async function stepsForChecks(db: Reader, floor: FloorContext, steps: readonly WholeStep[], personId: string): Promise<boolean> {
   const ids = [...new Set(steps.map((step) => step.operationId))]
@@ -102,7 +108,9 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
       theirTeams.length > 0 &&
       (named.length === 0
         ? await stepsForChecks(db, floor, steps, input.personId)
-        : touched.length > 0 && (await checksOnly(db, floor, touched.map((bundle) => ({ bundleId: bundle.id, operationId: places.get(bundle.id)?.operationId ?? null })), input.personId)))
+        : touched.length > 0 && touched.every((bundle) => { const place = places.get(bundle.id); return place !== undefined && (place.past || place.operationId === null) })
+          ? await packsHere(db, floor, input.personId)
+          : touched.length > 0 && (await checksOnly(db, floor, touched.map((bundle) => ({ bundleId: bundle.id, operationId: places.get(bundle.id)?.operationId ?? null })), input.personId)))
     const person = input.personId === null || input.personId === floor.actorId || forCheck ? null : { inTeam: team !== null && theirTeams.includes(team.id), inOtherTeam: theirTeams.some((id) => id !== team?.id) }
     return ownTeamOf({ leaderTeamId: team?.id ?? null, baskets, person })
   })

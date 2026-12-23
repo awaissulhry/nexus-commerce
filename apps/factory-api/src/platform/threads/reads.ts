@@ -22,6 +22,7 @@ import { officeAuthOf } from '../auth/sessions/office-auth'
 import type { PartnerReader } from '../search/partner/view'
 import { databaseNow } from '../audit/security-events/record' // pg-fx2: a read mark's time is never ahead of the database's
 import { orderWallFilter, orderWallHolds } from './order-wall' // owb- po2.4: the designer wall on an order's thread
+import { answeredUpTo, firstDayOf, NOTHING_READ, readsNothing, type Place } from './first-day'
 import { notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): a message deleted for me is never new to me
 
 /**
@@ -36,7 +37,7 @@ import { notHiddenFor } from './chat/deleted' // owr-s1-2 (R18): a message delet
  *              their mark (the portal post does), so their own words never count either.
  *   mark       POST /threads/<type>/<id>/read (office) and POST /portal/threads/<type>/<id>/read (portal): read up to a message
  *              (default the newest the person may read); the mark only moves forward. POST /threads/<type>/<id>/unread (office):
- *              new again from a message on ("Mark unread": the mark moves back before it, or goes).
+ *              new again from a message on ("Mark unread": the mark moves back before it, or says that nothing is read).
  *   unread     POST /threads/unread: the new-message counts of a page of records (Incoming, Orders, Quotes, the portal's lists),
  *              at most UNREAD_MAX, in ONE grouped read on the messages' (threadId, at) index; a record the person may not read
  *              counts 0, as one with no thread (never "it exists"). B-OP-061 (order page dock A2): asked with `readable: true`,
@@ -77,16 +78,20 @@ export function whoOf(context: RequestContext): Who | null {
 }
 
 /** The person's mark on a thread, read in the caller's own scope (a portal session reads only its party's marks). */
-async function markOf(client: Reader, threadId: string, userId: string): Promise<{ id: string; lastReadMessageId: string; lastReadMessage: { at: Date } | null } | null> {
-  const mark = await client.threadRead.findFirst({ where: { threadId, userId }, select: { id: true, lastReadMessageId: true } })
-  if (!mark) return null
+async function markOf(client: Reader, threadId: string, userId: string): Promise<{ id: string; lastReadMessageId: string; lastReadMessage: { at: Date } | null; nothing: boolean } | null> {
+  const row = await client.threadRead.findFirst({ where: { threadId, userId }, select: { id: true, lastReadMessageId: true, readAt: true } })
+  if (!row) return null
+  const mark = { id: row.id, lastReadMessageId: row.lastReadMessageId, nothing: readsNothing(row) }
+  if (mark.nothing) return { ...mark, lastReadMessage: null }
   // The message read last, by its own read (no relation select: the partner role reads only the message columns it holds).
   const message = await client.message.findFirst({ where: { id: mark.lastReadMessageId }, select: { at: true } })
   return { ...mark, lastReadMessage: message }
 }
 
-/** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. */
-function newWhere(threadId: string, who: Who, after: { at: Date; id: string } | null): Prisma.MessageWhereInput {
+/** What is new to the person after a message (at, id), in the feed's order; the office leaves out its own. No message read yet: what came since `after.since`, and what waits for our answer (./first-day.ts; `answered` undefined: nobody waits). */
+type After = Place | { readonly since: Date; readonly answered: Place | null | undefined } | null
+const afterPlace = (place: Place): Prisma.MessageWhereInput => ({ OR: [{ at: { gt: place.at } }, { at: place.at, id: { gt: place.id } }] })
+function newWhere(threadId: string, who: Who, after: After): Prisma.MessageWhereInput {
   return {
     AND: [
       { threadId },
@@ -94,25 +99,33 @@ function newWhere(threadId: string, who: Who, after: { at: Date; id: string } | 
       { eventKey: null }, // owb- po2.3: a quiet line is never unread
       notHiddenFor(who.userId), // owr-s1-2 (R18): what the person deleted for themselves is never new to them
       { erasures: { none: {} } }, // deleted for everyone: nothing new to read
-      after ? { OR: [{ at: { gt: after.at } }, { at: after.at, id: { gt: after.id } }] } : {},
+      after === null
+        ? {}
+        : 'since' in after
+          ? { OR: [{ at: { gte: after.since } }, ...(after.answered === undefined ? [] : [{ AND: [{ direction: 'INBOUND' as const }, after.answered ? afterPlace(after.answered) : {}] }])] }
+          : afterPlace(after),
     ],
   }
 }
 
+/** Where "new" begins for this person on this thread: after their mark; without one, on their first day here (./first-day.ts). */
+async function afterOf(client: Reader, threadId: string, who: Who, mark: Awaited<ReturnType<typeof markOf>>): Promise<After> {
+  if (mark?.lastReadMessage) return { at: mark.lastReadMessage.at, id: mark.lastReadMessageId }
+  return who.office && !mark?.nothing ? { since: await firstDayOf(client, who.userId), answered: (await answeredUpTo(client, [threadId])).get(threadId) } : null
+}
+
 // ---- B-TH-079: what is new to the person on a thread (after their own mark), for the timeline's "hidden by this view" count.
 export async function newToReaderWhere(client: Reader, threadId: string, who: Who): Promise<Prisma.MessageWhereInput> {
-  const mark = await markOf(client, threadId, who.userId)
-  return newWhere(threadId, who, mark?.lastReadMessage ? { at: mark.lastReadMessage.at, id: mark.lastReadMessageId } : null)
+  return newWhere(threadId, who, await afterOf(client, threadId, who, await markOf(client, threadId, who.userId)))
 }
 // ---- end B-TH-079
 
 /** The reader's reading of one thread (see the module's head). */
 export async function readingOf(client: Reader, threadId: string, who: Who, /* the designer's wall (./designer-wall wordsWhere) */ words: Prisma.MessageWhereInput = {}): Promise<Reading> {
   const mark = await markOf(client, threadId, who.userId)
-  const after = mark?.lastReadMessage ? { at: mark.lastReadMessage.at, id: mark.lastReadMessageId } : null
-  const where: Prisma.MessageWhereInput = { AND: [newWhere(threadId, who, after), words] }
+  const where: Prisma.MessageWhereInput = { AND: [newWhere(threadId, who, await afterOf(client, threadId, who, mark)), words] }
   const [newCount, first] = await Promise.all([client.message.count({ where }), client.message.findFirst({ where, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { id: true } })])
-  return { lastReadMessageId: mark?.lastReadMessageId ?? null, newCount, firstNewMessageId: first?.id ?? null }
+  return { lastReadMessageId: mark && !mark.nothing ? mark.lastReadMessageId : null, newCount, firstNewMessageId: first?.id ?? null }
 }
 
 /**
@@ -122,7 +135,7 @@ export async function readingOf(client: Reader, threadId: string, who: Who, /* t
 export async function moveMark(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, thread: { readonly id: string; readonly companyId: string | null; readonly siteId: string | null; readonly partyId: string | null }, who: Who, message: { readonly id: string; readonly at: Date }, forward: boolean): Promise<boolean> {
   const mark = await markOf(tools.tx, thread.id, who.userId)
   if (mark) {
-    if (mark.lastReadMessageId === message.id) return false
+    if (mark.lastReadMessageId === message.id && !mark.nothing) return false
     const current = mark.lastReadMessage
     if (forward && current && (current.at > message.at || (current.at.getTime() === message.at.getTime() && mark.lastReadMessageId > message.id))) return false
     await tools.tx.threadRead.update({ where: { id: mark.id }, data: { lastReadMessageId: message.id, readAt: tools.now, updatedAt: tools.now }, select: { id: true } })
@@ -250,7 +263,7 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
   return { reading: await caller.withClient((client) => readingOf(client, found.thread.id, who, found.thread.words)) }
 }
 
-/** POST /threads/<type>/<id>/unread (office): new again from `messageId` on — the mark moves to the message before it, or goes. */
+/** POST /threads/<type>/<id>/unread (office): new again from `messageId` on — the mark moves to the message before it, or says that nothing is read. */
 export async function markThreadUnread(caller: CommandCaller, record: RecordRef, body: { readonly messageId: string }, idempotencyKey?: string): Promise<{ reading: Reading }> {
   const context = contextOf(caller)
   const who = whoOf(context)
@@ -268,10 +281,14 @@ export async function markThreadUnread(caller: CommandCaller, record: RecordRef,
       if (!(await moveMark(tools, thread, who, before, false))) tools.audit({ action: 'threads.markUnread', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'NONE' } })
       return { moved: true }
     }
+    // From the very first message on: nothing of it is read. Kept as a mark, or for a new colleague "unread" would do nothing to a message of before their first day.
     const mark = await markOf(tools.tx, thread.id, who.userId)
-    if (mark) await tools.tx.threadRead.delete({ where: { id: mark.id }, select: { id: true } })
-    tools.audit({ action: 'threads.markUnread', recordType: 'ThreadRead', recordId: mark?.id ?? thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'UNREAD' } })
-    return { moved: mark !== null }
+    const nothing = { lastReadMessageId: from.id, readAt: NOTHING_READ, updatedAt: tools.now }
+    const { id } = mark
+      ? await tools.tx.threadRead.update({ where: { id: mark.id }, data: nothing, select: { id: true } })
+      : await tools.tx.threadRead.create({ data: { id: newId(), threadId: thread.id, userId: who.userId, key: keyOf(thread.id, who.userId), partyId: null, ...nothing, createdAt: tools.now }, select: { id: true } })
+    tools.audit({ action: 'threads.markUnread', recordType: 'ThreadRead', recordId: id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'UNREAD' } })
+    return { moved: true }
   })
   return { reading: await caller.withClient((client) => readingOf(client, thread.id, who, thread.words)) }
 }
@@ -349,6 +366,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
     const held = who.office ? readable.filter((thread) => !readsCustomerWords(actorOf(context), thread.recordType, scopeOf(thread))).map((thread) => thread.id) : []
     // Two statements, never one with both: the partner role holds no grant on a message's author (a column privilege is checked
     // whether or not the branch runs), and its row-level security keeps it to its party's shared messages.
+    const since = who.office ? await firstDayOf(client, who.userId) : NOTHING_READ
     const rows = who.office
       ? await client.$queryRaw<{ threadId: string; newCount: number; lastAt: Date | null }[]>`
           SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount", max(m."at") AS "lastAt"
@@ -356,7 +374,11 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
             LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${who.userId}::uuid
             LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
            WHERE m."threadId" = ANY(${ids}::uuid[])
-             AND (seen."id" IS NULL OR (m."at", m."id") > (seen."at", seen."id"))
+             AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since}
+                   OR (m."direction" = 'INBOUND' -- somebody outside waits: not answered, and not marked done
+                       AND EXISTS (SELECT 1 FROM "Thread" ot WHERE ot."id" = m."threadId" AND ot."status" = 'OPEN' AND ot."doneAt" IS NULL)
+                       AND NOT EXISTS (SELECT 1 FROM "Message" ours WHERE ours."tenantId" = m."tenantId" AND ours."threadId" = m."threadId" AND ours."direction" = 'OUTBOUND' AND ours."eventKey" IS NULL AND (ours."at", ours."id") > (m."at", m."id")))
+                 WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ./first-day.ts
              AND m."authorId" IS DISTINCT FROM ${who.userId}::uuid
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
              AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall

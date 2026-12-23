@@ -51,6 +51,8 @@ export interface RowMoney {
   readonly credited?: number | null
   readonly creditNote?: string | null
 }
+/** The credit note gives another sum than the factory's amount: said beside it. Null: it gives the same, or none is out. */
+export const creditedApart = (money: Pick<RowMoney, 'factory' | 'credited'>): number | null => (money.factory !== null && (money.credited ?? null) !== null && money.credited !== money.factory ? money.credited! : null)
 /** The factory's amount as it is read: the one it named, else what its credit note gave back. */
 export const factoryOf = (money: Pick<RowMoney, 'factory' | 'credited'>): number | null => money.factory ?? money.credited ?? null
 
@@ -239,19 +241,20 @@ export function sameOf(money: RowMoney | null): Same {
   if (money.match === 'EQUAL') return { kind: 'same' }
   if (money.match === 'AGREED') return { kind: 'agreed' }
   if (money.match === 'NOT_EQUAL') return { kind: 'differs', diff: money.diff ?? 0, rows: 1, of: 1 }
-  // The credit note is out and nobody named an amount before: nothing waits to be the same.
-  if (money.factory === null && (money.credited ?? null) !== null) return { kind: 'none' }
+  // The credit note is out and the factory named no amount before: what was asked stands beside what the note gives.
+  const credited = money.credited ?? null
+  if (money.factory === null && credited !== null) return money.brand === null ? { kind: 'none' } : money.brand === credited ? { kind: 'same' } : { kind: 'differs', diff: credited - money.brand, rows: 1, of: 1 }
   if (money.brand === null && money.factory === null) return { kind: 'none' }
   return { kind: money.brand === null ? 'noBrand' : 'noFactory' }
 }
 
 /** Same? of many rows (a case, the totals): "≠" with the differing rows' difference; agreed only when every compared row is. */
 export function sameOfRows(lines: readonly Pick<SheetLine, 'money'>[]): Same {
-  const compared = lines.flatMap((line) => (line.money !== null && line.money.match !== 'NONE' ? [line.money] : []))
+  const compared = lines.map((line) => sameOf(line.money)).filter((same) => same.kind === 'same' || same.kind === 'agreed' || same.kind === 'differs')
   if (compared.length === 0) return { kind: 'none' }
-  const differ = compared.filter((money) => money.match === 'NOT_EQUAL')
-  if (differ.length > 0) return { kind: 'differs', diff: differ.reduce((total, money) => total + (money.diff ?? 0), 0), rows: differ.length, of: compared.length }
-  return compared.every((money) => money.match === 'AGREED') ? { kind: 'agreed' } : { kind: 'same' }
+  const differ = compared.flatMap((same) => (same.kind === 'differs' ? [same.diff] : []))
+  if (differ.length > 0) return { kind: 'differs', diff: differ.reduce((total, diff) => total + diff, 0), rows: differ.length, of: compared.length }
+  return compared.every((same) => same.kind === 'agreed') ? { kind: 'agreed' } : { kind: 'same' }
 }
 
 export interface MoneySum {

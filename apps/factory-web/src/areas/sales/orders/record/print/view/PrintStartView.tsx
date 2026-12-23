@@ -17,6 +17,7 @@ import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
 import { opensDrawing, StartAsks } from './StartAsks'
+import type { CheckDoors } from '../../before-print/model'
 import '../print.css'
 
 /**
@@ -55,6 +56,8 @@ export interface PrintStartViewModel {
   readonly materials?: MaterialsRead | null
   /** The company's path, for the places where a point is solved. */
   readonly prefix?: string | null
+  /** The pages of a check this person may open. */
+  readonly doors?: CheckDoors
   readonly held: Said | null
   readonly busy: boolean
   /** A refused start, in the Warehouse's refusal words (`shipments`: problem.write.*); a refusal's list is said again by the preview. */
@@ -176,7 +179,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           {model.firstPiece.step !== 'YES' ? <span className="fw-print-why">{model.firstPiece.note ? `“${model.firstPiece.note}”` : t('start.first.why')}</span> : null}
         </Note>
       ) : null}
-      <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null, drawingBusy: model.drawingBusy === true }} actions={actions} />
+      <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null, doors: model.doors, drawingBusy: model.drawingBusy === true }} actions={actions} />
       {preview.drawing?.printedAt ? (
         <Note tone="ok" icon={<Printer aria-hidden />} lead={t('start.drawing.printed', { when: formatDayTime(preview.drawing.printedAt, { locale }) })} {...(actions.onDrawing && opensDrawing(preview.drawing) ? { door: { label: t('start.drawing.again'), onClick: actions.onDrawing } } : {})}>
           {null}

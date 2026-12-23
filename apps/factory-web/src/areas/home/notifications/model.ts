@@ -1,6 +1,7 @@
 import { chatAddress } from '../../../lib/chat-panel/address'
 import { z } from 'zod'
 import { GROUP_WINDOW_MS, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICATION_TABS, type NotificationCategory, type NotificationState, type NotificationTab } from '@nexus/factory-domain/notifications/rules'
+import { alwaysToldPage } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
@@ -204,7 +205,7 @@ export function idsOf(rows: readonly Pick<Notification, 'id' | 'group'>[], picke
  * tasks' detail, a Today row on Today, an approval in Approvals' review, an alert or a message on its record; the record
  * itself when nothing more precise is known. Company-free; the caller adds `/w/<company>`.
  */
-export function openAddress(notification: Pick<Notification, 'anchor' | 'record' | 'companyId'>, built: ReadonlySet<string>): string {
+export function openAddress(notification: Pick<Notification, 'anchor' | 'record' | 'companyId'> & Partial<Pick<Notification, 'messageKey'>>, built: ReadonlySet<string>): string {
   const record = { type: notification.record.type, id: notification.record.id, label: notification.record.label, companyId: notification.companyId }
   const anchor = notification.anchor ?? ''
   const at = anchor.indexOf(':')
@@ -219,8 +220,11 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   if (kind === 'add-paper' && id && built.has('/compliance/declarations')) return `/compliance/declarations?add=${encodeURIComponent(id)}`
   // An organisation with no page of its own to talk on (an accountant, a supplier): its chat, beside Today.
   if (kind === 'chat') return chatAddress(record)
-  // The factory's own bank account changed: the page where it is put right.
-  if (kind === 'bank' && built.has('/finance/settings')) return '/finance/settings'
+  // The factory's own bank account changed, another one was added, or papers name another one: the page where it is put right.
+  if (kind === 'bank' && id) {
+    const page = alwaysToldPage(notification.messageKey ?? '', id)
+    if (built.has(page.split('?')[0]!)) return page
+  }
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)

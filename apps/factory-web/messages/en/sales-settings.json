@@ -74,7 +74,7 @@
   "pct": "{value} %",
   "policy": {
     "conditions": "Condition rules",
-    "conditionsHint": "In words: what state the goods must come back in",
+    "conditionsHint": "In words: what state the goods must come back in. The paper of a garment with a fault does not print it",
     "days_one": "{count} day",
     "days_other": "{count} days",
     "due": "Goods due back within",

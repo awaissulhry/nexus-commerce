@@ -32,6 +32,8 @@ export interface CartonScanCard {
   readonly grossKg: string | null
   readonly netKg: string | null
   readonly garments: number
+  /** Its order is only for named people, and this person is not named. */
+  readonly onlyNamed?: boolean
   readonly contents: readonly { readonly label: string; readonly quantity: number; readonly batch: string | null; readonly serials: number }[]
 }
 

@@ -196,7 +196,7 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
       {depth?.banner ?? (company.sdi.accounts.some((account) => account.mode === 'FAKE') && <Banner tone="warning" title={t('settings.testMode')} />)}
       <SellerMissing company={company} model={model} />
       {rows.length > 0 ? (
-        <TopicsFrame rows={rows} topic={topic} onTopic={(next) => actions?.onTopic?.(next)}>
+        <TopicsFrame rows={rows} topic={topic} asked={model.topic ?? null} onTopic={(next) => actions?.onTopic?.(next)}>
           {topic ? panels[topic]() : null}
         </TopicsFrame>
       ) : (

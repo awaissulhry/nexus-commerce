@@ -101,10 +101,13 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     (another: boolean) => {
       setFailed(false)
       setTelling(null)
-      if (makesCall(another, state?.calls ?? [])) setSentAt(Date.now())
+      const open = state?.calls ?? []
+      if (makesCall(another, open)) setSentAt(Date.now())
+      // With a card of an open call the button says "Call again"; with none the office tells whether the press is of the place of an open call.
+      const says = another ? 'another' : open.length > 0 ? 'again' : null
       void queue
-        .keepHurt(another)
-        .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString(), ...(another ? { another } : {}) }, SEND_LIMIT_MS).then(() => read()))
+        .keepHurt(says)
+        .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString(), ...(says ? { [says]: true } : {}) }, SEND_LIMIT_MS).then(() => read()))
         .catch(() => setFailed(true))
     },
     [api, queue, read, state],

@@ -5,8 +5,8 @@ import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { HelpCall } from '../tasks/help/api'
-import { rangElsewhere, sameQuestionOf as questionOf, type SamePersonModel, type SameQuestion } from './same'
-import { SamePerson } from './view/SamePerson'
+import { leaveQuestion, rangElsewhere, sameQuestionOf as questionOf, saidAnother, type SamePersonModel, type SameQuestion } from './same'
+import { SameAnswers, SamePerson } from './view/SamePerson'
 
 /** Two open calls for a person hurt of one caller: only they can say if it is one person, and no answer closes nothing. */
 const T0 = Date.UTC(2026, 11, 23, 8)
@@ -38,9 +38,11 @@ describe('where is the hurt person?', () => {
     expect(sameQuestionOf([call('x', 0, null), call('y', 3, null)], 'y')).toMatchObject({ samePlace: false, place: null })
   })
 
-  it('a call that nobody closed since the shift before is another accident: it is not asked about', () => {
-    expect(sameQuestionOf([X, call('y', 9 * 60, 'Packing')], 'y', undefined, 9 * 60 + 1)).toBeNull()
-    expect(sameQuestionOf([X, call('y', 7 * 60, 'Packing')], 'y', undefined, 7 * 60 + 1)).toMatchObject({ earlierId: 'x' })
+  it('an old one (half an hour without a sign of life) is another accident, or nobody can say it any more: it is not asked about', () => {
+    expect(sameQuestionOf([X, call('y', 29, 'Packing')], 'y', undefined, 29)).toMatchObject({ earlierId: 'x' })
+    expect(sameQuestionOf([X, call('y', 31, 'Packing')], 'y', undefined, 31)).toBeNull()
+    expect(sameQuestionOf([call('x', 0, 'SEW-01 · Sewing 1', { aliveAt: Y.sentAt }), call('y', 31, null)], 'y', undefined, 31)).toMatchObject({ earlierId: 'x' })
+    expect(sameQuestionOf([call('x', 0, 'SEW-01 · Sewing 1', { old: true }), Y], 'y')).toBeNull()
   })
 })
 
@@ -68,36 +70,52 @@ describe('a press that only rang a call of before', () => {
 })
 
 describe('the question on the card', () => {
-  const question: SameQuestion = { newerId: 'y', earlierId: 'x', place: 'SEW-01 · Sewing 1', sentAt: X.sentAt, samePlace: false, somebodyThere: false }
-  const draw = (model: Partial<SamePersonModel>, online = true, locale: 'en' | 'it' | 'ur' = 'en') =>
+  const question: SameQuestion = { key: 'y:x', newerId: 'y', earlierId: 'x', place: 'SEW-01 · Sewing 1', sentAt: X.sentAt, samePlace: false, somebodyThere: false }
+  /** On the card, where the window was closed without an answer. */
+  const draw = (model: Partial<SamePersonModel>, online = true, locale: 'en' | 'it' | 'ur' = 'en', where = false) =>
     renderToString(
-      createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(SamePerson, { online, now: T0 + 4 * 60_000, model: { question, closed: null, state: null, onAnswer: () => undefined, onAgain: () => undefined, ...model } }) })),
+      createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(SameAnswers, { online, where, onSame: () => undefined, now: T0 + 4 * 60_000, model: { question, closed: null, state: null, onAnswer: () => undefined, onAgain: () => undefined, ...model } }) })),
     ).replace(/<!-- -->/g, '')
 
-  it('three answers that say the place', () => {
-    const html = draw({})
-    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Where is the hurt person\?[^]*They are here now[^]*They are still at SEW-01 · Sewing 1[^]*It is another person/)
+  it('first whether it is the same person: two big answers, whatever is known of the places; none of them closes a call, so none needs a network', () => {
+    for (const one of [question, { ...question, somebodyThere: true }, { ...question, place: null }]) {
+      const html = draw({ question: one }, false)
+      expect(html).toMatch(/You called before[^]*Is it the same person\?[^]*It is another person[^]*Yes, the same person/)
+      expect(html.match(/<button/g)).toHaveLength(2)
+      expect(html).not.toMatch(/still at|aria-disabled="true"|No network|Both calls stay/)
+    }
   })
 
-  it('from the same place only whether it is one person; while somebody stands there that call is not closed from here', () => {
-    const same = draw({ question: { ...question, samePlace: true } })
-    expect(same).toMatch(/You called from here before[^]*Is it the same person\?[^]*Yes, the same person[^]*It is another person/)
-    expect(same).not.toContain('still at')
-    const there = draw({ question: { ...question, somebodyThere: true } })
+  it('then where they are now: they may have walked on, so "yes" alone sends nobody to the place of before', () => {
+    const html = draw({}, true, 'en', true)
+    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Where is the hurt person\?[^]*They are here now[^]*They are still at SEW-01 · Sewing 1/)
+    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(draw({ question: { ...question, place: null } }, true, 'en', true)).toContain('They are where I called before')
+    const there = draw({ question: { ...question, somebodyThere: true } }, true, 'en', true)
     expect(there).toMatch(/Somebody is with a hurt person at SEW-01 · Sewing 1\. Both calls stay\.[^]*They are still at/)
     expect(there).not.toContain('They are here now')
   })
 
+  it('from the same place only whether it is one person; while somebody stands there that call is not closed from here', () => {
+    const same = draw({ question: { ...question, samePlace: true } })
+    expect(same).toMatch(/You called from here before[^]*Is it the same person\?[^]*It is another person[^]*Yes, the same person/)
+    expect(same).not.toContain('still at')
+    const there = draw({ question: { ...question, samePlace: true, somebodyThere: true } })
+    expect(there).toMatch(/It is another person[^]*Both calls stay\./)
+    expect(there).not.toContain('Yes, the same person')
+  })
+
   it('a press that only rang the call of another place: whether it is the same person, with the place of that call; no answer needs a network', () => {
     const html = draw({ question: { ...question, newerId: 'x', samePlace: true, rang: true } }, false)
-    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Is it the same person\?[^]*Yes, the same person[^]*It is another person/)
+    expect(html).toMatch(/You called before, from SEW-01 · Sewing 1: 4 min ago\.[^]*Is it the same person\?[^]*It is another person[^]*Yes, the same person/)
     expect(html).not.toContain('aria-disabled="true"')
   })
 
   it('without network an answer that closes a call is held and says why; "another person" is not', () => {
-    const html = draw({}, false)
+    const html = draw({}, false, 'en', true)
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(2)
     expect(html).toContain('No network: say it when the network is back. Both calls stay.')
+    expect(draw({ question: { ...question, samePlace: true } }, false).match(/aria-disabled="true"/g)).toHaveLength(1)
   })
 
   it('after an answer one press brings the closed call back', () => {
@@ -105,7 +123,20 @@ describe('the question on the card', () => {
     expect(draw({ question: null })).toBe('')
   })
 
+  it('it comes in a window over everything; closed without an answer it stands on the card, on every page; "Call again" asks on the card only', () => {
+    const shows = (one: SameQuestion) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-calls', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(SamePerson, { online: true, number: '1122', model: { question: one, closed: null, state: null, onAnswer: () => undefined, onAgain: () => undefined } }) }))).includes('fw-call-same')
+    expect(shows(question)).toBe(false)
+    leaveQuestion(question)
+    expect([shows(question), shows({ ...question, key: 'y:w' })]).toEqual([true, false])
+    expect(shows({ ...question, key: 'x:5', rang: true, quiet: true })).toBe(true)
+  })
+
+  it('a press that said "another person" itself is not asked about', () => {
+    const items = [{ payload: { code: 'SAFETY', another: true }, result: { id: 'y' } }, { payload: { code: 'SAFETY' }, result: { id: 'z' } }, { payload: { another: true }, result: null }]
+    expect([saidAnother(items, 'y'), saidAnother(items, 'z'), saidAnother(items, null)]).toEqual([true, false, false])
+  })
+
   it.each(['en', 'it', 'ur'] as const)('in %s no word is a key', (locale) => {
-    for (const model of [{}, { question: { ...question, samePlace: true } }, { question: { ...question, place: null, somebodyThere: true } }, { question: null, closed: { id: 'x', place: null } }]) expect(draw(model, false, locale)).not.toMatch(/(?:^|[\s>"])(?:same|alone|place|since)\.[a-zA-Z]+/)
+    for (const model of [{}, { question: { ...question, samePlace: true } }, { question: { ...question, place: null, somebodyThere: true } }, { question: null, closed: { id: 'x', place: null } }]) for (const where of [false, true]) expect(draw(model, false, locale, where)).not.toMatch(/(?:^|[\s>"])(?:same|alone|place|since)\.[a-zA-Z]+/)
   })
 })

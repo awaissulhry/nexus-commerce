@@ -272,6 +272,10 @@ function Container({ repairId }: { repairId: string }) {
             },
             // The printed paper is in the box: out with it.
             undone: answer.repair.backNote?.annulled ? t('takeBack.doneNote', { number: answer.repair.backNote.number }) : t('takeBack.done'),
+            refusal: (error) => {
+              const words = refusalOf(error)
+              return words.key === 'takeBack.invoiced' ? t(words.key, words.params) : null
+            },
             onAnswer: () => void load(),
           })
           break

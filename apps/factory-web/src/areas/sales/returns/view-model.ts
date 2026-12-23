@@ -180,6 +180,9 @@ export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, gr
 /** What is sent: the lines with a grade that say something new, each with its own. */
 export const gradesOf = (lines: readonly GradeDraft[]) =>
   lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null, ...(line.sure ? { noFaultStands: true } : {}) }))
+/** The question "which is right?" goes away with its answer: the keyboard goes on at the cause of the same line. */
+export const toCause = (pressed: HTMLElement): void => pressed.closest('section')?.querySelector<HTMLElement>('select[data-cause]')?.focus()
+
 /** The first line whose "No fault found" and note do not agree, until somebody says which is right. */
 export const unsureOf = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => !line.sure && looked(line.grade, line.cause, line.note) !== line.was && contradictsItself({ cause: line.cause, conditionNote: line.note })) ?? null
 /** A cause or a note without a grade would be lost with the press: the first such line. */

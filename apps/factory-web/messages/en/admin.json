@@ -83,6 +83,7 @@
     "sentence": {
       "country": "Another country changes the tax of every invoice. Type the 6-digit code from your authenticator app.",
       "default": "Type the 6-digit code from your authenticator app to make this change.",
+      "paperAccount": "These papers name a bank account that is not the one of your company. Type the 6-digit code from your authenticator app. Every Owner is told.",
       "invite": "Inviting people (and giving them roles) needs a fresh code from your authenticator app.",
       "workerRoles": "Giving a floor worker floor roles needs a fresh code from your authenticator app.",
       "giveRole": "Giving a role needs a fresh code from your authenticator app.",

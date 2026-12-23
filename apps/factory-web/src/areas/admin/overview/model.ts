@@ -39,6 +39,7 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   helpCalls    GET /admin/setup            a person who is hurt can call at every active site with a floor, and it has every usual help button
  *   phones       GET /production/calls/phones   the own phones of everybody who is called for help can ring, also when they sleep
  *   cartons      GET /admin/setup            every active company has a carton or a box in use (a packer closes no box without one)
+ *   shiftEnds    GET /admin/setup            every active site with a floor says when its shifts end (then an own phone is signed out too)
  *   emergency    GET /admin/setup            the office said of every active site that the number to call when someone is badly hurt is right
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
@@ -102,7 +103,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   phones: 'production.calls.manage',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'shiftEnds', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -127,6 +128,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   helpCalls: 'setup',
   phones: 'phones',
   cartons: 'setup',
+  shiftEnds: 'setup',
   emergency: 'setup',
   letter: 'privacy',
   workData: 'privacy',
@@ -466,6 +468,19 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('phones', said('done', 'detail.phones.done', { count: line.count }), door)
   }
 
+  const shiftEnds = (): Point => {
+    if (setup.state !== 'ok') return point('shiftEnds', pending(setup))
+    const part = setup.value.shiftEnds
+    if (!part) return point('shiftEnds', notYours('devices.view'))
+    if (part.sites.length === 0) return point('shiftEnds', said('blocked', 'detail.blocked.site'))
+    const none = part.sites.filter((entry) => entry.ends.length === 0)
+    // Where they are changed later: the site's own page.
+    const of = none[0] ?? part.sites[0]!
+    const door = admin(`/companies/${of.companyId}/sites/${of.siteId}`, '/companies/[companyId]/sites/[siteId]')
+    if (none.length === 0) return point('shiftEnds', said('done', part.sites.length === 1 ? 'detail.shiftEnds.done' : 'detail.shiftEnds.doneMany', { times: namesOf(part.sites.map((entry) => (part.sites.length === 1 ? entry.ends.join(', ') : `${entry.name} ${entry.ends.join(', ')}`))) }), door)
+    return point('shiftEnds', said('open', none.some((entry) => entry.may) ? 'detail.shiftEnds.open' : 'detail.shiftEnds.notMine', { names: namesOf(none.map((entry) => entry.name)) }), door)
+  }
+
   const emergency = (): Point => {
     if (setup.state !== 'ok') return point('emergency', pending(setup))
     const part = setup.value.emergency
@@ -578,7 +593,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   return {
     order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), phones(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
   }
 }
 

@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import {
@@ -25,6 +25,7 @@ import { processFiles } from '../../../platform/files/service'
 import { holdOnWriteOff } from '../../quality/holds/checks'
 import { readHides, readItems, readLots, readSiteStock } from '../issue/store'
 import { ReservationRefusedError } from '../reservations/reserve'
+import { lotWalled } from '../trace/wall'
 import { demandWords, lockReservations, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../reservations/store'
 import { mayAt, officeContextOf, seesCost, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from './access'
 import { completeKeys, LEDGER_SELECT, postMoves, type MoveDraft } from './post-moves'
@@ -240,6 +241,14 @@ async function valuesOf(db: Pick<CommandTools['tx'], 'stockValuation'>, moveIds:
 
 // ---- the write-off record and its photos -----------------------------------------------------------------------------------
 
+/** The brand wall: one of these lots is a customer's own material (Lot.ownerPartyId) and this person does not reach that customer. */
+async function namesOtherCustomer(caller: CommandCaller, actor: Actor, permission: typeof INVENTORY_STOCK_VIEW | typeof INVENTORY_SCRAP, moves: readonly { readonly lotId: string | null }[]): Promise<boolean> {
+  const lotIds = [...new Set(moves.flatMap((move) => (move.lotId ? [move.lotId] : [])))]
+  if (lotIds.length === 0) return false
+  const lots = await caller.withClient((client) => client.lot.findMany({ where: { id: { in: lotIds }, ownerPartyId: { not: null } }, select: { companyId: true, siteId: true, ownerPartyId: true } }))
+  return lots.some((lot) => lotWalled(actor, permission, lot))
+}
+
 /** The write-off a caller may see by its id (its first move's), with every move of it. */
 async function writeOffMoves(caller: CommandCaller, writeOffId: string, permission: typeof INVENTORY_STOCK_VIEW | typeof INVENTORY_SCRAP) {
   const context = officeContextOf(caller)
@@ -247,7 +256,9 @@ async function writeOffMoves(caller: CommandCaller, writeOffId: string, permissi
   const group = first ? writeOffGroupOf(first.idempotencyKey) : null
   if (!first || !group || !writeOffOf(first) || !first.idempotencyKey.endsWith(':1') || !mayAt(context, permission, first)) throw new NotFoundError('Write-off not found.')
   const moves = await caller.withClient((client) => client.stockMove.findMany({ where: { siteId: first.siteId, reason: 'SCRAP', idempotencyKey: { startsWith: `${group}:` } }, select: LEDGER_SELECT, orderBy: { id: 'asc' } }))
-  return { context, first, moves: moves.filter((move) => writeOffGroupOf(move.idempotencyKey) === group) }
+  const own = moves.filter((move) => writeOffGroupOf(move.idempotencyKey) === group)
+  if (await namesOtherCustomer(caller, actorOf(context), permission, own)) throw new NotFoundError('Write-off not found.')
+  return { context, first, moves: own }
 }
 
 /** GET /inventory/write-offs/:writeOffId: its reason, its moves (names, reversals), its photos and (cost grain) its value. */

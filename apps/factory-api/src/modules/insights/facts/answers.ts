@@ -4,7 +4,7 @@ import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { daysOf } from '@nexus/factory-domain/calendars/working-time'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, grantsFor, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, holds, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { HOME_KPIS_MANAGE, HOME_KPIS_VIEW } from '@nexus/factory-domain/insights/kpis/permissions'
 import { MEASURES, measureOf, type Measure } from '@nexus/factory-domain/insights/kpis/measures'
@@ -16,6 +16,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workingCalendarFor } from '../../../platform/calendars/service'
 import { officeContextOf } from '../viewer'
+import { MIXES_CUSTOMERS } from './reads'
 import { checkRange, REBUILD_MAX_DAYS, rebuildFacts } from './rebuild'
 
 /**
@@ -54,6 +55,19 @@ function checkMeasure(actor: Actor, measure: Measure): void {
   if (measure.grain && !heldGrains(actor).has(measure.grain)) throw new DomainError('forbidden', `Its amounts need the ${measure.grain} rights.`, [{ path: `grain/${measure.grain}`, message: 'Not held.' }])
 }
 
+/**
+ * The brand wall: a stored fact is one figure of every customer together (its rows keep no customer), so the facts of a measure
+ * whose list has customers are read only by who reaches every customer; the KPI pages count a person's own records instead
+ * (./reads.ts). A person of every customer at some companies or sites reads those only.
+ */
+function everyCustomerReader(actor: Actor, measure: Measure, place: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }): Actor {
+  if (!measure.partyScoped && !MIXES_CUSTOMERS.has(measure.source)) return actor
+  if (!reachesEveryParty(actor, measure.permission, { ...(place.companyId ? { companyId: place.companyId } : {}), ...(place.siteId ? { siteId: place.siteId } : {}) })) {
+    throw new DomainError('forbidden', 'These totals mix customers: they need access to every customer.', [{ path: `permission/${measure.permission}`, message: 'Not held for every customer.' }])
+  }
+  return { ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') }
+}
+
 const marked = (measure: Measure, value: string): unknown => (measure.grain ? markMoney(measure.grain, value) : value)
 
 const numberText = (row: { value: Prisma.Decimal | null; priceAmount: number | null; costAmount: number | null; marginAmount: number | null }): string =>
@@ -89,10 +103,11 @@ export async function measuresAnswer(caller: CommandCaller) {
 
 /** GET /insights/facts */
 export async function factsAnswer(caller: CommandCaller, query: FactsQuery) {
-  const actor = actorOf(officeContextOf(caller))
+  const person = actorOf(officeContextOf(caller))
   const measure = measureOf(query.measure)
   if (!measure) throw new NotFoundError('No such measure.')
-  checkMeasure(actor, measure)
+  checkMeasure(person, measure)
+  const actor = everyCustomerReader(person, measure, query)
   if (query.to < query.from) throw new ValidationError('The last day comes after the first.', [{ path: 'querystring/to', message: 'Not before the first day.' }])
   if (daysFrom(query.from, query.to) + 1 > REBUILD_MAX_DAYS) throw new ValidationError(`At most ${REBUILD_MAX_DAYS} days at a time.`, [{ path: 'querystring/from', message: `At most ${REBUILD_MAX_DAYS} days.` }])
   const by = query.by ?? 'DAY'

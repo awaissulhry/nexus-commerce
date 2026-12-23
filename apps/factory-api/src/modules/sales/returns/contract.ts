@@ -504,6 +504,8 @@ const decisionLine = input({
   toLocationId: id().nullish(),
   /** B-W2b-346 (SAL-351): SIZE_EXCHANGE: the size the customer gets instead (one of the style's other sizes). */
   exchangeSize: z.string().max(40).nullish(),
+  /** "It is ours": which garment, by what stands on its label: its number, item code or barcode. */
+  garment: text(120).nullish(),
   /** Why goods with a named fault go back into stock all the same (asked for only then). */
   outcomeReason: text(RETURN_LIMITS.outcomeReason).nullish(),
 })
@@ -525,6 +527,7 @@ export const previewDecisionsContract = defineContract({
           receivedValue: money.price(z.number().int().nullable()),
           currency: z.string().nullable(),
           place: output({ id: id(), code: z.string() }).nullable(),
+          garment: output({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable(),
           followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
           effect: z.string(),
           effectWithAmount: money.price(z.string()),

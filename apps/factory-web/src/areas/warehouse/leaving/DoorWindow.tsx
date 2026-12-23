@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import Link from 'next/link'
 import { Check, DoorOpen, Printer } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
 import { Button, Checkbox, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
@@ -23,7 +24,7 @@ import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
 import { readCollection } from '../shipments/collection/api'
-import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { labelsSay } from './labels-came'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { NoteLine } from './NoteLine'
@@ -58,7 +59,7 @@ export const DoorWindow = (props: DoorWindowProps): ReactElement => (
   </WithMessages>
 )
 
-const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', [BOX_LABEL_OLD_ON]: 'door.title.box', [BOX_LABEL_NOT_OUT]: 'door.title.box', [NOTE_NOT_OUT]: 'door.title.note', [PACK_POINTS_NOT_TICKED]: 'door.title.pack', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
+const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', [BOX_LABEL_OLD_ON]: 'door.title.box', [BOX_LABEL_NOT_OUT]: 'door.title.box', [NOTE_NOT_OUT]: 'door.title.note', [COURIER_LABEL_MISSING]: 'door.title.courier', [PACK_POINTS_NOT_TICKED]: 'door.title.pack', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
 
 function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWindowProps): ReactElement {
   const t = useT(LEAVING_NS)
@@ -70,8 +71,8 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const [draft, setDraft] = useState<DoorDraft>(start)
   const [printing, setPrinting] = useState(false)
-  /** The labels of the boxes at the printer: on their way there, or not out in time. */
-  const [atPrinter, setAtPrinter] = useState<'no' | 'waits' | 'late'>('no')
+  /** The labels of the boxes at the printer: on their way there, not out in time, or at a printer that never says anything. */
+  const [atPrinter, setAtPrinter] = useState<'no' | 'waits' | 'late' | 'silent'>('no')
   // Each wait has a number: another way out (the PDF, another print, the window closed) ends the one before.
   const turns = useRef(0)
   /** The goods whose labels opened as a PDF: they are to be printed yet. */
@@ -105,7 +106,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
    * The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. The line is green when the
    * printer says they are printed, never because they were sent there.
    */
-  const labelsDone = (item: DoorItem) => item.stops.filter((stop) => BOX_LINES.includes(stop.code)).forEach((stop) => solve(item, stop.code, true))
+  const labelsDone = (item: DoorItem, codes: readonly string[] = BOX_LINES) => item.stops.filter((stop) => codes.includes(stop.code)).forEach((stop) => solve(item, stop.code, true))
   const print = async (line: DoorLine, asPdf: boolean) => {
     if (printing) return
     const turn = ++turns.current
@@ -157,11 +158,13 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       sent.map(async ({ item, boxes }) => {
         const answer = await labelsSay(api, item.id, boxes, () => turns.current !== turn)
         if (answer === 'SILENT') setSilent((now) => [...now, item.id])
-        if (answer === 'CAME' || answer === 'SILENT') labelsDone(item)
+        if (answer === 'CAME') labelsDone(item)
+        // Nobody knows if it came out: where an old label is on the box, a person must say that the new one is on it.
+        if (answer === 'SILENT') labelsDone(item, [BOX_LABEL_NOT_OUT])
         return answer
       }),
     )
-    if (turns.current === turn) setAtPrinter(said.includes('LATE') || said.includes('UNREAD') ? 'late' : 'no')
+    if (turns.current === turn) setAtPrinter(said.includes('LATE') || said.includes('UNREAD') ? 'late' : said.includes('SILENT') ? 'silent' : 'no')
   }
   // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
   const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0 && read.toLook === 0)), () => undefined)
@@ -255,7 +258,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
             <>
               {here === 'no' ? null : (
                 <p role="status">
-                  {here === 'waits' ? <Spinner size={14} /> : null} {t(here === 'waits' ? 'door.box.waits' : 'door.box.late')}
+                  {here === 'waits' ? <Spinner size={14} /> : null} {t(here === 'waits' ? 'door.box.waits' : here === 'silent' ? 'door.box.sent' : 'door.box.late')}
                 </p>
               )}
               {here === 'late' ? [pdf, printer] : [printer, pdf]}
@@ -276,6 +279,22 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       )
     }
     if (code === NOTE_NOT_OUT) return <NoteLine key={code} words={wordsOf(line)} done={line.done} said={saidOf(line)} items={waiting} onSolved={(item) => solve(item, code, true)} onSay={(key) => say(line, key, NOTE_WITH_GOODS)} />
+    if (code === COURIER_LABEL_MISSING)
+      return (
+        <section key={code} className="fw-door-line">
+          <StopAnswer done={line.done} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)}>
+            {/* A label is bought on the packed shipment, beside its service and its weight; goods with no shipment yet are packed first. */}
+            {waiting.map((item) =>
+              item.id ? (
+                <Link key={item.id} className="nds-btn primary sm" href={`${prefix}/warehouse/shipments/${encodeURIComponent(item.id)}?tab=carrier`} onClick={onClose}>
+                  {t('door.courier.buy', { number: items.length > 1 ? item.number : '' })}
+                </Link>
+              ) : null,
+            )}
+          </StopAnswer>
+          {readyFor(line, ['door.courier.own'])}
+        </section>
+      )
     // The reason for the labels says nothing of the tag, the paper and the bag: two answers of one press, or words of their own.
     if (line.way === 'OWN')
       return (

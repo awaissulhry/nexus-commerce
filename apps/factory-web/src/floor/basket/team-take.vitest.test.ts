@@ -12,6 +12,7 @@ import { BasketCard } from './home/view/BasketCard'
 import { deptOf, dockOf, elsewhereOf, qualityOf, stepBarOf, viewOf, type BasketView } from './model'
 import { BasketPageView, type BasketPageViewModel } from './page/view/BasketPageView'
 import { STEPS_READY } from './steps'
+import { phoneFrame } from '../warehouse/fixtures'
 
 /**
  * owr-s5-6 steps 1 and 4 (written, run at the end: the Owner's rule) — on a phone:
@@ -89,6 +90,16 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     expect(offline).toMatch(/aria-disabled="true"[^>]*aria-description="[^"]+"/)
     const refused = draw(createElement(BasketPageView, { model: pageModel(other, { dock: { ...pageModel(other).dock, problem: 'Someone of the team has this basket now.' } }), onAction: () => undefined }))
     expect(refused).toContain('Someone of the team has this basket now.')
+  })
+
+  it('no department said yet: one live button to say it, never two that only say no; a tablet that stands nowhere offers nothing', () => {
+    const nowhere = { ...other, here: { ...other.here!, departmentId: null } }
+    const at = (phone: boolean) => draw(createElement(BasketPageView, { model: pageModel(nowhere, { frame: phone ? phoneFrame({}) : { ...FRAME, title: 'Basket B-0431' } }), onAction: () => undefined }))
+    const onPhone = at(true)
+    expect(onPhone).toContain('Pick your department first.')
+    expect(onPhone).toMatch(/<button(?![^>]*aria-disabled)[^>]*class="[^"]*fw-bk-big[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*Pick a department/)
+    for (const html of [onPhone, at(false)]) for (const dead of ['Take it for the other team', 'Help this team today']) expect(html).not.toContain(dead)
+    expect(at(false)).not.toContain('Pick your department first.')
   })
 
   it('a RESTRICTED basket stays as it was: the lock, "Ask the team leader", no take', () => {

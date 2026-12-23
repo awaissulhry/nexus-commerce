@@ -55,6 +55,11 @@ describe('labels still to print, on the floor', () => {
     expect(card([line()], {}, 'ur')).toContain('ابھی چھاپیں')
   })
 
+  it('of an order only for named people it says the size alone, with no dot before it', () => {
+    const html = card([line({ style: { id: 'style-1', code: '', name: '' }, colourway: { code: '', name: '' }, size: 'One size' })])
+    expect(html).toContain('<bdi>One size</bdi>')
+  })
+
   it('who may do neither reads whom to ask, and that the packing goes on; there is no button that would say no', () => {
     const html = card([line({ may: { print: false, elsewhere: false, look: false } })])
     expect(html).not.toContain('<button')

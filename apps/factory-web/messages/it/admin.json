@@ -83,6 +83,7 @@
     "sentence": {
       "country": "Un altro paese cambia l’imposta di ogni fattura. Scrivi il codice di 6 cifre della tua app di autenticazione.",
       "default": "Inserisci il codice di 6 cifre dall'app di autenticazione per fare questa modifica.",
+      "paperAccount": "Questi documenti riportano un conto bancario che non è quello della tua azienda. Scrivi il codice di 6 cifre della tua app di autenticazione. Ogni titolare viene avvisato.",
       "invite": "Invitare persone (e dar loro ruoli) richiede un codice nuovo dall'app di autenticazione.",
       "workerRoles": "Dare ruoli di reparto a un operatore richiede un codice nuovo dall'app di autenticazione.",
       "giveRole": "Dare un ruolo richiede un codice nuovo dall'app di autenticazione.",

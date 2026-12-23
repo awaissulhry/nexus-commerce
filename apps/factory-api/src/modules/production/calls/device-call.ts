@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { hereSince, hurtStatus, isForgotten, isOldCall } from '@nexus/factory-domain/production/calls/ring'
+import { answeredBy } from '@nexus/factory-domain/production/calls/press'
+import { hereSince, hurtStatus, isForgotten } from '@nexus/factory-domain/production/calls/ring'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { isOpenCall, isPressedNow, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
@@ -17,6 +18,7 @@ import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { closedSafetyOf, safetyCallsOf, type Presser } from './own'
+import { isAtPlaceOf } from './press-place'
 import { pressedAgain, ringOldCalls } from './ring'
 import { routedStationOf } from './routed-station'
 import { AlreadyOpen, isOpenCallClash, knownPlaceOf, raiseCallInCommand, stepInCommand, tellPlace } from './station'
@@ -32,14 +34,14 @@ import { callByClientEvent, readCall, siteOf, stationOf, type CallRow } from './
  *   GET  /production/calls/device/hurt           how this device's calls stand, and the emergency number of the site
  *
  * Public, for the token of an enrolled device (requireDevice) and the CSRF double submit alone, so it opens nothing else: only this kind of
- * call, only at the device's own site, one call for each person hurt (a press while one is open rings everybody again, unless it says that it is
- * for another person), each device its own number of requests, and no name of anybody in the answer. Who hears it is the one rule for every call (./heard.ts).
+ * call, only at the device's own site, one call for each person hurt (a press from the place of an open one, or "call again" on its card, rings everybody
+ * again; any other is a call of its own), each device its own number of requests, and no name of anybody in the answer. Who hears it is the one rule for every call (./heard.ts).
  */
 
 const deviceView = (request: FastifyRequest, device: FloorDevice): CommandCaller => asContext(request, systemContext(device.tenantId, String(request.id)))
 const presserOf = (device: FloorDevice, type: Presser['type'], pressedAt: Date): Presser => ({ siteId: device.siteId, type, deviceId: device.id, workerId: null, stationId: device.stationId, pressedAt })
 
-export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyRequest, body: { readonly clientEventId: string; readonly occurredAt?: string | undefined; readonly sentAt?: string | undefined; readonly another?: boolean | undefined }) {
+export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyRequest, body: { readonly clientEventId: string; readonly occurredAt?: string | undefined; readonly sentAt?: string | undefined; readonly another?: boolean | undefined; readonly again?: boolean | undefined }) {
   assertCsrf(request)
   const { device } = await requireDevice(auth, request)
   const system = deviceView(request, device)
@@ -54,20 +56,8 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   const type = await safetyTypeOf(system, { id: device.siteId, companyId: device.companyId }, key)
   const who = presserOf(device, type, sentAtOf(occurredAt, now, true))
   await ringOldCalls(system, who)
-  // An old one is no answer to this press (it was rung again beside it); of the others nobody knows whose it is, so all of them ring.
-  const alive = async () => (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
-  const open = await alive()
-  // Kept with no network on a device that stands at no station: nobody knows where it was, so it may be for somebody else, and it is a call of its own.
-  if (open.length > 0 && !body.another && (device.stationId !== null || isPressedNow(who.pressedAt, now))) {
-    for (const call of open) await pressedAgain(system, call, who.pressedAt, `${key}:${call.id}`)
-    return { call: { id: open.at(-1)!.id }, existing: true }
-  }
-
-  const at = { siteId: device.siteId, deviceId: device.id, tenantId: device.tenantId, actorId: device.id }
   const own = device.stationId ? await system.withClient((db) => stationOf(db, device.stationId!)) : null
   const standsAt = own?.status === 'ACTIVE' ? own : null
-  const station = standsAt ?? (await routedStationOf(system, at, { bundleId: null, typeId: type.id, lineId: device.lineId }).then((id) => system.withClient((db) => stationOf(db, id))))
-  const site = (await system.withClient((db) => siteOf(db, device.siteId)))!
   // Kept while its person was signed in, and sent when their session had ended: it says the department they had said
   // by that moment. One taken over from their last session (no placeToldAt) is where they stood yesterday: no call names it.
   const then = standsAt ? null : await system.withClient((db) => db.floorSession.findFirst({
@@ -76,16 +66,31 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
     select: { departmentId: true, atWarehouse: true },
   }))
   const place = standsAt ? null : await knownPlaceOf(system, device.companyId, { departmentId: then?.departmentId ?? null, lineId: device.lineId, atWarehouse: then?.atWarehouse })
+  // Only a call that is surely of this place answers the press, or every open one when the press says "call again" (factory-domain calls/press). An old one
+  // answers nothing: it was rung again beside it. Kept with no network: only a call of the very same station.
+  const kept = !isPressedNow(who.pressedAt, now)
+  const isHere = isAtPlaceOf({ station: standsAt, known: place, deviceId: device.id })
+  const answered = async () =>
+    answeredBy(await system.withClient((db) => safetyCallsOf(db, who)), { at: who.pressedAt, another: body.another ?? false, again: body.again && !kept }, (call) => isHere(call) && (!kept || !call.standsElsewhere))
+  const open = await answered()
+  if (open.length > 0) {
+    for (const call of open) await pressedAgain(system, call, who.pressedAt, `${key}:${call.id}`)
+    return { call: { id: open.at(-1)!.id }, existing: true }
+  }
+
+  const at = { siteId: device.siteId, deviceId: device.id, tenantId: device.tenantId, actorId: device.id }
+  const station = standsAt ?? (await routedStationOf(system, at, { bundleId: null, typeId: type.id, lineId: device.lineId }).then((id) => system.withClient((db) => stationOf(db, id))))
+  const site = (await system.withClient((db) => siteOf(db, device.siteId)))!
   try {
     const { result } = await command(system, { name: 'production.sendDeviceCall', idempotencyKey: key, input: { deviceId: device.id }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
-      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), another: body.another, type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
+      const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), another: true, type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })
       return { callId: id }
     })
     return { call: { id: result.callId }, existing: false }
   } catch (error) {
     // Two taps in one moment: the one that was first is the device's call. Whatever else went wrong is said, so that the press is sent again: it
     // must never pass for the call of somebody else.
-    const won = error instanceof AlreadyOpen || isOpenCallClash(error) ? (await alive()).at(-1) : undefined
+    const won = error instanceof AlreadyOpen || isOpenCallClash(error) ? (await answered()).at(-1) : undefined
     if (won) return { call: { id: won.id }, existing: true }
     throw error
   }

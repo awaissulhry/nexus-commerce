@@ -61,7 +61,7 @@ export async function orderDepartments(request: FastifyRequest, reader: PortalRe
   const goods = lines.filter((line) => line.kind !== 'FEE')
   const read = await reader.inTenant(async (client) => {
     // Its OWN customer's live baskets of this order only (the portal sheet's where): never a mixed or another customer's work order.
-    const { facts, departments } = await basketFacts(client, { workOrder: { partyId: order.partyId }, workOrderSize: { salesOrderLine: { orderId: order.id, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
+    const { facts, departments } = await basketFacts(client, { workOrder: { partyId: order.partyId, kind: { not: 'REPAIR' } }, workOrderSize: { salesOrderLine: { orderId: order.id, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
     const baskets = facts.filter((basket) => basket.salesOrderId === order.id && basket.partyId === order.partyId).map((basket) => asCustomerSees(basket, departments))
     const byId = new Map(departments.map((row) => [row.id, row] as const))
     for (const basket of baskets) if (basket.department) byId.set(basket.department.id, basket.department)

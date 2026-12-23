@@ -207,7 +207,7 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('Seed Line is coming, since 3 min. Not there yet.')
     expect(html).toContain('The office is there.')
     await press('Call again: it rings once more')
-    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', again: true } }])
   })
 
   it('pressed by mistake: it asks once, because the press ends a call that somebody may be coming to', async () => {

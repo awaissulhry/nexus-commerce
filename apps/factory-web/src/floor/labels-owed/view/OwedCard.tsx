@@ -61,7 +61,8 @@ export type OwedCardAction =
   | { readonly type: 'look'; readonly line: OwedLine }
   | { readonly type: 'lookBack'; readonly line: OwedLine; readonly at: string }
 
-const nameOf = (line: OwedLine): string => `${line.style.name || line.style.code} · ${line.colourway.name || line.colourway.code} ${line.size}`
+/** What it is, of an order only for named people without its names: the size is left, and nothing stands before it. */
+const nameOf = (line: OwedLine): string => [line.style.name || line.style.code, `${line.colourway.name || line.colourway.code} ${line.size}`.trim()].filter(Boolean).join(' · ')
 
 export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; readonly onAction: (action: OwedCardAction) => void }) {
   const t = useT('floor-owed')

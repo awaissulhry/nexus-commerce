@@ -448,6 +448,7 @@ export interface DecisionLine {
   toLocationId?: string | null
   /** B-W2b-346 (SIZE_EXCHANGE): the size the customer gets instead. */
   exchangeSize?: string | null
+  garment?: string | null
   /** Why goods with a named fault go back into stock all the same. */
   outcomeReason?: string | null
 }
@@ -461,6 +462,7 @@ const decisionPreviewSchema = z.object({
       seq: z.number(),
       disposition: z.enum(RETURN_DISPOSITIONS),
       goodsOutcome: z.enum(GOODS_OUTCOMES),
+      garment: z.object({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable().optional(),
       creditAmount: z.number().optional(),
       receivedValue: z.number().nullable().optional(),
       currency: z.string().nullable(),

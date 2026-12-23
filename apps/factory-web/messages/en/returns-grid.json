@@ -189,6 +189,7 @@
   },
   "amount": {
     "follow": "to follow",
+    "noteGives": "Credit note: {amount}",
     "creditNote": "Credit note {number}",
     "set": "to set",
     "worth": "The row is worth {amount}.",
