@@ -22,6 +22,7 @@ import { urgentOrderOf } from './sort'
 import { ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { assertMay, mayOn /* owr-s2-34 */, officeContextOf, seenOrdersWhere } from './access'
 // owb-of1a (R20): a list adds the orders the designer is on (orders.view.own), ids in SQL before paging.
+import { typedFor } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { makeOrderInCommand } from './make'
 // B-TH-017: what each row carries beside the order (picture, labels, Invoiced, the ids its doors open).
@@ -503,7 +504,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           partyName: parties.get(row.partyId) ?? '',
           customerRef: row.customerRef,
           customerSeq: row.customerSeq ?? null, // B-SA-070b
-          subject: subjects.get(row.id)?.subject ?? null, // owr-s2-29
+          subject: typedFor(actorOf(context), row, subjects.get(row.id)?.subject ?? null), // owr-s2-29
           status: row.status,
           stepByHand: ((hand) => (hand ? { step: hand } : null))(handStepOf(row.status, standing.get(row.id))), // N16: the step shown, set by hand
           // B-CW-012: + an EXTRA deposit still open on an order that needs none (money to collect, never a production gate: the

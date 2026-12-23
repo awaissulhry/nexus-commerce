@@ -220,6 +220,13 @@ describe('the queue (SCM-034)', () => {
     try {
       await change('THREAD', false)
       expect(await said()).toEqual({ things: [{ id: part!.id, name: part!.name }], stopped: [{ id: part!.id, name: part!.name, quantity: '12.0000', uom: 'PCS' }] })
+      // Hundreds of zips by the piece stand before it by name: they are counted, so they are not read, and the thread is still said.
+      await admin('SET session_replication_role = replica')
+      await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', gen_random_uuid(), 'code', 'T-ZIP-' || n, 'name', 'A zip ' || n, 'kind', 'TRIM'))).* FROM "Item" i, generate_series(1, 501) n WHERE i.id = $1`, [part!.id])
+      await admin(`INSERT INTO "BomLine" SELECT (jsonb_populate_record(NULL::"BomLine", to_jsonb(b) || jsonb_build_object('id', gen_random_uuid(), 'itemId', z.id, 'seq', 1000 + z.n))).* FROM (SELECT b.* FROM "BomLine" b JOIN "StyleRevision" r ON r.id = b."revisionId" WHERE b."itemId" = $1 AND r.status = 'RELEASED' LIMIT 1) b, (SELECT id, substr(code, 7)::int AS n FROM "Item" WHERE code LIKE 'T-ZIP-%') z`, [part!.id])
+      await admin('SET session_replication_role = DEFAULT')
+      expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "BomLine" b JOIN "Item" i ON i.id = b."itemId" WHERE i.code LIKE 'T-ZIP-%'`))[0]!.n).toBe(501)
+      expect((await said()).things).toEqual([{ id: part!.id, name: part!.name }])
       // Who does not reach every customer reads nothing of it.
       expect(await said('supplierOnly')).toEqual({ things: [], stopped: [] })
       expect(await said('companyB')).toEqual({ things: [], stopped: [] })
@@ -233,6 +240,8 @@ describe('the queue (SCM-034)', () => {
       await admin('SET session_replication_role = replica')
       for (const rule of rules) await admin(`UPDATE "ItemPlanning" SET method = $2::"ItemPlanningMethod", "safetyStock" = $3::numeric WHERE id = $1`, [rule.id, rule.method, rule.safety])
       await admin(`DELETE FROM "MaterialRequirement" WHERE "runId" = $1`, [earlier])
+      await admin(`DELETE FROM "BomLine" WHERE "itemId" IN (SELECT id FROM "Item" WHERE code LIKE 'T-ZIP-%')`)
+      await admin(`DELETE FROM "Item" WHERE code LIKE 'T-ZIP-%'`)
       await admin(`DELETE FROM "PlanningRun" WHERE id = $1`, [earlier])
       await admin('SET session_replication_role = DEFAULT')
     }

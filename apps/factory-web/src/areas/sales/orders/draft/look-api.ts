@@ -74,7 +74,7 @@ const takeBacksSchema = z.object({
   orderId: z.string(),
   number: z.string(),
   version: z.number().int(),
-  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
+  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), print: z.object({ id: z.string(), of: z.array(z.string()) }).nullable().default(null), door: takeBackDoorOut() })),
   confirm: z.object({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
   asksEnded: z.number().int().default(0),
 })

@@ -202,7 +202,8 @@
     "PLANNED": "Il suo lavoro è già pianificato. Resta alla versione {version}.",
     "TOGETHER": "Il suo lavoro è preparato insieme a un ordine che resta. Resta alla versione {version}.",
     "LEFT": "Resta alla versione {version}.",
-    "OVER": "L’ordine è finito: non cambia più niente."
+    "OVER": "L’ordine è finito: non cambia più niente.",
+    "HELD": "Il suo lavoro preparato è sospeso. Resta sulla versione {version}."
   },
   "empty": {
     "MATERIALS": "i materiali",
