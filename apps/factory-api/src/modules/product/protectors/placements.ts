@@ -14,11 +14,12 @@ import {
   type ProtectorLevel,
   type ProtectorPocket,
 } from '@nexus/factory-domain/product/protectors/rules'
-import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { lockMaterials, readRevisionFor, readRevisionForSizes } from '../bom/store'
 import { contextOf, mayWrite } from '../materials/store'
 import { assertMayEditDraft, mayDesign } from '../drafts/may-edit' // owb-pd1 1.4
+import { mayTake } from '../materials/pick'
 import {
   invalid,
   lockPlacements,
@@ -88,11 +89,14 @@ export async function getPlacements(caller: CommandCaller, styleId: string, revi
 }
 
 /** The protector a pocket takes, checked (and locked FOR SHARE): an active PROTECTOR of the style's company or every company, not blocked. */
-async function protectorFor(tx: CommandTx, itemId: string, companyId: string | null): Promise<ReturnType<typeof protectorFactsOf>> {
+async function protectorFor(tools: CommandTools, itemId: string, style: { readonly id: string; readonly companyId: string | null }): Promise<ReturnType<typeof protectorFactsOf>> {
+  const { tx } = tools
+  const { companyId } = style
   if (!isUuid(itemId)) throw invalid(prefixed(protectorProblems(null)))
   await lockMaterials(tx, [itemId])
   const row = (await readItems(tx, [itemId])).get(itemId)
-  const facts = row ? protectorFactsOf(row) : null
+  // Another brand's own is as unknown as a wrong id, for who does not read the library.
+  const facts = row && (await mayTake(tools, style, itemId)) ? protectorFactsOf(row) : null
   const problems = protectorProblems(facts)
   if (problems.length > 0) throw invalid(prefixed(problems))
   if (row && !mayChoose(row, companyId)) {
@@ -122,7 +126,7 @@ export async function addPlacement(caller: CommandCaller, styleId: string, revis
       const { tx, now } = tools
       const locked = await lockPlacements(tools, styleId, revisionId)
       const range = locked.style.sizes
-      const protector = await protectorFor(tx, body.protectorItemId, locked.style.companyId)
+      const protector = await protectorFor(tools, body.protectorItemId, locked.style)
       const standard = body.standard ?? protector.standard ?? POCKET_STANDARD[body.pocket]
       const level: ProtectorLevel = body.level ?? ((PROTECTOR_LEVELS as readonly string[]).includes(protector.level ?? '') ? (protector.level as ProtectorLevel) : '1')
       const fields = { pocket: body.pocket, standard, level, sizes: body.sizes, positionNote: body.positionNote }
@@ -160,7 +164,7 @@ export async function updatePlacement(caller: CommandCaller, styleId: string, re
       if (current.version !== version) throw new StaleVersionError('ProtectorPlacement', placementId, current.version, version)
       const rows = await readPlacements(tx, revisionId)
       const before = rows.find((row) => row.id === placementId)!
-      if (patch.protectorItemId !== undefined && patch.protectorItemId !== before.protectorItemId) await protectorFor(tx, patch.protectorItemId, locked.style.companyId)
+      if (patch.protectorItemId !== undefined && patch.protectorItemId !== before.protectorItemId) await protectorFor(tools, patch.protectorItemId, locked.style)
       const next = {
         seq: before.seq,
         pocket: (patch.pocket ?? before.pocket) as ProtectorPocket,

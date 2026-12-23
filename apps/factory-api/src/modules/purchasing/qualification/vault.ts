@@ -13,6 +13,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
+import { readsLibrary } from '../../product/materials/pick'
 import { readSupplier, type SupplierRow } from '../suppliers-depth/store'
 import { certificatesFor, vaultFilesOf, type VaultFile } from './store'
 
@@ -88,9 +89,11 @@ export async function getVault(caller: CommandCaller, partyId: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const today = businessDate(serverClock.now())
+  const library = readsLibrary(context, supplier.companyId)
   const read = await caller.withClient(async (client) => {
-    const files = await vaultFilesOf(client, supplier.id)
-    const materials = await materialsOf(client, supplier.id)
+    const files = (await vaultFilesOf(client, supplier.id)).map((file) => (library ? file : { ...file, articleCodes: [] }))
+    // Which materials a supplier sells us is the library's (../../product/materials/pick): who does not read it sees his papers, and no material.
+    const materials = library ? await materialsOf(client, supplier.id) : []
     const certificates = await certificatesFor(client, materials.filter((row) => row.isPpeComponent).map((row) => row.itemId), supplier.id, supplier.companyId, today)
     const yearAgo = new Date(serverClock.now().getTime() - 365 * 86_400_000)
     const uploads = await client.supplierDocumentUpload.findMany({
@@ -160,8 +163,8 @@ export async function getVault(caller: CommandCaller, partyId: string) {
         number: upload.documentNumber,
         issuedOn: upload.issuedOn ? dayOf(upload.issuedOn) : null,
         expiresOn: upload.expiresOn ? dayOf(upload.expiresOn) : null,
-        articleCodes: [...upload.articleCodes],
-        lotCodes: [...upload.lotCodes],
+        articleCodes: library ? [...upload.articleCodes] : [],
+        lotCodes: library ? [...upload.lotCodes] : [],
         note: upload.note,
         replacesFileId: upload.replacesFileId,
         uploadedByName: upload.uploadedByName,

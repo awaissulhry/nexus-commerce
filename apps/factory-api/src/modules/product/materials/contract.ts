@@ -15,6 +15,7 @@ import {
   updateMaterialBody,
 } from '@nexus/factory-domain/product/materials/contracts'
 
+import { materialChoice } from '@nexus/factory-domain/product/materials/pick'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
@@ -44,6 +45,13 @@ export type ListMaterialsFilters = z.output<typeof listMaterialsFilters>
 export const listMaterialsContract = defineContract({
   querystring: listMaterialsFilters,
   response: { 200: output({ materials: z.array(materialRow), nextCursor: z.string().nullable(), count: z.number().int() }) },
+})
+
+/** What may go into one product, for who does not read the library (./pick). */
+export const materialChoicesContract = defineContract({
+  params: input({ styleId: id() }),
+  querystring: input({ q: z.string().trim().max(120).optional() }),
+  response: { 200: output({ materials: z.array(materialChoice) }) },
 })
 
 /** What a new leather is picked from (./leather-facts). */

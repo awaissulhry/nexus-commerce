@@ -7,7 +7,7 @@ import { Button, FilterChip, Input, Kbd, RadioCard, SegmentedControl, Select, Sp
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { BomLine, BomLineInput, BomView, MaterialView, StyleView } from '../../api'
+import type { BomLine, BomLineInput, BomView, FoundMaterial, MaterialView, StyleView } from '../../api'
 import type { StyleDialog } from '../../record/record-model'
 import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
@@ -506,13 +506,17 @@ function LeatherCard({ bom, model, editable, actions }: { bom: BomView; model: S
   )
 }
 
+/** What a line's window reads of a material; of one that was picked without the library only its name, units and colours are known. */
+type LineMaterial = Pick<MaterialView, 'id' | 'code' | 'name' | 'kind' | 'baseUom' | 'consumptionUom' | 'purchaseUom' | 'requiresCrViTest' | 'isPpeComponent'> & { readonly colours: readonly Pick<MaterialView['colours'][number], 'id' | 'code' | 'name' | 'status'>[] }
+const pickedOf = (found: FoundMaterial | undefined): LineMaterial | null => (found ? { ...found, requiresCrViTest: false, isPpeComponent: false, colours: (found.colours ?? []).map((colour) => ({ ...colour, status: 'ACTIVE' as const })) } : null)
+
 function LineDialog({ bom, model, actions, lineId, start }: { bom: BomView; model: StyleRecordViewModel; actions?: StyleRecordActions; lineId: string | null; start?: Extract<StyleDialog, { kind: 'bomLine' }> }) {
   const t = useT('products')
   const locale = useLocale()
   const current = lineId ? bom.lines.find((line) => line.id === lineId) ?? null : null
   // owb-pd-lm15: a leather picked in Main material starts chosen; a name typed in the list starts the search.
   const [itemId, setItemId] = useState<string | null>(current?.item.id ?? start?.itemId ?? model.lineDraft?.material.id ?? null)
-  const material: MaterialView | null = (itemId ? model.materials[itemId] : null) ?? (model.lineDraft && model.lineDraft.material.id === itemId ? model.lineDraft.material : null)
+  const material: LineMaterial | null = (itemId ? model.materials[itemId] : null) ?? (model.lineDraft && model.lineDraft.material.id === itemId ? model.lineDraft.material : null) ?? pickedOf(itemId ? model.picked?.[itemId] : undefined)
   // An existing line's material is read when the dialog opens (only leather and colour-dependent lines are read beforehand).
   const loadMaterial = useRef(actions?.onLoadMaterial)
   loadMaterial.current = actions?.onLoadMaterial
