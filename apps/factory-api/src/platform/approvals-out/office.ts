@@ -35,6 +35,7 @@ import { assertTellsCustomer } from '../threads/designer-wall' // the designer's
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
 import { designIsThePicture } from '../../modules/sales/orders/picture-set'
+import { currentPictures } from '../../modules/sales/orders/floor-picture'
 import { designGone, designSent, designsGoneWith, designWithdrawn, handedOverDesign, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
@@ -544,7 +545,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     // gh-s1-walk2-order (E16; B-TH-303, fix-pr-10's rule): the request mail names the party's OWN references — this party's rows only.
     const refs = await partnerRefsOf(client, partyId, [{ type: body.recordType, id: body.recordId }], body.recordType === COUNTER_OFFER_RECORD ? [body.recordId] : [])
-    return { allowed, files, contact, party, company, user, refs }
+    const newest = await currentPictures(client, files.flatMap((file) => (file.supersededAt === null ? [] : [file.id])))
+    return { allowed, files, newest, contact, party, company, user, refs }
   })
   // B-CP-023 (the money wall D6; review B1): a priced file goes to a partner only from someone who sees prices (else as unknown).
   // owb-b8 (B-TH-083 "every attach path refuses the id it still carries"): nor a measurement sheet from someone who may not open
@@ -554,7 +556,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
     const file = facts.files.find((row) => row.id === fileId)
     const locked = !!file && isMeasurementSheet(file) && !(await opensMeasurementSheets(request, { recordType: file.recordType, recordId: file.recordId, companyId: file.companyId }))
     if (!file || !facts.allowed.some((own) => own.type === file.recordType && own.id === file.recordId) || !mayOpenPriced(file, sees) || locked) problems.push({ path: `body/fileIds/${index}`, message: 'Not a file of this record (or of the records that go with it).' })
-    else if (file.status !== 'AVAILABLE' || file.supersededAt !== null) problems.push({ path: `body/fileIds/${index}`, message: 'Only the current, available version of a file goes with a request.' })
+    // The version before, where the newer one was deleted, is the one there is.
+    else if (file.status !== 'AVAILABLE' || (file.supersededAt !== null && facts.newest.get(file.id) !== file.id)) problems.push({ path: `body/fileIds/${index}`, message: 'Only the current, available version of a file goes with a request.' })
   }
   if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', message: 'Not an active contact of this partner with an e-mail.' })
   if (problems.length > 0) throw fail(problems, 'The request is not complete.')
