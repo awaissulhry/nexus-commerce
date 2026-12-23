@@ -1,6 +1,6 @@
 'use client'
 
-import { Banner, ChangeReview, Field, type KeyValueItem } from '@nexus/ui/components'
+import { Banner, ChangeReview, Field, KeyValue, type KeyValueItem } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PaymentPanel, type PaymentState } from '@nexus/ui/components/PaymentPanel/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
