@@ -28,8 +28,8 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   if (heard.at === 'OFFICE') return { key: 'heard.office', tone: 'info' }
   // A question to the designer: by name to who is on the order (an older server names nobody).
   if (heard.at === 'DESIGN_DESK') return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.desk', tone: 'info' }
-  // Nobody has it on a screen, and no phone took it either.
-  if (!heard.now && !(heard.phones && !heard.phones.nobody)) return { key: 'heard.nobody', tone: 'danger' }
+  // Nobody has it on a screen, and no phone of the floor took it either: a device of the office may stand in an empty room.
+  if (!heard.now && !(heard.phones && heard.phones.sent > 0)) return { key: 'heard.nobody', tone: 'danger' }
   if (heard.names.length > 0 && (heard.more ?? 0) > 0) return { key: 'heard.sentToMore', names: heard.names.join(', '), count: heard.more!, tone: 'info' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }

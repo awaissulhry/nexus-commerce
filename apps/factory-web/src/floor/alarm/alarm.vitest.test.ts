@@ -139,6 +139,9 @@ describe('what the caller reads of the phones', () => {
     // A device of the office shows it: the floor has nobody all the same.
     const office = said({ phones: { sent: 0, shown: 0, office: 1, nobody: false, home: 1 } })
     for (const words of ['Shout for help now, and call 112.', 'No phone on the floor could be reached.', '1 device in the office shows it.', 'Sent also to 1 phone of a person whose shift is over.']) expect(office).toContain(words)
+    // Nobody is here: never "sent to people who are here now", with phones at home or without.
+    for (const home of [{}, { home: 1 }]) expect(said({ phones: { sent: 0, shown: 0, office: 1, nobody: false, ...home } })).not.toContain('are here now')
+    expect(said({ phones: { sent: 0, shown: 0, office: 1, nobody: false } }, false)).toContain('Nobody has this on the phone now. Go to the office, or call out loud.')
     // A phone at work has it: nothing of the phones at home.
     const atWork = said({ now: true, names: ['Omar'], phones: { sent: 1, shown: 0, office: 0, nobody: false, home: 1 } })
     expect(atWork).toContain('Sent to Omar. 1 phone in a pocket has not answered yet.')
