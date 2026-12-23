@@ -227,6 +227,15 @@ export async function creditedOf(db: Reader, partyId: string, lineIds: readonly 
   return out
 }
 
+/** The repair of each of these return lines of a customer, and the day it went back (null: still with us). A cancelled one is none. */
+export async function repairsOfLines(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, { readonly id: string; readonly sentBack: BusinessDate | null }>> {
+  if (lineIds.length === 0) return new Map()
+  const rows = await db.repairOrder.findMany({ where: { partyId, returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, select: { id: true, returnLineId: true, stage: true, shippedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return new Map(rows.map((row) => [row.returnLineId!, { id: row.id, sentBack: row.stage === 'SHIPPED' && row.shippedAt ? businessDate(row.shippedAt) : null }]))
+}
+/** The days the repairs of these lines went back. */
+export const sentBackOf = (repairs: ReadonlyMap<string, { readonly sentBack: BusinessDate | null }>, lines: readonly { readonly id: string }[]): BusinessDate[] => lines.flatMap((line) => repairs.get(line.id)?.sentBack ?? [])
+
 /** The CAPA (or 8D) a complaint was escalated to, the newest not cancelled; null when none. */
 export interface ComplaintCapa {
   readonly id: string

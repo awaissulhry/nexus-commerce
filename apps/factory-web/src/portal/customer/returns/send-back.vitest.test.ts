@@ -41,3 +41,28 @@ describe('the goods wait to be sent back', () => {
     expect(sendTaskOf([], 'r1')).toBeNull()
   })
 })
+
+describe('the repaired piece left', () => {
+  const page = (repair: { id: string | null; sentBack: string | null } | null, locale: 'en' | 'it' = 'en'): string => {
+    const record = returnRecord('INSPECTED')
+    const inspection = [{ ...record.progress.inspection[0]!, outcome: { code: 'REPAIR', words: { en: 'x', it: 'x' } }, repair }]
+    return renderToStaticMarkup(
+      createElement(
+        I18nProvider,
+        { locale, messages: messagesFor(locale, [NS, 'portal', 'ds-words', 'lists']) },
+        createElement(CaseRecordView, { model: { state: 'ready', case: { type: 'RETURN', record: { ...record, progress: { ...record.progress, inspection } } }, tab: 'status', prefix: '/p/EXAMPLE', offlineSince: null, notice: null, photosHeld: null, fileHeld: null, labelHref: null, creditHeld: null, readsComplaints: false, dialog: null } }),
+      ),
+    )
+  }
+  it('the page says when, and leads to the repair', () => {
+    const left = page({ id: 'rep-1', sentBack: '2026-12-23' })
+    expect(left).toContain('Sent back to you on')
+    expect(left).toContain('href="/p/EXAMPLE/returns/repairs/rep-1"')
+    expect(left).not.toContain('Nothing yet.')
+    expect(page({ id: 'rep-1', sentBack: '2026-12-23' }, 'it')).toContain('Rispedito a voi il')
+  })
+  it('still with us: the way is there too; no repair: nothing is said', () => {
+    expect(page({ id: 'rep-1', sentBack: null })).toContain('Repair: with us')
+    expect(page(null)).not.toContain('/returns/repairs/')
+  })
+})

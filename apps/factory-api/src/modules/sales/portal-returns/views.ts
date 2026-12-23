@@ -42,9 +42,11 @@ import {
   openTasksOn,
   readStatusOf,
   saidSentKey,
+  sentBackOf,
   readComplaints,
   readLines,
   readReturns,
+  repairsOfLines,
   RETURN_RECORD,
   sharedFilesOf,
   stagesReachedOf,
@@ -86,9 +88,9 @@ const rmaRef = (row: CaseRma) => ({ type: RETURN_RECORD, id: row.id })
 const complaintRef = (row: CaseComplaint) => ({ type: COMPLAINT_RECORD, id: row.id })
 
 /** A return in the cases list. */
-function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null) {
+function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet<string>, answerBy: BusinessDate | null, sentBack: readonly BusinessDate[]) {
   const status = readStatusOf(row, tasks)
-  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
+  const next = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), sentBack, dispositions: lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : [])) })
   const open = isOpenReturn(status)
   return {
     type: 'RETURN' as const,
@@ -152,9 +154,10 @@ export async function listCases(db: Reader, place: Place, options: ViewOptions, 
   const lines = await linesWordedFor(db, await readLines(db, rmas.map((row) => row.id)), options.locale)
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
   const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId, options.locale)
+  const repairs = await repairsOfLines(db, place.partyId, lines.map((line) => line.id))
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
   return [
-    ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null)),
+    ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null, sentBackOf(repairs, lines.filter((line) => line.returnId === row.id)))),
     ...complaints.map((row) => complaintItem(row, tasks, styles, options.readsComplaints, row.status === 'NEW' ? answerBy : null)),
   ].sort((a, b) => (a.opened < b.opened ? 1 : a.opened > b.opened ? -1 : a.id < b.id ? 1 : -1))
 }
@@ -187,19 +190,20 @@ export async function returnReasons(db: Reader) {
 }
 
 /** One return as the customer reads it: Request and Status (design rec Return). */
-export async function returnRecord(db: Reader, place: Place, row: CaseRma, options: ViewOptions & { readonly mayRequest: boolean; readonly mayUpload: boolean }) {
+export async function returnRecord(db: Reader, place: Place, row: CaseRma, options: ViewOptions & { readonly mayRequest: boolean; readonly mayUpload: boolean; readonly opensRepairs?: boolean }) {
   const lines = await linesWordedFor(db, await readLines(db, [row.id]), options.locale)
   const reasons = await reasonWords(db, RETURN_REASON_LIST)
   const tasks = await openTasksOn(db, place.partyId, [rmaRef(row)])
   const status = readStatusOf(row, tasks)
   const files = await sharedFilesOf(db, place.partyId, [rmaRef(row), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])
   const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id, back: null /* not one said by mistake */ }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  const repairs = await repairsOfLines(db, place.partyId, lines.map((line) => line.id))
   const credits = options.seesPrices ? await creditNotesOf(db, lines.map((line) => line.id)) : []
   const replacement = row.replacementOrderId ? await db.salesOrder.findUnique({ where: { id: row.replacementOrderId }, select: { id: true, customerSeq: true, status: true } }) : null
   const [sendTo, sendToEn] = [await sendToOf(db, row.siteId, 'it'), await sendToOf(db, row.siteId, 'en')]
   const answerBy = status === 'REQUESTED' ? await answerByFor(db, place.companyId, options.now) : null
   const dispositions = lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : []))
-  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), dispositions })
+  const next: NextStep = returnNextStep({ status, goodsDueBy: dayOrNull(row.goodsDueBy), answerBy, rejectReason: status === 'REJECTED' ? row.statusReason : null, openTask: tasks.has(`${RETURN_RECORD}:${row.id}`), saidSent: tasks.has(saidSentKey(row.id)), exchangeSizes: lines.map((line) => line.exchangeSize), sentBack: sentBackOf(repairs, lines), dispositions })
   const cancel = cancelHeld(status)
   const takesPhotos = returnTakesPhotos(status)
   const reasonOf = (code: string): Words => {
@@ -254,6 +258,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
           received: line.receivedQuantity,
           grade: line.grade ? { code: line.grade, words: GRADE_WORDS[line.grade as ReturnGrade] } : null,
           outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: dispositionWordsOf(w2aDispositionOf(line.disposition)!, [line.exchangeSize]) } : null,
+          // The way to its own page: for who signs in, a link's visitor has none.
+          repair: ((repair) => (repair ? { id: options.opensRepairs ? repair.id : null, sentBack: repair.sentBack } : null))(repairs.get(line.id)),
         })),
       creditNotes: credits,
       replacementOrder: replacement ? { id: replacement.id, number: customerRefOrDash('ORDER', replacement.customerSeq) } : null,

@@ -262,6 +262,23 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     expect(JSON.stringify(looked)).not.toContain('UNUSABLE')
     await force(`disposition = 'REPAIR'`)
     expect((await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return.progress.inspection).toEqual([expect.objectContaining({ received: 1, grade: expect.objectContaining({ code: 'UNUSABLE' }), outcome: expect.objectContaining({ code: 'REPAIR' }) })])
+    // Its repair: with us, then sent back. The page, the list and Home's read say it, with the way to the repair's own page.
+    const repairId = newId()
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'INSPECTED', "receivedAt" = now(), "inspectedAt" = now() WHERE id = '${requested.id}'`)
+    await past(`INSERT INTO "RepairOrder" (id, "tenantId", "companyId", "siteId", "partyId", number, "returnLineId", problem, stage, "receivedAt", "updatedAt") SELECT '${repairId}', r."tenantId", r."companyId", r."siteId", r."partyId", 'MADE-UP-REP-7', '${line.id}', 'Made up.', 'RECEIVED', now(), now() FROM "ReturnAuthorisation" r WHERE r.id = '${requested.id}'`)
+    const pageOf = async () => (await ok(browsers.buyer, `/portal/returns/${requested.id}`)).return
+    expect(await pageOf()).toMatchObject({ next: { code: 'WE_CARRY_OUT' }, progress: { inspection: [{ repair: { id: repairId, sentBack: null } }] } })
+    await past(`UPDATE "RepairOrder" SET stage = 'SHIPPED', "shippedAt" = '2026-11-20T10:00:00Z' WHERE id = '${repairId}'`)
+    const left = await pageOf()
+    expect(left).toMatchObject({ next: { forYou: false, code: 'SENT_BACK', words: { en: expect.stringMatching(/^We sent it back to you on .*20/), it: expect.stringMatching(/^Ve lo abbiamo rispedito il .*20/) } }, progress: { inspection: [{ repair: { id: repairId, sentBack: '2026-11-20' } }] } })
+    expect(JSON.stringify(left)).not.toContain('MADE-UP-REP-7')
+    expect((await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === requested.id).next).toEqual(left.next)
+    // One cancelled is none.
+    await past(`UPDATE "RepairOrder" SET stage = 'CANCELLED', "shippedAt" = NULL, "cancelledAt" = now(), "cancelReason" = 'Made up.' WHERE id = '${repairId}'`)
+    expect(await pageOf()).toMatchObject({ next: { code: 'WE_CARRY_OUT' }, progress: { inspection: [{ repair: null }] } })
+    await past(`DELETE FROM "RepairOrder" WHERE id = '${repairId}'`)
+    await past(`UPDATE "ReturnAuthorisation" SET status = 'AUTHORISED', "receivedAt" = NULL, "inspectedAt" = NULL WHERE id = '${requested.id}'`)
     await force(`grade = NULL, disposition = NULL, "receivedQuantity" = 0`)
     // REFUSED: authorised twice (409 in words).
     await expect(authoriseReturn(officeCaller(), requested.id, { version: answer.return.version })).rejects.toThrow(/authorised only while it is requested/)

@@ -129,7 +129,7 @@ function NextStepLine({ forYou, text, send, onSent, onUndoSent }: { forYou: bool
         </p>
       ) : (
         <div className="fw-pret-send">
-          <Button variant="primary" heldReason={send.held ?? (send.busy ? t('held.busy') : null)} onClick={() => onSent?.(send)}>
+          <Button heldReason={send.held ?? (send.busy ? t('held.busy') : null)} onClick={() => onSent?.(send)}>
             {send.verb}
           </Button>
         </div>
@@ -239,6 +239,8 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
   const { t, locale, at, day } = useReturnWords()
   const ds = useDsWords()
   const progress = record.progress
+  // Each repaired piece: where it is, and the way to its own page.
+  const repairs = progress.inspection.flatMap(({ seq, repair }) => (repair?.id ? [{ seq, id: repair.id, sentBack: repair.sentBack }] : []))
   return (
     <div className="fw-pret-tab">
       <section className="fw-pret-section" aria-labelledby="fw-pret-where">
@@ -307,7 +309,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
               const line = lineBySeq(record, entry.seq)
               return {
                 id: String(entry.seq),
-                cells: [line ? t('request.line', { seq: entry.seq, description: line.description }) : String(entry.seq), String(entry.received), entry.grade ? t(`grade.${entry.grade.code}`) : '—', entry.outcome ? t(`disposition.${entry.outcome.code}`) : t('status.outcomePending')],
+                cells: [line ? t('request.line', { seq: entry.seq, description: line.description }) : String(entry.seq), String(entry.received), entry.grade ? t(`grade.${entry.grade.code}`) : '—', entry.repair?.sentBack ? t('status.repairSent', { date: day(entry.repair.sentBack) }) : entry.outcome ? t(`disposition.${entry.outcome.code}`) : t('status.outcomePending')],
               }
             })}
             align={[undefined, 'right', undefined, undefined]}
@@ -319,7 +321,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
         <h2 id="fw-pret-outcome" className="fw-pret-h2">
           {t('status.result')}
         </h2>
-        {progress.creditNotes.length === 0 && !progress.replacementOrder ? <p className="fw-pret-quiet">{record.status === 'CLOSED' ? t('status.resultClosed') : t('status.resultNone')}</p> : null}
+        {progress.creditNotes.length === 0 && !progress.replacementOrder && repairs.length === 0 ? <p className="fw-pret-quiet">{record.status === 'CLOSED' ? t('status.resultClosed') : t('status.resultNone')}</p> : null}
         {progress.creditNotes.length > 0 ? (
           <ul className="fw-pret-filelist" aria-label={t('status.creditNotes')}>
             {progress.creditNotes.map((note) => (
@@ -337,6 +339,14 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
             ))}
           </ul>
         ) : null}
+        {repairs.map((entry) => (
+          <p key={entry.id} className="fw-pret-replacement">
+            <span>
+              {lineBySeq(record, entry.seq)?.description ?? String(entry.seq)}: {entry.sentBack ? t('status.repairSent', { date: day(entry.sentBack) }) : t('status.repairHere')}
+            </span>{' '}
+            <a href={`${model.prefix}/returns/repairs/${encodeURIComponent(entry.id)}`}>{t('status.repairOpen')}</a>
+          </p>
+        ))}
         {progress.replacementOrder ? (
           <p className="fw-pret-replacement">
             <span>{t('status.replacement')}</span>{' '}
