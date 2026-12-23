@@ -89,6 +89,28 @@ div.fw-wh-line-press {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+/* A thing on a pallet: its picture, its words, and at the end its shelf or "less came". */
+.fw-wh-line.fw-wh-pallet {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-12);
+}
+.fw-wh-pallet .fw-wh-shelf,
+.fw-wh-pallet .fw-wh-shelf bdi {
+  width: max-content;
+  max-width: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+/* A thing that lies on several shelves. */
+.fw-wh-shelves {
+  display: grid;
+  justify-items: end;
+  gap: var(--nds-space-4);
+}
 .fw-wh-shelf > small {
   font-family: var(--nds-font-sans);
   font-size: 12px;

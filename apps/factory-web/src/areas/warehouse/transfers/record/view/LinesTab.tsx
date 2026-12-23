@@ -83,7 +83,7 @@ function QuantityCell({ data }: ICellRendererParams<LineView>) {
 export function LinesTab({ transfer, model, actions }: { transfer: TransferView; model: TransferRecordModel; actions?: TransferRecordActions }) {
   const { t, say } = useWords()
   const offline = model.live === 'offline'
-  const draft = transfer.status === 'DRAFT'
+  const draft = transfer.status === 'DRAFT' && !transfer.prepared
   const linesHeld = say(actionHeld(transfer.actions.lines, offline))
   const editable = draft && transfer.actions.lines.allowed
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -157,7 +157,7 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
           ]}
         />
       </Card>
-      {!draft && <Banner tone="info" title={t('lines.readOnly')} />}
+      {!draft && !transfer.prepared && <Banner tone="info" title={t('lines.readOnly')} />}
       <QtyContext.Provider value={context}>
         <ListFrame<LineView>
           label={t('lines.label')}
