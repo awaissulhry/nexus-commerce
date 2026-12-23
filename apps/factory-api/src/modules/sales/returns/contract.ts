@@ -4,6 +4,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { money } from '@nexus/factory-domain/money/marked'
 import { RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
+import { OURS_REFUSALS } from '@nexus/factory-domain/sales/returns/ours'
 import {
   FREIGHT_PAYERS,
   GOODS_OUTCOMES,
@@ -506,6 +507,8 @@ const decisionLine = input({
   exchangeSize: z.string().max(40).nullish(),
   /** "It is ours": which garment, by what stands on its label: its number, item code or barcode. */
   garment: text(120).nullish(),
+  /** "It is ours", when only a code was named: does the stock count it already? */
+  counted: z.boolean().nullish(),
   /** Why goods with a named fault go back into stock all the same (asked for only then). */
   outcomeReason: text(RETURN_LIMITS.outcomeReason).nullish(),
 })
@@ -527,7 +530,9 @@ export const previewDecisionsContract = defineContract({
           receivedValue: money.price(z.number().int().nullable()),
           currency: z.string().nullable(),
           place: output({ id: id(), code: z.string() }).nullable(),
-          garment: output({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable(),
+          garment: output({ code: z.string(), name: z.string(), colour: z.string(), size: z.string(), number: z.string().nullable() }).nullable(),
+          /** "It is ours": the way into quarantine (off its shelf, or a piece the stock does not count), or why not; an order, a shipment, a return only for who may see it. */
+          ours: output({ way: z.enum(['SHELF', 'NEW']).nullable(), refusal: z.enum(OURS_REFUSALS).nullable(), asksCounted: z.boolean(), from: z.string().nullable(), order: z.string().nullable(), shipment: z.string().nullable(), returnNumber: z.string().nullable(), onShelves: z.number().int() }).nullable(),
           followUp: z.enum(RETURN_FOLLOW_UPS).nullable(),
           effect: z.string(),
           effectWithAmount: money.price(z.string()),

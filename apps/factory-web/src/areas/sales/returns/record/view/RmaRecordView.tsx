@@ -6,7 +6,6 @@ import { Check, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
-import { OURS_OFFERED } from '@nexus/factory-domain/sales/returns/rules'
 import { noFaultOpens } from '@nexus/factory-domain/sales/returns/rules'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -497,7 +496,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
   const effect = decided
     ? effectOf({ disposition: line.disposition!, goodsOutcome: line.goodsOutcome, creditAmount: line.creditAmount, place: line.stock[0]?.locationCode ?? null })
     : draft.disposition
-      ? effectOf({ disposition: draft.disposition, goodsOutcome: preview?.goodsOutcome ?? outcome, creditAmount: preview?.creditAmount ?? null, place: preview?.place?.code ?? null })
+      ? effectOf({ disposition: draft.disposition, goodsOutcome: preview?.goodsOutcome ?? outcome, creditAmount: preview?.creditAmount ?? null, place: preview?.place?.code ?? null, ours: preview?.ours })
       : []
   // One repair for each piece: made ones stand here with their number, and the button stays only while a piece has none.
   const made = (model.repairs.items ?? []).filter((repair) => repair.returnLineId === line.id && repair.stage !== 'CANCELLED')
@@ -603,8 +602,23 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             {draft.disposition === 'OURS' && (
               <label className="fw-q-cell">
                 <span className="fw-q-hint">{t('decide.label')}</span>
-                <Input value={draft.garment ?? ''} maxLength={120} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { garment: event.target.value })} aria-label={t('decide.labelOf', { seq: line.seq })} />
+                <Input value={draft.garment ?? ''} maxLength={120} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { garment: event.target.value, counted: undefined })} aria-label={t('decide.labelOf', { seq: line.seq })} />
                 {preview?.garment ? <span className="fw-q-hint">{t('decide.labelIs', { code: preview.garment.code, name: preview.garment.name, colour: preview.garment.colour, size: preview.garment.size })}</span> : null}
+              </label>
+            )}
+            {draft.disposition === 'OURS' && preview?.ours?.asksCounted && (
+              <label className="fw-q-cell">
+                <span className="fw-q-hint">{t('decide.counted.ask')}</span>
+                <Select
+                  value={draft.counted === undefined ? '' : String(draft.counted)}
+                  disabled={!!decideHeld}
+                  onChange={(event) => actions?.onDecision?.(line.id, { counted: event.target.value === '' ? undefined : event.target.value === 'true' })}
+                  aria-label={t('decide.counted.askOf', { seq: line.seq })}
+                >
+                  <option value="">{t('decide.pick')}</option>
+                  <option value="true">{t('decide.counted.yes')}</option>
+                  <option value="false">{t('decide.counted.no')}</option>
+                </Select>
               </label>
             )}
             {draft.disposition === 'SIZE_EXCHANGE' && (
@@ -638,7 +652,6 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}
           </p>
         )}
-        {!decided && !OURS_OFFERED && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.oursByHand')}</p>}
         {!decided && draft.disposition === 'REPLACE' && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.replaceFree')}</p>}
         {!decided && draft.disposition === 'REPAIR' && <p className="fw-q-hint">{t('decide.repairNext')}</p>}
         {model.depth && <LineDepth lineId={line.id} model={model} depthModel={model.depth} actions={actions} />}

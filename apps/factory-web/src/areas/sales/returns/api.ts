@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { OURS_REFUSALS } from '@nexus/factory-domain/sales/returns/ours'
 import { DDT_FREIGHT, DDT_REASONS, DDT_TRANSPORT_BY } from '@nexus/factory-domain/documents/model'
 import { RETURN_CREDIT_SKIPS } from '@nexus/factory-domain/invoicing/credit-note/from-return'
 import {
@@ -449,6 +450,8 @@ export interface DecisionLine {
   /** B-W2b-346 (SIZE_EXCHANGE): the size the customer gets instead. */
   exchangeSize?: string | null
   garment?: string | null
+  /** "It is ours", when only a code was named: does the stock count it already? */
+  counted?: boolean
   /** Why goods with a named fault go back into stock all the same. */
   outcomeReason?: string | null
 }
@@ -462,7 +465,21 @@ const decisionPreviewSchema = z.object({
       seq: z.number(),
       disposition: z.enum(RETURN_DISPOSITIONS),
       goodsOutcome: z.enum(GOODS_OUTCOMES),
-      garment: z.object({ code: z.string(), name: z.string(), colour: z.string(), size: z.string() }).nullable().optional(),
+      garment: z.object({ code: z.string(), name: z.string(), colour: z.string(), size: z.string(), number: z.string().nullable() }).nullable().optional(),
+      /** "It is ours": the way into quarantine, or why not. */
+      ours: z
+        .object({
+          way: z.enum(['SHELF', 'NEW']).nullable(),
+          refusal: z.enum(OURS_REFUSALS).nullable(),
+          asksCounted: z.boolean(),
+          from: z.string().nullable(),
+          order: z.string().nullable(),
+          shipment: z.string().nullable(),
+          returnNumber: z.string().nullable(),
+          onShelves: z.number(),
+        })
+        .nullable()
+        .optional(),
       creditAmount: z.number().optional(),
       receivedValue: z.number().nullable().optional(),
       currency: z.string().nullable(),

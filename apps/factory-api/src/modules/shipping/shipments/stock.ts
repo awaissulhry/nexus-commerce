@@ -149,8 +149,8 @@ async function inStockOf(db: Reader, workOrderIds: readonly string[], itemIds: r
   const received = await receivedOf(db, workOrderIds, itemIds)
   const back = await carrierReturnedOf(db, workOrderIds, itemIds)
   for (const [key, garments] of back) received.set(key, (received.get(key) ?? 0) + garments)
-  // Came back opened, and Quality moved them among the good ones since.
-  for (const move of await heldMovesOf(db, itemIds)) if (move.freed > 0) received.set(`${move.workOrderId}|${move.itemId}`, (received.get(`${move.workOrderId}|${move.itemId}`) ?? 0) + move.freed)
+  // Waited on a hold place, and Quality moved them among the good ones since.
+  for (const move of await heldMovesOf(db, itemIds)) if (move.freed > 0 && move.workOrderId) received.set(`${move.workOrderId}|${move.itemId}`, (received.get(`${move.workOrderId}|${move.itemId}`) ?? 0) + move.freed)
   return { received, taken: await takenOf(db, workOrderIds, itemIds) }
 }
 

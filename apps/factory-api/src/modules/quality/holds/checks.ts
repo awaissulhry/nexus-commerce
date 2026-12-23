@@ -8,6 +8,7 @@ import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
+import { waitingNumbers } from '../../shipping/shipments/held-back'
 
 /**
  * What a hold blocks, said in words BEFORE the database's "…_awaits_quality_hold" triggers (and wave 5's work order gate)
@@ -330,5 +331,8 @@ export async function holdOnPacking(
     const serial = await tx.garmentSerial.findFirst({ where: { id: { in: serialHold.subjectIds.filter((id) => serials.includes(id)) } }, select: { serial: true } })
     return blockedWords(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed')
   }
+  // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
+  const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
+  if (waits) return `Garment ${waits.serial} came back from a customer and waits for Quality in quarantine: it is not packed.`
   return null
 }

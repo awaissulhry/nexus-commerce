@@ -90,12 +90,13 @@ describe('the W2b parts of a return (B-W2b-352)', () => {
 
   it('a size exchange is picked like any disposition, with the size the customer gets instead', () => {
     expect(PICKABLE_DISPOSITIONS).toContain('SIZE_EXCHANGE')
-    // "It is ours" is offered to nobody until the app asks where that garment is now.
-    expect([pickableFor({ kind: 'FREE' }).includes('OURS'), pickableFor({ kind: 'SOLD' }).includes('OURS')]).toEqual([false, false])
+    // "It is ours" is for a garment that nobody sold them: a row in their own words.
+    expect([pickableFor({ kind: 'FREE' }).includes('OURS'), pickableFor({ kind: 'SOLD' }).includes('OURS')]).toEqual([true, false])
     const free = { id: 'f', seq: 10, kind: 'FREE', suggestedOutcome: null, ppe: true, cause: 'NO_FAULT', safety: false } as never
     const draft = { disposition: 'OURS', outcome: '', credit: '' } as const
     expect(decisionDraftProblems({ f: draft }, [free], false)).toEqual([{ key: 'decide.problem.label', params: { seq: 10 } }])
     expect(decisionLinesOf({ f: { ...draft, garment: ' SN-1 ' } }, [free], false)).toEqual([{ lineId: 'f', disposition: 'OURS', goodsOutcome: 'QUARANTINE', garment: 'SN-1' }])
+    expect(decisionLinesOf({ f: { ...draft, garment: 'JKT-50', counted: false } }, [free], false)).toEqual([{ lineId: 'f', disposition: 'OURS', goodsOutcome: 'QUARANTINE', garment: 'JKT-50', counted: false }])
     const line = { ...RMA_RECEIVED.lines[1]!, grade: 'LIKE_NEW' as const }
     const drafts = { [line.id]: { disposition: 'SIZE_EXCHANGE' as const, outcome: 'RESTOCK' as const, credit: '', exchangeSize: '52' } }
     expect(decisionLinesOf(drafts, [line], true)).toEqual([{ lineId: line.id, disposition: 'SIZE_EXCHANGE', goodsOutcome: 'RESTOCK', exchangeSize: '52' }])
