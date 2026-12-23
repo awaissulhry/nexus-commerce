@@ -18,7 +18,7 @@ import {
   type DocumentKind,
   type DocumentStatus,
 } from '@nexus/factory-domain/product/compliance/rules'
-import type { CommandCaller } from '../../../core/command'
+import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { completeUpload, downloadFile, requestUpload, retainFilesInCommand, systemCallerOf } from '../../../platform/files/files'
 import type { FileView } from '../../../platform/files/contract'
@@ -286,7 +286,7 @@ export async function completeDocumentFile(
   documentId: string,
   fileId: string,
   idempotencyKey?: string,
-): Promise<{ document: ComplianceDocumentDetail; file: FileView }> {
+): Promise<{ document: ComplianceDocumentDetail; file: FileView; wentOut: WentOut | null }> {
   const context = officeOf(caller)
   const { row, before } = await caller.withClient(async (client) => {
     const found = await readVisibleDocument(client, context, styleId, documentId)
@@ -300,12 +300,13 @@ export async function completeDocumentFile(
   // Looked into before it is confirmed: a file refused here never was the paper in force.
   if (before.status === 'PENDING_UPLOAD') await assertSignedFile(caller, before)
   const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
-  const answer = async () => ({ document: await caller.withClient((client) => detailWith(client, documentId)), file })
+  /** `wentOut`: a new version was put in its place, and the shipments that left with the version before. */
+  const answer = async (wentOut: WentOut | null = null) => ({ document: await caller.withClient((client) => detailWith(client, documentId)), file, wentOut })
   if (file.status !== 'AVAILABLE') return answer()
   if (before.status === 'AVAILABLE' && row.status !== 'DRAFT') return answer() // confirmed before: nothing to do again
   if (file.contentType !== DOCUMENT_CONTENT_TYPE) throw new ConflictError('Only a PDF is the signed document.')
 
-  await complianceCommand(
+  const { result } = await complianceCommand(
     caller,
     { name: 'product.compliance.confirmDocument', idempotencyKey, input: { styleId, documentId, fileId }, record: { type: 'ComplianceDocument', id: documentId } },
     async (tools) => {
@@ -322,9 +323,12 @@ export async function completeDocumentFile(
         const files = await readDocumentFiles(tx, [documentId])
         const previous = currentFileOf(files.filter((entry) => entry.id !== fileId))
         await keep()
-        audit({ action: 'product.compliance.replaceDocument', recordType: 'ComplianceDocument', recordId: documentId, companyId: document.companyId, before: { fileId: previous?.id ?? null }, after: { fileId } })
+        // The version before goes off the shipments that are still here: a customer never reads two. (An attach that runs meanwhile waits for this row.)
+        if (previous) await tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ${previous.id}::uuid FOR UPDATE`
+        const off = previous && previous.sha256 !== file.sha256 ? await copiesOff(tools, actorOf(context), previous, { styleId, revision: document.revision }) : null
+        audit({ action: 'product.compliance.replaceDocument', recordType: 'ComplianceDocument', recordId: documentId, companyId: document.companyId, before: { fileId: previous?.id ?? null }, after: { fileId, ...offOf(off) } })
         emit({ type: 'style.compliance_document_replaced', subject: documentId, companyId: document.companyId, payload: { ...common, previousFileId: previous?.id ?? null } })
-        return documentId
+        return { wentOut: off?.wentOut ?? null }
       }
 
       // B-W2b-257: only signed documents supersede each other (a generated draft is never issued before GATE-PPE-TEXTS).
@@ -356,10 +360,10 @@ export async function completeDocumentFile(
       }
       await keep()
       emit({ type: 'style.compliance_document_issued', subject: documentId, companyId: document.companyId, payload: { ...common, supersededDocumentIds: plan.supersede } })
-      return documentId
+      return { wentOut: null }
     },
   )
-  return answer()
+  return answer(result.wentOut)
 }
 
 /**
@@ -385,13 +389,15 @@ export async function takeBackDocumentFile(caller: CommandCaller, styleId: strin
       const before = currentFileOf(files)
       await tx.storedFile.update({ where: { id: fileId }, data: { status: back ? 'AVAILABLE' : 'REMOVED', updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       const after = currentFileOf(await readDocumentFiles(tx, [documentId]))
-      // The copies on the shipments that are still here go with it, and come back with it.
-      const taken = back ? null : await takeCopiesOffInCommand(tools, actorOf(context), { sha256: file.sha256, paperOf: { styleId, revision: row.revision }, stillPaperOf: await papersWithContent(tx, file.sha256) })
-      // Put back while a newer right paper is in force: it is an older version then, and nothing of it goes back onto a shipment.
-      if (back && after?.id === fileId) await putCopiesBackInCommand(tools, await copiesTakenWith(tx, documentId, fileId))
-      audit({ recordType: 'ComplianceDocument', recordId: documentId, companyId: row.companyId, before: { inForce: before?.id ?? null }, after: { fileId, inForce: after?.id ?? null, ...(taken && taken.copies.length > 0 ? { copies: taken.copies } : {}) } })
+      // The copies on the shipments that are still here follow the paper in force: what is no paper any more goes off, what is one again comes back.
+      // Put back while a newer right paper is in force it is an older version: nothing moves then.
+      const inForce = after?.id === fileId
+      const gone = back ? (inForce && before?.id !== fileId ? before : null) : file
+      const off = gone ? await copiesOff(tools, actorOf(context), gone, { styleId, revision: row.revision }) : null
+      if (after && after.id !== before?.id && (!back || inForce)) await putCopiesBackInCommand(tools, await copiesThatWent(tx, documentId, after.id))
+      audit({ recordType: 'ComplianceDocument', recordId: documentId, companyId: row.companyId, before: { inForce: before?.id ?? null }, after: { fileId, inForce: after?.id ?? null, ...offOf(off) } })
       emit({ type: 'style.compliance_document_taken_back', subject: documentId, companyId: row.companyId, payload: { styleId, code: style.code, documentId, kind: row.kind as DocumentKind, language: row.language, revision: row.revision, fileId, inForceFileId: after?.id ?? null } })
-      return { wentOut: taken?.wentOut ?? null, inForce: after?.id === fileId }
+      return { wentOut: back ? null : (off?.wentOut ?? null), inForce }
     },
   )
   return { document: await caller.withClient((client) => detailWith(client, documentId)), ...result }
@@ -405,10 +411,19 @@ async function papersWithContent(tx: Reader, sha256: string): Promise<PaperOf[]>
   return issued.filter((entry) => currentFileOf(files.filter((file) => file.recordId === entry.id))?.sha256 === sha256).map((entry) => ({ styleId: entry.styleId, revision: entry.revision }))
 }
 
-/** The copies that went with this file the last time it was taken back (the history of the paper says them). */
-async function copiesTakenWith(tx: Reader, documentId: string, fileId: string): Promise<string[]> {
-  const rows = await tx.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: documentId, action: 'product.compliance.takeBackDocumentFile' }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 50 })
-  const last = rows.map((row) => row.after as { fileId?: string; copies?: string[] } | null).find((after) => after?.fileId === fileId)
+/** The copies of a file that is no longer the paper in force, off the shipments that are still here. */
+async function copiesOff(tools: CommandTools, actor: ReturnType<typeof actorOf>, file: { readonly id: string; readonly sha256: string }, paperOf: PaperOf) {
+  const taken = await takeCopiesOffInCommand(tools, actor, { sha256: file.sha256, paperOf, stillPaperOf: await papersWithContent(tools.tx, file.sha256) })
+  return { fileId: file.id, ...taken }
+}
+/** What the history of the paper keeps of it, so that the copies come back with their file. */
+const offOf = (off: { readonly fileId: string; readonly copies: readonly string[] } | null) => (off && off.copies.length > 0 ? { copiesOf: off.fileId, copies: [...off.copies] } : {})
+
+/** The copies that went the last time this file stopped being the paper in force (the history of the paper says them). */
+async function copiesThatWent(tx: Reader, documentId: string, fileId: string): Promise<string[]> {
+  const actions = ['product.compliance.takeBackDocumentFile', 'product.compliance.putBackDocumentFile', 'product.compliance.replaceDocument']
+  const rows = await tx.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: documentId, action: { in: actions } }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 50 })
+  const last = rows.map((row) => row.after as { copiesOf?: string; copies?: string[] } | null).find((after) => after?.copiesOf === fileId)
   return last?.copies ?? []
 }
 

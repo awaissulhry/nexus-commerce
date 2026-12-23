@@ -781,7 +781,8 @@
         "one_other": "{number} ({count} pieces)",
         "others_one": "{count} more shipment",
         "others_other": "{count} more shipments",
-        "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here."
+        "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here.",
+        "saidBefore": "The version before left already with {shipments}. It is off every shipment that is still here."
       },
       "putBackOld": "Kept as an older version: a newer signed paper is in force."
     },

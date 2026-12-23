@@ -545,7 +545,7 @@ function DocumentsCard({ compliance, model, actions }: { compliance: StyleCompli
       }
     >
       <div className="fw-st-stack-lg">
-        {model.wentOut ? <Banner tone="warning" title={t('compliance.docs.wentOut.said', { shipments: model.wentOut })} /> : null}
+        {model.wentOut ? <Banner tone="warning" title={model.wentOut} /> : null}
         {(['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const).map((kind) => {
           const entries = kind === 'DECLARATION_OF_CONFORMITY' ? docs.declarations : docs.leaflets
           return (

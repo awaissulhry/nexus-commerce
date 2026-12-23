@@ -5,13 +5,13 @@ import { tenantOf } from '../cells'
 import { lockShipmentDocuments } from './read'
 
 /**
- * A wrong paper is taken back (product/compliance documents.ts): the copy of it on a shipment goes too, or the customer reads the wrong one
+ * A wrong paper is taken back, or a new version takes its place (product/compliance documents.ts): the copy of it on a shipment goes too, or the customer reads the wrong one
  * beside the right one. Off every shipment that is still here (goods that stand in our own warehouse are here too); there the right paper is
  * put on as always (attach.ts). What has left keeps its copy: that is what travelled with the goods. The answer says which those are, and how
  * many pieces, so somebody tells the customer.
  *
  * The copies are found by their CONTENT: a shipment has one copy of each content (one PDF may be both papers, or the same file was added
- * again), so the file it was once copied from says too little. While another paper in force of goods on that shipment has the same content, the
+ * again, or somebody put the PDF on by hand), so the file it was once copied from says too little. While another paper in force of goods on that shipment has the same content, the
  * copy is that paper's and stays.
  */
 const NOT_SHIPPED = ['DRAFT', 'PACKED'] as const
@@ -28,7 +28,7 @@ export interface WentOut {
 type Tools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'context'>
 
 const paperCopies = (tools: Tools, where: { sha256: string } | { id: { in: string[] } }, status: 'AVAILABLE' | 'REMOVED') =>
-  tools.tx.storedFile.findMany({ where: { ...where, recordType: 'Shipment', status, sourceFile: { recordType: 'ComplianceDocument' } }, select: { id: true, recordId: true, sha256: true }, orderBy: { id: 'asc' } })
+  tools.tx.storedFile.findMany({ where: { ...where, recordType: 'Shipment', status }, select: { id: true, recordId: true, sha256: true }, orderBy: { id: 'asc' } })
 
 const hereAmong = async (tools: Tools, ids: readonly string[]): Promise<Set<string>> =>
   new Set((ids.length === 0 ? [] : await tools.tx.shipment.findMany({ where: { AND: [{ id: { in: [...ids] } }, HERE] }, select: { id: true } })).map((row) => row.id))

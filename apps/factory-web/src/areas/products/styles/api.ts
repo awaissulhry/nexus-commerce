@@ -29,7 +29,7 @@ import {
 import type { CopyablePart } from '@nexus/factory-domain/product/styles/copy'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
-import { takenBack, type WentOut } from '../../../record-panels/add-paper/api'
+import { confirmedPaper, takenBack, type WentOut } from '../../../record-panels/add-paper/api'
 
 /**
  * Every call the Styles list and the Style studio make (SCR-040 … SCR-045), each answer checked against the API's own
@@ -548,10 +548,9 @@ export function announceDocument(api: ApiClient, styleId: string, input: Documen
     .then((answer) => ({ documentId: answer.document.id, fileId: answer.file.id, upload: answer.upload }))
 }
 
-/** The uploaded file confirmed: the document is issued (or gets a new version). */
-export function confirmDocument(api: ApiClient, styleId: string, documentId: string, fileId: string): Promise<unknown> {
-  return api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/complete`, { ...key() })
-}
+/** The uploaded file confirmed: the document is issued (or gets a new version; then where the version before went out already). */
+export const confirmDocument = async (api: ApiClient, styleId: string, documentId: string, fileId: string): Promise<WentOut | null> =>
+  (await api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/complete`, { schema: confirmedPaper, ...key() })).wentOut
 
 /**
  * A wrong signed file is no paper any more (it is kept); `back`: it is one again. The one confirmed before it is in force meanwhile, or none.

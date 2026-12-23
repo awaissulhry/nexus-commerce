@@ -781,7 +781,8 @@
         "one_other": "{number} ({count} pezzi)",
         "others_one": "altra {count} spedizione",
         "others_other": "altre {count} spedizioni",
-        "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui."
+        "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui.",
+        "saidBefore": "La versione precedente è già partita con {shipments}. È stata tolta da ogni spedizione ancora qui."
       },
       "putBackOld": "Conservato come versione precedente: è in vigore un documento firmato più recente."
     },

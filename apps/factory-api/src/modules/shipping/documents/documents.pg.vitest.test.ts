@@ -757,4 +757,34 @@ describe('no mail can carry the link', () => {
     expect(mailed).toMatchObject({ email: BUYER, delivery: 'SENT', url: null })
     expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(404)
   })
+
+  it('a new version takes the place of the one before on a shipment that is here, also one put on by hand; taken back, the one before comes back', async () => {
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
+    const paper = await paperOf()
+    const base = `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper.documentId}/files`
+    const statusOf = async (sha256: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'Shipment' AND "recordId" = $2 ORDER BY id`, [sha256, sh2()])).map((row) => row.status)
+    // The paper is in force and on the shipment once, as somebody who uploaded the PDF there by hand leaves it: it has no source.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = '${paper.id}';
+      UPDATE "StoredFile" SET status = 'AVAILABLE', "sourceFileId" = NULL WHERE sha256 = '${sha(BODY.jkt3DocIt)}' AND "recordType" = 'Shipment' AND "recordId" = '${sh2()}'; END $$`)
+    await setStatus('PACKED')
+    try {
+      const body = pdf('a new version of the declaration')
+      const [document] = await admin<{ kind: string; language: string; revision: number }>(`SELECT kind::text AS kind, language, revision FROM "ComplianceDocument" WHERE id = $1`, [paper.documentId])
+      const [{ id: revisionId }] = (await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = $2`, [seedA.quality.serialStyleId, document!.revision])) as [{ id: string }]
+      const announced = await ok('quality', 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents`, { revisionId, kind: document!.kind, language: document!.language, originalName: 'new-version.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha(body) }, 201)
+      expect(announced.document.id).toBe(paper.documentId)
+      expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })).statusCode).toBe(200)
+      const done = await ok('quality', 'POST', `${base}/${announced.file.id}/complete`)
+      expect(done.wentOut).toEqual({ shipments: [], others: 0 })
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['REMOVED'])
+      expect((await ok('quality', 'POST', `${base}/${announced.file.id}/take-back`)).inForce).toBe(false)
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['AVAILABLE'])
+      // Put back again: the one before goes off again, so that nobody reads two.
+      expect((await ok('quality', 'POST', `${base}/${announced.file.id}/put-back`)).inForce).toBe(true)
+      expect(await statusOf(sha(BODY.jkt3DocIt))).toEqual(['REMOVED'])
+    } finally {
+      await setStatus(before!.status)
+    }
+  })
 })

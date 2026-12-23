@@ -82,6 +82,9 @@ export async function attachDocuments(
       if (!current) throw new InvalidStateError('The shipment is gone.')
       const stateProblem = attachStateProblem(current.status)
       if (stateProblem) throw new InvalidStateError(stateProblem)
+      // A paper that is taken back or replaced at this moment: whoever comes second waits, and reads what is in force then.
+      const sources = [...new Set(prepared.map(({ copy }) => copy.sourceFileId))].sort()
+      if (sources.length > 0) await tools.tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ANY(${sources}::uuid[]) ORDER BY "id" FOR SHARE`
       const { documents } = await readDocuments(tools.tx, current)
       const missing = new Set(toAttach(documents.documents).map((document) => document.source!.sha256))
       const copies: { fileId: string; sourceFileId: string; kind: string }[] = []
