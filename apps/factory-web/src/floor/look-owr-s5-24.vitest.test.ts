@@ -278,7 +278,8 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
     const raw = /problem\.message\s*(?:\|\||\?\?|:)|found\.message\s*(?:\|\||\)|:)|refusal\??\.message|refusal\.message\b|stayWords\[0\] \?\?/
     const found = ['basket', 'leader', 'chains', 'me', 'chat']
       .flatMap((folder) => files(join(FLOOR, folder)))
-      .filter((file) => !file.endsWith('refusal.ts') && raw.test(readFileSync(file, 'utf8')))
+      // leader/day/model.ts only finds the baskets' codes in a refusal; it shows no word of it.
+      .filter((file) => !file.endsWith('refusal.ts') && !file.endsWith(join('leader', 'day', 'model.ts')) && raw.test(readFileSync(file, 'utf8')))
       .map((file) => file.slice(FLOOR.length))
     expect(found).toEqual([])
     for (const [file, call] of [

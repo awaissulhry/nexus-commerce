@@ -148,6 +148,13 @@
 .fw-ppk-row.is-box {
   grid-template-columns: 24px auto minmax(0, 1fr) 150px 190px 132px;
 }
+/* A single piece of a box: under its box, a step to the right. */
+.fw-ppk-row.is-single {
+  padding-left: var(--nds-space-40);
+}
+.fw-ppk-row.is-single.is-more {
+  grid-template-columns: minmax(0, 1fr);
+}
 .fw-ppk-row.is-picked {
   background: var(--nds-primary-soft);
 }

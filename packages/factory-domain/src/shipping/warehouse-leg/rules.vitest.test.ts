@@ -86,6 +86,9 @@ describe('the payment due is a warning when the goods leave to the customer (R39
     expect(leavingWarnings({ openBeforeShipping: 1, toOurWarehouse: false })).toEqual(['PAYMENT_DUE_AT_SHIP'])
     expect(leavingWarnings({ openBeforeShipping: 2, toOurWarehouse: true })).toEqual([])
     expect(leavingWarnings({ openBeforeShipping: 0, toOurWarehouse: false })).toEqual([])
+    // What is open about its price is asked at the same moment; on the way to our own warehouse nothing is.
+    expect(leavingWarnings({ openBeforeShipping: 1, priceYes: ['WAITS', 'NO'], withoutPrice: 2, toOurWarehouse: false })).toEqual(['PAYMENT_DUE_AT_SHIP', 'PRICE_YES_NO', 'PRICE_YES_WAITS', 'PRICE_TO_FOLLOW'])
+    expect(leavingWarnings({ openBeforeShipping: 1, priceYes: ['WAITS'], withoutPrice: 2, toOurWarehouse: true })).toEqual([])
   })
 })
 

@@ -37,8 +37,10 @@
       "MTM_OUTSIDE_RANGE": "A made-to-measure unit is outside the certified range of the basic model: a pattern maker reviews it.",
       "MTM_NOT_CONFIRMED": "The factory has not confirmed a rider’s measures yet: the order waits for the review.",
       "MTM_NOT_LATEST": "A made-to-measure unit is made to an older revision: the rider has newer measures.",
-      "MTM_OLD_MEASURES": "A rider’s measures are older than 12 months: ask for a new measure."
-    }
+      "MTM_OLD_MEASURES": "A rider’s measures are older than 12 months: ask for a new measure.",
+      "MTM_NOT_COMPARED": "Some measures of a rider were not compared with the certificate."
+    },
+    "MTM_NOT_COMPARED": "Line {seq} ({rider}): some measures were not compared with the sizes that the certificate covers."
   },
   "remake": {
     "title": "Remake of a made-to-measure unit",

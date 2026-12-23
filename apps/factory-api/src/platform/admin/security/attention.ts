@@ -73,7 +73,8 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
       })
       for (const identity of identities) {
         const state = identity.verificationStatus !== 'SUCCESS' ? identity.verificationStatus : identity.dkimStatus
-        items.push(item('mailDomain', '/admin/connections#mail', { subject: identity.domain, state, since: identity.lastCheckedAt ? toUtcIso(identity.lastCheckedAt) : null, severity: state === 'FAILED' ? 'critical' : 'warning' }))
+        // The domain's records stand on the technician's page of Connections.
+        items.push(item('mailDomain', '/admin/connections?view=technician#mail', { subject: identity.domain, state, since: identity.lastCheckedAt ? toUtcIso(identity.lastCheckedAt) : null, severity: state === 'FAILED' ? 'critical' : 'warning' }))
       }
     }
     if (may('tabletUnseen')) {

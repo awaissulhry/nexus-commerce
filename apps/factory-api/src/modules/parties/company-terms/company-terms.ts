@@ -8,11 +8,11 @@ import { companyTermsProblems, termsInForce, type TermsInForce } from '@nexus/fa
 import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { isCustomer, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { listProblemFor } from '../../sales/pricelists/lists'
-import { LIST_COLUMNS, mayOnList } from '../../sales/pricelists/store'
+import { LIST_COLUMNS, mayOnList, seesPriceList } from '../../sales/pricelists/store'
 import { termsForParty } from '../../sales/terms/terms'
 // F-CT-S5: the one label of payment terms, shared with the commercial terms read.
 import { PAYMENT_TERMS_LABEL_COLUMNS, paymentTermsLabel, type PaymentTermsLabel } from '../commercial-terms'
@@ -191,7 +191,7 @@ const auditOf = (fields: Fields) => ({ paymentTermsId: fields.paymentTermsId, pa
 async function checkList(tx: CommandTx, context: OfficeContext, listId: string, party: { companyId: string; currency: string; code: string }): Promise<Issue | null> {
   const list = isUuid(listId) ? await tx.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS }) : null
   const path = 'body/priceListId'
-  if (!list || !mayOnList(context, PRICE_LISTS_VIEW, list.companyId)) return { path, message: 'Not a price list you may see.' }
+  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, message: 'Not a price list you may see.' }
   if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, message: `You may not give customers ${list.code}: that needs the right to keep price lists.` }
   const problem = listProblemFor(list, party)
   return problem ? { path, message: problem } : null

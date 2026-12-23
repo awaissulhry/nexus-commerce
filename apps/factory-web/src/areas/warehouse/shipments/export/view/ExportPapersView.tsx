@@ -44,6 +44,7 @@ import {
   type ExportPapersActions,
   type ExportPapersModel,
 } from '../model'
+import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import '../../shipments.css'
 import '../../queue/shared/depth.css'
 import '../../pickup/dispatch.css'
@@ -530,6 +531,7 @@ function PackDialog({ read, model, actions, origin, onOrigin }: { read: ExportRe
                 ))}
               </fieldset>
             )}
+            <MailNowLine hand="link" />
             {model.passOn && (
               <Banner tone="success" title={t('export.pack.passOn')}>
                 <span className="fw-sh-mono fw-shd-break">{model.passOn}</span>

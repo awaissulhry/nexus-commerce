@@ -24,6 +24,8 @@ describe('what was picked becomes one invoice for each customer', () => {
   })
   it('another month, another money and another company are invoices of their own', () => {
     expect(onePerCustomer([row('a', '1'), row('a', '2', { leftOn: '2026-10-30' }), row('a', '3', { currency: 'CHF' }), row('a', '4', { companyId: 'd' })])).toHaveLength(4)
+    // Goods sold on 90 days do not fall due with goods sold on 30.
+    expect(onePerCustomer([{ ...row('a', '1'), terms: 'net-30' }, { ...row('a', '2'), terms: 'net-90' }, { ...row('a', '3'), terms: 'net-30' }])).toEqual([{ ddtIds: ['1', '3'] }, { ddtIds: ['2'] }])
   })
   it('goods without a delivery note each their own, with the order they bill', () => {
     expect(onePerCustomer([row('a', null, { shipmentId: 's', salesOrderId: 'o1' }), row('a', null, { shipmentId: 's', salesOrderId: 'o2' })])).toEqual([
@@ -34,7 +36,7 @@ describe('what was picked becomes one invoice for each customer', () => {
 })
 
 describe('the mail of an invoice', () => {
-  const facts: InvoiceMailFacts = { language: 'en', creditNote: false, number: 'INV-7', issueDate: '2026-11-13', total: 12_200, currency: 'EUR', dueDate: '2026-12-13', open: 12_200, orders: ['SO-1'], contactName: 'Bianca', companyName: 'Seed Factory', message: 'Thank you.', senderName: 'Fiona' }
+  const facts: InvoiceMailFacts = { language: 'en', creditNote: false, number: 'INV-7', issueDate: '2026-11-13', total: 12_200, currency: 'EUR', payBy: [{ dueDate: '2026-12-13', amountMinor: 12_200 }], open: 12_200, orders: ['SO-1'], contactName: 'Bianca', companyName: 'Seed Factory', message: 'Thank you.', senderName: 'Fiona' }
   it('names the invoice, its sum and its day, and the words of the person', () => {
     const mail = invoiceMail(facts)
     expect(mail.subject).toContain('INV-7')
@@ -55,11 +57,24 @@ describe('the mail of an invoice', () => {
     expect(invoiceMail(deposit).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nStill to pay: €112\.00\./)
     expect(invoiceMail(deposit).body).not.toContain('0.99')
     expect(invoiceMail({ ...deposit, language: 'it' }).body).toMatch(/Acconto pagato il .*\nResta da pagare: /)
-    expect(invoiceMail({ ...deposit, before: 0, paid: 3_000, open: 9_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nYou paid €30\.00 already: €92\.00 is left\./)
+    expect(invoiceMail({ ...deposit, before: 0, paid: 3_000, open: 9_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nIn all you paid €30\.00, the deposit included\. Still to pay: €92\.00\./)
     expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).toMatch(/It is paid already/)
     expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).not.toMatch(/Please pay/)
-    // Given back since: the paper still says it, the mail does not.
-    expect(invoiceMail({ ...deposit, before: 0 }).body).not.toMatch(/Deposit paid|Still to pay/)
+    // A first part delivery of 122, a deposit of 200 paid before: nothing to pay, and the rest is told.
+    const small = invoiceMail({ ...facts, before: facts.total, kept: 7_800 }).body
+    expect(small).toMatch(/It is paid already: thank you\.\n€78\.00 of your deposit stays for your next invoice\./)
+    expect(small).not.toMatch(/Please pay/)
+    expect(invoiceMail({ ...facts, language: 'it', open: 0, kept: 7_800 }).body).toMatch(/Del vostro acconto restano .*78,00.* per la prossima fattura\./)
+    expect(invoiceMail({ ...facts, creditNote: true, kept: 7_800 }).body).not.toContain('78')
+    // Given back since: the paper still takes it off, the mail says what is true now.
+    const back = invoiceMail({ ...deposit, before: 0 }).body
+    expect(back).toMatch(/We gave €10\.00 of the deposit on the invoice back to you\.\nStill to pay: €122\.00\./)
+    expect(back).not.toContain('Deposit paid')
+    // A credit note in between is named.
+    expect(invoiceMail({ ...deposit, credited: 2_000, open: 10_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nCredit note: €20\.00\.\nStill to pay: €92\.00\./)
+    expect(invoiceMail({ ...facts, language: 'it', credited: facts.total, open: 0 }).body).toMatch(/Nota di credito: .*\nNon c’è più niente da pagare\./)
+    // Two parts are asked, each on its day.
+    expect(invoiceMail({ ...facts, payBy: [{ dueDate: '2027-01-31', amountMinor: 6_100 }, { dueDate: '2027-02-28', amountMinor: 6_100 }] }).body).toContain('Please pay: €61.00 by 31 Jan 2027, €61.00 by 28 Feb 2027. The account stands on the invoice.')
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
     expect(credit.body).toContain('nota di credito')
     expect(credit.body).not.toContain('Da pagare')

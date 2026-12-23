@@ -39,6 +39,7 @@ import { leavingWarningsOf } from '../warehouse-leg/payment' // owr-s3-4: paymen
 // owr-s3-1 (Deliver directly): an order the brand sends straight to its own customer ships to the delivery copy it put on the order.
 import { openDeliveryOfOrder } from '../../brand-book/orders'
 import { legStateOf } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+import { newLabelsOf, newLabelView } from '../warehouse-leg/new-labels'
 import { shipToOfDelivery } from '../deliver-to'
 
 /**
@@ -82,6 +83,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
   const freight = await freightView(db, shipment)
   // B-OP-032 (order page N5): where it was made (the office reads it; the floor never runs this read) and its paper DDT.
   const evidence = await db.shipment.findUnique({ where: { id: shipment.id }, select: { transportEvidence: true, transportEvidenceAt: true, transportMode: true, origin: true, externalDdtNumber: true, externalDdtDate: true } })
+  const leavingAsks = shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null }) : []
   return {
     ...headerView(shipment),
     party: party ?? { code: '', legalName: '' },
@@ -104,7 +106,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     origin: evidence?.origin ?? 'NEXUS',
     externalDdt: evidence?.externalDdtNumber && evidence.externalDdtDate ? { number: evidence.externalDdtNumber, date: evidence.externalDdtDate.toISOString().slice(0, 10) } : null,
     // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
-    paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
+    paymentDue: leavingAsks.includes('PAYMENT_DUE_AT_SHIP'),
+    leavingAsks,
   }
 }
 
@@ -255,6 +258,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
   await caller.withClient(async (client) => {
     for (const siteId of new Set(page.map((row) => row.siteId))) from.set(siteId, (await leavingFrom(client, siteId)).from)
   })
+  // Sent on from our warehouse to the customer: the boxes whose new label did not come out.
+  const newLabels = await caller.withClient((client) => newLabelsOf(client, page.filter((row) => row.status === 'SHIPPED' && row.warehouseLeg?.forwardedAt)))
   // Goods that travel with their invoice instead of a note: once they left, the invoice keeps them out.
   const billed = await caller.withClient((client) => billedOfWithoutDdt(client, page.flatMap((row) => (!row.ddtRequired && (row.status === 'PACKED' || row.status === 'SHIPPED') ? [row.id] : []))))
   const at = (value: Date | null) => (value ? toUtcIso(value) : null)
@@ -318,6 +323,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       deliveredAt: at(row.deliveredAt),
       expectedDeliveryAt: at(row.expectedDeliveryAt),
       leg: row.warehouseLeg ? { warehouseName: row.warehouseLeg.warehouse.name, state: legStateOf(row.warehouseLeg), arrivedAt: at(row.warehouseLeg.arrivedAt), forwardedAt: at(row.warehouseLeg.forwardedAt) } : null,
+      newLabelsMissing: newLabelView(newLabels.get(row.id) ?? []).missing.map((box) => box.seq),
       deliverDirectly: row.warehouseLeg === null && row.shipToAddressId === null && directOrders.has(row.salesOrderId),
     })),
     nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null,

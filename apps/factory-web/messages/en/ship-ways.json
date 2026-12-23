@@ -64,7 +64,7 @@
     "pieces_other": "{count} pieces",
     "noLabel": "No label from the customer yet",
     "noLabelWhy": "You can send it on without it. The history keeps that it left without the customer’s label.",
-    "warningWhy": "You can go on. The history keeps “Left with a payment open”.",
+    "warningWhy": "You can go on. The history keeps that it left all the same.",
     "openInWarehouse": "Open {number} in Warehouse",
     "chip": {
       "planned": "To our warehouse first: {place}",
@@ -97,15 +97,34 @@
         "title": "No delivery note of the sale yet",
         "body": "Goods to the customer travel with a delivery note of the sale. Make it in Warehouse, then send it on.",
         "link": "Open its documents in Warehouse"
+      },
+      "WHOLE_ASKED": {
+        "title": "A package waits for some pieces of it",
+        "body": "Send those first with “Send pieces…”, then the rest."
+      },
+      "ANSWER_FIRST": {
+        "title": "The customer asks for pieces of it in a package",
+        "body": "Answer that package first: it stands on Shipping, under To send."
       }
     },
-    "lawMissing": "It can not go to the customer yet: a paper of the law is missing."
+    "newLabel": {
+      "over_one": "Put the new paper over the old one.",
+      "over_other": "Put the {count} new papers over the old ones, each on its own box.",
+      "missing_one": "The new label of box {boxes} did not print: print it before the box goes.",
+      "missing_other": "The new labels of boxes {boxes} did not print: print them before the boxes go.",
+      "tag_one": "Box {boxes} has no new label",
+      "tag_other": "Boxes {boxes} have no new label",
+      "print": "Print the new label"
+    }
   },
   "warning": {
-    "paymentDueAtShip": "A payment due before shipping is still open"
+    "paymentDueAtShip": "A payment due before shipping is still open",
+    "priceYesNo": "A second person said no to the price of this order",
+    "priceYesWaits": "A second person must still say yes to the price of this order",
+    "priceToFollow": "A piece in it has no price yet: no invoice can be made until it has one"
   },
   "handOver": {
     "anyway": "Ship it anyway",
-    "warningWhy": "You can go on. The history keeps “Left with a payment open”."
+    "warningWhy": "You can go on. The history keeps that it left all the same."
   }
 }

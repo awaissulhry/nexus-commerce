@@ -4,10 +4,44 @@
   "notOpen": "Packages are not open here yet.",
   "name": "Package {seq}",
   "nameNone": "Your package",
-  "tab": { "label": "Your packages", "ready": "Ready to send", "mine": "My packages", "arrived": "Arrived" },
-  "band": { "send": "Send a package", "back": "Packages", "yes": "Yes, send it so", "takeBack": "Take it back", "again": "Send it again…", "stop": "Ask to stop it", "change": "Change…", "sendChange": "Send the change", "leaveChange": "Leave it as it was" },
-  "stage": { "ASKED": "Sent", "CHANGED": "Changed: your yes?", "CONFIRMED": "The factory said yes", "REFUSED": "No", "TAKEN_BACK": "Taken back", "PACKING": "Being packed", "ON_THE_WAY": "On the way", "ARRIVED": "Arrived", "CAME_BACK": "Came back" },
-  "bar": { "label": "Where the package is", "sent": "Sent", "yes": "Yes", "changed": "Changed", "yourYes": "your yes?", "packed": "Packed", "way": "On the way", "arrived": "Arrived" },
+  "tab": {
+    "label": "Your packages",
+    "ready": "Ready to send",
+    "mine": "My packages",
+    "arrived": "Arrived"
+  },
+  "band": {
+    "send": "Send a package",
+    "back": "Packages",
+    "yes": "Yes, send it so",
+    "takeBack": "Take it back",
+    "again": "Send it again…",
+    "stop": "Ask to stop it",
+    "change": "Change…",
+    "sendChange": "Send the change",
+    "leaveChange": "Leave it as it was"
+  },
+  "stage": {
+    "ASKED": "Sent",
+    "CHANGED": "Changed: your yes?",
+    "CONFIRMED": "The factory said yes",
+    "REFUSED": "No",
+    "TAKEN_BACK": "Taken back",
+    "PACKING": "Being packed",
+    "ON_THE_WAY": "On the way",
+    "ARRIVED": "Arrived",
+    "CAME_BACK": "Came back"
+  },
+  "bar": {
+    "label": "Where the package is",
+    "sent": "Sent",
+    "yes": "Yes",
+    "changed": "Changed",
+    "yourYes": "your yes?",
+    "packed": "Packed",
+    "way": "On the way",
+    "arrived": "Arrived"
+  },
   "pieces_one": "{count} piece",
   "pieces_other": "{count} pieces",
   "boxes_one": "{count} box",
@@ -19,7 +53,6 @@
   "and": "and",
   "size": "size {size}",
   "made": "made to measure",
-  "madeFor": "made to measure for {person}",
   "for": "for {name}",
   "open": "Open {name}",
   "pickPieces": "How many of {name}",
@@ -37,23 +70,28 @@
     "factoryNote": "ready now",
     "soonNote": "you can ask for them now",
     "late": "Not ready yet",
-    "taken": "In a package already, or being packed",
     "warehouse": "In our warehouse {place}",
-    "warehouseNote": "each goes on in its own box, whole",
+    "warehouseNote": "the whole box, or single pieces of it",
     "chip": "Ready",
     "chipSoon": "Ready on {day}",
     "chipLate": "No day yet",
     "chipHere": "In {place}",
     "inPackage": "in {name}",
     "packing": "The factory is packing it already",
-    "whole": "It goes on whole: a single piece cannot leave the box alone.",
-    "partOther": "It holds pieces of other orders too, and goes on whole. Show all pieces to pick it.",
+    "whole": "One tick: the whole box goes. Or tick single pieces below.",
+    "partOther": "It holds pieces of other orders too: tick the ones you want below.",
     "tick": "Put {name} in the package",
     "noneTitle": "Nothing is ready now",
     "none": "When a piece is ready or has a day, it stands here and you say where it goes.",
     "noHit": "No piece is found with this.",
     "clear": "Show all",
-    "onlyOrder": "Only the pieces of {order}"
+    "onlyOrder": "Only the pieces of {order}",
+    "part": "Some pieces left or are asked for: tick the ones you want below.",
+    "oneThere": "It is alone in its box.",
+    "tickBox": "Put the whole box in the package: {name}",
+    "singles": "Single pieces ({count} different)",
+    "someIn": "{count} in {name}",
+    "taken": "In a package already, or being packed"
   },
   "form": {
     "title": "Your package",
@@ -91,12 +129,12 @@
   "price": {
     "you": "Transport, on your next invoice",
     "factory": "The factory pays the transport.",
-    "open": "The factory tells you who pays the transport.",
     "account": "{courier} sends you the bill.",
     "accountOwn": "Your courier sends you the bill.",
     "unknown": "The factory tells you the price with its answer. You say yes to it.",
     "agreed": "Transport: as agreed",
-    "reading": "Looking up the price…"
+    "reading": "Looking up the price…",
+    "open": "The factory tells you who pays the transport."
   },
   "place": {
     "title": "Where does it go?",
@@ -119,7 +157,15 @@
     "none": "No address found. Type a new one.",
     "back": "Back to the list"
   },
-  "held": { "preview": "A preview of the portal sends nothing.", "right": "Your access reads packages. Ask {admins} to send one.", "rightNobody": "Your access reads packages. It does not send them.", "pick": "Tick a piece first.", "place": "Say where it goes first.", "busy": "It is on its way…", "offline": "No connection." },
+  "held": {
+    "preview": "A preview of the portal sends nothing.",
+    "right": "Your access reads packages. Ask {admins} to send one.",
+    "rightNobody": "Your access reads packages. It does not send them.",
+    "pick": "Tick a piece first.",
+    "place": "Say where it goes first.",
+    "busy": "It is on its way…",
+    "offline": "No connection."
+  },
   "list": {
     "byItself": "the factory sent it by itself",
     "from": "from {place}",
@@ -203,10 +249,65 @@
     "leavesSoon": "All leaves as soon as it is packed",
     "pick": "What shall we do with the {asked}?"
   },
-  "header": { "COURIER": "Courier", "DAY": "Day", "PRICE": "Transport", "ADDRESS": "To" },
-  "step": { "ASKED": "You sent it", "ASKED_office": "The factory made it for you", "CHANGED": "The factory changed it", "YES": "You said yes", "YES_office": "The factory said yes", "NO": "The factory said no", "TAKEN_BACK": "You took it back", "TAKEN_BACK_office": "The factory looks at it again", "UNDONE": "Undone", "SWAPPED": "The factory took the same piece from another order", "JOINED": "A piece it waited for is in", "LEFT_WITHOUT": "It left without a piece that was not ready", "STOP_ASKED": "You asked to stop it", "STOP_TOO_LATE": "It was too late to stop it", "PACKED": "It is packed", "LEFT": "It left", "ARRIVED": "It arrived", "LABEL": "Your label came", "factory": "The factory" },
-  "done": { "sent": "{name} is sent to the factory.", "changed": "{name} is changed. The factory answers again.", "takenBack": "{name} is taken back. Its pieces are free again.", "yes": "Yes. The factory packs it.", "stop": "The factory is asked to stop it.", "copied": "The tracking link is copied.", "received": "The box is marked as received.", "label": "Your label is with the factory.", "labelFailed": "{name} is sent, but the label did not go. Send it again on the package." },
-  "error": { "read": "The packages can not be read now.", "again": "Try again", "send": "It did not go. Try again.", "gone": "This package is not here.", "goneText": "It may be of another company, or the address is wrong." },
-  "home": { "changed_one": "{name}: the factory changed {count} thing", "changed_other": "{name}: the factory changed {count} things", "to": "to {place}", "look": "Look", "ready_one": "{count} piece is ready. Where shall it go?", "ready_other": "{count} pieces are ready. Where shall they go?", "from": "From {orders}", "send": "Send a package", "title": "Your packages" },
-  "keys": { "send": "Send the package", "tab": "Next tab" }
+  "header": {
+    "COURIER": "Courier",
+    "DAY": "Day",
+    "PRICE": "Transport",
+    "ADDRESS": "To"
+  },
+  "step": {
+    "ASKED": "You sent it",
+    "ASKED_office": "The factory made it for you",
+    "CHANGED": "The factory changed it",
+    "YES": "You said yes",
+    "YES_office": "The factory said yes",
+    "NO": "The factory said no",
+    "TAKEN_BACK": "You took it back",
+    "TAKEN_BACK_office": "The factory looks at it again",
+    "UNDONE": "Undone",
+    "SWAPPED": "The factory took the same piece from another order",
+    "JOINED": "A piece it waited for is in",
+    "LEFT_WITHOUT": "It left without a piece that was not ready",
+    "STOP_ASKED": "You asked to stop it",
+    "STOP_TOO_LATE": "It was too late to stop it",
+    "LABEL": "Your label came",
+    "factory": "The factory",
+    "PACKED": "It is packed",
+    "LEFT": "It left",
+    "ARRIVED": "It arrived"
+  },
+  "done": {
+    "sent": "{name} is sent to the factory.",
+    "changed": "{name} is changed. The factory answers again.",
+    "takenBack": "{name} is taken back. Its pieces are free again.",
+    "yes": "Yes. The factory packs it.",
+    "stop": "The factory is asked to stop it.",
+    "copied": "The tracking link is copied.",
+    "received": "The box is marked as received.",
+    "label": "Your label is with the factory.",
+    "labelFailed": "{name} is sent, but the label did not go. Send it again on the package."
+  },
+  "error": {
+    "read": "The packages can not be read now.",
+    "again": "Try again",
+    "send": "It did not go. Try again.",
+    "gone": "This package is not here.",
+    "goneText": "It may be of another company, or the address is wrong."
+  },
+  "home": {
+    "changed_one": "{name}: the factory changed {count} thing",
+    "changed_other": "{name}: the factory changed {count} things",
+    "to": "to {place}",
+    "look": "Look",
+    "ready_one": "{count} piece is ready. Where shall it go?",
+    "ready_other": "{count} pieces are ready. Where shall they go?",
+    "from": "From {orders}",
+    "send": "Send a package",
+    "title": "Your packages"
+  },
+  "keys": {
+    "send": "Send the package",
+    "tab": "Next tab"
+  },
+  "madeFor": "made to measure for {person}"
 }

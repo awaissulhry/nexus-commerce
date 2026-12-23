@@ -437,6 +437,7 @@
     "failed": "Non ha funzionato. Non è stato inviato nulla.",
     "tellInChat": "Ditelo nella chat",
     "tellInChatHint": "Una di queste non è di nessun ordine. La chat si apre con il vostro messaggio: leggetelo e inviatelo.",
-    "paidMessage": "Abbiamo pagato: {papers}."
+    "paidMessage": "Abbiamo pagato: {papers}.",
+    "account": "Numero di conto"
   }
 }

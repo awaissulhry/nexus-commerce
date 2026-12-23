@@ -22,6 +22,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
+import { transportToCome } from '../../sales/orders/transport'
 import { ddtDeadlines } from './deadlines'
 // B-W2b-GB02 (G148): an order's settlement after a change outside the money module.
 import { settleAfterChangesHandler } from './settle-handler'
@@ -102,6 +103,9 @@ async function issue(invoiceId: string, status = 200): Promise<Json> {
   return as('POST', `/invoicing/invoices/${invoiceId}/issue`, {}, status)
 }
 const invoiceSeriesNext = async (): Promise<number> => (await admin<{ next: number }>(`SELECT "nextValue" AS next FROM "NumberSeries" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'INVOICE' AND "scopeKey" = $3`, [A.tenant, A.companyA, YEAR]))[0]!.next
+const orderIds = async (): Promise<string[]> => Promise.all([S.shipmentA, S.shipmentB].map(async (id) => (await admin<{ id: string }>('SELECT "salesOrderId" AS id FROM "Shipment" WHERE id = $1', [id]))[0]!.id))
+const transportOf = (orderId: string) =>
+  callerFor(h.database, systemContext(A.tenant, newId())).withClient(async (db) => transportToCome(db, await db.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, netAmount: true } })))
 const setFreight = (shipmentId: string, amount: number | null) => admin(`UPDATE "Shipment" SET "freightCharge" = $2 WHERE id = $1`, [shipmentId, amount])
 
 beforeAll(async () => {
@@ -218,6 +222,25 @@ describe('two shipments of two orders leave today; the customer is invoiced mont
     await setFreight(sh2, 1500)
     await setFreight(sb.id, 900)
   }, 60_000)
+
+  it('the order says what the transport will add before its invoice: what its deliveries charge; or the price of the site that ships', async () => {
+    const [first, second] = await orderIds()
+    expect(await transportOf(first!)).toEqual({ amount: 1500, per: 'ALL' })
+    expect(await transportOf(second!)).toEqual({ amount: 900, per: 'ALL' })
+    // Nothing of it left yet: the rule of its site.
+    await admin(`UPDATE "Shipment" SET "freightCharge" = NULL, "freightBasis" = NULL WHERE id = $1`, [S.shipmentB])
+    await admin(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1 AND status <> 'PARTLY_SHIPPED'`, [second])
+    const before = await admin('SELECT "siteId", "freightRule"::text AS rule, "freightAmount" AS amount, "freightFreeFrom" AS free FROM "ShippingSettings" WHERE "tenantId" = $1', [A.tenant])
+    const rule = (kind: string, amount: number | null, free: number | null) => admin(`UPDATE "ShippingSettings" SET "freightRule" = $2::"FreightRule", "freightAmount" = $3, "freightFreeFrom" = $4 WHERE "tenantId" = $1`, [A.tenant, kind, amount, free])
+    await rule('PER_SHIPMENT', 1200, null)
+    expect(await transportOf(second!)).toEqual({ amount: 1200, per: 'DELIVERY' })
+    await rule('PER_PARCEL', 700, null)
+    expect(await transportOf(second!)).toEqual({ amount: 700, per: 'BOX' })
+    await rule('PER_SHIPMENT', 1200, 1)
+    expect(await transportOf(second!)).toBeNull()
+    for (const row of before) await admin(`UPDATE "ShippingSettings" SET "freightRule" = $2::"FreightRule", "freightAmount" = $3, "freightFreeFrom" = $4 WHERE "siteId" = $1`, [row.siteId, row.rule, row.amount, row.free])
+    await setFreight(S.shipmentB, 900)
+  })
 
   it("shipped, not invoiced: the customer's preset (monthly, TD24), each DDT's own deadline and its freight", async () => {
     const queue = await as('GET', `/invoicing/shipped-not-invoiced?partyId=${A.brand}`)
@@ -382,6 +405,9 @@ describe('one invoice for many shipments (FIN-059): the month of the customer in
     expect(xml).toContain(`<NumeroDDT>${S.ddtB.number}</NumeroDDT>`)
     expect(xml).toContain('<ImportoTotaleDocumento>1011.38</ImportoTotaleDocumento>')
     S.month = issued.invoice
+    // On its invoice now: nothing more is to come, and the order's total holds it.
+    const [first] = await orderIds()
+    expect(await transportOf(first!)).toBeNull()
     const queue = await as('GET', `/invoicing/shipped-not-invoiced?partyId=${A.brand}`)
     expect(queue.customers.flatMap((entry: Json) => entry.ddts).filter((entry: Json) => entry.ddtId === S.ddtA.id || entry.ddtId === S.ddtB.id)).toEqual([])
   })

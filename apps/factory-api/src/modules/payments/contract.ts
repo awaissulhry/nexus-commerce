@@ -139,6 +139,8 @@ export const recordPaymentContract = defineContract({
     allocations: z.array(allocationInput).max(MAX_ALLOCATIONS_PER_REQUEST).optional(),
     /** The customer's "I paid" this money answers; absent: the one that says this amount, when there is exactly one. */
     noticeId: id().optional(),
+    /** The bank kept the little that is missing: what an invoice it goes on still asks is written off with it (payments.writeOff, within the company's limit). */
+    closeShort: z.boolean().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: { 201: one },
@@ -306,6 +308,11 @@ export const openItemsContract = defineContract({
           noInvoiceDepositAmount: money.price(z.number().int().nullable()),
           /** B-W2b-21: the deposit requests whose money waits to be carried onto this invoice's order invoices, and how much. */
           depositToCarry: z.array(output({ depositRequestId: id(), amount: money.price(z.number().int()) })),
+          /** A deposit asked for: the day the first goods of its order left, and the issued invoice of the goods its money goes onto, as far as that one is open. */
+          goodsLeftOn: businessDate().nullable(),
+          goodsInvoice: z.string().nullable(),
+          /** Its own invoice: by itself in ten minutes; not needed (goods for a business of the EU); or first a person's word on its VAT. */
+          ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']).nullable(),
           /** B-W2b-21: what carried deposits place on this invoice (part of what is paid on it). */
           carriedDepositAmount: money.price(z.number().int()),
         }),
@@ -314,6 +321,8 @@ export const openItemsContract = defineContract({
       left: output({ amount: money.price(z.number().int()), afterSuggestion: money.price(z.number().int()) }).nullable(),
       /** B-W2a-61: the customer's credit balance per currency (its RECEIVED payments' unplaced parts). */
       creditBalance: z.array(output({ currency: z.string(), amount: money.price(z.number().int()) })),
+      /** What this person may write off when a payment falls short by that much or less; null: nothing. */
+      closeWithin: money.price(z.number().int().nullable()),
     }),
   },
 })
@@ -504,6 +513,8 @@ export const carryPreviewContract = defineContract({
       currency: z.string(),
       problem: z.string().nullable(),
       amount: money.price(z.number().int()),
+      /** What fits on no invoice stays on the deposit, for a person. */
+      stays: money.price(z.number().int()),
       steps: z.array(output({ allocationId: id(), paymentId: id(), invoiceId: id(), invoiceNumber: z.string().nullable(), amount: money.price(z.number().int()) })),
       invoices: z.array(output({ id: id(), number: z.string().nullable(), openAmount: money.price(z.number().int()), openAfter: money.price(z.number().int()) })),
     }),
@@ -520,8 +531,15 @@ export const carryDepositContract = defineContract({
       orderId: id(),
       orderNumber: z.string().nullable(),
       amount: money.price(z.number().int()),
+      stays: money.price(z.number().int()),
       carried: z.array(output({ paymentId: id(), reversalId: id(), allocationId: id(), invoiceId: id(), invoiceNumber: z.string().nullable(), amount: money.price(z.number().int()) })),
       invoices: z.array(output({ id: id(), number: z.string().nullable(), openAmount: money.price(z.number().int()) })),
     }),
   },
+})
+
+/** POST /payments/deposit-requests/:depositRequestId/invoice: the deposit's own invoice with the VAT of today, by a person's word. */
+export const depositInvoiceByPersonContract = defineContract({
+  params: input({ depositRequestId: id() }),
+  response: { 200: output({ invoices: z.array(output({ id: id(), number: z.string(), gross: money.price(z.number().int()), currency: z.string() })) }) },
 })

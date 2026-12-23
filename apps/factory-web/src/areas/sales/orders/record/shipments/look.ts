@@ -1,6 +1,7 @@
 import type { Order } from '../../api'
 import type { Leg } from './legs/api'
-import type { LegAct } from './legs/model'
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { legAsks, type LegAct } from './legs/model'
 import type { RowAct } from './doors'
 import { madeElsewhereChip } from './elsewhere/model'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the customer's short name (the ONE rule)
@@ -290,9 +291,11 @@ export interface WarehouseNote {
   readonly kind: 'waits' | 'label'
   readonly place: string
   readonly paymentDue: boolean
+  /** What else is open about it, said here before Send on too. */
+  readonly asks: readonly OrderWarningKind[]
 }
 
-export function warehouseNoteOf(leg: Pick<Leg, 'state' | 'warehouse' | 'label' | 'paymentDue'> | null): WarehouseNote | null {
+export function warehouseNoteOf(leg: Pick<Leg, 'state' | 'warehouse' | 'label' | 'paymentDue' | 'leavingAsks'> | null): WarehouseNote | null {
   if (!leg || leg.state !== 'AT_OUR_WAREHOUSE') return null
-  return { kind: leg.label ? 'label' : 'waits', place: leg.warehouse.name, paymentDue: leg.paymentDue }
+  return { kind: leg.label ? 'label' : 'waits', place: leg.warehouse.name, paymentDue: leg.paymentDue, asks: legAsks(leg).filter((kind) => kind !== 'PAYMENT_DUE_AT_SHIP') }
 }

@@ -1,4 +1,5 @@
 import { idempotencyKeyFrom } from '../../../core/command'
+import { systemCallerOf } from '../../../platform/files/files'
 import { defineRoutes } from '../../../core/manifest'
 import { arrivedContract, customerLabelContract, forwardContract, orderLegsContract, ourWarehousesContract, portalLabelContract } from './contract'
 import { markArrived, officeLabel, orderLegs, ourWarehouses, sendOn } from './legs'
@@ -17,7 +18,7 @@ export default defineRoutes('shipping.warehouseLeg', manifest, async (app) => {
 
   app.post('/shipping/shipments/:shipmentId/arrived', { schema: arrivedContract }, async (request) => markArrived(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
-  app.post('/shipping/shipments/:shipmentId/forward', { schema: forwardContract }, async (request) => sendOn(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
+  app.post('/shipping/shipments/:shipmentId/forward', { schema: forwardContract }, async (request) => sendOn({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/shipping/shipments/:shipmentId/customer-label', { schema: customerLabelContract }, async (request) => officeLabel(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 

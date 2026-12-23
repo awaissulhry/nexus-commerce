@@ -71,6 +71,7 @@ import { askedColourwaysOf, lineStateView, readLineStates } from './line-states'
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
+import { transportToCome } from './transport'
 import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
 
 /**
@@ -528,9 +529,10 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   const facts = await orderMoneyFactsOf(db, [order.id], lines)
   const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status })
   const parts = orderMoneyPartsOf(orderFacts)
+  const transport = await transportToCome(db, order)
   // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
   // so "How it adds up" names pieces and charges each in its own row.
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, charged: facts.chargedOf(order.id).gross, vatLater: facts.vatOf(order.id).later, transport: transport && { ...transport, amount: asMoney('price', transport.amount) } }
 }
 // ── end B-OM-002 ──
 

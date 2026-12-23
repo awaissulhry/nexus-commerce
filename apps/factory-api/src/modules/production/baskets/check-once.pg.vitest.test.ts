@@ -2066,8 +2066,8 @@ describe('a product that is checked on a sampling plan', () => {
   })
   afterAll(async () => {
     await tracedAs(traced)
-    // The next products are checked on their own page again.
-    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "InspectionPlanVersion" v SET status = 'RETIRED' FROM "InspectionPlan" p WHERE p.id = v."planId" AND p.code = 'FIN-LOT'; COMMIT;`)
+    // The plan is taken out again: what comes after is checked on the basket.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "InspectionPlanVersion" SET status = 'RETIRED' WHERE "planId" IN (SELECT id FROM "InspectionPlan" WHERE code = 'FIN-LOT'); COMMIT;`)
   })
 
   it('waits for its final inspection also when its basket stands past the quality step: in the list, on Today, on the order', async () => {

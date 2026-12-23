@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS, MAILBOX_SERVICES, MAX_DAILY_LIMIT, MAX_MAILBOX_PASSWORD, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
+import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { MAX_ADDRESS_LENGTH } from '@nexus/factory-domain/email/rules'
 import { INTEGRATION_MODES } from '@nexus/factory-domain/ports/provider'
 
@@ -32,6 +33,8 @@ export const mailboxView = output({
     lastSentAt: instant().nullable(),
     /** STOPPED: what the mail service said, and since when. NO_ANSWER: what stands between us and it. */
     problem: output({ code: z.enum(MAILBOX_PROBLEMS), since: instant() }).nullable(),
+    /** Mails that came back: can this mailbox be looked into for them, does somebody want it, when was the last look, how many in 30 days. */
+    returned: output({ possible: z.boolean(), on: z.boolean(), problem: z.enum(MAILBOX_PROBLEMS).nullable(), lookedAt: instant().nullable(), found: z.number().int() }),
   }).nullable(),
   queue: output({
     /** The people mails went to in the last 24 hours, and the most in 24 hours. */
@@ -71,6 +74,8 @@ export const connectMailboxContract = defineContract({
     port: z.number().int().optional(),
     /** The address of the mailbox the window was opened for (null: none). Another one is connected meanwhile: refused as changed. */
     was: z.string().max(MAX_ADDRESS_LENGTH + 2).nullable().optional(),
+    /** "Look for mails that came back": the person's word. Absent: the same mailbox keeps what was chosen before, another one is not looked into. */
+    returned: z.boolean().optional(),
   }),
   response: { 200: tried },
 })
@@ -85,6 +90,12 @@ export const disconnectMailboxContract = defineContract({
 
 export const mailboxLimitContract = defineContract({
   body: input({ version: z.number().int().min(1), dailyLimit: z.number().int().min(MIN_DAILY_LIMIT).max(MAX_DAILY_LIMIT) }),
+  response: { 200: output({ state: mailboxView }) },
+})
+
+/** "Look for mails that came back": on asks for a fresh code. */
+export const mailboxReturnedContract = defineContract({
+  body: input({ version: z.number().int().min(1), on: z.boolean() }),
   response: { 200: output({ state: mailboxView }) },
 })
 
@@ -123,6 +134,8 @@ export const waitedContract = defineContract({ response: { 200: waitedView } })
 /** What became of the mail that carried a record's paper; null: no mail carried it. */
 export const paperMailView = output({
   id: id(),
+  /** CAME_BACK: why. */
+  back: z.enum(RETURN_REASONS).nullable(),
   state: z.enum(['GOES', 'WAITS', 'WENT', 'NOT_GONE', 'NOT_SURE', 'CAME_BACK', 'STOPPED']),
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),

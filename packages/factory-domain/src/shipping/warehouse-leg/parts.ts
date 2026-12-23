@@ -10,8 +10,10 @@ import { labelFileFits, type LabelFileFacts } from './rules'
  *
  *   sending   while the shipment is SHIPPED, arrived at the warehouse and was not sent on; never while the delivery note of the whole is
  *             issued, never of a shipment a customer's package takes whole; the last piece closes the leg (it was sent on)
+ *   arrived   somebody says that it came; and says that it did not, when that was a mistake.
  *   back      taken back with a reason: its note is annulled, its pieces are there again, a closed leg opens; never once an issued invoice
- *             bills it or the shipment arrived. A part is never deleted.
+ *             bills it, it arrived or the shipment did. A part is never deleted.
+ *   package   a customer's package asks for some pieces of the box: they leave with that package's address and courier, exactly those.
  *
  * Once a part left, the rest goes the same way: "Send on" and a note for the whole would name pieces that are gone.
  * Refusals are 409 `refusal/<CODE>`. Pure.
@@ -31,12 +33,20 @@ export const PART_REFUSALS = [
   'TOO_MANY',
   'WHICH_NUMBERS',
   'NO_ADDRESS',
+  'WHO_TAKES',
   'NOT_A_LABEL',
   'NOTE_RIGHT',
   'TAKEN_BACK',
   'OVER',
+  'CAME',
+  'CAME_ALREADY',
+  // a customer's package that asks for some pieces of it
+  'PIECES_ASKED',
+  'PACKAGE_MOVED',
   // what the shipment itself says once a part left
   'PARTS_LEFT',
+  'WHOLE_ASKED',
+  'ANSWER_FIRST',
 ] as const
 export type PartRefusalCode = (typeof PART_REFUSALS)[number]
 
@@ -46,17 +56,33 @@ export const PART_WORDS: Readonly<Record<PartRefusalCode, { readonly en: string;
   ALL_GONE: { en: 'Nothing of it is in our warehouse any more.', it: 'Nel nostro magazzino non ne è rimasto nulla.' },
   WHOLE_NOTE: { en: 'The delivery note for the whole box is issued: annul it, or send the whole box on.', it: "Il documento di trasporto dell'intera scatola è già emesso: annullalo, oppure inoltra tutta la scatola." },
   IN_PACKAGE: { en: 'The customer asked for this whole box in a package: answer the package first.', it: 'Il cliente ha chiesto tutta la scatola in un pacco: rispondi prima al pacco.' },
+  PIECES_ASKED: { en: 'The customer asked for some of these pieces in a package: send them with that package, or choose others.', it: 'Il cliente ha chiesto alcuni di questi capi in un pacco: spediscili con quel pacco, oppure scegline altri.' },
+  PACKAGE_MOVED: { en: 'The package asks for exactly its pieces, all together. It may have changed: read the page again.', it: 'Il pacco chiede esattamente i suoi capi, tutti insieme. Forse è cambiato: rileggi la pagina.' },
   NOTHING_CHOSEN: { en: 'Choose the pieces that go.', it: 'Scegli i capi che partono.' },
   NOT_ON_IT: { en: 'One of these pieces is not on this shipment.', it: 'Uno di questi capi non è in questa spedizione.' },
   TOO_MANY: { en: 'So many of them are not there any more: read the page again.', it: 'Non ce ne sono più così tanti: rileggi la pagina.' },
   WHICH_NUMBERS: { en: 'Say which garments go, by their numbers.', it: 'Indica quali capi partono, con il loro numero.' },
   NO_ADDRESS: { en: 'Where does it go? Give the name, the street, the postal code, the town and the country.', it: 'Dove va? Indica il nome, la via, il CAP, la città e il paese.' },
+  WHO_TAKES: { en: 'The customer fetches it: say who takes it.', it: 'Il cliente la ritira: di’ chi la prende.' },
   NOT_A_LABEL: { en: 'Not a label of this shipment: add it to the shipment as a PDF or a picture.', it: "Non è un'etichetta di questa spedizione: aggiungila alla spedizione come PDF o immagine." },
   NOTE_RIGHT: { en: 'It travels with a delivery note, and you may not make or annul one: ask who may.', it: 'Viaggia con un documento di trasporto e tu non puoi emetterlo o annullarlo: chiedi a chi può.' },
   TAKEN_BACK: { en: 'It was taken back already.', it: 'È già stata ripresa.' },
   OVER: { en: 'The shipment arrived: what left our warehouse stays as it is.', it: 'La spedizione è arrivata: ciò che è uscito dal nostro magazzino resta così.' },
+  CAME: { en: 'It arrived already: say first that it did not.', it: 'È già arrivata: di’ prima che non è arrivata.' },
+  CAME_ALREADY: { en: 'Somebody said so already: read the page again.', it: 'Qualcuno l’ha già detto: rileggi la pagina.' },
+  WHOLE_ASKED: { en: 'A package of the customer waits for some pieces of it: send those first, then the rest.', it: 'Un pacco del cliente aspetta alcuni di questi capi: spedisci prima quelli, poi il resto.' },
+  ANSWER_FIRST: { en: 'The customer asks for some pieces of it in a package: answer that package first.', it: 'Il cliente chiede alcuni di questi capi in un pacco: rispondi prima a quel pacco.' },
   PARTS_LEFT: { en: 'Some pieces of it left our warehouse already: send the rest the same way, piece by piece or all together.', it: 'Alcuni capi sono già usciti dal nostro magazzino: invia il resto allo stesso modo, un capo alla volta o tutti insieme.' },
 })
+
+/** Why the whole box waits for packages that ask for pieces of it (their states): one nobody answered first, else one whose pieces still go. */
+export const wholeHeld = (packages: readonly { readonly state: string }[]): 'ANSWER_FIRST' | 'WHOLE_ASKED' | null =>
+  packages.length === 0 ? null : packages.some((pack) => pack.state !== 'CONFIRMED') ? 'ANSWER_FIRST' : 'WHOLE_ASKED'
+
+/** The code of the delivery the app writes when the last piece that left our warehouse on its own arrived. */
+export const ALL_PIECES_ARRIVED_CODE = 'ALL_PIECES_ARRIVED'
+/** Every piece left it, and each that stands arrived: then the shipment arrived too. */
+export const allCame = (leg: { readonly forwardedAt: Date | null } | null, parts: readonly { readonly arrivedAt: Date | null }[]): boolean => leg?.forwardedAt != null && parts.length > 0 && parts.every((part) => part.arrivedAt !== null)
 
 export const partRefusalPath = (code: PartRefusalCode): string => `refusal/${code}`
 
@@ -130,9 +156,37 @@ export function partPieces(lines: readonly PartLine[], asks: readonly PartAsk[])
 export const partLabelFits = (file: LabelFileFacts | null, target: { readonly shipmentId: string; readonly partyId: string }): boolean => labelFileFits(file, { ...target, door: 'office' })
 
 /** Why a part can not be taken back (null: it can); an issued invoice says so in its own words when its note is annulled. */
-export function partBackHeld(part: { readonly takenBack: boolean }, shipmentStatus: ShipmentStatus): PartRefusalCode | null {
+export function partBackHeld(part: { readonly takenBack: boolean; readonly arrived: boolean }, shipmentStatus: ShipmentStatus): PartRefusalCode | null {
   if (part.takenBack) return 'TAKEN_BACK'
+  if (part.arrived) return 'CAME'
   return shipmentStatus === 'SHIPPED' ? null : 'OVER'
+}
+
+/** What a customer's package asks for of one line of the box, and has not got yet. */
+export interface AskedOfLine {
+  /** The line's piece: the same piece on two lines of the box counts together. */
+  readonly piece: string
+  readonly packageId: string
+  readonly quantity: number
+}
+
+/**
+ * The pieces that go beside what customers' packages ask of the box (null: they may). For a package: exactly what it asks for, all
+ * together. Without one, and beside it: never a piece that another package waits for.
+ */
+export function piecesHeld(lines: readonly (PartLine & { readonly piece: string })[], going: readonly { readonly shipmentLineId: string; readonly quantity: number }[], asked: readonly AskedOfLine[], packageId: string | null): PartRefusalCode | null {
+  const add = (sums: Map<string, number>, key: string, quantity: number) => sums.set(key, (sums.get(key) ?? 0) + quantity)
+  const goes = new Map<string, number>()
+  for (const piece of going) add(goes, lines.find((line) => line.shipmentLineId === piece.shipmentLineId)?.piece ?? '', piece.quantity)
+  if (packageId !== null) {
+    const own = new Map<string, number>()
+    for (const ask of asked) if (ask.packageId === packageId) add(own, ask.piece, ask.quantity)
+    if (own.size === 0 || own.size !== goes.size || [...own].some(([piece, quantity]) => goes.get(piece) !== quantity)) return 'PACKAGE_MOVED'
+  }
+  const left = new Map<string, number>()
+  for (const line of lines) add(left, line.piece, lineLeft(line))
+  for (const ask of asked) if (ask.packageId !== packageId) add(left, ask.piece, -ask.quantity)
+  return [...goes].some(([piece, quantity]) => quantity > (left.get(piece) ?? 0)) ? 'PIECES_ASKED' : null
 }
 
 /**

@@ -183,11 +183,7 @@ describe('a deposit paid without a deposit invoice, carried onto its order’s i
     expect(again.message).toContain('carried onto the invoice already')
   })
 
-  it('money of the wrong customer: off the invoice first, then the payment back; the deposit is asked for again, not paid with nothing', async () => {
-    const held = await refused('finance', 'POST', `/payments/${paymentId}/take-back`, { reason: 'The wrong customer' }, 409)
-    expect(held.issues[0].path).toBe('refusal/CARRIED')
-    const { payment } = await ok('finance', 'GET', `/payments/${paymentId}`)
-    await ok('finance', 'POST', `/payments/${paymentId}/allocations/${payment.allocations.find((row: Json) => row.carriedFromId !== null).id}/reverse`, { note: 'Off the invoice first' })
+  it('money of the wrong customer that lies on the invoice by now: one press takes it back; the deposit is asked for again, not paid with nothing', async () => {
     expect((await ok('finance', 'POST', `/payments/${paymentId}/take-back`, { reason: 'The wrong customer' })).payment.status).toBe('VOIDED')
     expect(await admin(`SELECT status::text AS status, "paidAt" FROM "DepositRequest" WHERE id = $1`, [request])).toEqual([{ status: 'OPEN', paidAt: null }])
   })
@@ -202,19 +198,19 @@ describe('a deposit paid without a deposit invoice, carried onto its order’s i
     const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
     const event = { eventId: newId(), type: 'invoice.issued', version: 1, tenantId: A.tenant, companyId: A.company, payload: { invoiceId: issued } } as never
     const onInvoice = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "PaymentAllocation" WHERE "paymentId" = $1 AND "invoiceId" IS NOT NULL`, [payment.id]))[0]!.n
-    // Off (the default): nothing moves.
+    // Off: nothing moves.
+    const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = false WHERE "tenantId" = $1 AND ("companyId" = $2 OR "companyId" IS NULL) RETURNING id`, [A.tenant, A.company])
+    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $1, false)`, [A.company, A.tenant])
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(0)
-    // On: carried onto the oldest invoice of the order that takes it whole, as a person's carry.
-    const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND ("companyId" = $2 OR "companyId" IS NULL) RETURNING id`, [A.tenant, A.company])
-    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $1, true)`, [A.company, A.tenant])
+    // On, as it is for a company that says nothing else: carried onto the oldest invoices of the order as a person's carry.
+    await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1`, [A.tenant])
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(1)
     expect(await admin(`SELECT action FROM "AuditLog" WHERE action = 'payments.carryDeposit' AND after->>'depositRequestId' = $1`, [second])).toHaveLength(1)
     // A repeat finds nothing left to carry.
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(1)
-    await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = false WHERE "tenantId" = $1`, [A.tenant])
   })
   // ---- end B-W2b-GB02
 })
