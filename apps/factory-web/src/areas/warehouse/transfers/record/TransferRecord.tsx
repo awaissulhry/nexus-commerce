@@ -20,6 +20,8 @@ import {
   receiveTransfer,
   removeLine,
   settleLine,
+  prepareTransfer,
+  leaveTransfer,
   shipTransfer,
   updateLine,
   updateTransfer,
@@ -240,19 +242,20 @@ function Container({ transferId }: { transferId: string }) {
     if (!problem.stale) keys.current[step] = null
   }
 
-  const onShip = useCallback(async () => {
+  const send = useCallback(async (paperOnly: boolean) => {
     const now = dialogRef.current
     const value = current.current
     if (now?.kind !== 'ship' || !value || now.busy) return
     setDialog({ ...now, busy: true, notice: null, lines: [] })
     try {
-      const answer = await shipTransfer(api, transferId, shipBodyOf(now.draft, value.version), keyOf('ship'))
-      keys.current.ship = null
+      const step = paperOnly ? 'prepare' : 'ship'
+      const answer = await (paperOnly ? prepareTransfer : shipTransfer)(api, transferId, shipBodyOf(now.draft, value.version), keyOf(step))
+      keys.current[step] = null
       show(answer.transfer)
       setDialog(null)
-      setNotice(answer.pdfProblem ? { key: 'ship.donePdfMissing', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'warning' } : { key: 'ship.done', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'success' })
+      setNotice(answer.pdfProblem ? { key: paperOnly ? 'ship.paperPdfMissing' : 'ship.donePdfMissing', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'warning' } : { key: paperOnly ? 'ship.paperDone' : 'ship.done', params: { ddt: answer.transfer.ddt?.number ?? '' }, tone: 'success' })
     } catch (error) {
-      dialogRefused(error, 'ship')
+      dialogRefused(error, paperOnly ? 'prepare' : 'ship')
     }
     // keyOf and dialogRefused read refs only.
   }, [api, transferId, show])
@@ -355,7 +358,11 @@ function Container({ transferId }: { transferId: string }) {
           void write(() => updateTransfer(api, transferId, { version: transfer.version, ...patch }, newIdempotencyKey()), { key: 'transit.saved' })
         },
         onDialog: openDialog,
-        onShip: () => void onShip(),
+        onShip: () => void send(false),
+        onPrepare: () => void send(true),
+        onLeave: () => {
+          if (transfer) void write(() => leaveTransfer(api, transferId, transfer.version, newIdempotencyKey()), { key: 'record.left' })
+        },
         onReceive: () => void onReceive(),
         onSettle: () => void onSettle(),
         onCancel: () => void onCancel(),

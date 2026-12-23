@@ -65,6 +65,10 @@ export interface TransferRecordActions {
   onSaveTracking?: (patch: { trackingRef?: string | null; trackingUrl?: string | null; expectedOn?: string | null }) => void
   onDialog?: (dialog: RecordDialog | null) => void
   onShip?: () => void
+  /** Only its paper now: it leaves later. */
+  onPrepare?: () => void
+  /** It left, with the paper made before. */
+  onLeave?: () => void
   onReceive?: () => void
   onSettle?: () => void
   onCancel?: () => void

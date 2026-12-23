@@ -1734,6 +1734,7 @@
     "inventory_adjust": "Correct stock with a reason",
     "inventory_transfer": "Move stock between locations",
     "inventory_transfers_manage": "Transfers between sites: draft, ship with the DDT, receive at the other site, settle a difference",
+    "inventory_transfers_hand": "Pallets between our plants, on the warehouse's phone: say that one came, and that one left whose paper the office made; take back one's own press",
     "inventory_scrap": "Scrap stock with a reason",
     "inventory_reverse": "Reverse a wrong stock move",
     "inventory_issue": "Pick and issue stock to a work order",

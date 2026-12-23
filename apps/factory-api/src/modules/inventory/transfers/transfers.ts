@@ -364,6 +364,7 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
   const draftOnly = (['transitLocationId', 'fromLocationId', 'shipOn'] as const).filter((field) => body[field] !== undefined)
   const openOnly = (['expectedOn', 'toLocationId', 'trackingRef', 'trackingUrl'] as const).filter((field) => body[field] !== undefined)
   if (!draft && draftOnly.length > 0) refuse([problem('NOT_DRAFT', `Once it left, ${draftOnly.join(', ')} never change.`)])
+  if (draft && before.preparedAt && draftOnly.length > 0) refuse([problem('PAPER_MADE')])
   if (!isOpenTransfer(status) && openOnly.length > 0) refuse([problem('NOT_IN_TRANSIT', `The transfer is ${status}: only its note changes.`)])
   const checked = await caller.withClient(async (client) => {
     const toSite = await client.site.findUnique({ where: { id: before.toSiteId }, select: { code: true } })
@@ -456,6 +457,7 @@ export async function addLine(caller: CommandCaller, transferId: string, body: A
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
     if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+    if (row.preparedAt) refuse([problem('PAPER_MADE')])
     const count = await client.transferLine.count({ where: { transferId } })
     if (count >= TRANSFER_LIMITS.lines) refuse([problem('TOO_MANY_LINES')])
     const facts = await lineFacts(client, row, body)
@@ -510,6 +512,7 @@ export async function updateLine(caller: CommandCaller, transferId: string, line
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'from')
     if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+    if (row.preparedAt) refuse([problem('PAPER_MADE')])
     const line = isUuid(lineId) ? await client.transferLine.findFirst({ where: { id: lineId, transferId }, select: LINE_SELECT }) : null
     if (!line) throw new NotFoundError('Line not found.')
     const facts = await lineFacts(client, row, { itemId: line.itemId, itemColourId: line.itemColourId, lotId: line.lotId, hideId: line.hideId })
@@ -547,6 +550,7 @@ export async function removeLine(caller: CommandCaller, transferId: string, line
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   mustManage(context, row, 'from')
   if (row.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
+  if (row.preparedAt) refuse([problem('PAPER_MADE')])
   await command(caller, { name: 'inventory.transfers.removeLine', idempotencyKey, input: { transferId, lineId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.transferLine.findFirst({ where: { id: lineId, transferId }, select: { id: true, seq: true, itemId: true, lotId: true, hideId: true, baseQuantity: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')

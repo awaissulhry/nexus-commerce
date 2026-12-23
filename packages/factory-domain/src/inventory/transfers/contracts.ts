@@ -58,6 +58,8 @@ export const transferRow = output({
   id: id(),
   number: z.string(),
   status: z.enum(TRANSFER_STATUSES),
+  /** Its paper is made and it did not leave yet. */
+  prepared: z.boolean(),
   from: siteRef,
   to: siteRef,
   /** Between two companies of the tenant. */
@@ -141,6 +143,8 @@ export const transferView = output({
   id: id(),
   number: z.string(),
   status: z.enum(TRANSFER_STATUSES),
+  /** Its paper is made and it did not leave yet. */
+  prepared: z.boolean(),
   from: siteRef,
   to: siteRef,
   interCompany: z.boolean(),
@@ -167,6 +171,8 @@ export const transferView = output({
     edit: transferAction,
     lines: transferAction,
     ship: transferAction,
+    prepare: transferAction,
+    leave: transferAction,
     cancel: transferAction,
     receive: transferAction,
     settle: transferAction,
@@ -299,6 +305,9 @@ export const shipBody = input({
   language: z.enum(['it', 'en']).optional(),
 })
 export type ShipBody = z.infer<typeof shipBody>
+
+/** It leaves with the paper the office made before: nothing more is asked. */
+export const leaveBody = input({ version: version() })
 
 export const receiveLineBody = input({
   lineId: id(),

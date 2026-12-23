@@ -43,7 +43,8 @@ export interface DraftDdt {
   readonly grossWeightKg: string
   readonly language: DocumentLanguage
   readonly date: BusinessDate
-  readonly startAt: string
+  /** Null: the paper is made before it leaves. */
+  readonly startAt: string | null
 }
 
 const quantity = (value: { toString(): string }) => {
@@ -70,6 +71,7 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
       packages: true,
       grossWeightKg: true,
       appearance: true,
+      preparedAt: true,
       shippedAt: true,
       fromSite: { select: { code: true, name: true } },
       toSite: { select: { code: true, name: true, address: true, company: { select: { legalName: true, address: true, vatNumber: true, fiscalCode: true } } } },
@@ -103,8 +105,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
     })),
   }
   if (draft) return { ...base, number: 'DDT', date: draft.date, reason: draft.reason, reasonText: draft.reasonText, transportBy: draft.transportBy, carrier: draft.carrier, startAt: draft.startAt, appearance: draft.appearance, packages: draft.packages, grossWeightKg: draft.grossWeightKg }
-  if (!row.ddtNumber || !row.ddtDate || !row.transportBy || row.packages === null || row.grossWeightKg === null || !row.appearance || !row.shippedAt) {
-    throw new InvalidStateError('This transfer has no DDT yet: it gets one when it is shipped.')
+  if (!row.ddtNumber || !row.ddtDate || !row.transportBy || row.packages === null || row.grossWeightKg === null || !row.appearance || (!row.shippedAt && !row.preparedAt)) {
+    throw new InvalidStateError('This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.')
   }
   const carrier = row.carrier && typeof row.carrier === 'object' && !Array.isArray(row.carrier) ? (row.carrier as { name?: unknown; vatNumber?: unknown }) : null
   return {
@@ -115,7 +117,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
     reasonText: row.ddtReasonText,
     transportBy: row.transportBy,
     carrier: carrier && typeof carrier.name === 'string' ? { name: carrier.name, vatNumber: typeof carrier.vatNumber === 'string' ? carrier.vatNumber : null } : null,
-    startAt: toUtcIso(row.shippedAt),
+    // Its paper is older than its leaving: the driver writes the hour on it, whenever it is printed.
+    startAt: row.preparedAt || !row.shippedAt ? null : toUtcIso(row.shippedAt),
     appearance: row.appearance,
     packages: row.packages,
     grossWeightKg: quantity(row.grossWeightKg),

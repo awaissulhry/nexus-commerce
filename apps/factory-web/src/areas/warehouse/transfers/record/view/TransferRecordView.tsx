@@ -21,7 +21,7 @@ export type { TransferRecordActions, TransferRecordModel } from '../view-model'
 /**
  * SCR-361 — a transfer's record (design warehouse.transfers "Record: Transfer", opens as a record page): ‹ Transfers,
  * "Transfer TRF-… · A1 → B1", the companies when two, the lifecycle pill (Draft / In transit / Partly received / Received /
- * Closed / Cancelled), the freshness; actions Print DDT and the primary of the moment — Ship (held until every line is
+ * Closed / Cancelled), the freshness; actions Print DDT and the primary of the moment — Ship, or "It left" once its paper is made (held until every line is
  * placed and in stock) while a draft, Receive while in transit — and ⋯ Cancel (draft only), Copy number. Tabs: Lines (autosave
  * per cell while a draft, the stock picker), In transit (the DDT and the transport), Received (what arrived, the
  * differences, Settle). Keys: s ship, r receive, p print DDT, a add from stock.
@@ -77,6 +77,9 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
       if (event.key === 's' && !actionHeld(transfer.actions.ship, offline)) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'ship', draft: emptyShipDraft(transfer), busy: false, notice: null, lines: [] })
+      } else if (event.key === 's' && !actionHeld(transfer.actions.leave, offline)) {
+        event.preventDefault()
+        actions?.onLeave?.()
       } else if (event.key === 'r' && !actionHeld(transfer.actions.receive, offline)) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer), scan: '', scanNote: null, busy: false, notice: null, lines: [] })
@@ -126,7 +129,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
       </Waiting>
     )
   const r = transfer as TransferView
-  const lifecycle = lifecycleOf(r.status, r.totals.openDifferences)
+  const lifecycle = lifecycleOf(r.status, r.totals.openDifferences, r.prepared)
 
   const tabs: TabItem[] = RECORD_TABS.map((tab) => ({
     id: tab,
@@ -147,7 +150,11 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
   ]
   const busy = model.busy ? t('common.working') : null
   const primary =
-    r.status === 'DRAFT' ? (
+    r.prepared ? (
+      <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.leave, offline))} onClick={() => actions?.onLeave?.()} aria-keyshortcuts="s">
+        <Truck size={14} aria-hidden /> {t('record.leave')}
+      </Button>
+    ) : r.status === 'DRAFT' ? (
       <Button size="sm" variant="primary" heldReason={busy ?? say(actionHeld(r.actions.ship, offline))} onClick={() => actions?.onDialog?.({ kind: 'ship', draft: emptyShipDraft(r), busy: false, notice: null, lines: [] })} aria-keyshortcuts="s">
         <Truck size={14} aria-hidden /> {t('record.ship')}
       </Button>
@@ -203,6 +210,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         />
       )}
       {r.status === 'CANCELLED' && <Banner tone="info" title={t('record.cancelledBanner', { reason: r.cancelReason ?? '—' })} />}
+      {r.prepared && <Banner tone="info" title={t('record.paperBanner', { ddt: r.ddt?.number ?? '' })} />}
       {r.late && <Banner tone="warning" title={t('record.lateBanner', { day: day(r.expectedOn) })} />}
       <NoticeLine notice={model.notice} lines={model.lines} onDismiss={actions?.onDismissNotice} />
       {model.tab === 'lines' && <LinesTab transfer={r} model={model} actions={actions} />}

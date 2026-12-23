@@ -107,9 +107,9 @@ export const TRANSFER_BAR = addressBar<typeof TRANSFER_FILTERS, ListAddress>(TRA
 
 /** The states a tile can never show: one of them picked in the bar takes the tile away (both at once would show no row). */
 const TILE_EXCLUDES: Readonly<Record<TransferTile, readonly TransferLifecycle[]>> = {
-  IN_TRANSIT: ['DRAFT', 'RECEIVED', 'CLOSED', 'CANCELLED'],
-  ARRIVING_TODAY: ['DRAFT', 'RECEIVED', 'CLOSED', 'CANCELLED'],
-  WITH_DIFFERENCES: ['DRAFT', 'CLOSED', 'CANCELLED'],
+  IN_TRANSIT: ['DRAFT', 'PREPARED', 'RECEIVED', 'CLOSED', 'CANCELLED'],
+  ARRIVING_TODAY: ['DRAFT', 'PREPARED', 'RECEIVED', 'CLOSED', 'CANCELLED'],
+  WITH_DIFFERENCES: ['DRAFT', 'PREPARED', 'CLOSED', 'CANCELLED'],
 }
 
 /** The bar changed: the address terms that say the same. */
@@ -134,6 +134,7 @@ export const recordHref = (prefix: string, transferId: string, tab?: RecordTab):
 
 export const LIFECYCLE_TONE: Readonly<Record<TransferLifecycle, Tone>> = {
   DRAFT: 'neutral',
+  PREPARED: 'info',
   IN_TRANSIT: 'info',
   PARTLY_RECEIVED: 'warning',
   RECEIVED: 'warning',
@@ -143,7 +144,7 @@ export const LIFECYCLE_TONE: Readonly<Record<TransferLifecycle, Tone>> = {
 
 export const LINE_STATE_TONE: Readonly<Record<LineState, Tone>> = { DRAFT: 'neutral', IN_TRANSIT: 'info', RECEIVED: 'success', SHORT: 'danger', SETTLED: 'neutral' }
 
-export const rowLifecycle = (row: Pick<TransferRow, 'status' | 'differences'>): TransferLifecycle => transferLifecycle(row.status, row.differences)
+export const rowLifecycle = (row: Pick<TransferRow, 'status' | 'differences' | 'prepared'>): TransferLifecycle => transferLifecycle(row.status, row.differences, row.prepared)
 
 // ---- held with the reason -----------------------------------------------------------------------------------------------
 

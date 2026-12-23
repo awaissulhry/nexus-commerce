@@ -86,6 +86,7 @@ export const TRANSFER_SELECT = {
   ddtFileId: true,
   trackingRef: true,
   trackingUrl: true,
+  preparedAt: true,
   shippedAt: true,
   receivedAt: true,
   cancelledAt: true,
@@ -271,6 +272,7 @@ export function rowView(row: TransferRowData, lines: ListLines, day: BusinessDat
     id: row.id,
     number: row.number,
     status: row.status as TransferStatus,
+    prepared: row.status === 'DRAFT' && row.preparedAt !== null,
     from: siteRef(row.fromSite),
     to: siteRef(row.toSite),
     interCompany: row.companyId !== row.toCompanyId,
@@ -332,6 +334,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
   const openDifferences = views.filter((line) => line.state === 'SHORT').length
   const actions = transferActions({
     status,
+    prepared: row.preparedAt !== null,
     lines: lines.length,
     unplacedLines: lines.filter((line) => pickOf(line) === null).length,
     shortLines: lines.filter((line) => {
@@ -348,6 +351,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
     id: row.id,
     number: row.number,
     status,
+    prepared: status === 'DRAFT' && row.preparedAt !== null,
     from: siteRef(row.fromSite),
     to: siteRef(row.toSite),
     interCompany: row.companyId !== row.toCompanyId,

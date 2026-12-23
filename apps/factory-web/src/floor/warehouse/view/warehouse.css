@@ -89,6 +89,12 @@ div.fw-wh-line-press {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+/* A thing that lies on several shelves. */
+.fw-wh-shelves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+}
 .fw-wh-shelf > small {
   font-family: var(--nds-font-sans);
   font-size: 12px;

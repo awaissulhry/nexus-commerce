@@ -186,6 +186,138 @@ async function arrivingLot(tools: CommandTools, row: TransferRowData, line: Line
   return lotId
 }
 
+/**
+ * What arrived now, inside the caller's command (the transfer's row is locked there): what the goods arrive as, their moves, the lines and the
+ * header. The office's Receive and the warehouse's phone (../warehouse-phone/transfers) both end here. `by`: who took it in.
+ */
+export async function receiveInCommand(tools: CommandTools, before: TransferRowData, body: ReceiveBody, by: string, keyBase: string) {
+  const row = await tools.tx.transferOrder.findUniqueOrThrow({ where: { id: before.id }, select: { status: true } })
+  const current = { ...before, status: row.status }
+  const { entries } = await checkedEntries(tools.tx, current, body)
+  const arriving = entries.filter((entry) => !entry.quantity.isZero())
+  const moveIds: string[] = []
+  const lots = new Map<string, string>()
+  const hideTags = arriving.filter((entry) => entry.line.hideId && !entry.line.toHideId).length
+  const tags = hideTags > 0 ? (await allocateScanIds(tools, 'HIDE', hideTags)).codes : []
+  let nextTag = 0
+  const named = new Map<string, { toLotId: string | null; toHideId: string | null; toLocationId: string }>()
+  for (const entry of arriving) {
+    const toLotId = await arrivingLot(tools, current, entry.line, lots)
+    let toHideId = entry.line.toHideId
+    if (entry.line.hideId && !toHideId) {
+      const source = await tools.tx.hide.findUniqueOrThrow({ where: { id: entry.line.hideId }, select: SOURCE_HIDE })
+      toHideId = newId()
+      const tag = tags[nextTag++]!
+      await tools.tx.hide.create({
+        data: {
+          id: toHideId,
+          siteId: current.toSiteId,
+          lotId: toLotId!,
+          itemId: entry.line.itemId,
+          code: tag,
+          supplierCode: source.supplierCode,
+          area: source.area,
+          areaUom: source.areaUom,
+          baseArea: source.baseArea,
+          grade: source.grade,
+          gradeId: source.gradeId,
+          shade: source.shade,
+          shadeGroupId: source.shadeGroupId,
+          thicknessMm: source.thicknessMm,
+          defects: source.defects,
+          state: source.state === 'PARTLY_CUT' ? 'PARTLY_CUT' : 'FULL',
+          createdAt: tools.now,
+          updatedAt: tools.now,
+          createdById: by,
+        },
+        select: { id: true },
+      })
+      tools.audit({ action: 'inventory.hideByTransfer', recordType: 'Hide', recordId: toHideId, companyId: current.toCompanyId, siteId: current.toSiteId, after: { code: tag, lotId: toLotId, transferId: current.id, transfer: current.number, fromHideId: source.id, fromHide: source.code } })
+    }
+    named.set(entry.line.id, { toLotId, toHideId, toLocationId: entry.place! })
+    // Named on the line before its moves (the TRANSFER_IN is compared with it).
+    const data: Prisma.TransferLineUncheckedUpdateInput = {}
+    if (toLotId && !entry.line.toLotId) data.toLotId = toLotId
+    if (toHideId && !entry.line.toHideId) data.toHideId = toHideId
+    if (!entry.line.toLocationId) data.toLocationId = entry.place
+    if (Object.keys(data).length > 0) await tools.tx.transferLine.update({ where: { id: entry.line.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
+  }
+
+  const outs: MoveDraft[] = arriving.map((entry) => ({
+    siteId: current.fromSiteId,
+    reason: 'TRANSFER_OUT',
+    itemId: entry.line.itemId,
+    itemColourId: entry.line.itemColourId,
+    lotId: entry.line.lotId,
+    hideId: entry.line.hideId,
+    fromLocationId: current.transitLocationId,
+    toLocationId: null,
+    quantity: quantityOut(entry.quantity),
+    baseQuantity: quantityOut(entry.quantity),
+    transferLineId: entry.line.id,
+    reference: current.number,
+  }))
+  try {
+    const out = arriving.length > 0 ? await postMoves(tools, outs, { key: `${keyBase}:out`, issuePath: (index) => `lines/${index}` }) : []
+    const valuations = out.length > 0 ? await tools.tx.stockValuation.findMany({ where: { moveId: { in: out.map((move) => move.id) } }, select: { moveId: true, unitCost: true } }) : []
+    const costOf = new Map(valuations.map((valuation) => [valuation.moveId, valuation.unitCost.toString()]))
+    const ins: MoveDraft[] = arriving.map((entry, index) => {
+      const target = named.get(entry.line.id)!
+      const unitCost = costOf.get(out[index]!.id)
+      return {
+        siteId: current.toSiteId,
+        reason: 'TRANSFER_IN',
+        itemId: entry.line.itemId,
+        itemColourId: entry.line.itemColourId,
+        lotId: target.toLotId,
+        hideId: target.toHideId,
+        fromLocationId: null,
+        toLocationId: target.toLocationId,
+        quantity: quantityOut(entry.quantity),
+        baseQuantity: quantityOut(entry.quantity),
+        transferLineId: entry.line.id,
+        reference: current.number,
+        cost: unitCost ? { method: 'LOT_COST', unitCost } : null,
+      }
+    })
+    const into = ins.length === 0 ? [] : await postMoves(tools, ins, { key: `${keyBase}:in`, issuePath: (index) => `lines/${index}` })
+    moveIds.push(...out.map((move) => move.id), ...into.map((move) => move.id))
+  } catch (error) {
+    if (error instanceof InsufficientStockError) refuse([problem('MORE_THAN_IN_TRANSIT', error.message)])
+    throw error
+  }
+
+  for (const entry of entries) {
+    const data: Prisma.TransferLineUncheckedUpdateInput = {}
+    if (!entry.quantity.isZero()) data.receivedQuantity = quantityOut(decOf(entry.line.receivedQuantity).plus(entry.quantity))
+    if (entry.reason) data.differenceReasonCode = entry.reason
+    if (entry.note !== undefined) data.differenceNote = entry.note?.trim() || null
+    if (Object.keys(data).length > 0) await tools.tx.transferLine.update({ where: { id: entry.line.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
+  }
+  const lines = await tools.tx.transferLine.findMany({ where: { transferId: before.id }, select: { shippedQuantity: true, receivedQuantity: true, differenceReasonCode: true } })
+  const previous = current.status as TransferStatus
+  const status = statusAfterReceipt(
+    previous,
+    lines.map((line) => ({ shippedQuantity: line.shippedQuantity?.toString() ?? null, receivedQuantity: line.receivedQuantity.toString(), differenceReasonCode: line.differenceReasonCode })),
+  )
+  if (status !== previous) {
+    await tools.tx.transferOrder.update({ where: { id: before.id }, data: { status, ...(status === 'RECEIVED' ? { receivedAt: tools.now, receivedById: by } : {}) }, select: { id: true } })
+  }
+  tools.audit({
+    recordType: 'TransferOrder',
+    recordId: before.id,
+    companyId: current.companyId,
+    siteId: current.fromSiteId,
+    before: { status: previous },
+    after: {
+      status,
+      received: entries.map((entry) => ({ lineId: entry.line.id, quantity: quantityOut(entry.quantity), toLocationId: entry.place, ...(entry.reason ? { differenceReasonCode: entry.reason } : {}), ...(named.get(entry.line.id) ?? {}) })),
+    },
+  })
+  transferChanged(tools, current, 'RECEIVED', status, previous, { ddtNumber: current.ddtNumber })
+  return { status, moveIds, arrived: arriving.map((entry) => ({ line: entry.line, quantity: entry.quantity, ...named.get(entry.line.id)! })) }
+}
+
 /** inventory.transfers.manage at the receiving site: what arrived now, line by line (see the file's comment). */
 export async function receiveTransfer(caller: CommandCaller, transferId: string, body: ReceiveBody, idempotencyKey?: string): Promise<TransferView> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
@@ -197,128 +329,7 @@ export async function receiveTransfer(caller: CommandCaller, transferId: string,
   })
   const keyBase = `inventory.transfers.receive:${idempotencyKey ?? newId()}`
   await command(caller, { name: 'inventory.transfers.receive', idempotencyKey, input: { transferId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
-    const row = await tools.tx.transferOrder.findUniqueOrThrow({ where: { id: transferId }, select: { status: true } })
-    const current = { ...before, status: row.status }
-    const { entries } = await checkedEntries(tools.tx, current, body)
-    const arriving = entries.filter((entry) => !entry.quantity.isZero())
-    const lots = new Map<string, string>()
-    const hideTags = arriving.filter((entry) => entry.line.hideId && !entry.line.toHideId).length
-    const tags = hideTags > 0 ? (await allocateScanIds(tools, 'HIDE', hideTags)).codes : []
-    let nextTag = 0
-    const named = new Map<string, { toLotId: string | null; toHideId: string | null; toLocationId: string }>()
-    for (const entry of arriving) {
-      const toLotId = await arrivingLot(tools, current, entry.line, lots)
-      let toHideId = entry.line.toHideId
-      if (entry.line.hideId && !toHideId) {
-        const source = await tools.tx.hide.findUniqueOrThrow({ where: { id: entry.line.hideId }, select: SOURCE_HIDE })
-        toHideId = newId()
-        const tag = tags[nextTag++]!
-        await tools.tx.hide.create({
-          data: {
-            id: toHideId,
-            siteId: current.toSiteId,
-            lotId: toLotId!,
-            itemId: entry.line.itemId,
-            code: tag,
-            supplierCode: source.supplierCode,
-            area: source.area,
-            areaUom: source.areaUom,
-            baseArea: source.baseArea,
-            grade: source.grade,
-            gradeId: source.gradeId,
-            shade: source.shade,
-            shadeGroupId: source.shadeGroupId,
-            thicknessMm: source.thicknessMm,
-            defects: source.defects,
-            state: source.state === 'PARTLY_CUT' ? 'PARTLY_CUT' : 'FULL',
-            createdAt: tools.now,
-            updatedAt: tools.now,
-            createdById: context.actorId,
-          },
-          select: { id: true },
-        })
-        tools.audit({ action: 'inventory.hideByTransfer', recordType: 'Hide', recordId: toHideId, companyId: current.toCompanyId, siteId: current.toSiteId, after: { code: tag, lotId: toLotId, transferId: current.id, transfer: current.number, fromHideId: source.id, fromHide: source.code } })
-      }
-      named.set(entry.line.id, { toLotId, toHideId, toLocationId: entry.place! })
-      // Named on the line before its moves (the TRANSFER_IN is compared with it).
-      const data: Prisma.TransferLineUncheckedUpdateInput = {}
-      if (toLotId && !entry.line.toLotId) data.toLotId = toLotId
-      if (toHideId && !entry.line.toHideId) data.toHideId = toHideId
-      if (!entry.line.toLocationId) data.toLocationId = entry.place
-      if (Object.keys(data).length > 0) await tools.tx.transferLine.update({ where: { id: entry.line.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
-    }
-
-    const outs: MoveDraft[] = arriving.map((entry) => ({
-      siteId: current.fromSiteId,
-      reason: 'TRANSFER_OUT',
-      itemId: entry.line.itemId,
-      itemColourId: entry.line.itemColourId,
-      lotId: entry.line.lotId,
-      hideId: entry.line.hideId,
-      fromLocationId: current.transitLocationId,
-      toLocationId: null,
-      quantity: quantityOut(entry.quantity),
-      baseQuantity: quantityOut(entry.quantity),
-      transferLineId: entry.line.id,
-      reference: current.number,
-    }))
-    try {
-      const out = arriving.length > 0 ? await postMoves(tools, outs, { key: `${keyBase}:out`, issuePath: (index) => `lines/${index}` }) : []
-      const valuations = out.length > 0 ? await tools.tx.stockValuation.findMany({ where: { moveId: { in: out.map((move) => move.id) } }, select: { moveId: true, unitCost: true } }) : []
-      const costOf = new Map(valuations.map((valuation) => [valuation.moveId, valuation.unitCost.toString()]))
-      const ins: MoveDraft[] = arriving.map((entry, index) => {
-        const target = named.get(entry.line.id)!
-        const unitCost = costOf.get(out[index]!.id)
-        return {
-          siteId: current.toSiteId,
-          reason: 'TRANSFER_IN',
-          itemId: entry.line.itemId,
-          itemColourId: entry.line.itemColourId,
-          lotId: target.toLotId,
-          hideId: target.toHideId,
-          fromLocationId: null,
-          toLocationId: target.toLocationId,
-          quantity: quantityOut(entry.quantity),
-          baseQuantity: quantityOut(entry.quantity),
-          transferLineId: entry.line.id,
-          reference: current.number,
-          cost: unitCost ? { method: 'LOT_COST', unitCost } : null,
-        }
-      })
-      if (ins.length > 0) await postMoves(tools, ins, { key: `${keyBase}:in`, issuePath: (index) => `lines/${index}` })
-    } catch (error) {
-      if (error instanceof InsufficientStockError) refuse([problem('MORE_THAN_IN_TRANSIT', error.message)])
-      throw error
-    }
-
-    for (const entry of entries) {
-      const data: Prisma.TransferLineUncheckedUpdateInput = {}
-      if (!entry.quantity.isZero()) data.receivedQuantity = quantityOut(decOf(entry.line.receivedQuantity).plus(entry.quantity))
-      if (entry.reason) data.differenceReasonCode = entry.reason
-      if (entry.note !== undefined) data.differenceNote = entry.note?.trim() || null
-      if (Object.keys(data).length > 0) await tools.tx.transferLine.update({ where: { id: entry.line.id }, data: { ...data, version: { increment: 1 } }, select: { id: true } })
-    }
-    const lines = await tools.tx.transferLine.findMany({ where: { transferId }, select: { shippedQuantity: true, receivedQuantity: true, differenceReasonCode: true } })
-    const previous = current.status as TransferStatus
-    const status = statusAfterReceipt(
-      previous,
-      lines.map((line) => ({ shippedQuantity: line.shippedQuantity?.toString() ?? null, receivedQuantity: line.receivedQuantity.toString(), differenceReasonCode: line.differenceReasonCode })),
-    )
-    if (status !== previous) {
-      await tools.tx.transferOrder.update({ where: { id: transferId }, data: { status, ...(status === 'RECEIVED' ? { receivedAt: tools.now, receivedById: context.actorId } : {}) }, select: { id: true } })
-    }
-    tools.audit({
-      recordType: 'TransferOrder',
-      recordId: transferId,
-      companyId: current.companyId,
-      siteId: current.fromSiteId,
-      before: { status: previous },
-      after: {
-        status,
-        received: entries.map((entry) => ({ lineId: entry.line.id, quantity: quantityOut(entry.quantity), toLocationId: entry.place, ...(entry.reason ? { differenceReasonCode: entry.reason } : {}), ...(named.get(entry.line.id) ?? {}) })),
-      },
-    })
-    transferChanged(tools, current, 'RECEIVED', status, previous, { ddtNumber: current.ddtNumber })
+    const { status } = await receiveInCommand(tools, before, body, context.actorId, keyBase)
     return { id: transferId, status }
   })
   return transferRecord(caller, transferId)
@@ -352,7 +363,9 @@ export async function settleDifference(caller: CommandCaller, transferId: string
     const words = `Transfer ${row.number}, line ${line.seq}: ${body.resolution === 'SENT_BACK' ? 'sent back' : body.resolution === 'CARRIER_CLAIM' ? 'claimed from the carrier, written off' : 'written off'} (${line.differenceReasonCode}).${body.note?.trim() ? ` ${body.note.trim()}` : ''}`
     let move: MoveDraft
     if (body.resolution === 'SENT_BACK') {
-      const ship = (await lineMoves(tools.tx, [line.id])).get(line.id)?.find((one) => one.reason === 'TRANSFER' && one.reversalOfId === null && one.toLocationId === row.transitLocationId)
+      // It may have left twice (a press taken back between): the leaving that stands.
+      const moves = (await lineMoves(tools.tx, [line.id])).get(line.id) ?? []
+      const ship = moves.find((one) => one.reason === 'TRANSFER' && one.reversalOfId === null && one.toLocationId === row.transitLocationId && !moves.some((back) => back.reversalOfId === one.id))
       if (!ship || !new Dec(ship.baseQuantity.toString()).equals(inTransit)) refuse([problem('SENT_BACK_PART')])
       move = {
         siteId: row.fromSiteId,
