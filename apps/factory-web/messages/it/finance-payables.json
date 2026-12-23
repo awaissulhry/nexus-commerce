@@ -371,9 +371,9 @@
     "notYet": "Non ancora",
     "amount": "Si detrae da quello che paghiamo",
     "gross": "Si detrae da quello che paghiamo: {amount}",
-    "moneyBack": "Il fornitore ha rimandato i soldi…",
+    "moneyBack": "Il fornitore ha restituito i soldi…",
     "unpay": "Non era chiusa…",
-    "alone": "Non si detrae da nessun pagamento: il fornitore ha rimandato i soldi. Non è vero?"
+    "alone": "Non si detrae da nessun pagamento: il fornitore ha restituito i soldi. Non è vero?"
   },
   "payment": {
     "gaveMore": "La nota di credito ha dato più di quello trattenuto",
@@ -408,7 +408,7 @@
       "confirm": "Riporta indietro"
     },
     "moneyBack": {
-      "title": "Il fornitore ha rimandato i soldi di {number}?",
+      "title": "Il fornitore ha restituito i soldi di {number}?",
       "body": "Allora non si detrae più da nessuna fattura. Di’ il giorno in cui i soldi sono arrivati in banca.",
       "paidOn": "Arrivati il",
       "confirm": "I soldi sono tornati"
@@ -462,7 +462,7 @@
       "goesAll": "{amount} vanno alla banca.",
       "waits_one": "La nota di credito {numbers} non ha ancora un sì: non si detrae",
       "waits_other": "Le note di credito {numbers} non hanno ancora un sì: non si detraggono",
-      "whole": "Pago tutto. Nessuna nota di credito si detrae, e restano aperte.",
+      "whole": "Pago tutto. Le note di credito non si detraggono e restano aperte.",
       "waitsFirst": "Prima di’ sì alla nota di credito, oppure spunta che paghi tutto.",
       "goes": "{amount} vanno alla banca: {whole} meno la nota di credito {numbers}.",
       "title": "Segna pagata {number}",
@@ -514,7 +514,7 @@
     }
   },
   "notice": {
-    "moneyBack": "Il fornitore ha rimandato i soldi: non si detrae più da niente.",
+    "moneyBack": "Il fornitore ha restituito i soldi: non si detrae più da niente.",
     "unpaid": "Riportata indietro: è di nuovo aperta.",
     "approved": "Approvata.",
     "accepted": "Differenza accettata per iscritto.",

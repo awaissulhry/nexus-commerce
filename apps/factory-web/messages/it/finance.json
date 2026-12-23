@@ -769,7 +769,7 @@
       "iban": "L’IBAN non è valido.",
       "internal": "Qualcosa è andato storto da parte nostra: non è cambiato nulla.",
       "invalid": "Qualcosa che hai scritto non è accettato: controlla i campi.",
-      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Finanza, Banca).",
+      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Amministrazione, Banca).",
       "moved": "Qualcuno l’ha modificato nel frattempo: viene riletto, controlla e riprova.",
       "not_found": "Non c’è più.",
       "providerOnly": "Un pagamento con carta o con addebito SEPA si registra solo dal pagamento del cliente presso il fornitore, mai a mano: registra il bonifico, oppure attendi il pagamento del fornitore.",

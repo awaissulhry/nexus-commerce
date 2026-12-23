@@ -109,7 +109,7 @@
     "reason": "Perché",
     "reasonPlaceholder": "Perché? Per esempio: la pelle è aumentata",
     "alone": "Lo fissi tu (registrato con il perché).",
-    "fourEyes": "Va alla Finanza per l’approvazione.",
+    "fourEyes": "Va all’Amministrazione per l’approvazione.",
     "actAlone": "Fissa {amount} come costo standard",
     "actSend": "Invia {amount} per l'approvazione",
     "held": {
@@ -123,7 +123,7 @@
     },
     "done": {
       "kept": "Fissato: versione {version}, {amount}. Ora gli ordini contano con questo.",
-      "sent": "Inviato alla Finanza per l'approvazione. Gli ordini contano con il vecchio costo standard finché non è approvato."
+      "sent": "Inviato all’Amministrazione per l'approvazione. Gli ordini contano con il vecchio costo standard finché non è approvato."
     },
     "same": "Il costo standard è il costo attuale: {amount}.",
     "sameRead": "Il margine di ogni ordine con questo prodotto lo legge.",
@@ -210,7 +210,7 @@
     "TOTAL_MOVED": "Il costo si è mosso nel frattempo: è stato riletto, controllalo e fissalo di nuovo.",
     "MISSING_PARTS": "Mancano parti del costo: il costo attuale elenca cosa aggiungere prima.",
     "KEPT_TODAY": "Un costo standard di questo prodotto è già stato fissato oggi: uno nuovo si può fissare da domani.",
-    "NO_APPROVER": "Nessuno può ancora approvare questo costo: chiedi a chi gestisce i ruoli di far approvare i fogli costo a un ruolo Finanza."
+    "NO_APPROVER": "Nessuno può ancora approvare questo costo: chiedi a chi gestisce i ruoli di far approvare i fogli costo al ruolo Amministrazione contabile."
   },
   "problem": {
     "forbidden": "Il tuo ruolo non può farlo.",
@@ -288,7 +288,7 @@
     },
     "version": "Versione {version}",
     "inUse": "in uso",
-    "waiting": "La versione {version} attende l'approvazione (Finanza).",
+    "waiting": "La versione {version} attende l'approvazione (Amministrazione).",
     "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**.",
     "rough": "Standard indicativo",
     "roughWhy": "lo standard indicativo del tipo {kind}",
