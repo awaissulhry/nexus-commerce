@@ -1,5 +1,6 @@
 import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
+import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
@@ -123,7 +124,9 @@ export const cellText = (cell: Pick<CellRow, 'colourwayCode' | 'size'>): string 
 export function gateWords(answer: GateAnswer, cell: Pick<CellRow, 'colourwayCode' | 'size'>): string {
   if (answer.outcome === 'covered' && answer.certificate) {
     const c = answer.certificate
-    return `Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.`
+    // Made to measure: who releases it reads what the print asked about, the places on the body and never a number.
+    const notCompared = notComparedWords(answer.compared)
+    return `Covered: certificate ${c.number} (${c.standard}${c.ppeClass ? `, ${c.ppeClass}` : ''}) covers ${cellText(cell)} today; valid until ${c.validTo}.${notCompared ? ` ${notCompared}` : ''}`
   }
   if (answer.outcome === 'not_required') return answer.message ?? 'No certificate is needed.'
   return answer.reasons.map((reason) => reason.message).join(' ') || `No valid certificate covers ${cellText(cell)} today.`

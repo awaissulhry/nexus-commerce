@@ -224,7 +224,7 @@ describe('the one check of a measurement set (PRD-017, PRD-201 … PRD-204)', ()
     const lines = Object.fromEntries(result.consumption.map((row: Json) => [row.seq, [row.baseQty, row.unitQty]]))
     // Leather 45 × (1 + 1 × (100 ÷ 102 − 1)); lining 1.8 × (1 + 0.8 × (100 ÷ 102 − 1)); the protector is not marked.
     expect(lines).toMatchObject({ 10: ['45', '44.1176'], 20: ['1.8', '1.7718'], 30: ['2', '2'] })
-    expect(result).toMatchObject({ certificate: null, consumptionHidden: false, insideCertifiedRange: true, blocks: [], warnings: [] })
+    expect(result).toMatchObject({ certificate: null, consumptionHidden: false, insideCertifiedRange: null, blocks: [], warnings: [] })
     expect(result.notes).toContain('The certificate is asked for a colourway: name one to have it checked.')
   })
 
