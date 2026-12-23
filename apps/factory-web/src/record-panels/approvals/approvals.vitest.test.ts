@@ -6,7 +6,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing' // B-PR-3
 import { ApprovalsPanel } from './view/ApprovalsPanel' // B-PR-30a
 import { recordRequestsSchema } from './api'
 import { designScreen } from './fixtures'
-import { askDraftProblems, askedNotice, askFilesOf, askHeld, askRefusal, defaultDueAt, newDraft, statusTone, takesApprovals, withdrawHeld, withdrawRefusal } from './model'
+import { askDraftProblems, askedNotice, askFilesOf, askHeld, askRefusal, defaultDueAt, newDraft, statusTone, takeBackWords, takesApprovals, withdrawHeld, withdrawRefusal } from './model'
 import { takesShares } from '../share/model' // owr-s1-r5-1
 import { doorHolds } from '../../lib/record-thread/head/model' // owr-s1-r5-1
 
@@ -31,6 +31,13 @@ describe('record panels › Approvals (ask a partner to approve)', () => {
     expect(docked).toContain("const holds = key.type === ORDER_REQUEST_RECORD && !takesShares(key.type) ? { ...opened, share: doorHolds({ ...doorInput, shareable: false }).share } : opened")
     const shareHeld = doorHolds({ can: { task: true, approve: true, share: true, follow: true, remind: true, manage: true, audit: true }, hasParty: true, offline: false, shareable: false }).share
     expect(shareHeld).toEqual({ key: 'held.notShareable' })
+  })
+
+  it('a request that is over, whose file the customer still opens: one door takes it back, and its confirm speaks of the files, not of the request', () => {
+    const list = designScreen.cases.find((one) => one.id === 'list')!.model.approvals
+    const words = textOf(render(createElement(ApprovalsPanel, { model: list })))
+    expect(words.split('Take the file back')).toHaveLength(2) // the refused one alone: neither the one that waits nor the withdrawn one
+    expect((['OPEN', 'APPROVED', 'REFUSED'] as const).map((status) => takeBackWords({ status }))).toEqual(['withdraw', 'filesBack', 'filesBack'])
   })
 
   it('a fresh draft takes the first kind, its default due time and the partner’s first address', () => {

@@ -118,7 +118,7 @@
   "withdraw": {
     "open": "Ritira",
     "title": "Ritirare la richiesta ({kind})?",
-    "body": "{partner} non potrà più rispondere: il link smette di funzionare e il suo compito si chiude. Potete chiedere di nuovo dopo.",
+    "body": "{partner} non potrà più rispondere: il link smette di funzionare e il suo compito si chiude. Non apre più i suoi file. Potete chiedere di nuovo dopo.",
     "reason": "Motivo (facoltativo)",
     "reasonHint": "Resta con la richiesta.",
     "keep": "Tienila",
@@ -129,6 +129,16 @@
       "forbidden": "Non potete ritirare questa richiesta.",
       "reason": "Il motivo è troppo lungo: al massimo 500 caratteri."
     }
+  },
+  "filesBack": {
+    "open_one": "Riprendi il file",
+    "open_other": "Riprendi i file",
+    "title_one": "Riprendere il file di questa richiesta?",
+    "title_other": "Riprendere i file di questa richiesta?",
+    "body_one": "{partner} non lo apre più. La sua risposta resta, e il file resta a voi.",
+    "body_other": "{partner} non li apre più. La sua risposta resta, e i file restano a voi.",
+    "keep": "Lascia così",
+    "go": "Riprendi"
   },
   "problem": {
     "read": "Non siamo riusciti a leggere le richieste di approvazione.",
@@ -161,7 +171,8 @@
     "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "withdrawn": "La richiesta ({kind}) è stata ritirata.",
     "copied": "Link copiato.",
-    "copyFailed": "Non siamo riusciti a copiare il link: selezionatelo e copiatelo."
+    "copyFailed": "Non siamo riusciti a copiare il link: selezionatelo e copiatelo.",
+    "filesBack": "I file sono di nuovo dell’ufficio. La risposta resta."
   },
   "close": "Chiudi"
 }
