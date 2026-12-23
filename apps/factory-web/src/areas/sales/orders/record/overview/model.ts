@@ -1,3 +1,4 @@
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { printIsNext, type BeforePrint } from '../before-print/model'
 import { countedRows, oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
 import type { OrderWait, OrderWaitCounts, OrderWaits } from '../../../../../lib/order-waits/schema'
@@ -223,6 +224,8 @@ interface WaitingInputs {
   readonly recordPayment: boolean
   /** owr-s2-f15dep: the order's deposit requests (the order read's chain): each open step waits on the customer. */
   readonly deposits?: readonly DepositRequest[] | null
+  /** false: the reader reads no price; a payment that is open is said without its name or sum, and who knows more. */
+  readonly readsPrices?: boolean
   /** The page's language (an open yes names its kind in it). */
   readonly locale: string
   // ---- owr-s2-f3: the facts P's rows come from (./waits.ts; absent: none read) and who may use each door (absent: no act, every tab) ----
@@ -329,7 +332,7 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
       ref: { type: 'DepositRequest', id: request.id },
       on: 'BRAND',
       since: request.createdAt,
-      words: { kind: 'phrase', phrase: phrase(`waiting.${step}.${part ? 'part' : 'open'}`) },
+      words: { kind: 'phrase', phrase: phrase(inputs.readsPrices === false ? 'waiting.payment' : `waiting.${step}.${part ? 'part' : 'open'}`) },
       // owr-s2-f3 (row 14; P rec.js:519 `toMoney`): "Open Money" (pOfBlocker below) — Record a payment stays in Money.
       door: { kind: 'tab', tab: 'money', anchor: 'payments' },
       place: 'REQUEST',
@@ -523,7 +526,7 @@ export type WaitingState =
 interface WaitingPage {
   readonly production?: ProductionState | null
   readonly requests?: { readonly value: readonly BrandRequest[] | null } | null
-  readonly can: { readonly recordPayment: boolean } & Partial<Pick<OrderAbilities, 'manage' | 'margin' | 'price' | 'viewOwn' | 'viewWorkOrders' | 'holdWork' | 'printStart' | 'createShipment' | 'planShipping' | 'answerFloor'>>
+  readonly can: { readonly recordPayment: boolean } & Partial<Pick<OrderAbilities, 'manage' | 'margin' | 'price' | 'viewPayments' | 'viewOwn' | 'viewWorkOrders' | 'holdWork' | 'printStart' | 'createShipment' | 'planShipping' | 'answerFloor'>>
   // ---- owr-s2-f3: the page's other reads P's rows come from (absent or not read: no row of theirs) ----
   readonly flow?: Pick<OrderFlowModel, 'legs' | 'design' | 'notices' | 'baskets'> | null
   readonly floorAsks?: { readonly asks: { readonly value: readonly FloorAsk[] | null } } | null
@@ -587,6 +590,7 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     sendDesign: !!flow?.design.may,
     answerFloor: !!can.answerFloor,
     prices: !!can.price, // owr-s2-waits2 (L-7)
+    hearsWaits: hearsMoneyWaits(can),
     setPrice: !!can.price && !!can.manage, // owr-s2-waits2 (L-7): P's `turn` otto
     manage: !!can.manage,
     print: !!can.printStart,
@@ -603,7 +607,7 @@ export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: s
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
   const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, /* told to who reads money, and to who starts the work: the order may have to wait for it */ deposits: page.can.price === false && !page.can.printStart ? null : (order.chain?.depositRequests ?? null), locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: hearsMoneyWaits(page.can) || page.can.price === undefined ? (order.chain?.depositRequests ?? null) : null, readsPrices: page.can.price !== false, locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
   const card = waitingCardOf(rows, read, page.page?.waits.rows ?? null) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }

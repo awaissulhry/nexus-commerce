@@ -228,6 +228,7 @@
       "customerHold": "Il cliente è in sospeso: guarda il blocco prima di confermare",
       "noProduct": "Una riga non ha ancora un prodotto: leggi il testo e sceglilo",
       "noPrice": "Una riga non ha ancora un prezzo di fabbrica",
+      "priceTold": "Manca ancora un prezzo. Lo mette l’amministrazione.",
       "ask": "Il cliente chiede: {what}",
       "cancel": "Il cliente chiede di annullare l’ordine",
       "held": "L’ordine è in pausa: {why}",
@@ -2160,6 +2161,7 @@
       "money": "Importi ›",
       "changes": "Modifiche ›"
     },
+    "payment": "Aspetta un pagamento. L’amministrazione ne sa di più.",
     "deposit": {
       "open": "L'acconto è aperto",
       "part": "L'acconto è pagato in parte"

@@ -330,6 +330,29 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     expect(JSON.stringify(page.rows.flatMap((row) => (row.lines as Json[]).map((line) => line.place)))).not.toMatch(/worker|team|basket|WO-/i)
   })
 
+  it('the order says that a payment is open and that a price is missing only to who hears of it; never a sum without the price right', async () => {
+    const deposit = newId()
+    await w.planted([
+      { sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 30, 'EUR', 12300, '2099-01-01', 'TD02', 'Made-up rule' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so2] },
+      { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = true WHERE id = $1`, values: [F.blk] },
+    ])
+    const read = async (who: Parameters<OfficeWorld['get']>[0]) => {
+      const answer = await w.get(who, `/sales/orders/${w.ids.so2}`)
+      expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
+      const { order } = answer.json() as { order: Json }
+      return { open: (order.chain.depositRequests as Json[]).filter((row) => row.id === deposit), missing: (order.lines as Json[]).some((line) => line.priceToFollow === true) }
+    }
+    try {
+      const [priced, sales, onlyReads] = [await read('priced'), await read('sales'), await read('measures')]
+      expect([priced.open.length, priced.missing, priced.open[0]!.amount]).toEqual([1, true, 12300])
+      expect([sales.open.length, sales.missing]).toEqual([1, true])
+      expect(sales.open[0]).not.toHaveProperty('amount')
+      expect(onlyReads).toEqual({ open: [], missing: false })
+    } finally {
+      await w.planted([{ sql: `DELETE FROM "DepositRequest" WHERE id = $1`, values: [deposit] }, { sql: `UPDATE "SalesOrderLine" SET "priceToFollow" = false WHERE id = $1`, values: [F.blk] }])
+    }
+  })
+
   it('row 40 WALL: the problem flag only with workorders.view over the order — the place itself behind the production wall as the bar', async () => {
     for (const who of ['priced', 'p4Walls'] as const) {
       const order = rowOf(await sheet(who, '?limit=100'), w.ids.so2)

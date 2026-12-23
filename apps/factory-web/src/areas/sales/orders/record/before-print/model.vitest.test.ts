@@ -37,8 +37,8 @@ describe('what an order lacks before the print', () => {
   })
   it('names the lines whose price comes later, never as a stop, also when the print is not read', () => {
     expect(missingRowsOf(null, [line(1, false), line(2, true), line(3, true, true)])).toEqual([expect.objectContaining({ code: 'PRICE', solver: 'FINANCE', stops: false, names: ['2'], count: 1 })])
-    // Who reads no money is not told of a price that is missing.
-    expect(missingRowsOf(null, [line(2, true)], { readsMoney: false })).toEqual([])
+    // Who does not hear of it is not told of a price that is missing.
+    expect(missingRowsOf(null, [line(2, true)], { hearsWaits: false })).toEqual([])
   })
   it('takes the names once a read brings them', () => {
     expect(missingRowsOf({ state: 'READY', problems: [problem('MATERIAL', 'WARN')] }, [], { materials: ['Seed leather', 'Seed lining'] })[0]?.names).toEqual(['Seed leather', 'Seed lining'])

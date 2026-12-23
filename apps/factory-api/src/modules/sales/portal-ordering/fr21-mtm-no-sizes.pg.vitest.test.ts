@@ -568,6 +568,12 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
       inSizes(async () => {
         const draft = await counted('MADE_TO_MEASURE', { Hal: null })
         const { orderId } = await confirmed(draft)
+        // Before the press the window says so: the line, and nothing of the file or of whose it is.
+        const kept = async (session: string) => ((await ok(session, 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).filter((problem) => problem.code === 'SHEET_KEPT_BACK')
+        const [said, ...more] = await kept('manager')
+        expect(said).toMatchObject({ class: 'WARN', params: { line: expect.any(Number) }, said: { en: expect.stringMatching(/^Line \d+ has a sheet of measures\. You may not print it\. Ask .+\.$/) } })
+        expect([more, await kept('sales')]).toEqual([[], []])
+        expect(JSON.stringify(said)).not.toMatch(/Hal/)
         expect(await floorOf(orderId, 'manager')).toEqual([['MTM', 'Hal', 'no paper']])
         expect(await admin(`SELECT pages FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])).toEqual([{ pages: [] }])
       }))

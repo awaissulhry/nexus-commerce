@@ -94,6 +94,7 @@
       "SEVERAL_TO_MEASURE": "A line made to measure is for one person: divide it on Lines first.",
       "SEVERAL_SHEETS": "A line has more than one sheet of measures: leave the one of its person.",
       "CERTIFICATE_LATER": "A product that waits for its sizes has no valid certificate yet.",
+      "SHEET_KEPT_BACK": "A line has a sheet of measures that you may not print.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to version {revision}, which is obsolete: a person who manages the products decides which version they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",
