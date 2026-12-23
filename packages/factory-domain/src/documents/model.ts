@@ -317,6 +317,8 @@ export interface ProformaFacts {
   readonly noCommercialValue?: boolean | null
   /** PREPAYMENT: the day the payment is asked by. */
   readonly dueDate?: BusinessDate | null
+  /** PREPAYMENT: the deposit gets no invoice of its own; what is paid comes off the invoice of the goods. */
+  readonly noDepositInvoice?: boolean | null
   /** CUSTOMS: the number of parcels (at least 1), their gross weight and the goods' net weight in kilograms (Decimal(18,4)). */
   readonly packages?: number | null
   readonly grossWeightKg?: DecimalString | null
@@ -367,6 +369,8 @@ export interface PaperBank {
 export interface DocumentPayment {
   readonly method?: string | null
   readonly bank?: PaperBank | null
+  /** What to write in the transfer; absent: the paper's own number. */
+  readonly reference?: string | null
   readonly instalments?: readonly { readonly dueDate?: BusinessDate | null; readonly amountMinor: MinorUnits }[]
 }
 

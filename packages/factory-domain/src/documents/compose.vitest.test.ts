@@ -378,6 +378,10 @@ describe('a company outside Italy', () => {
     // No deposit invoice follows: its money comes off the goods' invoice.
     const asked = (language: 'en' | 'it') => composeDocument({ ...invoice({ language, company: abroad }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'PREPAYMENT' } }).notices[1]
     expect([asked('en'), asked('it')]).toEqual(['Payment request: what is paid is taken off the invoice of the goods.', 'Richiesta di pagamento: quanto pagato sarà tolto dalla fattura della merce.'])
+    // From Italy too, when this deposit gets no invoice (a business of the EU); and the words to write at the bank are the deposit's own.
+    const italian = (noDepositInvoice: boolean) => composeDocument({ ...invoice({ language: 'en', company: COMPANY }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'PREPAYMENT', noDepositInvoice }, payment: { method: 'MP05', bank: { accountHolder: 'Seed Company A', iban: 'IT60X0542811101000000123456', bic: null, bankName: null }, reference: 'Deposit order 14 D00000042' } })
+    expect([italian(true).notices[1], italian(false).notices[1]]).toEqual(['Payment request: what is paid is taken off the invoice of the goods.', 'Payment request: the advance invoice is issued when the payment is received.'])
+    expect(JSON.stringify(italian(true))).toContain('Deposit order 14 D00000042')
     const customs = composeDocument({ ...invoice({ language: 'en', company: abroad }), type: 'COMMERCIAL_INVOICE', invoice: null, customs: { exporterEori: 'IT00000000000', reason: 'SALE_OF_GOODS', destinationCountry: 'CH', nonTaxableExport: true } })
     expect(customs.notices).toEqual(['Values declared for customs purposes.'])
   })
