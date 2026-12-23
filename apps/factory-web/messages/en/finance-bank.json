@@ -254,9 +254,17 @@
       "CARRIED": "This money lies on the invoice of the order now: take it off that invoice first.",
       "DEPOSIT_INVOICE_DRAFT": "An invoice of this deposit is drafted: delete the draft first.",
       "DEPOSIT_INVOICE_ISSUED": "The invoice of this deposit has its number: give the money back with a credit note.",
+      "BANK_PAID_MORE": "The bank paid more than the invoice asks. It may have paid two invoices at once: look at the bank’s words.",
+      "BANK_PAID_LESS": "The bank paid less than the invoice asks. It may be a part of it, or a credit note is missing here.",
       "PAID_A_SUPPLIER": "This line paid a supplier’s invoice: who may pay suppliers takes both back.",
       "REFUNDED": "Part of this money was given back, or is to be: cancel that first."
     }
+  },
+  "beside": {
+    "MORE": "The bank paid more than invoice {number} asks. It may have paid two invoices at once: look at the bank’s words.",
+    "LESS": "The bank paid less than invoice {number} asks. It may be a part of it, or a credit note is missing here.",
+    "same": "It is this invoice all the same. It stays to pay.",
+    "held": "The amounts differ: look at the two, then tick that it is this one."
   },
   "acceptedNow": {
     "customers_one": "{count} customer’s payment is recorded and placed.",

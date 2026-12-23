@@ -254,9 +254,17 @@
       "CARRIED": "Questi soldi sono ora sulla fattura dell’ordine: prima toglili da quella fattura.",
       "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura di questo acconto: prima elimina la bozza.",
       "DEPOSIT_INVOICE_ISSUED": "La fattura di questo acconto ha il suo numero: restituisci i soldi con una nota di credito.",
+      "BANK_PAID_MORE": "La banca ha pagato più di quanto chiede la fattura. Forse ha pagato due fatture insieme: guarda le parole della banca.",
+      "BANK_PAID_LESS": "La banca ha pagato meno di quanto chiede la fattura. Forse è una parte, o qui manca una nota di credito.",
       "PAID_A_SUPPLIER": "Questo movimento ha pagato la fattura di un fornitore: li riporta indietro chi può pagare i fornitori.",
       "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello."
     }
+  },
+  "beside": {
+    "MORE": "La banca ha pagato più di quanto chiede la fattura {number}. Forse ha pagato due fatture insieme: guarda le parole della banca.",
+    "LESS": "La banca ha pagato meno di quanto chiede la fattura {number}. Forse è una parte, o qui manca una nota di credito.",
+    "same": "È comunque questa fattura. Resta da pagare.",
+    "held": "Gli importi sono diversi: guarda le due cifre, poi spunta che è questa."
   },
   "acceptedNow": {
     "customers_one": "{count} incasso di un cliente registrato e collocato.",

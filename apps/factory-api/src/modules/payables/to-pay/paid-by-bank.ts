@@ -3,14 +3,14 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
-import type { LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
+import { lineBeside, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { StaleVersionError, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { honourPeriodLocks } from '../../accounting/period-guard'
 import { paidInCommand } from '../approval'
-import { putCreditsBack } from '../pay-with'
+import { openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf } from './bank-says'
 
@@ -43,6 +43,19 @@ const bump = async (tools: CommandTools, invoice: InvoiceRow): Promise<void> => 
 export const paidWithLine = (invoice: InvoiceRow, line: { readonly day: string; readonly reference: string | null }): { paidOn: string; paymentRef: string } => {
   const issued = invoice.issueDate.toISOString().slice(0, 10)
   return { paidOn: line.day < issued ? issued : line.day, paymentRef: line.reference?.trim() || ownReference(invoice.id) }
+}
+
+const OTHER_AMOUNT = {
+  MORE: (number: string) => ({ en: `The bank paid more than invoice ${number} asks: it may have paid two invoices at once. Look at the bank's words.`, it: `La banca ha pagato più di quanto chiede la fattura ${number}: forse ha pagato due fatture insieme. Guarda le parole della banca.` }),
+  LESS: (number: string) => ({ en: `The bank paid less than invoice ${number} asks: a part of it, or a credit note is missing here.`, it: `La banca ha pagato meno di quanto chiede la fattura ${number}: una parte, o qui manca una nota di credito.` }),
+}
+/** Another amount than the invoice asks is never matched without a word. */
+export async function askOtherAmount(tools: Pick<CommandTools, 'tx'>, invoiceId: string, line: { readonly amount: number }): Promise<void> {
+  const invoice = await invoiceInCommand(tools.tx, invoiceId)
+  const beside = lineBeside(-line.amount, { transfer: transferOf(invoice, (await openCreditsOf(tools.tx, [invoiceId])).get(invoiceId) ?? []), whole: payableOf(invoice) })
+  if (beside === 'FITS') return
+  const words = OTHER_AMOUNT[beside](invoice.number)
+  throw new DomainError('conflict', words.en, [{ path: `refusal/BANK_PAID_${beside}`, message: words.en, words }])
 }
 
 /** After the acceptance, in its command: the invoice is paid with it, when it can be. */

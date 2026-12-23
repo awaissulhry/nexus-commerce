@@ -10,6 +10,9 @@ import { WRITE_OFF_REFUSAL_WORDS } from '@nexus/factory-domain/payments/write-of
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, partyRef, type PartyRef, type Reader } from '../store'
+import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
+import { lineBeside } from '@nexus/factory-domain/payables/to-pay/rules'
+import { openCreditsOf, transferOf } from '../../payables/pay-with'
 
 /**
  * The bank's reads (B-W2b-393; factory-db bank.prisma BankAccount, BankStatement, BankLine, BankMatch): who may see a
@@ -89,7 +92,7 @@ export interface MatchContext {
   readonly invoices: ReadonlyMap<string, { readonly number: string | null; readonly docType: string }>
   readonly requests: ReadonlyMap<string, { readonly orderNumber: string | null }>
   readonly payments: ReadonlyMap<string, { readonly externalRef: string; readonly receivedOn: Date; readonly status: string }>
-  readonly supplierInvoices: ReadonlyMap<string, { readonly number: string; readonly status: string }>
+  readonly supplierInvoices: ReadonlyMap<string, { readonly number: string; readonly status: string; readonly transfer: number; readonly whole: number }>
   /** What is open now on the items the suggestions name. */
   readonly open: ReadonlyMap<string, OpenItem>
   readonly tolerance: number | null
@@ -106,13 +109,14 @@ export async function matchContext(db: Reader, matches: readonly MatchRow[], ope
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true } })
   const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
   const payments = paymentIds.length === 0 ? [] : await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, externalRef: true, receivedOn: true, status: true } })
-  const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, status: true } })
+  const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, status: true, grossTotal: true, withholdingAmount: true } })
+  const credits = await openCreditsOf(db, supplierIds)
   return {
     parties: new Map(parties.map((row) => [row.id, partyRef(row)])),
     invoices: new Map(invoices.map((row) => [row.id, { number: row.number, docType: row.docType }])),
     requests: new Map(requests.map((row) => [row.id, { orderNumber: row.order?.number ?? null }])),
     payments: new Map(payments.map((row) => [row.id, { externalRef: row.externalRef, receivedOn: row.receivedOn, status: row.status }])),
-    supplierInvoices: new Map(suppliers.map((row) => [row.id, { number: row.number, status: row.status }])),
+    supplierInvoices: new Map(suppliers.map((row) => [row.id, { number: row.number, status: row.status, transfer: transferOf(row, credits.get(row.id) ?? []), whole: payableOf(row) }])),
     open: new Map(open.map((item) => [item.id, item])),
     tolerance,
   }
@@ -151,7 +155,7 @@ export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currenc
     paymentId: row.paymentId,
     payment: payment ? { externalRef: payment.externalRef, receivedOn: day(payment.receivedOn)!, status: payment.status } : null,
     supplierInvoiceId: row.supplierInvoiceId,
-    supplierInvoice: supplier ? { number: supplier.number, status: supplier.status } : null,
+    supplierInvoice: supplier ? { number: supplier.number, status: supplier.status, beside: lineBeside(-line.amount, supplier) } : null,
     difference,
     stale,
     acceptedAt: row.acceptedAt ? toUtcIso(row.acceptedAt) : null,

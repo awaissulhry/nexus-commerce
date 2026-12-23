@@ -196,11 +196,15 @@ export function reverseHeld(line: Pick<BankLine, 'accepted'>, can: BankCan): Phr
 
 /** The sure matches that may be accepted together (one per line; at most 50 a time: the API's limit). */
 export const MAX_ACCEPT_TOGETHER = 50
+/** The bank paid more, or less, than the supplier's invoice asks (null: the same, or it names none). */
+export const besideOf = (match: Pick<BankMatch, 'supplierInvoice' | 'acceptedAt'> | null | undefined): 'MORE' | 'LESS' | null => (match?.supplierInvoice && match.supplierInvoice.beside !== 'FITS' ? match.supplierInvoice.beside : null)
+
 export function sureOf(lines: readonly BankLine[], can: BankCan): Array<{ line: BankLine; match: BankMatch }> {
   const sure: Array<{ line: BankLine; match: BankMatch }> = []
   for (const line of lines) {
     const match = bestOf(line)
-    if (match && match.confidence === 'HIGH' && acceptHeld(line, match, can) === null) sure.push({ line, match })
+    // Another amount than the supplier's invoice asks is looked at alone.
+    if (match && match.confidence === 'HIGH' && besideOf(match) === null && acceptHeld(line, match, can) === null) sure.push({ line, match })
   }
   return sure.slice(0, MAX_ACCEPT_TOGETHER)
 }
@@ -235,7 +239,7 @@ const has = (list: readonly string[], code: string) => list.includes(code)
 export const softLocked = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'period/SOFT_LOCKED')
 
 /** Why the money of an acceptance stays (the codes of POST /payments/:id/take-back, which goes the same way). */
-export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER'] as const
+export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER', 'BANK_PAID_MORE', 'BANK_PAID_LESS'] as const
 
 /** What the accepted lines did, each said with its number: customers' payments, suppliers' invoices paid with it, and those that are not, with why. */
 export function acceptedPhrases(answers: readonly Pick<Accepted, 'recorded' | 'supplierInvoice'>[]): Phrase[] {

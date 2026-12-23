@@ -285,6 +285,77 @@ describe('B-OM-012 move a due day; B-OM-013 ask again after a waive', () => {
   })
 })
 
+describe('waived, and asked again: the steps ask the order’s total, never more and never less', () => {
+  /** What the customer pays or paid by the plan. */
+  const asked = (plan: Json) => (plan.steps as Json[]).filter((step) => step.status === 'OPEN' || step.status === 'PAID').reduce((sum, step) => sum + step.amount, 0)
+  const requestsAsk = (plan: Json) => (plan.requests as Json[]).filter((request) => request.status === 'OPEN').reduce((sum, request) => sum + request.amount, 0)
+  const waive = async (orderId: string, kind: string, rest: 'STEPS' | 'INVOICE') => {
+    const step = (await planOf(orderId)).steps.find((entry: Json) => entry.kind === kind && entry.status === 'OPEN') as Json
+    await stepUp(h, owner.browser, owner.secret)
+    await as('POST', `${orderUrl(orderId)}/schedule/${step.id}/waive`, { version: step.version, reason: 'Made-up: agreed by phone.', rest })
+    return step.id as string
+  }
+  const askAgain = async (orderId: string, stepId: string) => {
+    const step = (await planOf(orderId)).steps.find((entry: Json) => entry.id === stepId) as Json
+    const body = { act: 'ASK_AGAIN', milestoneId: stepId, version: step.version, dueDate: addDays(TODAY, 7), reason: 'Made-up: they pay it after all.' }
+    const before = await ok('finance', 'POST', `${planUrl(orderId)}/preview`, body)
+    const cancelled = [...before.preview.remade.cancelled, ...before.preview.steps.filter((entry: Json) => entry.after.status === 'CANCELLED').map((entry: Json) => entry.id)]
+    const added = [...before.preview.remade.added.map((entry: Json) => entry.amount), ...before.preview.steps.filter((entry: Json) => entry.id === null).map((entry: Json) => entry.after.amount)]
+    const open = ((await planOf(orderId)).steps as Json[]).filter((entry) => (entry.status === 'OPEN' || entry.status === 'PAID') && !cancelled.includes(entry.id))
+    await ok('finance', 'POST', planUrl(orderId), body)
+    return { shown: [...open.map((entry) => entry.amount), ...added].reduce((sum: number, amount: number) => sum + amount, 0) }
+  }
+
+  for (const [name, pct] of [['30 %', null], ['70 %', '70'], ['100 %', '100']] as const) {
+    for (const rest of ['STEPS', 'INVOICE'] as const) {
+      it(`a deposit of ${name}, waived to ${rest === 'STEPS' ? 'the steps that are left' : 'the invoice'}, asked again, waived again, asked again`, async () => {
+        const order = await typedOrder(`PO-AGAIN-${pct ?? '30'}-${rest}`)
+        const gross = order.grossAmount as number
+        if (pct) {
+          const plan = await planOf(order.id)
+          const request = requestOf(plan, stepOf(plan, 'DEPOSIT').depositRequestId)
+          await ok('finance', 'POST', planUrl(order.id), { act: 'REPLACE_DEPOSIT', requestId: request.id, version: request.version, pct, reason: 'Made-up: another deposit.' })
+        }
+        expect(asked(await planOf(order.id))).toBe(gross)
+        for (let turn = 0; turn < 2; turn++) {
+          const waived = await waive(order.id, 'DEPOSIT', rest)
+          expect(asked(await planOf(order.id)), `waived, turn ${turn}`).toBe(gross)
+          expect((await askAgain(order.id, waived)).shown, `shown before the press, turn ${turn}`).toBe(gross)
+          const plan = await planOf(order.id)
+          expect(asked(plan), `asked again, turn ${turn}`).toBe(gross)
+          expect((plan.steps as Json[]).filter((step) => step.kind === 'DEPOSIT' && step.status === 'OPEN')).toHaveLength(1)
+          expect(requestsAsk(plan)).toBeLessThanOrEqual(gross)
+        }
+      })
+    }
+  }
+
+  it('"before shipping", waived and asked again: it is asked, and the invoice no longer asks it', async () => {
+    for (const rest of ['STEPS', 'INVOICE'] as const) {
+      const order = await typedOrder(`PO-AGAIN-SHIP-${rest}`)
+      const waived = await waive(order.id, 'BEFORE_SHIPPING', rest)
+      expect(asked(await planOf(order.id))).toBe(order.grossAmount)
+      expect((await askAgain(order.id, waived)).shown).toBe(order.grossAmount)
+      const plan = await planOf(order.id)
+      expect(asked(plan)).toBe(order.grossAmount)
+      const step = (plan.steps as Json[]).find((entry) => entry.kind === 'BEFORE_SHIPPING' && entry.status === 'OPEN')!
+      expect(requestOf(plan, step.depositRequestId)).toMatchObject({ status: 'OPEN', amount: step.amount })
+      expect((plan.steps as Json[]).filter((entry) => entry.kind === 'ON_INVOICE' && entry.status === 'OPEN')).toEqual([])
+    }
+  })
+
+  it('a person gave the waived money to another step by hand: asking it again would ask too much, and is refused in words', async () => {
+    const order = await typedOrder('PO-AGAIN-HAND')
+    const waived = await waive(order.id, 'DEPOSIT', 'STEPS')
+    const plan = await planOf(order.id)
+    const balance = stepOf(plan, 'BEFORE_SHIPPING')
+    await ok('finance', 'POST', planUrl(order.id), { act: 'RENAME_STEP', milestoneId: balance.id, version: balance.version, label: 'All of it', reason: 'Made-up: said on the phone.' })
+    const step = (await planOf(order.id)).steps.find((entry: Json) => entry.id === waived) as Json
+    expect((await refused('finance', 'POST', planUrl(order.id), { act: 'ASK_AGAIN', milestoneId: waived, version: step.version, dueDate: addDays(TODAY, 7), reason: 'Made-up: again.' }, 409)).issues[0].path).toBe('moneyPlan/ASKED_ALREADY')
+    expect(asked(await planOf(order.id))).toBe(order.grossAmount)
+  })
+})
+
 // ════ S2.3 — B-OM-014, 015: steps added, changed, removed, renamed, an opening undone; terms changed; hand steps kept ════
 describe('B-OM-014 the steps by hand', () => {
   it('add a step out of the balance, change it, rename it, remove it back into the balance: the sum is kept at each act', async () => {

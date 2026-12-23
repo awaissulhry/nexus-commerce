@@ -9,6 +9,7 @@ import { MATCH_CONFIDENCES, MATCH_REASONS } from '@nexus/factory-domain/payments
 import { WRITE_OFF_KINDS, WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LINE_VIEWS } from './reads'
+import { LINE_BESIDE } from '@nexus/factory-domain/payables/to-pay/rules'
 
 /**
  * The bank routes' contracts (B-W2b-393; FIN-130, FIN-132; design finance.bank). Every amount is marked money.price;
@@ -31,7 +32,8 @@ export const matchViewSchema = output({
   paymentId: id().nullable(),
   payment: output({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: id().nullable(),
-  supplierInvoice: output({ number: z.string(), status: z.string() }).nullable(),
+  /** `beside`: what the bank paid beside what the invoice asks. */
+  supplierInvoice: output({ number: z.string(), status: z.string(), beside: z.enum(LINE_BESIDE) }).nullable(),
   /** What accepting this suggestion now leaves: the leftover (OVERPAYMENT) or the invoice left short (UNDERPAYMENT). */
   difference: output({ kind: z.enum(WRITE_OFF_KINDS), amount: money.price(z.number().int()), writable: z.boolean(), refusal: output({ code: z.enum(WRITE_OFF_REFUSALS), words: z.string() }).nullable() }).nullable(),
   /** An item it names has nothing left to pay (paid meanwhile): it cannot be accepted; the next look removes it. */

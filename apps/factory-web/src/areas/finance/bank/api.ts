@@ -53,7 +53,7 @@ export const matchSchema = z.object({
   paymentId: z.string().nullable(),
   payment: z.object({ externalRef: z.string(), receivedOn: z.string(), status: z.string() }).nullable(),
   supplierInvoiceId: z.string().nullable(),
-  supplierInvoice: z.object({ number: z.string(), status: z.string() }).nullable(),
+  supplierInvoice: z.object({ number: z.string(), status: z.string(), beside: z.enum(['FITS', 'MORE', 'LESS']) }).nullable(),
   difference: z.object({ kind: z.enum(WRITE_OFF_KINDS), amount: amount(), writable: z.boolean(), refusal: z.object({ code: z.enum(WRITE_OFF_REFUSALS) }).nullable() }).nullable(),
   stale: z.boolean(),
   acceptedAt: z.string().nullable(),
@@ -179,7 +179,7 @@ export interface PeriodLockOverride {
   reason: string
 }
 
-export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride } = {}): Promise<Accepted> =>
+export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride; otherAmount?: boolean } = {}): Promise<Accepted> =>
   api.post(`/payments/bank/matches/${encodeURIComponent(match.id)}/accept`, { body: { version: match.version, ...extra }, schema: acceptedSchema, idempotencyKey: key() })
 
 export interface ChooseBody {

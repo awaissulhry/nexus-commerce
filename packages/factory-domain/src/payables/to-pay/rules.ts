@@ -47,6 +47,11 @@ export function toPayPartOf(state: ToPayState, dueDate: BusinessDate | null, wee
   return dueDate === null || dueDate <= weekEnds ? 'WEEK' : 'LATER'
 }
 
+/** What the bank paid beside what the invoice asks: the same (whole, or with its credit notes off), more, or less. */
+export const LINE_BESIDE = ['FITS', 'MORE', 'LESS'] as const
+export type LineBeside = (typeof LINE_BESIDE)[number]
+export const lineBeside = (paid: number, asks: { readonly transfer: number; readonly whole: number }): LineBeside => (bankFits(paid, asks) ? 'FITS' : paid > asks.whole ? 'MORE' : 'LESS')
+
 /**
  * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was paid already); WAITS_YES
  * (nobody said yes to it yet); AMOUNT (the bank moved another amount); NO_RIGHT (this person matches lines and does not pay suppliers).

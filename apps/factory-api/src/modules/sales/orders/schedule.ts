@@ -89,8 +89,13 @@ const stored = (row: MilestoneRow, paid: ReadonlyMap<string, number>, hand: Read
 // ── B-OM-015 (order money tab R1): the steps set by hand stay when the schedule is made again ──
 /** The steps a hand change of the money plan named (its `orders.planByHand` audit rows): "Set by hand", no column. */
 export async function handStepIdsOf(db: Reader, orderId: string): Promise<Set<string>> {
+  return new Set((await planMarksOf(db, orderId)).flatMap((mark) => mark.milestoneIds))
+}
+
+/** Every hand change of the order's money plan, as its audit rows say. */
+export async function planMarksOf(db: Reader, orderId: string): Promise<PlanByHandMark[]> {
   const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId, action: PLAN_BY_HAND_ACTION }, select: { after: true } })
-  return new Set(rows.flatMap((row) => planByHandMarkOf(row.after)?.milestoneIds ?? []))
+  return rows.flatMap((row) => planByHandMarkOf(row.after) ?? [])
 }
 // ── end B-OM-015 ──
 
@@ -233,14 +238,14 @@ export async function remakeScheduleInCommand(
   gross: number,
   revision: number | null,
   // B-OM-011 / B-OM-015: a hand change of the plan remakes it too (the deposit replaced, the terms changed), with its own note.
-  options: { readonly note?: string } = {},
+  options: { readonly note?: string; /** The steps the same command just set by hand: no audit row names them yet. */ readonly hand?: readonly string[] } = {},
 ) {
   const rows = await readMilestones(tools.tx, order.id)
   const requestIds = rows.flatMap((row) => (row.status === 'OPEN' && row.kind === 'BEFORE_SHIPPING' && row.depositRequestId ? [row.depositRequestId] : []))
   // Re-entrant: the amendment took these before the order's row; a request named since is locked here.
   await lockAll(tools.tx, tools.context, 'deposit', requestIds)
   const paid = await paidOnDeposits(tools.tx, requestIds)
-  const hand = await handStepIdsOf(tools.tx, order.id) // B-OM-015: an amendment, or new terms, keep the steps set by hand
+  const hand = new Set([...(await handStepIdsOf(tools.tx, order.id)), ...(options.hand ?? [])]) // B-OM-015: an amendment, or new terms, keep the steps set by hand
   const plan = remadeSchedule(
     rows.map((row) => stored(row, paid, hand)),
     { gross, instalments: await instalmentsOfOrder(tools.tx, order.paymentTermsId), promiseDate: dayOrNull(order.promiseDate) },
@@ -701,7 +706,7 @@ export async function waiveDeposit(
       const last = await tx.salesOrderMilestone.findFirst({ where: { orderId: order.id }, orderBy: { seq: 'desc' }, select: { seq: true } })
       const [added] = await insertSteps(tools, fresh, [{ seq: (last?.seq ?? 0) + 10, kind: 'ON_INVOICE', sharePct: sharePctOf(waived, fresh.grossAmount), amount: waived, dueDate: null, depositRequestId: null }])
       // Set by hand: an amendment shares the rest again and keeps this one.
-      tools.audit({ action: PLAN_BY_HAND_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { act: 'ADD_STEP', milestoneIds: [added!], depositRequestIds: [], replacements: [], steps: markMoney('price', [{ milestoneId: added!, kind: 'ON_INVOICE', status: 'OPEN', amount: waived }]) }, reason })
+      tools.audit({ action: PLAN_BY_HAND_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { act: 'ADD_STEP', milestoneIds: [added!], depositRequestIds: [], replacements: [], insteadOf: steps.map((entry) => entry.id), steps: markMoney('price', [{ milestoneId: added!, kind: 'ON_INVOICE', status: 'OPEN', amount: waived }]) }, reason })
     } else if (steps.length > 0) await remakeScheduleInCommand(tools, fresh, fresh.grossAmount, null, { note: 'An advance was waived: its money is asked with the steps that are left.' })
     return { milestoneIds: steps.map((entry) => entry.id), depositRequestId: waivedRequest }
   })

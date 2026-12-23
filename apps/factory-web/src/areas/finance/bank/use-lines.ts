@@ -7,7 +7,7 @@ import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type BankLine, type BankStatement, type LineCounts } from './api'
-import { acceptedPhrases, BANK_BAR, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
+import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
 import { MATCH_IDLE, type MatchState } from './view/MatchPanel'
@@ -170,6 +170,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     setMatch((state) => ({ ...state, busy: true, problems: null }))
     try {
       const answer = await acceptMatch(api, picked, {
+        ...(match.otherAmount && besideOf(picked) ? { otherAmount: true } : {}),
         ...(match.writeOff.on && picked.difference?.writable ? { writeOff: { reason: match.writeOff.reason, ...(match.writeOff.note.trim() ? { note: match.writeOff.note.trim() } : {}) } } : {}),
         ...(match.lockAsked && match.lockReason.trim() ? { periodLockOverride: { reason: match.lockReason.trim() } } : {}),
       })

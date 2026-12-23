@@ -563,6 +563,21 @@ describe("a supplier's invoice that the bank paid already", () => {
     expect(await back({ bankLine: true })).toMatchObject({ takenBack: true })
   })
 
+  it('another amount than the invoice asks is never taken without a word, and never among the sure ones; said so, the invoice stays to pay', async () => {
+    await ok('both', 'POST', '/payments/bank/statements', { fileId: await upload('due-fatture.csv', [CSV_HEADER, `${dmy(YESTERDAY)};${dmy(YESTERDAY)};-624,03;Pagamento fatture 2026/0412 e 2026/0415;Seed Supplier;;T-TWO-1`].join('\n')), bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const [line] = await admin<{ id: string }>(`SELECT id FROM "BankLine" WHERE "bankReference" = 'T-TWO-1'`)
+    const [suggestion] = ((await ok('both', 'GET', `/payments/bank/lines/${line!.id}`)).line.suggestions as Json[]).filter((match) => match.supplierInvoiceId === invoiceId())
+    expect(suggestion).toMatchObject({ confidence: expect.not.stringMatching('HIGH'), supplierInvoice: { beside: 'MORE' } })
+    const accept = (over: Json = {}) => [`/payments/bank/matches/${suggestion!.id}/accept`, { version: suggestion!.version, ...over }] as const
+    expect((await refused('both', 'POST', ...accept(), 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    expect((await refused('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: [{ matchId: suggestion!.id, version: suggestion!.version }] }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    expect((await refused('both', 'POST', `/payments/bank/lines/${line!.id}/match`, { partyId: suggestion!.partyId, supplierInvoiceId: invoiceId() }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
+    const said = await ok('both', 'POST', ...accept({ otherAmount: true }))
+    expect(said).toMatchObject({ supplierInvoice: 'AMOUNT' })
+    expect(await invoice()).toMatchObject({ status: 'APPROVED' })
+    expect(await ok('both', 'POST', `/payments/bank/matches/${suggestion!.id}/reverse`, { version: said.version, reason: 'Made-up: two invoices' })).toMatchObject({ unpaid: false })
+  })
+
   it('"accept all": three customers and two suppliers in one press; nothing of it is left to pay, and one way back brings all of it back', async () => {
     const second = newId()
     await admin('ALTER TABLE "SupplierInvoice" DISABLE TRIGGER USER')
