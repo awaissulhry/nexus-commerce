@@ -356,7 +356,7 @@ export function documentTitle(document: Pick<ShipmentDocument, 'kind' | 'number'
   const details = `${style ? `, ${style}` : ''}${document.language ? ` (${document.language})` : ''}`
   switch (document.kind) {
     case 'DDT':
-      return `DDT ${document.number ?? ''}`.trim()
+      return `${locale === 'it' ? 'DDT' : 'Delivery note'} ${document.number ?? ''}`.trim()
     case 'PACKING_LIST':
       return `${locale === 'it' ? 'Distinta colli' : 'Packing list'} ${document.number ?? ''}`.trim()
     case 'DECLARATION_OF_CONFORMITY':
