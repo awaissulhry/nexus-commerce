@@ -25,6 +25,7 @@ function linkQuote(overrides: Omit<Partial<LinkQuote>, 'quote'> & { quote?: Part
       { action: 'decline', typedName: 'optional', email: false, noWithdrawal: false },
     ],
     acceptance: null,
+    orderConfirmed: false,
     deposit: null,
     expiresAt: '2026-12-12T22:59:59.000Z',
     privacy: { url: 'https://factory.example.com/privacy/0190f0e2-1111-7000-8000-000000000001', retention: '' },
@@ -89,6 +90,7 @@ const ACCEPTED = linkQuote({
   state: 'ACCEPTED',
   answers: [],
   acceptance: { signerName: 'Anna Esempio', acceptedAt: '2026-10-30T16:20:00.000Z', documentSha256: SHA, termsVersion: '2026-1' },
+  orderConfirmed: true,
   deposit: {
     id: '0190f0e2-9999-7000-8000-600000000001',
     kind: 'ACCONTO',

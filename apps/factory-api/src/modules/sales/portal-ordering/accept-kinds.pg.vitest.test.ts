@@ -463,9 +463,12 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     const asOrder = await thrown(confirmRequest(office(), id, { version: tailored.request.version, as: 'ORDER', map }))
     expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER', 'override/PO_NUMBER_REQUIRED'] })
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version: tailored.request.version })
-    const confirmed = await confirmRequest(office(), id, { version: tailored.request.version, as: 'QUOTE', map })
+    const promised = daysOn(75)
+    const confirmed = await confirmRequest(office(), id, { version: tailored.request.version, as: 'QUOTE', map, promiseDate: promised })
     const number = confirmed.request.number!
     expect(confirmed.made).toMatchObject({ as: 'QUOTE', salesOrderId: null, quoteId: expect.any(String) })
+    // The day typed in the window is the day the offer promises, not the one the customer wanted.
+    expect(await admin(`SELECT "promiseDate"::text AS day FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ day: promised }])
     expect(confirmed.request).toMatchObject({ status: 'ACCEPTED', quote: { id: confirmed.made.quoteId }, salesOrder: null })
     const [quote] = await admin<{ internalNote: string | null }>('SELECT "internalNote" FROM "Quote" WHERE id = $1', [confirmed.made.quoteId])
     expect(quote).toEqual({ internalNote: `Customer's note (order request ${number}): ${note} · Wanted by ${wanted}` })

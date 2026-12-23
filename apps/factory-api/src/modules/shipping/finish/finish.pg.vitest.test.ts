@@ -284,6 +284,15 @@ describe('what the Shipping page reads of a packed shipment', () => {
     } finally {
       await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
     }
+    // An extra deposit asked after a change has no step of its own: its open request is said all the same.
+    const extra = newId()
+    await w.force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status, version, "createdAt", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, 'ACCONTO', 'EUR', 4321, current_date + 7, 'NONE', 'made-up-rule', 'OPEN', 1, now(), now() FROM "SalesOrder" o WHERE o.id = $2`, [extra, w.orders.alpha2])
+    try {
+      const next = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      expect((await get('warehouse', path(next.id, 'finish'))).body).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [expect.any(String)] })
+    } finally {
+      await w.force(`DELETE FROM "DepositRequest" WHERE id = $1`, [extra])
+    }
   })
 
   it('what is open about the price is asked at the same moment: said before the press, passed with it, kept in the history; never a stop', async () => {

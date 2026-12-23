@@ -173,6 +173,9 @@ async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null
     payload: { versionId: quote.current.id, typedName: 'Anna Finta', email: 'buyer.p1@example.com' },
   })
   expect(accepted.statusCode, accepted.body).toBe(200)
+  // The customer's page says "confirmed" exactly when the order made of the yes is.
+  const [made] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE "quoteVersionId" = $1`, [quote.current.id])
+  expect(accepted.json().orderConfirmed, made?.status ?? 'no order').toBe(made !== undefined && made.status !== 'PENDING_APPROVAL')
   return { quoteId: quote.id, versionId: quote.current.id, number: quote.number }
 }
 
