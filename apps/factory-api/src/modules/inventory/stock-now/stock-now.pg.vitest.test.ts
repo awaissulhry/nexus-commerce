@@ -931,7 +931,16 @@ describe('what a customer gives of a thing we keep without lots', { timeout: 120
 describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
   it('ours is given while theirs lies elsewhere or is on hold, by the tablet and by the office; a reservation counts theirs for nobody else', async () => {
     const [mine] = await admin<{ party: string; code: string }>(`SELECT w."partyId" AS party, i.code FROM "WorkOrder" w, "Item" i WHERE w.id = $1 AND i.id = $2`, [A.workOrder, ZIP])
-    const [other] = await admin<{ party: string }>(`SELECT id AS party FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY code LIMIT 1`, [A.tenant, mine!.party])
+    // Three customers: whose work it is, one who gives something too, and whose order keeps ours (the small world has one buyer: its other
+    // order is a third one's for this test).
+    const [other, third] = await admin<{ party: string }>(`SELECT id AS party FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY code LIMIT 2`, [A.tenant, mine!.party])
+    const [line] = await admin<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."tenantId" = $1 AND o.id <> $2 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION') AND l."companyId" = $3 AND (l."siteId" IS NULL OR l."siteId" = $4) ORDER BY o.number LIMIT 1`, [A.tenant, order, A.companyA, A.siteA1])
+    const buyer = async (party: string) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "SalesOrderLine" SET "partyId" = $2 WHERE id = $1`, [line!.id, party])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await buyer(third!.party)
     const [B1, A3] = [newId(), newId()]
     for (const [id, code] of [[B1, 'B9-1'], [A3, 'B9-3']]) await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, $5, 'a made-up shelf', 'BIN')`, [id, A.tenant, A.companyA, A.siteA1, code])
     await adjust(A3, '100')
@@ -951,10 +960,9 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
       const { stops: all } = await ok('floor', 'GET', `/inventory/pick-lists/work-orders/${A.workOrder}`)
       return (all as Json[]).filter((stop) => stop.itemId === ZIP).map((stop) => [stop.lotCode, Number(stop.quantity)])
     }
-    const [first, ...rest] = await stops()
-    expect(first).toEqual([five.code, 5])
-    expect(rest.length).toBeGreaterThan(0)
-    expect(rest.every(([lot]) => lot === null)).toBe(true)
+    const all = await stops()
+    expect(all.filter(([lot]) => lot !== null)).toEqual([[five.code, 5]])
+    expect(all.reduce((sum, [, quantity]) => sum + Number(quantity), 0)).toBe(7)
 
     const lotOf = async (moveId: string) => (await admin<{ lot: string | null; q: string }>(`SELECT "lotId" AS lot, "baseQuantity"::float8::text AS q FROM "StockMove" WHERE id = $1`, [moveId]))[0]!
     const tablet = async (body: Json) => {
@@ -976,7 +984,7 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     const hold = newId()
     await admin(
       `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "placedById", "createdById", number)
-       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], (SELECT code FROM "ReasonCode" WHERE "tenantId" = $2 AND kind = 'QUALITY_HOLD' ORDER BY code LIMIT 1), 'A made-up hold.', now(), $6, $6, 'HLD-T-' || gen_random_uuid()`,
+       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A made-up hold.', now(), $6, $6, 'HLD-T-' || gen_random_uuid()`,
       [hold, A.tenant, A.companyA, A.siteA1, five.id, A.actor],
     )
     expect((await stops()).every(([lot]) => lot === null)).toBe(true)
@@ -984,14 +992,16 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     const given = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '7' })
     expect((await lotOf(given.actId)).lot).toBeNull()
     await back(given.actId)
-    await admin(`UPDATE "QualityHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseNote" = 'Made-up.' WHERE id = $1`, [hold, A.actor])
+    // Good again (the made-up row goes; a real one is released with a signature).
+    await admin('SET session_replication_role = replica')
+    await admin(`DELETE FROM "QualityHold" WHERE id = $1`, [hold])
+    await admin('SET session_replication_role = DEFAULT')
 
     // What another customer gives is not free for us: the number of what can be kept is ours alone.
     const free = async () => Number((await ok('warehouse', 'GET', `/inventory/reservations/availability?siteId=${A.siteA1}&itemId=${ZIP}`)).figures.available)
     const ours = await free()
     await come(other!.party, '20')
     expect(await free()).toBe(ours)
-    const [line] = await admin<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."tenantId" = $1 AND o.id <> $2 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION') AND l."companyId" = $3 AND (l."siteId" IS NULL OR l."siteId" = $4) ORDER BY o.number LIMIT 1`, [A.tenant, order, A.companyA, A.siteA1])
     const keep = (quantity: string, over: Json = {}) => ({ siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ itemId: ZIP, quantity, ...over }] })
     await refused('receiver', 'POST', '/inventory/reservations', keep(String(ours + 1)), 409)
     // Another customer's lot, named: nobody knows it here.
@@ -1003,6 +1013,7 @@ describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
     const own = await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '6' }, 409)
     expect(Number(own.facts.free)).toBe(5)
     await ok('receiver', 'POST', '/inventory/reservations/release', { reservations: kept.reservations.map((row: Json) => ({ id: row.id, version: row.version })), reason: 'Made-up.' }, 200)
+    await buyer(mine!.party)
   })
 })
 
