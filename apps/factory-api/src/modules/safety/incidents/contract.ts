@@ -230,8 +230,10 @@ export const hurtCallsContract = defineContract({
           site: ref,
           calledAt: z.string(),
           closedAt: z.string().nullable(),
-          /** Nobody closed it: the system did, when its person called anew. */
-          closedByNobody: z.boolean(),
+          /** Nobody closed it, and no phone rings for it any more: first it is closed here. */
+          stillOpen: z.boolean(),
+          /** They called twice for one person, and took the last call back. */
+          calledTwice: z.boolean(),
           calledOff: z.boolean(),
           /** The caller took it back when somebody stood there already. */
           takenBack: z.boolean(),
@@ -257,6 +259,7 @@ export const hurtCallsContract = defineContract({
 })
 const callParams = input({ callId: id() })
 export const noReportContract = defineContract({ params: callParams, body: input({ reason: z.enum(NO_REPORT_REASONS) }), response: { 200: output({ callId: id(), reason: z.enum(NO_REPORT_REASONS), replayed: z.boolean() }) } })
+export const closeForgottenContract = defineContract({ params: callParams, response: { 200: output({ callId: id(), closed: z.boolean(), replayed: z.boolean() }) } })
 export const noReportBackContract = defineContract({ params: callParams, response: { 200: output({ callId: id(), waits: z.boolean(), replayed: z.boolean() }) } })
 
 /** The tablet's report: kind, where, optional words and people; or without a name (a near miss or a hazard, nobody named). */

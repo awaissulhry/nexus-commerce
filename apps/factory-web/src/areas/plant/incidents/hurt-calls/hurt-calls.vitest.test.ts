@@ -24,7 +24,8 @@ const call: HurtCall = {
   dueAt: '2026-12-02T09:42:00.000Z',
   law: 'DPR 1124/1965 art. 53',
   callerKnown: true,
-  closedByNobody: false,
+  stillOpen: false,
+  calledTwice: false,
   calledOff: false,
   takenBack: false,
   canOpen: false,
@@ -53,8 +54,12 @@ describe('the calls for a hurt person without a report', () => {
     const html = draw()
     expect(html).toMatch(/Came: Sara Seed \d\d:43 \(there \d\d:45\), somebody of the floor \d\d:44/)
     expect(html).not.toContain('Omar Seed')
-    expect(html).not.toContain('Nobody closed it')
-    expect(draw({ closedByNobody: true, came: [] })).toContain('Nobody closed it')
+    expect(html).not.toMatch(/nobody closed it|Called twice/)
+    // Nobody closed it: first that, and no report of a call that is still open.
+    const open = draw({ stillOpen: true, came: [] })
+    for (const words of ['Still open: nobody closed it', 'It is over: close the call']) expect(open).toContain(words)
+    expect(open).not.toMatch(/Make the report…|No report…|It is INC/)
+    expect(draw({ calledTwice: true })).toContain('Called twice, then taken back')
     expect(draw({ calledOff: true })).toContain('Somebody else closed it as a mistake')
     expect(draw({})).not.toContain('as a mistake')
   })

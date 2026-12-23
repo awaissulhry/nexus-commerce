@@ -3,7 +3,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
 import { isPerPersonCode, maybeShown, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
-import { hereSince } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
@@ -259,8 +259,9 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const hears = (row: CallRow) => heard.get(row.id)?.workerIds.includes(context.actorId) ?? false
     // A person hurt stays with everybody who hears it until it is solved, whoever comes; every other call is with the one who took it.
     const open = rows.filter((row) => (!answers || row.perPerson || mayCall(context, PRODUCTION_CALLS_ANSWER, row)) && (row.perPerson ? comes(row) || hears(row) : row.status === 'ON_THE_WAY' ? comes(row) : hears(row)))
-    // An open call for a person hurt stands before one that is over.
-    const mine = [...open.filter((row) => row.perPerson), ...closed, ...open.filter((row) => !row.perPerson)]
+    // An open call for a person hurt stands before one that is over, and both before one of long ago that nobody closed: nothing hides the call of now.
+    const old = (row: CallRow) => row.perPerson && isOldCall(row, row.comers, now)
+    const mine = [...open.filter((row) => row.perPerson && !old(row)), ...closed, ...open.filter(old), ...open.filter((row) => !row.perPerson)]
     if (mine.length === 0) return { calls: [] }
     const words = await codeWordsOf(db, mine.map((row) => row.type.code))
     // The place in the language of who goes there.

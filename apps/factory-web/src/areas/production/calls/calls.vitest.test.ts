@@ -405,18 +405,10 @@ describe('every design case draws in both languages with no key left on screen',
     }
   })
 
-  it('a call that gave way to one from another place says so, and "I am here" is never sent by the button alone', () => {
-    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 5, 8, minutes)).toISOString()
-    const led = { recordType: 'HelpCall', recordId: 'new' }
-    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: null, cancelledAt: at(20) })).toBe(true)
-    // Somebody came late: it was alive when they moved.
-    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: at(25), cancelledAt: at(40) })).toBe(true)
-    // An old one that nobody had closed leads to the next call too, and still says that nobody closed it.
-    expect(isMoved({ outcome: led, aliveAt: at(0), onTheWayAt: null, cancelledAt: at(31) })).toBe(false)
-    expect(isMoved({ outcome: { recordType: 'Task', recordId: 'x' }, aliveAt: null, onTheWayAt: null, cancelledAt: null })).toBe(false)
-    expect(isMoved({ outcome: null, aliveAt: null, onTheWayAt: null, cancelledAt: null })).toBe(false)
+  it('a call that is about the same person as another one says so, and "I am here" is never sent by the button alone', () => {
+    expect([isMoved({ outcome: { recordType: 'HelpCall', recordId: 'new' } }), isMoved({ outcome: { recordType: 'Task', recordId: 'x' } }), isMoved({ outcome: null })]).toEqual([true, false, false])
     const pill = (moved: boolean) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['help-calls', 'ds-words']) }, createElement(StatusPill, { status: 'CANCELLED', lapsed: true, moved })))
-    expect(pill(true)).toContain('Called again from another place')
+    expect(pill(true)).toContain('The same person as another call')
     expect(pill(false)).toContain('Not closed by anybody')
     const detail = readFileSync(new URL('./view/CallDetail.tsx', import.meta.url), 'utf8')
     expect(detail).toContain("onDialog?.({ kind: 'here', id: call.id })")

@@ -1,16 +1,17 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
-import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
+import { isOpenCall, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, takenBackWithHelp, type ClosedCall, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
-import { lifeOf, wasAliveAtItsEnd, type Comer, type HurtCall } from '@nexus/factory-domain/production/calls/ring'
+import { isForgotten, SHIFT_MS, type Comer, type HurtCall } from '@nexus/factory-domain/production/calls/ring'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { command, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
 import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { stepInCommand } from '../../production/calls/station'
 import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from './access'
 
 /**
@@ -21,8 +22,12 @@ import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from '.
  *   POST /safety/incidents/:incidentId/from-call {callId}   it is that report: somebody made it from the tablet (null: no, it is not)
  *   POST /safety/incidents/calls/:callId/no-report {reason} no report, and why: one of four choices, never free words
  *   POST /safety/incidents/calls/:callId/no-report/take-back
+ *   POST /safety/incidents/calls/:callId/close              one that nobody closed
  *   GET  /safety/incidents/calls                            what waits, the oldest first: when, where, until when; never a name, never a word
  *                                                           of the call
+ *
+ * A call that nobody closed is not over, and still a question: once no phone rings for it any more (a shift without a sign of life) it stands on the list
+ * too, with the same bells, and one press closes it first (POST /safety/incidents/calls/:callId/close); then it asks as every other one.
  *
  * "Why not" is an audit row of the call (as other decisions here), so it stays for good and says who. The bells are timers of the call
  * (now, four hours before the time, at the time), taken away by each of the three presses.
@@ -43,20 +48,19 @@ const NEAR_MS = 12 * 3_600_000
 /** Over for the floor, and still a question for safety (factory-domain asksForReport). One whose health was erased after its term asks nothing any more. */
 const OVER = { healthErasedAt: null, status: { in: ['SOLVED' as const, 'CANCELLED' as const] } }
 /**
- * The newer call that took this one's place (production/calls/station.ts). It goes on with it, and asks for the one report, when the person called
- * again from another place while this one was alive. An old one leads to it as well, but it asks for a report of its own: nobody had closed it, and
- * the new call may be another accident, days later.
+ * The call that is about the same person hurt: whoever called said so (production/calls/same.ts), so the two are one accident and ask for one report,
+ * whatever their age. Nothing else ever links two calls.
  */
 const LEADS_TO = 'HelpCall'
 /** Who came to a call and did not take it back. */
 const CAME: Prisma.HelpCallComerWhereInput = { OR: [{ ended: null }, { ended: 'CLOSED' }] }
-/** What says whether a closed call was alive at its end. */
+/** What says whether a call goes on in another one, and when it showed the last sign of life. */
 const LIFE = {
   outcomeRecordType: true, status: true, sentAt: true, createdAt: true, seenAt: true, pressedAgainAt: true, rungAt: true, onTheWayAt: true, cancelledAt: true,
   comers: { where: CAME, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } },
 } as const satisfies Prisma.HelpCallSelect
 type Life = HurtCall & { readonly outcomeRecordType: string | null; readonly onTheWayAt: Date | null; readonly cancelledAt: Date | null; readonly comers: readonly Comer[] }
-const goesOn = (call: Life): boolean => call.outcomeRecordType === LEADS_TO && wasAliveAtItsEnd({ aliveAt: lifeOf(call, call.comers), onTheWayAt: call.onTheWayAt, closedAt: call.cancelledAt })
+const goesOn = (call: Pick<Life, 'outcomeRecordType'>): boolean => call.outcomeRecordType === LEADS_TO
 type Ended = Life & { readonly id: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null }
 /** What went before the end of these calls, by the last call of each accident: somebody stood there; the person had called before. */
 interface Before {
@@ -159,14 +163,15 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
   return caller.withClient(async (db) => {
     const sites = (await db.site.findMany({ where: { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.siteId ? { id: query.siteId } : {}) }, select: { id: true, code: true, name: true, companyId: true, address: true, company: { select: { country: true } } } })).filter((site) => may(context, SAFETY_INCIDENTS_VIEW, { companyId: site.companyId, siteId: site.id }))
     if (sites.length === 0) return { calls: [], more: false }
+    const now = new Date()
     const rows = await db.helpCall.findMany({
-      where: { siteId: { in: sites.map((site) => site.id) }, type: { code: SAFETY_CODE }, incident: null, ...OVER },
+      where: { siteId: { in: sites.map((site) => site.id) }, type: { code: SAFETY_CODE }, OR: [{ incident: null, ...OVER }, openSince(now)] },
       select: CALL_SELECT,
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     })
     const answered = await noReportsOf(db, rows.map((row) => row.id))
     const before = await beforeEndOf(db, rows.filter((row) => row.status === 'CANCELLED'))
-    const waiting = rows.filter((row) => isOver(row, before) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
+    const waiting = rows.filter((row) => (isOpenCall(row.status) ? isForgotten(row, row.comers, now) : isOver(row, before) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS'))
     const page = waiting.slice(0, HURT_CALLS_SHOWN)
     const accidents = await accidentsOf(db, page)
     const since = (row: { readonly id: string }) => accidents.get(row.id)!.since
@@ -184,8 +189,10 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           site: { id: site.id, code: site.code, name: site.name },
           calledAt: since(row).toISOString(),
           closedAt: (row.solvedAt ?? row.cancelledAt)?.toISOString() ?? null,
-          /** Nobody closed it: the system did. Even more a reason to ask what happened. */
-          closedByNobody: row.lapsedAt !== null,
+          /** Nobody closed it, and no phone rings for it any more: first it is closed here. */
+          stillOpen: isOpenCall(row.status),
+          /** They called twice for one person, and took the last call back. */
+          calledTwice: row.status === 'CANCELLED' && before.calledTwice.has(row.id) && !calledOffByAnother(closing(row, before)),
           /** Somebody else than the caller said that it was a mistake: ask before you believe it. */
           calledOff: calledOffByAnother(closing(row, before)),
           /** The caller took it back when somebody stood there already. */
@@ -207,6 +214,9 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
     }
   })
 }
+
+/** The open calls that may be forgotten: sent longer ago than a shift. */
+const openSince = (now: Date) => ({ healthErasedAt: null, status: { in: [...OPEN_CALL_STATUSES] }, sentAt: { lt: new Date(now.getTime() - SHIFT_MS) } }) satisfies Prisma.HelpCallWhereInput
 
 /** The call of a hurt person at this place, its row locked so that two people never make two reports of it. */
 export async function lockHurtCall(tx: CommandTx, callId: string, siteId?: string) {
@@ -259,6 +269,47 @@ export async function noReportOfCall(caller: CommandCaller, callId: string, body
   return { ...result, replayed }
 }
 
+/** Nobody closed this call, and no phone rings for it any more: the safety people close it, once they know how it went. Then it asks for its report. */
+export async function closeForgotten(caller: CommandCaller, callId: string, idempotencyKey?: string) {
+  await placeOfCall(caller, callId)
+  const context = officeOf(caller)
+  const { result, replayed } = await command(caller, { name: 'safety.closeForgottenCall', idempotencyKey, input: { callId } }, async (tools) => {
+    const call = await lockHurtCall(tools.tx, callId)
+    // One that still rings is closed by who is there, never from a desk.
+    if (isOpenCall(call.status) && !isForgotten(call, call.comers, tools.now)) refuse(refusalOf('CALL_OPEN'))
+    if (isOpenCall(call.status)) await stepInCommand(tools, callId, 'SOLVED', { at: tools.now, takerId: context.actorId, actor: 'RESPONDER' })
+    return { callId, closed: true }
+  })
+  return { ...result, replayed }
+}
+
+/**
+ * The bells of the calls that became forgotten a moment ago (the minute's cron of the calls: production/calls/escalation.ts): the same as when a call
+ * is closed, once for each call.
+ */
+export async function ringForgotten(caller: CommandCaller, settings: CommandSettings, onError: (error: unknown, callId: string) => void): Promise<number> {
+  const now = settings.clock.now()
+  const [rows, rung] = await caller.withClient(async (db) => {
+    const open = await db.helpCall.findMany({ where: { ...openSince(now), type: { code: SAFETY_CODE } }, select: CALL_SELECT, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 200 })
+    const timers = open.length === 0 ? [] : await db.dueTimer.findMany({ where: { recordType: TIMER_RECORD, recordId: { in: open.map((row) => row.id) } }, distinct: ['recordId'], select: { recordId: true } })
+    return [open, new Set(timers.map((timer) => timer.recordId))] as const
+  })
+  let count = 0
+  for (const call of rows.filter((row) => !rung.has(row.id) && isForgotten(row, row.comers, now))) {
+    try {
+      await runCommand(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call-open:${call.id}`, input: { callId: call.id } }, async (tools) => {
+        const again = await lockHurtCall(tools.tx, call.id)
+        if (isForgotten(again, again.comers, tools.now)) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
+        return { callId: call.id }
+      }, settings)
+      count++
+    } catch (error) {
+      onError(error, call.id)
+    }
+  }
+  return count
+}
+
 /** The way back: the call waits again. */
 export async function takeBackNoReport(caller: CommandCaller, callId: string, idempotencyKey?: string) {
   const place = await placeOfCall(caller, callId)
@@ -285,7 +336,9 @@ export async function hurtCallClosed(caller: CommandCaller, payload: { readonly 
   const { call } = found
   await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
     const again = await lockHurtCall(tools.tx, call.id)
-    if (!again.incident) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
+    // One that nobody had closed has its bells already.
+    const rings = await tools.tx.dueTimer.findFirst({ where: { recordType: TIMER_RECORD, recordId: call.id }, select: { id: true } })
+    if (!again.incident && !rings) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
     return { callId: call.id }
   })
   return true
