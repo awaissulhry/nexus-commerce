@@ -447,7 +447,7 @@ describe('owr-s4-14b — the Overview as the design (C4)', () => {
   })
   it('Product facts: the design\'s grid with MATERIALS for every reader (Sam too); no "Read only" sentence', () => {
     for (const role of ['owner', 'sales'] as const) {
-      const html = renderView(StyleDesign, recordModel(role, { leathers: { status: 'ready', value: { styleId: 's', version: 1, groupId: null, groupCode: null, own: true, mainItemId: null, leathers: [{ valueId: 'v1', itemId: null, code: 'KAN', name: 'Kangaroo', nameI18n: null, main: true }, { valueId: 'v2', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], mainMaterial: ['Kangaroo', 'Cowhide'], choices: [], mayChange: false, held: null } } }), 'en')
+      const html = renderView(StyleDesign, recordModel(role, { leathers: { status: 'ready', value: { styleId: 's', version: 1, groupId: null, groupCode: null, own: true, mainItemId: null, notInList: [], leathers: [{ valueId: 'v1', itemId: null, code: 'KAN', name: 'Kangaroo', nameI18n: null, main: true }, { valueId: 'v2', itemId: null, code: 'COW', name: 'Cowhide', nameI18n: null, main: false }], mainMaterial: ['Kangaroo', 'Cowhide'], choices: [], mayChange: false, held: null } } }), 'en')
       const card = /<section id="pd-facts"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
       expect(card, role).toContain('fw-pd-kv')
       expect(textOf(card), role).toContain('Kangaroo · Cowhide')
