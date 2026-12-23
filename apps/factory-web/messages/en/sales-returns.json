@@ -1207,5 +1207,10 @@
       "FACTORY": "Ours, {day}"
     },
     "failedWhole": "The photos of the whole return could not be read. Load the page again before you answer."
+  },
+  "runs": {
+    "REPAIR": "The repair still runs.",
+    "CREDIT_NOTE": "The credit note is not out yet.",
+    "REPLACEMENT": "The new garment has not left yet."
   }
 }

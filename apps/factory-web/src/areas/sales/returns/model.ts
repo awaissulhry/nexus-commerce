@@ -358,7 +358,7 @@ export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarning
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 
 /** The button of each turn (factory-domain sales/repairs/turn, which the rows of Today ask too). */
-const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
+const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { RECEIVE: 'receive', ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
 /** Nobody of ours acts now: the button says what the page waits for, and why it is held. */
 const WAITING_ACT: Partial<Record<RepairStage, RepairAction>> = { AWAITING_GOODS: 'receive', RECEIVED: 'approve', ESTIMATED: 'approve', APPROVED: 'startRepair', IN_REPAIR: 'finishRepair' }
 

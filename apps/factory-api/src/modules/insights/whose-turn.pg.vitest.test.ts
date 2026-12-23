@@ -26,7 +26,7 @@ const put = (table: string, id: string, set: string) => admin(`DO $$ BEGIN SET L
 const ROLES = ['owner', 'sales', 'production_manager', 'warehouse', 'quality_inspector', 'finance'] as const
 type Who = (typeof ROLES)[number]
 /** Who of the office has a row of this record on Today, and in which state. */
-async function turns(kind: 'RETURN_TURN' | 'REPAIR_TURN', recordId: string, parties: 'all' | string[] = 'all'): Promise<Partial<Record<Who, string[]>>> {
+async function turns(kind: 'RETURN_TURN' | 'REPAIR_TURN' | 'NOTE_MISSING', recordId: string, parties: 'all' | string[] = 'all'): Promise<Partial<Record<Who, string[]>>> {
   const out: Partial<Record<Who, string[]>> = {}
   for (const role of ROLES) {
     const actor = { audience: 'office' as const, tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf(role)!.permissions, ...templateOf(role)!.grains.map(grainPermission)] as Permission[], companies: 'all' as const, sites: 'all' as const, parties }] }
@@ -92,6 +92,13 @@ describe('a repair', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const here = () => turns('REPAIR_TURN', seed.repairId)
 
   it('goes from hand to hand: the work order, the floor, the check, the way back', async () => {
+    // Nobody said that it came, and the floor sews it already.
+    const [first] = await admin<{ id: string }>('SELECT id FROM "WorkOrder" WHERE "tenantId" = $1 ORDER BY id LIMIT 1', [T])
+    await repair(`stage = 'AWAITING_GOODS', "receivedAt" = NULL, "workOrderId" = '${first!.id}'`)
+    await order(first!.id, 'IN_PROGRESS')
+    await put('WorkOrder', first!.id, `"updatedAt" = now() - interval '1 hour'`)
+    expect(await here()).toEqual({ owner: ['RECEIVE'], warehouse: ['RECEIVE'] })
+    await repair(`stage = 'RECEIVED', "receivedAt" = now(), "workOrderId" = NULL`)
     // Nobody agreed on it yet: its estimate is a price, so only who sees prices is called (the page lets the others ask them).
     await repair('"returnLineId" = NULL')
     expect(await here()).toEqual({ owner: ['ESTIMATE'] })
@@ -138,6 +145,24 @@ describe('a repair', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await here()).toEqual({ owner: ['SEND'], warehouse: ['SEND'] })
     expect(await turns('REPAIR_TURN', seed.repairId, [newId()])).toEqual({})
     await repair(`stage = 'SHIPPED', "shippedAt" = now()`)
+    expect(await here()).toEqual({})
+  })
+})
+
+describe('packed goods without their delivery note', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('stand with who writes it from the last box to the note; not when they travel without one', async () => {
+    const [shipment] = await admin<{ id: string }>(`SELECT s.id FROM "Shipment" s JOIN "Ddt" d ON d."shipmentId" = s.id WHERE s."tenantId" = $1 ORDER BY s.id LIMIT 1`, [T])
+    const id = shipment!.id
+    const here = () => turns('NOTE_MISSING', id)
+    await put('Shipment', id, `status = 'PACKED', "shippedAt" = NULL, "deliveredAt" = NULL`)
+    expect(await here()).toEqual({})
+    // Its note is annulled: it needs a new one.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "DdtCancellation" (id, "tenantId", "siteId", "partyId", "ddtId", reason, "cancelledAt") SELECT gen_random_uuid(), d."tenantId", d."siteId", d."partyId", d.id, 'The wrong weight.', now() FROM "Ddt" d WHERE d."shipmentId" = '${id}' AND NOT EXISTS (SELECT 1 FROM "DdtCancellation" c WHERE c."ddtId" = d.id); END $$`)
+    expect(await here()).toEqual({ owner: ['PACKED'], warehouse: ['PACKED'] })
+    expect(await turns('NOTE_MISSING', id, [newId()])).toEqual({})
+    await put('Shipment', id, `"ddtRequired" = false`)
+    expect(await here()).toEqual({})
+    await put('Shipment', id, `"ddtRequired" = true, status = 'DRAFT'`)
     expect(await here()).toEqual({})
   })
 })

@@ -7,6 +7,8 @@ const order = (status: string) => ({ workOrder: { status } })
 describe('whose turn it is with a repair', () => {
   it('from the garment on the table to the floor: the estimate, the work order, its release, then the floor sews', () => {
     expect([turn({ stage: 'AWAITING_GOODS' }), turn({}), turn({ estimate: 'DRAFT', agreed: true })]).toEqual([null, 'ESTIMATE', 'ESTIMATE'])
+    // The floor sews it already, so it is here: somebody says so.
+    expect([turn({ stage: 'AWAITING_GOODS', ...order('RELEASED') }), turn({ stage: 'AWAITING_GOODS', ...order('IN_PROGRESS') }), turn({ stage: 'AWAITING_GOODS', ...order('COMPLETED') })]).toEqual([null, 'RECEIVE', 'RECEIVE'])
     // Said on a return, or asked by a fitting: no estimate is waited for.
     expect([turn({ agreed: true }), turn({ stage: 'APPROVED' }), turn({ estimate: 'ACCEPTED' })]).toEqual(['MAKE_ORDER', 'MAKE_ORDER', 'MAKE_ORDER'])
     // The customer has it; they said no.

@@ -1207,5 +1207,10 @@
       "FACTORY": "Nostra, {day}"
     },
     "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
+  },
+  "runs": {
+    "REPAIR": "La riparazione è ancora in corso.",
+    "CREDIT_NOTE": "La nota di credito non è ancora uscita.",
+    "REPLACEMENT": "Il capo nuovo non è ancora partito."
   }
 }

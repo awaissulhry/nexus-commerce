@@ -157,6 +157,8 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).
+          // No button, and why: what was decided still runs somewhere else.
+          meta: next === null && !asked && rma.stillRuns.length > 0 && rma.status === 'INSPECTED' ? <span className="fw-q-hint">{rma.stillRuns.map((run) => t(`runs.${run}`)).join(' ')}</span> : undefined,
           primary: asked ? (
             // owr-buildc-ns8: while the customer's ask waits for our yes, the band's ONE primary is Authorise (Receive goods follows it).
             <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
