@@ -250,7 +250,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken'
+type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1891,6 +1891,39 @@ describe('the labels of what leaves: each basket and each shipment answers for i
     await stepped(inspector1)
     await say({ shipmentId: boxed[0], quantity: 3 })
     expect(await both()).toMatchObject([{ total: 0, toLook: 0 }, { total: 3, toLook: 0 }])
+  })
+
+  it('checked with the whole order: the labels printed for one box stay for it when the other box leaves bare', async () => {
+    await addLot('WHOLE', ['H-whole'])
+    await sewnOrder('whole', await salesOrderLine(18, 'SO-WHOLE'), 8, 'H-whole', { bundleSize: 8 })
+    const [basket] = BASKETS.whole as [Json]
+    await printerIs('PAUSED')
+    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.whole.id, lotSize: 8, sampleSize: 2, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', notMakerStatement: true, checklist: POINTS.map((code) => ({ code, ok: true })) })
+    await as(inspector1.browser, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cellOf('whole'), quantity: 8, override: { codes: ['GARMENT_LABELS_OUTSIDE'], reason: REASON } }, 201)
+    await printerIs('ACTIVE')
+    const [one, two] = [await box([[basket, 4]], 0, 'whole'), await box([[basket, 4]], 0, 'whole')]
+    expect(await printFor('whole', { shipmentId: two })).toMatchObject({ printed: 4 })
+    await goes(one)
+    expect([await owedOf({ shipmentId: one }), await owedOf({ shipmentId: two })]).toMatchObject([{ total: 4, toLook: 0 }, { total: 0, toLook: 4 }])
+  })
+
+  it('a shipment that is cancelled keeps nothing: its garments are looked at in their new box, and the others of the basket are still asked for', async () => {
+    await addLot('REFILLED', ['H-refilled'])
+    await sewnOrder('refilled', await salesOrderLine(18, 'SO-REFILLED'), 8, 'H-refilled', { bundleSize: 8 })
+    const [basket] = BASKETS.refilled as [Json]
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, labels: { printed: 8 } })
+    const first = await box([[basket, 4]], 0, 'refilled')
+    await lookAt('refilled', first, 4)
+    await replica(`UPDATE "Shipment" SET status = 'CANCELLED', "cancelledAt" = now() WHERE id = '${first}'`)
+    const second = await box([[basket, 4]], 0, 'refilled')
+    expect(await owedOf({ shipmentId: second })).toMatchObject({ total: 0, toLook: 4 })
+    await lookAt('refilled', second, 4)
+    await goes(second)
+    const rest = await box([[basket, 4]], 0, 'refilled')
+    expect([await owedOf({ shipmentId: rest }), await owedOf({ workOrderId: WO.refilled.id })]).toMatchObject([{ total: 0, toLook: 4 }, { total: 0, toLook: 4 }])
   })
 
   it('the customer puts its own on, or it was sewn in before: no debt, and nothing is left to look at; one that is still sewn in here is looked at', async () => {

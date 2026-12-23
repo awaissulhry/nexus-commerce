@@ -314,6 +314,13 @@ describe('where goods leave: whose labels are missing', () => {
     expect([later.here, later.leftOn.get('s2')]).toEqual([0, 4])
   })
 
+  it('after a check of the whole order too: the garments get their basket when a box leaves, and the labels for the other box stay for it', () => {
+    const leavings = [out(5, 4, 'A', 's1')]
+    const log = [{ at: 3, quantity: 4, basketId: 'A', shipmentId: 's2' }]
+    const now = standingOf({ tally: tally({ log }), released: releasedAsTheyLeft([lot(1, 8)], [...leavings, out(90, 4, 'A', 's2')]), leavings })
+    expect([now.leftOn.get('s1'), now.here, owedOnShipment(now, { id: 's2', gone: false, boxes: new Map([['A', 4]]), rest: 0 })]).toEqual([4, 0, 0])
+  })
+
   it('where boxes are packed, printed for and sent, here and in our warehouse, each is asked for exactly what its garments lack', () => {
     let seed = 5
     const next = (most: number) => (seed = (seed * 48_271) % 2_147_483_647) % most
