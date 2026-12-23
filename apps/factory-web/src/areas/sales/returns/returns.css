@@ -240,7 +240,16 @@ a.fw-rr-policy {
   white-space: pre-line;
 }
 
-/* The photos of a garment under the table of lines. */
+/* The photos of each garment, side by side over the table of lines; nothing sent: no empty place. */
+.fw-rr-lines-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-12) var(--nds-space-24);
+}
+.fw-rr-lines-photos:empty {
+  display: none;
+}
 .fw-rr-line-photos {
   display: grid;
   gap: var(--nds-space-6);

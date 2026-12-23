@@ -317,7 +317,7 @@
     "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
     "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra.",
     "causeAsked": "Un capo di protezione: di’ che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato.",
-    "submitNone": "Salva le valutazioni"
+    "submitNone": "Valuta"
   },
   "held": {
     "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",

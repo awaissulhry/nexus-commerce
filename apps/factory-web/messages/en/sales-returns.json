@@ -317,7 +317,7 @@
     "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
     "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
     "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market.",
-    "submitNone": "Save the grades"
+    "submitNone": "Grade"
   },
   "held": {
     "rejectInstead": "Say no with Reject: the customer reads why.",

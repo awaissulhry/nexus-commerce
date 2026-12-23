@@ -414,13 +414,13 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
   )
 }
 
-/** The photos of the return and of each line, under the lines they belong to; nothing where nobody sent one. */
+/** The photos of the return and of each line, over the table; nothing where nobody sent one. */
 function PhotosOfLines({ model }: { model: RmaModel }) {
   const t = useWords()
   if (!model.photosOf) return null
   const nameOf = (line: ReturnLine) => `${t('inspect.line', { seq: line.seq })} · ${garmentOf(line) || line.description}`
   return (
-    <>
+    <div className="fw-rr-lines-photos">
       {model.photosOf(null)}
       {model.rma.lines
         .filter((line) => line.photos > 0)
@@ -431,7 +431,7 @@ function PhotosOfLines({ model }: { model: RmaModel }) {
             {model.photosOf!(line)}
           </section>
         ))}
-    </>
+    </div>
   )
 }
 
