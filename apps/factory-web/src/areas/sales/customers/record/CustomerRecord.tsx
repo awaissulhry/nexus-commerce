@@ -1,5 +1,6 @@
 'use client'
 
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 // F-SA-271: the band's ⋯ "Add task for <customer>…" — the record's ONE New task dialog (the Party record's task).
@@ -118,7 +119,8 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // ---- F-SA-276: the Work tab's reads (its strip and the tab's count, on every tab), the row the dock follows on Work (and on Quotes &
   // incoming): leaving those tabs drops it (the other tabs are about the account).
   const can = record.model.can
-  const workCan: WorkCan = { orders: can.orders, workorders: can.workorders === true, threads: can.threads, partners: can.partners, price: can.price /* F-CP-141 */ }
+  const session = useOfficeSession()
+  const workCan: WorkCan = { orders: can.orders, workorders: can.workorders === true, threads: can.threads, partners: can.partners, price: can.price /* F-CP-141 */, hearsWaits: hearsMoneyWaits({ price: can.price, manage: session.permissions.includes('orders.manage'), printStart: session.permissions.includes('production.print.start'), viewPayments: session.permissions.includes('payments.view') }) }
   const work = useCustomerWork(partyId, workCan)
   // ---- F-CQ-301 (P0-B2): the tab the page SHOWS (the asked one when the reader sees it, else the first) — the view marks the same tab,
   // so the slots below are built for it (a Warehouse reader asking ?tab=quotes gets the Work tab and its body).
@@ -145,7 +147,6 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // leaves the page); the record any row (or a window's row, or a line of All of <customer>) picks, checked against this customer.
   const customerDock = useCustomerDock(partyId, tab, record.party ? partyName(record.party) : null /* F-OF-303: Who can see… names the customer */)
   const api = useOfficeApi()
-  const session = useOfficeSession()
   // F-CW-101 (S27, S27b): the band's "Before an order" line — ONE read, only while the Work tab is shown (the API leaves a part out
   // for a reader without its right).
   // ---- F-CQ-302 (13-backend R13): the page's ONE count read, on every tab — Quotes & incoming's badge (what waits on us there), its

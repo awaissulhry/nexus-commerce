@@ -677,7 +677,7 @@ export const listOrdersContract = defineContract({
            * day of an EXTRA deposit still open on an order that needs none (the state stays NOT_NEEDED: money to collect, never a
            * production gate); null otherwise. A day, never an amount.
            */
-          deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }),
+          deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }).nullable(),
           /** B-CW-011: a change waits for the customer's new yes — the order page's ACCEPT row: an OPEN ask of its customer, the order not closed or cancelled (waits.ts waitingForTheYes): the `reaccept` term's rows. */
           reaccept: z.boolean(),
           /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands; null: the facts (`status`). */

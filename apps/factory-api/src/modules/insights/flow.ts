@@ -23,7 +23,7 @@ import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions
 import { daysLate as orderDaysLate } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../core/command'
-import { ORDER_DEPOSIT_ONLY } from '../sales/deposits/deposits'
+import { depositOpenFor } from '../sales/orders/money-waits'
 import { dayOrNull } from './sources/common'
 import { scopeFilterOf, viewerOf } from './viewer'
 import { workOrderWhere } from '../production/work-orders/scope' // B-PR-37
@@ -65,7 +65,7 @@ const orders: Reader = async (db, viewer, filter) => {
   // The orders list's own deposit filter (deposit=OPEN): a deposit is needed and a request of it is still OPEN (the
   // deposit's own: a before-shipping step's request is the balance, B-W2a-F2).
   const waiting = new Set(
-    (await db.salesOrder.findMany({ where: { AND: [where, { status: 'CONFIRMED' }, { depositRequired: true, depositRequests: { some: { status: 'OPEN', ...ORDER_DEPOSIT_ONLY } } }] }, select: { id: true } })).map((row) => row.id),
+    (await db.salesOrder.findMany({ where: { AND: [where, { status: 'CONFIRMED' }, depositOpenFor(viewer.actor)] }, select: { id: true } })).map((row) => row.id),
   )
   const rows = found.slice(0, FLOW_LIMIT).map((row) => ({
     stage: orderStageOf(row.status, waiting.has(row.id)),

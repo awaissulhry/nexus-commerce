@@ -150,7 +150,7 @@ export const orderRowSchema = z.object({
   status,
   // F-CW-102 (the API's B-CW-012): `extraOpenDue` — the due day of an EXTRA deposit still open on an order that needs none (the state
   // stays NOT_NEEDED); a day, never an amount. Absent from an older answer.
-  deposit: z.object({ state: z.enum(DEPOSIT_STATES), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable().optional() }),
+  deposit: z.object({ state: z.enum(DEPOSIT_STATES), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable().optional() }).nullable(), // null: this person does not hear that an order waits for money
   /** F-CW-102 (the API's B-CW-011): a change waits for the customer's new yes; absent from an older answer. */
   reaccept: z.boolean().optional(),
   /** N16 (owner round 2026-12-17, Session 3): the step shown, set by hand while it stands (the Status cell says it); absent: the facts. */

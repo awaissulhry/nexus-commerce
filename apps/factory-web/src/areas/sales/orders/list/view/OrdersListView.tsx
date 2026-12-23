@@ -1,5 +1,6 @@
 'use client'
 
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { StepWindow } from '../../step/StepWindow' // N16 (Session 3)
 import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -935,7 +936,7 @@ function TilesStrip({ model, actions, t, s }: { model: OrdersListModel; actions?
   const pressed = TILES.find((tile) => tile.rows === model.rows)?.key ?? null
   return (
     <MetricStrip
-      metrics={TILES.map((tile) => {
+      metrics={TILES.filter((tile) => tile.key !== 'waitingForDeposit' || hearsMoneyWaits(model.can)).map((tile) => {
         const count = tileCount(model.board, tile.key)
         return {
           label: customerName ? s('tile', { label: t(`tile.${tile.key}`), name: customerName }) : t(`tile.${tile.key}`), // B-TH-226: the tiles count that customer
@@ -1378,7 +1379,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     )
   }
   const DepositCell = ({ data }: ICellRendererParams<OrderRow>) => {
-    if (!data) return null
+    if (!data?.deposit) return null
     const { state, dueDate } = data.deposit
     const overdue = state === 'OPEN' && dueDate !== null && dueDate < model.today
     // cw fx5 (walk W-12, W-7, W-33; the API's B-CW-012): an EXTRA deposit still open on an order whose own deposit is not open — the
@@ -1655,7 +1656,8 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     later({ colId: 'whereItIs', headerName: s('col.whereItIs'), headerTooltip: s('col.whereItIsHint'), minWidth: 150, flex: 1, cellRenderer: WhereCell, valueGetter: ({ data }: { data?: OrderRow }) => (data ? whereText(data) : '') }),
     // B-TH-230: only for a reader of threads (the API counts only what the reader may open).
     ...(model.unread && l ? [{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), minWidth: 136, flex: 0.8, sortable: false, valueGetter: ({ data }: { data?: OrderRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: design ? NewMessagesFlagCell /* owr-s2-34 */ : NewMessagesCell, ...(narrowMessages ? { headerComponentParams: { innerHeaderComponent: MessagesHeader }, suppressHeaderMenuButton: true, cellClass: 'fw-sheet-tight', headerClass: 'fw-sheet-tight' } : {}) /* F-CW-102 (S33) */ } as ColDef<OrderRow>] : []),
-    { colId: 'deposit', headerName: t('col.deposit'), minWidth: 96, flex: 0.8, cellRenderer: DepositCell },
+    // Only for who hears that an order waits for money (the API sends the others none).
+    ...(hearsMoneyWaits(can) ? [{ colId: 'deposit', headerName: t('col.deposit'), minWidth: 96, flex: 0.8, cellRenderer: DepositCell }] : []),
     { colId: 'units', headerName: t('col.units'), field: 'units', minWidth: 72, flex: 0.5, cellRenderer: UnitsCell },
     { colId: 'orderDate', headerName: t('col.orderDate'), field: 'orderDate', minWidth: 104, flex: 0.8, hide: !wide, cellRenderer: OrderedCell, context: also('requested', s('col.requested')) },
     { colId: 'promised', headerName: t('col.promised'), field: 'promiseDate', minWidth: 108, flex: 0.9, cellRenderer: PromiseCell, context: also('daysLate', s('col.daysLate')) },
@@ -1821,7 +1823,7 @@ export const depositRoomy = (preset: OrdersListModel['preset'] | null): boolean 
  * cw fx5 (walk W-12): an EXTRA deposit still open on an order whose own deposit is not open (not needed, paid, waived) — its day
  * and whether it passed; null: none (an OPEN deposit shows its own pill and day).
  */
-export function depositExtraOf(deposit: Pick<OrderRow['deposit'], 'state' | 'extraOpenDue'>, today: string): { readonly due: string; readonly overdue: boolean } | null {
+export function depositExtraOf(deposit: Pick<NonNullable<OrderRow['deposit']>, 'state' | 'extraOpenDue'>, today: string): { readonly due: string; readonly overdue: boolean } | null {
   const due = deposit.state === 'OPEN' ? null : (deposit.extraOpenDue ?? null)
   return due ? { due, overdue: due < today } : null
 }

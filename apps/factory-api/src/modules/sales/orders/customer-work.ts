@@ -24,7 +24,8 @@ import { officeContextOf } from './access'
 import { customerUrgencyWhere } from './customer-urgency'
 import { limitedToSomeCustomers } from './customers'
 import { floorSaysOf, lateWhere } from './late'
-import { depositOpenWhere, whereOf } from './orders'
+import { depositOpenFor } from './money-waits'
+import { whereOf } from './orders'
 import { phaseCountsByParty } from './production-columns'
 import { asDay, dayOf, type Reader } from './store'
 import { waitingForMeasuresOnly } from '../orders-depth/approval'
@@ -271,7 +272,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     const base = whereOf(context, {}, today)
     const scoped = (...terms: Prisma.SalesOrderWhereInput[]): Prisma.SalesOrderWhereInput => ({ AND: [base, ...terms, { partyId: { in: reached } }] })
     // R2: deposits still open, every state.
-    const deposits = new Map((await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(depositOpenWhere), _count: { _all: true } })).map((row) => [row.partyId, row._count._all]))
+    const deposits = new Map((await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(depositOpenFor(actor)), _count: { _all: true } })).map((row) => [row.partyId, row._count._all]))
     // R3: the customer's own Urgent marks, per company.
     const urgent = await client.salesOrder.groupBy({ by: ['partyId', 'companyId'], where: scoped(customerUrgencyWhere('URGENT')), _count: { _all: true } })
     // R4: our levels Top (URGENT) and High among the open orders.
