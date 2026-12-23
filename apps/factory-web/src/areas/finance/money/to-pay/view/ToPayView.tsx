@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, UserPlus, X } from 'lucide-react'
+import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, UserPlus, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -13,6 +13,7 @@ import { SplitPane } from '../../../../../lib/split-pane/SplitPane'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StepUpState } from '../../../_shared/hooks'
 import { dayInstant, money } from '../../../_shared/model'
+import { claimWords } from '../../../payables/claims/words'
 import type { PayablesCan } from '../../../payables/model'
 import { TakeBackWindow } from '../../came-in/view/TakeBackWindow'
 import type { NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
@@ -272,6 +273,11 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
             </span>
           ))}
         </span>
+        {row.claims.map((claim) => (
+          <span key={claim.id} className="fw-mtp-bank-line">
+            <PackageX size={14} aria-hidden /> {claimWords(claim, row.currency, locale, t)}
+          </span>
+        ))}
         {row.bankSays && <BankSays row={row} says={row.bankSays} model={model} actions={actions} />}
       </span>
       {row.transfer !== undefined && <b className="fw-mtp-amount">{money(row.transfer, row.currency, locale)}</b>}

@@ -5,6 +5,7 @@ import { AlertTriangle, Copy, Download, ExternalLink, Link2Off, MapPin, MessageS
 import { Banner, Card, EmptyState, Field, KeyValue, type KeyValueItem } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { Button, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { FileRow, Timeline, useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -442,7 +443,7 @@ function SearchCard({ search, actions }: { search: SearchModel; actions?: Tracki
   const problem = (field: 'reference' | 'postcode'): ReactNode => (search.problems[field] ? t(`search.problem.${field}.${PROBLEM_KEY[search.problems[field]!]}`) : null)
   return (
     <Card header={t('search.cardTitle')} headingLevel={2} description={t('search.sub')}>
-      <form className="fw-trk-search" onSubmit={submit} noValidate aria-busy={busy}>
+      <form method="post" className="fw-trk-search" onSubmit={submit} noValidate aria-busy={busy}>
         <div className="fw-trk-search-fields">
           <Field label={t('search.reference')} hint={t('search.referenceHint')} error={problem('reference')} required>
             <Input value={search.reference} autoComplete="off" onChange={(event) => actions?.onSearchField?.('reference', event.target.value)} />
@@ -452,9 +453,9 @@ function SearchCard({ search, actions }: { search: SearchModel; actions?: Tracki
           </Field>
         </div>
         <div className="fw-trk-search-actions">
-          <Button type="submit" variant="primary" heldReason={held}>
+          <SubmitButton variant="primary" heldReason={held}>
             {busy ? <Spinner size={14} /> : <Search size={16} aria-hidden />} {t('search.button')}
-          </Button>
+          </SubmitButton>
           <span className="fw-trk-hint">{t('search.enter')}</span>
         </div>
         <div role="status" aria-live="polite">

@@ -33,14 +33,15 @@ const refusedAt = (draft: ReturnDraft, cells: RowWrite['cells'], over: Partial<C
 
 describe('s4 N29 — what the lists offer', () => {
   it('Item: every delivered one with its order and what may come back; one that cannot be picked says why', () => {
-    const rows = [soldRow('r1', J50), soldRow('r2', RAIN)]
+    const rows = [soldRow('r1', J50, { pieces: 3 }), soldRow('r2', RAIN), soldRow('r3', J52)]
     const options = itemOptions(rows, 'r2', host())
     expect(options.map(({ label, sub }) => [label, sub])).toEqual([
-      ['Touring jacket · 50', 'Your order 13 · In row 1 already'],
-      ['Touring jacket · 52', 'Your order 13 · 1 piece can come back'],
+      ['Touring jacket · 50', 'Your order 13 · Row 1 has them all: one piece comes over'],
+      ['Touring jacket · 52', 'Your order 13 · In row 3 already'],
       ['Touring jacket · 54', 'Your order 13 · All of it is asked already'],
       ['Rain jacket · L', 'Your order 14 · 3 pieces can come back'],
     ])
+    expect(itemOptions([soldRow('r1', J50)], null, host())[0]?.sub).toBe('Your order 13 · 2 pieces can come back · In row 1 already')
     expect(new Set(options.map((option) => option.group))).toEqual(new Set(['Delivered to you']))
     expect(itemOptions([], null, host({ items: [item('late', { warning: 'x' })] }))[0]?.note).toBe('Delivered long ago: you can still ask.')
   })
@@ -95,11 +96,11 @@ describe('s4 N29 — a written row', () => {
   })
 
   it('says why a cell is refused, in its cell, and leaves the row as it was', () => {
-    const draft = draftOf(soldRow('r1', J50), soldRow('r2', RAIN))
+    const draft = draftOf(soldRow('r1', J50), soldRow('r2', J52))
     expect(refusedAt(draft, { pieces: number(4) })).toBe('pieces: At most 3 pieces of this item can come back.')
     expect(refusedAt(draft, { pieces: number(1.5) })).toBe('pieces: Type a whole number, 1 or more.')
     expect(refusedAt(draft, { pieces: number(Number.NaN, 'two') })).toBe('pieces: Type a whole number, 1 or more.')
-    expect(refusedAt(draft, { item: pick('rain') })).toBe('item: Row 2 has this item already: change its pieces there.')
+    expect(refusedAt(draft, { item: pick('j52') })).toBe('item: Row 2 has all pieces of this item already.')
     expect(refusedAt(draft, { item: pick('j54') })).toBe('item: All pieces of this item are asked already.')
     expect(refusedAt(draft, { item: pick('gone') })).toBe('item: This item is not in the list any more: pick it again.')
     expect(refusedAt(draft, { reason: words('broken') })).toBe('reason: Pick one in the list.')
@@ -135,8 +136,8 @@ describe('s4 N29 — a written row', () => {
   })
 
   it('speaks both languages at both doors, with no key left', () => {
-    const draft = draftOf(soldRow('r1', J50), soldRow('r2', RAIN))
-    const bad: RowWrite['cells'][] = [{ pieces: number(4) }, { item: pick('rain') }, { item: pick('j54') }, { item: pick('gone') }, { size: words('60') }, { reason: words('x') }, { amount: number(Number.NaN, 'x') }, { amount: number(99_999_999) }]
+    const draft = draftOf(soldRow('r1', J50), soldRow('r2', J52))
+    const bad: RowWrite['cells'][] = [{ pieces: number(4) }, { item: pick('j52') }, { item: pick('j54') }, { item: pick('gone') }, { size: words('60') }, { reason: words('x') }, { amount: number(Number.NaN, 'x') }, { amount: number(99_999_999) }]
     for (const locale of ['en', 'it'] as const)
       for (const door of ['portal', 'office'] as const) {
         const at = host({ door, locale, t: returnsWordsFor(locale, door === 'portal' ? 'outside' : 'office') })

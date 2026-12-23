@@ -256,30 +256,31 @@ describe('every design case draws in both languages with no key left on screen',
 describe('B-W2b-16: Add lines on an open return', () => {
   it('never above what is left, a reason each; the note trimmed, the one batch named', () => {
     const jacket = RETURNABLE[0]!.invoiceLineId!
-    expect(addLinesProblems({ [jacket]: { quantity: '2', reasonCode: '', note: '' } }, RETURNABLE, {})).toEqual([{ key: 'refusal.aboveSoldMax', params: { max: 1, sold: 2 } }, { key: 'newReturn.problem.reason', params: { line: RETURNABLE[0]!.description } }])
-    expect(addLinesProblems({ [jacket]: { quantity: 'two', reasonCode: 'DEFECT', note: '' } }, RETURNABLE, {})).toEqual([{ key: 'newReturn.problem.quantity', params: { line: RETURNABLE[0]!.description } }])
+    expect(addLinesProblems({ [jacket]: { quantity: '2', reasonCode: '', note: '' } }, RETURNABLE)).toEqual([{ key: 'refusal.aboveSoldMax', params: { max: 1, sold: 2 } }, { key: 'newReturn.problem.reason', params: { line: RETURNABLE[0]!.description } }])
+    expect(addLinesProblems({ [jacket]: { quantity: 'two', reasonCode: 'DEFECT', note: '' } }, RETURNABLE)).toEqual([{ key: 'newReturn.problem.quantity', params: { line: RETURNABLE[0]!.description } }])
     const typed = { [jacket]: { quantity: '1', reasonCode: 'DEFECT', note: ' zip ' } }
-    expect(addLinesProblems(typed, RETURNABLE, {})).toEqual([])
-    expect(addLinesBody(typed, RETURNABLE, {})).toEqual([{ invoiceLineId: jacket, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'zip', batchNumber: 'B-DEMO-0142' }])
+    expect(addLinesProblems(typed, RETURNABLE)).toEqual([])
+    expect(addLinesBody(typed, RETURNABLE)).toEqual([{ invoiceLineId: jacket, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'zip', batchNumber: 'B-DEMO-0142' }])
   })
 
   it('a shipped line without its invoice is named by its order line and size', () => {
     const shipped = { ...RETURNABLE[2]!, left: 1 }
-    const [line] = addLinesBody({ [`${shipped.salesOrderLineId}|54`]: { quantity: '1', reasonCode: 'DEFECT', note: '' } }, [shipped], {})
+    const [line] = addLinesBody({ [`${shipped.salesOrderLineId}|54`]: { quantity: '1', reasonCode: 'DEFECT', note: '' } }, [shipped])
     expect(line).toMatchObject({ salesOrderLineId: shipped.salesOrderLineId, size: '54' })
     expect(line).not.toHaveProperty('invoiceLineId')
   })
 
   const rma = { ...RMA_AUTHORISED, lines: [{ ...RMA_AUTHORISED.lines[0]!, invoiceLineId: RETURNABLE[0]!.invoiceLineId }] }
-  it('marks the lines already on it, checks pieces and reasons, sends only the new lines', () => {
+  it('says which lines are on it already, checks pieces and reasons; one more of the same item is a line of its own', () => {
     const taken = takenOf(rma)
     expect(taken[RETURNABLE[0]!.invoiceLineId!]).toBe(rma.lines[0]!.seq)
     const pants = RETURNABLE[1]!.invoiceLineId!
-    expect(addLinesProblems({}, RETURNABLE, taken).map((words) => words.key)).toEqual(['newReturn.problem.lines'])
-    expect(addLinesProblems({ [pants]: { quantity: '9', reasonCode: '', note: '' } }, RETURNABLE, taken).map((words) => words.key)).toEqual(['refusal.aboveSoldMax', 'newReturn.problem.reason'])
-    expect(addLinesProblems({ [pants]: { quantity: '2', reasonCode: 'WRONG_SIZE', note: ' Too tight ' } }, RETURNABLE, taken)).toEqual([])
-    // A line already on the return is never sent again, even when something was typed for it.
-    const body = addLinesBody({ [pants]: { quantity: '2', reasonCode: 'WRONG_SIZE', note: ' Too tight ' }, [RETURNABLE[0]!.invoiceLineId!]: { quantity: '1', reasonCode: 'DEFECT', note: '' } }, RETURNABLE, taken)
-    expect(body).toEqual([{ invoiceLineId: pants, quantity: 2, reasonCode: 'WRONG_SIZE', reasonNote: 'Too tight', batchNumber: null }])
+    expect(addLinesProblems({}, RETURNABLE).map((words) => words.key)).toEqual(['newReturn.problem.lines'])
+    expect(addLinesProblems({ [pants]: { quantity: '9', reasonCode: '', note: '' } }, RETURNABLE).map((words) => words.key)).toEqual(['refusal.aboveSoldMax', 'newReturn.problem.reason'])
+    expect(addLinesProblems({ [pants]: { quantity: '2', reasonCode: 'WRONG_SIZE', note: ' Too tight ' } }, RETURNABLE)).toEqual([])
+    // Another garment of an item the return has already, with its own fault.
+    const jacket = RETURNABLE[0]!.invoiceLineId!
+    const body = addLinesBody({ [pants]: { quantity: '2', reasonCode: 'WRONG_SIZE', note: ' Too tight ' }, [jacket]: { quantity: '1', reasonCode: 'DEFECT', note: 'zip' } }, RETURNABLE)
+    expect(body.map((entry) => [entry.invoiceLineId, entry.quantity, entry.reasonNote])).toEqual([[jacket, 1, 'zip'], [pants, 2, 'Too tight']])
   })
 })

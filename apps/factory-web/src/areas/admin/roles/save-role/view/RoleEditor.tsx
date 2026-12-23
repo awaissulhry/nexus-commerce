@@ -168,7 +168,7 @@ function Review({ model, review, roleName, actions }: { model: RoleEditorModel; 
     const money = review.phase === 'ready' && words.key === 'saveRole.refusal.moneyFurther' ? review.money : undefined
     if (money) {
       const said = { person: money.person ?? '', limited: roleWords.name(money.limited), wider: roleWords.name(money.wider), money: money.grains.map((one) => ta(`grains.short.${one}`)).join(', ') }
-      return `${t(words.key, said)}${money.more > 0 ? ` ${t('saveRole.refusal.moneyFurtherMore', { count: money.more })}` : ''}`
+      return `${t(money.person === undefined ? 'saveRole.refusal.moneyFurtherOne' : words.key, said)}${money.more > 0 ? ` ${t('saveRole.refusal.moneyFurtherMore', { count: money.more })}` : ''}`
     }
     return t(words.key, { right: words.subject?.permission ? rightRef(words.subject.permission) : '', grain: words.subject?.grain ? ta(`grains.short.${words.subject.grain}`) : '' })
   })

@@ -1,3 +1,6 @@
+import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
+import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
+import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/chat/account'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -281,11 +284,17 @@ async function officeCandidates(client: Reader, userId: string, max: number, sin
 const toThread = (row: CandidateRow): ChatThread | null =>
   isChatRecordType(row.recordType) ? { threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, lastMessageId: row.messageId, lastAt: row.at } : null
 
+/** The right an organisation's own conversation is listed with (threads/chat/account), by its id; an organisation of no such kind has none. */
+const accountRightOf = (roles: readonly string[], id: string): [string, Permission][] => {
+  const kind = accountKindOf(roles)
+  return kind ? [[id, ACCOUNT_RIGHTS[kind]]] : []
+}
+
 /**
  * The office's walls over chat threads, IN MEMORY before any page is cut: threads.read and the record type's gate (mayOnThread, with
  * the group wall for a group), the order wall for an order and a request (orders.view, or orders.view.own on an order the reader is
- * on), a request only while it is SENT with no order yet (a draft has no office chat), a General only of a CUSTOMER or BRAND party
- * the reader may view (parties.view), a group never once deleted.
+ * on), a request only while it is SENT with no order yet (a draft has no office chat), a General of a CUSTOMER or BRAND party
+ * the reader may view (parties.view), an adviser's of who sees the accounting, a supplier's or workshop's of who sees the purchases, a group never once deleted.
  */
 async function officeWalled(client: Reader, context: OfficeContext, threads: readonly ChatThread[], /* owr-f1-cap */ ordersWall?: Awaited<ReturnType<typeof orderWallFilter>>): Promise<ChatThread[]> {
   if (threads.length === 0) return []
@@ -293,7 +302,7 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
   const scopeOf = await wallScopesOf(client, threads)
   const wall = ordersWall ?? (await orderWallFilter(client, context))
   const partyIds = unique(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))
-  const customers = new Set(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds }, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })).map((party) => party.id))
+  const rightOf = new Map(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })).flatMap((party) => accountRightOf(party.roles, party.id)))
   const requestIds = unique(threads.filter((thread) => thread.recordType === 'PortalOrderRequest').map((thread) => thread.recordId))
   const sent = new Set(requestIds.length === 0 ? [] : (await client.portalOrderRequest.findMany({ where: { id: { in: requestIds }, status: 'SENT', salesOrderId: null }, select: { id: true } })).map((request) => request.id))
   return threads.filter((thread) => {
@@ -306,7 +315,7 @@ async function officeWalled(client: Reader, context: OfficeContext, threads: rea
       case 'PortalOrderRequest':
         return sent.has(thread.recordId) && wall(record, scope)
       case 'Party':
-        return customers.has(thread.recordId) && can(actor, PARTIES_VIEW, scope)
+        return rightOf.has(thread.recordId) && can(actor, rightOf.get(thread.recordId)!, scope)
       case 'ChatGroup':
         return scope.group !== null && scope.group !== undefined && !scope.group.deleted
     }
@@ -403,7 +412,10 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   const walls = `${canSql(actor, THREADS_READ, thread, values)} AND CASE t."recordType"
       WHEN 'SalesOrder' THEN ${orderWall}${gate('SalesOrder')}
       WHEN 'PortalOrderRequest' THEN EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."id" = t."recordId" AND r."status"::text = 'SENT' AND r."salesOrderId" IS NULL) AND ${orderWall}${gate('PortalOrderRequest')}
-      WHEN 'Party' THEN EXISTS (SELECT 1 FROM "Party" p WHERE p."id" = t."recordId" AND p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND']) AND ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}${gate('Party')}
+      WHEN 'Party' THEN (SELECT CASE WHEN 'CONSULTANT' = ANY (p."roles"::text[]) THEN ${canSql(actor, ACCOUNTING_VIEW, thread, values)} AND ${noDesigner}
+          WHEN p."roles"::text[] && ARRAY['CUSTOMER', 'BRAND'] THEN ${canSql(actor, PARTIES_VIEW, thread, values)} AND ${noDesigner}
+          WHEN p."roles"::text[] && ARRAY['SUPPLIER', 'SUBCONTRACTOR'] THEN ${canSql(actor, PURCHASING_VIEW, thread, values)} AND ${noDesigner}
+          ELSE FALSE END FROM "Party" p WHERE p."id" = t."recordId")${gate('Party')}
       WHEN 'ChatGroup' THEN EXISTS (SELECT 1 FROM "ChatGroup" g WHERE g."id" = t."recordId" AND g."deletedAt" IS NULL)
         AND (${canSql(actor, THREADS_GROUPS_MANAGE_OWN, thread, values)} OR ${canSql(actor, THREADS_GROUPS_MANAGE, thread, values)} OR ${member})${gate('ChatGroup')}
       ELSE FALSE END`
@@ -563,7 +575,7 @@ async function officeQuietGenerals(client: Reader, actor: Actor, withMessage: Ma
         open,
         scopeWhere(actor, PARTIES_VIEW, PARTY_COLUMNS) as Prisma.PartyWhereInput,
         scopeWhere(actor, THREADS_READ, PARTY_COLUMNS) as Prisma.PartyWhereInput,
-        { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE' },
+        { roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: 'ACTIVE', NOT: { roles: { has: 'CONSULTANT' } } },
         { id: { notIn: [...(withMessage.get('Party') ?? [])] } },
       ],
     },

@@ -19,8 +19,8 @@ import { currencyOf, LINE_COLUMNS, lineKeyOf, readLines, soldFactsOf, type Retur
  *
  * sales.returns.manage over the RMA; while REQUESTED, AUTHORISED, RECEIVED or INSPECTED; a FREE row of THIS return (else "Return
  * line not found."), live, not decided. The line it becomes is one of what may come back to this customer (returnable.ts, the row
- * itself left out of the sums), never above what was sold (the sold number in words), never a twin of a live SOLD line of the
- * return, in the return's one currency and in the currency of the row's amounts in force (the guard's
+ * itself left out of the sums), never above what was sold (the sold number in words; another row of the same item counts), in
+ * the return's one currency and in the currency of the row's amounts in force (the guard's
  * factory_return_sold_currency refuses the same). ONE command: the advisory locks of what it names first (lockSold, as an insert
  * takes them), then the RMA; the row becomes SOLD once (the guard: FREE → SOLD once before it is decided, never back) with the
  * sold line's price and discount, its words and pieces kept; the guard's sums run on it. A PPE garment returned for a defect
@@ -75,10 +75,7 @@ export async function linkLine(caller: CommandCaller, returnId: string, lineId: 
       }
     }
     const sold = row!
-    const key = soldKeyOf(sold)
     const live = await readLines(tx, rma.id)
-    const twin = live.find((line) => line.kind === 'SOLD' && soldKeyOf({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size }) === key)
-    if (twin) throw new InvalidStateError(`Line ${twin.seq} takes back the same already: put these pieces there and take this row out.`)
     const words = aboveSoldWords(current.quantity, sold)
     if (words) throw aboveSoldError([{ path: 'body', message: words }])
     // One return credits in one currency: its other live SOLD lines' (rma.ts planLines), and the row's amounts in force.

@@ -44,6 +44,8 @@ export interface AttendanceCan {
   floorLines: boolean
   /** The legal text's link. */
   privacy: boolean
+  /** Switches Attendance on and off (the Owner). */
+  switches: boolean
 }
 
 export function attendanceCan(permissions: readonly string[]): AttendanceCan {
@@ -63,6 +65,7 @@ export function attendanceCan(permissions: readonly string[]): AttendanceCan {
     sites: held.has('sites.view'),
     floorLines: held.has('workorders.view'),
     privacy: held.has('people.privacy.view'),
+    switches: held.has('people.privacy.manage'),
   }
 }
 

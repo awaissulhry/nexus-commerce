@@ -261,6 +261,11 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
         { sql: `UPDATE "StoredFile" SET "recordType" = 'ApprovalRequest', "recordId" = $2, "sourceFileId" = $3 WHERE id = $1`, values: [wentThere.id, theirQuestion, onTheirOrder.id] },
       ])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('ASK')
+      // The same chain, but nobody of our office put its first file there: it came with a mail of somebody we do not know yet.
+      const [{ by }] = (await adminOf(h)<{ by: string }>(`SELECT "createdById"::text AS by FROM "StoredFile" WHERE id = $1`, [ours.id])) as [{ by: string }]
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdById" = NULL WHERE id = $1`, values: [ours.id] }])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdById" = $2 WHERE id = $1`, values: [ours.id, by] }])
       // The same chain, but it began on their order: a design of theirs, wherever its copies went.
       await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = NULL WHERE id = $1`, values: [onTheirOrder.id] }])
       expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')

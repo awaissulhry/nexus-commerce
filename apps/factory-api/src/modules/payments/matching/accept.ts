@@ -15,7 +15,7 @@ import { noteOf, WRITE_OFF_REFUSAL_WORDS, type WriteOffReason } from '@nexus/fac
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
-import { honourPeriodLocks } from '../../accounting/period-guard'
+import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../../sales/deposits/deposits'
 import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../bank/store'
@@ -107,8 +107,11 @@ function paymentReferenceOf(line: Pick<LineRow, 'id' | 'bankReference'>): string
  */
 async function freeReferenceOf(tools: CommandTools, line: Pick<LineRow, 'id' | 'companyId' | 'bankReference'>): Promise<string> {
   const own = paymentReferenceOf(line)
-  const found = (await tools.tx.payment.findMany({ where: { companyId: line.companyId, OR: [{ externalRef: own }, { externalRef: { startsWith: `${own}/` } }] }, select: { id: true, status: true, externalRef: true, createdAt: true } })).filter((row) => row.externalRef === own || /^\/\d+$/.test(row.externalRef.slice(own.length)))
-  const counted = found.find((row) => row.status !== 'VOIDED')
+  const found = await tools.tx.payment.findMany({ where: { companyId: line.companyId, OR: [{ externalRef: own }, { externalRef: { startsWith: `${own}/` } }] }, select: { id: true, status: true, externalRef: true, createdAt: true } })
+  // "…/2" is this transfer again only when it was made by this line, or by one with the same words of the bank: a bank writes such words of its own too.
+  const again = found.filter((row) => row.externalRef !== own && /^\/\d+$/.test(row.externalRef.slice(own.length)))
+  const ours = again.length === 0 ? [] : await tools.tx.bankMatch.findMany({ where: { paymentId: { in: again.map((row) => row.id) }, OR: [{ bankLineId: line.id }, ...(line.bankReference ? [{ bankLine: { companyId: line.companyId, bankReference: line.bankReference } }] : [])] }, select: { paymentId: true } })
+  const counted = found.find((row) => row.status !== 'VOIDED' && (row.externalRef === own || ours.some((match) => match.paymentId === row.id)))
   if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${businessDate(counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
   const taken = new Set(found.map((row) => row.externalRef))
   let next = own
@@ -158,9 +161,7 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
     if (writeOff.reason === 'OTHER' && noteOf(writeOff.note) === null) throw writeOffRefused('NOTE_NEEDED')
   }
   const externalRef = await freeReferenceOf(tools, line)
-  const today = businessDate(tools.now)
-  const value = line.valueOn ? day(line.valueOn) : null
-  const receivedOn = value !== null && value <= today ? value : day(line.bookedOn)
+  const receivedOn = receivedDay(line, tools.now)
   const payment = await insertPayment(tools, { companyId: line.companyId, partyId, amount: line.amount, currency: line.currency, receivedOn, externalRef, method: 'BANK_TRANSFER', internalNote: null }, override)
   const written: Allocated[] = await allocateInCommand(tools, payment, plan.allocations.map((allocation) => (allocation.kind === 'INVOICE' ? { invoiceId: allocation.id, amount: allocation.amount } : { depositRequestId: allocation.id, amount: allocation.amount })), 'items')
   if (writeOff && difference.kind !== null) {
@@ -363,7 +364,21 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   })
 }
 
-/** POST /payments/bank/matches/accept: up to 50 suggestions at once (the sure ones), all or none. */
+/** The day a line's money is booked as received: the bank's value day, else (or while it lies ahead) the day it was booked. */
+const receivedDay = (line: Pick<LineRow, 'valueOn' | 'bookedOn'>, now: Date): string => {
+  const value = line.valueOn ? day(line.valueOn) : null
+  return value !== null && value <= businessDate(now) ? value : day(line.bookedOn)
+}
+
+/** A customer's payment that would go into a closed month: left out of a press of many, by the number it pays, and accepted alone with the reason. */
+async function customerLeftOut(tools: CommandTools, match: MatchRow, line: LineRow): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
+  if (line.amount <= 0 || match.invoiceIds.length + match.depositRequestIds.length === 0) return null
+  if (!(await periodLockPreview(tools.tx, { companyId: line.companyId, day: receivedDay(line, tools.now), refused: '' }))) return null
+  const invoices = await tools.tx.invoice.findMany({ where: { id: { in: match.invoiceIds } }, select: { number: true }, orderBy: { number: 'asc' } })
+  return { number: invoices.map((invoice) => invoice.number).join(', ') || (line.bankReference ?? '—'), why: 'CLOSED_MONTH' }
+}
+
+/** POST /payments/bank/matches/accept: up to 50 suggestions at once (the sure ones), all or none; one that needs a word first is left out and named. */
 export async function acceptMany(caller: CommandCaller, body: { readonly companyId: string; readonly matches: readonly { readonly matchId: string; readonly version: number }[]; readonly writeOff?: WriteOffAsk | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), 'payments.bank.view', { companyId: body.companyId })) throw new NotFoundError('Company not found.')
@@ -390,9 +405,10 @@ export async function acceptMany(caller: CommandCaller, body: { readonly company
       await lockSupplierInvoices(tools, found.map((row) => row.supplierInvoiceId))
       const tolerance = (await toleranceOf(tools.tx, body.companyId)).amount
       for (const entry of body.matches) {
-        // A supplier's line that needs a word first (a closed month, another amount) is left out and named: the others go in.
+        // A line that needs a word first (a closed month, another amount) is left out and named: the others go in.
         const named = found.find((row) => row.id === entry.matchId)!
-        const out = named.supplierInvoiceId && body.matches.length > 1 ? await lineLeftOut(tools, context, named.supplierInvoiceId, lines.find((candidate) => candidate.id === named.bankLineId)!) : null
+        const movement = lines.find((candidate) => candidate.id === named.bankLineId)!
+        const out = body.matches.length === 1 ? null : named.supplierInvoiceId ? await lineLeftOut(tools, context, named.supplierInvoiceId, movement) : await customerLeftOut(tools, named, movement)
         if (out) {
           left.push({ matchId: entry.matchId, ...out })
           continue

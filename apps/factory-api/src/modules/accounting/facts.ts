@@ -1,3 +1,4 @@
+import { formatNumber, parseNumber } from '@nexus/factory-domain/numbering/format'
 import type { Prisma } from '@nexus/factory-db'
 import {
   checksFor,
@@ -8,6 +9,8 @@ import {
   periodEndedCheck,
   placementsCheck,
   atTaxOfficeCheck,
+  missingNumbers,
+  numbersWholeCheck,
   rejectedCheck,
   supplierInvoicesLookedAtCheck,
   shipmentsInvoicedCheck,
@@ -36,7 +39,7 @@ import {
 import type { ExportDocument } from '@nexus/factory-domain/accounting/manifest'
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import type { Period } from '@nexus/factory-domain/accounting/periods'
-import { yearEndDocuments, type ValuationRowFacts, type YearEndCountFacts } from '@nexus/factory-domain/accounting/year-end'
+import { apartFromTotal, yearEndDocuments, type MoneyBackLot, type ValuationRowFacts, type YearEndCountFacts } from '@nexus/factory-domain/accounting/year-end'
 import { costRegisterDocument } from '@nexus/factory-domain/accounting/journals/cost-of-sales'
 import { purchasesRegisterDocument, salesRegisterDocument } from '@nexus/factory-domain/accounting/vat-registers/registers'
 import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -70,6 +73,8 @@ export interface PeriodFacts {
   readonly rejected: readonly { readonly id: string; readonly number: string | null }[]
   /** Issued ones the tax office does not have, and no word says that they went another way. */
   readonly unsent: readonly { readonly id: string; readonly number: string | null }[]
+  /** Numbers of our invoices nobody used, seen before an invoice of the month. */
+  readonly missingNumbers: readonly { readonly number: string; readonly nextInvoiceId: string }[]
   /** Supplier invoices nobody said yes or no to (with the purchases journal only). */
   readonly waiting: readonly { readonly id: string; readonly number: string }[]
   readonly openDdts: readonly { readonly ddtId: string; readonly number: string }[]
@@ -142,6 +147,8 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
   const here = italian ? invoices.filter((invoice) => invoice.status === 'ISSUED') : []
   const elsewhere = await sentElsewhere(db, here.map((invoice) => invoice.id))
   const unsent = here.filter((invoice) => !elsewhere.has(invoice.id)).map((invoice) => ({ id: invoice.id, number: invoice.number }))
+
+  const holes = await missingNumbersOf(db, company.id, period)
 
   // Every shipment invoiced: the DDTs of the month's shipped goods that an issued invoice does not wholly bill.
   const ddts = await readDdts(db, { companyId: company.id, documentDate: inPeriod(period), cancellations: { none: {} }, ...NOTES_TO_BILL }, 5000)
@@ -222,7 +229,26 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     supplierInvoiceIds: (purchases ?? []).map((invoice) => invoice.id),
     partyCodes: [...payments.map((row) => row.customerCode), ...refunds.map((row) => row.customerCode), ...(purchases ?? []).map((row) => row.supplierCode)],
   }, options)
-  return { period, sales, totals, rejected, unsent, waiting, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
+  return { period, sales, totals, rejected, unsent, missingNumbers: holes, waiting, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
+}
+
+/** The numbers missing in each series of our invoices, credit notes and deposit invoices: read off the papers themselves, not off the counter. */
+async function missingNumbersOf(db: Reader, companyId: string, period: Period): Promise<{ number: string; nextInvoiceId: string }[]> {
+  const seen = await db.invoice.findMany({ where: { companyId, number: { not: null }, issueDate: inPeriod(period) }, distinct: ['numberSeriesId'], select: { numberSeriesId: true } })
+  const series = await db.numberSeries.findMany({ where: { id: { in: seen.flatMap((row) => (row.numberSeriesId ? [row.numberSeriesId] : [])) } }, select: { id: true, pattern: true, scopeKey: true, startValue: true }, orderBy: { id: 'asc' } })
+  const holes: { number: string; nextInvoiceId: string }[] = []
+  for (const run of series) {
+    const papers = await db.invoice.findMany({ where: { companyId, numberSeriesId: run.id, number: { not: null }, issueDate: { lte: new Date(`${period.end}T00:00:00.000Z`) } }, select: { id: true, number: true, issueDate: true } })
+    const year = /^\d{4}$/.test(run.scopeKey) ? Number(run.scopeKey) : null
+    const used = papers.flatMap((paper) => {
+      const value = parseNumber(run.pattern, paper.number!, year)
+      return value === null ? [] : [{ value, invoiceId: paper.id, day: dayOf(paper.issueDate!) }]
+    })
+    // One that cannot be read as a number of its series would look like a hole: then nothing is said of the series.
+    if (used.length < papers.length) continue
+    for (const hole of missingNumbers({ startValue: run.startValue, used }, period)) holes.push({ number: formatNumber(run.pattern, { value: hole.value, year }), nextInvoiceId: hole.next })
+  }
+  return holes
 }
 
 async function readPurchases(db: Reader, company: CompanyRow, period: Period): Promise<SupplierInvoiceFacts[]> {
@@ -327,6 +353,39 @@ async function readIntrastat(db: Reader, issued: readonly IssuedInvoice[]): Prom
 }
 
 /** The year-end inventories of the company for the year-end day and its stock valued at the end of that day. */
+/**
+ * The lots on hold on that day (not released, blocked or refused) with goods the supplier gave the money back for by this day: a credit note with a yes that
+ * settles their claim. What went back to the supplier is no stock of ours, and a lot somebody released is good again: neither is here.
+ */
+async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate): Promise<MoneyBackLot[]> {
+  const claims = await db.supplierClaim.findMany({
+    where: { companyId, remedy: 'CREDIT', status: 'CLOSED', creditNotes: { some: { kind: 'CREDIT_NOTE', status: { in: ['APPROVED', 'PAID'] }, issueDate: { lte: dateOf(day) } } } },
+    select: { number: true, lines: { where: { moveId: null }, select: { lotId: true, baseQuantity: true, hide: { select: { lotId: true } } } } },
+    orderBy: { number: 'asc' },
+  })
+  const by = new Map<string, { quantity: Prisma.Decimal; claims: Set<string> }>()
+  for (const claim of claims) {
+    for (const line of claim.lines) {
+      const lotId = line.lotId ?? line.hide?.lotId
+      if (!lotId) continue
+      const entry = by.get(lotId)
+      if (entry) entry.quantity = entry.quantity.plus(line.baseQuantity)
+      else by.set(lotId, { quantity: line.baseQuantity, claims: new Set() })
+      by.get(lotId)!.claims.add(claim.number)
+    }
+  }
+  if (by.size === 0) return []
+  // As it stood when the year ended: what somebody decided of a lot after that day says how it stood before.
+  const lots = await db.lot.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, qualityStatus: true }, orderBy: { id: 'asc' } })
+  const later = new Map<string, unknown>()
+  for (const row of await db.auditLog.findMany({ where: { recordType: 'Lot', recordId: { in: [...by.keys()] }, at: { gt: endOfDay(day) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true } })) {
+    const before = (row.before as { qualityStatus?: unknown } | null)?.qualityStatus
+    if (typeof before === 'string' && !later.has(row.recordId)) later.set(row.recordId, before)
+  }
+  const onHold = lots.filter((lot) => (later.get(lot.id) ?? lot.qualityStatus) !== 'RELEASED')
+  return onHold.map((lot) => ({ lotId: lot.id, quantity: by.get(lot.id)!.quantity.toFixed(4), claims: [...by.get(lot.id)!.claims] }))
+}
+
 async function readYearEnd(db: Reader, company: CompanyRow, period: Period): Promise<YearEndFacts> {
   const day = period.end
   const counts = await db.stockCount.findMany({
@@ -336,7 +395,9 @@ async function readYearEnd(db: Reader, company: CompanyRow, period: Period): Pro
   })
   const sheets = counts.length > 0 ? await db.storedFile.findMany({ where: { recordType: 'StockCount', recordId: { in: counts.map((count) => count.id) }, contentType: XLSX, status: 'AVAILABLE' }, select: { id: true, recordId: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }) : []
   const valuation = await valueStockAsOf(db, { siteIds: null, companyId: company.id }, endOfDay(day))
-  const rows: ValuationRowFacts[] = valuation.rows.map((row) => ({
+  const back = await moneyBackLots(db, company.id, day)
+  const rows: ValuationRowFacts[] = apartFromTotal(valuation.rows.map((row) => ({
+    lotId: row.lot?.id ?? null,
     category: row.category,
     siteCode: row.site.code,
     itemCode: row.item?.code ?? null,
@@ -351,7 +412,7 @@ async function readYearEnd(db: Reader, company: CompanyRow, period: Period): Pro
     currency: row.currency,
     valued: row.valued,
     dependsOnMethod: row.dependsOnMethod,
-  }))
+  })), back)
   const withStock = new Map<string, string>()
   for (const row of valuation.rows) if (row.category !== 'WIP' && row.quantity !== null && !/^-?0(\.0+)?$/.test(row.quantity)) withStock.set(row.site.id, row.site.code)
   return {
@@ -405,6 +466,7 @@ export function checksOf(facts: PeriodFacts, packages: readonly AccountingPackag
     SHIPMENTS_INVOICED: () => shipmentsInvoicedCheck(facts.openDdts),
     NO_INVOICE_REJECTED: () => rejectedCheck(facts.rejected),
     INVOICES_AT_TAX_OFFICE: () => atTaxOfficeCheck(facts.unsent),
+    INVOICE_NUMBERS_WHOLE: () => numbersWholeCheck(facts.missingNumbers),
     SUPPLIER_INVOICES_LOOKED_AT: () => supplierInvoicesLookedAtCheck(facts.waiting),
     PAYMENTS_PLACED: () => paymentsPlacedCheck(facts.payments),
     PLACEMENTS_WITHIN_PAYMENTS: () => placementsCheck(facts.payments),

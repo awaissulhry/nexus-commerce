@@ -7,9 +7,10 @@ import type { FirstStep } from '../one-first/rules'
  * the ONE next act. Pure: apps/factory-api modules/production/now reads the facts, the web says the words.
  *
  *   the reason   the first that is true, in this order: somebody on the floor asks (the work has stopped) · the ONE piece made first has its
- *                answer, or waits for it (../one-first/rules) · it is not started · every
- *                basket is ready · everything left is on hold · the floor says it will be late · no team has it · baskets nobody has · its
- *                day is over · somebody works on it · it is given to somebody · it waits
+ *                answer, or waits for it (../one-first/rules) · it is not started · a
+ *                part of it has no work though the rest was started (never hidden behind a rest that is ready) · every basket is ready · everything left is on hold · the floor says it will be late · no team has it · baskets nobody has, where
+ *                this reader gives them to people · its day is over · baskets nobody has, which its team's leader gives out (nothing to do
+ *                here) · somebody works on it · it is given to somebody · it waits
  *   the group    DO: a person in the office has something to do now; WELL: nothing to do here
  *   the order    late first (the most days first), then what has stopped (the longest first), then by the promised day; on hold last
  *   the filters  what a press on a chip or a department keeps (an order may answer to several)
@@ -17,11 +18,11 @@ import type { FirstStep } from '../one-first/rules'
  * "Late" is the factory's one meaning (../late.ts), never decided here. Nothing here counts a person's work.
  */
 
-export const NOW_REASONS = ['CALL', 'FIRST_YES', 'FIRST_CHANGE', 'FIRST_WAITS', 'TO_START', 'READY', 'HOLD', 'FLOOR_SAYS', 'NO_TEAM', 'NOBODY', 'DAY_OVER', 'WORKING', 'GIVEN', 'WAITS'] as const
+export const NOW_REASONS = ['CALL', 'FIRST_YES', 'FIRST_CHANGE', 'FIRST_WAITS', 'TO_START', 'PART_LEFT', 'READY', 'HOLD', 'FLOOR_SAYS', 'NO_TEAM', 'NOBODY', 'DAY_OVER', 'WORKING', 'GIVEN', 'WAITS'] as const
 export type NowReason = (typeof NOW_REASONS)[number]
 
 /** The one button of a row: what is done about its reason. */
-export const NOW_ACTS = ['ANSWER', 'REST', 'FIRST', 'START', 'SHIP', 'LET_GO', 'LATE', 'TEAM', 'GIVE', 'LOOK'] as const
+export const NOW_ACTS = ['ANSWER', 'REST', 'FIRST', 'START', 'START_REST', 'SHIP', 'LET_GO', 'LATE', 'TEAM', 'GIVE', 'LOOK'] as const
 export type NowAct = (typeof NOW_ACTS)[number]
 
 export const NOW_GROUPS = ['DO', 'WELL'] as const
@@ -37,6 +38,7 @@ const ACT_OF: Readonly<Record<NowReason, NowAct>> = Object.freeze({
   FIRST_CHANGE: 'FIRST',
   FIRST_WAITS: 'FIRST',
   TO_START: 'START',
+  PART_LEFT: 'START_REST',
   READY: 'SHIP',
   HOLD: 'LET_GO',
   FLOOR_SAYS: 'LATE',
@@ -75,10 +77,14 @@ export interface NowFacts {
   readonly first?: FirstStep | null | undefined
   /** It was printed, or work on it was released. */
   readonly started: boolean
+  /** Its pieces that have no work though the others were started, and that can start now. */
+  readonly leftToStart: number
   /** Teams take orders at its site, and none has this one. */
   readonly noTeam: boolean
   /** A basket may be given to a person at its site (its floor records name workers). */
   readonly givesToPeople: boolean
+  /** The office may see the names there, so this reader can give a basket to a person; else only the team leader does. */
+  readonly officeGives: boolean
   readonly baskets: readonly NowBasket[]
 }
 
@@ -110,29 +116,34 @@ export function nowRowOf(facts: NowFacts): NowRead {
     if (facts.first === 'CHANGE') return 'FIRST_CHANGE'
     if (facts.first === 'WAITS') return 'FIRST_WAITS'
     if (!facts.started) return 'TO_START'
+    const stopped = open.length > 0 && held.length === open.length
+    if (facts.leftToStart > 0 && !stopped) return 'PART_LEFT'
     if (allReady) return 'READY'
-    if (open.length > 0 && held.length === open.length) return 'HOLD'
+    if (stopped) return 'HOLD'
     if (facts.floorDays !== null) return 'FLOOR_SAYS'
     if (facts.noTeam) return 'NO_TEAM'
-    if (nobody.length > 0) return 'NOBODY'
+    if (nobody.length > 0 && facts.officeGives) return 'NOBODY'
     if (facts.late?.why === 'DAY_OVER') return 'DAY_OVER'
+    if (nobody.length > 0) return 'NOBODY'
     if (working.length > 0) return 'WORKING'
     return given.length > 0 ? 'GIVEN' : 'WAITS'
   }
   const reason = reasonOf()
+  /** The order has its team, and only its leader gives the baskets out: the office has done its part. */
+  const leaders = reason === 'NOBODY' && !facts.officeGives
   const filters: NowFilter[] = []
   if (facts.late !== null) filters.push('LATE')
   if (facts.calls.length > 0 || facts.floorDays !== null) filters.push('ASKS')
   if (facts.started && !allReady && (nobody.length > 0 || facts.noTeam)) filters.push('NOBODY')
   if (held.length > 0) filters.push('HOLD')
-  if (!facts.started || facts.first === 'YES') filters.push('START')
+  if (!facts.started || facts.first === 'YES' || facts.leftToStart > 0) filters.push('START')
   // The one piece made first is no order that is ready: its other pieces are not started.
   if (allReady && !facts.first) filters.push('READY')
   const about: Readonly<Partial<Record<NowReason, readonly NowBasket[]>>> = { NOBODY: nobody, NO_TEAM: open, HOLD: held, WORKING: working, GIVEN: given, READY: ready }
   return {
     reason,
-    act: ACT_OF[reason],
-    group: NOTHING_TO_DO.includes(reason) ? 'WELL' : 'DO',
+    act: leaders ? 'LOOK' : ACT_OF[reason],
+    group: leaders || NOTHING_TO_DO.includes(reason) ? 'WELL' : 'DO',
     filters,
     about: (about[reason] ?? open).map((basket) => basket.bundleId),
   }

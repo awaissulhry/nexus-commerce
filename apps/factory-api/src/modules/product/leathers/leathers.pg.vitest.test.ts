@@ -185,6 +185,18 @@ describe("a product's leathers (owr-s4-5a step 1, C9)", () => {
     ])
     // owr-s4-15b: the product's leathers ARE its main material (the ONE rule's first step), the main one first.
     expect(view.mainMaterial).toEqual(view.leathers.map((row: Json) => row.name))
+    // Kangaroo takes the cowhide's place in the list: both picks change what is made. Without its effect the cowhide is cut, and it is said.
+    expect(view.notInList).toEqual([])
+    const target = (itemId: string) => admin(`UPDATE "OptionEffect" SET "targetItemId" = $2 WHERE "itemId" = $1`, [kangaroo, itemId])
+    const [effect] = await admin<{ targetItemId: string }>(`SELECT "targetItemId"::text AS "targetItemId" FROM "OptionEffect" WHERE "itemId" = $1`, [kangaroo])
+    await target(goat)
+    try {
+      const alone = (await ok('maker', 'GET', leathersUrl(jacket))).notInList as Json[]
+      expect(alone).toEqual([expect.objectContaining({ valueId: view.leathers[1].valueId, name: view.leathers[1].name })])
+      expect(alone[0]!.cut).toContain(view.leathers[0].name)
+    } finally {
+      await target(effect!.targetItemId)
+    }
     version = view.version
     groupId = view.groupId
     cowValue = view.leathers[0].valueId

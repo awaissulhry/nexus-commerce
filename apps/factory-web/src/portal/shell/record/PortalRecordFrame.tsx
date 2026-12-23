@@ -297,6 +297,17 @@ export function PortalRecordFrame({ thread, threadLabel, children, design }: Por
   }, [viewOpen, mode, design])
 
   // The dock's top and height: under the sticky band, down to the window's foot (above a phone's bottom and action bars).
+  // The full-width view is open: the page's foot and the phone's action bar step aside (record-frame.css), before the height is measured. A mark on the
+  // portal's frame, not `:has()`: see lib/door-mark.
+  useLayoutEffect(() => {
+    const frame = root.current?.closest<HTMLElement>('.fw-portal')
+    if (!frame || mode !== 'stacked' || !viewOpen) return
+    frame.dataset.thread = 'open'
+    return () => {
+      delete frame.dataset.thread
+    }
+  }, [mode, viewOpen])
+
   // pp-w1 (G2, G3): the height counts from the dock's REAL top — at the first load it sits lower than its sticky top (the main's
   // padding, the body above the grid), so the foot and Send are on screen at once; narrower, the open full-width view gets the same
   // height (one view of the window less the bars, its list scrolling inside). Measured again when the view opens or the dock shows.

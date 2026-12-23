@@ -267,7 +267,7 @@ export const monthView = output({
 export const periodsAnswer = output({ company: companyRef, year: z.number().int(), yearEndMonth: z.string(), months: z.array(monthView) })
 
 /** One sum of a package (its amount marked with the package's grain): TAXABLE, VAT, GROSS (journals), RECEIVED,
- * REFUNDED, NOT_PLACED (payments), VALUE (Intrastat, the stock pack). */
+ * REFUNDED, NOT_PLACED (payments), VALUE (Intrastat, the stock pack), MONEY_BACK (broken goods left out of the stock pack's total). */
 const priceSum = output({ key: z.string(), currency: z.string().nullable(), amount: money.price(z.number().int()) })
 const costSum = output({ key: z.string(), currency: z.string().nullable(), amount: money.cost(z.number().int()) })
 

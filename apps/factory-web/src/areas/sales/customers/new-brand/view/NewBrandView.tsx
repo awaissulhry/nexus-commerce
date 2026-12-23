@@ -128,6 +128,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
       act={{ words, onAct: () => actions?.onSubmit?.(), held, busy: model.busy, icon: <Check size={14} aria-hidden /> }}
     >
       <form
+        method="post"
         className="fw-nb"
         onSubmit={(event) => {
           event.preventDefault()

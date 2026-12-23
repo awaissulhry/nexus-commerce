@@ -93,6 +93,8 @@ export const materialsAtPrintContract = defineContract({
       ),
       /** On its list and not counted for orders (planning/counted). */
       notCounted: z.array(output({ id: id(), name: z.string() })),
+      /** Ordered in a leather its list of materials does not follow: `cut` is what is cut instead (none: the list has no leather). */
+      leathers: z.array(output({ styleId: id(), name: z.string(), nameI18n: z.record(z.string(), z.string()).nullable(), cut: z.array(z.string()), lines: z.array(z.number().int()) })),
     }),
   },
 })

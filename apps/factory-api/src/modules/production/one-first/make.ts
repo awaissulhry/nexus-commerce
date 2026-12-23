@@ -15,6 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
 import { basketsAtPrintBySite, customerAsksProblems, priceYesProblems, draftGroupsOf, goodsLinesOf, orderNow, type PrintLine, printOrder, printsOf, workOrdersOf } from '../print-start/store'
+import { untoldOf } from '../print-start/untold'
 import { stopNames } from '../print-start/names'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
@@ -57,8 +58,10 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
       command(caller, { name: 'production.makeOneFirst', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
         const { tx } = tools
         const current = await orderNow(tx, order.id)
-        const lines = await goodsLinesOf(tx, current.id)
+        const lines = await goodsLinesOf(tx, current.id, true)
         const line = lines.find((row) => row.id === body.salesOrderLineId)
+        // A closed line: the customer wants no more of it, so no first piece either.
+        if (!line && (await tx.salesOrderLine.count({ where: { id: body.salesOrderLineId, orderId: current.id, closedShortAt: { not: null } } })) > 0) refuse('NOTHING_OPEN')
         if (!line) throw new NotFoundError('Order line not found.')
         // One at a time of a product in a colour: it speaks for all of its lines. The others may be started already; its own rest may not.
         const live = (await livePieces(tx, [current.id])).find((piece) => sameThing(piece.line) === sameThing(line)) ?? null
@@ -76,7 +79,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const own = drafts.filter((draft) => draft.made)
         const numbers = new Set(own.map((draft) => draft.number))
         const mine = checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber))
-        const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
+        const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await priceYesProblems(tx, current.id)), ...(await untoldOf(tx, context, current, [line]))], releaseRightsOf(context, current.companyId))
         const names = await stopNames(tx, mine, [line.styleId])
         if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })))
         const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)

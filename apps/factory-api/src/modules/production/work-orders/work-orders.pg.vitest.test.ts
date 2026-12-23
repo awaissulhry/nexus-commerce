@@ -881,7 +881,7 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces a
     }
   }
   const cancelCheckOf = (workOrderId: string, session = 'planner') => ok(session, 'GET', `/production/work-orders/${workOrderId}/cancel-check`)
-  const words = (count: number) => `${count} pieces are cut: lower the work order to the cut instead`
+  const words = (count: number) => `${count} pieces are in the works: lower the work order to these instead`
 
   it('a DRAFT: nothing cut, issued or at a workshop — it may be cancelled', async () => {
     const { workOrder } = await draft([{ colour: 'BLK', sizes: { '52': 2 } }])
@@ -893,7 +893,7 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces a
     expect(check.cut.pieces).toBeGreaterThan(0)
     expect(check.cut.pieces).toBe((check.cut.cells as Json[]).reduce((sum, cell) => sum + cell.cut, 0))
     expect((check.cut.cells as Json[]).every((cell) => cell.cut > 0 && cell.cut <= cell.quantity)).toBe(true)
-    expect(check).toMatchObject({ status: 'IN_PROGRESS', cancellable: true, warning: { en: words(check.cut.pieces), it: `${check.cut.pieces} pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato` } })
+    expect(check).toMatchObject({ status: 'IN_PROGRESS', cancellable: true, warning: { en: words(check.cut.pieces), it: `${check.cut.pieces} pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi` } })
     expect((check.issued as Json[]).find((row) => row.itemId === A.leather)).toMatchObject({ baseUom: expect.any(String), quantity: expect.stringMatching(/^[0-9.]+$/) })
     const refusal = await refused('planner', 'POST', `/production/work-orders/${A.seededWorkOrder}/cancel`, { version: check.version, reason: 'Made-up: not needed.' }, 409)
     expect(refusal).toMatchObject({ code: 'conflict', issues: [{ path: 'override/CUT_PIECES', message: words(check.cut.pieces) }] })

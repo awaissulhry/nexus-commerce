@@ -3,7 +3,8 @@ import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
 import { packageNoticeWords } from '../../shipping-packages/words'
-import type { PartnerEmailTopic } from './topics'
+import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
+import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
 /**
  * What a partner person is told (B-W2b-167, PLT-148; design portal.frame Notifications "what changed, on which record,
@@ -22,7 +23,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.message.not_sent': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'Your message to {company} on {yours} did not go: open it to send it again', it: 'Il vostro messaggio a {company} per {yours} non è partito: apritelo per inviarlo di nuovo' },
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
-  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{prices}', it: '{Yours} è confermato{prices}' },
+  'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed{forReturn}{prices}', it: '{Yours} è confermato{forReturn}{prices}' },
   // B-TH-006 (L2-G06): an order that waits for our yes (credit, an approval rule, measures to check) is received, not
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
@@ -103,6 +104,16 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
+  // A return of the customer ({yours}: "your return 4", never RMA-…). Our yes with the last day for the goods; our no with the words the office
+  // wrote for them; what each piece gets after the check ({outcome}: sales/portal-returns outcomeWords, never a grade, a cause or an amount).
+  'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}', it: 'Abbiamo approvato {yours}: rispedite la merce{due}' },
+  'portal.return.nothing_back': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We approved {yours}. You need to send nothing back: we tell you what comes next', it: 'Abbiamo approvato {yours}. Non dovete rispedire nulla: vi diciamo noi il prossimo passo' },
+  'portal.return.new_day': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'A new day for {yours}: please send the goods back{due}', it: 'Nuova data per {yours}: rispedite la merce{due}' },
+  'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
+  'portal.return.cancelled': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}: please do not send the goods', it: 'Abbiamo annullato {yours}: non rispedite la merce' },
+  'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
+  'portal.return.here': { topic: 'CLAIMS', category: 'FOLLOWING', en: '{Yours} is here: we look at it now', it: '{Yours} è arrivato: ora lo controlliamo' },
+  'portal.return.answered': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We checked {yours}: {outcome}', it: 'Abbiamo controllato {yours}: {outcome}' },
   // The accountant's: a month was handed over (its numbered export), or handed over again with what changed ({number}: that export's).
   'portal.accounting.ready': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: '{label} is ready: the accounting files of {company}', it: 'È pronto {label}: i file contabili di {company}' },
   'portal.accounting.changed': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'Something changed in {label}: the new files of {company} are in {number}', it: 'Qualcosa è cambiato in {label}: i nuovi file di {company} sono in {number}' },
@@ -187,6 +198,20 @@ export function topicOfNotice(notice: PartnerNotice, kindTopic: (kind: string) =
   return typeof kind === 'string' ? kindTopic(kind) : null
 }
 
+/** What a return says (`portal.return.*`), and the reminder of its goods. That it is here asks nothing of them: it may wait for a summary. */
+const isOfReturn = (notice: PartnerNotice): boolean => (notice.messageKey.startsWith('portal.return.') && notice.messageKey !== 'portal.return.here') || (notice.messageKey === 'portal.task.reminded' && paramsOf(notice.params).kind === 'SEND_GOODS_BACK')
+
+/**
+ * How often this notice is mailed to a person: its topic's frequency (frequencyOf). What we say of a return goes at once also to who chose a
+ * summary: the goods wait for it, and have a last day; the first visit's page offers the summary "for updates that are not urgent", and it is
+ * chosen there from the start. Who switched the topic off still gets nothing. `guest`: the accountant, with their own defaults.
+ */
+export function noticeFrequencyOf(notice: PartnerNotice, kindTopic: (kind: string) => PartnerEmailTopic | null, stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest = false): PartnerEmailFrequency {
+  const topic = topicOfNotice(notice, kindTopic)
+  const chosen = topic === null ? 'OFF' : frequencyOf(topic, stored, guest)
+  return chosen !== 'OFF' && isOfReturn(notice) ? 'INSTANT' : chosen
+}
+
 // ---- th-backend-g step 2 (B-TH-279: the portal's new-message mail reads its template) --------------------------------------------
 /**
  * The record a notice names, as its customer reads it (th2-backend step 7, §0.5): its own words of its request, quote or order ("your
@@ -250,6 +275,9 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{label}', () => notice.recordLabel)
     .replace('{due}', due)
     .replace('{reason}', () => reason)
+    .replace('{outcome}', () => returnOutcomeWords(params.outcomes, locale, params.sizes))
+    // The order that makes a return good (another size, a replacement): the customer knows it by their return.
+    .replace('{forReturn}', () => (typeof params.forReturn === 'number' ? { en: `: it is for your return ${params.forReturn}`, it: `: è per il vostro reso ${params.forReturn}` }[locale] : ''))
     .replace('{prices}', () => PRICES_TOLD_WORDS[String(params.prices) as PricesTold]?.[locale] ?? '')
     // B-PR-31
     .replace('{inYours}', () => inYours)

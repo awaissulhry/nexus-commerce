@@ -387,6 +387,12 @@ export const sendToBuyerContract = defineContract({
   response: { 200: output({ invoice: invoiceDetail, mentioned: z.array(id()), notReached: z.array(id()) }) },
 })
 
+/** An invoice: the open claims of its order. A credit note: the claims it may be for, the one whose sum fits first; `may`: this person says which. */
+const claimFacts = { id: id(), number: z.string(), status: z.string(), net: money.cost(z.number().int().nullable()) }
+export const invoiceClaimsContract = defineContract({
+  params: invoiceParams,
+  response: { 200: output({ beside: z.array(output({ ...claimFacts, gross: money.cost(z.number().int().nullable()) })), mayBeFor: z.array(output({ ...claimFacts, fits: z.boolean(), sameThing: z.boolean() })), may: z.boolean() }) },
+})
 export const settleClaimContract = defineContract({
   params: invoiceParams,
   body: input({ version: version(), claimId: id() }),

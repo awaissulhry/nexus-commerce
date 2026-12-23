@@ -175,6 +175,27 @@ describe.each(Object.keys(RENDERERS))('the word lists under the renderer of the 
     await close()
   })
 
+  it('a part that draws in another language than the page: the page stays, and its words come', async () => {
+    const { react, show, seen, later, close } = await page(which)
+    const { useWordsIn } = await import('./words-in')
+    // What the page's programs read by themselves is of the page's language: one label asks for its own list only.
+    const { readsLists } = await import('./program-lists')
+    readsLists('window-shell')
+    const asked: string[] = []
+    let let_go = (): void => undefined
+    const held = new Promise<void>((resolve) => (let_go = resolve))
+    answers = async (address) => (asked.push(address), held.then(() => right(address)))
+    const Label: FunctionComponent = () => react.createElement('p', null, useWordsIn('it', 'undo')('undo'))
+    await show(react.createElement(react.Suspense, { fallback: null }, react.createElement('p', null, 'the page'), react.createElement(Label)))
+    await later(20)
+    expect(seen()).toBe('the page|…')
+    let_go()
+    await later(20)
+    expect(seen()).toBe('the page|Annulla')
+    expect(asked.map((address) => address.split('/').slice(-2).join('/'))).toEqual(['it/undo.json'])
+    await close()
+  })
+
   it('what does not come is said on the page once a part waits for it, asked again by the press of its button, and then shows', async () => {
     const { react, lists, show, seen, doc, close } = await page(which)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

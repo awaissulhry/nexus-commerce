@@ -61,11 +61,12 @@ export interface StartLine {
  * things whose first piece was made and whose rest is not started. `together`: lines on one prepared work order start together or not at all.
  *
  *   printed: false   everything that does not wait; when nothing else is left to start, what waits, with the question (`ask`)
- *   printed: true    only the rest of the first pieces: every other line was started with that print
+ *   printed: true    the rest of the first pieces, and the lines that stayed without work when the others were started (`missed`: no size then,
+ *                    or a line that came later); every other line was started with that print
  *   anyway: true     what waits too: a person wants it without the yes, and the press asks for the reason
  */
-export function linesToStart(facts: { readonly lines: readonly StartLine[]; readonly waits: ReadonlySet<string>; readonly asked: ReadonlySet<string>; readonly together: readonly (readonly string[])[]; readonly printed: boolean; readonly anyway?: boolean | undefined }): { readonly starts: readonly string[]; readonly left: readonly string[]; readonly ask: readonly string[] } {
-  const mine = facts.printed ? facts.lines.filter((line) => facts.asked.has(line.thing)) : facts.lines
+export function linesToStart(facts: { readonly lines: readonly StartLine[]; readonly waits: ReadonlySet<string>; readonly asked: ReadonlySet<string>; readonly missed?: ReadonlySet<string> | undefined; readonly together: readonly (readonly string[])[]; readonly printed: boolean; readonly anyway?: boolean | undefined }): { readonly starts: readonly string[]; readonly left: readonly string[]; readonly ask: readonly string[] } {
+  const mine = facts.printed ? facts.lines.filter((line) => facts.asked.has(line.thing) || facts.missed?.has(line.id)) : facts.lines
   const waiting = new Set(mine.filter((line) => line.open && facts.waits.has(line.thing)).map((line) => line.id))
   for (let before = -1; before !== waiting.size; ) {
     before = waiting.size

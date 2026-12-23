@@ -12,6 +12,7 @@ import { useCoalesced, useLive } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 // B-W2b-425: the leather area check, dual approval and the payment batch.
 import { AreaCheck } from '../area-check/AreaCheck'
+import { InvoiceClaimsBeside } from '../claims/InvoiceClaimsBeside'
 import { DualApproval } from '../dual-approval/DualApproval'
 import { PaymentBatch } from '../payment/PaymentBatch'
 import {
@@ -245,6 +246,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       depth={
         value
           ? {
+              claims: value.status === 'VOIDED' || value.claim ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,
               dual: tab === 'approval' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,
               // B-TH-268: the payment batch lives in Approval & payment.

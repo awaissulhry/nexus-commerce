@@ -73,7 +73,7 @@ export function AttendancePrivacyNote({ gate, can }: { gate: GateState; can: Pic
 }
 
 /** The gate is shut, or cannot be read, or no site is chosen: the reason in words and nothing of a person. */
-export function GateHeld({ gate, prefix, can }: { gate: 'closed' | 'pickSite' | 'failed'; prefix: string; can: Pick<AttendanceCan, 'privacy'> }) {
+export function GateHeld({ gate, prefix, can }: { gate: 'closed' | 'pickSite' | 'failed'; prefix: string; can: Pick<AttendanceCan, 'privacy' | 'switches'> }) {
   const t = useAttendanceWords()
   const ds = useDsWords()
   return (
@@ -86,7 +86,7 @@ export function GateHeld({ gate, prefix, can }: { gate: 'closed' | 'pickSite' | 
           ? {
               action: (
                 <Button size="sm" asChild>
-                  <Link href={`${prefix}/admin/privacy`}>{t('gate.closed.open')}</Link>
+                  <Link href={`${prefix}/people/settings?card=switches`}>{t(can.switches ? 'gate.closed.open' : 'gate.closed.see')}</Link>
                 </Button>
               ),
             }

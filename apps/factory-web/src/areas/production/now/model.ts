@@ -109,6 +109,7 @@ export function actFor(row: NowRow, rights: NowRights): Exclude<NowRow['act'], '
     ANSWER: rights.answer,
     START: rights.start && row.orderId !== null,
     REST: rights.start && row.orderId !== null,
+    START_REST: rights.start && row.orderId !== null,
     FIRST: rights.promise && row.firsts.length > 0,
     SHIP: false,
     LET_GO: rights.hold && liftable(row).length > 0,

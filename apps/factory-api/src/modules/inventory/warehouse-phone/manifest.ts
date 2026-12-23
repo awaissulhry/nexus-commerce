@@ -25,5 +25,8 @@ export const manifest = defineManifest({
   'POST /inventory/warehouse-phone/transfers/:transferId/left/back': { audiences: ['floor'], permission: 'inventory.transfers.hand', scope: 'record' },
   'POST /inventory/warehouse-phone/transfers/:transferId/came': { audiences: ['floor'], permission: 'inventory.transfers.hand', scope: 'record' },
   'POST /inventory/warehouse-phone/transfers/:transferId/came/back': { audiences: ['floor'], permission: 'inventory.transfers.hand', scope: 'record' },
+  'GET /inventory/warehouse-phone/returns': { audiences: ['floor'], permission: 'sales.returns.receive', scope: 'site' },
+  'POST /inventory/warehouse-phone/returns/:returnId/here': { audiences: ['floor'], permission: 'sales.returns.receive', scope: 'record' },
+  'POST /inventory/warehouse-phone/returns/:returnId/here/back': { audiences: ['floor'], permission: 'sales.returns.receive', scope: 'record' },
   'POST /inventory/warehouse-phone/deliveries/received/:receiptId/back': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
 })
