@@ -363,10 +363,11 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // Versions: each earlier version names the current one of its series.
   const replaced = replacementsOf(entries.filter((entry) => !entry.withdrawn).map((entry) => ({ id: entry.id, series: entry.series, order: entry.version, superseded: entry.superseded })))
   for (const entry of entries) entry.replacedById = replaced.get(entry.id) ?? null
-  // A wrong paper names the right one of the same product, kind and language on the same shipment, once that is there.
+  // A wrong paper names the right one of the same product and kind on the same shipment, once that is there: in its language, else in the one there is.
   for (const entry of entries) {
     const paper = tenant.wrong.get(entry.id)
-    if (paper) entry.replacedById = entries.find((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.language === paper.language && other.compliance?.styleId === paper.styleId)?.id ?? null
+    const right = paper ? entries.filter((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.compliance?.styleId === paper.styleId) : []
+    if (paper) entry.replacedById = (right.find((other) => other.language === paper.language) ?? right[0])?.id ?? null
   }
   // A withdrawn declaration names the newest issued revision of its style, kind and language (its copy when shared).
   for (const [index, entry] of entries.entries()) {

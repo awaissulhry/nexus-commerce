@@ -117,7 +117,9 @@
       "late": "Non è uscita. Stampa il PDF.",
       "again": "Riprova con la stampante",
       "onIt": "L’etichetta è sulla scatola",
-      "said": "Dici che l’etichetta è sulla scatola. Resta nella cronologia."
+      "said": "Dici che l’etichetta è sulla scatola. Resta nella cronologia.",
+      "newOnIt": "L’etichetta nuova è sulla scatola",
+      "saidNew": "Dici che l’etichetta nuova è sulla scatola. Resta nella cronologia."
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",

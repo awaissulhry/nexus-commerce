@@ -84,7 +84,8 @@ describe('a warehouse without a label printer', () => {
     expect((await labels(id)).status).toBe(200)
     expect((await legOf(id)).newLabel.missing).toEqual([])
     await goesTo(w.orders.alpha2, 'Alphaway 2')
-    expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_AGAIN'])
+    // The label on the box says the old place: that it is there passes nothing.
+    expect(refusals(await sendOn(id, { override: { reason: 'The label is on the box', codes: ['BOX_LABEL_NOT_OUT'] } }))).toEqual(['override/BOX_LABEL_AGAIN'])
     expect((await labels(id)).status).toBe(200)
     expect((await sendOn(id)).status).toBe(200)
   })
