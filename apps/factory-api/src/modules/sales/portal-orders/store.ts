@@ -274,8 +274,8 @@ export const CLOSED_REQUEST_STATUSES = ['WITHDRAWN', 'REFUSED'] as const
 export type ClosedRequestStatus = (typeof CLOSED_REQUEST_STATUSES)[number]
 
 /**
- * PR-16: the party's withdrawn and refused portal requests (CLOSED_REQUEST_STATUSES) and the ones whose offer is over, the newest first, with sentRequests' facts — read in
- * the partner's own scope, the party named too (row-level security: the party's own rows only). The same partner-readable columns as
+ * PR-16: the party's withdrawn and refused portal requests (CLOSED_REQUEST_STATUSES) and the ones whose offer is over, the newest first, with
+ * sentRequests' facts — read in the partner's own scope, the party named too (row-level security: the party's own rows only). The same partner-readable columns as
  * sentRequests and its status; never the office's series (`number`), never who decided or why.
  */
 export async function closedRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }) {

@@ -476,6 +476,14 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
       expect(kept, status).toMatchObject(listed ? quote : { life: 'WITHDRAWN', lifeNote: { kind: 'QUOTE_OVER' }, words: { it: 'Offerta chiusa', en: 'Quote closed' }, waitCounts: { forYou: 0, onOther: 0 } })
       expect(kept!.waitCounts.forYou, status).toBe(status === 'SENT' ? 1 : 0)
     }
+    // Its order is made: that one is the row now, and the sent order is no row of its own any more, listed or kept.
+    const order = await one<{ id: string; was: string | null }>('SELECT id, "quoteVersionId" AS was FROM "SalesOrder" WHERE "partyId" = $1 ORDER BY "createdAt", id LIMIT 1', [P1])
+    const linked = (version: string) => past(`UPDATE "SalesOrder" SET "quoteVersionId" = ${version} WHERE id = '${order.id}'`)
+    await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${id}'`)
+    await linked(`(SELECT id FROM "QuoteVersion" WHERE "quoteId" = '${id}' LIMIT 1)`)
+    expect([await list(browsers.buyer), await sheet(browsers.buyer, true), await used()]).toEqual([[], [], before])
+    await linked(order.was ? `'${order.was}'` : 'NULL')
+    await past(`UPDATE "Quote" SET status = 'EXPIRED' WHERE id = '${id}'`)
     // Over: they may change it and send it again, as a new draft.
     const again = await ok(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/again`, {}, 201)
     expect(again.request).toMatchObject({ status: 'DRAFT', subject: TAG })

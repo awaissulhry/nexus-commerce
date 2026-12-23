@@ -12,7 +12,7 @@ export const LISTED_REQUEST = { status: 'SENT' } as const
  * A sent order the factory answered with an offer and no order of its own yet: listed while the offer stands (portal-ordering/offers
  * offerStands), kept with the withdrawn ones when it is over. The offer's own state is read beside it.
  */
-export const OFFERED_REQUEST = { status: 'ACCEPTED', salesOrderId: null, quoteId: { not: null } } as const
+export const OFFERED_REQUEST = { status: 'ACCEPTED', salesOrderId: null, quote: { is: { versions: { none: { salesOrders: { some: {} } } } } } } as const
 
 /**
  * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts, ui.js:137 the menu's Orders count too): the requests a reader who
