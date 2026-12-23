@@ -363,7 +363,7 @@ describe('the stages through the repair work order (SAL-390, MES-019)', () => {
     const [line] = await admin(`SELECT l.id, i.number FROM "InvoiceLine" l JOIN "Invoice" i ON i.id = l."invoiceId" WHERE l."tenantId" = $1 AND i.number IS NOT NULL AND l."ddtId" IS NULL ORDER BY l.id LIMIT 1`, [T])
     const billed = (ddtId: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "InvoiceLine" SET "ddtId" = ${ddtId ? `'${ddtId}'` : 'NULL'} WHERE id = '${line!.id}'; END $$`)
     await billed(note.id)
-    expect((await refused('warehouse', 'POST', url, { version: sent.version, reason }, 409)).message).toContain(`Invoice ${line!.number} bills the sending`)
+    expect((await refused('warehouse', 'POST', url, { version: sent.version, reason }, 409)).message).toContain(`Invoice ${line!.number} bills the sending of repair SEED-REP-0001, so it is not taken back any more.`)
     await billed(null)
 
     // Each reads before the press what becomes of the paper.

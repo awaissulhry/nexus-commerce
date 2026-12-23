@@ -8,7 +8,7 @@ import { MailNowLine } from '../../../../../lib/mail-now/view/MailNowLine'
 import { ddtProblems, MOVE_OF, noteKeyOf } from '../../model'
 import type { RepairActions, RepairDialog, RepairModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
-import { say, useWords } from '../../view/parts'
+import { InstantText, say, useWords } from '../../view/parts'
 
 /**
  * The repair record's dialogs (SCR-112): Receive the garment (the customer's DDT), a stage move with the note it needs
@@ -288,6 +288,11 @@ function TakeBackDialog({ model, dialog, actions }: { model: RepairModel; dialog
     <Modal open onClose={() => actions?.onDialog?.(null)} title={t('takeBack.title', { number: model.repair.number })} size="md" footer={<Footer held={held} busy={model.dialogBusy} label={t('takeBack.submit')} actions={actions} />}>
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
+        {model.repair.shippedAt && (
+          <p>
+            {t('takeBack.sentOn')} <InstantText value={model.repair.shippedAt} />
+          </p>
+        )}
         <p className="fw-q-hint">{t('takeBack.body')}</p>
         {note && <p className="fw-q-hint">{t(note.annulled ? 'takeBack.note' : 'takeBack.noteStays', { number: note.number })}</p>}
         <Field label={t('takeBack.reason')} required htmlFor={id}>

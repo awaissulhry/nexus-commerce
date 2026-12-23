@@ -212,7 +212,8 @@
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
     "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambia la valutazione in «Nessun difetto», o di’ qui perché: le parole restano.",
-    "none": "Decidi"
+    "none": "Decidi",
+    "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -1164,14 +1165,15 @@
     "title": "{number} non è partito",
     "submit": "Riprendilo",
     "body": "Il capo è di nuovo qui, nel passo in cui era prima. Chi del cliente ha letto che è in viaggio legge che non è ancora partito.",
-    "note": "Il DDT {number} viene annullato e tiene il suo numero. La prossima spedizione ne ha uno nuovo.",
+    "note": "Il DDT {number} viene annullato e tiene il suo numero: togli il foglio dal pacco. La prossima spedizione ne ha uno nuovo.",
     "reason": "Perché non è partito",
     "reasonNeeded": "Di’ perché non è partito.",
     "mistake": "Premuto per sbaglio: il capo non è partito.",
     "done": "Ripreso: il capo è qui.",
-    "doneNote": "Ripreso: il capo è qui. Il DDT {number} è annullato.",
+    "doneNote": "Ripreso: il capo è qui. Il DDT {number} è annullato: togli il foglio dal pacco.",
     "doneNoteStays": "Ripreso: il capo è qui. Il DDT {number} resta: parte con la prossima spedizione.",
-    "noteStays": "Il DDT {number} resta com’è e parte con la prossima spedizione."
+    "noteStays": "Il DDT {number} resta com’è e parte con la prossima spedizione.",
+    "sentOn": "Rispedito:"
   },
   "ask": {
     "REPAIR_PRICE": "Chiedi il prezzo…",

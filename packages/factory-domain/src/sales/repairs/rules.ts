@@ -331,8 +331,8 @@ export function unrepairedWarning(facts: { readonly stage: RepairStage; readonly
 /** "Send back" is taken back (the garment did not leave) only while it is said to be on its way. */
 export const takeBackHeld = (number: string, stage: RepairStage): string | null => (stage === 'SHIPPED' ? null : `Repair ${number} is ${stageWords(stage)}: only a garment that was sent back is taken back.`)
 
-/** An invoice bills the goods of its transport document: the invoice is corrected first. */
-export const takeBackBilledWords = (number: string, invoices: readonly string[]): string => `Invoice ${invoices.join(', ')} bills the sending of repair ${number}: correct the invoice first (a credit note), then take the sending back.`
+/** An invoice bills the goods of its transport document: that sending stands. */
+export const takeBackBilledWords = (number: string, invoices: readonly string[]): string => `Invoice ${invoices.join(', ')} bills the sending of repair ${number}, so it is not taken back any more. If the garment is still here, send it now; about the invoice, ask Finance.`
 
 // ---- cancel -----------------------------------------------------------------------------------------------------------
 

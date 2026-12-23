@@ -68,7 +68,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
   const priced = newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null
   const next = nextRepairAct(repair, priced)
   const ask = askInstead(repair, priced, can)
-  const draft = draftOrderOf(repair, priced)
+  const draft = can.workOrdersManage ? draftOrderOf(repair, priced) : null
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }

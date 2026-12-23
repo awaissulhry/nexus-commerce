@@ -1,7 +1,7 @@
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { repairTurnWords } from '@nexus/factory-domain/insights/words'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { REPAIR_TURN_RIGHTS, repairTurnOf, reworkWaitsFor } from '@nexus/factory-domain/sales/repairs/turn'
+import { REPAIR_TURN_RIGHTS, repairTurnOf, reworkWaitsFor, turnCalls } from '@nexus/factory-domain/sales/repairs/turn'
 import { reworkRoundOf, safetyStateOf, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import { newestOf, type EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { repairWall } from '../../sales/returns/bar'
@@ -25,7 +25,7 @@ export const repairTurns: Source = async ({ caller, viewer }) =>
     })
     const ids = found.map((row) => row.id)
     if (ids.length === 0) return { kind: 'REPAIR_TURN', candidates: [], complete: true }
-    const orders = new Map((await db.workOrder.findMany({ where: { id: { in: found.flatMap((row) => row.workOrderId ?? []) }, status: { not: 'CANCELLED' } }, select: { id: true, status: true, number: true, createdAt: true } })).map((row) => [row.id, row]))
+    const orders = new Map((await db.workOrder.findMany({ where: { id: { in: found.flatMap((row) => row.workOrderId ?? []) }, status: { not: 'CANCELLED' } }, select: { id: true, status: true, number: true, createdAt: true, updatedAt: true } })).map((row) => [row.id, row]))
     const estimates = await db.repairEstimate.findMany({ where: { repairId: { in: ids } }, select: { repairId: true, revision: true, status: true } })
     const fitted = new Set((await db.fittingResult.findMany({ where: { alterationRepairId: { in: ids } }, select: { alterationRepairId: true } })).map((row) => row.alterationRepairId))
     const moves = new Map((await db.repairStageEvent.findMany({ where: { repairId: { in: ids } }, orderBy: [{ repairId: 'asc' }, { repairVersion: 'desc' }], distinct: ['repairId'], select: { repairId: true, fromStage: true, stage: true, at: true } })).map((row) => [row.repairId, row]))
@@ -41,8 +41,8 @@ export const repairTurns: Source = async ({ caller, viewer }) =>
         estimate: newestOf(estimates.filter((each) => each.repairId === row.id).map((each) => ({ revision: each.revision, status: each.status as EstimateStatus })))?.status ?? null,
         rework: reworkWaitsFor(round, order?.createdAt ?? null, last?.at ?? null),
       })
-      // A work order that starts or ends moves its repair by itself; the page keeps the button for one that could not. The check has a row of its own.
-      if (turn === null || turn === 'START' || turn === 'FINISH' || turn === 'CHECK') return []
+      // The check has a row of its own.
+      if (turn === null || turn === 'CHECK' || !turnCalls(turn, order && { status: order.status, changedAt: order.updatedAt }, viewer.now)) return []
       const scope = { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }
       const rights = REPAIR_TURN_RIGHTS[turn]
       if (!rights.every((right) => can(viewer.actor, right, scope))) return []

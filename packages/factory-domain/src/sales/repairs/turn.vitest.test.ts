@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPAIR_TURN_RIGHTS, REPAIR_TURNS, repairTurnOf, reworkWaitsFor, type RepairTurnFacts } from './turn'
+import { REPAIR_TURN_RIGHTS, REPAIR_TURNS, repairTurnOf, reworkWaitsFor, turnCalls, type RepairTurnFacts } from './turn'
 
 const turn = (over: Partial<RepairTurnFacts>) => repairTurnOf({ stage: 'RECEIVED', workOrder: null, safety: 'NOT_CHECKED', agreed: false, estimate: null, rework: false, ...over })
 const order = (status: string) => ({ workOrder: { status } })
@@ -27,6 +27,12 @@ describe('whose turn it is with a repair', () => {
     expect([reworkWaitsFor(true, before, back), reworkWaitsFor(true, null, back), reworkWaitsFor(true, after, back), reworkWaitsFor(false, before, null)]).toEqual([true, true, false, false])
     const round = (status: string, madeAt: Date) => turn({ stage: 'IN_REPAIR', ...order(status), rework: reworkWaitsFor(true, madeAt, back) })
     expect([round('COMPLETED', before), round('DRAFT', after), round('RELEASED', after), round('COMPLETED', after)]).toEqual(['MAKE_ORDER', 'RELEASE', null, 'FINISH'])
+  })
+
+  it('a repair that stays behind its work order calls somebody; one that follows in seconds, or whose work order nobody began, does not', () => {
+    const now = new Date('2026-12-20T10:10:00Z')
+    const since = (status: string, minutes: number) => ({ status, changedAt: new Date(now.getTime() - minutes * 60_000) })
+    expect([turnCalls('START', since('RELEASED', 60), now), turnCalls('START', since('IN_PROGRESS', 1), now), turnCalls('START', since('IN_PROGRESS', 5), now), turnCalls('FINISH', since('COMPLETED', 1), now), turnCalls('FINISH', since('CLOSED', 5), now), turnCalls('MAKE_ORDER', null, now)]).toEqual([false, false, true, false, true, true])
   })
 
   it('every turn has the right of its own act', () => {

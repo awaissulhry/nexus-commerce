@@ -30,7 +30,7 @@ describe('who hears that a repaired garment goes back', () => {
     const sent = (dialog: object | null, annulled = true) =>
       textOf(renderView(designScreen.view as ComponentType<{ model: unknown }>, { ...send, model: { ...send.model, repair: { ...send.model.repair, stage: 'SHIPPED', hearsOfIt: null, backNote: { number: 'DDT-7', annulled } }, dialog } }, 'en'))
     const asked = sent({ kind: 'takeBack', reason: '' })
-    expect(asked).toContain('DDT DDT-7 is annulled and keeps its number. The next sending gets a new one.')
+    expect(asked).toContain('DDT DDT-7 is annulled and keeps its number: take its paper out of the box. The next sending gets a new one.')
     expect(sent({ kind: 'takeBack', reason: '' }, false)).toContain('DDT DDT-7 stays as it is and goes with the next sending.')
     expect(asked).toContain('Whoever of the customer was told that it is on its way hears that it has not left yet.')
   })

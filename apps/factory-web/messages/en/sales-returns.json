@@ -212,7 +212,8 @@
     },
     "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press.",
     "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept.",
-    "none": "Decide"
+    "none": "Decide",
+    "replaceFree": "Nobody knows which garment it was, so the app cannot order the new one. Say which garment it is, or make the order by hand."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -1164,14 +1165,15 @@
     "title": "{number} did not leave",
     "submit": "Take it back",
     "body": "The garment is here again, in the step it was in before. Whoever of the customer was told that it is on its way hears that it has not left yet.",
-    "note": "DDT {number} is annulled and keeps its number. The next sending gets a new one.",
+    "note": "DDT {number} is annulled and keeps its number: take its paper out of the box. The next sending gets a new one.",
     "reason": "Why it did not leave",
     "reasonNeeded": "Say why it did not leave.",
     "mistake": "Pressed by mistake: the garment did not leave.",
     "done": "Taken back: the garment is here.",
-    "doneNote": "Taken back: the garment is here. DDT {number} is annulled.",
+    "doneNote": "Taken back: the garment is here. DDT {number} is annulled: take its paper out of the box.",
     "doneNoteStays": "Taken back: the garment is here. DDT {number} stays: it goes with the next sending.",
-    "noteStays": "DDT {number} stays as it is and goes with the next sending."
+    "noteStays": "DDT {number} stays as it is and goes with the next sending.",
+    "sentOn": "Sent back:"
   },
   "ask": {
     "REPAIR_PRICE": "Ask for the price…",

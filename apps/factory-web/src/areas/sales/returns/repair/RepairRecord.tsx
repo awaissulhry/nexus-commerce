@@ -270,7 +270,8 @@ function Container({ repairId }: { repairId: string }) {
               setReceipt(null)
               setRepair(back.repair)
             },
-            undone: t('takeBack.done'),
+            // The printed paper is in the box: out with it.
+            undone: answer.repair.backNote?.annulled ? t('takeBack.doneNote', { number: answer.repair.backNote.number }) : t('takeBack.done'),
             onAnswer: () => void load(),
           })
           break

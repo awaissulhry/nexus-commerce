@@ -108,12 +108,20 @@ describe('a repair', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await repair(`"workOrderId" = '${any!.id}'`)
     expect(await turns('REPAIR_TURN', any!.id)).toEqual({ owner: ['RELEASE'], production_manager: ['RELEASE'] })
     await order(any!.id, 'RELEASED')
-    // On the floor, begun and done: the work order moves its repair by itself, nobody is called.
+    // Released: it waits for the floor. Begun or done, the work order moves its repair by itself in seconds; one that stayed behind calls who makes
+    // work orders.
     expect(await here()).toEqual({})
+    const changed = (status: string, minutes: number) => put('WorkOrder', any!.id, `status = '${status}', "updatedAt" = '${h.clock.now().toISOString()}'::timestamptz - ${minutes} * interval '1 minute'`)
+    await changed('IN_PROGRESS', 0)
+    expect(await here()).toEqual({})
+    await changed('IN_PROGRESS', 10)
+    expect(await here()).toEqual({ owner: ['START'], production_manager: ['START'] })
     await repair(`stage = 'IN_REPAIR'`)
     expect(await here()).toEqual({})
-    await order(any!.id, 'COMPLETED')
+    await changed('COMPLETED', 0)
     expect(await here()).toEqual({})
+    await changed('COMPLETED', 10)
+    expect(await here()).toEqual({ owner: ['FINISH'], production_manager: ['FINISH'] })
     // Its safety check is a row of its own, with Quality.
     await repair(`stage = 'REPAIRED', "repairedAt" = now(), "safetyCheckRequired" = true`)
     expect(await here()).toEqual({})
@@ -124,7 +132,7 @@ describe('a repair', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "RepairStageEvent" (id, "tenantId", "siteId", "repairId", "fromStage", stage, "repairVersion", at, "requestId", "createdAt") SELECT '${newId()}', "tenantId", "siteId", id, 'REPAIRED', 'IN_REPAIR', version + 50, now(), 'seed', now() FROM "RepairOrder" WHERE id = '${seed.repairId}'; END $$`)
     expect(await here()).toEqual({ owner: ['MAKE_ORDER'], production_manager: ['MAKE_ORDER'] })
     await put('WorkOrder', any!.id, `"createdAt" = now() + interval '1 second'`)
-    expect(await here()).toEqual({})
+    expect(await here()).toEqual({ owner: ['FINISH'], production_manager: ['FINISH'] })
     await repair(`stage = 'REPAIRED', "repairedAt" = now()`)
     await repair(`"safetyCheckResult" = 'PASS'`)
     expect(await here()).toEqual({ owner: ['SEND'], warehouse: ['SEND'] })

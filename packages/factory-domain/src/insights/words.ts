@@ -312,6 +312,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'REPAIR_TURN.DECLINED': '{customer} said no to the price of {number}: send the garment back, or make a new estimate ({garment}).',
   'REPAIR_TURN.MAKE_ORDER': '{number} waits for its work order ({garment}, {customer}).',
   'REPAIR_TURN.RELEASE': 'The work order of {number} is a draft, so nobody on the floor sees it ({garment}, {customer}).',
+  'REPAIR_TURN.START': 'The work on {number} has begun, and the repair stayed behind: say that it is in repair ({garment}, {customer}).',
+  'REPAIR_TURN.FINISH': 'The work on {number} is done, and the repair stayed behind: say that it is repaired ({garment}, {customer}).',
   'REPAIR_TURN.FAILED': '{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).',
   'REPAIR_TURN.SEND': '{number} is ready: send the garment back ({garment}, {customer}).',
   'REPAIR_TURN.blocks': 'The customer waits for this garment.',
@@ -806,7 +808,7 @@ export const returnToInspectWords = (facts: { readonly number: string; readonly 
 export const returnTurnWords = (turn: 'DECIDE' | 'REPLACE' | 'REPAIR' | 'NOTE', facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase(`RETURN_TURN.${turn}`, facts), blocks: phrase('RETURN_TURN.blocks') })
 
 /** The next act of ours on a repair. */
-export const repairTurnWords = (turn: Exclude<RepairTurn, 'START' | 'FINISH' | 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })
+export const repairTurnWords = (turn: Exclude<RepairTurn, 'CHECK'>, facts: { readonly number: string; readonly garment: string; readonly customer: string }): RowWords => ({ sentence: phrase(`REPAIR_TURN.${turn}`, facts), blocks: phrase('REPAIR_TURN.blocks') })
 
 /** Finished garments whose order has its final inspection still to come (`open`: it was started). */
 export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {

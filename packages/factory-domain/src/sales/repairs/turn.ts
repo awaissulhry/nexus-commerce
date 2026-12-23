@@ -72,14 +72,26 @@ export function repairTurnOf(facts: RepairTurnFacts): RepairTurn | null {
 /** Back in repair since `backAt`: the work order it names is still the one of the work before. */
 export const reworkWaitsFor = (round: boolean, orderMadeAt: Date | null, backAt: Date | null): boolean => round && (orderMadeAt === null || backAt === null || orderMadeAt.getTime() < backAt.getTime())
 
+/** A work order moves its repair by itself, some seconds after it began or was done. */
+const FOLLOWS_WITHIN_MS = 2 * 60_000
+
+/**
+ * Whether anybody is called to the turn. A repair that is behind its work order is moved by the work order; only one that stayed behind (the garment
+ * was not here yet, the customer had not answered) needs a person. One whose work order is only released waits for the floor.
+ */
+export function turnCalls(turn: RepairTurn, order: { readonly status: string; readonly changedAt: Date } | null, now: Date): boolean {
+  if (turn !== 'START' && turn !== 'FINISH') return true
+  return order !== null && order.status !== 'RELEASED' && now.getTime() - order.changedAt.getTime() > FOLLOWS_WITHIN_MS
+}
+
 /** The rights the act takes, ALL of them: a row stands only with who can finish it. The estimate is a price; an answer to it is Sales' talk. */
 export const REPAIR_TURN_RIGHTS: Readonly<Record<RepairTurn, readonly Permission[]>> = Object.freeze({
   ESTIMATE: [SALES_REPAIRS_MANAGE, grainPermission('price')],
   DECLINED: [SALES_REPAIRS_MANAGE, ORDERS_MANAGE],
   MAKE_ORDER: [WORKORDERS_MANAGE],
   RELEASE: [WORKORDERS_RELEASE],
-  START: [SALES_REPAIRS_MANAGE],
-  FINISH: [SALES_REPAIRS_MANAGE],
+  START: [WORKORDERS_MANAGE, SALES_REPAIRS_MANAGE],
+  FINISH: [WORKORDERS_MANAGE, SALES_REPAIRS_MANAGE],
   CHECK: [SALES_REPAIRS_CHECK],
   FAILED: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE],
   SEND: [SALES_REPAIRS_SHIP],
