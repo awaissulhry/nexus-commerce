@@ -130,6 +130,8 @@ export type ExportRow = z.infer<typeof exportRowSchema>
 const heldSchema = z.object({ allowed: z.boolean() })
 
 export const exportRecordSchema = exportRowSchema.extend({
+  /** The accountants who have it on their page now, by name. */
+  seenBy: z.array(z.string()),
   checks: z.array(checkSchema),
   lock: z.object({ id: z.string(), level: z.enum(LOCK_LEVELS), status: z.enum(LOCK_STATUSES) }).nullable(),
   actions: z.object({ reExport: heldSchema, cancel: heldSchema, lock: heldSchema, download: heldSchema }),
@@ -296,6 +298,14 @@ export function listLocks(api: ApiClient, companyId: string, signal?: AbortSigna
 /** GET …/files/:fileId/download: a 60-second link to a file of a batch (its package's grain). */
 export function fileLink(api: ApiClient, exportId: string, fileId: string): Promise<Presigned> {
   return api.get(`/accounting/exports/${seg(exportId)}/files/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
+}
+
+const locksWaitingSchema = z.object({ month: z.string(), openBefore: z.array(z.object({ month: z.string(), handedOver: z.boolean() })), handedOver: z.boolean(), supplierInvoices: z.number().nullable(), creditNotes: z.number().nullable(), taxOfficePapers: z.number().nullable(), bankLines: z.number().nullable() })
+export type LocksWaiting = z.infer<typeof locksWaitingSchema>
+
+/** GET /accounting/locks/waiting: what still waits before the month is locked (it stops nothing). */
+export function getLocksWaiting(api: ApiClient, companyId: string, month: string): Promise<LocksWaiting> {
+  return api.get('/accounting/locks/waiting', { query: { companyId, month }, schema: locksWaitingSchema })
 }
 
 // ---- writes (each with its own Idempotency-Key: a repeat answers the same) ------------------------------------------------

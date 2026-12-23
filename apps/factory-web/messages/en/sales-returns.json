@@ -855,7 +855,8 @@
     "preview": "Preview the DDT",
     "title": "Send back {number}",
     "unrepairedPpe": "A protective garment going back unrepaired and unchecked: tell the customer in writing that it may no longer protect.",
-    "useLive": "Use DDT {number}, already issued under Shipping"
+    "useLive": "Use DDT {number}, already issued under Shipping",
+    "stays": "Press it when the garment goes. It cannot be taken back: the paper gets its number, and the customer reads “Sent back”."
   },
   "ship": {
     "cancelled": "Cancelled",
@@ -988,7 +989,7 @@
       "note": "Note",
       "when": "When"
     },
-    "estimateLater": "There is no estimate sheet: write the price and the customer’s yes in the note.",
+    "estimateLater": "Does the customer pay? Make the estimate on its tab: they say yes there. If we pay, make the work order at once.",
     "from": "{from} → {to}",
     "history": "Stage history",
     "moves": "Repair stages",
@@ -1085,6 +1086,10 @@
     "language": "Language of the sheet",
     "it": "Italian",
     "en": "English",
-    "go": "Print"
+    "go": "Print",
+    "noSerial": "This garment has no number. Write {number} on it, so that two garments never get each other’s sheet.",
+    "noted": "the fitter noted something here",
+    "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
+    "tooLong": "At most {count} characters: make it shorter."
   }
 }

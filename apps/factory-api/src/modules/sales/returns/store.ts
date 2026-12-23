@@ -26,6 +26,7 @@ import {
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
@@ -99,6 +100,8 @@ export const FLOOR_RMA_COLUMNS = {
   siteId: true,
   partyId: true,
   number: true,
+  // The customer's own number ("#4"): what stands on the parcel.
+  customerSeq: true,
   customerRef: true,
   salesOrderId: true,
   status: true,
@@ -253,6 +256,14 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   return facts
 }
 
+/** A garment by what was sold, in the words of its order line ("Jacket, red, size 52"). */
+export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
+  [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
+
+/** The name of what a line took back, never the words a person typed on the row (a FREE row keeps the customer's when it is linked). Null: nothing sold is named. */
+export const soldAs = (sold: SoldFacts | undefined, size: string | null): string | null =>
+  sold?.invoiceLine?.description ?? (sold?.orderLine ? soldName({ description: sold.orderLine.description, style: sold.style?.name, colourway: sold.colourway?.name }, size) : null)
+
 export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }): string => `${line.salesOrderLineId ?? '-'}|${line.invoiceLineId ?? '-'}`
 
 /** The currency of what a line sold: the invoice's, else the order's. */
@@ -350,7 +361,7 @@ export interface RecordFacts {
 /** Everything the record shows (flat reads, in order). */
 export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFacts> {
   const lines = await readLines(db, rma.id)
-  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id, back: null /* not one said by mistake */ }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const sold = await soldFactsOf(db, lines)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { id: true, code: true, legalName: true } })
   const companyRow = await db.company.findUnique({ where: { id: rma.companyId }, select: { id: true, code: true, legalName: true } })
@@ -467,6 +478,7 @@ export function returnView(facts: RecordFacts, now: Date) {
   return {
     id: rma.id,
     number: rma.number,
+    customerNumber: customerRefOf('RETURN', rma.customerSeq),
     companyId: rma.companyId,
     company: facts.company,
     siteId: rma.siteId,

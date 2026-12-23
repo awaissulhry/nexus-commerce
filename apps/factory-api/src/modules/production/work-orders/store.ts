@@ -233,6 +233,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
       promiseDate: true,
       priority: true,
       takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: no new work order makes it
+      closedShortAt: true,
     },
   })
   const lines = found.filter(isGoodsLine)
@@ -243,8 +244,12 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     where: { salesOrderLineId: { in: lines.map((line) => line.id) }, workOrder: { status: { not: 'CANCELLED' }, kind: { not: 'REPAIR' } }, ...(exceptWorkOrderId ? { workOrderId: { not: exceptWorkOrderId } } : {}) },
     _sum: { quantity: true },
   })
+  // Of a closed line: what the work order that is changed holds already.
+  const closedIds = lines.filter((line) => line.closedShortAt !== null).map((line) => line.id)
+  const holds = closedIds.length === 0 || exceptWorkOrderId === undefined ? [] : await db.workOrderSize.findMany({ where: { workOrderId: exceptWorkOrderId, salesOrderLineId: { in: closedIds } }, select: { salesOrderLineId: true, size: true, quantity: true } })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
-  // A part-shipped order makes work orders only of what was never started: before its first print, and the rest of a first piece that left.
+  // A part-shipped order makes work orders only of what was never started: before its first print, the rest of a first piece that left, and a
+  // line that stayed without any work when the others were started.
   const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
   const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   const rests = new Set((await piecesWithRest(db, [...printed])).map((piece) => `${piece.salesOrderId}|${sameThing(piece.line)}`))
@@ -265,12 +270,13 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           ...line,
           orderNumber: orderOf.get(line.orderId)?.number ?? '',
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
-          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`),
+          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`) && taken.some((row) => row.salesOrderLineId === line.id),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
           // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size,
           // else of the size its product starts from, else "to measure".
           sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes({ kind: line.kind, baseSize: line.baseSize ?? styles.get(line.styleId) ?? null }) : [...sizesAsMade({ quantity: line.quantity, sizes: sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })) }, measured.get(line.styleId))],
           onWorkOrders,
+          ...(line.closedShortAt === null ? {} : { closed: Object.fromEntries(holds.filter((row) => row.salesOrderLineId === line.id).map((row) => [row.size, row.quantity])) }),
         },
       ]
     }),

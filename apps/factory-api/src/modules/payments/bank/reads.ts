@@ -15,6 +15,7 @@ import { openItemsOf } from '../matching/facts'
 import { officeContextOf, officePayment, type Reader } from '../store'
 import { toleranceOf } from '../write-offs/sums'
 import { bankAccess, LINE_COLUMNS, lineView, MATCH_COLUMNS, matchContext, matchView, type LineRow, type MatchRow } from './store'
+import { AWAY, LIVE, TO_MATCH } from './to-match'
 
 /**
  * The bank's reads (B-W2b-393; FIN-130, FIN-132; design finance.bank: tiles, "Match bank lines", the statements; design
@@ -44,9 +45,6 @@ const day = (value: Date): string => value.toISOString().slice(0, 10)
 const today = (): string => businessDate(serverClock.now())
 const daysBefore = (from: string, days: number): string => day(new Date(Date.parse(`${from}T00:00:00Z`) - days * 86_400_000))
 
-const LIVE: Prisma.BankMatchWhereInput = { acceptedAt: { not: null }, reversedAt: null }
-/** Put away and not taken back. */
-const AWAY: Prisma.BankLineAsideWhereInput = { backAt: null }
 
 /** The views of these lines (their matches, names and what is open now read once). */
 async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[]) {
@@ -115,11 +113,11 @@ export async function getStatement(caller: CommandCaller, statementId: string, q
 function viewWhere(view: LineListView, now: string): Prisma.BankLineWhereInput {
   switch (view) {
     case 'TO_MATCH':
-      return { asides: { none: AWAY }, matches: { none: LIVE } }
+      return TO_MATCH
     case 'SURE':
       return { asides: { none: AWAY }, matches: { none: LIVE, some: { acceptedAt: null, confidence: 'HIGH' } } }
     case 'OLD':
-      return { asides: { none: AWAY }, matches: { none: LIVE }, bookedOn: { lt: dateValue(daysBefore(now, OLD_AFTER_DAYS)) } }
+      return { ...TO_MATCH, bookedOn: { lt: dateValue(daysBefore(now, OLD_AFTER_DAYS)) } }
     case 'MATCHED':
       return { matches: { some: LIVE } }
     case 'ASIDE':

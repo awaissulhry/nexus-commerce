@@ -308,7 +308,8 @@
     "noRevision": "Dipende dalla versione del modello: scegline prima una rilasciata.",
     "BOM": {
       "OK": "La distinta copre ogni taglia e variante.",
-      "BLOCKED": "La distinta non copre ogni taglia e variante: serve una nuova versione."
+      "BLOCKED": "La distinta non copre ogni taglia e variante: serve una nuova versione.",
+      "NOT_REQUIRED": "Una riparazione non pianifica materiali: quello che usa le viene dato a mano."
     },
     "CELLS": {
       "OK": "{cells} celle taglia da produrre.",
@@ -320,7 +321,8 @@
       "OK": "Le scorte utilizzabili della sede coprono ogni materiale.",
       "BLOCKED": "Materiale mancante in sede: attendi la merce, o rilascia con il motivo del pianificatore.",
       "OVERRIDDEN": "Materiale mancante, rilasciato con il motivo del pianificatore.",
-      "expected": "Oggi manca a magazzino, ma il piano lo attende in tempo (o lo tiene per questo ordine di produzione)."
+      "expected": "Oggi manca a magazzino, ma il piano lo attende in tempo (o lo tiene per questo ordine di produzione).",
+      "NOT_REQUIRED": "Una riparazione non pianifica materiale."
     },
     "BATCH_NUMBER": {
       "OK": "Il numero di lotto viene assegnato al rilascio e non cambia mai.",

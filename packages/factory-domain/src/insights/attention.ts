@@ -1,3 +1,5 @@
+import { ACCOUNTING_EXPORT } from '../accounting/permissions'
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -10,7 +12,7 @@ import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
 import { QUALITY_PLANS_APPROVE, QUALITY_PLANS_VIEW } from '../quality/plans/permissions'
 import { heldGrains, type Grain } from '../auth/grains/grains'
-import { EMAIL_TRIAGE, INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '../auth/permissions/catalogue'
+import { EMAIL_TRIAGE, INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW, THREADS_READ } from '../auth/permissions/catalogue'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '../compliance/register/permissions'
 import { CERTIFICATES_MANAGE, CERTIFICATES_VIEW } from '../compliance/certificates/permissions'
 import { LABELS_MANAGE } from '../compliance/labels/permissions'
@@ -156,10 +158,17 @@ export const ATTENTION_KINDS = [
   'LEFT_SIGN_IN_OPEN',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
+  // Somebody outside who is no customer wrote and waits for our answer (the accountant, a supplier, a workshop): for who answers there.
+  'OUTSIDE_ASKS',
+  // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
+  'RETURN_TO_INSPECT',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
   'CUSTOMER_LATE',
+  // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
+  // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
+  'SUPPLIER_INVOICES',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -543,6 +552,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
+  // Returned pieces that arrived and have no grade (modules/insights/sources/returns-to-inspect.ts): opened on the return where they are graded.
+  RETURN_TO_INSPECT: rule({
+    kind: 'RETURN_TO_INSPECT',
+    category: 'ALERT',
+    label: 'Returned goods that wait to be looked at',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_INSPECT],
+    decide: 'OPEN',
+    live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
+  }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({
     kind: 'SUPPLIER_INVOICE_YES',
@@ -603,6 +622,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
+  // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
+  SUPPLIER_INVOICES: rule({
+    kind: 'SUPPLIER_INVOICES',
+    category: 'ALERT',
+    label: 'Supplier invoices to look at',
+    view: PAYABLES_VIEW,
+    act: [PAYABLES_APPROVE],
+    decide: 'OPEN',
+    live: ['supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.matched', 'supplier_invoice.difference_accepted', 'supplier_invoice.first_approved', 'supplier_invoice.approved', 'supplier_invoice.approval_withdrawn', 'supplier_invoice.disputed', 'supplier_invoice.reopened', 'supplier_invoice.voided'],
+  }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({
     kind: 'SMV_CHANGE',
@@ -644,6 +673,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SALES_INQUIRIES_MANAGE],
     decide: 'OPEN',
     live: ['inquiry.received', 'inquiry.changed', 'inquiry.closed'],
+  }),
+  // A question from outside with no page of its own (modules/insights/sources/outside-asks.ts): gone with our answer, or when it is marked done.
+  OUTSIDE_ASKS: rule({
+    kind: 'OUTSIDE_ASKS',
+    category: 'ALERT',
+    label: 'Questions of the accountant, suppliers and workshops',
+    view: THREADS_READ,
+    act: [ACCOUNTING_EXPORT, PURCHASING_SEND],
+    decide: 'OPEN',
+    live: ['thread.message_posted'],
   }),
   // B-W2b-386: shipments that will miss their promise or may (modules/insights/sources/shipments-at-risk.ts), for the dispatch
   // desk of their site.

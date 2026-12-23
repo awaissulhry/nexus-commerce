@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { FROM_DEFAULTS, holdDefaults, NCR_LIMITS, NCR_PICKED_DEFECTS_LIMIT, type NcrFromType, type NcrSource, type NcrTitleKey, type NcrTitleParts } from '@nexus/factory-domain/quality/ncr/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readSiteStock } from '../../inventory/issue/store'
+import { lineKeyOf, soldAs, soldFactsOf } from '../../sales/returns/store'
 import { readSubjects } from '../holds/store'
 import type { Reader } from './store'
 
@@ -416,6 +417,16 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
     }
   },
 })
+
+/** What the customer wrote in the record an NCR was raised from (nothing: the source is the factory's own). A garment's own name is not their words. */
+export async function customerTextsOf(db: Reader, source: { readonly sourceType: string | null; readonly sourceId: string | null }): Promise<string[]> {
+  if (source.sourceId === null) return []
+  if (source.sourceType === 'Complaint') return (await db.complaint.findMany({ where: { id: source.sourceId }, select: { description: true } })).map((row) => row.description)
+  if (source.sourceType !== 'ReturnLine' && source.sourceType !== 'ReturnAuthorisation') return []
+  const lines = await db.returnLine.findMany({ where: source.sourceType === 'ReturnLine' ? { id: source.sourceId } : { returnId: source.sourceId }, select: { reasonNote: true, description: true, size: true, salesOrderLineId: true, invoiceLineId: true } })
+  const sold = await soldFactsOf(db, lines)
+  return lines.flatMap((line) => [line.reasonNote, line.description.trim() === soldAs(sold.get(lineKeyOf(line)), line.size)?.trim() ? null : line.description]).filter((text): text is string => text !== null)
+}
 
 /** The prefill of an NCR raised from this record (null: no such record for this caller). */
 export async function prefillFrom(db: Reader, fromType: NcrFromType, fromId: string, options: ReadOptions = {}): Promise<Prefill | null> {

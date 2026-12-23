@@ -135,7 +135,7 @@ describe('the one line of the page', () => {
 
   it('on the floor it stands under the row of the head, where the red Help is, whatever it says; in the office over the bar with Save', () => {
     const css = readFileSync(new URL('../../shell/base.css', import.meta.url), 'utf8')
-    expect(css).toContain("html[data-density='floor'][data-words] .fw-words-line {\n  inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;\n}")
+    expect(css).toContain("html[data-density='floor'][data-words] .fw-words-line {\n  inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;\n  z-index: var(--nds-z-sticky);\n}")
     // The row of the head is as high as its buttons and a little: the line begins under it.
     const head = readFileSync(new URL('../../../../../packages/ui/src/floor/floor.css', import.meta.url), 'utf8')
     expect(head).toContain('min-height: calc(var(--nds-density-control-h) + 2 * var(--nds-space-8));')
@@ -146,7 +146,8 @@ describe('the one line of the page', () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
     const css = read('../../shell/base.css')
     expect(css).toMatch(/html\[data-words='new'\] \.fw-words-line \{\s*z-index: var\(--nds-z-topbar\);/)
-    expect(css).toMatch(/html\[data-density='floor'\]\[data-words='new'\] \.fw-words-line \{\s*z-index: var\(--nds-z-sticky\);/)
+    // On the floor in every state, also when the words do not come: that line has no "Later". Nothing else gives it another layer there.
+    expect(css.match(/html\[data-density='floor'\][^{]*\.fw-words-line \{[^}]*z-index[^}]*\}/g)).toHaveLength(1)
     expect(read('../../app/layout.tsx')).toContain('<NewVersion version={floorAppVersion()} />')
     expect(read('../../floor/FloorApp.tsx')).toContain('sayNewVersion(tellVersion)')
   })

@@ -35,7 +35,7 @@ export interface ExportFilesActions {
  * batch its number, month, what it carried, who made it and when, the layout (Nexus's default, to confirm with the
  * accountant), the checks as they stood with each explanation kept, and its files — CSV in the default layout, and for
  * the year-end pack the signed-off valued list copied byte for byte — each downloaded (its package's grain). Nothing is
- * sent: a person hands the files over.
+ * sent; an accountant with access has the files on their own page.
  */
 export function ExportFilesView({ model, actions }: { model: ExportFilesModel; actions?: ExportFilesActions }) {
   return (

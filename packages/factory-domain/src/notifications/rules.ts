@@ -242,6 +242,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.claims.replacement': { en: '{supplier} says yes to claim {record}: new goods come', it: '{supplier} accetta il reclamo {record}: arriva merce nuova' },
   'notifications.claims.no': { en: '{supplier} says no to claim {record}: read why, then decide', it: '{supplier} non accetta il reclamo {record}: leggi perché, poi decidi' },
   'notifications.inquiries.newRequest': { en: 'New request {record} came in: take it or give it to someone', it: 'È arrivata la nuova richiesta {record}: prendila o affidala a qualcuno' },
+  // Somebody outside wrote where nobody follows (an accountant on the accounting page, a supplier, a workshop, an invited inspector): to who answers there ({title}: who).
+  'notifications.outsideAsks': { en: '{title} wrote to us and waits for an answer ({record})', it: '{title} ci ha scritto e aspetta una risposta ({record})' },
   // ---- B-TH-068 / B-TH-071 (threads plan TH-5, PROJ-G05, PROJ-G14): a person added to a record by a colleague (a project, an order
   // …: "added by Marco", told once), taken out of a project by its lead, and the lead's nudge for a project past its target date and
   // quiet for 14 days (it suggests, never acts).
@@ -327,6 +329,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },
+  'notifications.returns.here': { en: '{customer}: the goods of return {record} are here ({pieces})', it: '{customer}: la merce del reso {record} è arrivata ({pieces})' },
+  'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here ({pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})' },
   'notifications.returns.customerAsks': { en: '{customer} wants to send something back: {record}', it: '{customer} vuole restituire qualcosa: {record}' },
   'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
   'notifications.orders.customerRefusedPrice': { en: '{customer} finds the price of {record} too high: it waits on us', it: '{customer} trova troppo alto il prezzo di {record}: ora tocca a noi' },

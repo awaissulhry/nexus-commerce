@@ -20,6 +20,7 @@ import {
   choicesOf,
   chosenPeriod,
   dayWords,
+  exportOf,
   exportRowsOf,
   invoiceFileIds,
   invoiceRowsOf,
@@ -38,7 +39,7 @@ import type { ListSection } from './view/Lists'
  * `/p/<party>/accounting?period=` — the accountant's room (B-W2b-201, SCR-268; design portal.guest.accountant) on its API:
  * the overview (your access, the handed-over months) and the period chosen are read each on its own; a file opens from its
  * 60-second link after the API recorded the download; a zip (the whole period, its XML, the files chosen) comes as bytes the
- * API writes, recorded too. The page reads again when the tab comes back into view (a new export or lock shows up then: the
+ * API writes, recorded too. A notice of a month opens the page on it (`?export=`). The page reads again when the tab comes back into view (a new export or lock shows up then: the
  * accounting events carry no party, so the partner live channel does not bring them). Ask finance is the frame's
  * conversation about the firm's own account (`Party`), docked in the portal record frame (B-TH-276: `#messages`, the band's ⋯
  * "Ask a question" focuses its box; below 1280 px its "Messages" button opens it full width).
@@ -88,7 +89,7 @@ function Container() {
   const [offline, setOffline] = useState(false)
   const [now] = useState(() => Date.now())
   const reading = useRef<AbortController | null>(null)
-  const shown = chosenPeriod(address, overview.value)
+  const shown = chosenPeriod(address, overview.value, exportOf(params))
 
   const readOverview = useCallback(async () => {
     try {
@@ -262,7 +263,7 @@ function Container() {
             value: shown,
             options: choicesOf(value.choices, kind, locale, shown),
             kinds: (['MONTH', 'QUARTER', 'YEAR'] as const).filter((entry) => (entry === 'MONTH' ? value.choices.months : entry === 'QUARTER' ? value.choices.quarters : value.choices.years).length > 0),
-            months: period.value ? period.value.period.months.map((entry) => ({ month: entry.month, label: periodWords(entry.month, locale), shared: entry.shared, lock: entry.lock })) : null,
+            months: period.value ? period.value.period.months.map((entry) => ({ month: entry.month, label: periodWords(entry.month, locale), shared: entry.shared, lock: entry.lock, open: entry.open })) : null,
           }
         : null,
     read: { state: period.state, refusal: period.refusal },

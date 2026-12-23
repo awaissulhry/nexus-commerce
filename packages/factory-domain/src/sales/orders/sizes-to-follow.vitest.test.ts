@@ -17,6 +17,7 @@ describe('a line with its count and only the sizes known so far', () => {
   it('its pieces to follow are its count less its size rows; a fee or a made-to-measure unit has none', () => {
     expect(piecesToFollow({ kind: 'SIZE_GRID', quantity: 20, sizes: [{ quantity: 5 }] })).toBe(15)
     expect(piecesToFollow({ quantity: 6, sizes: [] })).toBe(6)
+    expect(piecesToFollow({ quantity: 6, sizes: [], closed: {} }), 'closed: nobody waits for its sizes').toBe(0)
     expect(piecesToFollow({ kind: 'SIZE_GRID', quantity: 5, sizes: [{ quantity: 2 }, { quantity: 3 }] })).toBe(0)
     expect(piecesToFollow({ kind: 'FEE', quantity: 2, sizes: [] })).toBe(0)
     expect(piecesToFollow({ kind: 'MADE_TO_MEASURE', quantity: 1, sizes: [] })).toBe(0)

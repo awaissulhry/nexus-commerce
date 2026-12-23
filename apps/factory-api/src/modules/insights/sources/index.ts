@@ -33,15 +33,18 @@ import { reminders } from './reminders'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
+import { outsideAsks } from './outside-asks'
 import { floorAsks } from './floor-asks'
 import { accidentsReported, inailDeadlines } from './accidents'
 import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { returnsToInspect } from './returns-to-inspect'
 import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
+import { supplierInvoices } from './supplier-invoices'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -90,6 +93,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   WORK_ORDER_CHANGE: workOrderChanges,
   // The designer's wall: what waits for one press of the office (the Approvals tile; opened in the order's chat).
   DESIGNER_WAITS: designerWaits,
+  OUTSIDE_ASKS: outsideAsks,
   // A worker's question to the designer (the Approvals tile; answered or given to a designer on the row).
   FLOOR_ASK: floorAsks,
   // The floor calls: broken machines nobody goes to yet.
@@ -100,6 +104,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
@@ -111,4 +116,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   LEFT_SIGN_IN_OPEN: leftSignIns,
   // A paper that checked pieces wait for.
   PAPER_MISSING: missingPapers,
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  SUPPLIER_INVOICES: supplierInvoices,
 })

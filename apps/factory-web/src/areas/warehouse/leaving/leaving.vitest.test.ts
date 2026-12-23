@@ -326,6 +326,10 @@ describe('what became of the labels a press sent', () => {
     const two = (state: string) => [{ parcelId: 'b1', state: 'WAITS', late: true }, { parcelId: 'b2', state, late: false }]
     expect([await last([two('WAITS'), two('PRINTED')], ['BOX_LABEL_NOT_OUT']), await last([two('WAITS')], ['BOX_LABEL_NOT_OUT']), await last([two('PRINTED')], ['BOX_LABEL_NOT_OUT'])]).toEqual(['CAME', 'LATE', 'UNKNOWN'])
   })
+  it('a box at a printer that never says anything is not in the answer: nobody can say, and the others alone count', async () => {
+    expect([await came([[]]), await came([[{ parcelId: 'b1', state: 'WAITS' }], []])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect([await came([[{ parcelId: 'b1', state: 'PRINTED' }]], ['b1', 'b2']), await came([[{ parcelId: 'b1', state: 'WAITS' }]], ['b1', 'b2'])]).toEqual(['CAME', 'LATE'])
+  })
   it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
     expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
   })

@@ -251,6 +251,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
+  'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
+  'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
+  'SUPPLIER_INVOICES.blocks_other': '{count} of them are past their day of payment.',
   // The factory's own mailbox lets no mail out.
   'MAIL_STOPPED.SIGN_IN': 'No mail leaves from {address} any more: the mail service does not let the app in.',
   'MAIL_STOPPED.SIGN_IN.blocks': 'Links for new people do not go, answers to customers wait. Connect the mailbox again.',
@@ -280,6 +285,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INAIL_DEADLINE.CERTIFICATE': 'Accident {number}: the report to INAIL waits for the medical certificate. Write when it came.',
   'INAIL_DEADLINE.CERTIFICATE.blocks': 'The 48 hours for the report count from the certificate.',
   'INAIL_DEADLINE.blocks': 'Send it on the INAIL portal, then write its protocol number at the accident.',
+  'RETURN_TO_INSPECT.HERE_one': '{customer}, return {number}: {count} piece is here and waits to be looked at.',
+  'RETURN_TO_INSPECT.HERE_other': '{customer}, return {number}: {count} pieces are here and wait to be looked at.',
+  'RETURN_TO_INSPECT.blocks': 'The customer gets no answer before somebody looked at them.',
   'FINAL_INSPECTION.NOT_STARTED_one': '{number}: {count} piece waits for its final inspection ({style}).',
   'FINAL_INSPECTION.NOT_STARTED_other': '{number}: {count} pieces wait for their final inspection ({style}).',
   'FINAL_INSPECTION.OPEN_one': '{number}: the final inspection is open for {count} piece ({style}).',
@@ -315,6 +323,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INQUIRY_WAITING.ASSIGNED': 'Inquiry {number} from {from} has waited more than a working day for your answer.',
   'INQUIRY_WAITING.NEW': 'Inquiry {number} from {from} has waited more than a working day, and nobody has it yet.',
   'INQUIRY_WAITING.blocks': 'The customer waits for an answer.',
+  'OUTSIDE_ASKS.OWN': '{name} wrote to us and waits for an answer.',
+  'OUTSIDE_ASKS.RECORD': '{name} wrote about {number} and waits for an answer.',
   'SHIPMENT_AT_RISK.LATE': 'Shipment {number} for {customer} was due to leave on {shipByDate} and has not left.',
   'SHIPMENT_AT_RISK.HELD': 'Shipment {number} for {customer} is due to leave by {shipByDate} and is on hold.',
   'SHIPMENT_AT_RISK.MISSED_CUT_OFF': "Shipment {number} for {customer} is due to leave today and missed its carrier's cut-off.",
@@ -356,6 +366,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.FLOOR_ASK.orders_manage': 'No designer is on this order: answer it, or give it to one.',
   'why.FLOOR_ASK.production_calls_answer': 'You are the designer on this order.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
+  'why.RETURN_TO_INSPECT.sales_returns_inspect': 'You look at returned goods at this site, for this customer.',
   'why.FINAL_INSPECTION.quality_inspections_record': 'You check garments at this site, for this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
@@ -373,6 +384,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
   'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
   'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
+  'why.SUPPLIER_INVOICES.payables_approve': 'You look after supplier invoices. Nobody can say yes to these yet.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -382,6 +394,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
+  'why.OUTSIDE_ASKS.accounting_export': 'You hand the months over to the accountant.',
+  'why.OUTSIDE_ASKS.purchasing_send': 'You send our orders to suppliers and workshops.',
   'why.SHIPMENT_AT_RISK.shipping_manage': "You plan and ship this site's shipments.",
 })
 
@@ -719,6 +733,11 @@ export function leftSignInWords(facts: { readonly name: string; readonly day: st
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
 }
 
+/** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
+export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
+  return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
+}
+
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */
 export function machineBrokenWords(facts: { readonly state: 'NOT_SAFE' | 'REPORTED' | 'CALLED'; readonly machine: string; readonly wrong: string }): RowWords {
   return { sentence: phrase(`MACHINE_BROKEN.${facts.state}`, { machine: facts.machine, wrong: facts.wrong.replace(/[.\s]+$/, '') }), blocks: phrase('MACHINE_BROKEN.blocks') }
@@ -729,6 +748,9 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
   sentence: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER' : 'MAIL_STOPPED.LIMIT', { address: facts.address }),
   blocks: phrase(facts.state === 'SIGN_IN' ? 'MAIL_STOPPED.SIGN_IN.blocks' : facts.state === 'NO_ANSWER' ? 'MAIL_STOPPED.NO_ANSWER.blocks' : 'MAIL_STOPPED.LIMIT.blocks'),
 })
+
+/** Returned goods that arrived and that nobody looked at yet; `number`: the customer's own ("#4"). */
+export const returnToInspectWords = (facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase('RETURN_TO_INSPECT.HERE', facts), blocks: phrase('RETURN_TO_INSPECT.blocks') })
 
 /** Finished garments whose order has its final inspection still to come (`open`: it was started). */
 export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {
@@ -786,6 +808,10 @@ export function yesLeftAloneWords(facts: { readonly summary: string; readonly as
 export function shipmentAtRiskWords(facts: { readonly risk: 'LATE' | 'HELD' | 'MISSED_CUT_OFF' | 'AT_RISK'; readonly number: string; readonly customer: string; readonly shipBy: BusinessDate }): RowWords {
   return { sentence: phrase(`SHIPMENT_AT_RISK.${facts.risk}`, { number: facts.number, customer: facts.customer, shipByDate: facts.shipBy }), blocks: phrase('SHIPMENT_AT_RISK.blocks') }
 }
+
+/** Somebody outside wrote on its own page (`number` null), or on one of our orders to it. */
+export const outsideAsksWords = (facts: { readonly name: string; readonly number: string | null }): RowWords =>
+  ({ sentence: facts.number === null ? phrase('OUTSIDE_ASKS.OWN', { name: facts.name }) : phrase('OUTSIDE_ASKS.RECORD', { name: facts.name, number: facts.number }), blocks: null })
 
 export function inquiryWaitingWords(facts: { readonly number: string; readonly from: string; readonly assigned: boolean }): RowWords {
   return { sentence: phrase(facts.assigned ? 'INQUIRY_WAITING.ASSIGNED' : 'INQUIRY_WAITING.NEW', { number: facts.number, from: facts.from }), blocks: phrase('INQUIRY_WAITING.blocks') }

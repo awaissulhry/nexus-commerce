@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { newId } from '@nexus/factory-domain/core/ids'
 // B-CP-011: the Owner's grants, from his template.
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
@@ -491,7 +492,7 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
   })
 
   it('what the inspector wrote stays on the return: the register entry has the finding by its name, the NCR has the note beside the link, not in the words it prints', async () => {
-    await force(`UPDATE "ShipmentLine" SET quantity = 3 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
+    await force(`UPDATE "ShipmentLine" SET quantity = 5 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
     const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'Too small.' }] }, 201)
     expect(made.registerEntries).toEqual([])
     const lineId = made.return.lines[0].id as string
@@ -512,6 +513,32 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     const { notice } = await ok('owner', 'POST', `/compliance/register/${decided.registerEntries[0].entryId}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
     expect(JSON.stringify(notice.words)).toContain('found our defect at the inspection.')
     expect(JSON.stringify(notice.words)).not.toMatch(/The customer:|Too small/)
+  })
+
+  it('an NCR of a return gives the register its finding, and the customer’s words behind their mark; what the office wrote itself stays', async () => {
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'It pulls at the back.' }] }, 201)
+    let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
+    expect(record.ncr.description).toBe('It pulls at the back.')
+    ;({ record } = await ok('owner', 'PATCH', `/quality/ncr/${record.ncr.id}`, { version: record.ncr.version, description: 'It pulls at the back.\nThe back panel is 2 cm short.' }))
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
+    expect(entry!.description).toBe(`Nonconformance ${record.ncr.number}: ${record.ncr.title}. The back panel is 2 cm short. The customer: It pulls at the back.`)
+  })
+
+  it('a free row that is linked is named by the garment that was sold; what the customer typed stands behind their mark', async () => {
+    const TYPED = 'my old red one with the open zip'
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ kind: 'FREE', description: TYPED, quantity: 1, reasonCode: 'DEFECT', reasonNote: 'The zip opened.' }] }, 201)
+    const linked = await ok('sales', 'POST', `/sales/returns/${made.return.id}/lines/${made.return.lines[0].id}/link`, { version: made.return.version, salesOrderLineId: RED_LINE, size: '52' })
+    // The row keeps the customer's words, on the return.
+    expect(linked.return.lines[0].description).toBe(TYPED)
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE "sourceType" = 'ReturnAuthorisation' AND "sourceId" = $1`, [made.return.id])
+    expect(entry!.description).toMatch(new RegExp(`^Return ${made.return.number} line 10: .*size 52, returned for defect\\. The customer: ${TYPED} The customer: The zip opened\\.$`))
+    expect(withoutCustomerWords(entry!.description, [TYPED, 'The zip opened.'])).toMatch(/returned for defect\.$/)
+    // An NCR of it is named so too: the words the customer typed go behind the mark.
+    let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
+    ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
+    const [other] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
+    expect(withoutCustomerWords(other!.description, [])).toBe(`Nonconformance ${record.ncr.number}: Returned.`)
   })
 })
 

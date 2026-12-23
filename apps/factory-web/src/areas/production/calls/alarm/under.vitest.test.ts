@@ -162,6 +162,11 @@ describe('what a person makes on a page', () => {
     expect(act('change', [])).toBe(1)
     expect(act('drop', [])).toBe(1)
     for (const role of ['option', 'radio', 'checkbox', 'switch', 'menuitemradio', 'menuitemcheckbox']) expect(act('click', [`[role="${role}"]`]), role).toBe(1)
+    // A number made with + and − or on the pad: the parts of the kit that they name are still called so.
+    for (const [part, file] of [['nds-nstep', 'primitives/NumberStepper.tsx'], ['nds-floor-qty', 'floor/QuantityPad/QuantityPad.tsx']] as const) {
+      expect(act('click', [`.${part} button`]), part).toBe(1)
+      expect(readFileSync(new URL(`../../../../../../../packages/ui/src/${file}`, import.meta.url), 'utf8')).toMatch(new RegExp(`['"]${part}['"]`))
+    }
   })
   it('a usual click, the page number of a list, and an act on the page itself: nothing', () => {
     expect(act('click', [])).toBe(0)

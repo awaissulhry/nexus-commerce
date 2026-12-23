@@ -10,6 +10,7 @@ import { useAccountingWords } from '../../checks/words'
 import { lockHeld, monthWords, phraseFor, phraseState, warningKey, type AccountingCan } from '../../model'
 import type { LockActions, LockPanelModel } from '../../view-model'
 import { hardConsequences } from '../model'
+import { WaitingBefore } from '../../view/WaitingBefore'
 
 /**
  * "Close August 2026 for good?" (design finance.accounting pop:hard-lock, opened from 5 · Export and lock or ⋯ Lock a
@@ -57,6 +58,7 @@ export function HardLockDialog({ model, can, actions }: { model: LockPanelModel;
             <li key={entry.key}>{t(entry.key, entry.params)}</li>
           ))}
         </ul>
+        <WaitingBefore waiting={model.waiting} month={label} />
         {softNow && current ? <p className="fw-fac-muted">{t('lock.now.soft', { month: label, by: current.lockedBy.name ?? t('history.someone'), at: formatDateTime(current.lockedAt, { locale }) })}</p> : null}
         <Field label={t('lock.phrase.label', { phrase: wanted })} hint={t(`lock.phrase.${typed}`)}>
           <Input value={model.phrase} autoFocus autoComplete="off" spellCheck={false} aria-invalid={typed === 'mismatch' || undefined} placeholder={wanted} onChange={(event) => actions?.onLockPhrase?.(event.target.value)} />

@@ -70,11 +70,33 @@ export function contentShownTo(owners: readonly ContentOwner[], partyId: string)
 const NODE = { id: true, tenantId: true, recordType: true, recordId: true, sourceFileId: true } as const
 type Node = { readonly id: string; readonly tenantId: string; readonly recordType: string; readonly recordId: string; readonly sourceFileId: string | null }
 
+/** A file's content, from its own record to the one its first file lies on: whose each record is, and that first file. */
+export interface ContentChain {
+  readonly owners: readonly ContentOwner[]
+  /** The file nobody copied from another; null: the chain cannot be read to its end. */
+  readonly firstFileId: string | null
+}
+
+/** Records whose own row names the customer: many of one kind are read at once (each other kind, or a row that is gone, by ./record-scope.ts). */
+async function ownersAtOnce(client: Reader, records: readonly { readonly recordType: string; readonly recordId: string }[]): Promise<Map<string, ContentOwner>> {
+  const out = new Map<string, ContentOwner>()
+  const read = async (recordType: string, find: (ids: string[]) => Promise<readonly { readonly id: string; readonly partyId: string | null }[]>) => {
+    const ids = [...new Set(records.filter((record) => record.recordType === recordType).map((record) => record.recordId))]
+    if (ids.length > 0) for (const row of await find(ids)) out.set(`${recordType}:${row.id}`, { kind: 'party', partyId: row.partyId })
+  }
+  const select = { id: true, partyId: true } as const
+  await read('SalesOrder', (ids) => client.salesOrder.findMany({ where: { id: { in: ids } }, select }))
+  await read('PortalOrderRequest', (ids) => client.portalOrderRequest.findMany({ where: { id: { in: ids } }, select }))
+  await read('Quote', (ids) => client.quote.findMany({ where: { id: { in: ids } }, select }))
+  await read('ApprovalRequest', (ids) => client.approvalRequest.findMany({ where: { id: { in: ids } }, select }))
+  return out
+}
+
 /**
- * The owners of each file's content, by file id: its own record first, then each source's. `client` reads every file of the
- * tenant (the office's, the system's, a module's tenant scope). An id not found is one UNKNOWN owner.
+ * Each file's content, by file id: its own record first, then each source's. `client` reads every file of the tenant (the office's, the
+ * system's, a module's tenant scope). An id not found is one UNKNOWN owner.
  */
-export async function contentOwnersOf(client: Reader, fileIds: Iterable<string>): Promise<Map<string, ContentOwner[]>> {
+export async function contentChainsOf(client: Reader, fileIds: Iterable<string>): Promise<Map<string, ContentChain>> {
   const wanted = [...new Set([...fileIds].filter((id) => isUuid(id)))]
   const nodes = new Map<string, Node>()
   let frontier = wanted
@@ -83,29 +105,37 @@ export async function contentOwnersOf(client: Reader, fileIds: Iterable<string>)
     for (const row of rows) nodes.set(row.id, row)
     frontier = [...new Set(rows.flatMap((row) => (row.sourceFileId && !nodes.has(row.sourceFileId) ? [row.sourceFileId] : [])))]
   }
-  const byRecord = new Map<string, ContentOwner>()
+  const byRecord = await ownersAtOnce(client, [...nodes.values()])
   for (const node of nodes.values()) {
     const key = `${node.recordType}:${node.recordId}`
     if (!byRecord.has(key)) byRecord.set(key, contentOwnerOf(await fileRecordScope(client, node.tenantId, node)))
   }
-  const out = new Map<string, ContentOwner[]>()
+  const out = new Map<string, ContentChain>()
   for (const id of wanted) {
     const owners: ContentOwner[] = []
     const seen = new Set<string>()
+    let firstFileId: string | null = null
     let at: string | null = id
     while (at !== null) {
       const node = nodes.get(at)
       if (!node || seen.has(at) || seen.size > MAX_COPY_HOPS) {
         owners.push(UNKNOWN)
+        firstFileId = null
         break
       }
       seen.add(at)
+      firstFileId = at
       owners.push(byRecord.get(`${node.recordType}:${node.recordId}`) ?? UNKNOWN)
       at = node.sourceFileId
     }
-    out.set(id, owners)
+    out.set(id, { owners, firstFileId })
   }
   return out
+}
+
+/** The owners of each file's content, by file id (contentChainsOf). */
+export async function contentOwnersOf(client: Reader, fileIds: Iterable<string>): Promise<Map<string, readonly ContentOwner[]>> {
+  return new Map([...(await contentChainsOf(client, fileIds))].map(([id, chain]) => [id, chain.owners]))
 }
 
 /** The ids among `fileIds` a reader of `partyId` must not be shown (read with a client that reads every file of the tenant). */
