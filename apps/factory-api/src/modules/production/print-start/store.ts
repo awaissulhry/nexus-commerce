@@ -6,6 +6,7 @@ import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-pr
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
@@ -14,7 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { noMeasuresWords, PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -257,7 +258,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     const open = openSizes(fact).filter((size) => size.open > 0).map((size) => ({ size: size.size, quantity: size.open }))
     if (open.length === 0) continue
     const siteId = fact.siteId ?? onlyPlant
-    const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' ? fact.id : ''].join('|')
+    const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' || open.some((size) => size.size === TO_MEASURE_SIZE) ? fact.id : ''].join('|') // one garment for one person: its own work order
     const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, lines: [], pieces: 0 }
     group.lines.push({ salesOrderLineId: line.id, sizes: open })
     group.pieces += open.reduce((sum, size) => sum + size.quantity, 0)
@@ -279,6 +280,15 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
     const rest = fact ? piecesToFollow(fact) : 0
     return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
+}
+
+/** A piece made to measure whose line has no sheet of measures yet: it starts all the same, whoever prints says so with a tick. */
+export async function measuresToCome(db: Reader, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
+  const facts = await readOrderLines(db, lines.map((line) => line.id))
+  const measured = lines.filter((line) => { const fact = facts.get(line.id); return fact !== undefined && fact.kind !== 'MADE_TO_MEASURE' && openSizes(fact).some((size) => size.size === TO_MEASURE_SIZE && size.open > 0) })
+  if (measured.length === 0) return []
+  const sheets = new Set((await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: measured.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true } })).map((file) => file.recordId))
+  return measured.filter((line) => !sheets.has(line.id)).map((line) => { const said = noMeasuresWords(line.seq); return { code: 'MEASUREMENTS' as const, override: 'MEASUREMENTS', workOrderNumber: null, words: said.en, said, params: { line: line.seq } } })
 }
 
 /** The second person's yes to a price that came after the Confirm, while it is not there: whoever starts the work writes why. */

@@ -84,6 +84,8 @@ export const isLineText = (cell: string): cell is LineText => (LINE_TEXTS as rea
 export const lineTextOf = (line: Pick<OrderLine, 'description' | 'note'> | null, cell: LineText): string => (cell === 'text:order' ? line?.description : line?.note)?.trim() ?? ''
 
 const wordsIn = (input: CellInput | undefined): string | null => (input?.kind === 'pick' ? input.label.trim() || null : input?.kind === 'words' ? input.text.trim() || null : null)
+/** A size cell as the server takes it: "to measure" goes by its own word, never by the words of the list. */
+const sizeIn = (input: CellInput | undefined): string | null => (input?.kind === 'pick' && input.value === MTM_VALUE ? MTM_VALUE : wordsIn(input))
 const numberIn = (input: CellInput | undefined): number | null => (input?.kind === 'number' && input.value !== null && Number.isFinite(input.value) ? input.value : null)
 const samePrice = (one: number | null, two: string | null | undefined): boolean => (two === null || two === undefined ? one === null : one !== null && one === Number(two))
 
@@ -176,7 +178,7 @@ export function sizesOfStyle(style: StyleDetail | null | undefined, colourwayId?
   return offered.length > 0 ? offered : (style?.sizes ?? [])
 }
 const sizeOfNew = (cells: RowCells, style: StyleDetail | null | undefined): string | null => {
-  if (cells.size) return cells.size.kind === 'pick' && cells.size.value === MTM_VALUE ? null : wordsIn(cells.size)
+  if (cells.size) return sizeIn(cells.size)
   const sizes = sizesOfStyle(style, colourOfNew(cells, style))
   return sizes.length === 1 ? sizes[0]! : null
 }
@@ -198,16 +200,16 @@ export function officeRefusalOf(cells: RowCells, row: OrderGridLine | null, rule
   const made = inputOfWrite({ key: row?.id ?? 'r-new', cells: { ...rest, ...(count && !goesOut ? { pieces: count } : {}) } }, null, rules.context)
   if ('refusal' in made) return made.refusal
   if (price && (price.kind !== 'number' || (price.value !== null && !(price.value >= 0)))) return { cell: 'price:factory', key: 'draft.price' }
-  const size = wordsIn(cells.size)
+  const size = sizeIn(cells.size)
   if (!row || !isOrderLine(row)) {
     const product = cells.product
     if (product && product.kind !== 'pick' && product.kind !== 'clear') return { cell: 'product', key: 'order.newFromList' }
-    if (cells.size?.kind === 'pick' && cells.size.value === MTM_VALUE) return { cell: 'size', key: 'order.newNotMtm' }
     const style = product?.kind === 'pick' ? rules.styleOf(product.value) : null
     if (!style) return null
+    if (size === MTM_VALUE && !style.mtmAllowed) return { cell: 'size', key: 'order.newNotMtm' }
     if (cells.colour && cells.colour.kind !== 'clear' && !activeColours(style).some((colour) => cells.colour?.kind === 'pick' && colour.id === cells.colour.value)) return { cell: 'colour', key: 'order.colourFromList' }
     const sizes = sizesOfStyle(style, colourOfNew(cells, style))
-    return size !== null && sizes.length > 0 && !sizes.includes(size) ? { cell: 'size', key: 'order.sizeNotMade', params: { size } } : null
+    return size !== null && size !== MTM_VALUE && sizes.length > 0 && !sizes.includes(size) ? { cell: 'size', key: 'order.sizeNotMade', params: { size } } : null
   }
   if (price && price.kind === 'number' && price.value === null) return { cell: 'price:factory', key: 'order.priceStays' }
   if (cells.product) return { cell: 'product', words: gridRowWords('KIND_CHANGE') }
@@ -216,11 +218,11 @@ export function officeRefusalOf(cells: RowCells, row: OrderGridLine | null, rule
   const colour = cells.colour
   if (colour && (colour.kind !== 'pick' || (style && colour.value !== line?.colourwayId && !activeColours(style).some((entry) => entry.id === colour.value)))) return { cell: 'colour', key: 'order.colourFromList' }
   if (cells.size) {
-    if (cells.size.kind === 'pick' && cells.size.value === MTM_VALUE) return { cell: 'size', words: gridRowWords('KIND_CHANGE') }
+    if (size === MTM_VALUE && !style?.mtmAllowed) return { cell: 'size', key: 'order.newNotMtm' }
     if (size === null) return { cell: 'size', key: 'order.sizeStays' }
     if (rules.rows.some((other) => other.id !== row.id && other.lineId === row.lineId && other.size === size)) return { cell: 'size', words: gridRowWords('SIZE_TWICE', size) }
     const sizes = sizesOfStyle(style, colour?.kind === 'pick' ? colour.value : line?.colourwayId)
-    if (size !== row.size && sizes.length > 0 && !sizes.includes(size)) return { cell: 'size', key: 'order.sizeNotMade', params: { size } }
+    if (size !== row.size && size !== MTM_VALUE && sizes.length > 0 && !sizes.includes(size)) return { cell: 'size', key: 'order.sizeNotMade', params: { size } }
   }
   const pieces = cells.pieces ? numberIn(cells.pieces) : row.pieces
   if (cells.pieces && pieces === null) return { cell: 'pieces', key: 'order.piecesStay' }
@@ -348,7 +350,7 @@ function sizesTyped(line: OrderLine, rows: readonly OrderGridLine[], cells: Type
   for (const row of own) {
     const typed = cells.get(row.id)
     if (!typed?.size && !typed?.pieces) continue
-    const goal = wordsIn(typed.size) ?? row.size
+    const goal = sizeIn(typed.size) ?? row.size
     const pieces = typed.pieces ? numberIn(typed.pieces) : row.pieces
     if (row.size !== null) delete out[row.size]
     if (goal !== null && pieces !== null) goals.push([goal, pieces])

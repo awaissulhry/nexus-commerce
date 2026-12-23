@@ -2,7 +2,7 @@ import { ORDERING_LIMITS, type RequestStatus } from './rules'
 import type { Problem } from './rules' // B-CP-075: each problem's part of the checklist
 // B-CP-077: the accept's line map (a size run's shape, the order line's text limits).
 import type { Issue } from '../../core/errors'
-import { MAX_TEXT } from '../quotes/quotes'
+import { MAX_QUOTE_LINES, MAX_TEXT } from '../quotes/quotes'
 import { lineShapeProblems } from './rules'
 // B-CP-076: the customer's amount of a price (the price check's own rounding).
 import { brandAmountOf } from '../brand-prices/match'
@@ -304,8 +304,9 @@ export function acceptPlanOf(input: {
   // od-s s.4 (addendum R3): a catalogue row may be left without its colour or pieces; the office maps it then.
   const mappable = (line: AcceptLineFacts): boolean => isCustom(line) || !completeLine(line)
   // owr-s2-ov2b: an ORDER takes a counted row as it is when its sizes may follow.
-  const toFollow = input.as === 'ORDER' && input.sizesToFollow === true
-  const takenAsIs = (line: AcceptLineFacts): boolean => completeLine(line) || (toFollow && countedRow(line))
+  // A made-to-measure row never waits for a size: its pieces without one are made to measure (eachItsOwnLine).
+  const toFollow = (line: Pick<AcceptLineFacts, 'kind'>): boolean => input.as === 'ORDER' && (input.sizesToFollow === true || line.kind === 'MADE_TO_MEASURE')
+  const takenAsIs = (line: AcceptLineFacts): boolean => completeLine(line) || (toFollow(line) && countedRow(line))
   const mapped = new Map<string, { readonly entry: AcceptMapEntry; readonly index: number }>()
   input.map.forEach((entry, index) => {
     const at = `body/map/${index}`
@@ -377,11 +378,11 @@ export function acceptPlanOf(input: {
           const without = line.peopleSizes.filter((size) => size === null).length
           if (line.peopleSizes.length > 0 && without === 0) sizes = sizesOfPeople(line.peopleSizes)
           // owr-s2-ov2b (A11): the people with a size are the size rows, the people the count; the rest follow.
-          else if (toFollow && line.peopleSizes.length > 0) {
+          else if (toFollow(line) && line.peopleSizes.length > 0) {
             sizes = sizesOfPeople(line.peopleSizes)
             pieces = line.peopleSizes.length
           } else issues.push({ path: `${at}/sizes`, message: line.peopleSizes.length === 0 ? ACCEPT_WORDS.sizesInSheet(line.seq) : ACCEPT_WORDS.sizesOfPeople(line.seq, without, line.peopleSizes.length) })
-        } else if (toFollow && line.quantity !== null && line.quantity > 0) {
+        } else if (toFollow(line) && line.quantity !== null && line.quantity > 0) {
           // owr-s2-ov2b (A13): a total, every size to follow.
           sizes = []
           pieces = line.quantity
@@ -408,7 +409,23 @@ export function acceptPlanOf(input: {
     if (asked !== null && made > 0 && asked !== made) warnings.push(ACCEPT_WORDS.pieces(line.seq, asked, made, input.as))
   }
   if (issues.length > 0) return { kind: 'INVALID', words: issues[0]!.message, issues }
-  return { kind: 'PLAN', lines: planned, warnings }
+  return { kind: 'PLAN', lines: input.as === 'ORDER' ? eachItsOwnLine(planned) : planned, warnings }
+}
+
+/**
+ * A made-to-measure piece whose row names no size is one garment for one person: a line of its own, so it gets its own basket and its own sheet
+ * of measures. It has no size to pick later either: it is made to measure (orders/pricing newLineDraft says so on the line). Only where the order
+ * has no room for that many lines they stay together.
+ */
+function eachItsOwnLine(planned: readonly PlannedLine[]): readonly PlannedLine[] {
+  const split = planned.flatMap((line): PlannedLine[] => {
+    const known = line.sizes.reduce((sum, row) => sum + row.quantity, 0)
+    const rest = line.kind === 'MADE_TO_MEASURE' && line.pieces !== undefined ? line.pieces - known : 0
+    if (rest <= 0) return [line]
+    const { pieces: _all, ...sized } = line
+    return [...(known > 0 ? [sized] : []), ...Array.from({ length: rest }, (): PlannedLine => ({ ...line, sizes: [], pieces: 1 }))]
+  })
+  return split.length > MAX_QUOTE_LINES ? planned : split
 }
 
 /** The accept's map as the answer and the audit keep it: each request line and the order (or quote) lines made from it (ids). */

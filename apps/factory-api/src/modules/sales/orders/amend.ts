@@ -8,6 +8,7 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
@@ -484,14 +485,16 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
     if (input.sizes !== undefined) {
-      const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true } })
+      const style = await db.style.findUnique({ where: { id: line.styleId }, select: { sizes: true, mtmAllowed: true } })
       const variants = await db.variant.findMany({ where: { styleId: line.styleId, colourwayId: line.colourwayId, status: 'ACTIVE' }, select: { size: true } })
       // The sizes it already has stay valid even if their SKU was archived since (the customer bought them).
-      const offered = new Set([...variants.map((variant) => variant.size), ...line.sizes.map((size) => size.size)])
+      // "To measure" is no size of the product: a piece of one that is made to measure may always say it.
+      const measured = style?.mtmAllowed ? [TO_MEASURE_SIZE] : []
+      const offered = new Set([...variants.map((variant) => variant.size), ...line.sizes.map((size) => size.size), ...measured])
       const own = new Map(line.sizes.map((size) => [size.size, priceOf(size.unitPrice)]))
       const grid = sizeGrid(
         input.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === undefined ? (own.get(size.size) ?? null) : size.unitPrice })),
-        { range: style?.sizes ?? [], offered },
+        { range: [...(style?.sizes ?? []), ...measured], offered },
         `${at}/sizes`,
       )
       if (isIssueList(grid)) {

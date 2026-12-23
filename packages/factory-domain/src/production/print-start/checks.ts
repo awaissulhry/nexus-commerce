@@ -165,7 +165,7 @@ export interface WorkOrderChecks {
 
 /** An extra problem of the print (the credit, the compliance gate), already in words. */
 export interface ExtraProblem {
-  readonly code: PrintExtraCheck
+  readonly code: PrintExtraCheck | 'MEASUREMENTS'
   readonly workOrderNumber: string | null
   readonly product?: ProblemProduct | undefined
   readonly words: string
@@ -219,7 +219,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
     needsMaterialReason: listed.has('MATERIAL'),
-    overrideCodes: [...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)), ...productCodes],
+    overrideCodes: [...new Set<string>([...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)), ...productCodes])],
   }
 }
 
@@ -236,6 +236,9 @@ export const MATERIAL_REASON_WORDS = Object.freeze({
 })
 
 // ── vid PR-17: why the print cannot make a work order, in its own words (the press's 409 and the preview; the window by the code) ──
+
+/** MEASUREMENTS: a line made to measure, with no sheet of measures on it. */
+export const noMeasuresWords = (seq: number): Words => ({ en: `Line ${seq} is made to measure, and no measures are with it yet.`, it: `La riga ${seq} è su misura e non ha ancora le misure.` })
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */
 export const PRICE_YES_WORDS = Object.freeze({

@@ -149,8 +149,8 @@
     "left": {
       "title": "These pieces do NOT start now",
       "line": "Line {line}",
-      "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines; its work starts then.",
-      "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines; their work starts then.",
+      "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines. After the print, start it there: its menu, “Make work orders for this line…”.",
+      "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines. After the print, start them there: the line’s menu, “Make work orders for this line…”.",
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
       "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
       "yes_one": "{piece}: {count} piece waits for the customer’s yes to the first piece. Then press “Make the rest”.",

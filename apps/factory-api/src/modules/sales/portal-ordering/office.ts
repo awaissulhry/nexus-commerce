@@ -796,7 +796,7 @@ function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[
   const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
   const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
   // owr-s2-ov2b: a counted row taken as it is (its sizes to follow) takes our typed price too.
-  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || (sizesToFollow && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || ((sizesToFollow || line.kind === 'MADE_TO_MEASURE') && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
   const carried = [...lines]
   const map = (body.map ?? []).map((entry) => {
     const price = handOf.get(entry.lineId)
@@ -1231,7 +1231,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
   if (body.as === 'ORDER' && checks.every((check) => check.overridable || check.code === SIZE_NOT_NAMED)) {
     const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
     // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" names the request's own lines ("Line 2: sizes come later"), not the order's places.
-    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined).map((line) => line.requestSeq))]
+    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined && line.kind !== 'MADE_TO_MEASURE').map((line) => line.requestSeq))]
     if (isIssueList(order)) {
       for (const issue of order) {
         const check = kitCheckOf(issue)

@@ -149,8 +149,8 @@
     "left": {
       "title": "Questi pezzi NON partono ora",
       "line": "Riga {line}",
-      "size_one": "{piece}: {count} pezzo non ha ancora la taglia. Scegli la taglia nelle righe; il suo lavoro parte allora.",
-      "size_other": "{piece}: {count} pezzi non hanno ancora la taglia. Scegli la taglia nelle righe; il loro lavoro parte allora.",
+      "size_one": "{piece}: {count} pezzo non ha ancora la taglia. Scegli la taglia nelle righe. Dopo la stampa, fallo partire da lì: il suo menu, “Crea ordini di lavoro per questa riga…”.",
+      "size_other": "{piece}: {count} pezzi non hanno ancora la taglia. Scegli la taglia nelle righe. Dopo la stampa, falli partire da lì: il menu della riga, “Crea ordini di lavoro per questa riga…”.",
       "nothing_one": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
       "nothing_other": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
       "yes_one": "{piece}: {count} pezzo aspetta il sì del cliente al primo pezzo. Poi premi “Fai il resto”.",
