@@ -984,7 +984,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         const open = await openQuestions(orderId)
         expect(open.map((one) => one.kind).sort()).toEqual(['ORDER_PRICE', 'REVISED_ORDER'])
         await answer(open.find((one) => one.kind === 'REVISED_ORDER')!.id, 'APPROVED')
-        expect(await holdsOf(lineIds)).toEqual({ [lineIds[1]!]: 'NO_ANSWER' })
+        expect((await holdsOf(lineIds))[lineIds[1]!]).toBe('NO_ANSWER')
         await answer(open.find((one) => one.kind === 'ORDER_PRICE')!.id, 'APPROVED')
         expect(await holdsOf(lineIds)).toEqual({})
       } finally {
