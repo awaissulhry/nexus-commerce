@@ -2,6 +2,7 @@ import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/pe
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { finishRefusalPath, takeBackRefusal, TAKEN_BACK_WORDS, type FinishNote } from '@nexus/factory-domain/shipping/finish/rules'
+import { BOX_LABEL_BY_HAND } from '@nexus/factory-domain/shipping/leaving/door'
 import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import { SHIPPING_LABELS_VOID } from '@nexus/factory-domain/shipping/labels/permissions'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
@@ -123,7 +124,9 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
-  return { shipmentId: after.id, note, left: leaves, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
+  // An old label that somebody put right by hand at the door is on its box, and the box is gone: no new one is printed for it.
+  const byHand = leaves && body.override?.codes.includes(BOX_LABEL_BY_HAND) ? oldBefore : []
+  return { shipmentId: after.id, note, left: leaves, byHand, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
@@ -197,9 +200,12 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   const file = live && context.audience === 'office' ? await printSafely(deps.files, caller, live.id, deps.onError) : null
   const before = await caller.withClient((client) => readBench(client, done.shipmentId))
   const shipment = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
-  const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' })
-  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, body.printerId ? { printerId: body.printerId } : {}, printKey(idempotencyKey, 'labels'))).jobs)
-  const there = due.length === 0 && (await caller.withClient((client) => labelsSaidPrinted(client, shipment.number, before.parcels)))
+  // A press that is sent again may answer from before this was kept.
+  const byHand = done.byHand ?? []
+  const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' }).filter((box) => !byHand.includes(box.id))
+  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
+  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts.
+  const there = due.length === 0 && (done.left || (await caller.withClient((client) => labelsSaidPrinted(client, shipment.number, before.parcels))))
   const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
   // The printing moved the version: the answer has the one a next act sends.
   const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!

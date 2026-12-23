@@ -356,6 +356,24 @@ describe('"It left"', () => {
     expect([...left.labels.boxIds].sort()).toEqual((await boxesOf(two.id)).sort())
   })
 
+  it('what somebody said at the door of the label on the box holds for the papers too: none brings a second label', async () => {
+    const said = async (print: string | null, moved: string | null, reason: string, code: string) => {
+      const { id } = await packed()
+      await printOn(id)
+      if (print) await lastPrint(id, print)
+      if (moved) await movedTo(id, moved)
+      const printed = (await w.admin(`SELECT 1 FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1`, [id])).length
+      const gone = await finish(id, { leaves: true, override: { reason, codes: [code] } })
+      expect(gone.status, gone.text).toBe(200)
+      expect((await w.admin(`SELECT 1 FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1`, [id])).length).toBe(printed)
+      return gone.body.labels
+    }
+    // The printer never said "printed"; the person at the door did.
+    expect(await said('FAILED', null, 'The label is on the box', 'BOX_LABEL_NOT_OUT')).toMatchObject({ due: false, there: true, boxIds: [] })
+    // An old one, put right by hand: the press prints no new one for a box that is gone.
+    expect(await said('PRINTED', 'Seed Road 12', 'The address was put right by hand', 'BOX_LABEL_BY_HAND')).toMatchObject({ due: false, there: true, boxIds: [] })
+  })
+
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {
     const printer = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
     const { id } = await packed()

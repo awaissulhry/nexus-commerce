@@ -45,7 +45,7 @@ const printed = { printed: z.boolean(), problem: z.string().nullable() }
 export const finishedSchema = z.object({
   shipment: ref,
   boxes: z.array(z.object({ parcelId: z.string(), seq: z.number(), of: z.number() })),
-  /** `there`: the printer said "printed" of each box's label before this press; `boxIds`: the boxes whose label it sent (both absent on an older server). */
+  /** `there`: each box has its label already, by the printer's word or by what was said at the door; `boxIds`: the boxes whose label it sent (both absent on an older server). */
   labels: z.object({ ...printed, due: z.boolean(), there: z.boolean().optional(), boxIds: z.array(z.string()).optional() }),
   note: z.object({ ...printed, state: z.enum(FINISH_NOTES), id: z.string().nullable(), number: z.string().nullable() }),
   left: z.boolean(),
