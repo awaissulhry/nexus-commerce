@@ -169,14 +169,19 @@ async function withHeard<Flag extends { readonly callId: string; readonly state:
   return { ...flag, heard: caller.factoryContext?.audience === 'floor' && flag.state === 'SENT' ? await heardOfCall(caller, flag.callId) : null }
 }
 
+/** "I need my leader": the usual call of every site (factory-domain calls/usual). */
+const LEADER_CALL_CODE = 'TEAM_LEADER'
+
 /**
- * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type (null: none, or switched off),
+ * owr-s5-15: the one-tap "Ask the team leader" of a locked basket — the site's ACTIVE ASK_ACCESS type; a site without it calls the team leader
+ * with the basket ("I need my leader"), so the button always asks with one tap (null: the site has neither),
  * and whether an ask of this person (the call names them) or of this device waits on the basket. Read in the floor's own scope: its
  * site's types and the basket's calls only; nothing of another person goes back (a yes or no of the reader's own).
  */
 async function accessOf(db: Reader, floor: { readonly actorId: string; readonly deviceId: string }, siteId: string, calls: readonly CallRow[]): Promise<NonNullable<BasketView['access']>> {
-  const type = await db.helpCallType.findFirst({ where: { siteId, code: ACCESS_ASK_CODE, active: true }, select: { id: true } })
-  const asked = calls.some((row) => row.typeCode === ACCESS_ASK_CODE && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
+  const types = await db.helpCallType.findMany({ where: { siteId, code: { in: [ACCESS_ASK_CODE, LEADER_CALL_CODE] }, active: true }, select: { id: true, code: true } })
+  const type = types.find((one) => one.code === ACCESS_ASK_CODE) ?? types[0]
+  const asked = calls.some((row) => (row.typeCode === ACCESS_ASK_CODE || row.typeCode === type?.code) && (IN_CALLS as readonly string[]).includes(row.status) && (row.workerId === floor.actorId || row.deviceId === floor.deviceId))
   return { typeId: type?.id ?? null, asked }
 }
 
