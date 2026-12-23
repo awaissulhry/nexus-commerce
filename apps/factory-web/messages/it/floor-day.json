@@ -149,7 +149,7 @@
     "more_other": "Dopo questi ne aspettano {count}"
   },
   "toName": {
-    "label": "Cesti riservati che aspettano un nome",
+    "label": "Ordini riservati che aspettano un nome",
     "title": "{code} aspetta la Qualità",
     "why": "Ordine riservato: nessuno lo apre finché non scegli chi lo controlla.",
     "nobody": "Ordine riservato, e adesso nessuno della Qualità ha fatto l’accesso. Quando arriva qualcuno, lo scegli qui.",

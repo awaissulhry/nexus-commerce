@@ -54,6 +54,10 @@ describe('owr-s5-17 E: the words — the basket\'s name → where it went', () =
     expect(undoFloatWords(move({ to: null, toReady: false }), tb)).toBeNull()
   })
 
+  it('who checks a restricted order before anything is cut: the work order\'s number, never a basket of the same digits', () => {
+    expect(undoFloatWords({ ...give, code: 'WO-DEMO-0003', called: 'WO-DEMO-0003' }, tb)).toBe('WO-DEMO-0003 → Tilde')
+  })
+
   it('a Done, a second Done that moved it on, a Done kept on the phone; a give says who has it now', () => {
     expect(undoFloatWords(done(), tb)).toBe('B-0001J2 → Quality')
     expect(undoFloatWords(done({ scanId: null, groupId: 'group-7' }), tb)).toBe('B-0001J2: moved on to Quality')

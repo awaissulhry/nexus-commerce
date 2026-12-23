@@ -435,7 +435,7 @@ export function LeaderHome() {
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
-      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: nameOfRow(naming) }), question: td('toName.who') }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
+      {naming && team ? <GiveWindow open naming={{ operationId: naming.operationId, title: td('toName.window', { code: nameOfRow(naming) }), question: td('toName.who'), called: naming.uncut ? naming.code : undefined }} onClose={() => setNaming(null)} from={{ kind: 'basket', bundleId: naming.bundleId, code: naming.code }} team={teamToName(team, naming)} onChanged={() => void read()} /> : null}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover ? (
         <HandoverWindow

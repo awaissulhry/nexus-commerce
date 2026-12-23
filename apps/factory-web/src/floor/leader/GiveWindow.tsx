@@ -49,7 +49,7 @@ type Give = { readonly personKey: string } & ({ readonly kind: 'basket'; readonl
 /** The give the window holds, the warnings it asks now and what was passed before them. */
 type GiveAnyway = { readonly give: Give; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null }
 
-export function GiveWindow({ open, onClose, from, team: given, onChanged, naming }: { /** Naming somebody of Quality (./day/to-name.ts): the give names this step whole and takes no basket; what these people have now is not known, and nothing is said of it. */ readonly naming?: { readonly operationId?: string | undefined; readonly title: string; readonly question: string } | undefined; readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
+export function GiveWindow({ open, onClose, from, team: given, onChanged, naming }: { /** Naming somebody of Quality (./day/to-name.ts): the give names this step whole and takes no basket; what these people have now is not known, and nothing is said of it. */ readonly naming?: { readonly operationId?: string | undefined; readonly title: string; readonly question: string; /** The work order's number, while nothing is cut: there is no basket to speak of. */ readonly called?: string | undefined } | undefined; readonly open: boolean; readonly onClose: () => void; readonly from: GiveFrom | null; readonly team?: BasketTeam | null; readonly onChanged: () => void }) {
   const { api, me, sessionEnded, floorLocale: locale, online } = useFloor()
   const tb = useT(BASKET_NS)
   const tl = useT('floor-board')
@@ -141,7 +141,8 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
     // The Undo asks the same again, but never pauses a person who started it since: that give stays, and says so.
     const codes = (passed?.codes ?? []).filter((one) => one !== TAKE_OVER_RUNNING)
     // owr-s5-f2 (FLOOR finish audit row 4; P fplus.js:229 "Given to · — → Petra Printer"): My record keeps the give, on this device only.
-    addSent(sentEntryOf(FLOOR_GIVE_KIND, { code }, answer.value.assignment.id, me.worker.id, new Date(), { code, givenTo: personLabel(person, index, words) }))
+    if (naming?.called) addSent(sentEntryOf(FLOOR_GIVE_KIND, {}, answer.value.assignment.id, me.worker.id, new Date(), { givenTo: personLabel(person, index, words) }))
+    else addSent(sentEntryOf(FLOOR_GIVE_KIND, { code }, answer.value.assignment.id, me.worker.id, new Date(), { code, givenTo: personLabel(person, index, words) }))
     undoStore.put(me.worker.id, {
       kind: 'give',
       code,
@@ -150,9 +151,10 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged, naming
       assignment: { id: answer.value.assignment.id, version: answer.value.assignment.version },
       bundleId,
       ...(naming?.operationId ? { wholeStep: true } : {}),
+      ...(naming?.called ? { called: naming.called } : {}),
       backTo,
       ...(passed && codes.length > 0 ? { passed: { ...passed, codes } } : {}),
-      pic: { id: bundleId, label: null, picture: rowOf(bundleId)?.picture ?? null, at: Date.now() },
+      pic: naming?.called ? null : { id: bundleId, label: null, picture: rowOf(bundleId)?.picture ?? null, at: Date.now() },
     })
     onChanged()
     onClose()
