@@ -506,6 +506,12 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [decided.registerEntries[0].entryId])
     expect(entry!.description).toMatch(/line 10: .*found our defect at the inspection\. The customer: Too small\.$/)
     expect(entry!.description).not.toContain('MADE-UP')
+
+    // The notice to an authority says the finding, never what the customer said.
+    await force(`INSERT INTO "MarketProfile" (id, "tenantId", code, name, "docLanguages") VALUES ($1, $2, 'NL', 'Netherlands', '{en,it}')`, [newId(), T])
+    const { notice } = await ok('owner', 'POST', `/compliance/register/${decided.registerEntries[0].entryId}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
+    expect(JSON.stringify(notice.words)).toContain('found our defect at the inspection.')
+    expect(JSON.stringify(notice.words)).not.toMatch(/The customer:|Too small/)
   })
 })
 
