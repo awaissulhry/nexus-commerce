@@ -19,8 +19,8 @@
       "hint": "The bundle the first piece is cut, sewn or made from."
     },
     "cutting": {
-      "label": "Scan a bundle of the lay",
-      "hint": "Its pieces are checked against the pattern."
+      "label": "Scan a bundle of the lay, or the work order's sheet",
+      "hint": "Its pieces are checked against the pattern. With nothing cut yet: the work order's number."
     },
     "eol": {
       "label": "Scan the bundle at the end of the line",
