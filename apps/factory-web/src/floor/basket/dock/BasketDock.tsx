@@ -236,6 +236,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       )
       break
     case 'working': {
+      if (dock.again) note = { words: tb('dock.doneBefore') }
       const notGood = dock.notGood === true
       // A worker's basket: one bad garment is told here, beside Done (Quality has its own Not good, packing counts nothing).
       const counts = dock.main === 'done' && !notGood

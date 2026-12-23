@@ -92,6 +92,16 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     expect(refused).toContain('Someone of the team has this basket now.')
   })
 
+  it('taken back by hand to a step that was done before: no Start, but its Done, and why', () => {
+    const base = basketRead()
+    const read = { ...base, work: { ...base.work!, state: 'WAITING' as const, mine: false }, can: { ...base.can!, start: false, done: true } }
+    const model = pageModel(read)
+    expect(model.dock.dock).toMatchObject({ kind: 'working', main: 'done', pause: false, again: true })
+    const html = draw(createElement(BasketPageView, { model, onAction: () => undefined }))
+    expect(html).toContain('This step was done before. Done sends the basket on.')
+    expect(pageModel({ ...read, can: { ...read.can, done: false } }).dock.dock).toEqual({ kind: 'none' })
+  })
+
   it('sent on with no network: nothing is left to press, and it says when it goes', () => {
     for (const [locale, words] of [['en', 'B-0431: saved here. It goes when the network is back.'], ['it', 'B-0431: salvato qui. Parte quando torna la rete.']] as const) {
       const base = pageModel(basketRead())
