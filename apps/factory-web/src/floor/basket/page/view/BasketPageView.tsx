@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -30,7 +30,7 @@ import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
 import { HelpsTeamLine } from '../../HelpsTeamLine'
 import { helpTakeHeld, takesToHelp } from '../../help-take'
-import { HoldFlag, RestrictedFlag } from '../../hold-flags'
+import { HoldFlag, RepairFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
@@ -232,7 +232,7 @@ export function BasketPageView({
   // in ANOTHER department ("This basket is in another department · ‹its department› · Take it here"); the other-team card ("Help: take
   // it") only when it is in mine. A restricted basket keeps its lock.
   const elsewhere = ready && model.view && model.read && model.read.restricted !== 'RESTRICTED' && model.elsewhere && !model.leader && !waitingCheckOf(model.view.check) ? model.view : null
-  const actions = !elsewhere && dockDraws(model.dock) ? <BasketDock model={model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
+  const actions = !elsewhere && dockDraws(model.dock) ? <BasketDock model={model.view?.basket.repair ? { ...model.dock, readyWords: tb('flag.repairDone') } : model.dock} onAction={(action) => onAction({ type: 'dock', action })} /> : undefined
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions}>
       {model.state === 'loading' ? <FloorState tone="info" icon={<Package />} title={tb('page.loading')} busy /> : null}
@@ -283,7 +283,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   const ready = readyOf(view.route.steps)
   const bar = model.bar
   // owr-s5-43 step 1: Listen says the chip the head shows ("On hold" for a basket whose work order is on hold).
-  const stateWord = view.basket.onHold === true && !ready ? tb('flag.onHold') : tb(`state.${ready ? 'READY' : view.work.state}`)
+  const stateWord = view.basket.onHold === true && !ready ? tb('flag.onHold') : ready && view.basket.repair ? tb('flag.repairDone') : tb(`state.${ready ? 'READY' : view.work.state}`)
   const stepWords = bar && bar.at !== null && bar.now ? `${tb('page.readStep', { at: bar.at, total: bar.total, now: stepWord(bar.now) })}${bar.next ? ` ${tb('page.readNext', { next: stepWord(bar.next) })}` : ''}` : ''
   // owr-s5-17 (look row W-82 (4)): the basket's NAME ("B-0001J1", the paper's) in the head and in what Listen says, never the card code.
   const name = basketNameOf(view.basket.code)
@@ -321,9 +321,10 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           ) : null}
           <span className="fw-bk-flags fw-bk-head-flags">
             <RowFlags first={view.flags.first} />
+            {view.basket.repair && !ready ? <RepairFlag /> : null}
             {view.basket.restricted ? <RestrictedFlag /> : null}
             {/* owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold): its work order on hold — ONE "On hold" chip in the place of the state */}
-            {view.basket.onHold === true && !ready ? <HoldFlag /> : <StateFlag state={ready ? 'READY' : view.work.state} />}
+            {view.basket.onHold === true && !ready ? <HoldFlag /> : ready && view.basket.repair ? <RepairFlag done /> : <StateFlag state={ready ? 'READY' : view.work.state} />}
             {/* owb-fl-lm6 row 12 (P fState): no Problem chip in the head — the red problem card says it */}
             <RowFlags rush={view.basket.rush} late={view.flags.late !== null} />
           </span>
@@ -381,7 +382,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         <ProblemCard read={view} onChanged={changed} />
         {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} bundleId={view.basket.id} leftOut={view.basket.toMeasure.nameLeftOut === true && !(view.basket.ownColumns ?? []).some((fact) => fact.nameLeftOut)} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
-        {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
+        {bar ? <StepBar bar={bar} code={name} {...(view.basket.repair ? { readyWords: tb('flag.repairDone') } : {})} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
         {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
@@ -678,6 +679,17 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
   const says = own.filter((fact) => fact.kind === 'TEXT')
   return (
     <div className="fw-bk-card">
+      {/* A garment that came back: what is wrong with it and what to do, before anything of its order. */}
+      {(['problem', 'workWanted'] as const).map((key) =>
+        basket.repair?.[key] ? (
+          <p key={key} className="fw-bk-says">
+            <Wrench aria-hidden="true" />
+            <span>
+              <b>{fw(`facts.repair.${key}`)}</b> <bdi>{basket.repair[key]}</bdi>
+            </span>
+          </p>
+        ) : null,
+      )}
       <ul className="fw-bk-facts" aria-label={tb('facts.label')}>
         {/* (None on a garment made to one person's measures whose customer is a private person.) */}
         {basket.customerCode ? (

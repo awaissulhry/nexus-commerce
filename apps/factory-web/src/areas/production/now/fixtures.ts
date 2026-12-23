@@ -137,6 +137,10 @@ function pageOf(rows: readonly NowRow[], role = 'production_manager', open: NowR
 }
 const ALL_ROWS = [LATE_ROW, CALL_ROW, START_ROW, HELD_ROW, FIRST_ROW, READY_ROW]
 
+/** A garment that came back: one in the hands of who sews, one that is done and waits for "Complete". */
+const REPAIR_ROW = row('repair-1', { key: 'work:wo-r1', kind: 'WORK', repair: true, orderId: null, number: 'WO-00031', title: 'Seed race jacket', due: null, teams: [], reason: 'WORKING', act: 'LOOK', group: 'WELL', about: ['bundle-0501'], places: [{ departmentId: STITCHING.id, baskets: 1 }], baskets: [basket('0501', STITCHING.id, { state: 'WORKING', worker: 'Sana Stitching' })], filters: [], workOrders: [{ id: 'wo-r1', number: 'WO-00031', version: 2, held: false, shared: false }] })
+const REPAIR_DONE = row('repair-2', { ...REPAIR_ROW, key: 'work:wo-r2', number: 'WO-00030', title: 'Seed race suit', reason: 'READY', act: 'LOOK', group: 'DO', about: ['bundle-0500'], places: [{ departmentId: null, baskets: 1 }], baskets: [basket('0500', null)], workOrders: [{ id: 'wo-r2', number: 'WO-00030', version: 4, held: false, shared: false }] })
+
 export const designScreen = defineDesignScreen<NowModel>({
   screen: 'SCR-080-now',
   title: 'Production › Now',
@@ -149,6 +153,7 @@ export const designScreen = defineDesignScreen<NowModel>({
     { id: 'first-lost', label: 'The first piece was cancelled', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, reason: 'TO_START', act: 'START', firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'MAKING', note: null, lost: true }] }) },
     { id: 'first-other', label: 'The yes was for another version', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, firsts: [{ ...FIRST_ROW.firsts[0]!, other: { en: 'The customer said yes to version 3. This is version 4. What changed: Made-up lining.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4. Che cosa è cambiato: Fodera di prova.' }, ask: null, lost: false }] }) },
     { id: 'first-two', label: 'Two pieces were made first, and trousers that wait for none', model: pageOf(ALL_ROWS, 'owner', { ...FIRST_ROW, reason: 'FIRST_WAITS', act: 'FIRST', others: 10, firsts: [{ ...FIRST_ROW.firsts[0]!, step: 'WAITS', note: null }, { ...FIRST_ROW.firsts[0]!, id: 'piece-2', label: 'Race suit · Red', size: '52' }] }) },
+    { id: 'repair', label: 'A repair on the floor, and one that is done: work of its own', model: pageOf([REPAIR_DONE, REPAIR_ROW, ...ALL_ROWS], 'production_manager', REPAIR_DONE) },
     { id: 'part-left', label: 'One piece of a printed order has no work yet', model: pageOf(ALL_ROWS, 'production_manager', PART_ROW) },
     { id: 'leaders', label: 'The team has it, and only its leader gives baskets out; one piece never started', model: pageOf(ALL_ROWS, 'production_manager', row('0111', { act: 'LOOK', group: 'WELL', leftOut: 1 })) },
     { id: 'sales', label: 'Sales', model: pageOf(ALL_ROWS, 'sales') },

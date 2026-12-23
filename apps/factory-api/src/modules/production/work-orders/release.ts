@@ -21,6 +21,7 @@ import type { CommandCaller, CommandTools, CommandTx } from '../../../core/comma
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { checklistOf, readBasics, readReleaseFacts, type ReleaseFacts } from './facts'
 import { officeContextOf } from './access'
+import { makeRepairBasket } from './repair-basket'
 import { clearDraftMaterials, readWorkOrder, syncDraftOperations, type Header } from './store'
 import { workOrderView, type WorkOrderView } from './views'
 import { officeWorkOrder, onWorkOrder, todayNow, todayOfCommand } from './work-orders'
@@ -351,6 +352,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
       select: { id: true },
     })
 
+    // A repair is on the floor from here on: its one garment in a basket of its own.
+    const basket = repair ? await makeRepairBasket(tools, { id: current.id, siteId: current.siteId }) : null
+
     const pieces = facts.cells.reduce((sum, cell) => sum + cell.quantity, 0)
     const materialOverride = overridden ? { reason: override!.reason.trim(), shortages: overridden.problems.map((problem) => problem.message) } : null
     tools.audit({
@@ -373,6 +377,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         // owr-ov-b1: a check passed with the kit's reason reads OVERRIDDEN (its codes and reason: `after.overridden`).
         checks: checklist.checks.map((check) => ({ code: check.code, state: check.state === 'BLOCKED' && passed.size > 0 ? 'OVERRIDDEN' : check.state })),
         materialOverride,
+        ...(basket ? { basket: basket.code } : {}),
       },
       ...(materialOverride ? { reason: materialOverride.reason } : {}),
     })

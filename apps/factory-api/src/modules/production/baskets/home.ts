@@ -108,9 +108,10 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const departments = await departmentLooks(db)
     const here = await hereOfDevice(db, context.deviceId, departments)
     const department = departments.find((entry) => entry.id === here.departmentId) ?? null
-    const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true, status: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
+    const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true, status: true, kind: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
     const workOrderIds = workOrders.map((row) => row.id)
     const held = new Set(workOrders.filter((row) => row.status === 'ON_HOLD').map((row) => row.id))
+    const repairs = new Set(workOrders.filter((row) => row.kind === 'REPAIR').map((row) => row.id))
     const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, parentBundleId: true, quantity: true, part: true, workOrderSize: { select: { size: true } } } })
     const bundleIds = bundles.map((row) => row.id)
     const operations = await operationsOf(db, workOrderIds)
@@ -142,7 +143,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
-    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, standing, flowOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
+    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, standing, flowOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, repairs, workerTeam, helpTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -293,6 +294,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     worker: workerOf(entry.bundle.id),
     // owr-s5-6 (F5): the Restricted chip (a row shown to who may see it) and ONE On hold chip in the place of the state.
     restricted: restrictedOf(entry.bundle),
+    repair: read.repairs.has(entry.bundle.workOrderId),
     onHold: read.held.has(entry.bundle.workOrderId),
     givenToYou: entry.given,
     size: entry.bundle.workOrderSize.size,
