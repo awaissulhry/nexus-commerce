@@ -23,7 +23,7 @@ import { designAnswerOf, designFilesOf, goodsLinesOf, printOrder, type PrintLine
 const ACTION = PRINT_DRAWING_ACTION
 
 export interface OrderDrawing {
-  readonly files: readonly { readonly fileId: string; readonly name: string; readonly contentType: string }[]
+  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string }[]
   /** When these files were printed last; null: not all of them were. */
   readonly printedAt: string | null
 }
