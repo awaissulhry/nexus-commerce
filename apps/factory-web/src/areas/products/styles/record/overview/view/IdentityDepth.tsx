@@ -17,7 +17,7 @@ import {
   languageName,
   languageRows,
   sameText,
-  soldHeld,
+  everyCustomerHeld, soldHeld,
   textDraftOf,
   textProblems,
   textsHeld,
@@ -391,6 +391,10 @@ function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: Pri
   const t = useDepthT()
   const held = soldHeld(model, view)
   const others = view.otherCustomers
+  // Who it reaches stands beside the tick before it is pressed.
+  const everyHeld = everyCustomerHeld(model, view)
+  const { count, names } = view.everyCustomer.portals
+  const everyWho = count > 0 ? t('label.every.who', { count, names: `${names.join(', ')}${count > names.length ? ' …' : ''}` }) : null
   return (
     <div className="fw-st-stack">
       <span className="fw-st-inline fw-sdp-wrap">
@@ -401,7 +405,27 @@ function LabelBody({ model, view, actions }: { model: StyleDepthModel; view: Pri
         dense
         labelCase="sentence"
         items={[
-          { label: t('label.shownToLabel'), value: view.shownTo === 'BRAND_ONLY' && view.brand ? t('label.shown.BRAND_ONLY', { brand: view.brand.name }) : t('label.shown.EVERY_CUSTOMER') },
+          { label: t('label.shownToLabel'), value: view.shownTo === 'BRAND_ONLY' && view.brand ? t('label.shown.BRAND_ONLY', { brand: view.brand.name }) : t(view.shownTo === 'EVERY_CUSTOMER' ? 'label.shown.EVERY_CUSTOMER' : 'label.shown.WHO_HAS_IT') },
+          ...(view.brand
+            ? []
+            : [
+                {
+                  label: t('label.every.title'),
+                  value: (
+                    <span className="fw-st-inline">
+                      <Toggle
+                        checked={view.everyCustomer.on}
+                        disabled={!!everyHeld}
+                        onChange={(next) => void actions?.onEveryCustomer?.(next)}
+                        aria-label={t('label.every.title')}
+                        title={everyHeld ? t(everyHeld) : undefined}
+                      />
+                      {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
+                    </span>
+                  ),
+                  hint: everyHeld && everyHeld !== 'hold.busy' ? t(everyHeld) : [t('label.every.what'), ...(everyWho ? [everyWho] : [])].join(' '),
+                },
+              ]),
           {
             label: t('label.soldUnder'),
             value: (

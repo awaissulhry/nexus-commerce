@@ -255,7 +255,23 @@
     "shownToLabel": "Who sees it in the portal",
     "shown": {
       "BRAND_ONLY": "Only {brand}'s people",
-      "EVERY_CUSTOMER": "Every customer the catalogue offers it to"
+      "EVERY_CUSTOMER": "Every customer",
+      "WHO_HAS_IT": "Who has it on a price list, has a price agreed for it, or ordered it"
+    },
+    "every": {
+      "title": "For every customer",
+      "yes": "Yes: every customer finds it",
+      "no": "No",
+      "what": "Ticked, each customer finds it and may ask for it, also without a price list: then you tell the price.",
+      "who_one": "{count} customer has a portal today: {names}.",
+      "who_other": "{count} customers have a portal today: {names}.",
+      "on": "Every customer finds it now.",
+      "off": "It is not for every customer any more. What is ordered stays ordered.",
+      "stop": {
+        "BRAND": "It is made for one brand: only that brand sees it.",
+        "DRAFT": "It is a draft: make it active first.",
+        "ARCHIVED": "It is archived: nobody is offered it."
+      }
     },
     "soldUnder": "Sold under our name",
     "soldToggle": "Sold under our name",

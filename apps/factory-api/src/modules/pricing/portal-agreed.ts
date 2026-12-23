@@ -21,7 +21,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { namedByCustomer } from '../sales/portal-ordering/catalogue'
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
-import { ensureSteps, isChoiceOf, readSheet, refKey, rowRefsOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty } from './sheet'
+import { ensureSteps, readSheet, refKey, rowRefsOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty } from './sheet'
 
 /**
  * owr-s4-2 step 2.2 — ORDERS › AGREED PRICES, the customer's portal (§ Shape; design § 5e "Customer: asks for a price, says Yes to a new
@@ -93,14 +93,11 @@ function assertYear(year: number): void {
   if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
 }
 
-/** The products this customer may name, today: what it is offered, and its own label's. */
-const namedBy = (scope: PortalScope, client: Parameters<typeof namedByCustomer>[0]) => namedByCustomer(client, { companyId: scope.companyId, partyId: scope.party.id, day: scope.today })
-
 const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> =>
   scope.reader.inTenant(async (client) => {
     const whole = await readSheet(client, { party: scope.party, year, companyId: scope.companyId })
     // The office picks from every product without a label; the customer only from what it may name.
-    const named = await namedBy(scope, client)
+    const named = await namedByCustomer(client, { companyId: scope.companyId, partyId: scope.party.id, day: scope.today })
     const sheet = { ...whole, choices: whole.choices.filter((choice) => named.has(choice.styleId)) }
     // Only the customer reads that a yes waits.
     const held = new Set((await client.agreedPrice.findMany({ where: { partyId: scope.party.id, year, yesHeldUntil: { not: null } }, select: { id: true } })).map((row) => row.id))
@@ -281,11 +278,13 @@ export async function takeAskBack(app: FastifyInstance, request: FastifyRequest,
   return { sheet }
 }
 
-/** The ref checked for an ask: a leather named, and a product + leather this customer may ask a price for (tenant scope read). */
-async function assertAskable(scope: PortalScope, ref: AgreedRef, path: string): Promise<string> {
+/** The products + leathers this customer may ask a price for, as its sheet offers them: read once for a whole ask. */
+const askableOf = (sheet: Pick<AgreedSheetView, 'choices'>): ReadonlySet<string> => new Set(sheet.choices.map((choice) => refKey(choice)))
+
+/** The ref checked for an ask: a leather named, and a product + leather this customer may ask a price for. */
+function assertAskable(scope: PortalScope, askable: ReadonlySet<string>, ref: AgreedRef, path: string): string {
   if (ref.materialValueId === null) throw new ValidationError(words('material', scope.locale), [{ path: `${path}/materialValueId`, message: words('material', scope.locale) }])
-  const ok = await scope.reader.inTenant(async (client) => (await isChoiceOf(client, scope.party, scope.companyId, ref)) && (await namedBy(scope, client)).has(ref.styleId))
-  if (!ok) throw new ValidationError(words('notAChoicePortal', scope.locale), [{ path, message: words('notAChoicePortal', scope.locale) }])
+  if (!askable.has(refKey(ref))) throw new ValidationError(words('notAChoicePortal', scope.locale), [{ path, message: words('notAChoicePortal', scope.locale) }])
   return ref.materialValueId
 }
 
@@ -295,7 +294,9 @@ export async function askPrices(app: FastifyInstance, request: FastifyRequest, b
   const scope0 = await portalScope(app, request)
   const problem = wishProblem(wish)
   if (problem) throw new ValidationError(words(problem, scope0.locale), [{ path: 'body/wish', message: words(problem, scope0.locale) }])
-  for (const [index, cell] of body.cells.entries()) await assertAskable(scope0, cell.ref, `body/cells/${index}/ref`)
+  assertYear(body.year)
+  const askable = askableOf(await sheetOf(scope0, body.year))
+  for (const [index, cell] of body.cells.entries()) assertAskable(scope0, askable, cell.ref, `body/cells/${index}/ref`)
   const { result, sheet } = await onPortalSheet(app, request, { name: 'portalPricing.ask', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
     const { tx, now } = tools
     const steps = await stepsOf(tx, scope.party.id, body.year)
@@ -326,9 +327,9 @@ export async function askPrices(app: FastifyInstance, request: FastifyRequest, b
 /** POST /portal/pricing/agreed/rows (see the module's head). */
 export async function askRow(app: FastifyInstance, request: FastifyRequest, body: AskRowBody, idempotencyKey?: string): Promise<{ sheet: AgreedSheetView }> {
   const scope0 = await portalScope(app, request)
-  await assertAskable(scope0, body.ref, 'body/ref')
   assertYear(body.year)
   const before = await sheetOf(scope0, body.year)
+  assertAskable(scope0, askableOf(before), body.ref, 'body/ref')
   if (before.rows.some((row) => refKey(row) === refKey(body.ref))) throw new ConflictError(words('duplicate', scope0.locale))
   const { sheet } = await onPortalSheet(app, request, { name: 'portalPricing.askRow', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
     const { tx, now } = tools
@@ -360,7 +361,7 @@ export async function askStep(app: FastifyInstance, request: FastifyRequest, bod
   assertYear(body.year)
   // The product + leathers this customer may still ask a price for (the tenant's scope, its own party only): a row whose leather is no
   // longer offered gets no ask (the ask guard would refuse it), and a row with no leather neither (an ask names one: assertAskable).
-  const askable = new Set((await sheetOf(scope0, body.year)).choices.map((choice) => refKey(choice)))
+  const askable = askableOf(await sheetOf(scope0, body.year))
   const { sheet } = await onPortalSheet(app, request, { name: 'portalPricing.stepAdd', year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
     const { tx, now } = tools
     const partyId = scope.party.id
