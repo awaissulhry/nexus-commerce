@@ -710,7 +710,8 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     const plan = { siteId: siteA1(), kind: 'FABRIC', itemId: id('product:item:lining'), itemColourId: id('product:item-colour:lining:GRY'), stationId: id('site:A1:station:CUT-01'), dueDate: today(), marker: { name: 'MK-GF-1', length: '1.8', uom: 'M', widthCm: '140' }, plies: 1, lays: [1], lines: [{ workOrderSizeId: C().cell, ratio: 1 }] }
     expect(pathsOf((await ok(P.planner, 'POST', '/production/cut-orders', plan, 409)).error)).toContain('refusal/WORK_ORDER_NOT_OPEN')
     const check = await ok(P.planner, 'GET', `/production/work-orders/${C().wo}/release-check`)
-    const released = (await ok(P.planner, 'POST', `/production/work-orders/${C().wo}/release`, { version: check.workOrder?.version ?? check.version, ...(check.releasable ? {} : { materialOverride: { reason: 'The lining is cut first; the leather follows with the next delivery.' } }) })).workOrder
+    // The seeds leave a wish of the customer open on this order: who releases by hand says why it is made all the same.
+    const released = (await ok(P.planner, 'POST', `/production/work-orders/${C().wo}/release`, { version: check.workOrder?.version ?? check.version, override: { reason: 'The customer was called: these sizes are cut (made up)', codes: ['CUSTOMER_ASKS'] }, ...(check.releasable ? {} : { materialOverride: { reason: 'The lining is cut first; the leather follows with the next delivery.' } }) })).workOrder
     expect(released.status).toBe('RELEASED')
     const waiting = await ok(P.planner, 'GET', `/production/cut-orders/waiting?siteId=${siteA1()}&itemId=${id('product:item:lining')}&itemColourId=${id('product:item-colour:lining:GRY')}`)
     expect(JSON.stringify(waiting)).toContain('SEED-WO-0002')
