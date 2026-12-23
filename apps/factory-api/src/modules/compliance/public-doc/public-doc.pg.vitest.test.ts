@@ -299,6 +299,21 @@ describe("the office's address of a style or a batch", () => {
     expect((await asOffice('viewer', `/compliance/public-doc/address?workOrderId=${prodB.workOrderId}`)).statusCode).toBe(404)
     expect((await asOffice('viewer', `/compliance/public-doc/address?workOrderId=${prodA.workOrderId}&styleId=${prodA.styleId}`)).statusCode).toBe(400)
     expect((await asOffice('viewer', '/compliance/public-doc/address')).statusCode).toBe(400)
+    // A batch, and a style made for one customer, are nobody's to a person kept to another one: the words of an unknown record.
+    const customer = (await admin<{ id: string }>(`SELECT "partyId" AS id FROM "WorkOrder" WHERE id = $1`, [prodA.workOrderId]))[0]!.id
+    const keptTo = (partyId: string) => office(A.tenant, [{ ...grant(['compliance.certificates.view']), parties: [partyId] }])
+    SESSIONS.theirs = keptTo(customer)
+    SESSIONS.another = keptTo(newId())
+    expect(await admin(`SELECT "brandPartyId" AS id FROM "Style" WHERE id = $1`, [prodA.styleId])).toEqual([{ id: customer }])
+    for (const [key, id] of [['workOrderId', prodA.workOrderId], ['styleId', prodA.styleId]] as const) {
+      const asked = async (session: string, record: string) => {
+        const answer = await asOffice(session, `/compliance/public-doc/address?${key}=${record}`)
+        return [answer.statusCode, (answer.json() as Json).error?.message ?? null]
+      }
+      expect(await asked('theirs', id), key).toEqual([200, null])
+      expect(await asked('another', id), key).toEqual(await asked('another', newId()))
+      expect((await asked('another', id))[0], key).toBe(404)
+    }
     // No session: 401 (the office route is not public).
     expect((await app.inject({ method: 'GET', url: `/compliance/public-doc/address?styleId=${prodA.styleId}` })).statusCode).toBe(401)
   })

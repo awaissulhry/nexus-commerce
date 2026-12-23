@@ -71,8 +71,10 @@ export interface ReturnedLetters {
   readonly others: number
   /** Letters the mail service refused three times, while it gave one after them: stepped over. */
   readonly skipped: number
-  /** The letter it refused now: the next look begins with it. With `letters` 0 the whole look was a no. */
+  /** The letter it refused now: the next look begins with it. One alone keeps its place quietly. */
   readonly stuck: { readonly uid: number; readonly times: number } | null
+  /** Two letters were refused in this look: it is the mailbox, a no like one at the sign-in. */
+  readonly mailboxRefuses: boolean
   readonly at: { readonly validity: number; readonly uid: number }
 }
 

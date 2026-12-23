@@ -6,10 +6,9 @@ import { groupShown } from '@nexus/factory-domain/people/privacy/groups'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { isoDay, jsonObject, peopleNames } from '../../production/labour/store'
-import { siteFor } from '../attendance/access'
 import { officeOf, refuse } from '../employees/access'
 import { hideSmallGroups, minimumGroupSizeFor } from '../privacy/groups'
-import { reviewWindow } from './access'
+import { reviewWindow, siteOfEveryCustomer } from './access'
 import { reviewRuleFor } from './rule'
 import { decisionsOf, DECIDE_ACTION, operationRefOf, readSamples, siteLines, stepOfSite, stepsById, styleRefOf, stylesById, type Decision, type Place, type Reader, type RoutingStep, type SiteLines } from './store'
 
@@ -64,7 +63,7 @@ export async function reviewQueue(caller: CommandCaller, query: { readonly siteI
   const context = officeOf(caller)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const site = await siteFor(db, context, query.siteId, [PEOPLE_EFFICIENCY_VIEW])
+    const site = await siteOfEveryCustomer(db, context, query.siteId, PEOPLE_EFFICIENCY_VIEW)
     const setup = await siteLines(db, site)
     const range = reviewWindow(site.timezone, now)
     const rule = await reviewRuleFor(db, site.companyId)
@@ -158,7 +157,7 @@ export async function decide(caller: CommandCaller, routingOperationId: string, 
   const problems = decisionProblems(body)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const { result } = await command(caller, { name: 'people.decideStandardReview', idempotencyKey, input: { routingOperationId, ...body } }, async (tools) => {
-    const site = await siteFor(tools.tx, context, body.siteId, [PEOPLE_EFFICIENCY_REVIEW])
+    const site = await siteOfEveryCustomer(tools.tx, context, body.siteId, PEOPLE_EFFICIENCY_REVIEW)
     const found = await stepOfSite(tools.tx, site, routingOperationId)
     if (!found) throw new NotFoundError('Operation not found.')
     const { step } = found

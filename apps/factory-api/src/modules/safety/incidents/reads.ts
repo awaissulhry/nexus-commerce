@@ -6,7 +6,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, severityDoubtful, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -197,6 +197,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
     const { question } = await questionOf(db, row.id)
     const canManage = may(context, SAFETY_INCIDENTS_MANAGE, row)
     const canPeople = may(context, SAFETY_INCIDENTS_PEOPLE, row)
+    const doubt = canPeople && row.status === 'OPEN' && severityDoubtful(row.severity as IncidentSeverity | null) && (await db.incidentPerson.count({ where: { incidentId: row.id, involvement: 'INJURED', sentToHospital: true } })) > 0
     return {
       now: now.toISOString(),
       incident: {
@@ -221,7 +222,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
         closed: row.closedAt ? { at: row.closedAt.toISOString(), by: row.closedById ? (users.get(row.closedById) ?? null) : null } : null,
         cancelled: row.cancelledAt ? { at: row.cancelledAt.toISOString(), by: row.cancelledById ? (users.get(row.cancelledById) ?? null) : null, reason: row.cancelReason } : null,
         /** "One person involved": everyone with the view sees the count; the names and injuries through POST …/people/open. */
-        people: { ...count, canOpen: canPeople && count.count > 0 },
+        people: { ...count, canOpen: canPeople && count.count > 0, doubt },
         actions: actions.map(({ ownerId, doneById, ...action }) => ({ ...action, owner: ownerId ? { id: ownerId, name: users.get(ownerId) ?? '' } : null, doneBy: doneById ? (users.get(doneById) ?? null) : null })),
         inail: { question, deadlines: deadlines.get(row.id) ?? [], canOpen: canPeople && (deadlines.get(row.id) ?? []).length > 0, law: INCIDENT_LAW, rule: ruleOf() },
         photos,

@@ -7,7 +7,8 @@
  * answers `{}` when one of its parts is everything. Found twice on 23 December: the price lists of a person with two roles, the brands of a filter.
  *
  * Read from the code itself (the TypeScript parser), in every file of the API that is not a test: an entry of an OR array that is a call of a
- * function whose name ends in Where or Wall, or a written `{}`, also behind `as …` and in either half of `a ? b : c`.
+ * function whose name ends in Where or Wall, or a written `{}`, also behind `as …` and in either half of `a ? b : c`; and a name that the same
+ * file gave to such a call (`const reach = scopeWhere(…)`).
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -27,7 +28,8 @@ function bare(node) {
   return [node]
 }
 
-function trap(node) {
+function trap(node, kept = new Map()) {
+  if (ts.isIdentifier(node)) return kept.get(node.text) ?? null
   if (ts.isObjectLiteralExpression(node)) return node.properties.length === 0 ? 'an empty object' : null
   if (!ts.isCallExpression(node)) return null
   const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ts.isIdentifier(node.expression) ? node.expression.text : ''
@@ -37,10 +39,19 @@ function trap(node) {
 export function trapsIn(name, text) {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true)
   const found = []
+  const kept = new Map()
+  const learn = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const what = bare(node.initializer).map((part) => (ts.isCallExpression(part) ? trap(part) : null)).find(Boolean)
+      if (what) kept.set(node.name.text, `${node.name.text} = ${what}`)
+    }
+    ts.forEachChild(node, learn)
+  }
+  learn(source)
   const visit = (node) => {
     if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'OR' && ts.isArrayLiteralExpression(node.initializer)) {
       for (const entry of node.initializer.elements.flatMap(bare)) {
-        const what = trap(entry)
+        const what = trap(entry, kept)
         if (what) found.push({ line: source.getLineAndCharacterOfPosition(entry.getStart(source)).line + 1, what })
       }
     }
@@ -51,8 +62,8 @@ export function trapsIn(name, text) {
 }
 
 // The guard proves itself first: the trap in its shapes is found, and what is no trap is not.
-const proof = trapsIn('proof.ts', 'const a = { OR: [scopeWhere(x) as T, { b: 1 }] }\nconst b = { OR: [y ? {} : { c: 1 }, z] }\nconst c = { OR: [{ order: { is: orderWall(x) } }, { d: null }] }\nconst d = anyOf([styleWall(x), { e: 1 }])')
-if (JSON.stringify(proof.map((entry) => entry.line)) !== '[1,2]') {
+const proof = trapsIn('proof.ts', 'const a = { OR: [scopeWhere(x) as T, { b: 1 }] }\nconst b = { OR: [y ? {} : { c: 1 }, z] }\nconst c = { OR: [{ order: { is: orderWall(x) } }, { d: null }] }\nconst d = anyOf([styleWall(x), { e: 1 }])\nconst reach = scopeWhere(x) as T\nconst e = { OR: [{ f: 1 }, reach] }')
+if (JSON.stringify(proof.map((entry) => entry.line)) !== '[1,2,6]') {
   console.error(`check-or-everything: the guard does not see its own examples: ${JSON.stringify(proof)}`)
   process.exit(1)
 }

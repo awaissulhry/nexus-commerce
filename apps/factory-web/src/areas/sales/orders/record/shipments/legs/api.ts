@@ -57,6 +57,7 @@ const customerSchema = z.object({ partyId: z.string(), code: z.string(), name: z
 
 export const ourWarehouseSchema = z.object({
   siteId: z.string(),
+  companyId: z.string().optional(),
   code: z.string(),
   name: z.string(),
   city: z.string().nullable(),

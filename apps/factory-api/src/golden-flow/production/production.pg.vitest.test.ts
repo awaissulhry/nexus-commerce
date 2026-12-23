@@ -1097,8 +1097,9 @@ describe('B-PR-36 golden flow production: two customers', { timeout: LONG }, () 
     const findings: Finding[] = []
     for (const route of sweeper.swept('read')) for (const variant of sweeper.variantsOf(route)) findings.push(...(await sweeper.sweep(route, variant)))
     const reads = sweeper.called.filter((entry) => entry.route.startsWith('GET '))
-    sweeper.report('reads', { findings, failures: sweeper.failures, called: reads, unresolved: sweeper.unresolved() })
+    sweeper.report('reads', { findings, failures: sweeper.failures, called: reads, neverReached: sweeper.neverReached(), unresolved: sweeper.unresolved() })
     console.log(`B-PR-36 GET sweep: ${reads.length} calls; ${reads.filter((entry) => entry.named > 0 && entry.all !== null && entry.all >= 200 && entry.all < 300).length} named A's records the production unit reads`)
+    console.log(`B-PR-36 GET sweep: never reached: ${sweeper.neverReached().length} routes (their names are in the report)`)
     expect(findings).toEqual([])
   }, SWEEP_TIMEOUT)
 

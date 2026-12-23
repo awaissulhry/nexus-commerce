@@ -830,9 +830,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   no number, value or reservation of ours (domain `availabilityOf`: ours alone, unless `customer` or the lot is named), goes to their own work first when
   it can be given now (`issue.ts theirLot`), and is taken in, sent back, planned and counted under one lock per customer (`customer-materials/store.ts
   lockGoodsOf`: after the order's row, before any stock).
-- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, label or box that is not kept by the piece; unless somebody wrote a number on
-  it, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and no release and no kit waits for it. Whoever compares a
-  list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
+- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, hardware or packaging not kept by the piece or the box; never a certified part, a
+  label, what we make, or a material somebody wrote a number on, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and
+  no release and no kit waits for it. It is SAID: `missingFor` answers `notCounted` by name (the print's window), `GET /purchasing/requests/not-counted` beside
+  "To buy" (with what a plan of the last 7 days still asked of it). Whoever compares a list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
 - A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
 - A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 
@@ -1532,6 +1533,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   when it goes or the same is sent anew; `absent: true` where nobody was at the screen. `GET /email/paper-mail/:type/:id`: what became of the mail
   a record's newest sending wrote down (its audit row's `outboundId`: every module that mails a paper keeps it there); an order's confirmation
   whose mail did not go is "not sent" again (`sales/orders-depth/confirmation-mail.ts`). Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.
+- Whose name stands on a mail (`email-out/outbound.ts`): a conversation of a customer all companies share (thread.companyId null) belongs to none, so each
+  mail in it goes in the name of ONE company: the one the page names (`workingIn`, only from `sendFromThread`), or a named `identityId`, or the company of the
+  mail of ours it answers or corrects. The right is asked for THAT company (403 `refusal/NOT_THIS_COMPANY`), a file of another company is refused (409
+  `refusal/OTHER_COMPANY_PAPER`); the page says the same before the press (`mailNow` `mayWrite`, MailNowLine). A module's paper names its own company's sender.
 - Mails that came back to that mailbox (`mailbox/returned.ts`, `adapters/mailbox/imap.ts`, rules factory-domain `email/returned`): THE ONLY THING THE APP READS IN A
   MAILBOX, and a wall: letters of a mail server (mailer-daemon, postmaster) that say "this mail did not arrive", nothing else. `imap.ts` has one door
   (`lookForReturned`) and a fixed list ALLOWED of what may be said, checked before each word: EXAMINE (read only), PEEK, never a subject, a text or the
@@ -1545,7 +1550,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   BOUNCED; a letter blocks the address by itself only when Google itself wrote it (`isOwnWriter`: exact, in doubt no) and never one of our office people;
   else a person presses "Block this address" (`POST /email/delivery/:mailId/block`, `again: 'BLOCK'`); full or refused → `bounceKind` TRANSIENT | UNDETERMINED, status SENT (paper-mail says CAME_BACK); "I try again" → nothing. A wrong key, or the
   third no in a row (`noes`): `returned.problem`, the bell, not tried again by itself; a letter it refuses three times (`stuck`) is stepped over
-  and counted when the one after it comes, else it is the mailbox and a no; mails still go (never counted by the circuit). Practice (FAKE): a mail to `wrong…@` or
+  and counted when the one after it comes; when that one is refused too it is the mailbox and a no; alone it keeps its place quietly; mails still go (never counted by the circuit). Practice (FAKE): a mail to `wrong…@` or
   `full…@` comes back. `again.ts` movedAfterReturn: the address corrected, "Send to the new address" makes a NEW mail with the same words (not a paper, not a link).
 - Delivery log and blocked addresses (`delivery/`, B-W2a-41; PLT-149): `GET /email/delivery` (email.delivery.view, scopeWhere over the mail's company; state WAITING|SENT|DELIVERED|PROBLEM|FAILED, `about=INVOICES|LINKS`, record, from/to, `before` paging; addresses masked unless email.manage over that company; a mail that carried a OneOffLink names its purpose; counts per state over 30 days), `GET /email/blocked` (tenant-wide; BLOCKED or UNBLOCKED), `POST /email/blocked/:id/unblock` {version, reason} (email.delivery.unblock over every active company; command email.unblockAddress: the Suppression row stays, its address moved to `~unblocked:<id>:<address>` (factory-domain email-delivery/rules: no lifted column yet), audit with the reason, event email.address_unblocked). Every send looks addresses up, so an unblocked one receives mail again; a later bounce blocks it in a new row.
 - Delivery status (`delivery-status/`, B-W2b-394; COL-031, ML1:01): `processor.ts` after email out's SES processor writes a soft

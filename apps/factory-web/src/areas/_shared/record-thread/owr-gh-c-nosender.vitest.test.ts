@@ -29,6 +29,14 @@ describe('no mail can go from here yet: every screen says so', () => {
     expect(sendReason(changed)).toBe('reason.conflict')
   })
 
+  it('the chat of a customer all companies share: not in the name of this company, or not with a paper of another one', () => {
+    const notHere = new ApiError('forbidden', 403, 'forbidden', 'Your role may not send mail for Seed B.', null, [{ path: 'refusal/NOT_THIS_COMPANY', message: 'x' }])
+    const theirPaper = new ApiError('conflict', 409, 'conflict', 'This is a paper of Seed B.', null, [{ path: 'refusal/OTHER_COMPANY_PAPER', message: 'x' }, { path: 'body/attachments/0', message: 'x' }])
+    expect([replyRefusal(notHere), replyRefusal(theirPaper)]).toEqual(['notice.notThisCompany', 'notice.otherCompanyPaper'])
+    for (const locale of ['en', 'it'] as const) for (const key of ['notThisCompany', 'otherCompanyPaper']) expect(words(locale, 'record-thread-send').notice[key], `${locale} ${key}`).toMatch(/\S/)
+    expect(replyRefusal(new ApiError('forbidden', 403, 'forbidden', 'You may not do this.'))).toBeNull()
+  })
+
   it('the customer statement and reminders', () => {
     expect(readProblem(none)).toBe('problem.noSender')
     expect(readProblem(unverified)).toBe('problem.noSender')

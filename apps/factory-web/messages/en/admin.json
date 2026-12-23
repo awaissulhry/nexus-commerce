@@ -1428,7 +1428,7 @@
       "ARCHIVED": "Archived"
     },
     "relay": {
-      "FAKE": "Practice (prints nothing)"
+      "FAKE": "Practice printer (no paper comes out)"
     },
     "empty": {
       "title": "No printers",
@@ -1443,7 +1443,7 @@
         "LABEL_ZPL": "Label printer {n}",
         "A4_PDF": "Office printer {n}"
       },
-      "practice": "For now this is practice: the labels are written down, and nothing comes out of the printer.",
+      "practice": "This is a practice printer: no paper comes out. After a moment the app says “printed”, as with a real one. To see a printer that does not answer, let its address begin with “off” (under For the technician).",
       "technician": "For the technician",
       "target": "Address of the printer",
       "targetHint": "Its network address or its name on the network. Empty: its code.",

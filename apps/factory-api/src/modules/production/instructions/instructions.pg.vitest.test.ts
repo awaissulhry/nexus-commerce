@@ -110,6 +110,11 @@ async function bundle(quantity = 20): Promise<{ id: string; code: string }> {
   return { id, code }
 }
 
+/** The final inspection that looked at this basket passed: its Done at the quality step, as the inspection writes it (quality/final has its own tests). */
+async function inspected(bundleId: string, quantity = 20): Promise<void> {
+  await admin(`INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "deviceId", "clientScanId") VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', $7, $8, $9, $10)`, [newId(), T, siteA1, wo, wops.qc, bundleId, quantity, operator, tablet, cid('qc')])
+}
+
 /** Writes typed step lines on a routing step of the work order's released revision (the revision's guard off for this set-up only). */
 async function typedLinesAt(workOrderOperationId: string, instructions: string | null): Promise<void> {
   await admin(`ALTER TABLE "RoutingOperation" DISABLE TRIGGER "RoutingOperation_revision_guard"`)
@@ -341,11 +346,15 @@ describe('the steps the tablet ticks are the published version’s (WI1:01-03)',
     const state = await ok('packer', 'GET', `/production/checklists/state?code=${code}&workOrderOperationId=${wops.pack}`)
     expect(state.steps.map((row: Json) => [row.code, row.required, row.icon, row.critical])).toEqual([['FOLD', false, 'layers', false], ['LABEL_CHECK', true, 'check', true], ['BAG', false, null, false]])
     expect(state.open).toBe(1)
-    expect(refusalOf(await no('packer', 'POST', '/production/scans', { clientScanId: cid('pack'), bundleId, good: 20, workOrderOperationId: wops.pack }, 409))).toBe('refusal/CHECKLIST_OPEN')
+    const pack = () => ({ clientScanId: cid('pack'), bundleId, good: 20, workOrderOperationId: wops.pack })
+    // Nobody looked at its garments yet: that is said first. Looked at, the step nobody ticked holds it all the same.
+    expect(refusalOf(await no('packer', 'POST', '/production/scans', pack(), 409))).toBe('refusal/NOT_CHECKED')
+    await inspected(bundleId)
+    expect(refusalOf(await no('packer', 'POST', '/production/scans', pack(), 409))).toBe('refusal/CHECKLIST_OPEN')
     // The tick names the instruction step's code (OperationChecklistResult.stepCode).
     await ok('packer', 'POST', '/production/checklists/tick', { clientEventId: cid('tick'), bundleId, workOrderOperationId: wops.pack, stepCode: 'LABEL_CHECK' }, 201)
     expect(refusalOf(await no('packer', 'POST', '/production/checklists/tick', { clientEventId: cid('tick'), bundleId, workOrderOperationId: wops.pack, stepCode: 'TRIM_THREADS' }, 409))).toBe('refusal/CHECKLIST_STEP_UNKNOWN')
-    await ok('packer', 'POST', '/production/scans', { clientScanId: cid('pack'), bundleId, good: 20, workOrderOperationId: wops.pack }, 201)
+    await ok('packer', 'POST', '/production/scans', pack(), 201)
   })
 
   it('brings the typed lines into a first version once; they stay the steps until a second person publishes it', async () => {

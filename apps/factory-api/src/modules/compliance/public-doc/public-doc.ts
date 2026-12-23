@@ -20,6 +20,8 @@ import { readStoredFile, systemCallerOf } from '../../../platform/files/files'
 import { KIND_RULES } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { systemContext } from '../../../platform/outbox/system'
+import { styleBrandWhere } from '../../product/styles/store'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { readMatchFacts, type CodeMatch } from './facts'
 // B-W2b-249: the sender follows the economic operators (Owner question 3: the brand for a style sold under its name).
 import { readDocSender } from './sender'
@@ -184,8 +186,8 @@ export async function publicDocFile(app: FastifyInstance, request: FastifyReques
 
 /**
  * GET /compliance/public-doc/address?styleId= | ?workOrderId= (office, compliance.certificates.view over the record's
- * company): the code and the whole address the QR holds, and whether the page shows something today (a released batch; a
- * style with a published declaration). The label builder and the declarations' publication read it; the code itself is
+ * company, and its customer: a batch's, a private-label style's): the code and the whole address the QR holds, and whether
+ * the page shows something today (a released batch; a style with a published declaration). The label builder and the declarations' publication read it; the code itself is
  * pure (factory-domain publicDocCodeOf), so a printed QR never waits for this.
  */
 export async function officeAddress(caller: CommandCaller, query: { readonly styleId?: string | undefined; readonly workOrderId?: string | undefined }): Promise<{ address: AddressView }> {
@@ -197,11 +199,11 @@ export async function officeAddress(caller: CommandCaller, query: { readonly sty
   const actor = actorOf(context)
   const view = await caller.withClient(async (client): Promise<AddressView> => {
     if (query.workOrderId !== undefined) {
-      const order = await client.workOrder.findUnique({ where: { id: query.workOrderId }, select: { id: true, companyId: true, batchNumber: true, releasedAt: true } })
-      if (!order || !can(actor, STYLE_COMPLIANCE_VIEW, { companyId: order.companyId })) throw new NotFoundError('Work order not found.')
+      const order = await client.workOrder.findUnique({ where: { id: query.workOrderId }, select: { id: true, companyId: true, siteId: true, partyId: true, batchNumber: true, releasedAt: true } })
+      if (!order || !reachesWorkOrder(actor, STYLE_COMPLIANCE_VIEW, order)) throw new NotFoundError('Work order not found.')
       return addressViewOf('BATCH', order.id, order.batchNumber !== null && order.releasedAt !== null)
     }
-    const style = await client.style.findUnique({ where: { id: query.styleId! }, select: { id: true, companyId: true } })
+    const style = await client.style.findFirst({ where: { AND: [{ id: query.styleId! }, styleBrandWhere(actor, STYLE_COMPLIANCE_VIEW)] }, select: { id: true, companyId: true } })
     if (!style || !can(actor, STYLE_COMPLIANCE_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.')
     const code = publicDocCodeOf(style.id)
     const read = await readMatchFacts(client, { tenantId: 'office', kind: 'STYLE', id: style.id }, code, today())

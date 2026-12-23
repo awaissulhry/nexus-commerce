@@ -50,7 +50,7 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
           <span className="fw-st-ellipsis">
             <span className="fw-st-num">{data.seq}</span> · {data.item.code} · {data.item.name}
           </span>
-          <span className="fw-st-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-st-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null, data.owner ? t('line.owner', { name: data.owner }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const ExpectedCell = ({ data }: ICellRendererParams<CountLine>) => (data ? <Qty value={data.expected} uom={data.item.uom} decimals={4} /> : null)

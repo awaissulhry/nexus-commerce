@@ -297,6 +297,7 @@
     "noColour": "No colour",
     "hide": "Hide {code}",
     "lot": "Lot {code}",
+    "owner": "belongs to {name}",
     "hideArea": "Hide area {area}",
     "byYou": "You",
     "byTeam": "The counting team",

@@ -142,6 +142,7 @@ export function countLine(n: number, over: Partial<CountLine> = {}): CountLine {
     colour: COLOURS.black,
     lot: { id: LOTS.lining.id, code: LOTS.lining.code },
     hide: null,
+    owner: null,
     origin: 'SNAPSHOT',
     expected: '120.0000',
     counted: '120.0000',

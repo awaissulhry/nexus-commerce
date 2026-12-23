@@ -106,6 +106,7 @@ export const ourWarehousesContract = defineContract({
       warehouses: z.array(
         output({
           siteId: id(),
+          companyId: id(),
           code: z.string(),
           name: z.string(),
           city: z.string().nullable(),

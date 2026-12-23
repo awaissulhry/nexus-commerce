@@ -169,8 +169,9 @@ export const recordContract = defineContract({
         seen: byOut.nullable(),
         closed: byOut.nullable(),
         cancelled: byOut.extend({ reason: z.string().nullable() }).nullable(),
-        /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. */
-    people: peopleCount.extend({ unnamed: z.number().int(), canOpen: z.boolean() }),
+        /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. `doubt`: what is written of a person does not fit the
+         * severity (only for who may open the people, and never what it is): asked once at the close, it holds nothing. */
+    people: peopleCount.extend({ unnamed: z.number().int(), canOpen: z.boolean(), doubt: z.boolean() }),
         actions: z.array(actionOut),
         /** `question`: what is still owed to INAIL and holds the close (factory-domain safety/incidents/owed.ts); never of whom. */
         inail: output({ question: z.enum(INAIL_QUESTIONS).nullable(), deadlines: z.array(deadlineOut), canOpen: z.boolean(), law: z.string(), rule: ruleOut }),

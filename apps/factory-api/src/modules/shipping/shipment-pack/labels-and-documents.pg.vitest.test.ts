@@ -299,6 +299,12 @@ describe('the proforma invoice (LOG-058)', () => {
     expect((await refused('warehouse', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 403)).code).toBe('forbidden')
   })
 
+  it('a shipment of another customer is one nobody has, in the same words', async () => {
+    SESSIONS.otherCustomer = { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...grant(['shipping.view', 'shipping.proforma.issue', 'money.price']), parties: [newId()] }] }
+    const asked = async (recordId: string) => [(await refused('otherCustomer', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${recordId}`, undefined, 404)).message, (await refused('otherCustomer', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId }, 404)).message]
+    expect(await asked(sh2())).toEqual(await asked(newId()))
+  })
+
   it("makes the shipment's proforma (customs) with its own number; the same contents give it back; English is a version with the same number", async () => {
     expect(await ok('owner', 'GET', `/shipping/proformas?recordType=Shipment&recordId=${sh2()}`)).toMatchObject({ purpose: 'CUSTOMS', number: null, versions: [], problems: [], label: 'SEED-SH-0002' })
     const made = (await ok('owner', 'POST', '/shipping/proformas', { recordType: 'Shipment', recordId: sh2() }, 201)).proforma

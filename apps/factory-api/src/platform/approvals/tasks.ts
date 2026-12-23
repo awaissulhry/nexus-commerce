@@ -9,7 +9,7 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { activeReasonCodes } from '../reasons/service'
 import { askApproval, markApproved, markRejected, markStale, markWithdrawn, recheck, taskInCommand } from './engine'
-import { historyOf, historySourceOf } from './history/registry'
+import { historyOf, historySourceOf, reachesHistory } from './history/registry'
 import { kindOf } from './kinds'
 import {
   approverRolesOf,
@@ -291,7 +291,7 @@ export async function recordHistory(caller: CommandCaller, recordType: string, r
   if (!source) throw new NotFoundError('This kind of record has no approval history.')
   return caller.withClient(async (db) => {
     const place = await source.place(db, recordId)
-    if (!place || !source.may(actor, place)) throw new NotFoundError()
+    if (!place || !source.may(actor, place) || !(await reachesHistory(db, actor, context.tenantId, { recordType, recordId }, place.companyId))) throw new NotFoundError()
     const lines = await historyOf(db, source, recordId)
     const offset = offsetOf(query.cursor)
     const page = lines.slice(offset, offset + query.limit)

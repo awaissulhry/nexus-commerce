@@ -197,6 +197,7 @@ export const INCIDENT_REFUSALS = [
   'FATAL_NO_CERTIFICATE',
   'FATAL_IS_INJURY',
   // What the accident still owes INAIL holds the close (./owed.ts, each question its own words).
+  'NO_SEVERITY',
   'OWES_NOBODY',
   'OWES_WHOSE',
   'OWES_DAYS',
@@ -212,6 +213,9 @@ export const INCIDENT_REFUSALS = [
   'REFUSED_REPORT_DONE',
   // Somebody who was hurt is still "a colleague, not named yet".
   'PERSON_NOT_NAMED',
+  // Cancelling is for a mistake: never for what INAIL holds, nor for what is written as serious.
+  'CANCEL_INAIL_HAS_IT',
+  'CANCEL_SERIOUS',
 ] as const
 export type IncidentRefusalCode = (typeof INCIDENT_REFUSALS)[number]
 export interface IncidentRefusal {
@@ -269,6 +273,9 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   CALL_OPEN: 'The call is still open: first somebody goes there.',
   REFUSED_REPORT_DONE: 'Somebody was here before you: this report was made already, or put away.',
   PERSON_NOT_NAMED: 'It stays open while somebody who was hurt is not named: say who it was first.',
+  NO_SEVERITY: 'It stays open while nobody said how serious it is: say it in the report first.',
+  CANCEL_INAIL_HAS_IT: 'INAIL has a report of it, so it is no mistake: close it instead.',
+  CANCEL_SERIOUS: 'It is written as lost days or as fatal. If it was written twice or by mistake, change how serious it is first; then cancel it.',
 })
 
 export const refusalOf = (code: IncidentRefusalCode, field?: string): IncidentRefusal => ({ code, message: REFUSAL_WORDS[code], ...(field ? { field } : {}) })
@@ -328,17 +335,45 @@ export const KIND_WORDS: Readonly<Record<IncidentKind, { readonly en: string; re
 // ---- closing -----------------------------------------------------------------------------------------------------------
 
 /**
- * Close (null: it may close). The guard holds the same of the actions, the filings and the names. `unnamed`: people who were hurt and are not named
- * yet; `question`: what is still owed to INAIL (./owed.ts). Both hold a closing only: a report cancelled as a mistake gives its reason instead.
+ * Close (null: it may close). The guard holds the same of the actions, the filings and the names. An injury says how serious it is, for every
+ * other question hangs on that word; `unnamed`: people who were hurt and are not named yet; `question`: what is still owed to INAIL (./owed.ts).
  */
-export function closeRefusal(facts: { readonly status: IncidentStatus; readonly actionsOpen: number; readonly filingsWaiting: number; readonly unnamed?: number; readonly question?: 'NOBODY' | 'WHOSE' | 'DAYS' | 'NORMAL' | null }): IncidentRefusal | null {
-  if (facts.status !== 'OPEN') return refusalOf('NOT_OPEN')
-  if (facts.actionsOpen > 0) return refusalOf('ACTIONS_OPEN')
-  if (facts.filingsWaiting > 0) return refusalOf('FILING_WAITING')
+export function closeRefusal(facts: OverFacts & { readonly kind: IncidentKind; readonly unnamed?: number; readonly question?: 'NOBODY' | 'WHOSE' | 'DAYS' | 'NORMAL' | null }): IncidentRefusal | null {
+  const waits = waitsRefusal(facts)
+  if (waits) return waits
+  if (facts.kind === 'INJURY' && facts.severity === null) return refusalOf('NO_SEVERITY')
   if ((facts.unnamed ?? 0) > 0) return refusalOf('PERSON_NOT_NAMED')
   if (facts.question) return refusalOf(`OWES_${facts.question}`)
   return null
 }
+
+/**
+ * Cancel (null: it may go): a report written twice or by mistake, with the reason. It is final and takes every bell and every row of Today away,
+ * so it is no way round the close: never while INAIL holds a report of it (`filed`), nor while it is written as lost days or fatal.
+ */
+export function cancelRefusal(facts: OverFacts & { readonly filed: number }): IncidentRefusal | null {
+  const waits = waitsRefusal(facts)
+  if (waits) return waits
+  if (facts.filed > 0) return refusalOf('CANCEL_INAIL_HAS_IT')
+  return facts.severity === 'LOST_DAYS' || facts.severity === 'FATAL' ? refusalOf('CANCEL_SERIOUS') : null
+}
+
+export interface OverFacts {
+  readonly status: IncidentStatus
+  readonly actionsOpen: number
+  readonly filingsWaiting: number
+  readonly severity: IncidentSeverity | null
+}
+
+/** What holds both: it is over already, an action is open, or a filing waits. */
+function waitsRefusal(facts: OverFacts): IncidentRefusal | null {
+  if (facts.status !== 'OPEN') return refusalOf('NOT_OPEN')
+  if (facts.actionsOpen > 0) return refusalOf('ACTIONS_OPEN')
+  return facts.filingsWaiting > 0 ? refusalOf('FILING_WAITING') : null
+}
+
+/** "First aid" or "nobody hurt", and yet somebody went to hospital: the two do not fit together. It is asked once, and holds nothing. */
+export const severityDoubtful = (severity: IncidentSeverity | null): boolean => severity === 'NONE' || severity === 'FIRST_AID'
 
 // ---- INAIL filings -----------------------------------------------------------------------------------------------------
 
