@@ -30,7 +30,7 @@
   "nothingAlone": "Uno stabilimento non calcola ancora da solo. Calcola ora, oppure attivalo in Pianificazione › Impostazioni di pianificazione.",
   "notCounted": {
     "things": "Nessun ordine conta questi, quindi qui non si chiedono mai:",
-    "more_one": "e un altro",
+    "more_one": "e {count} altro",
     "more_other": "e altri {count}",
     "how": "Vuoi saperlo prima che uno finisca? Aprilo e scrivi quanti ne vuoi sempre.",
     "stopped": "L’ultimo calcolo non chiede più questi, perché nessun ordine li conta: {things}. Servono ancora? Ordinali tu."

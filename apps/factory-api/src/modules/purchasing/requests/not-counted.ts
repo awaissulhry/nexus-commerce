@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import { SMALL_THINGS, uncountedOf } from '@nexus/factory-domain/planning/mrp/counted'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -34,7 +35,7 @@ export async function notCountedToBuy(caller: CommandCaller, query: { readonly s
       const uncounted = uncountedOf(small, rules)
       for (const item of small) if (uncounted.has(item.id)) things.set(item.id, item.name)
       if (uncounted.size === 0) continue
-      const asked = { itemId: { in: [...uncounted] }, action: 'BUY', suggestedQuantity: { gt: 0 }, decision: 'OPEN' } as const
+      const asked: Prisma.MaterialRequirementWhereInput = { itemId: { in: [...uncounted] }, action: 'BUY', suggestedQuantity: { gt: 0 }, decision: 'OPEN' }
       const before = await client.materialRequirement.findFirst({ where: { ...asked, siteId: run.siteId, runId: { not: run.id }, run: { is: { finishedAt: { gte: since } } } }, select: { runId: true }, orderBy: { id: 'desc' } })
       if (!before) continue
       const now = new Set((await client.materialRequirement.findMany({ where: { ...asked, runId: run.id }, select: { itemId: true } })).map((row) => row.itemId))
