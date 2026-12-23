@@ -68,10 +68,17 @@
     "RETIRED": "L'etichetta è stata messa via. Ne crea una nuova l'ufficio.",
     "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
     "RULE": "La ferma una regola. L'ufficio vede quale.",
-    "NOT_PRINTABLE": "Non si può stampare. Dillo all'ufficio."
+    "NOT_PRINTABLE": "Non si può stampare. Dillo all'ufficio.",
+    "NO_FIBRES": "L’etichetta non dice le fibre di: {parts}. La legge le chiede. Le scrive l’ufficio."
   },
   "file": {
     "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
     "again": "Stampa il PDF"
+  },
+  "part": {
+    "SHELL": "tessuto esterno",
+    "LINING": "fodera",
+    "PADDING": "imbottitura",
+    "MEMBRANE": "membrana"
   }
 }

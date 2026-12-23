@@ -4,6 +4,7 @@ import type { GateCover } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { daysToExpiry } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
@@ -34,6 +35,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { ownLabelOf } from '../../compliance/labels/own-label'
+import { fibresLacking } from '../../compliance/textile-rules/facts'
 import { coloursOfOthers } from '../styles/colours-of-others'
 import { styleScope } from '../styles/store' // B-PR-10
 
@@ -361,6 +363,10 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const leaflets = statuses('USER_INFORMATION')
     const maker = classification.documentsRequired ? await readMaker(client, style, label) : null
 
+    // No stop: a label may go without them, with a reason (production/serials/without-fibres). A label nobody made yet is said on its own line.
+    const composition = label ? await client.labelTemplate.findUnique({ where: { id: label.id }, select: { composition: true } }) : null
+    const fibres = revision && composition ? await fibresLacking(client, { styleId, revisionIds: [revision.id], only: colourways.map((row) => row.id) }, compositionOf(composition.composition).composition) : null
+
     const checks = complianceChecks({
       styleId,
       classification,
@@ -422,6 +428,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
         })),
       },
       documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, takenBack: takenBackOf(papers, paperFiles), maker },
+      fibres,
       checks: checks.map(checkView),
       blockers: blockersOf(checks).map(checkView),
     }

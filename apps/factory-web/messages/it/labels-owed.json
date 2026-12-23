@@ -71,7 +71,8 @@
     "RETIRED": "L'etichetta è stata messa via.",
     "CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
     "RULE": "Una regola ferma l'etichetta.",
-    "NOT_PRINTABLE": "Qualcosa sull'etichetta non va."
+    "NOT_PRINTABLE": "Qualcosa sull'etichetta non va.",
+    "NO_FIBRES": "L’etichetta non dice le fibre di una parte tessile, e la legge le chiede."
   },
   "do": {
     "printerAdd": "Aggiungi una stampante",

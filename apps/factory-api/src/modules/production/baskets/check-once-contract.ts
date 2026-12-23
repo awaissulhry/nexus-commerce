@@ -1,3 +1,4 @@
+import { COMPONENTS } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
@@ -62,6 +63,9 @@ export const labelWhyOut = output({
   /** Its body measures with one end only, and which end is missing. */
   open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
   languages: z.array(z.string()),
+  /** The textile parts without fibres, and their materials (empty on the floor). */
+  parts: z.array(z.enum(COMPONENTS)),
+  materials: z.array(output({ id: id(), code: z.string(), name: z.string() })),
   printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }).nullable(),
   label: output({ widthMm: z.string(), heightMm: z.string() }).nullable(),
 })

@@ -40,6 +40,7 @@ import { designWordsOf } from '../for-you'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
+import { WithoutFibresFloor } from '../../without-fibres/WithoutFibresFloor'
 import { LabelsOwedFloor } from '../../labels-owed/LabelsOwedFloor'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { readOrder } from './read-order'
@@ -1025,6 +1026,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
         labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
+        fibresAct: view && me.permissions.includes('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.basket.workOrderId} language={locale} onSaid={() => void read(false, true)} /> : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,

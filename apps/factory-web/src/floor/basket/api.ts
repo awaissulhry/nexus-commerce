@@ -172,6 +172,8 @@ const clearerSchema = z.object({ name: z.string().nullable(), where: z.enum(['OF
 /** What the release of a checked basket waits for, and who can clear it. */
 const labelWhySchema = z.object({
   size: z.string().nullable(),
+  /** The textile parts without fibres. */
+  parts: z.array(z.string()).optional(),
   printer: z.object({ code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
   label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),
 })

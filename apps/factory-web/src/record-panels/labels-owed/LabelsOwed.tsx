@@ -8,6 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
+import { WithoutFibres } from '../without-fibres/WithoutFibres'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
 import { labelsNotCome } from '../../lib/garment-labels-pdf'
 import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
@@ -177,5 +178,5 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
     }
   }
   if (!read) return null
-  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, file: file.length > 0, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} /> }} onAction={onAction} />
+  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, file: file.length > 0, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} />, fibresAct: (id, why) => <WithoutFibres workOrderIds={[id]} why={why} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void changed() }} /> }} onAction={onAction} />
 }

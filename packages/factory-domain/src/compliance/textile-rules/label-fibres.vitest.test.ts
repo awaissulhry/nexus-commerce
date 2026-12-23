@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { labelFibres, type LineFacts } from './composition'
+
+/** What a garment label prints of its fibres, and which textile parts nobody named fibres for (made-up materials). */
+const line = (seq: number, kind: string, fibres: readonly { fibre: string; percent: string }[] | null): LineFacts =>
+  ({ seq, placement: null, qty: '1', uom: 'M2', material: { id: `m${seq}`, code: `T-${seq}`, name: `Material ${seq}`, kind, composition: fibres, animalOrigin: kind === 'LEATHER', attributes: null, units: { baseUom: 'M2' } } }) as unknown as LineFacts
+const POLYESTER = [{ fibre: 'polyester', percent: '100' }]
+const LEATHER = line(10, 'LEATHER', null)
+
+describe('the fibres of a garment label', () => {
+  it('a leather product without a textile part waits for nothing', () => {
+    expect(labelFibres([], [LEATHER, line(20, 'TRIM', null), line(30, 'PROTECTOR', null), line(40, 'THREAD', null)])).toEqual({ composition: [], missing: [], materials: [] })
+  })
+
+  it('a lining without fibres is said, with its material; filled in on the material, the label prints it', () => {
+    expect(labelFibres([], [LEATHER, line(20, 'LINING', null)])).toEqual({ composition: [], missing: ['LINING'], materials: [{ id: 'm20', code: 'T-20', name: 'Material 20' }] })
+    expect(labelFibres([], [LEATHER, line(20, 'LINING', POLYESTER)])).toEqual({ composition: [{ part: 'lining', fibres: POLYESTER }], missing: [], materials: [] })
+  })
+
+  it("the label's own words stand; only the part it does not name is read from the materials", () => {
+    const typed = [{ part: 'Fodera', fibres: [{ fibre: 'cotton', percent: '100' }] }]
+    expect(labelFibres(typed, [line(10, 'TEXTILE', POLYESTER), line(20, 'LINING', null)])).toEqual({ composition: [...typed, { part: 'outer fabric', fibres: POLYESTER }], missing: [], materials: [] })
+    expect(labelFibres(typed, [line(10, 'TEXTILE', null), line(20, 'LINING', null)]).missing).toEqual(['SHELL'])
+  })
+
+  it('a part in the words of the writer that nobody here knows: nothing is said missing, and nothing is added', () => {
+    const own = [{ part: 'Inserti', fibres: POLYESTER }]
+    expect(labelFibres(own, [line(10, 'TEXTILE', null)])).toEqual({ composition: own, missing: [], materials: [] })
+  })
+})

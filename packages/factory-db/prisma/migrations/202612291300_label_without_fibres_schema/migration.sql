@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "HoldPassKind" ADD VALUE 'LABEL_FIBRES';

@@ -95,7 +95,7 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
             <Banner tone="warning" title={t('ahead.title')}>
               <ul className="fw-qc-things">
                 {missing.map(({ wait, sizes }) => (
-                  <WaitLine key={`${wait.code}:${wait.labelWhy?.size ?? ''}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
+                  <WaitLine key={`${wait.code}:${wait.labelWhy?.size ?? ''}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} fibresAct={model.fibresAct} may={model.mayLabel} />
                 ))}
               </ul>
               {asksLabel ? <WithoutLabel reason={model.labelReason} busy={model.busy} onReason={(reason) => onAction({ type: 'labelReason', reason })} /> : null}

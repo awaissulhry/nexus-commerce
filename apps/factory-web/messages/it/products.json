@@ -814,6 +814,16 @@
       "title_one": "{count} cosa ferma ancora questo prodotto",
       "title_other": "{count} cose fermano ancora questo prodotto",
       "addPaper": "Aggiungi il documento…"
+    },
+    "fibres": {
+      "missing": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili.",
+      "fill": "Scrivile",
+      "part": {
+        "SHELL": "tessuto esterno",
+        "LINING": "fodera",
+        "PADDING": "imbottitura",
+        "MEMBRANE": "membrana"
+      }
     }
   },
   "keys": {

@@ -118,6 +118,8 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   /** Its labels still to print, or to look at once they are sewn in (labels-owed); nothing to say draws nothing. */
   readonly labels?: ReactNode
+  /** "Print without them": the garment label names no fibres for a textile part; null: this person prints no labels. */
+  readonly fibresAct?: ReactNode
   readonly stepsOpen: boolean
   readonly askOpen: boolean
   /**
@@ -340,9 +342,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
       </header>
       <div className="fw-bk-stack">
         {/* Checked, and its release waits: the first thing the page says (after the PIN: its answer) */}
-        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
-        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
         {view.helpsTeam && view.basket.team ? <HelpsTeamLine team={view.basket.team.name} held={model.dock.busy ? tb('homePage.loading') : model.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'helpTeam', on: false })} /> : null}
         {model.inspection === 'WAITS' || model.inspection === 'NOT_CHECKED' ? (
           <div className="fw-bk-needs" data-tone={model.inspection === 'WAITS' ? 'info' : 'danger'} role="status">

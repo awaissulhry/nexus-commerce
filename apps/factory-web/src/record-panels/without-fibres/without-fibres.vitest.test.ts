@@ -1,0 +1,35 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { WITHOUT_FIBRES_NS, WithoutFibresView, type WithoutFibresModel } from './WithoutFibres'
+
+/** "The label names no fibres for: the lining": said before the print, with the two ways and no dead end. */
+const WHY = { parts: ['SHELL', 'LINING'], materials: [{ id: 'm-1', code: 'T-1', name: 'Mesh lining' }] }
+const draw = (extra: Partial<WithoutFibresModel> = {}, locale: 'en' | 'it' = 'en') =>
+  renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [WITHOUT_FIBRES_NS]) }, createElement(WithoutFibresView, { why: WHY, open: false, busy: false, failed: false, prefix: '/w/SEED', may: { fill: true, print: true }, ...extra, onOpen: () => undefined, onSay: () => undefined })))
+
+describe('a label without fibres', () => {
+  it('names the parts, leads to the material, and offers to print without them', () => {
+    const html = draw()
+    expect(html).toContain('The label names no fibres for: the outer fabric and the lining. The law asks for them on textile parts.')
+    expect(html).toContain('href="/w/SEED/products/materials/m-1?tab=properties"')
+    expect(html).toContain('Fill in the fibres of Mesh lining')
+    expect(html).toContain('Print without them…')
+    expect(html).not.toContain('The fibres are on another label.')
+  })
+
+  it('asks why before it prints without them, with one press for the usual reasons', () => {
+    expect(draw({ open: true })).toMatch(/Why does it print without them\?.*The fibres are on another label\..*That part is not textile\./s)
+    expect(draw({ open: true }, 'it')).toContain('Le fibre sono su un’altra etichetta.')
+  })
+
+  it('who may do neither reads who does it, and has no button', () => {
+    const html = draw({ may: { fill: false, print: false } })
+    expect(html).toContain('The office fills them in')
+    expect(html).not.toMatch(/<button|<a /)
+  })
+
+  it('a lost answer is said', () => expect(draw({ failed: true })).toContain('No answer came. Try again.'))
+})

@@ -58,14 +58,14 @@ export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): Releas
  * same code as on the check's own page), and the record keeps the words. The label of a garment traced by its own serial stays a stop: the
  * label is what carries the number.
  */
-export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
+export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'NO_FIBRES', 'RETIRED', 'CERTIFICATE', 'RULE', 'NOT_PRINTABLE'] as const
 /**
  * Why there is no label: the order was started with a revision that names none; there is no label printer, or its labels are smaller; the
  * size says no body measures, or the usual ones that nobody looked at; the garment is made to measure, and those measures are missing, not
- * confirmed, or not the same as when the person was measured again; a language of the buyer is not on it; its words do not fit; it was retired; its certificate does not hold the garment; a rule of the label print refuses it; or something else on it.
+ * confirmed, or not the same as when the person was measured again; a language of the buyer is not on it; its words do not fit; a textile part has no fibres; it was retired; its certificate does not hold the garment; a rule of the label print refuses it; or something else on it.
  */
 export type LabelWait = (typeof LABEL_WAITS)[number]
-const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', PERSON: 'NO_PERSON_MEASURES', PERSON_NO_POINT: 'PERSON_NO_POINT', PERSON_TO_CHECK: 'PERSON_TO_CHECK', PERSON_CHANGED: 'PERSON_CHANGED', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', RULE: 'RULE' })
+const BY_CAUSE: Readonly<Record<LabelCause, LabelWait>> = Object.freeze({ PRINTER: 'PRINTER_TOO_SMALL', MEASURES: 'NO_MEASURES', TO_CHECK: 'MEASURES_TO_CHECK', PERSON: 'NO_PERSON_MEASURES', PERSON_NO_POINT: 'PERSON_NO_POINT', PERSON_TO_CHECK: 'PERSON_TO_CHECK', PERSON_CHANGED: 'PERSON_CHANGED', LANGUAGE: 'NO_LANGUAGE', ROOM: 'NO_ROOM', FIBRES: 'NO_FIBRES', RULE: 'RULE' })
 export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: boolean): LabelWait {
   if (refusal.code === 'CERTIFICATE') return 'CERTIFICATE'
   if (!named) return 'NO_TEMPLATE'
@@ -77,7 +77,7 @@ export function labelWaitOf(refusal: Pick<LabelRefusal, 'code' | 'why'>, named: 
  * A garment may be released before it has this label: there is no label or no printer for it yet, or the office still writes something on
  * it. Never for what the law or a certificate says of the garment itself, and never for a reason nobody has a name for.
  */
-const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'RETIRED'])
+const MAY_WAIT: ReadonlySet<LabelWait> = new Set<LabelWait>(['NO_TEMPLATE', 'NO_PRINTER', 'PRINTER_TOO_SMALL', 'NO_MEASURES', 'MEASURES_TO_CHECK', 'NO_PERSON_MEASURES', 'PERSON_NO_POINT', 'PERSON_TO_CHECK', 'PERSON_CHANGED', 'NO_LANGUAGE', 'NO_ROOM', 'NO_FIBRES', 'RETIRED'])
 export const labelMayWait = (label: LabelWait): boolean => MAY_WAIT.has(label)
 
 /** The override code a wait is passed with, by how the style traces its garments and why it has no label; null: no reason passes it. */
@@ -92,6 +92,11 @@ export const goesWithoutLabel = (tracking: 'BATCH' | 'SERIAL', label: LabelWait,
 export const LABEL_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([
   { code: 'ON_IT', words: { en: 'The label is on the garment already.', it: "L'etichetta è già sul capo.", ur: 'لیبل پہلے ہی کپڑے پر ہے۔' } },
   { code: 'BEFORE_IT_LEAVES', words: { en: 'The label goes on before it leaves.', it: "L'etichetta si mette prima della partenza.", ur: 'لیبل روانگی سے پہلے لگے گا۔' } },
+])
+/** The words one tap gives for a label that prints without the fibres nobody knows (or a person's own). */
+export const FIBRE_REASONS: typeof LABEL_REASONS = Object.freeze([
+  { code: 'ON_ANOTHER', words: { en: 'The fibres are on another label.', it: 'Le fibre sono su un’altra etichetta.', ur: 'ریشے دوسرے لیبل پر لکھے ہیں۔' } },
+  { code: 'NOT_TEXTILE', words: { en: 'That part is not textile.', it: 'Quella parte non è tessile.', ur: 'وہ حصہ کپڑے کا نہیں ہے۔' } },
 ])
 /** A reason in the reader's language: one of the fixed ones, else as it was written. */
 export function labelReasonWords(reason: string, language: string | null | undefined): string {

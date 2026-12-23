@@ -71,7 +71,8 @@
     "RETIRED": "The label was put away.",
     "CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
     "RULE": "A rule stops the label.",
-    "NOT_PRINTABLE": "Something on the label is not right."
+    "NOT_PRINTABLE": "Something on the label is not right.",
+    "NO_FIBRES": "The label names no fibres for a textile part, and the law asks for them."
   },
   "do": {
     "printerAdd": "Add a printer",

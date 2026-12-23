@@ -1,0 +1,18 @@
+{
+  "names": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili.",
+  "part": {
+    "SHELL": "tessuto esterno",
+    "LINING": "fodera",
+    "PADDING": "imbottitura",
+    "MEMBRANE": "membrana"
+  },
+  "fill": "Scrivi le fibre di {material}",
+  "without": "Stampa senza…",
+  "why": "Perché si stampa senza?",
+  "own": "O con parole tue",
+  "save": "Stampa senza",
+  "short": "Scrivi almeno 3 lettere.",
+  "busy": "Un momento.",
+  "who": "Le scrive l’ufficio, oppure chi può stampare le etichette stampa senza.",
+  "failed": "Nessuna risposta. Riprova."
+}

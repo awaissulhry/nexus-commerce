@@ -361,6 +361,33 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
   return findings
 }
 
+// ---- what a label prints, and what it does not name ---------------------------------------------------------------------------------
+
+export interface LabelFibres {
+  /** The label's own parts, then those it does not name, as the materials say them today. */
+  readonly composition: readonly CompositionPart[]
+  /** The textile parts nobody named fibres for. */
+  readonly missing: readonly Component[]
+  /** Their materials without fibres: where they are filled in. */
+  readonly materials: readonly { readonly id: string; readonly code: string; readonly name: string }[]
+}
+
+/**
+ * A label is written once and the materials get their fibres later: a part it does not name is read from the materials, and what neither says
+ * is missing. The label's own words always stand. Words for a part that this does not know are the writer's own: nothing is said missing then.
+ */
+export function labelFibres(typed: readonly CompositionPart[], lines: readonly LineFacts[]): LabelFibres {
+  const parts = computeComposition(lines).parts
+  if (typed.some((entry) => entry.fibres.length > 0 && !COMPONENTS.some((component) => partMatches(entry.part, component)))) return { composition: typed, missing: [], materials: [] }
+  const open = parts.filter((part) => !typed.some((entry) => entry.fibres.length > 0 && partMatches(entry.part, part.component)))
+  const missing = open.filter((part) => part.fibres === null)
+  return {
+    composition: [...typed, ...open.flatMap((part) => (part.fibres === null ? [] : [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }]))],
+    missing: missing.map((part) => part.component),
+    materials: [...new Map(lines.filter((line) => line.qty !== null && fibresOf(line.material).length === 0 && missing.some((part) => part.component === componentOf(line.material))).map(({ material }) => [material.id, { id: material.id, code: material.code, name: material.name }])).values()],
+  }
+}
+
 // ---- the 80 % check (art. 2(2)(a)) ---------------------------------------------------------------------------------------------
 
 export const TEXTILE_THRESHOLD_PCT = new Decimal(80)

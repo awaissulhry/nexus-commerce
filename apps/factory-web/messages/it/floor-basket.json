@@ -648,7 +648,8 @@
       "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",
       "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
       "RULE": "La ferma una regola. L'ufficio vede quale.",
-      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché."
+      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché.",
+      "NO_FIBRES": "L’etichetta non dice le fibre di: {parts}. La legge le chiede. Le scrive l’ufficio."
     },
     "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "withoutLabel": "Rilascia senza l'etichetta…",
@@ -658,6 +659,12 @@
     "withoutTake": "Usa questo motivo",
     "withoutHeld": "Scegli un motivo, o scrivi due parole.",
     "goesWithout": "Va senza l'etichetta del capo",
-    "labelToCome": "Arriva dopo. Guardala quando è cucita."
+    "labelToCome": "Arriva dopo. Guardala quando è cucita.",
+    "part": {
+      "SHELL": "tessuto esterno",
+      "LINING": "fodera",
+      "PADDING": "imbottitura",
+      "MEMBRANE": "membrana"
+    }
   }
 }

@@ -14,6 +14,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
 import { AddPaperAct } from '../../../record-panels/add-paper/AddPaperAct'
 import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
+import { WithoutFibres } from '../../../record-panels/without-fibres/WithoutFibres'
 import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
@@ -347,6 +348,8 @@ function QualityCheckContainer() {
               }}
             />
           ),
+          // Said for the work orders of the pieces chosen that wait for it; their pages are read again.
+          fibresAct: (wait) => <WithoutFibres workOrderIds={[...new Set((baskets.value ?? []).filter(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((one) => one.label === 'NO_FIBRES' && one.styleId === wait.styleId)).map(({ basket }) => basket.workOrderId))]} why={wait.labelWhy} onSaid={() => void load()} />,
           mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage'), personRecord: holds.has('sales.mtm.record') && holds.has('sales.measurements.view'), personReview: holds.has('sales.mtm.review') && holds.has('sales.measurements.view') },
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}

@@ -396,11 +396,13 @@ model HoldPass {
   companyId        String       @db.Uuid
   siteId           String       @db.Uuid
   workOrderId      String       @db.Uuid
-  /// The basket it lets work (QUALITY_HOLD, PRODUCTION_HOLD); null exactly for FIRST_PIECE (the whole run of its check).
+  /// The basket it lets work (QUALITY_HOLD, PRODUCTION_HOLD); null exactly for FIRST_PIECE (the whole run of its check) and
+  /// LABEL_FIBRES (every garment label of the work order).
   bundleId         String?      @db.Uuid
   kind             HoldPassKind
   /// The one record it passes, of its kind: a QualityHold (QUALITY_HOLD), a WorkOrderHold (PRODUCTION_HOLD), a FIRST_PIECE
-  /// InProcessCheck (FIRST_PIECE) — standing when the pass was given (the guard; no foreign key: three kinds of record).
+  /// InProcessCheck (FIRST_PIECE), the LabelTemplate it prints (LABEL_FIBRES) — standing when the pass was given (the guard; no
+  /// foreign key: four kinds of record).
   recordId         String       @db.Uuid
   /// Why, in the person's words: 3 to 500 characters, not blank (the guard; the kit's reason).
   reason           String
@@ -429,11 +431,13 @@ model HoldPass {
 }
 
 /// What a HoldPass passes (owr-s5-c15-fold): a quality hold (QUALITY_HOLD), a production hold (PRODUCTION_HOLD), a first piece still
-/// waiting (FIRST_PIECE). Additive.
+/// waiting (FIRST_PIECE), a garment label that names no fibres for a textile part (LABEL_FIBRES: its labels print without them,
+/// for the whole work order). Additive.
 enum HoldPassKind {
   QUALITY_HOLD
   PRODUCTION_HOLD
   FIRST_PIECE
+  LABEL_FIBRES
 }
 // ── end owr-s5-c15-fold
 

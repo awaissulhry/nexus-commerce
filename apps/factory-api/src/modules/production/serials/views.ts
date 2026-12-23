@@ -78,7 +78,7 @@ const cellView = (cell: CellFacts) => ({
   overLabelled: cell.overLabelled,
 })
 
-const refusalView = (refusal: LabelRefusal) => ({ code: refusal.code, message: refusal.message, fix: refusal.fix, workOrderSizeId: refusal.cellId })
+const refusalView = (refusal: LabelRefusal) => ({ code: refusal.code, message: refusal.message, fix: refusal.fix, workOrderSizeId: refusal.cellId, ...(refusal.why?.cause === 'FIBRES' ? { parts: [...(refusal.why.parts ?? [])] } : {}) })
 
 /** Each cell's finished, labelled and still-to-label garments (the commands' answers after the write). */
 export async function cellStateView(caller: CommandCaller, header: LabelHeader) {

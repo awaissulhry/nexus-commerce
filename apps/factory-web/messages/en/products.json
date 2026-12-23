@@ -814,6 +814,16 @@
       "title_one": "{count} thing still stops this product",
       "title_other": "{count} things still stop this product",
       "addPaper": "Add the paper…"
+    },
+    "fibres": {
+      "missing": "The label names no fibres for: {parts}. The law asks for them on textile parts.",
+      "fill": "Fill them in",
+      "part": {
+        "SHELL": "the outer fabric",
+        "LINING": "the lining",
+        "PADDING": "the padding",
+        "MEMBRANE": "the membrane"
+      }
     }
   },
   "keys": {

@@ -82,6 +82,8 @@ const labelWhySchema = z.object({
   again: z.object({ takenOn: z.string(), points: z.array(z.string()) }).nullable().optional(),
   lacks: z.array(z.string()).optional(),
   open: z.array(z.object({ point: z.string(), missing: z.string() })).optional(),
+  parts: z.array(z.string()).optional(),
+  materials: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })).optional(),
   languages: z.array(z.string()),
   printer: z.object({ id: z.string(), code: z.string(), widthMm: z.number(), heightMm: z.number() }).nullable(),
   label: z.object({ widthMm: z.string(), heightMm: z.string() }).nullable(),

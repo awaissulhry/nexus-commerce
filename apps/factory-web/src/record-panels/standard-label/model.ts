@@ -45,14 +45,15 @@ export interface AskRights {
   readonly printers: boolean
   readonly papers: boolean
   readonly certificates: boolean
+  readonly materials: boolean
 }
-export const askRightsOf = (permissions: readonly string[]): AskRights => ({ sizes: permissions.includes('product.styles.manage'), printers: permissions.includes('print.manage'), papers: permissions.includes('compliance.declarations.manage'), certificates: permissions.includes('compliance.certificates.manage') })
+export const askRightsOf = (permissions: readonly string[]): AskRights => ({ sizes: permissions.includes('product.styles.manage'), printers: permissions.includes('print.manage'), papers: permissions.includes('compliance.declarations.manage'), certificates: permissions.includes('compliance.certificates.manage'), materials: permissions.includes('product.materials.manage') })
 
 /** One thing the print will ask: its words (`ask.<key>`), and its button (`do.<do>`): a page, or an act done right here. */
 export interface AskLine {
   readonly id: string
   readonly key: string
-  readonly facts: { readonly sizes?: readonly string[]; readonly languages?: readonly string[]; readonly site?: string; readonly printer?: string; readonly holds?: string; readonly label?: string }
+  readonly facts: { readonly parts?: readonly string[]; readonly sizes?: readonly string[]; readonly languages?: readonly string[]; readonly site?: string; readonly printer?: string; readonly holds?: string; readonly label?: string }
   readonly act?: { readonly do: string; readonly href?: string; readonly fill?: string }
 }
 
@@ -67,6 +68,8 @@ export function askLines(asks: readonly LabelAsk[], prefix: string, styleId: str
         return { id: ask.kind, key: 'measuresToCheck', facts: { sizes: ask.sizes }, ...door(may.sizes, { do: 'check', href: `${prefix}/products/sizes/${enc(ask.scaleId)}` }) }
       case 'PAPER':
         return { id: `${ask.kind}:${ask.paper}`, key: ask.paper === 'USER_INFORMATION' ? 'leaflet' : 'declaration', facts: { languages: ask.languages }, ...door(may.papers, { do: 'paper', href: `${prefix}/compliance/declarations?new=1&style=${enc(styleId)}&newKind=${ask.paper}&lang=${enc(ask.languages[0] ?? '')}` }) }
+      case 'FIBRES':
+        return { id: ask.kind, key: 'fibres', facts: { parts: ask.parts }, ...door(may.materials && ask.materials.length > 0, { do: 'fibres', href: `${prefix}/products/materials/${enc(ask.materials[0]?.id ?? '')}?tab=properties` }) }
       case 'CERTIFICATE':
         return { id: ask.kind, key: 'certificate', facts: {}, ...door(may.certificates, { do: 'certificate', href: `${prefix}/compliance/certificates?new=1` }) }
       case 'NO_PRINTER':

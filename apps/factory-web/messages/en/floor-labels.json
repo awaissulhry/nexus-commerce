@@ -228,6 +228,16 @@
     "SERIAL_SHIPPED": {
       "title": "This garment has already shipped",
       "body": "Its label cannot print again here. Tell the office."
+    },
+    "NO_FIBRES": {
+      "title": "The label names no fibres for: {parts}",
+      "body": "The law asks for them on textile parts. The office fills them in, or the label prints without them, with a reason."
     }
+  },
+  "part": {
+    "SHELL": "the outer fabric",
+    "LINING": "the lining",
+    "PADDING": "the padding",
+    "MEMBRANE": "the membrane"
   }
 }

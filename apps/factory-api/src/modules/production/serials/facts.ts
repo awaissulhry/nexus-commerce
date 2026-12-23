@@ -1,3 +1,4 @@
+import type { LineFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
 import type { Identification, RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
@@ -31,6 +32,7 @@ import { printersCanBeAdded } from '../../../platform/print/service'
 import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { personsOnLabels } from '../../compliance/labels/cell'
+import { revisionLines } from '../../compliance/textile-rules/facts'
 import { garmentLabelFor } from '../../compliance/labels/preview'
 import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
 import { scanProgressOf } from '../scans/progress'
@@ -263,6 +265,7 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
     manufactured: header.releasedAt ? { date: businessDate(header.releasedAt), recordType: 'WorkOrder', recordId: header.id, reference: header.number } : null,
     date,
     marketLanguages: language ? [language] : [],
+    ...(forWhom.fibres ? { fibres: { lines: forWhom.fibres.lines.get(cell.colourwayId) ?? [], without: forWhom.fibres.without, named: forWhom.fibres.named } } : {}),
   })
 }
 
@@ -277,18 +280,32 @@ export interface ForWhom {
   readonly persons: ReadonlyMap<string, readonly PersonMeasures[]>
   /** What the certificate says today of the garments that name a record of measures (by garmentKey): it compares them, and the floor's own role may not read them. */
   readonly certificates: ReadonlyMap<string, GateAnswer>
+  /** What the garments are made of, colour by colour, and the labels that print without the fibres nobody knows; null: made to no version. */
+  readonly fibres: { readonly lines: ReadonlyMap<string, readonly LineFacts[]>; readonly without: ReadonlySet<string>; readonly named: boolean } | null
   /** What left of these sizes, basket by basket: no label goes on those garments any more. */
   readonly left: Left
 }
 
+/** The materials of the version these garments are made to, in each colour, and what was said of their labels ("Print without them"). */
+async function fibresOfCells(client: Reader, header: Pick<LabelHeader, 'id' | 'styleId' | 'styleRevisionId'>, cells: readonly Pick<CellRow, 'colourwayId'>[], named: boolean): Promise<ForWhom['fibres']> {
+  if (header.styleRevisionId === null) return null
+  const lines = new Map<string, readonly LineFacts[]>()
+  for (const id of new Set(cells.map((cell) => cell.colourwayId))) {
+    lines.set(id, (await revisionLines(client, { styleId: header.styleId, revisionId: header.styleRevisionId, size: null, only: [id] })).colourways[0]?.lines ?? [])
+  }
+  const passes = await client.holdPass.findMany({ where: { workOrderId: header.id, kind: 'LABEL_FIBRES' }, select: { recordId: true } })
+  return { lines, without: new Set(passes.map((pass) => pass.recordId)), named }
+}
+
 /** For whom these cells are made: the office reads it, the floor through the tenant's system context. */
-export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader, 'styleId'>, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'colourwayId' | 'size' | 'madeToMeasure' | 'measurementProfileId'>[]): Promise<ForWhom> {
+export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader, 'id' | 'styleId' | 'styleRevisionId'>, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'colourwayId' | 'size' | 'madeToMeasure' | 'measurementProfileId'>[]): Promise<ForWhom> {
   const context = workerOf(caller)
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
     persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
     certificates: await certificatesOfCells(client, new Map(cells.flatMap((cell) => (cell.measurementProfileId === null ? [] : [[garmentKey(cell), { ...cell, styleId: header.styleId }] as const]))), printDay(serverClock.now())),
+    fibres: await fibresOfCells(client, header, cells, context.audience === 'office'),
     left: await partsOf(client, cells.map((cell) => cell.id), GONE),
   }))
 }

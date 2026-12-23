@@ -1,0 +1,18 @@
+{
+  "names": "The label names no fibres for: {parts}. The law asks for them on textile parts.",
+  "part": {
+    "SHELL": "the outer fabric",
+    "LINING": "the lining",
+    "PADDING": "the padding",
+    "MEMBRANE": "the membrane"
+  },
+  "fill": "Fill in the fibres of {material}",
+  "without": "Print without them…",
+  "why": "Why does it print without them?",
+  "own": "Or in your words",
+  "save": "Print without them",
+  "short": "Write at least 3 letters.",
+  "busy": "One moment.",
+  "who": "The office fills them in, or whoever may print labels prints without them.",
+  "failed": "No answer came. Try again."
+}

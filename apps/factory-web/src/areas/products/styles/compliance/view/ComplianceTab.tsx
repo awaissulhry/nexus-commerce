@@ -47,6 +47,7 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
     <div className="fw-pt fw-pd-cp">
       <ComplianceAnswer style={style} stops={stops.length} />
       <WhatStops stops={stops} compliance={compliance} model={model} actions={actions} />
+      <NoFibres compliance={compliance} model={model} />
       <LockLine style={style} model={model} actions={actions} words="compliance.lock" />
       {family !== 'NONE' ? (
         <div className="fw-pt-pairs">
@@ -72,6 +73,28 @@ function ComplianceAnswer({ style, stops }: { style: StyleView; stops: number })
     <AnswerLine icon={<ShieldCheck size={16} />} tone={answer.tone}>
       {boldFirst(t(answer.key, answer.params))}
     </AnswerLine>
+  )
+}
+
+/** A missing point that stops nothing: textile parts whose fibres neither the label nor a material names, with the way to where they are filled in. */
+function NoFibres({ compliance, model }: { compliance: StyleComplianceView | null; model: StyleRecordViewModel }) {
+  const t = useT('products')
+  const locale = useLocale()
+  const fibres = compliance?.fibres
+  if (!fibres) return null
+  const material = fibres.materials[0]
+  return (
+    <Banner
+      tone="warning"
+      title={t('compliance.fibres.missing', { parts: new Intl.ListFormat(locale, { type: 'conjunction' }).format(fibres.parts.map((part) => t(`compliance.fibres.part.${part}`))) })}
+      action={
+        material ? (
+          <Button size="sm" asChild>
+            <Link href={`${model.prefix}/products/materials/${encodeURIComponent(material.id)}?tab=properties`}>{t('compliance.fibres.fill')}</Link>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 

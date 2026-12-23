@@ -1,3 +1,5 @@
+import { computeComposition, labelFibres, type LineFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { animalOriginText } from '@nexus/factory-domain/compliance/labels/rules'
 import { labelQrOf } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissions'
 import { renderLabel, type CellCertificate, type Identification, type LabelValues, type RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
@@ -300,6 +302,16 @@ export interface GarmentLabelQuestion {
   readonly date: BusinessDate
   /** The languages the buyer's market needs (the order's party, the market). */
   readonly marketLanguages: readonly string[]
+  /** What the garment is made of (its version's materials, in its colour): the parts the label does not name are read from them. */
+  readonly fibres?: GarmentFibres | undefined
+}
+
+export interface GarmentFibres {
+  readonly lines: readonly LineFacts[]
+  /** The labels that print without the fibres nobody knows (ids of labels), as somebody said with a reason. */
+  readonly without: ReadonlySet<string>
+  /** The reader may know the materials by name. */
+  readonly named: boolean
 }
 
 /**
@@ -312,12 +324,18 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   const style = await findStyle(client, question.styleId)
   if (!style) throw new NotFoundError('Style not found.')
   const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, made: true, date: question.date })
-  return renderLabel(factsOf(row), {
+  const typed = factsOf(row)
+  const said = question.fibres ? labelFibres(typed.composition, question.fibres.lines) : null
+  // Fibres beside leather ask for the phrase of the parts of animal origin, where the label has its words.
+  const animal = said !== null && said.composition.length > 0 && computeComposition(question.fibres!.lines).animalParts.length > 0 && typed.languages.every((language) => animalOriginText(typed.layout, language) !== null)
+  const facts = said ? { ...typed, composition: [...said.composition], animalOriginPhrase: typed.animalOriginPhrase || animal } : typed
+  return renderLabel(facts, {
     style: labelStyleOf(style),
     colourway: cell.colourway,
     size: cell.size,
     certificate: cell.certificate,
     identification: question.identification,
+    lacksFibres: said ? { parts: said.missing, materials: question.fibres!.named ? said.materials : [], without: question.fibres!.without.has(row.id) } : null,
     manufactured: question.manufactured,
     date: question.date,
     sample: false,

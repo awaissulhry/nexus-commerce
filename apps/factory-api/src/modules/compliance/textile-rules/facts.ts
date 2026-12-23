@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { careOf, compositionOf, layoutOf } from '@nexus/factory-domain/compliance/labels/rules'
-import type { LineFacts, MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { careOf, compositionOf, layoutOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
+import { COMPONENTS, labelFibres, type Component, type LineFacts, type MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import type { LeatherMaterial } from '@nexus/factory-domain/compliance/textile-rules/leather'
 import type { PlaceFacts, StepFacts } from '@nexus/factory-domain/compliance/textile-rules/origin'
 import type { ColourwayLines, LabelFacts } from '@nexus/factory-domain/compliance/textile-rules/rules'
@@ -99,6 +99,26 @@ export async function revisionLines(db: Reader, input: { readonly styleId: strin
       ? [{ colourway: null, lines: lines.filter((line) => line.colourwayId === null).map(factsOf) }]
       : colourways.map((colourway) => ({ colourway: colourway.code, lines: lines.filter((line) => line.colourwayId === null || line.colourwayId === colourway.id).map(factsOf) }))
   return { colourways: sets, materials: items.sort((a, b) => a.code.localeCompare(b.code)).map(leatherOf) }
+}
+
+/** Textile parts without fibres, and the materials where they are filled in. */
+export interface FibresLacking {
+  readonly parts: Component[]
+  readonly materials: { readonly id: string; readonly code: string; readonly name: string }[]
+}
+
+/** The textile parts that neither this label nor the materials of these versions name fibres for, in any colour (`only`: of these); null: none. */
+export async function fibresLacking(db: Reader, made: { readonly styleId: string; readonly revisionIds: readonly string[]; readonly only?: readonly string[] }, typed: readonly CompositionPart[]): Promise<FibresLacking | null> {
+  const parts = new Set<Component>()
+  const materials = new Map<string, FibresLacking['materials'][number]>()
+  for (const revisionId of made.revisionIds) {
+    for (const { lines } of (await revisionLines(db, { styleId: made.styleId, revisionId, size: null, ...(made.only ? { only: made.only } : {}) })).colourways) {
+      const said = labelFibres(typed, lines)
+      for (const part of said.missing) parts.add(part)
+      for (const material of said.materials) materials.set(material.id, { ...material })
+    }
+  }
+  return parts.size > 0 ? { parts: COMPONENTS.filter((part) => parts.has(part)), materials: [...materials.values()] } : null
 }
 
 // B-W2b-GF2 (G032): the origin claim too (the Made in Italy check reads it).

@@ -5,6 +5,7 @@ import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import type { LabelsOwedRead, OwedPrinted, OwedSubject, OwedWait } from '../../record-panels/labels-owed/api'
 import { labelsNotCome } from '../../lib/garment-labels-pdf'
 import { WithMessages } from '../../record-panels/i18n'
+import { WithoutFibresFloor } from '../without-fibres/WithoutFibresFloor'
 import { floorStepUp } from '../tasks/shared/step-up'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { printNotGood, printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
@@ -166,5 +167,5 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     setSheet({ ...sheet, busy: false, pinProblem: pin.problem })
   }
   if (!read) return null
-  return <OwedCard model={{ read, language, busy, waits, said, file: file.length > 0, sheet }} onAction={(action) => void onAction(action)} />
+  return <OwedCard model={{ read, language, busy, waits, said, file: file.length > 0, sheet, fibresAct: (id) => <WithoutFibresFloor api={api} workOrderId={id} language={language} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void again() }} /> }} onAction={(action) => void onAction(action)} />
 }
