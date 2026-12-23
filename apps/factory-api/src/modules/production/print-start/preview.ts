@@ -14,6 +14,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
+import { drawingOf, drawingProblems } from './drawing'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
@@ -80,7 +81,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
-    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)))
+    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...(await drawingProblems(db, order.id, lines)))
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -119,6 +120,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
+    const drawing = await drawingOf(db, order.id, lines)
     // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
     // line, which stands beside it as the page; a line without one, its product's.
     const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
@@ -171,6 +173,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
+      drawing: drawing ? { ...drawing, name: opensFiles ? drawing.name : null } : null,
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

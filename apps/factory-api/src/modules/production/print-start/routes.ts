@@ -1,6 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { materialsAtPrintContract, printAndStartContract, printNeedsContract, printStartPreviewContract, takePrintBackContract } from './contract'
+import { materialsAtPrintContract, printAndStartContract, printDrawingContract, printNeedsContract, printStartPreviewContract, takePrintBackContract } from './contract'
+import { printDrawing } from './drawing'
 import { manifest } from './manifest'
 import { materialsAtPrint } from './materials'
 import { printNeeds } from './needs'
@@ -20,6 +21,8 @@ export default defineRoutes('production.printStart', manifest, async (app) => {
   app.get('/production/orders/:orderId/print-start/materials', { schema: materialsAtPrintContract }, async (request) => materialsAtPrint(request, request.params.orderId))
 
   app.post('/production/orders/:orderId/print-and-start', { schema: printAndStartContract }, async (request) => printAndStart(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/production/orders/:orderId/print-drawing', { schema: printDrawingContract }, async (request) => printDrawing(request, request.params.orderId, idempotencyKeyFrom(request)))
 
   app.post('/production/orders/:orderId/print-start/take-back', { schema: takePrintBackContract }, async (request) => takePrintBack(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 })

@@ -97,6 +97,7 @@
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to version {revision}, which is obsolete: a person who manages the products decides which version they are made to.",
       "OLD_VERSION": "This order is made to an older version of the product.",
+      "DRAWING_NOT_PRINTED": "The approved drawing is of the whole order: it does not print by itself.",
       "REST_WITHOUT_YES": "The customer did not say yes to the first piece yet.",
       "CERTIFICATE_CHECK": "Nobody checked yet if the certificate covers this version: the label will be refused until then.",
       "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
@@ -165,6 +166,7 @@
       "open_one": "One thing to say yes to",
       "open_other": "{count} things to say yes to",
       "none": "All is said. You can print.",
+      "DRAWING": "The approved drawing does not print by itself",
       "MATERIAL": "Material is missing",
       "SIZES": "A size or a measure is not the usual one, or not there yet",
       "PRODUCT": "The product is not finished",
@@ -189,6 +191,13 @@
       "none": "Ordered in {leather}, and its list of materials does not have it",
       "line": "On {lines}: the product’s list of materials does not follow the choice.",
       "open": "Repair it on the product"
+    },
+    "drawing": {
+      "why": "the customer said yes to this drawing of the whole order. A product without a page of its own starts without it on paper.",
+      "print": "Print the drawing",
+      "busy": "Printing…",
+      "printed": "The approved drawing was printed, {when}.",
+      "again": "Print it again"
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",

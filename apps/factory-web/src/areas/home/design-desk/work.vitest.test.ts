@@ -68,6 +68,14 @@ describe('on the way to a yes, and the yes', () => {
     expect(page.match(/Take it back/g)).toHaveLength(1)
   })
 
+  it('a yes whose drawing is on no paper is not plain "Ready": it says so, and what is asked', () => {
+    const yes = { record: 'ORDER' as const, approvalId: 'y-a', orderId: 'a', number: 'SEED-a', subject: 'Seed a', party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-22T10:00:00Z', code: null }
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('Ready · not on paper yet')
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('which page is which product?')
+    expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }), {}, 'it')).toContain('Pronto · non ancora sulla carta')
+    expect(draw(desk({ done: [yes] }))).not.toContain('not on paper')
+  })
+
   it('a yes of the week with what is left; the scan codes of the others under it, each order once', () => {
     const yes = (orderId: string, code: { placed: number; pages: number } | null) => ({ record: 'ORDER' as const, approvalId: `y-${orderId}`, orderId, number: `SEED-${orderId}`, subject: `Seed ${orderId}`, party: { code: 'SEED', name: 'Seed Moto' }, at: '2026-12-21T10:00:00Z', code })
     const read = desk({ done: [yes('a', { placed: 0, pages: 2 }), yes('b', { placed: 2, pages: 2 }), yes('c', null)], codes: [{ orderId: 'a', number: 'SEED-a', subject: null, placed: 0, pages: 2 }, { orderId: 'z', number: 'SEED-z', subject: null, placed: 1, pages: 2 }] })

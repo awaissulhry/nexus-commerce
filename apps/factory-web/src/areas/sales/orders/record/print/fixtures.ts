@@ -38,6 +38,7 @@ const PREVIEW: PrintPreview = {
     { fileId: 'file-1', name: 'race-suit.pdf', of: 'LINE', lineIds: ['line-1'], stays: null },
     { fileId: 'file-2', name: 'gloves with prices.png', of: 'LINE', lineIds: ['line-2'], stays: 'PRICES' },
   ],
+  drawing: null,
   designWaits: false,
   designBefore: false,
   printedAgain: [],

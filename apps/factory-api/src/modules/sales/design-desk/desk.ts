@@ -348,7 +348,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         const card = order ? { number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), party: order.party } : request ? { number: request.number ?? '', subject: typedFor(actor, request, request.subject), party: request.party } : null
         if (!place || !card) return []
         const code = codes.find((one) => one.orderId === place.id)
-        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null }]
+        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null, notOnPaper: order !== undefined && toPlace.some((one) => one.id === order.id) && (placed.get(order.id)?.of ?? 0) < lines.filter((line) => line.orderId === order.id).length }]
       }),
       codes,
       floor,

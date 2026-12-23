@@ -2,8 +2,9 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CircleAlert } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import { withUnit } from '../../../../../_shared/stock/model'
@@ -31,10 +32,14 @@ export interface StartAsksModel {
   readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[]; /** Ordered in a leather its list does not follow. */ readonly leathers?: MaterialsRead['leathers'] } | null
   /** The company's path, for the places where a point is solved; null: no link. */
   readonly prefix: string | null
+  /** The drawing is on its way to the printer. */
+  readonly drawingBusy?: boolean
 }
 export interface StartAsksActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
+  /** "Print the drawing" beside the approved drawing that no page of the order shows. */
+  readonly onDrawing?: () => void
   /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
   readonly labelAct?: (styleId: string) => ReactNode
 }
@@ -120,8 +125,9 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             key={ask.key}
             done={done}
             title={t(`start.ask.${ask.key}`)}
-            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[preview.drawing?.name, t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
+            {...(ask.key === 'DRAWING' && actions?.onDrawing ? { aside: <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button> } : {})}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}

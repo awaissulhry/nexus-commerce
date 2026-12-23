@@ -14,6 +14,10 @@ export interface Untold {
   readonly riders: readonly { readonly line: number; readonly name: string | null }[]
 }
 
+/** The approved drawing of the whole order, that no paper of these lines shows. Asked at every door; nothing once it was printed. */
+export const drawingNotPrinted = (): ExtraProblem =>
+  ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
+
 const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
 const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })
 const linesOf = (lines: readonly number[]): Words => ({ en: `Line ${lines.join(', ')}`, it: `Riga ${lines.join(', ')}` })
