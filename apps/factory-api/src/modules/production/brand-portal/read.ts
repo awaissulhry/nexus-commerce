@@ -48,7 +48,7 @@ import { partnerOrder, portalReader, type PortalReader } from '../../sales/porta
 import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
-import { dayOf, movesSaid, saidPromise, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
+import { dayOf, promiseSaidOf, promisesSaid, saidPromise, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
 import { customerStageOf, liveStagesOf } from './stage'
 import { GOODS_LINE_KINDS, hasProductionPart, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
@@ -148,6 +148,7 @@ export interface ProductionRead {
   readonly work: ReadonlyMap<string, OrderWork>
   readonly gates: ReadonlyMap<string, readonly BrandGate[]>
   readonly planned: ReadonlyMap<string, PlannedDates>
+  readonly said: Awaited<ReturnType<typeof promisesSaid>>
   /** The live facts of an order the keeper has not written a row for yet (stage and who acts next). */
   readonly facts: ReadonlyMap<string, { readonly stage: OrderStage | null; readonly waiting: Waiting }>
   /** Its own orders named by a problem's answer ("Answered in your order 13": its own number, else its PO). */
@@ -179,7 +180,9 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
     const planned = shares(settings.level, 'gates') ? await readPlanned(client, new Map(wanted.map((orderId) => [orderId, workOf(work, orderId).ownWorkOrderIds] as const))) : new Map<string, PlannedDates>()
     // B-MS-007: one read of the live cut facts for the page's own order ids (the Home's counts need none).
     const cuts = scope.cuts === false ? new Set<string>() : new Set((await liveCutsOf(client, wanted)).keys())
-    return { settings, problems, work, gates, planned, cuts }
+    // What of each order's day the customer was told: the first one, and its changes.
+    const said = await promisesSaid(client, orders)
+    return { settings, problems, work, gates, planned, cuts, said }
   })
   const facts = scope.facts === false ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>() : await liveStagesOf(reader, request, wanted.filter((orderId) => !partner.rows.has(orderId)), now)
   const answeredIn = [...new Set(tenant.problems.flatMap((problem) => (problem.answeredInOrderId && problem.answeredInOrderId !== problem.orderId ? [problem.answeredInOrderId] : [])))]
@@ -314,7 +317,7 @@ async function listRowOf(read: ProductionRead, styles: Styles, order: BrandOrder
   const milestone = nextMilestoneOf({ level, stage: stage?.code ?? null, counts, gates: read.gates.get(order.id) ?? [], planned: read.planned.get(order.id) ?? null })
   const next = milestone.next
   const promiseDate = saidPromise(order.status, order.promiseDate)
-  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
+  const originalPromiseDate = read.said(order).first
   return {
     id: order.id,
     customerRef: order.customerRef,
@@ -594,7 +597,8 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   const live = facts?.farthest && stage && facts.farthest.stage === stage.code ? facts.farthest : null
   const seqOf = new Map(own.lines.map((line) => [line.id, line.seq]))
   const promiseDate = saidPromise(order.status, order.promiseDate)
-  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
+  const said = promiseSaidOf(order, tenant.history)
+  const originalPromiseDate = said.first
   // A section the level does not share is never read, and masked last before the answer leaves.
   const sections = maskByLevel(level, {
     progress: shares(level, 'progress') ? await progressSection(reader, order.id, own.lines, tenant.names, now) : null,
@@ -633,7 +637,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     holds: [...work.holds],
     urgency: inProduction ? urgencyOf(view, brandOrder) : null,
     problem: problemOf(view, order.id),
-    promiseHistory: customerPromiseHistory(movesSaid(order.status, tenant.history), (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(said.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     progress: sections.progress,
     gates: sections.gates,
     ...(departments ? { departments: departments.departments } : {}),

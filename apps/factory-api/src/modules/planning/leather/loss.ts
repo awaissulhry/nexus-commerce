@@ -58,12 +58,12 @@ export async function acceptLoss(caller: CommandCaller, styleId: string, body: D
     const facts = await standingProposal(tools, site, styleId, { ...body, toPct })
     const draft = await tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { id: true, revision: true, version: true, plannedHideYieldPct: true }, orderBy: { revision: 'desc' } })
     if (facts.proposal.state === 'ACCEPTED' && (!draft || (draft.plannedHideYieldPct !== null && new Dec(draft.plannedHideYieldPct.toString()).eq(yieldOfLoss(toPct))))) {
-      refuse('ALREADY_ACCEPTED', draft ? `This loss is in revision ${draft.revision} already.` : 'This loss was accepted already; it waits for a draft revision of the style to carry it.')
+      refuse('ALREADY_ACCEPTED', draft ? `This loss is in version ${draft.revision} already.` : 'This loss was accepted already; it waits for a draft version of the style to carry it.')
     }
     let carriedIn: { revisionId: string; revision: number; plannedHideYieldPct: string; wastagePct: string; lines: number } | null = null
     if (draft) {
       if (body.draftVersion === undefined || body.draftVersion === null) {
-        const message = `${style.code} has a draft revision ${draft.revision}: send its version, the change goes into it.`
+        const message = `${style.code} has a draft now, version ${draft.revision}: the loss goes into it. Load the page again, then press once more.`
         throw new ValidationError(message, [{ path: 'body/draftVersion', message }])
       }
       const locked = await lockDraft(tools, styleId, draft.id, body.draftVersion)

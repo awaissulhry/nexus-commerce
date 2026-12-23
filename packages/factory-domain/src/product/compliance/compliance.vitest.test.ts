@@ -163,13 +163,13 @@ describe('the DoC and the leaflet per language and revision (Reg. (EU) 2016/425 
 
   it('says CURRENT, OLDER_REVISION or MISSING, with an upload that waits', () => {
     const one = doc({ id: 'r1', revision: 1, number: 'DOC-TEST-1' })
-    expect(documentStatus('DECLARATION_OF_CONFORMITY', 'it', 1, [one])).toMatchObject({ state: 'CURRENT', document: { id: 'r1' }, message: 'The EU Declaration of Conformity in it for revision 1 is on file (DOC-TEST-1).' })
+    expect(documentStatus('DECLARATION_OF_CONFORMITY', 'it', 1, [one])).toMatchObject({ state: 'CURRENT', document: { id: 'r1' }, message: 'The EU Declaration of Conformity in it for version 1 is on file (DOC-TEST-1).' })
     const older = documentStatus('DECLARATION_OF_CONFORMITY', 'it', 2, [one])
     expect(older).toMatchObject({ state: 'OLDER_REVISION', document: { id: 'r1', revision: 1 }, pendingUpload: false })
-    expect(older.message).toBe('The EU Declaration of Conformity in it is for revision 1, an older revision: upload the signed one for revision 2.')
+    expect(older.message).toBe('The EU Declaration of Conformity in it is for version 1, an older version: upload the signed one for version 2.')
     const waiting = documentStatus('DECLARATION_OF_CONFORMITY', 'it', 2, [one, doc({ id: 'r2', revision: 2, status: 'DRAFT', currentFile: null, issuedAt: null, versions: 0 })])
     expect(waiting).toMatchObject({ state: 'OLDER_REVISION', pendingUpload: true })
-    expect(documentStatus('USER_INFORMATION', 'en', 1, [one])).toMatchObject({ state: 'MISSING', document: null, message: 'No signed user information leaflet in en is on file for revision 1.' })
+    expect(documentStatus('USER_INFORMATION', 'en', 1, [one])).toMatchObject({ state: 'MISSING', document: null, message: 'No signed user information leaflet in en is on file for version 1.' })
     expect(documentStatus('USER_INFORMATION', 'en', null, [])).toMatchObject({ state: 'MISSING', revision: null })
   })
 
@@ -257,13 +257,13 @@ describe('what blocks production, labels and shipping', () => {
     })
     const blockers = blockersOf(checks)
     expect(blockers.map((check) => check.code)).toEqual(['LABEL_TEMPLATE', 'DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'])
-    expect(blockers[0]!.message).toBe('Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).')
+    expect(blockers[0]!.message).toBe('Version 2 names no garment label template: set one on the version before it is released (Product › Labels).')
     expect(blockers[1]).toMatchObject({
       blocks: ['SHIPPING'],
-      message: 'The EU Declaration of Conformity for revision 2 is not on file in it (Reg. (EU) 2016/425 art. 8(8), art. 15): 1 of 2 language(s).',
-      problems: [{ path: 'documents/DECLARATION_OF_CONFORMITY/it', message: expect.stringMatching(/for revision 1, an older revision/) }],
+      message: 'The EU Declaration of Conformity for version 2 is not on file in it (Reg. (EU) 2016/425 art. 8(8), art. 15): 1 of 2 language(s).',
+      problems: [{ path: 'documents/DECLARATION_OF_CONFORMITY/it', message: expect.stringMatching(/for version 1, an older version/) }],
     })
-    expect(blockers[2]!.message).toBe('No signed user information leaflet is on file for revision 2: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).')
+    expect(blockers[2]!.message).toBe('No signed user information leaflet is on file for version 2: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).')
   })
 
   it('asks a style that is not PPE for no certificate and no documents', () => {
@@ -291,8 +291,8 @@ describe('what blocks production, labels and shipping', () => {
       cells: [],
       documents: { DECLARATION_OF_CONFORMITY: [], USER_INFORMATION: [] },
     })
-    expect(checks[0]).toMatchObject({ code: 'REVISION', state: 'BLOCKED', message: 'No released revision of the style is chosen. The style has no released revision: release one in Product › Styles first.' })
+    expect(checks[0]).toMatchObject({ code: 'REVISION', state: 'BLOCKED', message: 'No released version of the style is chosen. The style has no released version: release one in Product › Styles first.' })
     expect(checks[2]).toMatchObject({ code: 'CERTIFICATE', state: 'NOT_REQUIRED' })
-    expect(checks[3]).toMatchObject({ state: 'BLOCKED', message: expect.stringMatching(/no revision yet/) })
+    expect(checks[3]).toMatchObject({ state: 'BLOCKED', message: expect.stringMatching(/no version yet/) })
   })
 })

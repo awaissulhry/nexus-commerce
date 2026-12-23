@@ -150,7 +150,7 @@
       "profile": "{nominal} {unit} from the rider's profile · type the tolerance",
       "chart": "From the size chart · type the nominal and the tolerance"
     },
-    "mtm": "Made to measure: checked against the rider's measurement profile (revision {revision}, size {size}).",
+    "mtm": "Made to measure: checked against the rider's measurement profile (version {revision}, size {size}).",
     "mtmWithout_one": "{count} point of the template has no value in the profile.",
     "mtmWithout_other": "{count} points of the template have no value in the profile.",
     "size": "size {size}",

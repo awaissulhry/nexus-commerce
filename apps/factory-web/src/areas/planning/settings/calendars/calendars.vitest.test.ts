@@ -260,6 +260,6 @@ describe('SCR-124 and SCR-124-print design cases', () => {
     expect(print).toContain('Holidays, closures and exceptions')
     expect(print).toContain('Ferragosto')
     expect(print).toContain('Lines and workshops that differ')
-    expect(print).toContain('Revisione macchine')
+    expect(print).toContain('Versione macchine')
   })
 })

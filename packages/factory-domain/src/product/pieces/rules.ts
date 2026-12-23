@@ -78,7 +78,7 @@ export type PiecePlan = { readonly ok: true; readonly piece: PieceFields } | { r
 
 /** Why this revision's pieces cannot be changed now (a 409, before the database's own refusal), or null. */
 export function piecesEditRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft revision.`
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its pattern pieces are frozen. Change them in a new draft version.`
   if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its pattern pieces.'
   return null
 }
@@ -111,14 +111,14 @@ export function planPiece(current: PieceFields | null, change: PieceChange, worl
 
   if (name === '') issues.push({ path: 'name', message: 'Name the piece as the pattern names it ("Front left", "Sleeve").' })
   else if (name.length > MAX_PIECE_NAME) issues.push({ path: 'name', message: `A piece's name has at most ${MAX_PIECE_NAME} characters.` })
-  else if (world.others.some((other) => nameKey(other.name) === nameKey(name))) issues.push({ path: 'name', message: `This revision already has a piece called "${name}": the cutting table tells pieces apart by their names.` })
+  else if (world.others.some((other) => nameKey(other.name) === nameKey(name))) issues.push({ path: 'name', message: `This version already has a piece called "${name}": the cutting table tells pieces apart by their names.` })
 
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PIECE_QUANTITY) issues.push({ path: 'quantity', message: `Pieces per garment: a whole number from 1 to ${MAX_PIECE_QUANTITY}.` })
 
   if (!(PATTERN_GRAINS as readonly string[]).includes(grain)) issues.push({ path: 'grain', message: 'Choose along, across, on the bias or any direction.' })
 
   const line = bomLineId === null ? null : (world.lines.get(bomLineId) ?? null)
-  if (bomLineId !== null && line === null) issues.push({ path: 'bomLineId', message: "No such line in this revision's BOM." })
+  if (bomLineId !== null && line === null) issues.push({ path: 'bomLineId', message: "No such line in this version's BOM." })
 
   if (minGradeId !== null) {
     const grade = world.grades.get(minGradeId)
@@ -159,8 +159,8 @@ export function pieceOrderProblems(current: readonly string[], sent: readonly st
   if (new Set(sent).size !== sent.length) issues.push({ path: 'pieceIds', message: 'Each piece once.' })
   const missing = current.filter((id) => !sent.includes(id))
   const unknown = sent.filter((id) => !current.includes(id))
-  if (missing.length > 0) issues.push({ path: 'pieceIds', message: `The order leaves out ${missing.length} piece(s): send every piece of the revision.` })
-  if (unknown.length > 0) issues.push({ path: 'pieceIds', message: `${unknown.length} piece(s) are not of this revision.` })
+  if (missing.length > 0) issues.push({ path: 'pieceIds', message: `The order leaves out ${missing.length} piece(s): send every piece of the version.` })
+  if (unknown.length > 0) issues.push({ path: 'pieceIds', message: `${unknown.length} piece(s) are not of this version.` })
   return issues
 }
 

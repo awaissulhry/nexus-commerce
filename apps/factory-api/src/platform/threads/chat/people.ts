@@ -6,7 +6,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ActorContact, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { isChatRecordType, kindOfChat, type ChatKind, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
-import type { Face, FaceReader } from '@nexus/factory-domain/threads/chat/faces'
+import { lettersOf, toneOf, type Face, type FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { PORTAL_CHAT_GROUPS_MANAGE, PORTAL_ORDER_PEOPLE_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { contactStepFor, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
@@ -161,6 +161,15 @@ async function withContacts(client: Reader, answer: ChatPeopleAnswer, scope: Wal
   }
 }
 
+/** To a designer without a contact to write (`step`; null: no designer) the people of the customer are the customer: one face, by its name. */
+function asCustomer(answer: ChatPeopleAnswer, step: ContactStep | null): ChatPeopleAnswer {
+  const first = step === null || step === 'WRITE' ? undefined : answer.people.find((person) => person.side === 'CUSTOMER')
+  if (!first) return answer
+  const name = first.company ?? ''
+  const customer: ChatPerson = { key: 'customer', userId: null, name, side: 'CUSTOMER', role: null, company: first.company, letters: lettersOf(name), tone: toneOf(name), hidden: false, you: false, madeIt: false, mentionable: false, mayTakeOut: false }
+  return { ...answer, people: answer.people.flatMap((person) => (person === first ? [customer] : person.side === 'CUSTOMER' ? [] : [person])) }
+}
+
 /** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */
 function officeMayAdd(actor: Actor, userId: string, kind: ChatKind, scope: ScopedRecord, group: { readonly createdById: string; readonly deleted: boolean } | null): boolean {
   if (kind === 'GENERAL') return false
@@ -196,13 +205,15 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
       // The designer's wall: a designer without a contact to write reads who of the office is here; the customer's people are the customer.
       const step = designerStepOf(actor, type, scope)
       const ids = [...(await officeFollowersOf(client, pair)), ...(step === null || step === 'WRITE' ? await orderPortalPeopleOf(client, pair) : [])]
-      return withContacts(client, answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) }), scope, now)
+      return withContacts(client, asCustomer(answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) }), step), scope, now)
     }
     if (kind === 'GROUP') {
       const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
       if (!group) throw notFound()
       const ids = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
-      const answer = await withContacts(client, answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) }), scope, now)
+      const step = designerStepOf(actor, type, scope)
+      const named = answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) })
+      const answer = await withContacts(client, asCustomer(named, step), scope, now)
       const floor = await floorPeopleOf(client, key.id) // session 5 N23
       return floor.bridge ? withFloorPeople(answer, floor, false) : answer
     }

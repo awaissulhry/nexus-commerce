@@ -68,11 +68,11 @@ export interface RevisionFacts {
 }
 
 export function revisionCheck(styleId: string, revision: RevisionFacts | null, current: Pick<RevisionFacts, 'id' | 'revision'> | null): ReleaseCheck {
-  const hint = current ? ` The style's released revision now is ${current.revision}: choose it on the work order.` : ' The style has no released revision: release one in Product › Styles first.'
-  if (!revision) return blocked('REVISION', `No released revision of the style is chosen.${hint}`)
-  if (revision.styleId !== styleId) return blocked('REVISION', `Revision ${revision.revision} is another style's.${hint}`)
+  const hint = current ? ` The style's released version now is ${current.revision}: choose it on the work order.` : ' The style has no released version: release one in Product › Styles first.'
+  if (!revision) return blocked('REVISION', `No released version of the style is chosen.${hint}`)
+  if (revision.styleId !== styleId) return blocked('REVISION', `Version ${revision.revision} is another style's.${hint}`)
   if (revision.status !== 'RELEASED') {
-    const message = `Revision ${revision.revision} is ${revision.status}; a work order is released only with a RELEASED revision.${hint}`
+    const message = `Version ${revision.revision} is ${revision.status}; a work order is released only with a RELEASED version.${hint}`
     // owr-ov-b3 (BLOCKS B9): a DRAFT has its own path — "Release revision N and start" may release it first (work-orders/release-overrides).
     if (revision.status === 'DRAFT') return blocked('REVISION', message, [{ path: 'checks/REVISION/draft', message }])
     // A version that was in use before: whole and never changed. An order that keeps it (the customer said yes to it, its first pieces left)
@@ -86,7 +86,7 @@ export function revisionCheck(styleId: string, revision: RevisionFacts | null, c
     }
     return blocked('REVISION', message)
   }
-  return ok('REVISION', `Revision ${revision.revision} is released; the release freezes it.`)
+  return ok('REVISION', `Version ${revision.revision} is released; the release freezes it.`)
 }
 
 export interface LabelFacts {
@@ -106,15 +106,15 @@ export interface LabelProduct {
 export const LABEL_NUMBER_PATH = 'checks/LABEL_TEMPLATE/number'
 
 export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, label: LabelFacts | null, product: LabelProduct = { serial: false, own: null }): ReleaseCheck {
-  if (!revision) return blocked('LABEL_TEMPLATE', 'No revision is chosen, so no garment label template either.')
-  if (!label && product.own) return ok('LABEL_TEMPLATE', `Revision ${revision.revision} names no garment label template: the product's own label ${product.own.code} v${product.own.revision} is used.`)
+  if (!revision) return blocked('LABEL_TEMPLATE', 'No version is chosen, so no garment label template either.')
+  if (!label && product.own) return ok('LABEL_TEMPLATE', `Version ${revision.revision} names no garment label template: the product's own label ${product.own.code} v${product.own.revision} is used.`)
   if (!label && product.serial) {
-    const message = `Each garment of this product carries its own serial number, and the number is on its garment label. Revision ${revision.revision} names no label: make it before the work starts.`
+    const message = `Each garment of this product carries its own serial number, and the number is on its garment label. Version ${revision.revision} names no label: make it before the work starts.`
     return blocked('LABEL_TEMPLATE', message, [{ path: LABEL_NUMBER_PATH, message }])
   }
   if (!label) {
     // owr-ov-b2 (BLOCKS B10): its own path — a stop the release may pass with a reason (work-orders/release-overrides NO_LABEL).
-    const message = `Revision ${revision.revision} names no garment label template: set one on the revision before it is released (Product › Labels).`
+    const message = `Version ${revision.revision} names no garment label template: set one on the version before it is released (Product › Labels).`
     return blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/none', message }])
   }
   if (label.status !== 'ACTIVE') {
@@ -162,7 +162,7 @@ export function certificateCheck(cells: readonly CellGate[]): ReleaseCheck {
 
 export function workCentreCheck(siteCode: string, steps: number, missing: readonly MissingWorkCentre[]): ReleaseCheck {
   if (steps === 0) {
-    const message = "The revision's routing has no step: the floor would have nothing to scan."
+    const message = "The version's routing has no step: the floor would have nothing to scan."
     // owr-ov-bmig (BLOCKS B12): its own path — passed with a reason (NO_WORK_CENTRE: the work order goes with no operation).
     return blocked('WORK_CENTRES', message, [{ path: 'checks/WORK_CENTRES/none', message }])
   }
@@ -180,15 +180,15 @@ export function workCentreCheck(siteCode: string, steps: number, missing: readon
 }
 
 export function bomCheck(revision: Pick<RevisionFacts, 'revision'> | null, gaps: readonly BomGap[]): ReleaseCheck {
-  if (!revision) return blocked('BOM', 'No revision is chosen, so no BOM to plan the materials from.')
+  if (!revision) return blocked('BOM', 'No version is chosen, so no BOM to plan the materials from.')
   if (gaps.length > 0) {
     return blocked(
       'BOM',
-      `Revision ${revision.revision}'s BOM does not cover ${gaps.length} cell line(s): a size or colourway added after its release needs a new revision.`,
+      `Version ${revision.revision}'s BOM does not cover ${gaps.length} cell line(s): a size or colourway added after its release needs a new version.`,
       gaps.map((gap) => ({ path: `cells/${gap.cellId}/bom/${gap.bomLineId}`, message: gap.message })),
     )
   }
-  return ok('BOM', `Revision ${revision.revision}'s BOM covers every cell.`)
+  return ok('BOM', `Version ${revision.revision}'s BOM covers every cell.`)
 }
 
 export function cellsCheck(cells: readonly { readonly id: string; readonly label: string; readonly inRange: boolean }[]): ReleaseCheck {
@@ -294,6 +294,6 @@ export function releaseChecklist(checks: readonly ReleaseCheck[]): ReleaseCheckl
 
 /** The release's refusal message (409): how many problems, for the work order. */
 export function releaseRefusal(number: string, checklist: ReleaseChecklist): string {
-  const held = checklist.checks.filter((check) => check.state === 'BLOCKED').map((check) => check.code.toLowerCase().replace(/_/g, ' '))
+  const held = checklist.checks.filter((check) => check.state === 'BLOCKED').map((check) => (check.code === 'REVISION' ? 'version' : check.code.toLowerCase().replace(/_/g, ' ')))
   return `Work order ${number} cannot be released yet: ${checklist.blockers.length} problem(s) to fix first (${held.join(', ')}).`
 }

@@ -68,7 +68,7 @@
       "hint": "The photos and the spec of what {company} asks you to approve. Open a photo full size; mark it to show us a spot."
     },
     "order": {
-      "title": "Revised order {number} · revision {revision}",
+      "title": "Revised order {number} · version {revision}",
       "lines": "What changed, line by line ({count})",
       "noLines": "No line changed: only the order's details below.",
       "line": "Line {seq} · {style} · {colour}",

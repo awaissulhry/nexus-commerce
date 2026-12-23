@@ -68,9 +68,9 @@ export async function styleChecks(request: FastifyRequest, styleId: string, quer
     let revision = revisions.find((row) => row.status === 'RELEASED') ?? revisions.find((row) => row.status === 'DRAFT') ?? revisions[0] ?? null
     if (query.revisionId !== undefined) {
       revision = revisions.find((row) => row.id === query.revisionId) ?? null
-      if (!revision) throw new ValidationError('The revision is not valid.', [{ path: 'querystring/revisionId', message: 'Not a revision of the style.' }])
+      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
     }
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no revision yet: its BOM and routing are where the checks read.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM and routing are where the checks read.`)
     if (query.size !== undefined && !style.sizes.includes(query.size)) {
       throw new ValidationError('The size is not valid.', [{ path: 'querystring/size', message: `Not a size of style ${style.code} (${style.sizes.join(', ')}).` }])
     }

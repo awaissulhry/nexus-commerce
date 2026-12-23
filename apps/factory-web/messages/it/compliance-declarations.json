@@ -5,7 +5,7 @@
     "close": "Chiudi",
     "cancel": "Annulla",
     "clearFilters": "Togli i filtri",
-    "rev": "rev. {revision}",
+    "rev": "versione {revision}",
     "loading": "Lettura…"
   },
   "access": {
@@ -56,9 +56,9 @@
     "notTranslation": "Si verifica solo una traduzione.",
     "checkedAlready": "Questa traduzione è già verificata.",
     "noGaps": "Nessuna lingua mancante.",
-    "noOriginal": "Nessuna bozza generata di questa revisione da cui tradurre: preparane una prima.",
+    "noOriginal": "Nessuna bozza generata di questa versione da cui tradurre: preparane una prima.",
     "noneTranslatable": "Nessuna delle righe scelte si può tradurre ora.",
-    "currentRevision": "È la revisione corrente del modello.",
+    "currentRevision": "È la versione corrente del modello.",
     "chooseStyle": "Scegli il modello.",
     "previewing": "Lettura di quello che danno i dati…",
     "previewFailed": "L'anteprima non si è potuta leggere.",
@@ -89,7 +89,7 @@
     },
     "supersededIn30Days": {
       "label": "Sostituite negli ultimi 30 giorni",
-      "hint": "Sostituite da una revisione più nuova questo mese"
+      "hint": "Sostituite da una versione più nuova questo mese"
     },
     "batchesShippedWithoutVersion": {
       "label": "Lotti spediti senza versione registrata",
@@ -98,11 +98,11 @@
   },
   "coverage": {
     "title": "Copertura lingue",
-    "note": "La revisione corrente di ogni modello DPI: DoC e istruzioni rispetto alle lingue richieste dai mercati in cui vendi (Regole e mercati).",
+    "note": "La versione corrente di ogni modello DPI: DoC e istruzioni rispetto alle lingue richieste dai mercati in cui vendi (Regole e mercati).",
     "gapsOnly": "Solo ciò che manca",
     "failed": "La copertura lingue non si è potuta leggere",
-    "legend": "Emessa r3 = firmata e in vigore per la revisione 3 · Bozza = generata o in attesa del PDF · In traduzione = testo ancora da scrivere · Verificata = traduzione verificata, ancora bozza · Mancante = un mercato la chiede · Non richiesta = nessun mercato la chiede.",
-    "styleRev": "{name} · rev. {revision}",
+    "legend": "Emessa v3 = firmata e in vigore per la versione 3 · Bozza = generata o in attesa del PDF · In traduzione = testo ancora da scrivere · Verificata = traduzione verificata, ancora bozza · Mancante = un mercato la chiede · Non richiesta = nessun mercato la chiede.",
+    "styleRev": "{name} · versione {revision}",
     "cellLabel": "{style}, {kind}, {language}: {state}",
     "addLabel": "Aggiungi {language} a {style}",
     "col": {
@@ -123,7 +123,7 @@
   },
   "cell": {
     "ISSUED": "Emessa",
-    "ISSUED_rev": "Emessa r{revision}",
+    "ISSUED_rev": "Emessa v{revision}",
     "DRAFT": "Bozza",
     "IN_TRANSLATION": "In traduzione",
     "CHECKED": "Verificata (bozza)",
@@ -172,7 +172,7 @@
     "rowMenu": "Azioni per {number}",
     "open": "Apri",
     "pdf": "PDF in una nuova scheda",
-    "newRevision": "Nuova revisione",
+    "newRevision": "Nuova versione",
     "translate": "Traduci…",
     "copyAddress": "Copia l'indirizzo pubblico",
     "batchesCount_one": "{count} lotto · {shipments} DDT",
@@ -192,7 +192,7 @@
       "kind": "Tipo",
       "language": "Lingua",
       "number": "Numero",
-      "revision": "Revisione",
+      "revision": "Versione",
       "status": "Stato",
       "origin": "Origine",
       "translation": "Traduzione",
@@ -233,7 +233,7 @@
   },
   "code": {
     "NOT_PPE": "Il modello non è un DPI: non serve una dichiarazione.",
-    "NO_REVISION": "Il modello non ha una revisione da dichiarare.",
+    "NO_REVISION": "Il modello non ha una versione da dichiarare.",
     "NO_MAKER": "Manca nome e indirizzo del fabbricante: imposta l'operatore economico (Regole e mercati) o l'indirizzo dell'azienda.",
     "NO_CERTIFICATE": "Nessun certificato UE del tipo valido copre questo modello (le categorie II e III ne hanno bisogno).",
     "PHRASE_MISSING": "Manca una frase fissa in questa lingua: aggiungila alla libreria frasi (Regole e mercati › Frasi).",
@@ -258,7 +258,7 @@
     "filled": "{what}: {value}",
     "open": "Apri il record",
     "STYLE": "Dal modello",
-    "STYLE_REVISION": "Dalla revisione del modello",
+    "STYLE_REVISION": "Dalla versione del modello",
     "OPERATOR": "Dagli operatori economici",
     "PARTY": "Dalla sede legale del marchio",
     "COMPANY": "Dall'azienda",
@@ -290,7 +290,7 @@
     "gaps_other": "{count} lingue mancanti avviate come traduzioni.",
     "recorded_one": "{count} registrazione di lotto conservata per 10 anni.",
     "recorded_other": "{count} registrazioni di lotto conservate per 10 anni.",
-    "recordedSkipped": "{count} registrate; {skipped} non si sono potute registrare (lotto di una revisione sostituita).",
+    "recordedSkipped": "{count} registrate; {skipped} non si sono potute registrare (lotto di una versione sostituita).",
     "addressCopied": "Indirizzo pubblico copiato: {text}",
     "copied": "Copiato: {text}",
     "copyFailed": "Il browser non l'ha copiato. Il testo: {text}",
@@ -308,7 +308,7 @@
     "draftNote": "Quello che prepari qui è una bozza finché un consulente DPI non ne controlla il testo. Vale il PDF firmato.",
     "style": "Modello",
     "noStyles": "Ancora nessun modello DPI in produzione.",
-    "styleHint": "Modelli DPI; la bozza si prepara per la revisione corrente del modello.",
+    "styleHint": "Modelli DPI; la bozza si prepara per la versione corrente del modello.",
     "chooseStyle": "Scegli un modello",
     "kind": "Tipo",
     "original": "Lingua dell'originale",
@@ -326,7 +326,7 @@
     "companyHint": "Il modello è di tutte le aziende: la dichiarazione nomina l'azienda che lo fabbrica.",
     "previewWaits": "Scegli il modello e la lingua dell'originale: l'anteprima mostra cosa conterrà ogni punto e da dove viene.",
     "previewFailed": "L'anteprima non si è potuta leggere",
-    "previewTitle": "Cosa danno i dati ({language}, revisione {revision})",
+    "previewTitle": "Cosa danno i dati ({language}, versione {revision})",
     "openExisting": "Aprila",
     "fact": {
       "maker": "Fabbricante",
@@ -404,12 +404,12 @@
   },
   "refusal": {
     "NOT_PPE": "Il modello non è un DPI.",
-    "NO_REVISION": "Il modello non ha una revisione da dichiarare.",
+    "NO_REVISION": "Il modello non ha una versione da dichiarare.",
     "NO_MAKER": "Manca nome e indirizzo del fabbricante.",
     "NO_CERTIFICATE": "Nessun certificato valido copre questo modello.",
     "PHRASE_MISSING": "Manca una frase fissa in questa lingua (libreria frasi).",
-    "EXISTS": "Esiste già una bozza generata di questa revisione e lingua.",
-    "WITHDRAWN": "Una bozza generata di questa revisione e lingua è stata ritirata: la prossima revisione avrà la sua.",
+    "EXISTS": "Esiste già una bozza generata di questa versione e lingua.",
+    "WITHDRAWN": "Una bozza generata di questa versione e lingua è stata ritirata: la prossima versione avrà la sua.",
     "TAKEN": "Esiste già un documento in questa lingua: aprilo.",
     "SOURCE_LANGUAGE": "È la lingua dell'originale.",
     "NOTHING_TO_ADD": "Ogni lingua richiesta c'è già.",
@@ -482,13 +482,13 @@
     "warnings_one": "{count} cosa da controllare",
     "warnings_other": "{count} cose da controllare",
     "language": "Riepilogo in {language}; il cliente legge {wanted}.",
-    "styleFacts_one": "Revisione {revision} · {category} · {count} capo",
-    "styleFacts_other": "Revisione {revision} · {category} · {count} capi",
+    "styleFacts_one": "Versione {revision} · {category} · {count} capo",
+    "styleFacts_other": "Versione {revision} · {category} · {count} capi",
     "documents": "Documenti nel pacchetto",
     "col": {
       "document": "Documento",
       "language": "Lingua",
-      "revision": "Revisione",
+      "revision": "Versione",
       "issued": "Emesso",
       "file": "File",
       "path": "Nello ZIP",
@@ -647,7 +647,7 @@
   },
   "packs": {
     "title": "Pacchetti lingua per mercato",
-    "sub": "Per mercato: le lingue delle istruzioni che richiede e il loro stato per questa revisione.",
+    "sub": "Per mercato: le lingue delle istruzioni che richiede e il loro stato per questa versione.",
     "col": {
       "market": "Mercato",
       "languages": "Lingue",
@@ -660,12 +660,12 @@
   },
   "batches": {
     "title": "Versioni per lotto",
-    "sub": "Quale revisione è andata con quale lotto e quale spedizione. Conservate 10 anni.",
+    "sub": "Quale versione è andata con quale lotto e quale spedizione. Conservate 10 anni.",
     "noneTitle": "Ancora nessun lotto registrato",
-    "none": "Quando una spedizione porta questo modello, registrare cosa ha viaggiato indica la revisione firmata di ogni lotto.",
-    "revision_one": "Revisione {revision} · {count} lotto",
-    "revision_other": "Revisione {revision} · {count} lotti",
-    "noDocuments": "Nessun documento firmato di questa revisione.",
+    "none": "Quando una spedizione porta questo modello, registrare cosa ha viaggiato indica la versione firmata di ogni lotto.",
+    "revision_one": "Versione {revision} · {count} lotto",
+    "revision_other": "Versione {revision} · {count} lotti",
+    "noDocuments": "Nessun documento firmato di questa versione.",
     "batch": "Lotto {number}",
     "recorded": "registrato il {date}",
     "ddt": "DDT {number}",
@@ -692,12 +692,12 @@
     "openPack": "Apri il pacchetto"
   },
   "issue": {
-    "title": "Emetti la revisione {revision}",
-    "do": "Emetti la revisione {revision}",
+    "title": "Emetti la versione {revision}",
+    "do": "Emetti la versione {revision}",
     "gateTitle": "Non si emette qui: un documento generato resta bozza",
     "gateBody": "Un consulente DPI controlla ogni testo una volta. Fino ad allora stampa o esporta questa bozza, falla firmare e carica il PDF firmato sul modello: è quel caricamento che emette la dichiarazione.",
     "review": "Controllo prima della firma",
-    "freeze": "Quando si carica il PDF firmato della revisione {revision}, i lotti già spediti conservano la versione registrata; i nuovi lotti portano la revisione {revision}.",
+    "freeze": "Quando si carica il PDF firmato della versione {revision}, i lotti già spediti conservano la versione registrata; i nuovi lotti portano la versione {revision}.",
     "signedBody": "Il PDF firmato sul modello è la dichiarazione in vigore. Una nuova versione si carica lì.",
     "check": {
       "points_one": "Ogni punto dell'allegato IX è presente ({count}).",
@@ -720,7 +720,7 @@
     "body": "Una bozza ritirata resta registrata e non si può più modificare. I lotti già spediti conservano la versione firmata registrata con loro.",
     "translations_one": "Con lei si ritira {count} traduzione in bozza.",
     "translations_other": "Con lei si ritirano {count} traduzioni in bozza.",
-    "revision": "La revisione {revision} in {language} non potrà avere una nuova bozza generata: la prossima revisione avrà la sua.",
+    "revision": "La versione {revision} in {language} non potrà avere una nuova bozza generata: la prossima versione avrà la sua.",
     "reason": "Motivo"
   },
   "checkDialog": {
@@ -752,7 +752,7 @@
     "loading": "Lettura delle dichiarazioni…",
     "retry": "Riprova",
     "notPpe": "Non DPI: non serve una dichiarazione.",
-    "intro": "Revisione {revision}, in ogni lingua richiesta dai mercati. Quello che l’app prepara resta bozza finché un consulente DPI non controlla il testo.",
+    "intro": "Versione {revision}, in ogni lingua richiesta dai mercati. Quello che l’app prepara resta bozza finché un consulente DPI non controlla il testo.",
     "none": "Nessun mercato chiede ancora una lingua per questo modello.",
     "col": {
       "language": "Lingua"

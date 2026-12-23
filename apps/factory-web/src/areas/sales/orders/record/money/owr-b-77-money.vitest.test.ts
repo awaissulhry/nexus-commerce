@@ -97,6 +97,7 @@ describe('owr-b-77 Totals in words (P rec.js:661): Invoice · Paid · Still to p
   it('the four rows in en and it; a row not known is not drawn', () => {
     const all = textOf(render(createElement(WordsKv, { words: { invoice: 'notYet', paid: 'nothing', still: 'all' } })))
     expect(all).toBe('Price Set Invoice Not yet Paid Nothing yet Still to pay All of it')
+    expect(textOf(render(createElement(WordsKv, { words: { price: 'missing', invoice: 'notYet', paid: 'nothing', still: 'all' } })))).toMatch(/^Price Not set yet Invoice/)
     expect(textOf(render(createElement(WordsKv, { words: { invoice: 'issued', paid: 'part', still: 'part' } })))).toBe('Price Set Invoice Issued Paid A part Still to pay A part')
     expect(textOf(render(createElement(WordsKv, { words: { invoice: 'issued', paid: 'all', still: 'nothing' } })))).toBe('Price Set Invoice Issued Paid All Still to pay Nothing')
     expect(textOf(render(createElement(WordsKv, { words: { invoice: 'issued', paid: null, still: null } })))).toBe('Price Set Invoice Issued')

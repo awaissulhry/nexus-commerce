@@ -8,6 +8,7 @@ import {
   checksContract,
   createDraftContract,
   deleteDraftContract,
+  normalNowContract,
   depositDraftContract,
   getInvoiceContract,
   issueContract,
@@ -45,6 +46,7 @@ import { draftReturnCreditNotesContract, returnCreditNotesContract } from './cre
 import { draftReturnCreditNotes, returnCreditNotes } from './credit-note/from-return'
 import { createDeferredContract, creditNoteContract, deferredContract, fromDdtsContract, fromMilestoneContract, removeDeductionContract, settlementContract, shippedNotInvoicedContract } from './from-shipment/contract'
 import { createDeferred, deferredDue } from './from-shipment/deferred'
+import { normalInvoiceNow } from './from-shipment/late'
 import { createFromMilestone } from './milestones'
 import { removeDeduction } from './from-shipment/deductions'
 import { createFromDdts } from './from-shipment/draft'
@@ -127,6 +129,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
 
   app.put('/invoicing/invoices/:invoiceId/lines', { schema: replaceLinesContract }, async (request) => replaceLines(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
 
+  app.post('/invoicing/invoices/:invoiceId/normal-now', { schema: normalNowContract }, async (request) => normalInvoiceNow(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.delete('/invoicing/invoices/:invoiceId', { schema: deleteDraftContract }, async (request) => deleteDraft(request, request.params.invoiceId, request.query, idempotencyKeyFrom(request)))
 
   app.post('/invoicing/invoices/:invoiceId/issue', { schema: issueContract }, async (request) =>

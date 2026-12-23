@@ -58,8 +58,8 @@ describe('a key', () => {
     // The cursor stands on the page: Enter has nothing to press.
     expect(type(handsAt(T), [['Enter', 4_000]]).hands.said).toBe(true)
     expect(type(handsAt(T), [['Tab', 4_000], ['Enter', 4_300]]).hands.said).toBe(false)
-    expect(pointerDown(handsAt(T), T + 300).said).toBe(true)
-    expect(pointerDown(handsAt(T), T + 1_500).said).toBe(false)
+    expect(pointerDown(handsAt(T), T + 300, true).said).toBe(true)
+    expect(pointerDown(handsAt(T), T + 1_500, true).said).toBe(false)
   })
 
   it('Escape closes the page only once the keys count, so nobody closes it unseen', () => {
@@ -71,28 +71,96 @@ describe('a key', () => {
 describe('a click', () => {
   it('counts after the first second, but not one whose press began before the page', () => {
     expect(clickCounts(handsAt(T), true, T + 5_000)).toBe(false)
-    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at), true, T + 5_000), String(at)).toBe(false)
-    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS), true, T + 5_000)).toBe(true)
+    for (const at of [60, 500, 999]) expect(clickCounts(pointerDown(handsAt(T), T + at, true), true, T + 5_000), String(at)).toBe(false)
+    expect(clickCounts(pointerDown(handsAt(T), T + AIM_MS, true), true, T + 5_000)).toBe(true)
   })
   it('of a person who taps on and on: the taps that go on from the first second do not count either, a new one after a moment does', () => {
     // A person types on a phone, the keyboard goes away, and every tap lands at the bottom, where the answer is.
     let hands = handsAt(T)
     for (let at = 150; at <= 2_400; at += 250) {
-      hands = pointerDown(hands, T + at)
+      hands = pointerDown(hands, T + at, true)
       expect(clickCounts(hands, true, T + 5_000), String(at)).toBe(false)
     }
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1), true, T + 5_000)).toBe(false)
-    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS), true, T + 5_000)).toBe(true)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS - 1, true), true, T + 5_000)).toBe(false)
+    expect(clickCounts(pointerDown(hands, T + 2_400 + PRESS_PAUSE_MS, true), true, T + 5_000)).toBe(true)
     // Whoever hammers on the button because they want to come gets through.
-    expect(clickCounts(pointerDown({ ...hands, lastPressAt: T + 2_900 }, T + PRESS_LIMIT_MS), true, T + 5_000)).toBe(true)
+    expect(clickCounts(pointerDown(pointerDown(hands, T + 2_900, true), T + PRESS_LIMIT_MS, true), true, T + 5_000)).toBe(true)
   })
   it('of a screen reader has no press of a pointer: it counts after the two seconds of the keys, for its keys jump from button to button too', () => {
     for (const at of [0, 700, 1_999]) expect(clickCounts(handsAt(T), false, T + at), String(at)).toBe(false)
     expect(clickCounts(handsAt(T), false, T + KEYS_WAIT_MS)).toBe(true)
   })
   it('on the page moves the person there: Enter counts after it', () => {
-    const hands = pointerDown(handsAt(T), T + 2_500)
+    const hands = pointerDown(handsAt(T), T + 2_500, true)
     expect(type(hands, [['Enter', 3_000]]).took).toEqual(['Enter'])
+  })
+})
+
+describe('a small phone, where the letters lie on "I am coming" itself', () => {
+  /** 360 x 640: a key is 36 wide, a row 54 high; the upper row of letters lies on the button (y 312 to 368, x 36 to 324). */
+  const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'] as const
+  const placeOf = (letter: string) => {
+    const row = ROWS.findIndex((letters) => letters.includes(letter))
+    return row < 0 ? { x: 180, y: 502 } : { x: [18, 36, 72][row]! + 36 * ROWS[row]!.indexOf(letter), y: 340 + 54 * row }
+  }
+  const helps = ({ x, y }: { x: number; y: number }) => x >= 36 && x <= 324 && y >= 312 && y <= 368
+  /** The same hand each time: a small counter in the place of chance. */
+  const chance = (seed: number) => {
+    let now = seed * 7_919 + 13
+    return () => (now = (now * 48_271) % 2_147_483_647) / 2_147_483_647
+  }
+  /** Presses at these moments and places: when is the first answer? Null: none. */
+  const answer = (presses: readonly { readonly at: number; readonly x: number; readonly y: number }[]): number | null => {
+    let hands = handsAt(T)
+    for (const { at, ...place } of presses) {
+      hands = pointerDown(hands, T + at, helps(place), place)
+      if (helps(place) && clickCounts(hands, true, T + at + 50)) return at
+    }
+    return null
+  }
+  const type = (words: string, seed: number, every: number) => {
+    const by = chance(seed)
+    let at = 100 + by() * 300
+    return [...words].map((letter) => {
+      const to = placeOf(letter)
+      at += every * (0.7 + by() * 0.6)
+      return { at, x: to.x + (by() - 0.5) * 16, y: to.y + (by() - 0.5) * 16 }
+    })
+  }
+
+  it.each(['tutto', 'troppo', 'territorio', 'letter', 'pepper', 'were'])('double letters and letters side by side are no hammering: "%s", again and again', (word) => {
+    for (const every of [150, 230, 340]) expect(answer([...`${word} `.repeat(12)].map((letter, index) => ({ at: 200 + index * every, ...placeOf(letter) }))), String(every)).toBeNull()
+  })
+
+  it('a hundred people who type for ten seconds and more: hardly one of them answers', () => {
+    const SAYS = ['il tutto e troppo tardi per la lettera del territorio di torino', 'please write the letter to the supplier about the trouser pockets', 'ordine pronto prima di sera porta tutto al reparto taglio grazie', 'we need twenty more zippers for the red jacket order today']
+    const wrong = Array.from({ length: 100 }, (_, person) => answer(type(SAYS[person % SAYS.length]!, person, 160 + (person % 7) * 40))).filter((at) => at !== null)
+    expect(wrong.length).toBeLessThanOrEqual(3)
+  })
+
+  it('who wants to come gets there: one calm press, one finger that hammers, two thumbs in turn, a hand that shakes', () => {
+    const button = { x: 180, y: 340 }
+    expect(answer([{ at: 1_200, ...button }])).toBe(1_200)
+    expect(answer(Array.from({ length: 20 }, (_, index) => ({ at: 300 + index * 300, ...button })))).toBe(3_000)
+    // The first press comes too early, and each one after it lies somewhere else.
+    const thumbs = answer(Array.from({ length: 40 }, (_, index) => ({ at: 300 + index * 300, x: index % 2 === 0 ? 100 : 260, y: 340 })))!
+    expect(thumbs).toBeGreaterThanOrEqual(PRESS_LIMIT_MS)
+    expect(thumbs).toBeLessThanOrEqual(4_500)
+    // Straight after a letter too.
+    const late = answer([{ at: 2_900, ...placeOf('a') }, ...Array.from({ length: 40 }, (_, index) => ({ at: 3_100 + index * 300, x: index % 2 === 0 ? 100 : 260, y: 340 }))])!
+    expect(late - 3_100).toBeLessThanOrEqual(4_000)
+    for (let seed = 1; seed <= 30; seed++) {
+      const by = chance(seed)
+      const shakes = answer(Array.from({ length: 60 }, (_, index) => ({ at: 300 + index * 330, x: 180 + (by() - 0.5) * 76, y: 340 + (by() - 0.5) * 50 })))
+      expect(shakes, `hand ${seed}`).not.toBeNull()
+      expect(shakes!, `hand ${seed}`).toBeLessThanOrEqual(7_000)
+    }
+  })
+
+  it('a pause of a second begins anew: who looks for each letter is no hammerer, and who reads and presses once is heard', () => {
+    const slow = pointerDown(handsAt(T), T + 4_000, true, { x: 40, y: 340 })
+    expect(clickCounts(pointerDown(slow, T + 4_900, true, { x: 300, y: 340 }), true, T + 4_950)).toBe(false)
+    expect(clickCounts(pointerDown(slow, T + 5_000, true, { x: 300, y: 340 }), true, T + 5_050)).toBe(true)
   })
 })
 
@@ -121,6 +189,34 @@ describe('after an answer', () => {
   it('the number to call waits for nobody\'s hands: after the first second and a half it is free', () => {
     const hammering = { from: T, lastAt: T + 1_550 }
     expect([restEats(hammering, T + 1_600), restEats(hammering, T + 1_600, true), restEats(restAt(T), T + REST_MS - 1, true)]).toEqual([true, false, true])
+  })
+})
+
+describe('a press on "Close here", "Open the call" or the ×', () => {
+  /** Presses one after the other; `where`: L letters or nothing, C close, H "I am coming" or 112. Which of them count as a click on C or H? */
+  const PLACES = { L: { x: 200, y: 700 }, C: { x: 100, y: 120 }, H: { x: 195, y: 380 } }
+  const press = (...presses: readonly (readonly [at: number, where: 'L' | 'C' | 'H'])[]) => {
+    let hands = handsAt(T)
+    return presses.filter(([at, where]) => {
+      hands = pointerDown(hands, T + at, where === 'H', PLACES[where])
+      return where !== 'L' && clickCounts(hands, true, T + at + 60)
+    }).map(([at, where]) => `${where} ${at}`)
+  }
+  it('a person who types on for seconds and taps a suggested word that lies there closes nothing, however long the page stands', () => {
+    const letters = Array.from({ length: 40 }, (_, index) => [index * 250, 'L'] as const)
+    expect(press(...letters, [10_200, 'C'])).toEqual([])
+    // Each word another suggestion.
+    expect(press(...Array.from({ length: 30 }, (_, index) => [index * 400, index % 4 === 3 ? 'C' : 'L'] as const))).toEqual([])
+  })
+  it('nobody hammers to close: only after a pause of a second; one tap on purpose does', () => {
+    expect(press([4_000, 'C'])).toEqual(['C 4000'])
+    expect(press(...Array.from({ length: 20 }, (_, index) => [index * 500, 'C'] as const))).toEqual([])
+    expect(press([3_500, 'L'], [3_500 + KEYS_PAUSE_MS, 'C'])).toEqual([`C ${3_500 + KEYS_PAUSE_MS}`])
+  })
+  it('whoever hammers on the answer or the number wants to help: that counts after three seconds as before', () => {
+    expect(press(...Array.from({ length: 8 }, (_, index) => [index * 500, 'H'] as const))[0]).toBe(`H ${PRESS_LIMIT_MS}`)
+    // Straight from another place: the third press on the very same one.
+    expect(press([3_000, 'L'], [3_200, 'H'], [3_500, 'H'], [3_800, 'H'])).toEqual(['H 3800'])
   })
 })
 
@@ -183,6 +279,12 @@ it('on a touch screen no answer stands at the foot of the page, where the keyboa
   expect(touch).toMatch(/\.fw-hurt-screen > \.nds-modal-f \{\s*display: none;/)
   expect(touch).toMatch(/\.fw-hurt-touch \{\s*display: grid;/)
   expect(Number(touch.match(/\.fw-hurt-come \{[^}]*min-height: (\d+)px;/)?.[1])).toBeGreaterThanOrEqual(56)
+  // The two that close or leave the page stand under the title, above the words and the answer: a keyboard's suggested words lie lower.
+  const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
+  const page = view.slice(view.indexOf('<div className="fw-hurt" role="alert">'))
+  expect(page.indexOf('fw-hurt-others">{others}')).toBeGreaterThan(0)
+  expect(page.indexOf('fw-hurt-others">{others}')).toBeLessThan(page.indexOf('fw-hurt-where'))
+  expect(page.match(/\{others\}/g)).toHaveLength(1)
   // At the desk only the foot shows them.
   expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch,\s*\.fw-hurt-touch-only \{\s*display: none;/)
   // A phone has no Tab key: it reads other words.

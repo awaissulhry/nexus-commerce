@@ -24,7 +24,7 @@
   "recordType": {
     "CUSTOMER": "Cliente",
     "SUPPLIER": "Fornitore",
-    "QUOTE": "Preventivo",
+    "QUOTE": "Offerta",
     "ORDER": "Ordine",
     "STYLE": "Modello",
     "MATERIAL": "Materiale",

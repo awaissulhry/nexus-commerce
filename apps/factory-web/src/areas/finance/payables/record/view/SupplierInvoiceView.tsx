@@ -39,7 +39,7 @@ const MATCH_FLAG: ReadonlySet<SupplierInvoice['matchStatus']> = new Set<Supplier
 // B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
 export function SupplierInvoiceView({ model, actions, thread, depth }: { model: SupplierInvoiceModel; actions?: SupplierInvoiceActions; thread?: ReactNode; /** B-W2b-425: the area check, dual approval and the payment batch. */ depth?: SupplierInvoiceDepth }) {
   return (
-    <WithMessages namespaces={[PAYABLES_NAMESPACE, 'lists', 'records']}>
+    <WithMessages namespaces={[PAYABLES_NAMESPACE, 'lists', 'records', 'stock']}>
       <Record model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )

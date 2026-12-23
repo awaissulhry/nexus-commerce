@@ -24,7 +24,7 @@ export const PLANNING_ACTIONS_DEFINITIONS = definePermissions('planning', {
   },
   'planned.edit': {
     risk: 'write',
-    description: 'Edit planned work and subcontract orders (sizes, start and due dates, line, workshop, steps, kit date, revision), one or several with one review: each field changed is kept by the next runs until Reset to plan.',
+    description: 'Edit planned work and subcontract orders (sizes, start and due dates, line, workshop, steps, kit date, version), one or several with one review: each field changed is kept by the next runs until Reset to plan.',
   },
 })
 

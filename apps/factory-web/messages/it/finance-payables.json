@@ -231,6 +231,13 @@
     "dateClear": "Togli la data",
     "submit": "Registra fattura",
     "after": "Viene registrata come servizio senza ordine: abbina le righe a un ordine nella scheda Righe se ne fattura uno. La approva un'altra persona.",
+    "italian": {
+      "title": "La loro fattura arriva da sola",
+      "body": "Un fornitore italiano manda la fattura con l’Agenzia delle Entrate. Un foglio o un PDF da soli non sono una fattura per la legge, perciò qui non si scrive. Non è arrivata? Chiedila: le parole copiate dicono come.",
+      "copy": "Copia le parole per loro",
+      "copied": "Copiato. Incollale nella tua e-mail.",
+      "words": "Buongiorno, abbiamo la vostra fattura solo su carta (o in PDF). Vi chiediamo di inviarci anche la fattura elettronica tramite lo SDI. Grazie."
+    },
     "problem": {
       "supplier": "Scegli il fornitore.",
       "number": "Scrivi il numero della fattura.",
@@ -380,6 +387,7 @@
     "approve": {
       "title": "Approvare {number}?",
       "body": "La fattura di {supplier} diventa pagabile. Non la paga: segnala pagata quando il bonifico è partito dalla banca.",
+      "knows": "Conosco {supplier}: dico di sì io alla sua prima fattura",
       "confirm": "Approva"
     },
     "accept": {
@@ -516,6 +524,8 @@
     "other": "La modifica è stata rifiutata così com'è.",
     "SECOND_APPROVER": "Hai dato la prima approvazione: la seconda la dà un'altra persona.",
     "SECOND_APPROVAL": "Approvata una volta: il totale supera l'importo che richiede due persone, quindi ora la approva una seconda persona.",
+    "OWN_SUPPLIER": "Hai aggiunto tu questo fornitore e questa è la sua prima fattura: dice di sì un’altra persona.",
+    "KNOW_SUPPLIER": "Hai aggiunto tu questo fornitore, questa è la sua prima fattura e nessun altro può dire di sì: spunta che lo conosci.",
     "OWN_ACCEPTANCE": "Hai accettato una delle sue differenze, quindi la approva un'altra persona."
   },
   "problem": {

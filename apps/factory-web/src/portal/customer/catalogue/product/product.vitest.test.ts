@@ -756,7 +756,7 @@ describe('owr-s4-34 — the customer\'s own change asks on the product page', ()
       const words = CATALOGUE[locale]['portal-product'] ?? {}
       for (const key of ['you', 'reading', 'readFailed', 'failed', 'sending', 'info', 'state.OPEN', 'state.DONE', 'state.CLOSED']) expect(words[`overview.change.${key}`], `${locale} ${key}`).toEqual(expect.any(String))
     }
-    expect(CATALOGUE.en['portal-product']?.['overview.change.info']).toBe('Tell the factory what to change in this design. The factory answers in a new revision.')
+    expect(CATALOGUE.en['portal-product']?.['overview.change.info']).toBe('Tell the factory what to change in this design. The factory answers in a new version.')
   })
 })
 

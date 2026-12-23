@@ -953,7 +953,7 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
 
   it('measurements: the APPROVED spec of the work order\'s revision for the basket\'s size, in the spec\'s order, in cm (MM ÷ 10); a draft none', async () => {
     const wo = await facts()
-    expect(wo.revisionId, 'WO-0001 names its style revision (seed/production.ts)').toBeTruthy()
+    expect(wo.revisionId, 'WO-0001 names its style version (seed/production.ts)').toBeTruthy()
     expect((await ok('worker', 'GET', design())).measurements).toEqual([])
     const [chest, sleeve, spec] = [newId(), newId(), newId()]
     const [chestCode, sleeveCode] = [`DSG_${run}_CHEST`.toUpperCase(), `DSG_${run}_SLEEVE`.toUpperCase()]

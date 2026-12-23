@@ -21,7 +21,7 @@ const rule = (n: number, over: Partial<DepositRule>): DepositRule => ({ id: uid(
 
 const RULES: DepositRule[] = [
   rule(1, {}),
-  rule(2, { depositKind: 'CAPARRA', madeToMeasure: true, refundRule: 'KEEP_PERCENT', keepPct: '20.0000', note: 'Clausola 7 del preventivo su misura' }),
+  rule(2, { depositKind: 'CAPARRA', madeToMeasure: true, refundRule: 'KEEP_PERCENT', keepPct: '20.0000', note: 'Clausola 7 dell\'offerta su misura' }),
   rule(3, { depositKind: 'CAPARRA', cancelledBy: 'COMPANY', refundRule: 'REFUND_DOUBLE' }),
   rule(4, { depositKind: 'CAPARRA_PENITENZIALE', refundRule: 'KEEP_PERCENT', keepPct: '100.0000', documentKind: 'NONE', status: 'ARCHIVED' }),
 ]

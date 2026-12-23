@@ -28,7 +28,7 @@ describe('F-OC-303: Before → after', () => {
   it('a change of the order\'s own fields says them (the customer PO before → after) — it was an empty table', () => {
     for (const locale of ['en', 'it'] as const) {
       const text = textOf(draw('compare-header', locale))
-      expect(text).toContain(locale === 'en' ? 'Customer PO' : 'Ordine del cliente')
+      expect(text).toContain(locale === 'en' ? "Customer's order number" : "Numero d'ordine del cliente")
       expect(text).toContain('PO-ESEMPIO-88')
       expect(text).toContain('PO-ESEMPIO-88B')
     }

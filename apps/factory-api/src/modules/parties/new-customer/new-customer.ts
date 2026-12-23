@@ -226,7 +226,7 @@ async function standsOn(tx: CommandTx, partyId: string, people: readonly { reado
   const order = await tx.salesOrder.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
   if (order) stands.push({ type: 'SalesOrder', id: order.id, label: order.number, words: { en: `Order ${order.number} is for this customer`, it: `L’ordine ${order.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
   const quote = await tx.quote.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
-  if (quote) stands.push({ type: 'Quote', id: quote.id, label: quote.number, words: { en: `Quote ${quote.number} is for this customer`, it: `Il preventivo ${quote.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
+  if (quote) stands.push({ type: 'Quote', id: quote.id, label: quote.number, words: { en: `Quote ${quote.number} is for this customer`, it: `L'offerta ${quote.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
   const asked = await tx.inquiry.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })
   if (asked) stands.push({ type: 'Inquiry', id: asked.id, label: asked.number, words: { en: `Request ${asked.number} came from this customer`, it: `La richiesta ${asked.number} è di questo cliente` }, first: { en: 'it stays', it: 'il cliente resta' } })
   const request = await tx.portalOrderRequest.findFirst({ where: { partyId }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true } })

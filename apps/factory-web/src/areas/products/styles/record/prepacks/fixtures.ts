@@ -120,7 +120,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   cases: [
     {
       id: 'owner',
-      label: 'Prepacks and protector placement (draft revision 3)',
+      label: 'Prepacks and protector placement (draft version 3)',
       model: sizes(ready(demoPrepacks())),
       note: 'Two packs of the style (one by colourway), two of the scale (PP-EU-WIDE has 44 and 60: the style cannot sell it). Three pockets; five things to look at, never blocking.',
     },
@@ -163,9 +163,9 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'agree', label: 'Placement in agreement', model: sizes(ready(demoPrepacks()), { protectors: readyProtectors(demoProtectors({ agree: true })) }), note: '"The placement agrees with the BOM and the certificates."' },
     {
       id: 'released',
-      label: 'Released revision 2 (placement frozen)',
+      label: 'Released version 2 (placement frozen)',
       model: sizes(ready(demoPrepacks()), { ...released, protectors: readyProtectors(demoProtectors({ revision: REVISIONS[1] })) }),
-      note: 'The placement is text with "Revision 2 is released and frozen · Go to revision 3 (draft)"; the prepacks still change (not part of a revision).',
+      note: 'The placement is text with "Version 2 is released and frozen · Go to version 3 (draft)"; the prepacks still change (not part of a version).',
     },
     {
       id: 'rule',

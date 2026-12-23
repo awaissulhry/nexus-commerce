@@ -133,6 +133,10 @@ describe('F-OM-101: the tab\'s one answer line', () => {
   it('nothing to collect yet (the terms); a deposit never asked (warning: money, never a stop — owr-s2-f15dep); settled; cancelled; reading', () => {
     const none = order('CONFIRMED', { depositRequired: false, chain: { ...order('CONFIRMED').chain, depositRequests: [] } })
     expect(head(none, { schedule: SCHEDULE_NONE }).parts).toEqual([{ key: 'moneyTab.head.nothingTerms', params: { terms: 'Bonifico 30 gg d.f.' } }])
+    // The first price makes the plan: until then the head says so, and never "on the invoice" beside terms with a deposit.
+    const unpriced = { ...none, paymentTerms: '30 % with the order, 70 % after the invoice', lines: none.lines.map((line, index) => (index === 0 ? { ...line, priceToFollow: true } : line)) }
+    expect(head(unpriced, { schedule: SCHEDULE_NONE }).parts).toEqual([{ key: 'moneyTab.head.priceFirstTerms', params: { terms: '30 % with the order, 70 % after the invoice' } }])
+    expect(head({ ...unpriced, paymentTerms: null }, { schedule: SCHEDULE_NONE, role: 'sales' }).parts.map((part) => part.key)).toEqual(['moneyTab.head.priceFirst'])
     const missing = head(order('CONFIRMED', { chain: { ...order('CONFIRMED').chain, depositRequests: [] } }), { schedule: SCHEDULE_NONE })
     expect(missing.tone).toBe('warning')
     expect(keys(missing.parts)).toEqual(['moneyTab.head.depositMissing'])
@@ -171,7 +175,7 @@ describe('F-OM-101: the tab\'s one answer line', () => {
   })
 
   it('every word of the head exists in both languages with the same placeholders', () => {
-    const heads = ['wallPrice', 'closed', 'cancelled', 'settledOn', 'settled', 'reading', 'depositMissing', 'depositPaid', 'depositWaived', 'extraOpen', 'extraOpenFrom', 'extraOpenWords', 'extraOpenFromWords', 'depositShort', 'depositPartPaid', 'depositOpen', 'depositOpenWords', 'depositOverdue', 'depositOverdueWords', 'pageSent', 'pageNotSent', 'beforeShipping', 'beforeShippingNoDay', 'balanceBeforeShipping', 'invoicedAll', 'stillToPayOn', 'stillToPayOnWords' /* F-OM-fx5w (N9) */, 'invoicesOpen', 'allPaid', 'nothing', 'nothingTerms', 'restOnInvoice', 'partFailed' /* F-OM-303 */]
+    const heads = ['priceFirst', 'priceFirstTerms', 'wallPrice', 'closed', 'cancelled', 'settledOn', 'settled', 'reading', 'depositMissing', 'depositPaid', 'depositWaived', 'extraOpen', 'extraOpenFrom', 'extraOpenWords', 'extraOpenFromWords', 'depositShort', 'depositPartPaid', 'depositOpen', 'depositOpenWords', 'depositOverdue', 'depositOverdueWords', 'pageSent', 'pageNotSent', 'beforeShipping', 'beforeShippingNoDay', 'balanceBeforeShipping', 'invoicedAll', 'stillToPayOn', 'stillToPayOnWords' /* F-OM-fx5w (N9) */, 'invoicesOpen', 'allPaid', 'nothing', 'nothingTerms', 'restOnInvoice', 'partFailed' /* F-OM-303 */]
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of heads) expect(t(`moneyTab.head.${key}`, { amount: 'A', date: 'D', revision: 1, share: 'S', number: 'N', terms: 'T' }), `${locale} ${key}`).not.toMatch(/moneyTab\.|\{/)

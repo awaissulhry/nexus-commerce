@@ -54,7 +54,7 @@
   },
   "type": {
     "Party": "Cliente o fornitore",
-    "Quote": "Preventivo",
+    "Quote": "Offerta",
     "SalesOrder": "Ordine di vendita",
     "Style": "Modello",
     "Item": "Materiale o accessorio",
@@ -106,7 +106,7 @@
   },
   "chip": {
     "Party": "Clienti e fornitori",
-    "Quote": "Preventivi",
+    "Quote": "Offerte",
     "SalesOrder": "Ordini di vendita",
     "Style": "Modelli",
     "Item": "Materiali",
@@ -247,7 +247,7 @@
     "DONE": "Fatta",
     "ASSIGNED": "In lavorazione",
     "NEED_INFO": "Servono informazioni",
-    "QUOTED": "Preventivata",
+    "QUOTED": "Con offerta",
     "LOST": "Persa",
     "WAITING_CUSTOMER": "In attesa del cliente",
     "WAITING_PART": "In attesa di un ricambio",

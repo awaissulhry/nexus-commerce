@@ -46,7 +46,7 @@
   },
   "tile": {
     "outside": "Opzioni che portano il capo fuori dal suo certificato",
-    "outsideHint": "Gruppi con un'opzione così: il preventivo avvisa prima di venderla.",
+    "outsideHint": "Gruppi con un'opzione così: l'offerta avvisa prima di venderla.",
     "failed": "Conteggio non riuscito"
   },
   "notice": {
@@ -112,7 +112,7 @@
     "title_one": "Archivia {count} gruppo di opzioni",
     "title_other": "Archivia {count} gruppi di opzioni",
     "one": "Archivia {code}",
-    "reach": "Nessun prodotto può offrirlo di nuovo; preventivi e ordini tengono le opzioni che nominano.",
+    "reach": "Nessun prodotto può offrirlo di nuovo; offerte e ordini tengono le opzioni che nominano.",
     "offered_one": "{count} è offerto su dei prodotti: quelle offerte restano finché ogni prodotto non lo ritira.",
     "offered_other": "{count} sono offerti su dei prodotti: quelle offerte restano finché ogni prodotto non li ritira.",
     "back": "Ripristina lo riporta com'era."
@@ -285,7 +285,7 @@
     "pattern": "Schema (facoltativo)",
     "archiveTitle": "Archivia l'opzione {code}",
     "restoreTitle": "Ripristina l'opzione {code}",
-    "archiveReach": "Nessuna nuova configurazione può sceglierla; preventivi e ordini la tengono.",
+    "archiveReach": "Nessuna nuova configurazione può sceglierla; offerte e ordini la tengono.",
     "archiveUsed": "I prodotti tengono i loro {lines} materiali e {steps} passi solo per lei.",
     "archiveBack": "Ripristina la riporta com'era.",
     "restoreReach": "Le configurazioni potranno sceglierla di nuovo.",
@@ -315,7 +315,7 @@
   },
   "certificate": {
     "title": "{code} porta il capo fuori dal suo certificato",
-    "body": "Di' cosa il certificato non copre più quando si sceglie quest'opzione. Un preventivo avvisa prima di vendere un capo così.",
+    "body": "Di' cosa il certificato non copre più quando si sceglie quest'opzione. Un'offerta avvisa prima di vendere un capo così.",
     "note": "Cosa il certificato non copre più",
     "noteHint": "Parole per il cliente e per la conformità (al massimo 1000 caratteri).",
     "save": "Segnala"

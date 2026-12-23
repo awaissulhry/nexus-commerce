@@ -174,7 +174,7 @@
     },
     "NO_LABEL_TEMPLATE": {
       "title": "No garment label is set for {style}",
-      "body": "The style’s released revision names no label. Tell quality."
+      "body": "The style’s released version names no label. Tell quality."
     },
     "NO_BATCH_NUMBER": {
       "title": "Work order {number} has no batch number",

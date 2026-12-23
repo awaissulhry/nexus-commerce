@@ -19,6 +19,8 @@ export type StockShow = (typeof STOCK_SHOWS)[number]
 /** Why stock is on hold, the first that is true: its test is not good or not here, somebody put it aside, it lies on the hold shelf. */
 export const HOLD_WHYS = ['TEST_FAILED', 'TEST_WAITS', 'REJECTED', 'HOLD', 'NOT_GOOD', 'CHECK'] as const
 export type HoldWhy = (typeof HOLD_WHYS)[number]
+/** On hold and still expected to be good: only its test or its check is missing. What is bad, or was put aside, helps no order. */
+export const onlyWaits = (why: HoldWhy | null): boolean => why === 'TEST_WAITS' || why === 'CHECK'
 
 export interface LotState {
   readonly qualityStatus: string
@@ -33,6 +35,8 @@ export function holdWhyOf(lot: LotState | null, held: { readonly byHold: boolean
   if (lot.qualityStatus === 'REJECTED') return 'REJECTED'
   if (held.byHold) return 'HOLD'
   if (lot.qualityStatus !== 'RELEASED' && lot.noted) return 'NOT_GOOD'
+  // Somebody stopped it and wrote no word: it does not wait for a test, it was decided.
+  if (lot.qualityStatus === 'BLOCKED') return 'HOLD'
   // A released lot whose test is not here is no stock either (planning/usable says the same).
   if (lot.requiresCrViTest && lot.crViStatus !== 'PASS') return 'TEST_WAITS'
   return lot.qualityStatus === 'RELEASED' ? null : 'CHECK'

@@ -85,7 +85,7 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(13)
     expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(piecesToMake({ lines: [line(1, { quantity: 17, closedShort: closed })] }))
   })
-  it('the card: Customer · Their number · Goes to · Made from, then ONE fold with the other facts, today\'s rows, the links and the custom fields', () => {
+  it('the card: Customer · Customer\'s order number · Goes to · Made from, then ONE fold with the other facts, today\'s rows, the links and the custom fields', () => {
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
     // The four facts everybody looks for stand open; the rest, the links and the custom fields are under the one fold.

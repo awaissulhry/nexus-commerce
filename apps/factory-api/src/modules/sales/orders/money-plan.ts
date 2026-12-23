@@ -34,7 +34,7 @@ import { markDepositPaid } from '../deposits/deposits'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
-import { followDepositInCommand, getSchedule, handStepIdsOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
+import { followDepositInCommand, getSchedule, handStepIdsOf, planMarksOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
 
 /**
@@ -95,9 +95,10 @@ async function plannerFactsOf(db: Reader, order: OrderRow, now: Date) {
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: REQUEST_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
   const left = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), shippedAt: { not: null } }, select: { id: true } })
+  const marks = await planMarksOf(db, order.id)
   const facts: PlannerFacts = {
     order: { status: order.status, gross: order.grossAmount, goodsLeft: left !== null, paymentTermsId: order.paymentTermsId },
-    steps: rows.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, sharePct: row.sharePct === null ? null : row.sharePct.toFixed(4), dueDate: dayOrNull(row.dueDate), label: row.label, depositRequestId: row.depositRequestId })),
+    steps: rows.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, sharePct: row.sharePct === null ? null : row.sharePct.toFixed(4), dueDate: dayOrNull(row.dueDate), label: row.label, depositRequestId: row.depositRequestId, byHand: marks.some((mark) => mark.milestoneIds.includes(row.id)), insteadOf: marks.flatMap((mark) => (mark.milestoneIds.includes(row.id) ? mark.insteadOf : [])) })),
     requests: requests.map((row) => ({ id: row.id, kind: row.kind, status: row.status, amount: row.amount, paid: paidOf.get(row.id) ?? 0, dueDate: dayOf(row.dueDate) })),
     today: businessDate(now),
   }
@@ -230,7 +231,8 @@ async function previewOf(db: Reader, order: OrderRow, read: PlanRead, plan: Mone
 
 /** REPLACE_DEPOSIT, CHANGE_TERMS: the other open steps as the remake would share them (factory-domain remadeSchedule; hand steps kept). */
 async function remadePreviewOf(db: Reader, order: OrderRow, read: PlanRead, plan: MoneyPlanResult, terms: TermsRow | null): Promise<{ cancelled: string[]; added: { kind: MilestoneKind; amount: Money<'price', number>; dueDate: BusinessDate | null }[] }> {
-  const hand = await handStepIdsOf(db, order.id)
+  // What the act itself sets stays, as in the command.
+  const hand = new Set([...(await handStepIdsOf(db, order.id)), ...plan.steps.flatMap((step) => (step.id ? [step.id] : []))])
   const paidOf = new Map(read.facts.requests.map((row) => [row.id, row.paid]))
   const after = read.facts.steps.map((row) => {
     const planned = plan.steps.find((step) => step.id === row.id)
@@ -238,7 +240,10 @@ async function remadePreviewOf(db: Reader, order: OrderRow, read: PlanRead, plan
   })
   const instalmentsFrom = terms ?? (order.paymentTermsId ? await db.paymentTerms.findUnique({ where: { id: order.paymentTermsId }, select: { instalments: true } }) : null)
   const outcome = remadeSchedule(
-    after.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: row.dueDate, depositRequestId: row.depositRequestId, requestPaid: row.depositRequestId ? (paidOf.get(row.depositRequestId) ?? 0) : 0, byHand: hand.has(row.id) })),
+    [
+      ...after.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: row.dueDate, depositRequestId: row.depositRequestId, requestPaid: row.depositRequestId ? (paidOf.get(row.depositRequestId) ?? 0) : 0, byHand: hand.has(row.id), ofWaive: (row.insteadOf?.length ?? 0) > 0 })),
+      ...plan.steps.flatMap((step, index) => (step.id === null ? [{ id: `new:${index}`, seq: step.seq, kind: step.kind, status: step.status, amount: step.amount, dueDate: step.dueDate, depositRequestId: step.request, requestPaid: 0, byHand: true }] : [])),
+    ],
     { gross: order.grossAmount, instalments: instalmentsFrom ? instalmentsOf(instalmentsFrom.instalments) : null, promiseDate: dayOrNull(order.promiseDate) },
   )
   return { cancelled: [...outcome.cancel], added: outcome.insert.map((step) => ({ kind: step.kind, amount: asMoney('price', step.amount), dueDate: step.dueDate })) }
@@ -330,7 +335,8 @@ async function applyInCommand(tools: CommandTools, order: OrderRow, read: PlanRe
   // 5. The other open steps shared again (hand steps kept): the deposit replaced, the terms changed.
   const remade = plan.remake
     ? await remakeScheduleInCommand(tools, { ...order, paymentTermsId: terms?.id ?? order.paymentTermsId }, order.grossAmount, null, {
-        note: plan.act === 'CHANGE_TERMS' ? 'Payment terms changed by hand: the schedule was made again.' : 'The deposit was changed by hand: the schedule was made again.',
+        hand: stepIds,
+        note: plan.act === 'ASK_AGAIN' ? 'What was waived is asked again: the schedule was made again.' : plan.act === 'CHANGE_TERMS' ? 'Payment terms changed by hand: the schedule was made again.' : 'The deposit was changed by hand: the schedule was made again.',
       })
     : null
   // 6. ONE audit row of the hand change (the read's "Set by hand"), and the event.

@@ -9,7 +9,7 @@ import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { stepInCommand } from '../calls/station'
-import { goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
+import { goodsLinesOf, measurementFilesOf, measuresToCome, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 
 /**
  * POST /production/orders/:orderId/prints (production.print.start; owb- order workflow, S3 ss2 step 2.3; settle L7; design § 5zj B,
@@ -69,6 +69,11 @@ export async function printAgain(caller: CommandCaller, orderId: string, body: P
     const measurementLineIds = seesSheets ? new Set((await measurementFilesOf(tx, lines)).keys()) : new Set<string>()
     const problems = printAgainProblems(body, { lineIds: new Set(lines.map((line) => line.id)), measurementLineIds, baskets: new Map(baskets.map((basket) => [basket.id, { workOrderStatus: basket.workOrderStatus, status: basket.status, code: basket.code, shipped: basket.shipped }])) })
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This print again does not hold together.', problems)
+
+    // A page of measures is cut to again: the same two stops as at the first print, for the lines whose page is asked.
+    const measured = new Set(body.pages.flatMap((page) => (pageKindOf(page) === 'MEASUREMENTS' ? [page.salesOrderLineId] : [])))
+    const stops = measured.size === 0 ? [] : await measuresToCome(tx, null, lines.filter((line) => measured.has(line.id)))
+    if (stops.length > 0) throw new DomainError('conflict', stops[0]!.words, stops.map((stop) => ({ path: `refusal/${stop.code}`, message: stop.words, ...(stop.said ? { words: stop.said } : {}) })))
 
     const printId = newId()
     await tx.orderPrint.create({

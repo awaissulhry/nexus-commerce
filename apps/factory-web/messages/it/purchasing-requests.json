@@ -184,7 +184,7 @@
     "MATERIAL_ARCHIVED": "{material} è archiviato: non si può comprare",
     "NOT_OPEN": "Non più aperta: qualcuno l’ha decisa nel frattempo",
     "PLAN_REPLACED": "Un piano più recente ha sostituito questa riga: rileggi l’elenco",
-    "NOT_NEEDED": "La scorta non è più al punto di riordino: nulla da comprare",
+    "NOT_NEEDED": "Ora non c’è nulla da comprare: ce n’è abbastanza, è in arrivo, oppure è già su un ordine",
     "WAITING_APPROVAL": "Attende prima un sì"
   },
   "warning": {

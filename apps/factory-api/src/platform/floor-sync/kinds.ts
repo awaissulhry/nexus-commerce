@@ -475,6 +475,9 @@ async function applyIncidentReport(caller: CommandCaller, event: QueuedEvent, qu
     return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'Incident', id: result.incident.id } }
   } catch (error) {
     if (error instanceof PressMoved && tries > 0) return applyIncidentReport(caller, event, queued, tries - 1)
+    // Sent twice at once (a person signs in while the device sends it alone): the other one made it.
+    const made = system ? (await pressSoFar(system, press)).end?.incidentId : null
+    if (made) return { status: 'duplicate', result: { type: 'Incident', id: made } }
     throw error
   }
 }

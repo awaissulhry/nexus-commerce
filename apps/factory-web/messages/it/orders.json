@@ -40,7 +40,7 @@
     "sendSdi": "Invia allo SDI",
     "step": {
       "requested": "Richiesto",
-      "requestedWords": "Richiesto quando il cliente ha accettato il preventivo ({date})",
+      "requestedWords": "Richiesto quando il cliente ha accettato l'offerta ({date})",
       "pageNotSent": "Non ancora inviata: il cliente vi trova l'IBAN, l'importo e la causale",
       "pageNotNeeded": "Non resta nulla da pagare",
       "paid": "Pagamento",
@@ -146,8 +146,8 @@
     "clearFilters": "Togli i filtri",
     "empty": {
       "title": "Ancora nessun ordine",
-      "body": "Gli ordini compaiono qui quando un cliente accetta un preventivo, o quando l'ufficio ne inserisce uno con Nuovo ordine.",
-      "quotes": "Vai ai preventivi"
+      "body": "Gli ordini compaiono qui quando un cliente accetta un'offerta, o quando l'ufficio ne inserisce uno con Nuovo ordine.",
+      "quotes": "Vai alle offerte"
     },
     "viewing": "Mostra: {view}",
     "new": "Nuovo ordine",
@@ -176,7 +176,7 @@
     "net": "Imponibile",
     "margin": "Margine %",
     "marginHint": "Come stimato ora",
-    "quote": "Dal preventivo",
+    "quote": "Dall'offerta",
     "more": "Altro"
   },
   "board": {
@@ -302,7 +302,7 @@
   "action": {
     "promise": "Cambia data promessa…",
     "ready": "Segna come pronto…",
-    "openQuote": "Apri il preventivo {number}",
+    "openQuote": "Apri l'offerta {number}",
     "copyNumber": "Copia il numero",
     "copiedNumber": "{number} copiato.",
     "copyFailed": "Non è stato possibile copiare il numero: selezionalo e copialo a mano.",
@@ -310,7 +310,7 @@
     "amend": "Modifica ordine",
     "closeLines": "Chiudi le righe rimaste…",
     "reopenLines": "Riapri righe…",
-    "copyAsQuote": "Copia come nuovo preventivo…",
+    "copyAsQuote": "Copia come nuova offerta…",
     "cancel": "Annulla ordine…",
     "portal": "Vedi nel portale del cliente"
   },
@@ -335,15 +335,15 @@
     "dockLabel": "La conversazione dell'ordine",
     "more": "Altro per questo ordine",
     "tabsLabel": "Sezioni dell'ordine",
-    "customerRef": "Ordine del cliente {ref}",
-    "fromQuote": "Dal preventivo {number} v{revision}",
+    "customerRef": "Numero d'ordine del cliente {ref}",
+    "fromQuote": "Dall'offerta {number} v{revision}",
     "changed": "Questo ordine è cambiato alle {time}",
     "reload": "Ricarica",
     "cancelled": "Annullato: {reason}",
     "closed": "Chiuso il {date}: non cambia più nulla.",
     "closedNoDate": "Chiuso: non cambia più nulla.",
     "readOnly": "Sola lettura: il tuo ruolo segue gli ordini e non ne cambia nessuno.",
-    "amended": "Modificato · rev. {revision}",
+    "amended": "Modificato · versione {revision}",
     "reapproval": "In attesa che il cliente accetti la modifica",
     "typed": "Inserito dall'ufficio",
     "madeFrom": "Creato da {number} — Apri",
@@ -395,7 +395,7 @@
     "closeLinesOnly": "Non è partito nulla ed è l'unica riga aperta: annulla l'ordine",
     "reopenState": "Un ordine chiuso o annullato tiene le righe chiuse",
     "reopenNone": "Nessuna riga è chiusa in anticipo",
-    "noQuotes": "Fare preventivi richiede il diritto commerciale di gestire i preventivi",
+    "noQuotes": "Fare offerte richiede il diritto commerciale di gestire le offerte",
     "portalRight": "Serve il permesso di vedere in anteprima il portale di un partner.",
     "portalOpening": "Apertura del portale del cliente…"
   },
@@ -427,8 +427,8 @@
   "chain": {
     "quoteValue": "{number} v{revision}",
     "noQuote": "Inserito dall'ufficio",
-    "fromRequest": "Creato dalla richiesta {number} (senza preventivo)",
-    "fromPortal": "Inviato dal cliente nel portale: nessun preventivo prima"
+    "fromRequest": "Creato dalla richiesta {number} (senza offerta)",
+    "fromPortal": "Inviato dal cliente nel portale: nessuna offerta prima"
   },
   "gate": {
     "state": {
@@ -459,7 +459,7 @@
     "totals": "Totali",
     "units": "Capi",
     "note": "Nota: {note}",
-    "rider": "Pilota: {rider} · {garment}, revisione {revision}",
+    "rider": "Pilota: {rider} · {garment}, versione {revision}",
     "head": {
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi"
@@ -518,7 +518,7 @@
       },
       "forStyle": "per {style}",
       "once": "fatturato una volta",
-      "fromQuote": "Un costo si cambia dal preventivo"
+      "fromQuote": "Un costo si cambia dall'offerta"
     },
     "empty": "Ancora nessuna riga",
     "autoReason": {
@@ -537,11 +537,11 @@
   },
   "orderFacts": {
     "ref": {
-      "title": "Ordine del cliente di {number}",
-      "same": "È già l'ordine del cliente",
-      "go": "Cambia l'ordine del cliente",
+      "title": "Numero d'ordine del cliente per {number}",
+      "same": "È già il numero d'ordine del cliente",
+      "go": "Cambia il numero",
       "hint": "Vuoto: nessuno. Si stampa sull'ordine e sui suoi documenti.",
-      "done": "L'ordine del cliente è cambiato."
+      "done": "Il numero d'ordine del cliente è cambiato."
     },
     "shipTo": {
       "title": "Dove si spedisce {number}",
@@ -871,7 +871,7 @@
     "REVOKED": "Inviata a {to} il {date} · sostituita da una pagina più recente",
     "USED_UP": "Inviata a {to} il {date} · aperta tutte le volte consentite",
     "EXPIRED": "Inviata a {to} il {date} · scaduta il {until}",
-    "contact": "il contatto del preventivo",
+    "contact": "il contatto dell'offerta",
     "title": "Invia la pagina con i dati bancari",
     "body": "Il cliente riceve un'e-mail con il link a una pagina che mostra l'importo, la scadenza, la causale da scrivere nel bonifico e il conto dell'azienda.",
     "to": "A",
@@ -953,12 +953,12 @@
     "OTHER": "Manca qualcos'altro."
   },
   "docs": {
-    "acceptedTitle": "Preventivo accettato",
+    "acceptedTitle": "Offerta accettata",
     "noQuote": {
-      "title": "Inserito dall'ufficio — nessun preventivo"
+      "title": "Inserito dall'ufficio — nessuna offerta"
     },
-    "noQuoteRight": "Dal preventivo {number} v{revision}. Le sue prove sono visibili a chi vede i preventivi.",
-    "noEvidence": "Il preventivo {number} v{revision} non ha prove di accettazione registrate.",
+    "noQuoteRight": "Dall'offerta {number} v{revision}. Le sue prove sono visibili a chi vede le offerte.",
+    "noEvidence": "L'offerta {number} v{revision} non ha prove di accettazione registrate.",
     "versionValue": "{number} v{revision}",
     "channelValue": {
       "LINK": "Dal link del cliente",
@@ -966,7 +966,7 @@
     },
     "terms": "Versione delle condizioni",
     "fromRequest": {
-      "title": "Creato dalla richiesta {number} — senza preventivo"
+      "title": "Creato dalla richiesta {number} — senza offerta"
     }
   },
   "part": {
@@ -1045,7 +1045,7 @@
   "amend": {
     "failed": "Non è stato possibile verificare la modifica.",
     "field": {
-      "customerRef": "Ordine del cliente",
+      "customerRef": "Numero d'ordine del cliente",
       "requestedDate": "Data richiesta"
     },
     "held": {
@@ -1195,7 +1195,7 @@
     "shipTo": "Il cliente non ha un indirizzo di consegna valido: aggiungilo prima al cliente.",
     "promiseDate": "La data promessa è oggi o dopo.",
     "requestedDate": "La data richiesta è oggi o dopo.",
-    "customerRef": "L'ordine del cliente è troppo lungo.",
+    "customerRef": "Il numero d'ordine del cliente è troppo lungo.",
     "deposit": "L'acconto è sopra 0 e al massimo 100 per cento, oppure nessuno.",
     "number": "L'azienda non ha una numerazione per gli ordini: un amministratore la aggiunge in Numerazione.",
     "terms": "I termini di pagamento non sono validi.",
@@ -1270,7 +1270,7 @@
     "nothing": "Nient'altro viene toccato.",
     "reason": "Motivo",
     "reasonHint": "Resta sull'ordine e nella sua cronologia.",
-    "reversal": "Non si torna indietro: un ordine annullato resta com'è. Per ripartire, copialo come nuovo preventivo.",
+    "reversal": "Non si torna indietro: un ordine annullato resta com'è. Per ripartire, copialo come nuova offerta.",
     "go": "Annulla ordine",
     "held": {
       "reading": "Prima la verifica di cosa toccherebbe l'annullamento",
@@ -1312,16 +1312,16 @@
     "CHANGE_REQUESTS_OPEN_other": "{count} richieste di modifica del cliente aspettano ancora: l'annullamento le rifiuta con il suo motivo (una controproposta ancora in attesa viene ritirata)."
   },
   "copy": {
-    "title": "Copia {number} come nuovo preventivo",
-    "body": "Un nuovo preventivo in bozza per {customer} con le righe di questo ordine.",
+    "title": "Copia {number} come nuova offerta",
+    "body": "Una nuova offerta in bozza per {customer} con le righe di questo ordine.",
     "prices": "Una riga venduta a listino prende il listino di oggi; un prezzo scritto a mano resta.",
     "left": "Modelli, colori o taglie non più offerti restano fuori (contati dopo la copia).",
     "orderStays": "Questo ordine non cambia.",
-    "go": "Copia come nuovo preventivo",
-    "done": "Preventivo {number} creato in bozza.",
+    "go": "Copia come nuova offerta",
+    "done": "Offerta {number} creata in bozza.",
     "dropped_one": "{count} riga o taglia è rimasta fuori (non più offerta).",
     "dropped_other": "{count} righe o taglie sono rimaste fuori (non più offerte).",
-    "open": "Apri il preventivo {number}"
+    "open": "Apri l'offerta {number}"
   },
   "schedule": {
     "title": "Piano di pagamento",
@@ -1369,8 +1369,14 @@
       },
       "waiveTitle": "Rinuncia a “{step}”",
       "waiveBody": {
-        "DEPOSIT": "Il cliente non deve pagare l’acconto. Non ci sono pagamenti.",
-        "BEFORE_SHIPPING": "Il cliente non deve pagarlo prima della spedizione: la merce può partire e l’importo va sulla fattura della merce. Non ci sono pagamenti."
+        "DEPOSIT": "Il cliente non deve pagare prima l’acconto: il lavoro può iniziare. L’importo resta dovuto. Non ci sono pagamenti.",
+        "BEFORE_SHIPPING": "Il cliente non deve pagarlo prima della spedizione: la merce può partire. L’importo resta dovuto. Non ci sono pagamenti."
+      },
+      "waiveGoes": {
+        "title": "Chi chiede ora questo importo?",
+        "STEPS": "La prossima scadenza del piano, prima della spedizione",
+        "INVOICE": "La fattura, dopo la merce",
+        "only": "L’importo si chiede in fattura."
       },
       "waiveReason": "Perché",
       "waiveHint": "Resta sulla scadenza e sulla sua richiesta di pagamento. Dopo Rinuncia confermi con un nuovo codice dell’app di autenticazione.",
@@ -1422,14 +1428,14 @@
     }
   },
   "compare": {
-    "title": "Revisione {revision} di {number}: prima → dopo",
+    "title": "Versione {revision} di {number}: prima → dopo",
     "tableLabel": "Le righe dell'ordine prima e dopo",
     "noSnapshot": "L'istantanea non è disponibile: le taglie vengono dal cambiamento stesso."
   },
   "newOrder": {
     "title": "Nuovo ordine",
     "body": "Inserito dall'ufficio (per esempio un ordine per telefono o per e-mail). Le righe si scrivono dopo; nulla viene salvato fino a Conferma ordine.",
-    "writtenRequest": "Non è ancora un ordine fermo, ma una richiesta a cui rispondere (una mail, una lettera, una telefonata)? Scrivila in In arrivo: lì si risponde e diventa il preventivo o l’ordine.",
+    "writtenRequest": "Non è ancora un ordine fermo, ma una richiesta a cui rispondere (una mail, una lettera, una telefonata)? Scrivila in In arrivo: lì si risponde e diventa l’offerta o l’ordine.",
     "writtenRequestLink": "Nuova richiesta in In arrivo",
     "company": "Azienda che vende",
     "customer": "Cliente",
@@ -1452,7 +1458,7 @@
     "contactHint": "Se c'è, si sceglie il contatto per gli ordini.",
     "contactDefault": "Quello del cliente",
     "noEmail": "senza e-mail",
-    "customerRef": "Ordine del cliente",
+    "customerRef": "Numero d'ordine del cliente",
     "customerRefHint": "Il loro numero d'ordine, stampato sui documenti.",
     "numberLoading": "Lettura del prossimo numero…",
     "numberUnknown": "Il numero si dà alla conferma dell'ordine.",
@@ -1868,20 +1874,20 @@
     },
     "linked": {
       "title": "Record collegati",
-      "quote": "Preventivo",
+      "quote": "Offerta",
       "workOrders": "Ordini di lavoro",
       "shipments": "Spedizioni",
       "invoices": "Fatture",
       "deposit": "Acconto",
       "complaints": "Reclami",
       "returns": "Resi",
-      "sameQuote": "Stesso preventivo",
+      "sameQuote": "Stessa offerta",
       "leftOut_one": "{count} ordine di lavoro non mostrato",
       "leftOut_other": "{count} ordini di lavoro non mostrati"
     },
     "facts": {
       "title": "Dati dell'ordine",
-      "customerRef": "Ordine del cliente"
+      "customerRef": "Numero d'ordine del cliente"
     }
   },
   "mtm": {
@@ -1940,7 +1946,7 @@
     "request": "richiesta: {kind}",
     "hold": "sospensione su {number}",
     "quality": "qualità su {number}",
-    "revision": "revisione {revision}",
+    "revision": "versione {revision}",
     "yourOrderSeq": "il vostro ordine {seq}"
   },
   "people": {
@@ -2180,6 +2186,7 @@
   "bandMenu": {
     "makeWorkOrders": "Crea ordini di lavoro…",
     "changeShipTo": "Cambia l'indirizzo di consegna…",
+    "changeCustomerRef": "Cambia il numero d'ordine del cliente…",
     "whoAnswers": "Chi risponde al cliente…"
   },
   "elsewhere": {
@@ -2844,7 +2851,7 @@
       "asOf": "Alle {when}",
       "reading": "Lettura di cosa è in attesa…",
       "nothing": "Niente in attesa.",
-      "lastRevision": "Ultima modifica: revisione {revision}, {date}.",
+      "lastRevision": "Ultima modifica: versione {revision}, {date}.",
       "total_one": "{count} cosa in attesa: {parts}.",
       "total_other": "{count} cose in attesa: {parts}.",
       "partUs": "{count} da noi",
@@ -2880,7 +2887,7 @@
       "roleDecides": "Decide il ruolo {who}"
     },
     "still": {
-      "revision": "Revisione {revision} · {when}",
+      "revision": "Versione {revision} · {when}",
       "newDates": "Vedi le nuove date ›",
       "seeYes": "Vedi il sì ›",
       "waitsPlanner": "Aspetta un pianificatore · dal {when}",
@@ -2893,10 +2900,10 @@
       "verdict": {
         "cancelled": "Ordine annullato: non cambia nulla.",
         "closed": "Ordine chiuso: non cambia più nulla.",
-        "partlyShipped": "Una parte è partita: ciò che è partito non cambia più (un reso). Per il resto: chiudila a saldo nella scheda Righe e riordinala (Copia come nuovo preventivo…).",
+        "partlyShipped": "Una parte è partita: ciò che è partito non cambia più (un reso). Per il resto: chiudila a saldo nella scheda Righe e riordinala (Copia come nuova offerta…).",
         "goodsLeft": "Della merce è partita: le righe non cambiano più. Un cambio successivo è un reso.",
         "firstYes": "Attende il primo sì: cambia le righe nella scheda Righe.",
-        "blocked": "Bloccato: la revisione {revision} attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
+        "blocked": "Bloccato: la versione {revision} attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
         "blockedAny": "Bloccato: una modifica attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
         "nothingOnFloor": "Niente è ancora in reparto: si può cambiare tutto.",
         "needsYes": "Ora serve il sì del cliente (può avere un costo): {parts}.",
@@ -2905,7 +2912,7 @@
       },
       "seeIt": "Vedi ↑",
       "lines": "Cambia le righe ›",
-      "heldRevision": "Si apre quando la revisione {revision} è decisa.",
+      "heldRevision": "Si apre quando la versione {revision} è decisa.",
       "heldAny": "Si apre quando la modifica in attesa di approvazione è decisa.",
       "portal": "Il cliente può anche chiedere una modifica dal portale.",
       "changesUnread": "Impossibile leggere se una modifica attende l'approvazione.",
@@ -2954,11 +2961,11 @@
       "answer": {
         "cancelled": "Per un ordine annullato non si invia nulla.",
         "afterApproval": "La conferma si crea quando approviamo l'ordine.",
-        "saidNo": "{customer} ha detto no alla revisione {revision} il {date}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
-        "saidNoNoDate": "{customer} ha detto no alla revisione {revision}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
-        "waiting": "La revisione {revision} attende il loro sì dal {date}: è elencata in Tocca a {customer}.",
-        "notAsked": "La revisione {revision} richiede il loro sì, ma non è mai stato chiesto: chiedilo a {customer} ora.",
-        "expired": "La revisione {revision} richiede il loro sì, e la richiesta è scaduta: chiedilo di nuovo a {customer}.",
+        "saidNo": "{customer} ha detto no alla versione {revision} il {date}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
+        "saidNoNoDate": "{customer} ha detto no alla versione {revision}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
+        "waiting": "La versione {revision} attende il loro sì dal {date}: è elencata in Tocca a {customer}.",
+        "notAsked": "La versione {revision} richiede il loro sì, ma non è mai stato chiesto: chiedilo a {customer} ora.",
+        "expired": "La versione {revision} richiede il loro sì, e la richiesta è scaduta: chiedilo di nuovo a {customer}.",
         "sendNew": "L'ordine è cambiato dopo l'invio della v{version}.",
         "notSent": "Creala e inviala qui sotto, in La nostra conferma.",
         "agreed": "Accordato e confermato: v{version} inviata il {date}.",
@@ -2967,8 +2974,8 @@
       "toWaiting": "In attesa ↑",
       "theirs": "Il loro sì",
       "ours": "La nostra conferma",
-      "quote": "Preventivo {number} ›",
-      "accepted": "Preventivo {quote} accettato",
+      "quote": "Offerta {number} ›",
+      "accepted": "Offerta {quote} accettata",
       "emailChecked": "e-mail verificata",
       "signed": {
         "kept": "PDF firmato conservato",
@@ -2976,14 +2983,14 @@
         "differs": "Il PDF firmato è diverso",
         "unchecked": "Non possiamo verificare il PDF firmato"
       },
-      "noWithdrawal": "Su misura: rinuncia al recesso accettata nel preventivo.",
+      "noWithdrawal": "Su misura: rinuncia al recesso accettata nell'offerta.",
       "portal": "Inviato dal portale come {number} il {date}",
       "portalBy": "Inviato dal portale da {name} come {number} il {date}",
       "revision": {
-        "waiting": "Revisione {revision}: chiesto, in attesa del loro sì dal {date}",
-        "saidNo": "Revisione {revision}: hanno detto no",
-        "notAsked": "Revisione {revision}: il loro sì non è mai stato chiesto",
-        "expired": "Revisione {revision}: la richiesta è scaduta senza risposta"
+        "waiting": "Versione {revision}: chiesto, in attesa del loro sì dal {date}",
+        "saidNo": "Versione {revision}: hanno detto no",
+        "notAsked": "Versione {revision}: il loro sì non è mai stato chiesto",
+        "expired": "Versione {revision}: la richiesta è scaduta senza risposta"
       },
       "ask": "Chiedi a {customer}…",
       "state": {
@@ -3009,7 +3016,7 @@
       "version": "v{version}"
     },
     "ask": {
-      "title": "Chiedere a {customer} di riconfermare la revisione {revision}?",
+      "title": "Chiedere a {customer} di riconfermare la versione {revision}?",
       "body": "{customer} riceve un compito nel suo portale e, con un indirizzo e-mail in archivio, un'e-mail: “Riconfermate l'ordine modificato {number}”. Rispondono scrivendo il proprio nome.",
       "dueLabel": "Risposta entro",
       "toLabel": "A",
@@ -3035,19 +3042,19 @@
       "count_other": "{count} modifiche",
       "empty": "Nessuna modifica dalla conferma dell'ordine.",
       "emptyFinal": "Nessuna modifica prima della chiusura dell'ordine.",
-      "revisionsPart": "le revisioni dell'ordine",
+      "revisionsPart": "le versioni dell'ordine",
       "chipsLabel": "Mostra in Cosa è cambiato",
       "chips": {
         "all": "Tutto",
         "requests": "Richieste del cliente",
-        "revisions": "Revisioni",
+        "revisions": "Versioni",
         "workOrders": "Ordini di lavoro",
         "confirmations": "Conferme"
       },
       "emptyChip": {
         "all": "Nessuna modifica dalla conferma dell'ordine.",
         "requests": "Nessuna richiesta del cliente in questo ordine.",
-        "revisions": "Nessuna revisione in questo ordine.",
+        "revisions": "Nessuna versione in questo ordine.",
         "workOrders": "Nessuna modifica agli ordini di lavoro in questo ordine.",
         "confirmations": "Nessuna conferma ancora creata."
       },
@@ -3056,16 +3063,16 @@
       "dates_one": "Cambi di data: {count}",
       "dates_other": "Cambi di data: {count}",
       "request": "Il cliente ha chiesto: {what}",
-      "doneAs": "Fatta come revisione {revision}",
+      "doneAs": "Fatta come versione {revision}",
       "ourAnswer": "Il cliente legge la nostra risposta: “{answer}”",
-      "revision": "Abbiamo modificato l'ordine · Revisione {revision}",
-      "restoreRow": "Ripristinato com'era prima della revisione {restores} · Revisione {revision}",
-      "restoredBy": "Ripristinata com'era nella revisione {revision}",
+      "revision": "Abbiamo modificato l'ordine · Versione {revision}",
+      "restoreRow": "Ripristinato com'era prima della versione {restores} · Versione {revision}",
+      "restoredBy": "Ripristinata com'era nella versione {revision}",
       "why": "Perché: {reason}",
       "noWhy": "Nessun motivo indicato",
       "whyRequest": "Fatta per la richiesta del cliente",
-      "whyPutBack": "Ripristina com'era la revisione {revision}",
-      "whyPutBackAny": "Ripristina com'era una revisione precedente",
+      "whyPutBack": "Ripristina com'era la versione {revision}",
+      "whyPutBackAny": "Ripristina com'era una versione precedente",
       "saidYes": "Il cliente ha detto sì · {when}",
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
@@ -3088,9 +3095,9 @@
       "styleReleased": "Modifica dello stile rilasciata ({number})",
       "styleReleasedAny": "Modifica dello stile rilasciata",
       "compare": "Prima → dopo",
-      "compareOf": "Prima → dopo della revisione {revision}",
+      "compareOf": "Prima → dopo della versione {revision}",
       "restore": "Ripristina com'era…",
-      "restoreOf": "Ripristina com'era la revisione {revision}…",
+      "restoreOf": "Ripristina com'era la versione {revision}…",
       "tag": {
         "yesWaiting": "Attende l'approvazione",
         "yesRefused": "Approvazione respinta",
@@ -3164,9 +3171,9 @@
       "depositPaid": "acconto pagato",
       "depositWaived": "acconto abbuonato",
       "extraOpen": "acconto aggiuntivo di {amount} aperto",
-      "extraOpenFrom": "acconto aggiuntivo di {amount} aperto (modifica rev {revision})",
+      "extraOpenFrom": "acconto aggiuntivo di {amount} aperto (modifica versione {revision})",
       "extraOpenWords": "è aperto un acconto aggiuntivo",
-      "extraOpenFromWords": "è aperto un acconto aggiuntivo (modifica rev {revision})",
+      "extraOpenFromWords": "è aperto un acconto aggiuntivo (modifica versione {revision})",
       "depositShort": "all'acconto mancano {amount} — probabilmente spese bancarie",
       "depositPartPaid": "l'acconto è pagato in parte",
       "depositOpen": "acconto di {amount} aperto, scade il {date}",
@@ -3183,7 +3190,9 @@
       "invoicesOpen": "le fatture non sono pagate per intero",
       "allPaid": "tutto il fatturato è pagato",
       "nothing": "ancora niente da incassare. Il cliente paga alla fattura",
-      "nothingTerms": "ancora niente da incassare. Il cliente paga alla fattura: {terms}",
+      "nothingTerms": "ancora niente da incassare. Il cliente paga: {terms}",
+      "priceFirst": "ancora niente da incassare: manca il prezzo",
+      "priceFirstTerms": "ancora niente da incassare: manca il prezzo. Poi il cliente paga: {terms}",
       "restOnInvoice": "il resto si paga alla fattura",
       "partFailed": "Una parte dei pagamenti non si è potuta leggere: guarda la sezione qui sotto e riprova lì.",
       "stillToPayOnWords": "ancora da pagare su {number}"
@@ -3359,7 +3368,7 @@
         "when": "{what} · {date}"
       },
       "setByHand": "Impostata a mano",
-      "fromChange": "dalla modifica rev {revision} ›",
+      "fromChange": "dalla modifica versione {revision} ›",
       "fold": "Nascondi i suoi passi e pagamenti",
       "unfold": "Mostra i suoi passi e pagamenti",
       "more": "Altro per {row}",
@@ -3368,7 +3377,7 @@
       },
       "step": {
         "page": "Pagina inviata",
-        "byChange": "{date} · dalla modifica a pagamento rev {revision}",
+        "byChange": "{date} · dalla modifica a pagamento versione {revision}",
         "issued": "Emessa",
         "paid": "Pagato",
         "byHand": "{date} · richiesto a mano",
@@ -3747,7 +3756,7 @@
       "source": {
         "LIST": "Dal listino",
         "MANUAL": "Impostato a mano",
-        "UNKNOWN": "Cambiato dopo il preventivo"
+        "UNKNOWN": "Cambiato dopo l'offerta"
       },
       "perPiece": "{price} /pz",
       "pieces_one": "{count} pz",
@@ -3784,17 +3793,17 @@
     },
     "margin": {
       "title": "Margine",
-      "info": "Questo ordine rende ancora quanto previsto, e se no, perché? A preventivo = come venduto · Attuale = la stima · Effettivo finora = i costi registrati. Un margine non si scrive mai: imposta un costo a mano, con un perché; Rimetti lo toglie.",
+      "info": "Questo ordine rende ancora quanto previsto, e se no, perché? A offerta = come venduto · Attuale = la stima · Effettivo finora = i costi registrati. Un margine non si scrive mai: imposta un costo a mano, con un perché; Rimetti lo toglie.",
       "keys": "Tasti: Tab passa da una parte all'altra · Invio apre una sezione.",
       "part": "il margine",
       "more": "Altro per il margine",
       "finance": "Apri in Finanza › Margini ›",
       "reading": "Lettura del margine…",
       "basedOn": {
-        "quote": "Calcolato su: il costo a preventivo",
-        "none": "Calcolato su: nessuna scheda costo dietro il preventivo",
-        "both": "Calcolato su: costo a preventivo {date} · versione {revision}",
-        "date": "Calcolato su: costo a preventivo {date}",
+        "quote": "Calcolato su: il costo a offerta",
+        "none": "Calcolato su: nessuna scheda costo dietro l'offerta",
+        "both": "Calcolato su: costo a offerta {date} · versione {revision}",
+        "date": "Calcolato su: costo a offerta {date}",
         "rev": "Calcolato su: scheda costo della versione {revision}"
       },
       "final": "L'ordine è chiuso: il suo margine è definitivo.",
@@ -3802,19 +3811,19 @@
         "final": "L'ordine è chiuso: il suo margine è definitivo."
       },
       "tile": {
-        "quoted": "A preventivo",
+        "quoted": "A offerta",
         "now": "Attuale",
         "actual": "Effettivo finora",
         "difference": "Differenza",
         "asSold": "come venduto",
-        "noQuotedCost": "Nessun costo a preventivo: una riga non aveva una scheda costo",
-        "noWorkOrder": "Ancora nessun ordine di lavoro: attuale = costo a preventivo",
-        "sameAsQuote": "uguale al preventivo",
-        "points": "{points} punti dal preventivo",
+        "noQuotedCost": "Nessun costo a offerta: una riga non aveva una scheda costo",
+        "noWorkOrder": "Ancora nessun ordine di lavoro: attuale = costo a offerta",
+        "sameAsQuote": "uguale all'offerta",
+        "points": "{points} punti dall'offerta",
         "actualFinal": "Definitivo: ogni ordine di lavoro è finito",
         "actualOpen": "Risulta alto finché il lavoro è aperto",
         "actualNone": "Ancora nessun costo registrato",
-        "differenceHint": "attuale rispetto al preventivo"
+        "differenceHint": "attuale rispetto all'offerta"
       },
       "value": {
         "pct": "{pct}",
@@ -3897,11 +3906,11 @@
         "amount": "Importo ({currency})",
         "problem": "Scrivi un importo sopra 0, per esempio 320,00.",
         "happens": {
-          "uses": "Attuale ed Effettivo finora usano la tua cifra; A preventivo resta come venduto.",
+          "uses": "Attuale ed Effettivo finora usano la tua cifra; A offerta resta come venduto.",
           "after": "Margine attuale {now} → {after}.",
           "beside": "Il costo calcolato resta accanto; Rimetti toglie la tua riga."
         },
-        "never": "Il costo a preventivo, il registro costi e le schede costo approvate non cambiano mai qui."
+        "never": "Il costo a offerta, il registro costi e le schede costo approvate non cambiano mai qui."
       },
       "target": {
         "door": "Imposta obiettivo…",
@@ -3921,9 +3930,9 @@
       },
       "told": "non vede mai margini né costi.",
       "who": "Salvato a tuo nome con la data di oggi; la cronologia conserva il valore precedente.",
-      "whereNone": "Niente è cambiato dal preventivo: ancora nessun ordine di lavoro.",
+      "whereNone": "Niente è cambiato dall'offerta: ancora nessun ordine di lavoro.",
       "whereRow": {
-        "QUOTED": "A preventivo",
+        "QUOTED": "A offerta",
         "NOW": "Attuale",
         "PRICE": "Prezzo",
         "MATERIAL": "Materiali",

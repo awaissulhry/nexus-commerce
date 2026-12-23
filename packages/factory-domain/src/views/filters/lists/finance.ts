@@ -352,7 +352,7 @@ export const SELF_INVOICE_FILTERS = listFilters({
 
 // ---- the bank ---------------------------------------------------------------------------------------------------------------
 
-export const BANK_LINE_STATES = ['TO_MATCH', 'MATCHED'] as const
+export const BANK_LINE_STATES = ['TO_MATCH', 'MATCHED', 'ASIDE'] as const
 export const BANK_DIRECTIONS = ['IN', 'OUT'] as const
 /**
  * Finance › Bank, the bank's lines. `payer`: who paid us or whom we paid, as the bank writes the name (a line with that name stands for

@@ -288,7 +288,12 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
     if (words) conflicts.push(words)
   }
 
-  const problem = blank(body.problem) ?? blank(line?.conditionNote) ?? blank(line?.reasonNote) ?? blank(complaint?.description) ?? null
+  // What is wrong is said in the customer's words (their page and link show them: ../repairs-depth/own-words.ts). What our own people found when the
+  // goods came back is for the office alone: it goes into the internal note.
+  const problem = blank(body.problem) ?? blank(line?.reasonNote) ?? blank(complaint?.description) ?? null
+  const found = blank(line?.conditionNote)
+  const typed = blank(body.internalNote)
+  const both = [typed, found ? `Found when it came back: ${found}` : null].filter((part) => part !== null).join('\n')
   if (!problem) problems.push({ path: 'body/problem', message: "Say what is wrong, in the customer's words." })
   else if (problem.length > REPAIR_LIMITS.problem) problems.push({ path: 'body/problem', message: `At most ${REPAIR_LIMITS.problem} characters.` })
   if (tooLong(body.internalNote, REPAIR_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${REPAIR_LIMITS.internalNote} characters.` })
@@ -342,7 +347,8 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
       complaintId: complaint?.id ?? null,
       complaintNumber: complaint?.number ?? null,
       ownerId,
-      internalNote: blank(body.internalNote),
+      // The line keeps what was found in any case; a note that is full already stays as it was typed.
+      internalNote: both.length > REPAIR_LIMITS.internalNote ? typed : blank(both),
       garment: garment.garment,
       garmentHidden: garment.hidden,
       warnings,

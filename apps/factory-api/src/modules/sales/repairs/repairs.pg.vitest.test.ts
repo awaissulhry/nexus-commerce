@@ -152,7 +152,7 @@ describe('a repair order from a return line decided Repair (SAL-383)', () => {
 
   it('makes it RECEIVED with the line’s garment and the customer’s DDT, numbered, with its first stage event', async () => {
     const preview = await ok('sales', 'POST', '/sales/repairs/preview', { returnLineId: fromRma.lineId })
-    expect(preview).toMatchObject({ ok: true, problems: [], draft: { stage: 'RECEIVED', siteId: siteA, partyId: P1, size: '52', safetyCheckRequired: true, inboundDdt: { number: 'P1-DDT-91', date: TODAY }, problem: 'Elbow pocket seam open; protector intact.' } })
+    expect(preview).toMatchObject({ ok: true, problems: [], draft: { stage: 'RECEIVED', siteId: siteA, partyId: P1, size: '52', safetyCheckRequired: true, inboundDdt: { number: 'P1-DDT-91', date: TODAY }, problem: 'The elbow protector pocket tore open.' } })
     const idem = key('create')
     const first = await call('sales', 'POST', '/sales/repairs', { returnLineId: fromRma.lineId }, idem)
     expect(first.status, JSON.stringify(first.body)).toBe(201)
@@ -169,6 +169,8 @@ describe('a repair order from a return line decided Repair (SAL-383)', () => {
       version: 1,
     })
     expect(repair.stages).toMatchObject([{ from: null, to: 'RECEIVED', note: `Made from line 10 of ${fromRma.rma.number}.` }])
+    // What is wrong is the customer's sentence; what our people found when it came back is for the office.
+    expect(repair).toMatchObject({ problem: 'The elbow protector pocket tore open.', internalNote: 'Found when it came back: Elbow pocket seam open; protector intact.' })
     expect(steps(repair)[0]).toEqual(['RECEIVED', 'CURRENT'])
     expect(held(repair, 'startRepair')).toBe(`Make the repair work order of ${repair.number} first and release it: the repair is done on it (Work › Make repair work order).`)
     // The same key answers the same repair; another one for the line is refused.

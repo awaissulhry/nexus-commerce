@@ -683,6 +683,22 @@ describe('an invoice that is not at the tax office', () => {
     // Each of them has its way back.
     await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [after.id], sent: false })
     expect(await waits(after.id)).toBeDefined()
+    // A person's word counts only while it waits: sent from here and refused, it is ours to repair, and the next send asks nothing.
+    const now = async (sql: string, values: unknown[]) => {
+      for (const table of ['Invoice', 'SdiSubmission']) await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+      await admin(sql, values)
+      for (const table of ['Invoice', 'SdiSubmission']) await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+    }
+    const another = async (id: string) => (await as('GET', `/invoicing/invoices/${id}/sdi`)).sdi.wentAnotherWay
+    expect(await another(before.id)).toBe(true)
+    await now(`UPDATE "Invoice" SET status = 'REJECTED' WHERE id = $1`, [before.id])
+    expect(await another(before.id)).toBe(false)
+    await now(`UPDATE "Invoice" SET status = 'ISSUED' WHERE id = $1`, [before.id])
+    // One that a send of ours has at this moment is not asked: it is said, and the app finishes it.
+    const asked = await seen()
+    await now(`UPDATE "SdiSubmission" SET status = 'SENDING' WHERE "invoiceId" = $1`, [kept.id])
+    await now(`UPDATE "Invoice" SET status = 'ISSUED' WHERE id = $1`, [kept.id])
+    expect(await seen()).toEqual({ ...asked, onTheWay: [(await invoice(kept.id))!.number] })
   })
 })
 

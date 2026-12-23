@@ -94,12 +94,12 @@ export function partWords(part: OfferPart, offer: Pick<Offer, 'source' | 'revisi
   const reason = part.reason ?? ''
   if (/needs /.test(reason)) return { key: `duplicate.reason.noRight.${part.part}` }
   if (part.part === 'MEASUREMENTS') return { key: 'duplicate.reason.notMtm', params: { code: offer.source.code } }
-  if (offer.revision === null || /has no revision/.test(reason)) return { key: 'duplicate.reason.noRevision', params: { code: offer.source.code } }
+  if (offer.revision === null || /has no version/.test(reason)) return { key: 'duplicate.reason.noRevision', params: { code: offer.source.code } }
   if (part.part === 'BOM') return { key: 'duplicate.reason.noLines', params: { revision } }
   if (part.part === 'ROUTING') return { key: 'duplicate.reason.noSteps', params: { revision } }
   const label = /^Label (\S+) r(\d+)/.exec(reason)
-  if (/own label/.test(reason)) return { key: 'duplicate.reason.ownLabel', params: { label: label ? `${label[1]} r${label[2]}` : '—', code: offer.source.code } }
-  if (/retired/.test(reason)) return { key: 'duplicate.reason.retiredLabel', params: { label: label ? `${label[1]} r${label[2]}` : '—' } }
+  if (/own label/.test(reason)) return { key: 'duplicate.reason.ownLabel', params: { label: label ? `${label[1]} v${label[2]}` : '—', code: offer.source.code } }
+  if (/retired/.test(reason)) return { key: 'duplicate.reason.retiredLabel', params: { label: label ? `${label[1]} v${label[2]}` : '—' } }
   if (/no garment label/.test(reason)) return { key: 'duplicate.reason.noLabel', params: { revision } }
   return { key: 'duplicate.reason.other' }
 }
@@ -114,7 +114,7 @@ export function noteWords(note: string): Words {
   if (ofCustomers) return { key: 'duplicate.note.customerColourways', params: { count: Number(ofCustomers[1]) } }
   const colour = /^Colourway (\S+): its library colour/.exec(note)
   // B-W2b-236: pictures of another revision or of a colourway that is not copied stay behind.
-  const pictures = /^(\d+) picture\(s\) of another revision/.exec(note)
+  const pictures = /^(\d+) picture\(s\) of another version/.exec(note)
   if (pictures) return { key: 'duplicate.note.pictures', params: { count: Number(pictures[1]) } }
   if (colour) return { key: 'duplicate.note.colour', params: { code: colour[1]! } }
   const lines = /^(\d+) BOM line\(s\) of colourways left out/.exec(note)

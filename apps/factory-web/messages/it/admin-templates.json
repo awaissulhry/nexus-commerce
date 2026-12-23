@@ -308,7 +308,7 @@
     },
     "send": {
       "noun": {
-        "Quote": "Questo preventivo"
+        "Quote": "Questa offerta"
       },
       "held": {
         "language": "Il documento parte in {language}, la sua lingua: sceglila per inviare, oppure cambia prima la lingua della scheda."
@@ -369,7 +369,7 @@
       },
       "record": {
         "SalesOrder": "Un ordine",
-        "Quote": "Un preventivo",
+        "Quote": "Un'offerta",
         "PurchaseOrder": "Un ordine d'acquisto",
         "ServiceCase": "Una pratica di assistenza",
         "Shipment": "Una spedizione",

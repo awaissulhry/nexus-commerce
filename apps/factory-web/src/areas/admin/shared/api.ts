@@ -278,6 +278,12 @@ export const assignmentSchema = z.object({
 })
 export type Assignment = z.infer<typeof assignmentSchema>
 
+/** After something was taken away: who still sees money further than they should, and because of which two roles; null: nobody. */
+export const stillShowsSchema = z
+  .object({ grains: z.array(z.enum(GRAINS)), limited: z.object({ key: z.string(), name: z.string() }), wider: z.object({ key: z.string(), name: z.string() }), person: z.string(), more: z.number() })
+  .nullable()
+export type StillShows = NonNullable<z.infer<typeof stillShowsSchema>>
+
 export const listRoles = (api: ApiClient) => api.get('/auth/roles', { schema: z.object({ roles: z.array(roleSchema) }) }).then((answer) => answer.roles)
 export const roleCatalogue = (api: ApiClient) => api.get('/auth/roles/templates', { schema: catalogueSchema })
 export const listAssignments = (api: ApiClient, userId: string) =>
@@ -285,7 +291,7 @@ export const listAssignments = (api: ApiClient, userId: string) =>
 export const giveRole = (api: ApiClient, userId: string, body: AssignmentInput & { reason?: string }) =>
   api.post(`/auth/users/${encodeURIComponent(userId)}/roles`, { body, schema: assignmentSchema })
 export const endAssignment = (api: ApiClient, assignmentId: string, body: { version: number; reason?: string }) =>
-  api.post(`/auth/role-assignments/${encodeURIComponent(assignmentId)}/end`, { body, schema: assignmentSchema })
+  api.post(`/auth/role-assignments/${encodeURIComponent(assignmentId)}/end`, { body, schema: assignmentSchema.extend({ stillShows: stillShowsSchema }) })
 
 // ---- platform/auth/floor -------------------------------------------------------------------------------------------
 

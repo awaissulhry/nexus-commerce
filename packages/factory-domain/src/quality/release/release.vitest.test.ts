@@ -56,7 +56,7 @@ describe('the release gate', () => {
       quantity: 5,
       labels: { printed: 3 },
       certificate: { allowed: false, words: 'Size 58 is not covered: certificate CERT-01 covers 46-56.' },
-      documents: [{ code: 'DECLARATION_OF_CONFORMITY', message: 'No signed Declaration of Conformity is on file for revision 2.' }],
+      documents: [{ code: 'DECLARATION_OF_CONFORMITY', message: 'No signed Declaration of Conformity is on file for version 2.' }],
       lotsOnHold: [{ code: 'L-0231', qualityStatus: 'BLOCKED', crViStatus: 'FAIL' }],
       maker: { made: true, words: 'You made 4 of these garments (scans of the work order).' },
     })
@@ -318,7 +318,7 @@ describe('the open checks in Italian, for the bench', () => {
     expect([of({ status: 'OPEN' }), of({ status: 'FAILED' }), of({ outdated: 'B-7' })]).toEqual([
       'WO-0007 · 1 non è ancora firmato.',
       'WO-0007 · 1 non è superato: questi capi non si rilasciano.',
-      'WO-0007 · 1 non vale più per il cesto B-7: dopo la firma è tornato indietro o è stato ricontrollato.',
+      'WO-0007 · 1 non vale più per il cesto B-7: dopo la firma è tornato indietro, è stato ricontrollato, o il suo rilascio è stato annullato.',
     ])
     expect(said(facts({ inspection: null })).INSPECTION).toBe('Manca il collaudo finale: prima si controllano i capi.')
   })
@@ -341,6 +341,11 @@ describe('the open checks in Italian, for the bench', () => {
       [{ quantity: 1, inspection: looked({ garments: 0, nothing: true }) }, /names no basket/, /non dice quali cesti/],
       [{ quantity: 3, inspection: looked({ before: { garments: 2, release: 'REL-7' } }) }, /2 are released already \(REL-7\): 1 more/, /già rilasciati: 2 \(REL-7\)\. Ne possono uscire ancora: 1\./],
     ]
+    // More than was planned, with an older release of other garments: the planned pieces stop it, not that release.
+    const older = { cell: { label: 'BLK 52', pieces: 10, netReleased: 8, looked: { garments: 13, release: 'REL-7' } }, inspection: { ...inspection, lotSize: 8, looked: { garments: 8, released: 0 } } } as Partial<ReleaseFacts>
+    cases.push([{ ...older, quantity: 4 }, /has 2 garment.*4 asked: 2 above the planned/, /restano da rilasciare: 2\. In più del previsto: 2\. Richiesti: 4\./])
+    // Nothing planned is left: nothing can go, whatever was looked at.
+    cases.push([{ ...older, quantity: null, cell: { ...older.cell!, pieces: 8 } }, /: 0 more can go/, /Ne possono uscire ancora: 0\./])
     for (const [over, en, it] of cases) {
       const [message, messageIt] = both(over)
       expect(message).toMatch(en)

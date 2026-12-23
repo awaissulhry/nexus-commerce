@@ -40,8 +40,8 @@ export const designScreen = defineDesignScreen<LabelsListModel>({
   title: 'Labels & marking',
   view: LabelsListView,
   cases: [
-    { id: 'owner', label: 'Owner: every label', model: base, note: 'Tiles = saved views; the code + revision is a real link; Checks say "Ready to activate" or "N things to fix"; an active label is frozen.' },
-    { id: 'developer', label: 'Product developer (reads)', model: { ...base, can: CAN.developer }, note: 'New label is held with its reason; Retire and New revision are held in each row’s ⋯.' },
+    { id: 'owner', label: 'Owner: every label', model: base, note: 'Tiles = saved views; the code + version is a real link; Checks say "Ready to activate" or "N things to fix"; an active label is frozen.' },
+    { id: 'developer', label: 'Product developer (reads)', model: { ...base, can: CAN.developer }, note: 'New label is held with its reason; Retire and New version are held in each row’s ⋯.' },
     { id: 'quality', label: 'Quality (writes)', model: { ...base, can: CAN.quality } },
     { id: 'selected', label: 'Two rows selected', model: { ...base, selected: [JACKET_R1.id, SHARED_R1.id] }, note: 'The toolbar swaps to Export 2 (CSV); the header box is mixed.' },
     { id: 'tile-drafts', label: 'Tile: drafts', model: { ...base, filters: { ...base.filters, view: 'drafts' } }, note: 'The pressed tile is the view; its chip shows in the toolbar.' },

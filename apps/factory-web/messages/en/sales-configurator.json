@@ -139,7 +139,7 @@
     "minutes": "Minutes added: {minutes}",
     "atStandard": "{count} operation(s) at their standard minutes",
     "nothing": "Nothing changes in the making.",
-    "notes": "Notes on the revision {revision}",
+    "notes": "Notes on the version {revision}",
     "nothingSaved": "A test: nothing is saved.",
     "close": "Close"
   },

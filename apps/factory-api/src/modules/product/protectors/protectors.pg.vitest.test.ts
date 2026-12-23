@@ -184,10 +184,10 @@ describe('frozen and held', () => {
   it('a released revision reads with why and refuses every write in words', async () => {
     const released = url(seed.trousers.styleId, seed.trousers.revisionId)
     const view = (await ok('viewer', 'GET', released)).protectors
-    expect(view).toMatchObject({ editable: false, refusal: 'Revision 1 is released: its protector placement is frozen. Change it in a new draft revision.' })
+    expect(view).toMatchObject({ editable: false, refusal: 'Version 1 is released: its protector placement is frozen. Change it in a new draft version.' })
     expect(view.placements.map((placement: Json) => placement.pocket)).toEqual(['KNEE'])
     const refusal = await refused('maker', 'POST', released, { pocket: 'HIP', protectorItemId: seed.protectorIds.limb }, 409)
-    expect(refusal.message).toBe('Revision 1 is released: its protector placement is frozen. Change it in a new draft revision.')
+    expect(refusal.message).toBe('Version 1 is released: its protector placement is frozen. Change it in a new draft version.')
     const knee = view.placements[0]
     await refused('maker', 'PATCH', `${released}/${knee.id}`, { version: knee.version, level: '2' }, 409)
   })

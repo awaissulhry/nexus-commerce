@@ -452,7 +452,7 @@ describe('an office change applies at once; an old request for a yes is still de
     const back = await ok('sales', 'POST', `/sales/orders/${order.id}/changes/${turnedDown.id}/put-back`, { version: (await orderRow(order.id)).version }, 201)
     // Since #3262 (orders/ask-again.ts): the earlier priced change still waits for the customer, so it is asked again on this new version.
     expect(back.change).toMatchObject({ yes: { state: 'NOT_ASKED' }, customer: { decision: 'WAITING' } })
-    expect(back.change.reason).toMatch(/^Put back as before revision \d+: its yes was refused\.$/)
+    expect(back.change.reason).toMatch(/^Put back as before version \d+: its yes was refused\.$/)
     // B-OC-010 / B-OC-012: the put-back pair names each other; its own reason is the server's PUT_BACK words.
     expect(back.change).toMatchObject({ restores: turnedDown.revision, restoredBy: null, reasonCode: 'PUT_BACK', changeRequestId: null })
     const restored = (await ok('sales', 'GET', `/sales/orders/${order.id}/changes`)).changes.find((entry: Json) => entry.id === turnedDown.id)
@@ -750,7 +750,7 @@ describe('B-OC-013: a change the customer did not answer in time may be restored
     await force(`UPDATE "ApprovalRequest" SET status = 'EXPIRED' WHERE "recordId" = $1 AND status = 'OPEN'`, [changed.amendment.id])
     const back = await ok('sales', 'POST', `/sales/orders/${order.id}/changes/${changed.amendment.id}/put-back`, { version: (await orderRow(order.id)).version }, 201)
     expect(back.change).toMatchObject({ revision: changed.amendment.revision + 1, restores: changed.amendment.revision, reasonCode: 'PUT_BACK' })
-    expect(back.change.reason).toBe(`Put back as before revision ${changed.amendment.revision}: the customer did not answer in time.`)
+    expect(back.change.reason).toBe(`Put back as before version ${changed.amendment.revision}: the customer did not answer in time.`)
     const [, now20] = await linesOf(order.id)
     expect(now20!.sizes).toEqual(line20.sizes)
     await refreshLines()

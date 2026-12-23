@@ -204,7 +204,7 @@ export function planCases(base: Base, order: OrderModel, frame: FrameOf) {
                   nominal: null,
                   tolerance: null,
                   uom: 'CM',
-                  spec: 'Dalla specifica di misura approvata, revisione 2: 52 64 −0,5/+1,5 cm',
+                  spec: 'Dalla specifica di misura approvata, versione 2: 52 64 −0,5/+1,5 cm',
                   bySize: [{ size: '52', nominal: '64.000', tolerance: '1.500', toleranceMinus: '0.500', tolerancePlus: '1.500', words: '64 −0.5/+1.5 cm' }],
                   values: [{ id: 'v283', size: '52', sampleIndex: 1, measured: '65.4', nominal: '64.000', tolerance: '1.500', toleranceMinus: '0.500', tolerancePlus: '1.500', pass: true, words: '' }],
                 },

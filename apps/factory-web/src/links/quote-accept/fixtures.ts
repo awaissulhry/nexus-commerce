@@ -12,7 +12,7 @@ import { QuoteAcceptView } from './view/QuoteAcceptView'
  * withdrawn, a link that no longer opens, the wrong person, loading, an error, the decline dialog, recording, a refusal.
  */
 
-const PDF = samplePdf(['Preventivo Q-2026-0142 v1', 'Officina Demo S.r.l.', 'Squadra Corse Fittizia S.r.l.', 'Totale 7.612,80 EUR'])
+const PDF = samplePdf(['Offerta Q-2026-0142 v1', 'Officina Demo S.r.l.', 'Squadra Corse Fittizia S.r.l.', 'Totale 7.612,80 EUR'])
 const SHA = '3f9a1c0e7b2d4a6f8e1c3b5d7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d1f3a'
 
 function linkQuote(overrides: Omit<Partial<LinkQuote>, 'quote'> & { quote?: Partial<LinkQuote['quote']> } = {}): LinkQuote {
@@ -56,12 +56,12 @@ function linkQuote(overrides: Omit<Partial<LinkQuote>, 'quote'> & { quote?: Part
       terms: {
         termsVersion: '2026-1',
         clauses: [
-          { code: 'VALIDITY', text: 'Il preventivo vale fino alla data indicata.' },
+          { code: 'VALIDITY', text: 'L\'offerta vale fino alla data indicata.' },
           { code: 'DEPOSIT', text: "L'acconto del 30 % si paga entro 7 giorni dall'accettazione; la produzione inizia al ricevimento." },
           { code: 'DELIVERY', text: 'La consegna avviene franco nostro magazzino, salvo accordi diversi.' },
         ],
       },
-      document: { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Preventivo Q-2026-0142 v1.pdf', sha256: SHA, sizeBytes: 48211 },
+      document: { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Offerta Q-2026-0142 v1.pdf', sha256: SHA, sizeBytes: 48211 },
       proofs: [],
       ...quote,
     },

@@ -10,6 +10,7 @@ import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // B-SA-0xxb / F-SA-266b
 import { dueDateOf } from '@nexus/factory-domain/sales/terms/terms'
+import { personHidden } from '../../brand-privacy/mask'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from './access'
@@ -105,9 +106,10 @@ export async function getDeliveries(caller: CommandCaller, orderId: string) {
       return file && file.recordId === shipment.id ? { id: file.id, name: file.originalName, contentType: file.contentType, sizeBytes: Number(file.sizeBytes) } : null
     }
     // ---- end B-SA-0xxb
+    const unnamed = personHidden(actor, order, order.id) // the designer's wall: who signed is a person at the customer's
     const rows = []
     for (const shipment of shipments) {
-      const pod = shipment.podSignedBy || shipment.podAt || shipment.podFileId ? { signedBy: shipment.podSignedBy, signedAt: iso(shipment.podAt), image: shipment.podFileId !== null, file: podFileOf(shipment) /* B-SA-0xxb */ } : null
+      const pod = shipment.podSignedBy || shipment.podAt || shipment.podFileId ? { signedBy: unnamed ? null : shipment.podSignedBy, signedAt: iso(shipment.podAt), image: shipment.podFileId !== null, file: podFileOf(shipment) /* B-SA-0xxb */ } : null
       // B-OS-003: how it came (the carrier, typed, collected), by hand with its words, what the carrier said later.
       const way = deliveryWayOf({ status: shipment.status, transportBy: shipment.transportBy, carrierLabelled: facts.labelled.has(shipment.id), events: facts.events.get(shipment.id) ?? [] })
       rows.push({

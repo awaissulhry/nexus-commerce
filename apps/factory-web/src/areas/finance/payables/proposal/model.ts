@@ -51,8 +51,11 @@ export const pickable = (row: ProposalCandidate): boolean => row.inProposal === 
 /** The credit notes without a yes of a draft's invoices: the approver says that they are paid whole. */
 export const creditsWaitingOf = (proposal: Pick<Proposal, 'status' | 'lines'>): string[] => (proposal.status === 'DRAFT' ? proposal.lines.flatMap((line) => line.creditsWaiting) : [])
 
-/** Picked by default: every free candidate with a usable account. */
-export const defaultPicks = (rows: readonly ProposalCandidate[]): string[] => rows.filter((row) => pickable(row) && !row.held).map((row) => row.invoiceId)
+/** The bank has a payment for these already: the approver says that this is another one. */
+export const bankPaidOf = (proposal: Pick<Proposal, 'status' | 'lines'>): string[] => (proposal.status === 'DRAFT' ? proposal.lines.flatMap((line) => (line.bankPaidOn ? [line.invoice?.number ?? '—'] : [])) : [])
+
+/** Picked by default: every free candidate with a usable account that the bank did not pay already. */
+export const defaultPicks = (rows: readonly ProposalCandidate[]): string[] => rows.filter((row) => pickable(row) && !row.held && !row.bankPaidOn).map((row) => row.invoiceId)
 
 /** The discounts typed (major units, by invoice id) as minor units; a discount that does not parse names its invoice. */
 export function linesOf(rows: readonly ProposalCandidate[], picked: ReadonlySet<string>, discounts: Readonly<Record<string, string>>): { lines: LineInput[]; problem: Phrase | null } {

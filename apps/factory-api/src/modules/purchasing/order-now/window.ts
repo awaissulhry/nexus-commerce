@@ -1,15 +1,17 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { defaultUnitPrice, inUnit, isPurchaseParty, ordersContactOf, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purchasing/sources/sources'
 import { convertibleUnits, decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
+import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { supplierCalendarsFor } from '../../../platform/calendars/service'
 import { companyMailReady } from '../../../platform/email-out/outbound'
 import { passableHold } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
 import { holdFactsOf } from '../from-plan'
@@ -24,7 +26,9 @@ import { activeSourcesOf } from '../supplier-items/store'
  * mail it. The page composes what the supplier reads from these facts (factory-domain purchasing/order-now), so the person reads it first.
  *
  *   price   the one agreed with this supplier (its approved source), else the last order's to it, else the material's usual one
- *   day     the first need of the things, never before today
+ *   number  of a thing of the list: what is still to buy of it now (../requests/build)
+ *   day     the first need of the things, never before today; when the supplier usually needs longer, the first day they can bring it, their
+ *           closed days not counted (a day nobody can keep would make the order late from its first minute, and the plan would count on it)
  */
 
 const SUPPLIER = { ...PARTY_COLUMNS, tradeName: true } as const satisfies Prisma.PartySelect
@@ -71,6 +75,13 @@ export const forWhatOf = (built: Built) => ({
   always: built.reorder ? built.reorder.need.level : null,
   askedBy: built.asked ? built.asked.requestedBy.name : null,
 })
+
+/** The first day this supplier can bring something ordered today, its closed days not counted; `usualDays` null: not known, so today. */
+async function firstDayOf(db: Reader, supplierId: string, today: BusinessDate, usualDays: number | null): Promise<BusinessDate> {
+  if (usualDays === null) return today
+  const calendars = await supplierCalendarsFor(db as Prisma.TransactionClient, [supplierId], leadTimeWindow(today, usualDays, 'forward'))
+  return arrivalDate(calendars.get(supplierId)?.calendar ?? null, today, usualDays).date
+}
 
 export interface OrderWindowBody {
   readonly companyId: string
@@ -120,6 +131,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       }
     })
     const leads = built.flatMap((entry) => (entry.orderBy.leadTimeDays === null ? [] : [entry.orderBy.leadTimeDays]))
+    const usualDays = leads.length > 0 ? Math.max(...leads) : party.leadTimeDays
+    const neededOn = lines.map((line) => line.needDate).sort()[0] ?? null
+    const first = await firstDayOf(client, party.id, today, usualDays)
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },
@@ -128,8 +142,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       language: supplierLanguageOf(contact?.language, party.language),
       contact: contact ? { id: contact.id, name: contact.name, email: contact.email, phone: contact.phone } : null,
       mail: { ready: mailbox && picked !== null, why: picked !== null ? (mailbox ? null : ('NO_MAILBOX' as const)) : contact !== null && !contact.email ? ('NO_ADDRESS' as const) : ('NO_CONTACT' as const) },
-      needDate: lines.map((line) => line.needDate).sort()[0] ?? today,
-      usualDays: leads.length > 0 ? Math.max(...leads) : party.leadTimeDays,
+      needDate: neededOn !== null && neededOn > first ? neededOn : first,
+      neededOn,
+      usualDays,
       lines,
       held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? 'It is for another site: order it from there.' })),
     }
@@ -137,7 +152,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
 }
 
 /** "+ Another thing" (purchasing.manage): what the supplier sells us that matches, then our other materials we buy. */
-export async function orderThings(caller: CommandCaller, query: { readonly companyId: string; readonly supplierId: string; readonly q?: string | undefined; readonly limit: number }) {
+export async function orderThings(caller: CommandCaller, query: { readonly companyId: string; readonly supplierId: string; readonly q?: string | undefined; readonly itemId?: string | undefined; readonly limit: number }) {
   const context = officeContextOf(caller)
   const place = { companyId: query.companyId, partyId: query.supplierId }
   if (!can(actorOf(context), PURCHASING_VIEW, place)) throw new NotFoundError('Supplier not found.')
@@ -147,11 +162,13 @@ export async function orderThings(caller: CommandCaller, query: { readonly compa
     const party = await client.party.findUnique({ where: { id: query.supplierId }, select: PARTY_COLUMNS })
     if (!party || (party.companyId !== null && party.companyId !== query.companyId)) throw new NotFoundError('Supplier not found.')
     const own: Prisma.ItemWhereInput = { OR: [{ companyId: null }, { companyId: query.companyId }] }
-    const words: Prisma.ItemWhereInput = query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}
+    const words: Prisma.ItemWhereInput = query.itemId ? { id: query.itemId } : query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}
     const base: Prisma.ItemWhereInput = { AND: [own, words, { status: 'ACTIVE', sourcing: { in: ['BUY', 'MAKE_OR_BUY'] }, kind: { not: 'FINISHED' } }] }
     const sold: Prisma.ItemWhereInput = { OR: [{ defaultSupplierId: party.id }, { supplierItems: { some: { partyId: party.id, status: 'ACTIVE' } } }] }
     const mine = await client.item.findMany({ where: { AND: [base, sold] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit })
-    const others = mine.length < query.limit && query.q ? await client.item.findMany({ where: { AND: [base, { NOT: sold }] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit - mine.length }) : []
+    // What they never sold us: also the materials nobody sells us yet (without a usual supplier). A plain NOT would leave those out: SQL knows no answer about an empty field.
+    const notSold: Prisma.ItemWhereInput = { OR: [{ defaultSupplierId: null }, { defaultSupplierId: { not: party.id } }], supplierItems: { none: { partyId: party.id, status: 'ACTIVE' } } }
+    const others = mine.length < query.limit && (query.q || query.itemId) ? await client.item.findMany({ where: { AND: [base, notSold] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit - mine.length }) : []
     const items = [...mine, ...others]
     const ids = items.map((item) => item.id)
     const colours = ids.length === 0 ? [] : await client.itemColour.findMany({ where: { itemId: { in: ids }, status: 'ACTIVE' }, select: { id: true, itemId: true, code: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })

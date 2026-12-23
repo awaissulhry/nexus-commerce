@@ -136,7 +136,7 @@ describe('the fit measured against the spec (PRD-070)', () => {
     const round = samples.roundIds.fit
     expect(refusalOf(await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.CHEST_W, size: '54', measured: '58' }] }, 409))).toBe('refusal/SIZE_NOT_IN_ROUND')
     const notInSpec = await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.WAIST_W, size: '52', measured: '40' }] }, 409)
-    expect(notInSpec.error).toMatchObject({ message: 'The measurement spec of revision 1 has no value for WAIST_W in size 52: add it to the spec first.' })
+    expect(notInSpec.error).toMatchObject({ message: 'The measurement spec of version 1 has no value for WAIST_W in size 52: add it to the spec first.' })
     await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.CHEST_W, size: '52', measured: '57' }] }, 409)
     expect(refusalOf(await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.BACK_LEN, size: '52', measured: '0' }] }, 400))).toBe('body/cells/0/measured')
     await as(sales, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.BACK_LEN, size: '52', measured: '72' }] }, 403)
@@ -205,7 +205,7 @@ describe('the brand decides by link (SAL-312)', () => {
     await as(sales, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SampleRound', recordId: round, question: 'Again.', fileIds: [photo], send: false }, 409)
     const token = tokenOf(asked.url)
     const page = await viaLink(token, 'GET', '/link/approval?language=en')
-    expect(page.content.facts.map((fact: Json) => fact.label)).toEqual(['Sample', 'Style', 'Revision', 'Sizes'])
+    expect(page.content.facts.map((fact: Json) => fact.label)).toEqual(['Sample', 'Style', 'Version', 'Sizes'])
     expect(page.may).toMatchObject({ answer: true, withChanges: true })
     const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Made-up: darker thread on the collar.', typedName: 'Anna Demo' })
     expect(answered.request.decided).toMatch(/^Approved with changes — signed by Anna Demo/)

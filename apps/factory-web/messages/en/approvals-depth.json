@@ -323,7 +323,7 @@
     "creditHold": "Credit hold",
     "status": "Status",
     "state": "Status",
-    "revision": "Revision",
+    "revision": "Version",
     "netAmount": "Order value (net)",
     "feeAmount": "Change fee (net)",
     "confirmBy": "Confirm by",

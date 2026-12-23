@@ -14,7 +14,7 @@ import { dayInstant, money } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES, type PayProblem, type Phrase } from '../../../payments/riba/depth'
 import { PROPOSAL_LIMITS, type Proposal, type ProposalCandidates, type ProposalRow } from '../api'
-import { creditsWaitingOf, defaultPicks, DUE_TONE, dualPhrase, fourEyesPhrase, holdPhrase, isoWeek, linesOf, paidHeld, pickable, pickedPayable, PROPOSAL_TONE, weeksFrom, type ProposalCan } from '../model'
+import { bankPaidOf, creditsWaitingOf, defaultPicks, DUE_TONE, dualPhrase, fourEyesPhrase, holdPhrase, isoWeek, linesOf, paidHeld, pickable, pickedPayable, PROPOSAL_TONE, weeksFrom, type ProposalCan } from '../model'
 
 export type ProposalStage =
   | { kind: 'start'; weekStart: string; candidates: ProposalCandidates | null; problem: string | null; reading: boolean; picked: readonly string[] | null; existing: ProposalRow[] | null; repick: Proposal | null }
@@ -42,7 +42,7 @@ export interface ProposalDialogActions {
   onSaveLines?: (discounts: Record<string, string>) => void
   onOpen?: (proposalId: string) => void
   onRepick?: (proposal: Proposal) => void
-  onApprove?: (whole: boolean) => void
+  onApprove?: (whole: boolean, bankOther: boolean) => void
   onStage?: (stage: ProposalStage) => void
   onReason?: (reason: string) => void
   onPaid?: (input: { paidOn: string; paymentRef: string }) => void
@@ -193,6 +193,7 @@ function StartStage({ model, stage, actions }: { model: ProposalDialogModel; sta
                           {row.inProposal ? ` · ${p('refusal.proposal.IN_ANOTHER_PROPOSAL')}` : ''}
                           {row.covered ? ` · ${p('refusal.proposal.CREDITS_COVER')}` : model.can.cost && row.creditsOff ? ` · ${p('proposal.lessCredits', { amount: money(row.creditsOff, currency, locale) })}` : ''}
                           {row.creditsWaiting.length > 0 ? ` · ${p('proposal.creditWaits', { numbers: row.creditsWaiting.join(', ') })}` : ''}
+                          {row.bankPaidOn ? ` · ${p('proposal.bankPaid', { date: day(row.bankPaidOn) })}` : ''}
                         </span>
                       </span>
                     }
@@ -238,6 +239,7 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
   const t = useT('finance')
   const locale = useLocale()
   const [whole, setWhole] = useState(false)
+  const [bankOther, setBankOther] = useState(false)
   if (!proposal) {
     return (
       <DialogFrame title={p('proposal.title')} held={problem ? p('proposal.held.failed') : p('proposal.held.reading')} go={() => undefined} goLabel={p('proposal.approve')} onClose={() => actions?.onClose?.()} size="lg">
@@ -263,7 +265,8 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : p('proposal.noDueDate'))
   const threshold = model.can.cost && proposal.approval.dual.threshold !== undefined ? m(proposal.approval.dual.threshold) : null
   const waiting = creditsWaitingOf(proposal)
-  const approveHeld = say(holdPhrase(proposal.may.approve)) ?? (model.busy ? t('common.working') : waiting.length > 0 && !whole ? p('proposal.held.creditWaits', { numbers: waiting.join(', ') }) : null)
+  const byBank = bankPaidOf(proposal)
+  const approveHeld = say(holdPhrase(proposal.may.approve)) ?? (model.busy ? t('common.working') : waiting.length > 0 && !whole ? p('proposal.held.creditWaits', { numbers: waiting.join(', ') }) : byBank.length > 0 && !bankOther ? p('proposal.held.bankPaid', { numbers: byBank.join(', ') }) : null)
   const draft = proposal.status === 'DRAFT'
   const approved = proposal.status === 'APPROVED'
   const facts = [
@@ -276,7 +279,7 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
     ...(proposal.paidAt ? [{ label: p('proposal.paidAt'), value: formatDateTime(proposal.paidAt, { locale }) }] : []),
   ]
   const main = draft
-    ? { label: p('proposal.approve'), held: approveHeld, go: () => actions?.onApprove?.(whole) }
+    ? { label: p('proposal.approve'), held: approveHeld, go: () => actions?.onApprove?.(whole, bankOther) }
     : approved
       ? { label: p('proposal.recordPaid'), held: say(holdPhrase(proposal.may.pay)), go: () => actions?.onStage?.({ kind: 'paid', proposal }) }
       : null
@@ -334,6 +337,7 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
                 '—'
               )}
               {line.invoice && <span className="fw-fin-cell-sub">{p(`proposal.due.${line.invoice.due}`, { date: day(line.invoice.dueDate) })}</span>}
+              {line.bankPaidOn && <span className="fw-fin-cell-sub">{p('proposal.bankPaid', { date: day(line.bankPaidOn) })}</span>}
               {line.creditsWaiting.length > 0 && <span className="fw-fin-cell-sub">{p('proposal.creditWaits', { numbers: line.creditsWaiting.join(', ') })}</span>}
               {line.problems.length > 0 && <span className="fw-fin-cell-sub">{line.problems.map((code) => p(`refusal.proposal.${code}`)).join(' ')}</span>}
             </span>,
@@ -367,6 +371,7 @@ function ProposalStageView({ model, proposal, problem, actions }: { model: Propo
         {!proposal.approval.dual.decided && <p className="fw-fin-hint">{p('proposal.dual.undecided')}</p>}
         <p className="fw-fin-hint">{proposal.remittance.on ? p('proposal.remittance.on') : p('proposal.remittance.off')}</p>
         {waiting.length > 0 && proposal.may.approve === null && <Checkbox checked={whole} label={p('proposal.whole', { numbers: waiting.join(', ') })} onChange={(event) => setWhole(event.target.checked)} />}
+        {byBank.length > 0 && proposal.may.approve === null && <Checkbox checked={bankOther} label={p('proposal.bankOther', { numbers: byBank.join(', ') })} onChange={(event) => setBankOther(event.target.checked)} />}
         {draft && <p className="fw-fin-hint">{p('proposal.stepUpSaid')}</p>}
         {approved && <p className="fw-fin-hint">{p('proposal.payInBank')}</p>}
       </div>

@@ -374,9 +374,9 @@ describe('S2.1 the Restrict keys in words (lead): a line or a step a file ask na
     // The routing without step 40 (the one the ask names): the sync would remove it.
     const planned = stored.filter((op) => op.seq !== 40).map((op) => ({ seq: op.seq, routingSeq: op.routingSeq, stepId: randomUUID(), code: op.code, name: op.name, standardMinutes: op.minutes, scanRequired: op.scanRequired, workCentreKind: op.kind, workCentreId: op.workCentreId, workCentreCode: op.centreCode }))
     const caller = callerFor(h.database, { audience: 'office', tenantId: T, actorId: PEOPLE.owner, requestId: `of031-${run}`, grants: grantsOf('owner') })
-    const refusal = { doing: 'Changing the revision', then: 'change the revision', published: 'keep this revision, or cancel the work order and make a new one on the other revision' }
+    const refusal = { doing: 'Changing the version', then: 'change the version', published: 'keep this version, or cancel the work order and make a new one on the other version' }
     await expect(command(caller, { name: 'production.testSync', input: {} }, async (tools) => syncDraftOperations(tools.tx, { id: WO2, number: workOrder.number, siteId: workOrder.siteId }, workOrder.styleRevisionId, planned, PEOPLE.owner, refusal))).rejects.toThrow(
-      /Changing the revision would take away an operation of work order .* that a file ask names: Op 40 .*A file ask keeps the step it names, so that operation stays/,
+      /Changing the version would take away an operation of work order .* that a file ask names: Op 40 .*A file ask keeps the step it names, so that operation stays/,
     )
     expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "WorkOrderOperation" WHERE id = $1`, [WO2_PACK])).n).toBe(1)
   })

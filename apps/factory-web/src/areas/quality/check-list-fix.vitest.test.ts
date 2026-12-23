@@ -24,8 +24,8 @@ const lineOf = (markup: string, text: string): string => {
   return markup.slice(markup.lastIndexOf('<li', at), markup.indexOf('</li>', at) + '</li>'.length)
 }
 
-const FIX = 'Put the signed DoC and user leaflet of this revision on file (Compliance).'
-const TEXT = 'The DoC and user information of revision 3 are not on file.'
+const FIX = 'Put the signed DoC and user leaflet of this version on file (Compliance).'
+const TEXT = 'The DoC and user information of version 3 are not on file.'
 
 describe('PR-26 — a fix in words reads under the check, never at the line’s end', () => {
   const draw = (checks: CheckLine[]) => html(createElement(CheckList, { label: 'The gate, check by check', checks }), ['quality'])

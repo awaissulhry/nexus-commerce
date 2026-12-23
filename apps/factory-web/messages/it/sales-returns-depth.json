@@ -81,8 +81,8 @@
     "empty": "Aggiungi ricambi e lavorazioni",
     "emptyBody": "Fai il preventivo: i ricambi e il lavoro, con i loro prezzi, da far approvare al cliente prima della riparazione.",
     "new": "Nuovo preventivo",
-    "revise": "Nuova revisione",
-    "revisions": "Revisione mostrata",
+    "revise": "Nuova versione",
+    "revisions": "Versione mostrata",
     "revisionOption": "Preventivo {revision} · {status}",
     "revisionN": "Preventivo {revision}",
     "more": "Altro per questo preventivo",
@@ -106,8 +106,8 @@
     "by": "da {name}",
     "recordedBy": "Registrata dall'ufficio: {name}",
     "noDecision": "Ancora nessuna risposta",
-    "history": "Revisioni",
-    "historySub": "Ogni revisione resta: cosa è stato inviato e cosa ha risposto il cliente.",
+    "history": "Versioni",
+    "historySub": "Ogni versione resta: cosa è stato inviato e cosa ha risposto il cliente.",
     "col": {
       "what": "Ricambio o lavorazione",
       "quantity": "Q.tà",
@@ -115,7 +115,7 @@
       "minutes": "Minuti di manodopera",
       "total": "Totale",
       "cost": "Nostro costo",
-      "revision": "Revisione",
+      "revision": "Versione",
       "status": "Stato",
       "made": "Creata",
       "decision": "Decisione del cliente"
@@ -149,15 +149,15 @@
     },
     "work": {
       "waiting": "L'approvazione e la riparazione attendono la risposta del cliente al preventivo {revision}.",
-      "declined": "Il cliente ha rifiutato il preventivo {revision}: fai una nuova revisione, oppure annulla o restituisci la riparazione.",
+      "declined": "Il cliente ha rifiutato il preventivo {revision}: fai una nuova versione, oppure annulla o restituisci la riparazione.",
       "held": "Il preventivo blocca l'approvazione e la riparazione."
     },
     "held": {
       "prices": "I preventivi sono prezzi: il tuo ruolo non vede i prezzi.",
       "edit": {
-        "SENT": "Il preventivo è inviato: ciò che vede il cliente non cambia più (fai una nuova revisione).",
+        "SENT": "Il preventivo è inviato: ciò che vede il cliente non cambia più (fai una nuova versione).",
         "ACCEPTED": "Il cliente ha accettato il preventivo: non cambia più.",
-        "DECLINED": "Il cliente ha rifiutato il preventivo: fai una nuova revisione.",
+        "DECLINED": "Il cliente ha rifiutato il preventivo: fai una nuova versione.",
         "WITHDRAWN": "Il preventivo è ritirato."
       },
       "stage": "Non possibile in questa fase della riparazione.",
@@ -166,7 +166,7 @@
       "garmentFirst": "Ricevi prima il capo: il preventivo si invia quando è qui.",
       "expired": "L'ultimo giorno di validità è passato: cambialo in Modifica condizioni.",
       "notSent": "Solo un preventivo inviato riceve una risposta.",
-      "notNewest": "Si può rivedere solo la revisione più recente.",
+      "notNewest": "Si può rivedere solo la versione più recente.",
       "draftOpen": "Il preventivo {revision} è ancora in bozza: completalo o ritiralo."
     },
     "problem": {
@@ -190,7 +190,7 @@
       "first": "Un nuovo preventivo in bozza, vuoto: aggiungi ricambi e manodopera.",
       "copies_one": "Una nuova bozza che parte dal preventivo {revision} con la sua {count} riga.",
       "copies_other": "Una nuova bozza che parte dal preventivo {revision} con le sue {count} righe.",
-      "replaces": "Il preventivo {revision} è stato inviato: la nuova revisione lo ritira e il cliente vede quella nuova quando sarà inviata.",
+      "replaces": "Il preventivo {revision} è stato inviato: la nuova versione lo ritira e il cliente vede quella nuova quando sarà inviata.",
       "submit": "Crea"
     },
     "send": {
@@ -198,7 +198,7 @@
       "title": "Invia il preventivo {revision} di {number}",
       "to": "Cliente",
       "portal": "Il cliente lo vede nel suo portale e lì lo accetta o lo rifiuta.",
-      "frozen": "Dopo l'invio righe e condizioni non cambiano più: una modifica è una nuova revisione.",
+      "frozen": "Dopo l'invio righe e condizioni non cambiano più: una modifica è una nuova versione.",
       "stage": "La riparazione passa a Preventivata.",
       "noMail": "Non viene inviata nessuna email: un cliente senza portale risponde per telefono o per email e l'ufficio registra la risposta.",
       "submit": "Invia"
@@ -226,7 +226,7 @@
     "withdraw": {
       "open": "Ritira il preventivo",
       "title": "Ritira il preventivo {revision}",
-      "body": "La bozza viene ritirata: resta tra le revisioni.",
+      "body": "La bozza viene ritirata: resta tra le versioni.",
       "bodySent": "Il preventivo inviato viene ritirato: il cliente non può più rispondere.",
       "reason": "Perché",
       "submit": "Ritira"

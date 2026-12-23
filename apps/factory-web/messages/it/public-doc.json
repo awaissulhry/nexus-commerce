@@ -30,10 +30,10 @@
   },
   "declaration": {
     "heading": "Dichiarazione di conformità",
-    "revision": "Revisione del modello {revision}",
+    "revision": "Versione del modello {revision}",
     "forBatches": "Vale per i lotti prodotti da {from} a {to}.",
     "forBatchesOne": "Vale per i lotti prodotti a {month}.",
-    "earlier": "Una revisione successiva di questo prodotto ha una propria dichiarazione da {month}. Questa resta valida per i lotti prodotti prima.",
+    "earlier": "Una versione successiva di questo prodotto ha una propria dichiarazione da {month}. Questa resta valida per i lotti prodotti prima.",
     "language": "Lingua",
     "languageHint": "Tutte le lingue in cui la dichiarazione è pubblicata.",
     "number": "Numero della dichiarazione",
@@ -91,12 +91,12 @@
     "openNamed": "Apri {name}",
     "downloadNamed": "Scarica {name}",
     "care": "Manutenzione",
-    "none": "La nota informativa di questa revisione non è ancora pubblicata qui. Accompagna il prodotto."
+    "none": "La nota informativa di questa versione non è ancora pubblicata qui. Accompagna il prodotto."
   },
   "versions": {
     "heading": "Versioni precedenti",
     "hint": "Le dichiarazioni precedenti restano qui per i lotti che coprono.",
-    "summary": "Revisione {revision}",
+    "summary": "Versione {revision}",
     "issued": "emessa il {date}",
     "batches": "lotti prodotti da {from} a {to}",
     "batchesOne": "lotti prodotti a {month}",

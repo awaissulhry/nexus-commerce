@@ -591,7 +591,11 @@ describe('one truthful answer for each hurt person', () => {
     for (const people of [[{ involvement: 'INJURED', employeeId: E1, sentToHospital: true }], []] as Json[][]) {
       const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(3), what: 'Made-up slip.', place: 'Made-up yard', people }, 201)
       expect(await close(incident.id, 409)).toContain('NO_SEVERITY')
+      // Nobody said how serious it is and somebody went to hospital: who cancels it reads that they must look first.
+      expect((await ok('hr', 'GET', `/safety/incidents/${incident.id}`)).incident.people.doubt).toBe(people.length > 0)
       await say(incident.id, 'FIRST_AID')
+      const [said] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'safety.editIncident'`, [incident.id])
+      expect(said).toEqual({ before: { severity: null }, after: { severity: 'FIRST_AID' } })
       // Hospital and "first aid" do not fit: only who may open the people reads that they must look, never what it is; it holds nothing.
       const read = (await ok('hr', 'GET', `/safety/incidents/${incident.id}`)).incident
       expect(read.people.doubt).toBe(people.length > 0)
@@ -599,6 +603,49 @@ describe('one truthful answer for each hurt person', () => {
       expect((await ok('viewer', 'GET', `/safety/incidents/${incident.id}`)).incident.people.doubt).toBe(false)
       await close(incident.id, 200)
     }
+  })
+
+  it('the words of a report are nobody\'s history: changed, neither the old ones nor the new ones stand in a row that is kept; what is no free word says from what to what', async () => {
+    const old = { what: 'Made-up Rita fell and broke her made-up wrist.', immediateAction: 'Made-up Rita was driven home.', place: 'Made-up bench of Rita' }
+    const now = { what: 'A colleague fell near the made-up bench.', immediateAction: 'The made-up floor was dried.', place: 'Made-up corner by the door' }
+    const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(5), what: old.what, place: old.place, people: [{ involvement: 'INJURED', employeeId: E1 }] }, 201)
+    await ok('officer', 'PATCH', `/safety/incidents/${incident.id}`, { version: await versionOf(incident.id), immediateAction: old.immediateAction })
+    const before = (await admin(`SELECT "occurredAt" FROM "Incident" WHERE id = $1`, [incident.id]))[0]!.occurredAt as Date
+    const occurredAt = new Date(before.getTime() - 60_000).toISOString()
+    // The kind is sent as it stands: what did not change is not told.
+    await ok('officer', 'PATCH', `/safety/incidents/${incident.id}`, { version: await versionOf(incident.id), ...now, kind: 'INJURY', severity: 'FIRST_AID', occurredAt })
+    const edits = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'safety.editIncident' ORDER BY "at", id`, [incident.id])
+    expect(edits).toEqual([
+      { before: {}, after: { changed: ['immediateAction'] } },
+      { before: { occurredAt: before.toISOString(), severity: null }, after: { occurredAt, severity: 'FIRST_AID', changed: expect.arrayContaining(['what', 'immediateAction', 'place']) } },
+    ])
+    // Not in any row of the history, the events or the kept answers, and not only of this report.
+    const kept = JSON.stringify([await admin(`SELECT before, after, reason FROM "AuditLog"`), await admin(`SELECT payload FROM "OutboxEvent"`), await admin(`SELECT to_jsonb(r) AS row FROM "IdempotencyReceipt" r`)])
+    for (const words of [...Object.values(old), ...Object.values(now)]) expect(kept).not.toContain(words)
+    // The report itself has the new words, for who may read it.
+    expect((await ok('officer', 'GET', `/safety/incidents/${incident.id}`)).incident).toMatchObject({ what: now.what, immediateAction: now.immediateAction })
+  })
+
+  it('nor are the words of its actions and the reasons for taking something back: the history says that they were given', async () => {
+    const typed = { title: 'Speak with made-up Rosa about her fall', risk: 'Seat for made-up Rosa', next: 'Speak with the made-up colleague', note: 'Made-up Rosa agreed', gone: 'Made-up Rosa left us', twice: 'Made-up Rosa sent it twice' }
+    const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(4), what: 'Made-up stumble.', place: 'Made-up stairs', people: [] }, 201)
+    const url = `/safety/incidents/${incident.id}/actions`
+    const { action } = await ok('officer', 'POST', url, { title: typed.title }, 201)
+    await ok('officer', 'PATCH', `${url}/${action.id}`, { version: 1, title: typed.next, evidenceNote: typed.note, dueOn: '2099-01-05' })
+    await ok('officer', 'POST', `${url}/${action.id}/cancel`, { version: 2, reason: typed.gone })
+    const measure = (await ok('officer', 'POST', url, { title: typed.risk, make: { into: 'RISK_MEASURE' } }, 201)).action
+    await ok('officer', 'POST', `${url}/${measure.id}/cancel`, { version: 1, reason: typed.gone })
+    await ok('officer', 'POST', `/safety/incidents/${incident.id}/cancel`, { version: await versionOf(incident.id), reason: typed.twice })
+    const said = async (id: string) => (await admin(`SELECT action, before, after, reason FROM "AuditLog" WHERE "recordId" = $1 ORDER BY "at", id`, [id])).map(({ action: name, ...row }) => [name, row])
+    expect((await said(action.id)).slice(1)).toEqual([
+      ['safety.editIncidentAction', { before: null, after: { dueOn: '2099-01-05', changed: ['title', 'evidenceNote'] }, reason: null }],
+      ['safety.cancelIncidentAction', { before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true }, reason: null }],
+    ])
+    expect(await said(incident.id)).toContainEqual(['safety.cancelIncident', { before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true }, reason: null }])
+    const kept = JSON.stringify([await admin(`SELECT before, after, reason FROM "AuditLog"`), await admin(`SELECT payload FROM "OutboxEvent"`), await admin(`SELECT to_jsonb(r) AS row FROM "IdempotencyReceipt" r`)])
+    for (const words of Object.values(typed)) expect(kept, words).not.toContain(words)
+    // Who may read the report reads why it was taken back.
+    expect((await ok('officer', 'GET', `/safety/incidents/${incident.id}`)).incident.cancelled).toMatchObject({ reason: typed.twice })
   })
 
   it('lost days stay with an injury: no near miss with lost days, neither in steps nor in one change', async () => {

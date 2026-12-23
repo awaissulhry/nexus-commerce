@@ -141,7 +141,7 @@ export function repairStepPlan(steps: readonly StepData[], seqs: readonly number
   seqs.forEach((seq, index) => {
     const step = bySeq.get(seq)
     if (seen.has(seq)) problems.push({ path: `${path}/${index}`, message: 'Name each step once.' })
-    else if (!step) problems.push({ path: `${path}/${index}`, message: `Revision ${revision}'s routing has no step ${seq}.` })
+    else if (!step) problems.push({ path: `${path}/${index}`, message: `Version ${revision}'s routing has no step ${seq}.` })
     else chosen.push(step)
     seen.add(seq)
   })

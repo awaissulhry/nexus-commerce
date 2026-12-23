@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../../lib/session/context'
@@ -12,7 +13,7 @@ import { waLink } from '../../../../../lib/whatsapp'
 import type { OverrideWarning } from '../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { getInvoicePaper } from '../../../../admin/documents/looks/api'
-import { allocatePayment, createCreditNote, getPayment, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
+import { allocatePayment, createCreditNote, getPayment, normalInvoiceNow, reverseAllocation, updateDraft, type Checks, type CreditAsk, type CreditReason, type Invoice, type Related, type Sdi } from '../../../_shared/api'
 import { isStepUpCancelled, type useStepUp } from '../../../_shared/hooks'
 import { knownName, money, writeProblem, type FinanceAbilities, type Phrase } from '../../../_shared/model'
 import { readPriceCheck, type PriceCheck } from '../../../../sales/orders/price-check/api'
@@ -74,6 +75,7 @@ export function useInvoiceFront({
   const t = useT('finance-desk')
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
   const cameIn = useCameIn({ onBooked: onRead })
   const cameInHere = invoice && can.recordPayments && invoice.status !== 'DRAFT' && (invoice.openAmount ?? 0) > 0 ? () => cameIn.open({ customer: { id: invoice.buyerPartyId, name: knownName(invoice.party), companyId: invoice.companyId }, invoiceId: invoice.id }) : null
   const [look, setLook] = useState<Look | null>(null)
@@ -256,6 +258,7 @@ export function useInvoiceFront({
         problem,
         window: open,
         mayRemoveMoney: session.permissions.includes('payments.record'),
+        mayRemind: session.permissions.includes('receivables.reminders.approve') || session.permissions.includes('receivables.reminders.manage'),
       }
     : null
 
@@ -279,6 +282,13 @@ export function useInvoiceFront({
             onUndo: undo ?? undefined,
             onEdit: () => onDialog('lines'),
             onWords: () => onDialog('details'),
+            onNormalNow: () =>
+              void act('normal', async () => {
+                const said = await normalInvoiceNow(api, invoice.id, invoice.version, newIdempotencyKey())
+                onChanged(said.invoice)
+                onRead()
+                toast([said.others.length > 0 ? t('front.normalSplit', { count: said.others.length }) : t('front.normalDone'), said.stayed.length > 0 ? t('front.normalStayed', { what: said.stayed.join(', ') }) : null].filter(Boolean).join(' '), 'success')
+              }),
             onFix: () => onDialog('fix'),
             onDue: (day) =>
               void act('due', async () => {
