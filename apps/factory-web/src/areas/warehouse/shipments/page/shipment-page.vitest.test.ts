@@ -5,7 +5,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { shipment } from '../_demo/fixtures'
 import { boxesOf, eventsOf, PAGE_NS, stepsOf } from './model'
-import { OnePageView } from './view/OnePageView'
+import { OnePageView, type OnePageModel } from './view/OnePageView'
 
 /** One shipment on one page: where it is, what is in it, where it goes, its papers, what happened. Made-up data. */
 
@@ -33,21 +33,31 @@ describe('what is in it, and what happened', () => {
   })
 })
 
+const drawn = (locale: 'en' | 'it', over: Partial<OnePageModel> = {}) =>
+  renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      { locale, messages: messagesFor(locale, [PAGE_NS, 'ds-words', 'record-sections', 'record-picture']) },
+      createElement(OnePageView, { model: { shipment: packed, prefix: '/w/a', stops: 1, note: null, tracking: { number: 'SEED-1', url: null }, expectedAt: null, papers: 'the papers', mayPrint: true, mayChange: true, busy: false, ...over } }),
+    ),
+  )
+
 describe('as it is drawn', () => {
-  const draw = (locale: 'en' | 'it') =>
-    renderToStaticMarkup(
-      createElement(
-        I18nProvider,
-        { locale, messages: messagesFor(locale, [PAGE_NS, 'ds-words', 'record-sections', 'record-picture']) },
-        createElement(OnePageView, { model: { shipment: packed, prefix: '/w/a', stops: 1, note: null, tracking: { number: 'SEED-1', url: null }, expectedAt: null, papers: 'the papers', mayPrint: true, mayChange: true, busy: false } }),
-      ),
-    )
   it('no key shows as words, in both languages; every part leads on', () => {
-    const [en, it] = [draw('en'), draw('it')]
+    const [en, it] = [drawn('en'), drawn('it')]
     for (const words of ['Where it is', '1 paper is missing', 'What is in the boxes', 'Goes to', 'Print all', 'What happened', 'SEED-1', 'the papers']) expect(en).toContain(words)
     for (const words of ['Va a', 'Documenti', 'manca 1 documento']) expect(it).toContain(words)
     expect(en + it).not.toMatch(/\b(steps|boxes|to|papers|events|parts)\.[a-zA-Z]+/)
     expect(en).toContain('?tab=carrier')
+  })
+})
+
+describe('sent on from our warehouse', () => {
+  it('says where it goes now, and from where it went on', () => {
+    const to = { name: 'Demo Riders', line1: 'Made-up Street 4', line2: '', postalCode: '10115', city: 'Berlin', country: 'DE' }
+    const html = drawn('en', { sentOn: { to, from: 'Milan warehouse', at: '2026-12-22T09:00:00.000Z' } })
+    expect(html).toContain('Made-up Street 4, 10115 Berlin, DE')
+    expect(html).toMatch(/Sent on from Milan warehouse on /)
   })
 })
 

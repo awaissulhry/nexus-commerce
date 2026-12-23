@@ -202,6 +202,13 @@ describe('three suits, sent one by one', () => {
       parts.push(sent.body.partId)
     }
     expect((await arrived(parts[0]!, true)).status).toBe(200)
+    // One came, two are on their way: "delivered" of the whole is asked, and the list and the page say that its pieces go by themselves.
+    const all = await post(`/shipping/shipments/${id}/own-transport/events`, { status: 'DELIVERED' })
+    expect([all.status, all.body.error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['override/PIECES_NOT_ARRIVED']])
+    expect(all.body.error.message).toMatch(/^2 packages of its pieces/)
+    expect((await w.office('warehouse', 'GET', '/shipping/shipments?status=SHIPPED&limit=100')).body.shipments.find((row: Json) => row.id === id).leg).toMatchObject({ state: 'SENT_ON', apart: true })
+    const legs = (await w.office('warehouse', 'GET', `/shipping/warehouse-legs?salesOrderId=${w.orders.alpha2}`)).body.legs as Json[]
+    expect(legs.find((leg) => leg.shipmentId === id)).toMatchObject({ gone: 3, goesTo: null })
     expect((await arrived(parts[1]!, true)).status).toBe(200)
     expect(await statusOf(id)).toBe('SHIPPED')
     expect((await arrived(parts[2]!, true)).status).toBe(200)

@@ -12,6 +12,7 @@ import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/s
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedMoney } from '../../../../../../packages/factory-db/seed/money'
@@ -380,7 +381,8 @@ describe('the proforma invoice (LOG-058)', () => {
     expect(row).toEqual({ siteId: null, layout: 'PROFORMA/1', purpose: 'PREPAYMENT' })
     expect((await outbox('shipping.proforma_made', open))[0]!.n).toBe(1)
     // Q2 = A (next round PR-12, D6; the Owner: "the customer's own number on EVERY paper the customer reads"): the PDF (the
-    // customer's: PARTNER) names the order by its PO, else its own "#12" — in its references and its line — never the office's SO-….
+    // customer's: PARTNER) names the order by its PO, else its own "#12" — in its references and its line — never the office's SO-…. Only the bank's
+    // reference keeps the office's number: under "How to pay" the paper asks for the very words of the deposit's page.
     const [order] = await admin<{ number: string; customerRef: string | null; customerSeq: number | null }>(`SELECT number, "customerRef", "customerSeq" FROM "SalesOrder" WHERE id = $1`, [paid.orderId])
     const ownOrder = order!.customerRef?.trim() ? order!.customerRef.trim() : `#${order!.customerSeq}`
     // The PDF as stored (the test's local file store), with its visibility: the customer's paper.
@@ -388,7 +390,9 @@ describe('the proforma invoice (LOG-058)', () => {
     expect(file!.visibility).toEqual(expect.arrayContaining(['PARTNER']))
     const text = pdfFlatText(readFileSync(join(localRoot, file!.storageKey)))
     expect(text).toContain(ownOrder)
-    expect(text).not.toContain(order!.number)
+    const bankWords = depositReference(open, { quote: null, order: order!.number }, 'it')
+    expect(text.split(bankWords)).toHaveLength(2)
+    expect(text.replace(bankWords, '')).not.toContain(order!.number)
     // The office's proforma list keeps the office's name of the record (office-only).
     expect((await ok('owner', 'GET', `/shipping/proformas?recordType=DepositRequest&recordId=${open}`)).label).toBe(order!.number)
   })

@@ -29,7 +29,7 @@ describe('whether the last label of a box is on paper', () => {
 })
 
 describe('whether the label on the box may be an old one', () => {
-  const label = (seconds: number, out: LabelMade['out'], zpl: string | null, says: string | null = null): LabelMade => ({ at: at(seconds), out, zpl, says })
+  const label = (seconds: number, out: LabelMade['out'], zpl: string | null, mark: string | null = null, of: number | null = null): LabelMade => ({ at: at(seconds), out, zpl, says: mark === null ? null : { mark, of } })
   it('an old one came out, the new one is lost: yes, at once; came out too, or made as a PDF: no', () => {
     expect([oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'NO', 'Roma')]), oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'MAYBE', 'Roma')])]).toEqual([true, true])
     expect([oldLabelIsOn([label(90, 'YES', 'Milano'), label(1, 'YES', 'Roma')]), oldLabelIsOn([label(90, 'YES', 'Milano')]), oldLabelIsOn([])]).toEqual([false, false, false])
@@ -41,5 +41,9 @@ describe('whether the label on the box may be an old one', () => {
   })
   it('a PDF is compared by the mark of what it says; one without a mark counts as another', () => {
     expect([oldLabelIsOn([label(90, 'YES', null, 'm1'), label(1, 'NO', 'Roma', 'm1')]), oldLabelIsOn([label(90, 'YES', null, 'm0'), label(1, 'NO', 'Roma', 'm1')]), oldLabelIsOn([label(90, 'YES', null), label(1, 'NO', 'Roma', 'm1')])]).toEqual([false, true, true])
+  })
+  it('"Box 1" and "Box 1 of 3" are the same label; "of 2" and "of 3" are not; two copies on another printer are', () => {
+    const then = (before: number | null, now: number | null) => oldLabelIsOn([label(90, 'YES', 'one', 'm1', before), label(1, 'NO', 'other paper', 'm1', now)])
+    expect([then(null, 3), then(3, 3), then(3, null), then(2, 3)]).toEqual([false, false, false, true])
   })
 })

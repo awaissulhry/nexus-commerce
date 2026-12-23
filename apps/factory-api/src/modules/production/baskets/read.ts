@@ -15,7 +15,7 @@ import { standingTicks } from '@nexus/factory-domain/production/checklists/rules
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { garmentsAt, leftAfterCount } from '@nexus/factory-domain/production/baskets/garments'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
-import { inspectionStateOf } from '../../quality/final/waits-inspection'
+import { inspectionStateOf, isPastQuality, uncheckedOf } from '../../quality/final/waits-inspection'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { CAME_BACK_REASON, standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
@@ -436,8 +436,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
         }
 
   const stands = facts.place.operationId
-  const inspection: BasketView['inspection'] =
-    hidden || stands === null || !facts.finalHeader || (facts.way === null && byId.get(stands)?.workCentreKind !== 'PACKING')
+  // "Take it here" past a Quality step that nobody did: not offered, and said why (./moves.ts). The team leader may still move it.
+  const notForHere =
+    floor !== null && !hidden && here.takeHereOperationId !== null && !holds(actor, PRODUCTION_BASKETS_ROUTE) && isPastQuality(facts.route, here.takeHereOperationId) && !isPastQuality(facts.route, stands) && (await caller.withClient((client) => uncheckedOf(client, workOrderId))).has(bundleId)
+  const inspection: BasketView['inspection'] = notForHere
+    ? 'NOT_CHECKED'
+    : hidden || stands === null || !facts.finalHeader || (facts.way === null && byId.get(stands)?.workCentreKind !== 'PACKING')
       ? null
       : await caller.withClient((client) => inspectionStateOf(client, { workOrder: facts.finalHeader!, bundleId, route: facts.route, operationId: stands, way: facts.way }))
 
@@ -542,7 +546,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     },
     place: { operationId: facts.place.operationId, how: facts.place.how, waitingFirst: facts.own.madeAtPrint && facts.place.how === 'SCANS' && !anyReport && effectiveMoves(facts.moves).length === 0 },
     work,
-    here,
+    here: notForHere ? { ...here, takeHereOperationId: null } : here,
     hold,
     // owr-s5-14 (look/S5.md W-82): the note's words without its "The design changed:" prefix (the yellow note's title says it).
     changedDesign: changed,

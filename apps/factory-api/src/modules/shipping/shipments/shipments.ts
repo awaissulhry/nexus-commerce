@@ -229,6 +229,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): a hold in force, where it goes, its dates
         holds: { where: { releasedAt: null }, select: { id: true }, take: 1 },
         warehouseLeg: { select: { arrivedAt: true, forwardedAt: true, warehouse: { select: { name: true } } } },
+        warehouseParts: { where: { takenBackAt: null }, select: { id: true }, take: 1 },
         shipToAddressId: true,
         deliveredAt: true,
         expectedDeliveryAt: true,
@@ -322,7 +323,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       held: row.holds.length > 0,
       deliveredAt: at(row.deliveredAt),
       expectedDeliveryAt: at(row.expectedDeliveryAt),
-      leg: row.warehouseLeg ? { warehouseName: row.warehouseLeg.warehouse.name, state: legStateOf(row.warehouseLeg), arrivedAt: at(row.warehouseLeg.arrivedAt), forwardedAt: at(row.warehouseLeg.forwardedAt) } : null,
+      leg: row.warehouseLeg ? { warehouseName: row.warehouseLeg.warehouse.name, state: legStateOf(row.warehouseLeg), apart: row.warehouseParts.length > 0, arrivedAt: at(row.warehouseLeg.arrivedAt), forwardedAt: at(row.warehouseLeg.forwardedAt) } : null,
       newLabelsMissing: newLabelView(newLabels.get(row.id) ?? []).missing.map((box) => box.seq),
       deliverDirectly: row.warehouseLeg === null && row.shipToAddressId === null && directOrders.has(row.salesOrderId),
     })),

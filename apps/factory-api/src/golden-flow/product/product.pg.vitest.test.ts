@@ -969,7 +969,8 @@ describe('the W2b-4 golden flow: a style from concept to release with a change o
     sheet = await ok(P.inspector2, 'PUT', `${base}/results`, { version: sheet.inspection.version, results: sample.map((_, n) => ({ checkCode: 'CE_MARK', sampleIndex: n + 1, outcome: 'PASS' })) })
     sheet = await ok(P.inspector2, 'PUT', `${base}/measurements`, { version: sheet.inspection.version, measurements: sample.map((size, n) => ({ checkCode: 'CHEST', size, sampleIndex: n + 1, measured: '58.1' })) })
     sheet = await ok(P.inspector2, 'POST', `${base}/count`, { version: sheet.inspection.version, inspected: sample.length })
-    sheet = await ok(P.inspector2, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: [G.wo2.batchNumber] })
+    // The garment labels are printed after this inspection: it asks for no number of one, and takes none.
+    expect((await ok(P.inspector2, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: [G.wo2.batchNumber] }, 400)).error.issues[0].message).toBe('No garment has a label yet.')
     await stepped(w, P.inspector2)
     const decided = (await ok(P.inspector2, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' })).inspection
     expect(decided.status).toBe('PASSED')

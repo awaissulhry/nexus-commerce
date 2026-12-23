@@ -13,6 +13,8 @@ import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
 import { readColourways, readLines, readMaterials, readRevisionFor, type LineRecord } from './store'
+import { readsLibrary } from '../materials/pick'
+import { contextOf } from '../materials/store'
 
 /**
  * The BOM export (feature PRD-090; design style.bom.lines "Export XLSX / PDF"): one revision's BOM, any status (a
@@ -75,7 +77,9 @@ export async function bomExportFile(caller: CommandCaller, styleId: string, revi
   const { lines, materials } = await caller.withClient(async (client) => {
     const colourwayIds = (await readColourways(client, styleId)).map((colourway) => colourway.id)
     const stored = await readLines(client, revisionId, { sizes: style.sizes, colourwayIds })
-    return { lines: await exportedLines(client, style, stored), materials: (await readMaterials(client, stored.map((line) => line.itemId))).materials }
+    const lines = await exportedLines(client, style, stored)
+    // No supplier for who does not read the library of materials (the factory designer).
+    return { lines: readsLibrary(contextOf(caller), style.companyId) ? lines : lines.map((line) => ({ ...line, supplier: null })), materials: (await readMaterials(client, stored.map((line) => line.itemId))).materials }
   })
   const base = `bom-${style.code}-rev${revision.revision}`
   if (format === 'pdf') {

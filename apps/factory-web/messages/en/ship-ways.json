@@ -80,7 +80,8 @@
     },
     "record": {
       "title": "This shipment goes to our warehouse first: {place}",
-      "transfer": "Goods to our own warehouse travel as a transfer."
+      "transfer": "Goods to our own warehouse travel as a transfer.",
+      "sentOn": "It went on to the customer from our warehouse: {place}"
     },
     "transferWhy": "Goods to our own warehouse travel as a transfer.",
     "done": {
@@ -122,7 +123,11 @@
       "why": {
         "RIGHT": "You may not print there: ask somebody of the warehouse.",
         "PRINTER": "Look at the label printer there."
-      }
+      },
+      "sent_one": "The new label is on its way to the printer there.",
+      "sent_other": "The {count} new labels are on their way to the printer there.",
+      "late_one": "The new label did not come out there. Press “Print the new label” at the shipment: it opens as a PDF.",
+      "late_other": "The new labels did not all come out there. Press “Print the new label” at the shipment: they open as a PDF."
     },
     "takenBy": "Taken by {name}",
     "takenByPlate": "Taken by {name}, {plate}"

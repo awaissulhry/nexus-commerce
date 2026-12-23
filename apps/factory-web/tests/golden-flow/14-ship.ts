@@ -80,7 +80,8 @@ export default defineStage({
     })
 
     const tracking = await flow.step('two carrier labels through the company’s Sendcloud account (FAKE): tracking numbers', async () => {
-      await warehouse.go(`/warehouse/shipments/${shipment.id}`)
+      // The next step of a packed shipment is that it left; the courier's labels are bought on their own part.
+      await warehouse.go(`/warehouse/shipments/${shipment.id}?tab=carrier`)
       await press(page.getByRole('button', { name: 'Buy 2 labels' }).first())
       const form = dialog(page)
       const bought = await answerOf(page, 'POST', /\/labels$/, () => press(form.getByRole('button', { name: 'Buy 2 labels' })))
