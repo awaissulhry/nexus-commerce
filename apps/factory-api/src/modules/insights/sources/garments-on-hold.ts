@@ -8,6 +8,7 @@ import { whoBrought } from '@nexus/factory-domain/inventory/stock-now/on-hold'
 import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { reachesWholeWarehouse } from '../../inventory/ledger/access'
+import { placesWithArea } from '../../inventory/locations-depth/areas'
 import { returnWall } from '../../sales/returns/bar'
 import { capped, SOURCE_LIMIT, type Source } from './common'
 
@@ -23,7 +24,8 @@ const MAX_MOVES = 5000
 export const garmentsOnHold: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const sites = scopeWhere(viewer.actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LocationWhereInput
-    const places = (await db.location.findMany({ where: { AND: [sites, { kind: 'QUARANTINE' }] }, select: { id: true, code: true, companyId: true, siteId: true } })).filter((place) =>
+    // A shelf inside a hold place is one too.
+    const places = (await placesWithArea(db, sites)).filter((place) => place.area.hold &&
       reachesWholeWarehouse(viewer.actor, INVENTORY_STOCK_VIEW, { companyId: place.companyId, siteId: place.siteId }),
     )
     if (places.length === 0) return { kind: 'GARMENT_ON_HOLD', candidates: [], complete: true }
@@ -73,7 +75,7 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
       const place = placeOf.get(row.locationId)!
       const pieces = row.onHand.toNumber()
       // Every return it may be of. One that this reader does not see is not named, and then it is not sure.
-      const { returnLineIds, sure } = came.get(row)!
+      const { returnLineIds, sure, more } = came.get(row)!
       const returns = [...new Set(returnLineIds.flatMap((id) => numbers.get(id) ?? []))]
       return {
         kind: 'GARMENT_ON_HOLD',
@@ -82,7 +84,7 @@ export const garmentsOnHold: Source = async ({ caller, viewer }) =>
         record: { type: 'Item', id: row.itemId, label: names.get(row.itemId) ?? '—' },
         subKey: place.id,
         scope: { companyId: place.companyId, siteId: place.siteId, partyId: null },
-        ...garmentOnHoldWords({ garment: names.get(row.itemId) ?? '—', count: pieces, place: place.code, returns: returns.length > 0 ? returns.join(', ') : null, sure: sure && returnLineIds.every((id) => numbers.has(id)) }),
+        ...garmentOnHoldWords({ garment: names.get(row.itemId) ?? '—', count: pieces, place: place.code, returns: returns.length > 0 ? returns.join(', ') : null, sure: sure && returnLineIds.every((id) => numbers.has(id)), more }),
         due: null,
         since: since(row),
         act: [QUALITY_LOTS_RELEASE],

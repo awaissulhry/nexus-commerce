@@ -29,6 +29,7 @@ import {
 } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
+import { areasOf } from '../../inventory/locations-depth/areas'
 import { defaultPlaceOf, finishedItemFor, finishedPlaces, readSkus, skuKey, standardCostFor, type SkuRow } from '../../inventory/finished/post'
 import { decisionFees } from '../returns-depth/fees'
 import { exchangeProblemsFor } from '../returns-outcomes/exchange'
@@ -170,7 +171,7 @@ async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLoc
   const named = toLocationId ?? (await lastSecondPlace(db, siteId))
   const place = named && isUuid(named) ? await db.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
   if (place && (await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: `${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.` }] }
-  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || !isShelf(place.kind)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
+  if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || !isShelf(place.kind) || (await areasOf(db, [place.id])).get(place.id)?.hold) return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
 

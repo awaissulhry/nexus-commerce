@@ -536,7 +536,8 @@
     "onHold": "È bloccato: va solo in un altro posto per la merce bloccata.",
     "done": "{quantity} {thing} spostati in {to}.",
     "stop": {
-      "HOLD_PLACE": "È bloccato in {from}. In un posto aperto torna a magazzino e tutti possono usarlo."
+      "HOLD_PLACE": "È bloccato in {from}. In un posto aperto torna a magazzino e tutti possono usarlo.",
+      "GOOD_GARMENTS": "Qui stanno i capi buoni, e questo è un capo di protezione che viene da un altro posto. Lì si vende come nuovo."
     },
     "held": {
       "nothing": "Qui non ce n’è.",
@@ -552,7 +553,8 @@
       "SAME_PLACE": "È già lì.",
       "HOLD_ONLY": "È bloccato: finché la Qualità non dice che va bene, va solo in un posto per la merce bloccata.",
       "IN_ROLLS": "È lì in rotoli con la loro etichetta: ogni rotolo si sposta con la sua etichetta.",
-      "HOLD_PLACE": "Lì è bloccato. Solo la Qualità può dire che va bene."
+      "HOLD_PLACE": "Lì è bloccato. Solo la Qualità può dire che va bene.",
+      "GOOD_GARMENTS": "Qui stanno i capi buoni. Solo la Qualità può dire che un capo di protezione di un altro posto è come nuovo."
     }
   },
   "count": {
@@ -641,7 +643,7 @@
       "PART_BACK": "Una parte è già tornata sullo scaffale. Riporta il resto da Prelievi e kit.",
       "SIGNED": "L’inventario dell’anno è firmato: i suoi numeri restano.",
       "WAITS": "È già stato chiesto. Una seconda persona dice sì in Conteggi.",
-      "QUALITY": "Ha messo questa merce in blocco. Solo la Qualità dice che va bene.",
+      "QUALITY": "Solo la Qualità può annullarlo: dice prima se la merce è buona.",
       "MAY_NOT": "Puoi annullarlo da solo solo nei primi minuti. Chiedi a un collega del magazzino.",
       "BEING_COUNTED": "Un altro conteggio ne tiene una parte. Finisci prima quello.",
       "CHANGED": "Qualcosa è stato spostato in questo momento. Premi ancora una volta."

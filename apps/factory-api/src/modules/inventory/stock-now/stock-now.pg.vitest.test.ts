@@ -543,6 +543,101 @@ describe('a finished garment on a hold place', { timeout: 120_000 }, () => {
   })
 })
 
+describe('a protective garment among the good garments', { timeout: 120_000 }, () => {
+  const [JACKET, PLAIN, GOOD, SECOND, DOOR, CAGE_SHELF] = [newId(), newId(), newId(), newId(), newId(), newId()] as [string, string, string, string, string, string]
+  const at = async (locationId: string, itemId = JACKET) => Number((await admin<{ q: string }>(`SELECT coalesce(sum(CASE WHEN "toLocationId" = $2 THEN "baseQuantity" ELSE 0 END) - sum(CASE WHEN "fromLocationId" = $2 THEN "baseQuantity" ELSE 0 END), 0)::text AS q FROM "StockMove" WHERE "itemId" = $1`, [itemId, locationId]))[0]!.q)
+  const move = (from: string, to: string, over: Json = {}) => ({ siteId: A.siteA1, itemId: JACKET, fromLocationId: from, toLocationId: to, quantity: '1', ...over })
+  const word = { override: { reason: 'Never worn, with its label (made-up).', codes: ['GOOD_GARMENTS'] } }
+  const GATE = 'warehouse/GOOD_GARMENTS'
+  let style = ''
+  const put = async (id: string, code: string, kind: string, parentId: string | null = null) => admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, "parentId") VALUES ($1, $2, $3, $4, $5, $5, $6::"LocationKind", $7)`, [id, A.tenant, A.companyA, A.siteA1, code, kind, parentId])
+
+  beforeAll(async () => {
+    // The jacket is the finished item of a SKU of a protective style; the other is an article of its own (no SKU of a product).
+    const [variant] = await admin<{ id: string; style: string }>(`SELECT v.id, s.id AS style FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" WHERE v."tenantId" = $1 AND s."ppeCategory" <> 'NOT_PPE' AND NOT EXISTS (SELECT 1 FROM "Item" i WHERE i."variantId" = v.id) ORDER BY v.sku LIMIT 1`, [A.tenant])
+    style = variant!.style
+    for (const [id, code, of] of [[JACKET, 'SEED-JKT-GOOD', variant!.id], [PLAIN, 'SEED-BELT-GOOD', null]])
+      await past(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', $2::text, 'name', $2::text, 'kind', 'FINISHED', 'variantId', $3::text))).* FROM "Item" i WHERE i.id = $4`, [id, code, of, ZIP])
+    await put(GOOD, 'FG-3', 'FINISHED_GOODS')
+    await put(SECOND, 'SECOND-3', 'BIN')
+    await put(DOOR, 'DOOR-3', 'RECEIVING')
+    await put(CAGE_SHELF, 'QUA-SHELF-1', 'BIN', A.hold)
+  })
+
+  it('from a shelf outside them a hand puts it there only by Quality’s word: a move, a correction, a count, a way back; a garment that protects nobody is not asked', async () => {
+    await adjust(SECOND, '3', { itemId: JACKET })
+    await adjust(SECOND, '1', { itemId: PLAIN })
+    expect((await refused('warehouse', 'POST', '/inventory/transfers', move(SECOND, GOOD), 409)).paths).toContain(GATE)
+    expect((await refused('warehouse', 'POST', '/inventory/now/move', move(SECOND, GOOD), 409)).paths).toContain(GATE)
+    expect((await refused('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: JACKET, locationId: GOOD, direction: 'IN', quantity: '1', note: 'Found (made-up).' }, 409)).paths).toContain(GATE)
+    expect((await refused('warehouse', 'POST', '/inventory/counts', { siteId: A.siteA1, locationId: GOOD, note: 'Made-up.', lines: [{ itemId: JACKET, counted: '1' }] }, 409)).paths).toContain(GATE)
+    await ok('warehouse', 'POST', '/inventory/now/move', { ...move(SECOND, GOOD), itemId: PLAIN })
+    expect([await at(GOOD), await at(GOOD, PLAIN)]).toEqual([0, 1])
+    // The same jacket, if its product protected nobody.
+    const category = async (value: string) => past(`UPDATE "Style" SET "ppeCategory" = $2::"PpeCategory" WHERE id = $1`, [style, value])
+    const [was] = await admin<{ value: string }>(`SELECT "ppeCategory"::text AS value FROM "Style" WHERE id = $1`, [style])
+    await category('NOT_PPE')
+    await back((await ok('warehouse', 'POST', '/inventory/now/move', move(SECOND, GOOD))).actId)
+    await category(was!.value)
+    expect(await at(GOOD)).toBe(0)
+
+    // Quality is asked for the reason, once.
+    expect((await refused('quality', 'POST', '/inventory/now/move', move(SECOND, GOOD), 409)).paths).toEqual(['override/GOOD_GARMENTS'])
+    await ok('quality', 'POST', '/inventory/now/move', { ...move(SECOND, GOOD), ...word })
+    expect(await at(GOOD)).toBe(1)
+
+    // Out of them anybody may; back at once whoever took it, later only Quality. The page says it before the press.
+    const out = await ok('warehouse', 'POST', '/inventory/now/move', move(GOOD, SECOND))
+    const said = async (session: string) => (await ok(session, 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${JACKET}&limit=5`)).acts.find((act: Json) => act.id === out.actId).back
+    expect([await said('warehouse'), await said('second')]).toEqual([{ way: 'PRESS' }, { way: 'NONE', why: 'QUALITY' }])
+    expect((await refused('second', 'POST', `/inventory/moves/${out.actId}/reverse`, { note: 'Made-up.' }, 409)).paths).toContain(GATE)
+    await back(out.actId)
+    expect(await at(GOOD)).toBe(1)
+
+    // A count that finds one more waits for a second person, whatever it is worth; between two good places nobody is asked.
+    const seen = await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${GOOD}`)
+    const lines = (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: line.item.id, itemColourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, hideId: line.hide?.id ?? null, says: line.says, counted: line.item.id === JACKET ? '2' : line.says }))
+    const counted = await call('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: GOOD, lines })
+    expect([counted.statusCode, counted.body]).toEqual([201, expect.stringContaining('SECOND_PERSON')])
+    expect(await at(GOOD)).toBe(1)
+  })
+
+  it('straight from goods-in nobody is asked; as soon as another one lies among them, Quality is', async () => {
+    // Three came with a delivery (planted: the seed has no order of finished garments).
+    const [came] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "itemId" = $1 AND "toLocationId" = $2 AND reason = 'ADJUSTMENT' LIMIT 1`, [JACKET, SECOND])
+    const planted = newId()
+    await past(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $2::text, 'idempotencyKey', $2::text, 'reason', 'RECEIPT', 'toLocationId', $3::text))).* FROM "StockMove" m WHERE m.id = $1`, [came!.id, planted, DOOR])
+    expect(await at(DOOR)).toBe(3)
+    const before = await at(GOOD)
+    await ok('warehouse', 'POST', '/inventory/now/move', move(DOOR, GOOD))
+    expect(await at(GOOD)).toBe(before + 1)
+    await ok('warehouse', 'POST', '/inventory/now/move', move(SECOND, DOOR))
+    expect((await refused('warehouse', 'POST', '/inventory/now/move', move(DOOR, GOOD), 409)).paths).toContain(GATE)
+    await past(`DELETE FROM "StockMove" WHERE id = $1`, [planted])
+  })
+
+  it('a shelf inside a hold place holds what lies on it: the list, the ledger, Today; and no place changes what lies on it', async () => {
+    await adjust(SECOND, '1', { itemId: JACKET })
+    await ok('warehouse', 'POST', '/inventory/now/move', move(SECOND, CAGE_SHELF))
+    await adjust(CAGE_SHELF, '4')
+    expect(rowOf(await list(), JACKET, null, 'NOT_GOOD')).toMatchObject({ there: '1.0000', place: { code: 'QUA-SHELF-1' } })
+    for (const thing of [{}, { itemId: ZIP }]) expect((await refused('warehouse', 'POST', '/inventory/now/move', { ...move(CAGE_SHELF, SECOND, { onHold: true }), ...thing }, 409)).paths).toContain('warehouse/HOLD_PLACE')
+    expect((await refused('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: ZIP, locationId: CAGE_SHELF, direction: 'OUT', quantity: '1', note: 'Made-up.' }, 409)).paths).toContain('warehouse/HOLD_PLACE')
+    const today = ((await ok('quality', 'GET', '/home/today')).items as Json[]).filter((entry) => entry.kind === 'GARMENT_ON_HOLD')
+    expect(today.map((entry) => entry.words.sentence.params.place)).toContain('QUA-SHELF-1')
+    // Within the hold place it moves freely.
+    await ok('warehouse', 'POST', '/inventory/now/move', move(CAGE_SHELF, A.hold, { onHold: true }))
+    await ok('warehouse', 'POST', '/inventory/now/move', move(A.hold, CAGE_SHELF, { onHold: true }))
+    // The shelf is not carried out of the hold place, and no shelf with such garments becomes a good one.
+    const version = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "Location" WHERE id = $1`, [id]))[0]!.version
+    expect((await refused('warehouse', 'POST', `/inventory/locations/${CAGE_SHELF}/move`, { version: await version(CAGE_SHELF), parentId: null }, 409)).paths).toContain('refusal/HOLD_GOODS_THERE')
+    expect((await refused('warehouse', 'POST', `/inventory/locations/${SECOND}/move`, { version: await version(SECOND), parentId: GOOD }, 409)).paths).toContain('refusal/GARMENTS_THERE')
+    expect((await refused('warehouse', 'PATCH', `/inventory/locations/${SECOND}`, { version: await version(SECOND), kind: 'FINISHED_GOODS' }, 409)).paths).toContain('refusal/GARMENTS_THERE')
+    // Taken away again, for the tests that follow.
+    for (const [itemId, quantity] of [[JACKET, '1'], [ZIP, '4']]) await ok('warehouse', 'POST', '/inventory/scraps', { siteId: A.siteA1, itemId, fromLocationId: CAGE_SHELF, quantity, note: 'Made-up.' })
+  })
+})
+
 describe('count', { timeout: 120_000 }, () => {
   const window = (query: string, session = 'warehouse') => ok(session, 'GET', `/inventory/now/count?siteId=${A.siteA1}&${query}`)
   const linesOf = (seen: Json, change: (line: Json) => string = (line) => line.says) => (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: line.item.id, itemColourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, hideId: line.hide?.id ?? null, says: line.says, counted: change(line) }))

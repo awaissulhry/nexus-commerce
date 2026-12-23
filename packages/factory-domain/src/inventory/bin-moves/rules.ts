@@ -57,6 +57,8 @@ export interface PlaceFacts {
   readonly code: string
   readonly kind: string
   readonly status: string
+  /** A hold place, or inside one. Left out: by its own kind. */
+  readonly hold?: boolean
 }
 
 /** A refusal of a move: a stable code (the screens' words) and its sentence. */
@@ -81,7 +83,7 @@ export function toRefusal(hand: InHand, from: PlaceFacts, to: PlaceFacts): MoveR
   if (to.id === from.id) return { code: 'SAME_PLACE', message: `${hand.label} is in ${to.code} already.` }
   if (to.status !== 'ACTIVE') return { code: 'ARCHIVED', message: `${to.code} is archived: nothing goes into it.` }
   const state = qualityOf(hand)
-  if (state !== 'RELEASED' && to.kind !== 'QUARANTINE') {
+  if (state !== 'RELEASED' && !(to.hold ?? to.kind === 'QUARANTINE')) {
     return { code: 'QUARANTINE_ONLY', message: `${hand.label} ${QUALITY_WORDS[state]}: it moves only into a quarantine place until quality releases it.` }
   }
   return null

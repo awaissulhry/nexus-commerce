@@ -1,10 +1,11 @@
 import type { ItemKind, LocationBlockReason, LocationKind, StockMoveReason } from '@nexus/factory-db'
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
+import type { PlaceArea } from '@nexus/factory-domain/inventory/locations-depth/areas'
 import { holdRefusal } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import { databaseWarehouseRefusal, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
+import { GOOD_GARMENTS, goodGarmentsAloneWords, goodGarmentsWords, HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockToday, dayOf } from './places'
 
 /**
@@ -26,6 +27,9 @@ import { blockToday, dayOf } from './places'
  *            (`said`). From one hold place to another, scrapped, sent back to its supplier and a delivery taken back pass as ever. A lot is held by its own state. A finished
  *            garment is held by its own rules (its inspection, its return, its shipment move it); but moved, corrected or
  *            counted away from a hold place by hand (`byHand`), it asks like a material: a garment there was put there for a reason.
+ *   good     a protective garment that a hand puts into the finished goods from a place outside them (a move, a scan, a correction, a count, a
+ *            way back) asks Quality's word (GOOD_GARMENTS): only the place tells a used one from a new one. What the garment's own act brings
+ *            there (its release, its return, its shipment) and what comes from goods-in (`clean`) does not ask.
  */
 
 interface MovePlaces {
@@ -38,8 +42,9 @@ interface MovePlaces {
 }
 
 interface PlaceFacts {
-  readonly items: ReadonlyMap<string, { readonly code: string; readonly kind: ItemKind }>
-  readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
+  readonly items: ReadonlyMap<string, { readonly code: string; readonly kind: ItemKind; /** A finished garment of a protective product. */ readonly protective?: boolean }>
+  /** `hold` / `finished`: by where the place stands (./areas). */
+  readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly hold: boolean; readonly finished: boolean; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
 }
 
 /**
@@ -52,15 +57,19 @@ export type ByHand = boolean | { readonly secondYes: boolean }
 const TAKES_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT'])
 const BACK_OFF: ReadonlySet<StockMoveReason> = new Set(['ADJUSTMENT', 'COUNT', 'TRANSFER', 'RETURN'])
 /** Taking this move back takes goods without a lot off a hold place (the same rule as the ledger's, for a page that says it before the press). */
-export const backTakesOffHold = (move: { readonly reason: StockMoveReason; readonly lotId: string | null; readonly fromKind: string | null; readonly toKind: string | null }): boolean =>
-  BACK_OFF.has(move.reason) && move.lotId === null && move.toKind === 'QUARANTINE' && move.fromKind !== 'QUARANTINE'
+export const backTakesOffHold = (move: { readonly reason: StockMoveReason; readonly lotId: string | null; readonly from: PlaceArea | null; readonly to: PlaceArea | null }): boolean =>
+  BACK_OFF.has(move.reason) && move.lotId === null && move.to?.hold === true && move.from?.hold !== true
+/** Taking this move back puts a protective garment among the good ones again: it asks as a move by hand does. */
+export const backMakesGood = (move: { readonly protective: boolean; readonly from: PlaceArea | null; readonly to: PlaceArea | null }): boolean =>
+  move.protective && move.from?.finished === true && move.to?.finished !== true
 
 /**
  * `passable` / `good`: a blocked place, a transfer off a hold place, passed with a reason by who may. `said`: the word that takes goods
  * without a lot off their hold place by a correction, a count or a way back was said: Quality's, a second person's, or the one who put them there takes it back at once.
  * `byHand`: a person moves or counts the goods, no act of their own does; or a decision of a quality report does (`secondYes`: a second person approved it).
+ * `clean`: the goods never were anywhere but at goods-in: nobody is asked before they go among the good garments.
  */
-export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false, said: (index: number) => boolean = () => false, byHand: ByHand = false): CheckResult[] {
+export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false, said: (index: number) => boolean = () => false, byHand: ByHand = false, clean: (index: number) => boolean = () => false): CheckResult[] {
   const holds: Issue[] = []
   moves.forEach((move, index) => {
     const item = facts.items.get(move.itemId)
@@ -81,7 +90,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     if (!off && (move.reversalOfId || (move.reason !== 'ISSUE' && move.reason !== 'TRANSFER'))) continue
     const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
     const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
-    if (from?.kind !== 'QUARANTINE' || into?.kind === 'QUARANTINE') continue
+    if (!from?.hold || into?.hold) continue
     if (garment && (byHand === false || (byHand !== true && (byHand.secondYes || said(index))))) continue
     if (off && said(index)) continue
     const words = off ? holdPlaceAloneWords(from.code) : holdPlaceWords(from.code)
@@ -90,6 +99,21 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
       continue
     }
     throw new DomainError('conflict', words, [{ path: `warehouse/${HOLD_PLACE}`, message: words }])
+  }
+  for (const [index, move] of moves.entries()) {
+    if (byHand === false || !facts.items.get(move.itemId)?.protective) continue
+    const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
+    const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
+    // Off a hold place it was asked above: one question for one move.
+    if (!into?.finished || from?.finished || from?.hold || clean(index)) continue
+    const plain = !move.reversalOfId && move.reason === 'TRANSFER'
+    if (plain && good(index)) {
+      warnings.push({ code: GOOD_GARMENTS, words: goodGarmentsWords(into.code), overridable: true })
+      continue
+    }
+    if (!plain && said(index)) continue
+    const words = plain ? goodGarmentsWords(into.code) : goodGarmentsAloneWords(into.code)
+    throw new DomainError('conflict', words, [{ path: `warehouse/${GOOD_GARMENTS}`, message: words }])
   }
   for (const [index, move] of moves.entries()) {
     if (move.reason === 'COUNT') continue

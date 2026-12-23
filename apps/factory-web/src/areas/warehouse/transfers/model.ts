@@ -370,13 +370,15 @@ export function refusalCode(error: unknown): string | null {
   for (const issue of error.issues) {
     const path = issuePath(issue)
     if (path.startsWith('refusal/')) return path.slice('refusal/'.length)
+    // The ledger's own no: a protective garment from another place among the good garments.
+    if (path === 'warehouse/GOOD_GARMENTS') return 'GOOD_GARMENTS'
   }
   return null
 }
 
 export const KNOWN_REFUSALS: readonly string[] = TRANSFER_REFUSALS
 
-export const refusalPhrase = (code: string | null | undefined): Phrase => (code && KNOWN_REFUSALS.includes(code) ? { key: `refusal.${code}` } : { key: 'problem.refused' })
+export const refusalPhrase = (code: string | null | undefined): Phrase => (code === 'GOOD_GARMENTS' ? { key: 'problem.goodGarments' } : code && KNOWN_REFUSALS.includes(code) ? { key: `refusal.${code}` } : { key: 'problem.refused' })
 
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.unavailable'

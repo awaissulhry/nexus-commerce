@@ -11,6 +11,8 @@
     "notEnough": "Quella giacenza non c’è più: la giacenza non scende mai sotto zero. Rileggi i numeri.",
     "holdPlace": "Lì è bloccato. Una persona da sola non lo toglie: può farlo la Qualità, oppure si conta il posto e una seconda persona dice sì.",
     "holdGoodsThere": "Lì c’è merce bloccata senza lotto: come scaffale sarebbe subito tutta libera. Prima la Qualità dice che cos’è, oppure va in un altro posto di blocco.",
+    "goodGarments": "Qui stanno i capi buoni. Una persona da sola non aggiunge un capo di protezione: può farlo la Qualità, oppure si conta il posto e una seconda persona dice sì.",
+    "garmentsThere": "Lì ci sono capi di protezione: come posto per i capi buoni sarebbero subito tutti nuovi. Prima spostali; la Qualità dice quali sono come nuovi.",
     "notNow": "Non si può fare nello stato attuale.",
     "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
     "slowDown": "Troppi tentativi insieme. Attendi un momento e riprova.",
@@ -20,7 +22,8 @@
   },
   "override": {
     "LOCATION_BLOCKED": "Un posto di questo spostamento è bloccato (danni, una pulizia o un altro motivo che non sia una conta): la merce entra o esce solo con un motivo.",
-    "HOLD_PLACE": "È in un posto per la merce bloccata e non ha un suo lotto. In un posto aperto torna a magazzino e tutti possono usarlo: solo con un motivo."
+    "HOLD_PLACE": "È in un posto per la merce bloccata e non ha un suo lotto. In un posto aperto torna a magazzino e tutti possono usarlo: solo con un motivo.",
+    "GOOD_GARMENTS": "Qui stanno i capi buoni, e questo è un capo di protezione che viene da un altro posto. Lì si vende come nuovo."
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
