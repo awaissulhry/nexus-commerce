@@ -73,7 +73,7 @@ describe('SH-1 one list over both records', () => {
     // `late`: late by the one rule of Sales; null: it is not.
     // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
     // `waitsFor`: whose yes a waiting order waits for (who manages it); `measuresToReview`: the reader looks at the rider's measures.
-    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
@@ -313,6 +313,13 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     const page = await sheet('sales', '?limit=100')
     const order = rowOf(page, w.ids.so2)
     expect(order, 'SEED-SO-0002 is listed').toBeDefined()
+    // Only some of its pieces left: the row says how many of how many, so nobody reads it as done.
+    const [stored] = await w.admin<{ status: string; total: number }>(`SELECT o.status::text AS status, (SELECT sum(l.quantity)::int FROM "SalesOrderLine" l WHERE l."orderId" = o.id AND l.kind <> 'FEE') AS total FROM "SalesOrder" o WHERE o.id = $1`, [w.ids.so2])
+    expect(stored!.status).toBe('PARTLY_SHIPPED')
+    expect(order!.partly).toEqual({ shipped: expect.any(Number), of: stored!.total })
+    expect(order!.partly.shipped).toBeGreaterThan(0)
+    expect(order!.partly.shipped).toBeLessThan(stored!.total)
+    expect(page.rows.filter((row) => row.kind === 'REQUEST').every((row) => row.partly === null)).toBe(true)
     expect(lineOf(order, F.blk)!.place).toEqual({ departmentNo: expected!.departmentNo, problem: true })
     expect((order!.departments as Json[]).map((step) => step.no)).toContain(expected!.departmentNo)
     if (F.red) expect(lineOf(order, F.red)!.place).toBeNull()

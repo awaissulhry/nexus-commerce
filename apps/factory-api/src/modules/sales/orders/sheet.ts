@@ -361,6 +361,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         beingPacked: facts.beingPacked,
+        partly: facts.partly,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
@@ -413,6 +414,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       byHand: null, // N16: a Draft or Sent order has no step by hand
       factStatus: null,
       beingPacked: false, // nothing of it is made yet
+      partly: null,
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
@@ -470,6 +472,8 @@ interface OrderFacts {
   /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
   readonly factsLife: OrderLife | null
   readonly beingPacked: boolean
+  /** Some of its pieces left, the others are still here. */
+  readonly partly: { readonly shipped: number; readonly of: number } | null
   readonly printed: boolean
   readonly pieces: number
   readonly label: 'RECEIVED' | 'WAITS' | null
@@ -539,7 +543,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     }
     // N16: the life SHOWN — a standing hand step's own word — and the facts' life beside it.
     const hand = handStepOf(row.status as SalesOrderStatus, standing.get(row.id))
-    const factsLifeOf = orderLifeOf({ order: lifeFacts }).life
+    const factsSaid = orderLifeOf({ order: lifeFacts })
+    const factsLifeOf = factsSaid.life
     const life = hand ? orderLifeOf({ order: { ...lifeFacts, handStep: hand } }).life : factsLifeOf
     const ownChanges: OpenChange[] = changes
       .filter((change) => change.orderId === row.id)
@@ -556,6 +561,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       life,
       factsLife: hand ? factsLifeOf : null,
       beingPacked: packing.has(row.id),
+      partly: !hand && factsSaid.note?.kind === 'PARTLY_SHIPPED' ? { shipped: factsSaid.note.shipped, of: factsSaid.note.total } : null,
       printed: printed.has(row.id),
       pieces,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',

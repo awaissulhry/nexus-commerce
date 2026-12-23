@@ -107,6 +107,7 @@ export const PROBLEM_WORD_CODES = [
   // Said by the server in both languages (`said`); these stand in when it does not.
   'SEVERAL_TO_MEASURE',
   'SEVERAL_SHEETS',
+  'CERTIFICATE_LATER',
   'CUSTOMER_ASKS',
   'OLD_VERSION',
   'REST_WITHOUT_YES',

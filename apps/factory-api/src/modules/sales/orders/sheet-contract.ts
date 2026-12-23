@@ -100,6 +100,8 @@ const sheetRow = output({
   byHand: output({ factsLife: life }).nullable().default(null),
   /** ORDER only: quality released every piece and a basket is still being packed ("Checked, being packed", not yet "Ready to ship"). */
   beingPacked: z.boolean().default(false),
+  /** ORDER only: some of its pieces left and the others are still here ("Shipped 3 of 7", never "Shipped" alone); null: all, or none. */
+  partly: output({ shipped: z.number().int(), of: z.number().int() }).nullable().default(null),
   /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),

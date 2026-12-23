@@ -517,11 +517,11 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
       const roster = await ok('sales', 'POST', `/sales/order-requests/${draft.id}/lines/${draft.lineId}/people`, { version: draft.version, people })
       return { ...draft, version: roster.request.version, files }
     }
-    async function confirmed(draft: { id: string; version: number }, map?: Json[]): Promise<{ orderId: string; warnings: string[] }> {
+    async function confirmed(draft: { id: string; version: number }, map?: Json[], waits: readonly string[] = []): Promise<{ orderId: string; warnings: string[] }> {
       const body = { version: draft.version, as: 'ORDER', ...(map ? { map } : {}) }
       const asked = await call('sales', 'POST', confirmOf(draft.id), body)
       const codes = asked.statusCode === 200 ? [] : (asked.json().error.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
-      expect(codes, 'who has a sheet waits for no size').not.toContain('SIZES_TO_FOLLOW')
+      expect(codes.includes('SIZES_TO_FOLLOW'), 'who has a sheet waits for no size').toBe(waits.includes('SIZES_TO_FOLLOW'))
       const answer = asked.statusCode === 200 ? asked.json() : await ok('sales', 'POST', confirmOf(draft.id), { ...body, override: { reason: REASON, codes } })
       return { orderId: answer.made.salesOrderId, warnings: (answer.made.warnings as { en: string }[]).map((words) => words.en) }
     }
@@ -586,6 +586,20 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect(await codes()).toEqual(['SEVERAL_TO_MEASURE'])
         const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
         await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version: await versionOf(orderId), ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}), override: { reason: REASON, codes: [...preview.overrideCodes, 'SEVERAL_TO_MEASURE'] } }, 409)
+      }))
+
+    it('a line that waits for its sizes is left out of the print; what its product lacks by law is said now, and stops nothing', () =>
+      inSizes(async () => {
+        const { orderId } = await confirmed(await draftWith({ kind: 'DESCRIBED', description: 'Made-up jackets, sizes later', styleId: G.style, colourwayId: G.black, quantity: 2 }), undefined, ['SIZES_TO_FOLLOW'])
+        const said = async () => ((await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).filter((problem) => ['SIZES_TO_FOLLOW', 'CERTIFICATE_LATER'].includes(problem.code))
+        expect((await said()).map((problem) => problem.code)).toEqual(['SIZES_TO_FOLLOW'])
+        const covers = (await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])).map((row) => row.id)
+        await force(`UPDATE "CertificateCoverage" SET status = 'ARCHIVED' WHERE id = ANY($1::uuid[])`, [covers])
+        try {
+          expect(await said()).toMatchObject([{ code: 'SIZES_TO_FOLLOW' }, { code: 'CERTIFICATE_LATER', class: 'WARN', product: { id: G.style }, said: { it: expect.stringContaining('certificato valido') } }])
+        } finally {
+          await force(`UPDATE "CertificateCoverage" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [covers])
+        }
       }))
 
     it('THE NET holds every page that is printed: a work order released by hand before the print; a page of measures printed again', () =>
