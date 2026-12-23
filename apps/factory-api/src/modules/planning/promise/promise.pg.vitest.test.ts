@@ -283,6 +283,24 @@ describe("an order line's promise per size (PLN-171, PLN-179)", { timeout: 180_0
     await refused('viewer', 'GET', `/planning/promise/order-lines/${A.so2Blk}`, undefined, 403)
   })
 
+  it('a made-to-measure line is promised when the certificate covers made to measure, whatever sizes it names; else not', async () => {
+    const fixture = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+    const [line] = await admin<{ quantity: number; size: string | null }>('SELECT quantity, "baseSize" AS size FROM "SalesOrderLine" WHERE id = $1', [A.so2Blk])
+    const covers = await admin<{ id: string; sizes: string[]; allows: boolean }>('SELECT id, sizes, "allowsMadeToMeasure" AS allows FROM "CertificateCoverage" WHERE "styleId" = $1', [A.jkt02])
+    const states = async (sizes: string, toMeasure: boolean) => {
+      await fixture(`UPDATE "CertificateCoverage" SET sizes = '${sizes}', "allowsMadeToMeasure" = ${toMeasure} WHERE "styleId" = '${A.jkt02}'`)
+      return ((await ok('reader', 'GET', `/planning/promise/order-lines/${A.so2Blk}`)).sizes as Json[]).map((entry) => entry.state === 'NOT_CERTIFIED')
+    }
+    try {
+      await fixture(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = '52', quantity = 1 WHERE id = '${A.so2Blk}'`)
+      expect(await states('{50}', true)).toEqual([false])
+      expect(await states('{}', false)).toEqual([true])
+    } finally {
+      await fixture(`UPDATE "SalesOrderLine" SET kind = 'SIZE_GRID', "measurementProfileId" = NULL, "baseSize" = ${line!.size === null ? 'NULL' : `'${line!.size}'`}, quantity = ${line!.quantity} WHERE id = '${A.so2Blk}'`)
+      for (const cover of covers) await fixture(`UPDATE "CertificateCoverage" SET sizes = '{${cover.sizes.join(',')}}', "allowsMadeToMeasure" = ${cover.allows} WHERE id = '${cover.id}'`)
+    }
+  })
+
   it('records sizes apart: the typed date becomes the FIRST, a size on another day a RE_PROMISE; once only; only certified sizes', async () => {
     const before = await ok('planner', 'GET', `/planning/promise/order-lines/${A.so2Blk}`)
     const typed = before.order.promiseDate as string

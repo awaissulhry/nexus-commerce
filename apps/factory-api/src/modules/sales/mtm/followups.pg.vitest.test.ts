@@ -239,6 +239,25 @@ describe('a W1 work order takes a made-to-measure unit (XF1:01)', { timeout: SLO
     await switchMtm(true)
     unitWorkOrder = (await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: unitLine }] }, 201)).workOrder.id
   })
+
+  it('released by hand it says the same as the print: the start size nobody wrote, the measures that were not compared', async () => {
+    const size = (await one<{ size: string | null }>(`SELECT "baseSize" AS size FROM "SalesOrderLine" WHERE id = $1`, [unitLine])).size
+    await force(`UPDATE "SalesOrderLine" SET "baseSize" = NULL WHERE id = $1`, [unitLine])
+    // Its product is in use: the release would stop at its version before it asks anything else.
+    const revision = (await one<{ id: string }>(`SELECT r.id FROM "StyleRevision" r JOIN "SalesOrderLine" l ON l."styleId" = r."styleId" WHERE l.id = $1 ORDER BY (r.status = 'RELEASED') DESC, r.revision DESC LIMIT 1`, [unitLine])).id
+    const { version } = (await ok('owner', 'GET', `/production/work-orders/${unitWorkOrder}`)).workOrder
+    await ok('owner', 'PATCH', `/production/work-orders/${unitWorkOrder}`, { version, styleRevisionId: revision })
+    // Its record says no height, and the sizes name one.
+    await force(`UPDATE "MeasurementProfile" SET measurements = measurements - 'height' WHERE id = $1`, [rev1])
+    try {
+      const asked = await no('owner', 'POST', `/production/work-orders/${unitWorkOrder}/release`, { materialOverride: { reason: 'Made-up: it comes tomorrow' } }, 409)
+      const said = (asked.issues as Json[]).map((issue) => `${issue.path}: ${issue.message}`).join('\n')
+      expect(said).toContain('override/NO_START_SIZE: Line 10: no start size is written.')
+      expect(said).toContain('override/MEASURES_NOT_COMPARED: Line 10: not compared with the certificate: height.')
+    } finally {
+      await force(`UPDATE "SalesOrderLine" SET "baseSize" = $2 WHERE id = $1`, [unitLine, size])
+    }
+  })
 })
 
 describe('an amendment takes the made-to-measure unit (XF1:01)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
