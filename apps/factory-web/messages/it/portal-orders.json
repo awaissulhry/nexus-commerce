@@ -788,6 +788,8 @@
     "yourPrice": "Il vostro prezzo",
     "yourAmount": "Il vostro importo",
     "yourTotal": "Il vostro totale",
+    "yourTotalPart": "Il vostro totale finora",
+    "partAgree": "I prezzi coincidono sulle righe con il vostro prezzo",
     "check": "Verifica",
     "difference": "Differenza",
     "agree": "I prezzi coincidono",

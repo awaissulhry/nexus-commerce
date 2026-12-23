@@ -306,10 +306,11 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // B-OP-044 (order page N6): a shared shipment is on every order it carries.
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
     const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
-    const promiseDate = dayOrNull(order.promiseDate)
-    const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+    // A day the factory did not say yes to is no promise: it is not sent.
+    const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
+    const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
     return {
-      sortKey: promiseDate ?? '9999-12-31',
+      sortKey: dayOrNull(order.promiseDate) ?? '9999-12-31',
       styles: lines.map((line) => line.styleId),
       // fix-portal-numbers-1 (B-TH-303, plan §0.5): the office's number is only matched (it is printed on the order confirmation)
       // and sorts; the row answers the customer's own number (`yourNumber`) and never the office's series (as the sheet, B-TH-061).
@@ -551,8 +552,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const at = tenant.history.reached.get(key)
     return at ? businessDate(at) : null
   }
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  // A day the factory did not say yes to is no promise: it is not sent.
+  const promiseDate = status === 'REQUESTED' ? null : dayOrNull(order.promiseDate)
+  const originalPromiseDate = status === 'REQUESTED' ? null : dayOrNull(order.originalPromiseDate)
   const milestones = milestonesOf({
     status,
     requestedOn: read.sent ? businessDate(read.sent) : dayOf(order.orderDate),
@@ -609,7 +611,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       netAmount: asMoney('price', line.netAmount),
       vatAmount: asMoney('price', line.vatAmount),
       requestedDate: dayOrNull(line.requestedDate),
-      promiseDate: dayOrNull(line.promiseDate),
+      promiseDate: status === 'REQUESTED' ? null : dayOrNull(line.promiseDate),
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       takenOut: line.takenOut, // s2-lines-tabs (R6)
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),

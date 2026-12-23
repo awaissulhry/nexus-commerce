@@ -17,6 +17,7 @@ import {
   PRICE_MATCHES,
   priceBodyOf,
   priceCardOf,
+  yourTotalOf,
   priceCheckAccessOf,
   priceDraftOf,
   priceDraftProblems,
@@ -95,12 +96,24 @@ describe('F-CP-143 — the portal order’s price check by role', () => {
     expect(t('en')('prices.none')).toBe('Prices are not part of your access.')
   })
 
+  it('some lines priced: the total is of those lines, said as a part, and never “you have not given your price yet”', () => {
+    const none = { ...alphaCheck().total, priceMatch: 'NO_BRAND_PRICE' as const, brandPrice: null, priceDiff: null, priceNotEqualLines: 0, priceMissingLines: 1 }
+    const lines = alphaCheck().lines.map((line, index) => ({ ...line, brandAmount: index === 0 ? null : 10_000 }))
+    expect(yourTotalOf({ total: none, lines })).toEqual({ amount: 10_000 * (lines.length - 1), part: true })
+    expect(priceCardOf({ total: none, lines }).key).toBe('priceCheck.partAgree')
+    const nothing = lines.map((line) => ({ ...line, brandAmount: null }))
+    expect(yourTotalOf({ total: none, lines: nothing })).toBeNull()
+    expect(priceCardOf({ total: none, lines: nothing }).key).toBe('priceCheck.none')
+    expect(yourTotalOf({ total: { ...none, brandPrice: 5_000 }, lines })).toEqual({ amount: 5_000, part: false })
+    expect([t('en')('priceCheck.yourTotalPart'), t('it')('priceCheck.yourTotalPart')]).toEqual(['Your total so far', 'Il vostro totale finora'])
+  })
+
   it('the card’s words: agree · differ on {count} lines — change your price (you can add a note), never “write to us” · not given yet', () => {
     expect(priceCardOf(alphaCheck())).toEqual({ key: 'priceCheck.differ', tone: 'danger', count: 2, missing: 0 })
     expect(t('en')('priceCheck.differ', { count: 2 })).toBe('Our prices differ on 2 lines: change your price (you can add a note)')
     expect(t('it')('priceCheck.differ', { count: 2 })).toBe('I prezzi non coincidono su 2 righe: cambiate il vostro prezzo (potete aggiungere una nota)')
     expect(priceCardOf(alphaCheck({ total: { ...alphaCheck().total, priceMatch: 'EQUAL', priceDiff: 0, priceNotEqualLines: 0 } })).key).toBe('priceCheck.agree')
-    expect(priceCardOf(alphaCheck({ total: { ...alphaCheck().total, priceMatch: 'NO_BRAND_PRICE', brandPrice: null, priceDiff: null, priceNotEqualLines: 0, priceMissingLines: 3 } }))).toEqual({ key: 'priceCheck.none', tone: 'neutral', missing: 3 })
+    expect(priceCardOf(alphaCheck({ lines: alphaCheck().lines.map((line) => ({ ...line, brandAmount: null })), total: { ...alphaCheck().total, priceMatch: 'NO_BRAND_PRICE', brandPrice: null, priceDiff: null, priceNotEqualLines: 0, priceMissingLines: 3 } }))).toEqual({ key: 'priceCheck.none', tone: 'neutral', missing: 3 })
     expect(priceCardOf(alphaCheck({ total: { ...alphaCheck().total, priceNotEqualLines: 0 } })).key).toBe('priceCheck.differTotal')
     expect(t('en')('priceCheck.agree')).toBe('Our prices agree')
     expect(t('en')('priceCheck.none')).toBe('You have not given your price yet')

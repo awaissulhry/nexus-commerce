@@ -227,7 +227,7 @@ interface CaseInput {
 function shellOf(locale: Locale, input: CaseInput, page: SamplesViewModel | null): PortalShellViewModel {
   const t = words(locale)
   const can = input.can ?? BUYER
-  const waiting = page?.waiting?.length ?? 0
+  const waiting = page?.mayDecide ? (page.waiting?.length ?? 0) : 0
   return {
     brand: { name: 'Pelletteria Esempio', logoUrl: null, logoDarkUrl: null, accent: '#7a1f3d' },
     companyName: 'Pelletteria Esempio',
@@ -257,6 +257,7 @@ function pageOf(locale: Locale, input: CaseInput): SamplesViewModel {
     now: NOW,
     prefix: PREFIX,
     waiting: can('portal.approvals.view') ? waitingIn(locale) : null,
+    mayDecide: can('portal.approve'),
     styles: STYLES,
     rounds: ROUNDS,
     roundsTotal: ROUNDS.length,

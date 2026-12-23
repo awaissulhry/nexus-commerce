@@ -43,6 +43,8 @@ export interface SamplesViewModel {
   prefix: string
   /** Null: the person's role does not read approvals (one line says so, naming the admins). */
   waiting: readonly WaitingRead[] | null
+  /** The person may answer (default). False: a colleague's yes is waited for, and they may look. */
+  mayDecide?: boolean
   styles: readonly StyleRead[]
   /** The rounds shown (one style's when `styleFilter`). */
   rounds: readonly RoundRead[]
@@ -144,25 +146,30 @@ function WaitingSection({ model, actions }: { model: SamplesViewModel; actions?:
   const ds = useDsWords()
   const rows = model.waiting
   const queue = (rows ?? []).map((row) => row.requestId)
+  const mine = model.mayDecide ?? true
   const groups: ActionGroup[] = rows
     ? [
         {
           id: 'samples',
-          label: t('waiting.group'),
+          label: t(mine ? 'waiting.group' : 'waiting.look.group'),
           items: rows.map((row) => ({
             id: row.requestId,
-            title: t('waiting.rowTitle', { what: decisionWhat(row, t, locale) }),
-            record: <span className="fw-psmp-record">{row.style ? t('waiting.style', { code: row.style.code, name: row.style.name }) : row.label[locale]}</span>,
+            title: mine ? t('waiting.rowTitle', { what: decisionWhat(row, t, locale) }) : decisionWhat(row, t, locale),
+            record: (
+              <span className="fw-psmp-record">
+                {[row.style ? t('waiting.style', { code: row.style.code, name: row.style.name }) : row.label[locale], row.round?.order?.[locale]].filter(Boolean).join(' · ')}
+              </span>
+            ),
             meta: row.receivedAt ? t('waiting.received', { date: day(row.receivedAt) }) : t('waiting.asked', { date: day(row.askedAt) }),
             due: { at: row.dueAt, state: dueStateOf(row.dueAt, model.now), text: day(row.dueAt) },
-            verb: { label: t('waiting.decide'), kind: 'dialog' as const, onRun: () => actions?.onDecide?.(row.requestId, queue) },
+            verb: { label: t(mine ? 'waiting.decide' : 'waiting.look.open'), kind: 'dialog' as const, onRun: () => actions?.onDecide?.(row.requestId, queue) },
           })),
         },
       ]
     : []
   return (
     <section className="fw-psmp-section" aria-labelledby="fw-psmp-waiting">
-      <SectionHead id="fw-psmp-waiting" title={t('waiting.title')} hint={t('waiting.hint')} icon={<ClipboardCheck size={18} />} />
+      <SectionHead id="fw-psmp-waiting" title={t(mine ? 'waiting.title' : 'waiting.look.title')} hint={t(mine ? 'waiting.hint' : 'waiting.look.hint')} icon={<ClipboardCheck size={18} />} />
       {model.state === 'loading' ? (
         <Loading slow={model.slow} label={t('state.loading')} />
       ) : model.state === 'error' ? null : rows === null ? (
@@ -170,7 +177,7 @@ function WaitingSection({ model, actions }: { model: SamplesViewModel; actions?:
           <Lock size={14} aria-hidden /> {model.admins.length > 0 ? t('waiting.noAccessAsk', { admins: model.admins.join(', ') }) : t('waiting.noAccess')}
         </p>
       ) : (
-        <ActionList groups={groups} headingLevel={3} sort={false} empty={t('waiting.empty')} labels={ds.actionList} countdownLabels={ds.countdown} now={model.now} />
+        <ActionList groups={groups} headingLevel={3} sort={false} empty={t('waiting.empty')} labels={mine ? ds.actionList : { ...ds.actionList, groupCount: (count) => String(count) }} countdownLabels={ds.countdown} now={model.now} />
       )}
     </section>
   )
@@ -206,7 +213,7 @@ function ProjectsSection({ rows }: { rows: readonly ProjectBlockRow[] }) {
 
 // ── Your styles in development ────────────────────────────────────────────────────────────────────────────────────────
 function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: SamplesViewActions }) {
-  const { t, locale, day } = useSamplesWords()
+  const { t, day } = useSamplesWords()
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   const discussOn = model.discuss ?? false // B-TH-073

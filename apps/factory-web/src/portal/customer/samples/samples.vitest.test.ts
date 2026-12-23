@@ -132,6 +132,17 @@ describe('the rows and the band', () => {
     expect(samplesBandOf({ t, asOf: null, waiting: 0, onDecideFirst: () => undefined, held: null }).actions).toEqual([])
   })
 
+  it('who may only look is not asked to decide: a colleague is, and the row opens to look; the order stands beside the round', () => {
+    const draw = (id: string) => {
+      const entry = designScreen.cases.find((one) => one.id === id)!
+      return renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
+    }
+    const [buyer, viewer] = [draw('buyer'), draw('viewer')]
+    for (const text of ['In attesa della vostra decisione', 'Decidi', 'Il vostro ordine 1']) expect(buyer).toContain(text)
+    for (const text of ['Aspettano il sì di un collega', 'Guarda']) expect(viewer).toContain(text)
+    for (const text of ['Decidi', 'Decidete', 'da fare']) expect(viewer).not.toContain(text)
+  })
+
   it('has words for every status, stage and tech pack state in both languages', () => {
     for (const locale of ['it', 'en'] as const) {
       const tr = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
