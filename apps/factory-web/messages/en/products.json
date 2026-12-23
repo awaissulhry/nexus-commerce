@@ -54,6 +54,7 @@
       "CATEGORY_III": "Certificate and production checks by the notified body."
     },
     "short": {
+      "NOT_SAID": "Not said yet",
       "NOT_PPE": "Not PPE",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",

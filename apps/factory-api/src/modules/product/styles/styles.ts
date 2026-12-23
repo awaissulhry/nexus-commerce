@@ -353,6 +353,8 @@ const SIZES_FROZEN = 'Its version is released: how the product is sized is froze
  * range moves the SKUs: sizes added get theirs (or their archived ones back), sizes taken out have theirs archived,
  * never deleted (PRD-022).
  */
+const PROTECTION_FIELDS: ReadonlySet<string> = new Set(['protectionSaid', 'ppeCategory', 'ppeStandard', 'ppeClass'])
+
 export async function updateStyle(caller: CommandCaller, styleId: string, body: UpdateStyleBody, idempotencyKey?: string): Promise<StyleView> {
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
@@ -386,10 +388,13 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const frozenSizes = newest !== null && newest !== 'DRAFT'
       // B-W2b-221: the edit rule of the style's lifecycle state (its words, or its spec), and the database's style rules in words.
       // owr-s4-eb (BLOCKS.md E12): its CHANGE_ORDER / BLOCKED stops pass with the frozen sizes in ONE pass of the kit.
-      const rule = await editRuleCheck(tx, styleId, editKindOfFields(changed))
+      // The answer to "does it protect its rider?" changes nothing that somebody had said: it needs no change order.
+      const answers = !current.protectionSaid && changed.includes('protectionSaid') && changed.every((field) => PROTECTION_FIELDS.has(field))
+      const rule = answers ? null : await editRuleCheck(tx, styleId, editKindOfFields(changed))
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
-      const protection = await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.protectionSaid ? current.ppeCategory : 'CATEGORY_II', next.ppeCategory)
+      // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
+      const protection = changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.protectionSaid ? current.ppeCategory : 'CATEGORY_II', next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
