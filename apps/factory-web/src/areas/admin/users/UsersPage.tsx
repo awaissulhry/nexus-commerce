@@ -8,11 +8,12 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { whenRead } from '../../../lib/when-read'
 import { CallPhones } from '../../production/calls/phones/CallPhones'
-import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
+import { changeUser, createWorker, invite, issueBadge, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type SavedWorker, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
+import type { RevealModel } from '../shared/view/OneTimeReveal'
 import { FLOOR_BAR, OFFICE_BAR, tileAddressOf, usersQueryOf, type UsersAddress } from './bar' // N33
 import { endOfDay, isPartnerUser, PARTNER_TILES } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
@@ -45,6 +46,7 @@ export function UsersPage() {
     reactivate: held.has('users.reactivate'),
     deactivate: held.has('users.deactivate'),
     writeLetter: held.has('privacy.manage'),
+    credentials: held.has('workers.credentials'),
   }
   // N33: the list, its tile and its filter bar are the address (`bar.ts`), so a filtered list can be shared and Back works.
   const audience: Audience = params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office'
@@ -76,6 +78,10 @@ export function UsersPage() {
   const inviteLinks = useRef(new Map<string, string>())
   const inviteCodes = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
+  /** The badge of the worker just added, and the PIN of who signs with it: each is shown once, the PIN after the badge. */
+  const [reveal, setReveal] = useState<RevealModel | null>(null)
+  const badgeKey = useRef<string | null>(null)
+  const signerPin = useRef<string | null>(null)
   // "Add a worker" starts with the first site, so it opens when they are read.
   const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? whenRead<UsersDialog>('add-worker', sites) : null
 
@@ -136,6 +142,7 @@ export function UsersPage() {
     inviteLinks.current.clear()
     inviteCodes.current.clear()
     workerKey.current = null
+    badgeKey.current = null
     if (dialog) go({})
   }
 
@@ -204,6 +211,45 @@ export function UsersPage() {
     }
   }
 
+  /**
+   * The badge of the worker just added. With it they choose a PIN of their own at the tablet (auth/floor/first-pin); who signs with the PIN
+   * hears theirs right after the badge.
+   */
+  const onMakeBadge = async (): Promise<void> => {
+    if (!workerMade || busy) return
+    const made = workerMade
+    setBusy(true)
+    setDialogProblem(null)
+    badgeKey.current ??= newIdempotencyKey()
+    try {
+      const answer = await guard('stepUp.sentence.badge', () => issueBadge(api, made.id, badgeKey.current!))
+      badgeKey.current = null
+      // The answer of the first press got lost on its way: nobody has that code. The person stays without a badge here, and the next press makes a new one.
+      if (answer.code === null || (answer.signs && answer.pin === null)) return setDialogProblem('reveal.repeat')
+      signerPin.current = answer.signs ? answer.pin : null
+      setWorkerMade({ ...made, badge: answer.badge, hasPin: answer.signs })
+      setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: made.displayName })
+    } catch (error) {
+      if (!isStepUpCancelled(error)) setDialogProblem(problemKey(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  /** True: there is nothing more to show, and the window of the new worker closes. */
+  const onRevealClose = (): boolean => {
+    const pin = signerPin.current
+    signerPin.current = null
+    const owner = reveal?.owner ?? ''
+    if (reveal?.kind === 'badge' && pin !== null) {
+      setReveal({ kind: 'pin', value: pin, owner })
+      return false
+    }
+    setNotice({ key: `users.worker.canSignIn.${reveal?.kind === 'pin' ? 'told' : 'chooses'}`, tone: 'success', params: { name: owner } })
+    setReveal(null)
+    void load()
+    return true
+  }
+
   /** A bulk run: one call per row, one after the other (one code covers them); its ONE notice; the list read again. */
   const runRows = async <T,>(rows: readonly T[], sentence: string, call: (row: T) => Promise<unknown>, done: (result: BulkResult<T>) => Notice): Promise<boolean> => {
     setBusy(true)
@@ -240,7 +286,7 @@ export function UsersPage() {
     {/* Which of these people's phones ring when somebody needs help. */}
     {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites: sites ?? [], tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, reveal, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
           go({ audience: next, tile: 'all', f: '' })
@@ -270,6 +316,8 @@ export function UsersPage() {
         },
         onInvite,
         onAddWorker,
+        onMakeBadge: () => void onMakeBadge(),
+        onRevealClose,
         onOfficeBulk,
         onFloorBulk,
         onBulkClose: () => setDialogProblem(null),
