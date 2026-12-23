@@ -103,6 +103,10 @@ const row = output({
   firsts: z.array(output({ id: id(), version: z.number().int(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable(), /** The yes was for another version: which, and what changed. */ other: output({ en: z.string(), it: z.string() }).nullable(), /** What to ask when they say yes: is this piece changed to the version the order takes now? null: nothing. */ ask: output({ en: z.string(), it: z.string() }).nullable(), /** Its work was cancelled: nobody makes it any more. */ lost: z.boolean(), /** "Race suit · Black", for an order with several. */ label: z.string(), size: z.string() })),
   /** Beside them: the pieces of the order that wait for none of these and are not started. */
   others: z.number().int(),
+  /** The pieces of a printed order whose work did not start: their size was missing at the print. */
+  leftOut: z.number().int(),
+  /** One piece can be made first: a product in a colour has two pieces or more. */
+  oneFirst: z.boolean(),
   teams: z.array(output({ id: id(), name: z.string() })),
   /** The open work orders of the row; `shared`: it also carries another order's baskets, so a stop of it stops those too. */
   workOrders: z.array(output({ id: id(), number: z.string(), version: z.number().int(), held: z.boolean(), shared: z.boolean() })),

@@ -28,7 +28,7 @@ describe('What happens next, per freeze stage (B-SA-045)', () => {
 
   it('cut beyond the new figure: never NOT_POSSIBLE (review C-16) — the same lowering, its cut pieces extra pieces', () => {
     const [step] = plannedStep([cell({ status: 'IN_PROGRESS', cut: 38 })], { M: 36 })
-    expect(step).toMatchObject({ kind: 'LOWER_TO_ORDER', state: 'TO_DO', words: { en: 'WO-0142: make M 40 → 36 · 2 extra pieces already cut', it: 'WO-0142: produci M 40 → 36 · 2 pezzi in più già tagliati' } })
+    expect(step).toMatchObject({ kind: 'LOWER_TO_ORDER', state: 'TO_DO', words: { en: 'WO-0142: make M 40 → 36 · 2 extra pieces already in the works', it: 'WO-0142: produci M 40 → 36 · 2 pezzi in più già in lavorazione' } })
   })
 
   it('a raise makes more in a DRAFT, or a new work order when only released ones make the line', () => {
@@ -123,7 +123,7 @@ describe('On the floor now and the extra pieces (B-SA-045)', () => {
       ['SCRAP', null, true],
     ])
     expect(cancel[0]!.needsWords).toEqual({ en: 'Nothing of it ships, so no invoice carries this charge', it: 'Non se ne spedisce nulla, quindi nessuna fattura porta questo addebito' })
-    expect(cancel[1]!.words).toEqual({ en: 'Leave the 3 cut pieces to production', it: 'Lascia i 3 pezzi tagliati alla produzione' })
+    expect(cancel[1]!.words).toEqual({ en: 'Leave the 3 pieces in the works to production', it: 'Lascia i 3 pezzi in lavorazione alla produzione' })
     expect(cancel[2]!.words).toEqual({ en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' })
     const partial = outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' })
     expect(partial.map((option) => [option.outcome, option.needs, option.mayChoose])).toEqual([
@@ -131,7 +131,7 @@ describe('On the floor now and the extra pieces (B-SA-045)', () => {
       ['LEFTOVER', null, true],
       ['SCRAP', 'OTHER_PIECES', false],
     ])
-    expect(partial[1]!.words.en).toBe('Leave the 1 cut piece to production')
+    expect(partial[1]!.words.en).toBe('Leave the 1 piece in the works to production')
     expect(partial[2]!.needsWords).toEqual({ en: 'Their work order still makes other pieces: it cannot stop', it: 'Il loro ordine di lavoro fa ancora altri pezzi: non può fermarsi' })
     // No customer's name in a word that no code keeps for that customer yet.
     for (const option of [...cancel, ...partial]) expect(JSON.stringify(option.words)).not.toContain('Brand Alpha')

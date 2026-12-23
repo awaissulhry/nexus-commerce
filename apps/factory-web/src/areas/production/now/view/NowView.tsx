@@ -304,6 +304,7 @@ function Row({ row, open, rights, say, actions, prefix }: { readonly row: NowRow
       <span className="fw-pn-why">
         <b>{why.title}</b>
         {why.line ? <span className="fw-pn-muted">{why.line}</span> : null}
+        {row.leftOut > 0 ? <span className="fw-pn-left">{t('why.leftOut', { count: row.leftOut })}</span> : null}
       </span>
       {ship && !rights.ship ? (
         <span className="fw-pn-act fw-pn-muted">{t('act.warehouse')}</span>

@@ -112,7 +112,13 @@
     "leaveIt": "Lascia così",
     "otherUnit": "Si conta in un’altra unità. Togli questo e aggiungi il nuovo.",
     "noColour": "Ancora nessun colore",
-    "colourOf": "Colore di {name}"
+    "colourOf": "Colore di {name}",
+    "leather": {
+      "title": "Un cliente può scegliere {leather}, e questa lista non cambia",
+      "cut": "Allora si taglia {cut}. Imposta le sue pelli in",
+      "none": "Questa lista non ha pelle. Imposta le sue pelli in",
+      "open": "I materiali completi"
+    }
   },
   "patterns": {
     "title": "Cartamodelli",
@@ -132,7 +138,7 @@
     "inWork_one": "{count} ordine in lavorazione resta come prima",
     "inWork_other": "{count} ordini in lavorazione restano come prima",
     "more": "e altri {count}",
-    "oneBasket": "Cambia un cesto in Produzione ora",
+    "oneBasket": "Cambia un cesto in Produzione › Adesso",
     "waiting_one": "{count} ordine non ancora stampato",
     "waiting_other": "{count} ordini non ancora stampati",
     "certificate": "Questo cambia quello che copre il certificato {numbers}",

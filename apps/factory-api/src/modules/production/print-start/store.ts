@@ -236,6 +236,9 @@ export interface DraftGroup {
   /** null: the lines name no site and the company has several plants (the print refuses: choose it in Make work orders…). */
   readonly siteId: string | null
   readonly styleRevisionId: string | null
+  /** As its work order will be: small parts share a basket, a piece made to measure never does. */
+  readonly smallParts: boolean
+  readonly kind: string
   readonly lines: readonly { readonly salesOrderLineId: string; readonly sizes: readonly { readonly size: string; readonly quantity: number }[] }[]
   readonly pieces: number
 }
@@ -250,7 +253,8 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
   const facts = await readOrderLines(db, lines.map((line) => line.id))
   const plants = await db.site.findMany({ where: { companyId: order.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true } })
   const onlyPlant = plants.length === 1 ? plants[0]!.id : null
-  const groups = new Map<string, { styleId: string; styleCode: string; siteId: string | null; styleRevisionId: string | null; lines: { salesOrderLineId: string; sizes: { size: string; quantity: number }[] }[]; pieces: number }>()
+  const groups = new Map<string, { styleId: string; styleCode: string; siteId: string | null; styleRevisionId: string | null; smallParts: boolean; kind: string; lines: { salesOrderLineId: string; sizes: { size: string; quantity: number }[] }[]; pieces: number }>()
+  const small = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, productType: true, productTypeProfile: { select: { smallParts: true } } } })).map((style) => [style.id, isSmallPartsType(style.productType, style.productTypeProfile?.smallParts)]))
   for (const line of lines) {
     const fact = facts.get(line.id)
     if (!fact) continue
@@ -258,7 +262,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     if (open.length === 0) continue
     const siteId = fact.siteId ?? onlyPlant
     const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' ? fact.id : ''].join('|')
-    const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, lines: [], pieces: 0 }
+    const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, smallParts: small.get(fact.styleId) ?? false, kind: fact.kind, lines: [], pieces: 0 }
     group.lines.push({ salesOrderLineId: line.id, sizes: open })
     group.pieces += open.reduce((sum, size) => sum + size.quantity, 0)
     groups.set(key, group)

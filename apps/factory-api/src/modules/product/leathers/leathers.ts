@@ -30,6 +30,7 @@ import { assertMayEditDraft, mayDesign, mayManage, newestRevisionStatus } from '
 import { requireEditRule } from '../lifecycle/edit-rule'
 import { bumpValue, contextOf, lockGroupShared, namesOf, optionsGuarded, type Db } from '../options/store'
 import { readStyle } from '../styles/store'
+import { leathersNotInList } from './in-list'
 
 /**
  * owr-s4-5a (lane owr-, S4 step 1 = C9; brief owr-s4-server-B.md § 1 + § 6 "Shape", S4 lead answers 1 and 2; design mat.js "Main
@@ -244,6 +245,7 @@ async function viewOf(db: Db, state: LeatherState, context: RequestContext): Pro
     leathers,
     // owr-s4-15b: the newest revision's main material by the ONE rule (mainMaterialOf above), for every reader of the product.
     mainMaterial: mainMaterialNamesOf(leathers, state.revision ? await materialLinesOf(db, state.revision.id) : []),
+    notInList: (await leathersNotInList(db, state)).map((row) => ({ ...row, nameI18n: row.nameI18n ? { ...row.nameI18n } : null, cut: [...row.cut] })),
     choices: await choicesOf(db, state.style.companyId),
     mayChange: held === null,
     held: held ? { ...held } : null,

@@ -35,10 +35,12 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
     // What needs a person first; a piece whose rest is started comes last.
     const place = (piece: PieceRow): number => (stands.some((one) => one.id === piece.id) ? stands.findIndex((one) => one.id === piece.id) : stands.length)
     const baskets = await db.bundle.findMany({ where: { workOrderId: { in: live.map((piece) => piece.workOrderId) }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true } })
-    const labelOf = (lineId: string): string => lineOf.get(lineId)?.label ?? ''
+    // By name, as people say it: "Race suit · Red".
+    const names = new Map((await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })).map((line) => [line.id, [line.style?.name, line.colourway?.name].filter(Boolean).join(' · ')]))
+    const labelOf = (lineId: string): string => names.get(lineId) || (lineOf.get(lineId)?.label ?? '')
     const openLine = (line: (typeof lines)[number]): OpenLine | null => {
       const sizes = groups.flatMap((group) => group.lines).filter((one) => one.salesOrderLineId === line.id).flatMap((one) => one.sizes)
-      return sizes.length === 0 ? null : { salesOrderLineId: line.id, label: line.label, sizes: sizes.map((size) => ({ size: size.size, open: size.quantity })), speaksFor: openOf(groups, lines, line) }
+      return sizes.length === 0 ? null : { salesOrderLineId: line.id, label: labelOf(line.id), sizes: sizes.map((size) => ({ size: size.size, open: size.quantity })), speaksFor: openOf(groups, lines, line) }
     }
     const linesOf = (mine: (line: (typeof lines)[number]) => boolean): OpenLine[] => lines.filter(mine).flatMap((line) => openLine(line) ?? [])
     const pieces = []

@@ -128,6 +128,40 @@ export function itemsOfValues(
   )
 }
 
+// ---- a leather that changes nothing ----------------------------------------------------------------------------------------
+
+/** A line of the list of materials, as far as a picked leather can touch it. */
+export interface ListLineFacts {
+  readonly itemId: string
+  readonly name: string
+  readonly leather: boolean
+  /** The line is taken only when this value is picked. */
+  readonly optionValueId: string | null
+}
+
+const said = (name: string): string => name.trim().toLocaleLowerCase('en')
+
+/**
+ * What is cut when a customer picks this leather and the list of materials does not follow the pick: the leathers the list does have (none:
+ * an empty array). null: all is well (the leather is in the list, takes the place of a material of it, or has its own line), it is the
+ * leather the product is made in anyway, or the product has no list yet (its page says that by itself).
+ */
+export function cutInstead(
+  leather: { readonly valueId: string; readonly itemId: string | null; readonly name: string; readonly isDefault: boolean },
+  list: readonly ListLineFacts[],
+  /** What the value does to the list: a material put in the place of another, or added. */
+  effects: readonly { readonly valueId: string; readonly targetItemId: string | null; readonly adds: boolean }[],
+): readonly string[] | null {
+  if (list.length === 0) return null
+  if (list.some((line) => line.optionValueId === leather.valueId || line.itemId === leather.itemId)) return null
+  if (effects.some((effect) => effect.valueId === leather.valueId && (effect.adds || list.some((line) => line.itemId === effect.targetItemId)))) return null
+  const leathers = [...new Set(list.filter((line) => line.leather && line.optionValueId === null).map((line) => line.name))]
+  // Known by its name too: "Kangaroo" of the library stands for "Kangaroo 1.0 mm" of the list. The leather it is made in anyway names no material.
+  if (leathers.some((name) => said(name).includes(said(leather.name)))) return null
+  if (leather.itemId === null && leather.isDefault) return null
+  return leathers
+}
+
 // ---- the refusals ----------------------------------------------------------------------------------------------------------
 
 export interface LeatherItemFacts {

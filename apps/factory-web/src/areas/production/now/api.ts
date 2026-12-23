@@ -89,6 +89,10 @@ const rowSchema = z.object({
   firsts: z.array(z.object({ id: z.string(), version: z.number(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable(), other: z.object({ en: z.string(), it: z.string() }).nullable(), ask: z.object({ en: z.string(), it: z.string() }).nullable(), lost: z.boolean(), label: z.string(), size: z.string() })),
   /** The pieces of the order that wait for none of them and are not started. */
   others: z.number(),
+  /** The pieces of a printed order whose work did not start (no size at the print). */
+  leftOut: z.number(),
+  /** One piece can be made first: a product in a colour has two or more. */
+  oneFirst: z.boolean(),
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
   workOrders: z.array(z.object({ id: z.string(), number: z.string(), version: z.number(), held: z.boolean(), shared: z.boolean() })),
 })

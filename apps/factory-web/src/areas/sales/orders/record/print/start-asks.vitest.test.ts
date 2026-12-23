@@ -40,12 +40,21 @@ describe('the print window names what is missing', () => {
     expect(text).not.toContain('Go on')
   })
   it('what no order counts is named, so that nobody reads it as "there is enough"', () => {
-    const named = { orderId: 'so-1', planned: true, missing: [], notCounted: [{ id: 'a', name: 'Sewing thread' }, { id: 'b', name: 'Reflective tape' }] }
+    const named = { orderId: 'so-1', planned: true, missing: [], notCounted: [{ id: 'a', name: 'Sewing thread' }, { id: 'b', name: 'Reflective tape' }], leathers: [] }
     expect(textOf(body('ready', 'en', { materials: named }))).toContain('Not counted for orders: Sewing thread, Reflective tape.')
     expect(textOf(body('ready', 'en', { materials: { ...named, notCounted: [] } }))).not.toContain('Not counted for orders')
   })
+  it('ordered in a leather its list does not follow: said before the print, with what is cut and the way to repair it', () => {
+    const materials = { orderId: 'so-1', planned: true, missing: [], notCounted: [], leathers: [{ styleId: 'st-1', name: 'Cowhide', nameI18n: { it: 'Pelle bovina' }, cut: ['Kangaroo 1.0 mm'], lines: [1, 3] }] }
+    const html = body('ready', 'en', { materials })
+    expect(textOf(html)).toContain('Ordered in Cowhide, cut in Kangaroo 1.0 mm')
+    expect(textOf(html)).toContain('On lines 1, 3: the product’s list of materials does not follow the choice.')
+    expect(html).toContain('href="/w/DEMO/products/styles/st-1?tab=made"')
+    expect(textOf(body('ready', 'it', { materials }))).toContain('Ordinato in Pelle bovina, si taglia Kangaroo 1.0 mm')
+    expect(textOf(body('ready', 'en', { materials: { ...materials, leathers: [{ ...materials.leathers[0]!, cut: [] }] } }))).toContain('Ordered in Cowhide, and its list has no leather')
+  })
   it('the products have no list of materials: said, never "nothing is missing"', () => {
-    expect(textOf(body('ready', 'en', { materials: { orderId: 'so-1', planned: false, missing: [], notCounted: [] } }))).toContain('No list of materials')
+    expect(textOf(body('ready', 'en', { materials: { orderId: 'so-1', planned: false, missing: [], notCounted: [], leathers: [] } }))).toContain('No list of materials')
     expect(textOf(body('ready'))).not.toContain('No list of materials')
   })
   it('the pages and the card wait folded; no key is left as a word, in both languages', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHANGE_ORDER_RELEASE_CODES, completenessOf, effectsOf, inReleaseScope, releasableAnyway, releaseChecksOf, releaseGate, type GateFacts, type GateItem } from './gate'
+import { stopSaid } from './said'
 import { inScope, orderedScope, scopeProblems, scopeWithout, scopeWords, sizeWords, waitingWords, WHOLE_SCOPE, widenProblems, type ScopeStyle } from './scope'
 import { scopedCellsCheck } from './work-orders'
 
@@ -260,5 +261,21 @@ describe('the CE class check (owr-s4-f10)', () => {
     expect(releaseGate(facts({ mainMaterial: { productType: 'JACKET', ppeCategory: 'CATEGORY_II', names: ['Cowhide'], ppeClass: 'AA' } })).blockers).toEqual([])
     expect(releaseGate(facts({ mainMaterial: { productType: 'OTHER', ppeCategory: 'NOT_PPE', names: [], ppeClass: null } })).blockers).toEqual([])
     expect(releaseGate(facts()).blockers).toEqual([])
+  })
+})
+
+describe('what stops a version, as a person says it', () => {
+  it('a stop that names no single thing has a plain sentence in both languages; one about a material, a size or a step keeps its own', () => {
+    const checks = releaseChecksOf([
+      { code: 'NO_CE_CLASS', message: 'the server' },
+      { code: 'MATERIAL_ARCHIVED', message: 'Line 2 names Made-up mesh, which is archived.' },
+    ])
+    expect(checks[0]).toEqual({ code: 'NO_CE_CLASS', words: 'the server', overridable: true, said: stopSaid('NO_CE_CLASS') })
+    expect(checks[1]).toEqual({ code: 'MATERIAL_ARCHIVED', words: 'Line 2 names Made-up mesh, which is archived.', overridable: true })
+    for (const code of ['NEEDS_CHANGE_ORDER', 'NO_CE_CLASS', 'NO_LINES', 'NO_STEPS', 'NO_LEATHER', 'NO_ACTIVE_COLOURWAY', 'CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE']) {
+      const said = stopSaid(code)!
+      expect(said.en, code).not.toMatch(/style|revision|BOM|routing|PPE/i)
+      expect(said.it.length, code).toBeGreaterThan(10)
+    }
   })
 })

@@ -56,6 +56,13 @@ function notWaiting(lines: readonly { readonly id: string; readonly quantity: nu
   return firsts.length === 0 ? 0 : lines.filter((line) => !spoken.has(sameThing(line))).reduce((sum, line) => sum + line.quantity, 0)
 }
 
+/** One piece can be made before the rest where a product in a colour has two or more (one-first/rules sameThing). */
+function mayMakeOneFirst(lines: readonly { readonly quantity: number; readonly styleId: string; readonly colourwayId: string }[]): boolean {
+  const of = new Map<string, number>()
+  for (const line of lines) of.set(sameThing(line), (of.get(sameThing(line)) ?? 0) + line.quantity)
+  return [...of.values()].some((pieces) => pieces > 1)
+}
+
 /** The later of two "late"s of a piece of work with no order: a day that is over goes first, then the most days. */
 function worstLate(lates: readonly (Late | null)[]): Late | null {
   const real = lates.filter((late): late is Late => late !== null)
@@ -169,6 +176,13 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     }
     const placeOf = (fact: BasketFact): number => (fact.ready ? Number.MAX_SAFE_INTEGER : (seq.get(fact.department?.id ?? '') ?? Number.MAX_SAFE_INTEGER - 1))
 
+    /** The sites where this reader may see who has a basket, and so give one to a person. */
+    const namesHere = new Set(sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open && can(actor, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id })).map((site) => site.id))
+    // The pieces of printed orders that are on no work order: their size was missing at the print, so their work did not start.
+    const printed = orders.filter((order) => order.prints.length > 0)
+    const made = new Map((printed.length === 0 ? [] : await db.workOrderSize.groupBy({ by: ['salesOrderLineId'], where: { salesOrderLineId: { in: printed.flatMap((order) => order.lines.map((line) => line.id)) }, workOrder: { status: { not: 'CANCELLED' } } }, _sum: { quantity: true } })).map((row) => [row.salesOrderLineId, row._sum.quantity ?? 0]))
+    const leftOut = (order: OrderNow | null): number => (order && order.prints.length > 0 && (firsts.get(order.id) ?? []).length === 0 ? order.lines.reduce((sum, line) => sum + Math.max(0, line.quantity - (made.get(line.id) ?? 0)), 0) : 0)
+
     const rowOf = ({ key, order, facts: own, work: works }: Piece) => {
       const workIds = new Set(works.map((row) => row.id))
       const about = calls.filter((call) => keyOfCall(call) === key)
@@ -184,9 +198,11 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         floorDays: mostFloorDays(says.map((warning) => warning.days)),
         late,
         first: order ? (firsts.get(order.id)?.[0]?.step ?? null) : null,
-        started: order === null || order.prints.length > 0 || works.length > 0 || order.status !== 'CONFIRMED',
+        // Work that somebody released by hand, with no print and no basket yet: the order waits for its print, as its own page says.
+        started: order === null || order.prints.length > 0 || own.length > 0 || order.status !== 'CONFIRMED',
         noTeam: order !== null && order.orderTeams.length === 0 && teams.some((team) => siteId === null || team.siteId === siteId),
         givesToPeople: siteId !== null && hands.naming.has(siteId),
+        officeGives: siteId !== null && namesHere.has(siteId),
         baskets: own.map(nowBasket),
       })
       const holdRows = standing.filter((hold) => (hold.workOrderId ? workIds.has(hold.workOrderId) : hold.bundleIds.some((bundleId) => own.some((fact) => fact.bundleId === bundleId))))
@@ -219,6 +235,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         holds: holdRows.map((hold: HoldNow) => ({ workOrderId: hold.workOrderId, holdId: hold.holdId, version: hold.version, kind: hold.kind, words: hold.words, since: toUtcIso(hold.since) })),
         firsts: order ? (firsts.get(order.id) ?? []).map(({ id, version, step, note, other, ask, lost, label, size }) => ({ id, version, step, note, other, ask, lost, label, size })) : [],
         others: order && order.prints.length === 0 ? notWaiting(order.lines, firsts.get(order.id) ?? []) : 0,
+        leftOut: leftOut(order),
+        oneFirst: order !== null && order.prints.length === 0 && mayMakeOneFirst(order.lines),
         teams: (order?.orderTeams ?? []).map((row) => ({ id: row.team.id, name: row.team.name })),
         workOrders: works.map((row) => ({ id: row.id, number: row.number, version: row.version, held: row.status === 'ON_HOLD', shared: row.orderIds.length > 1 })),
       }
@@ -228,7 +246,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: Omit<ReturnType<typeof rowOf>, 'kind'> & { readonly kind: 'CALL' } } => {
       const view = callRow(call)
       const read = { reason: 'CALL' as const, act: 'ANSWER' as const, group: 'DO' as const, filters: ['ASKS' as const], about: [] }
-      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, teams: [], workOrders: [] }
+      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], firsts: [], others: 0, leftOut: 0, oneFirst: false, teams: [], workOrders: [] }
       return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row }
     }
 
@@ -245,7 +263,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const paces = await departmentPaces(db, sites, departments, now)
     const inUse = new Set(facts.flatMap((fact) => fact.routeDepartmentIds))
     // The people stand here for who gives work out: another reader of the page is told who has a basket, never what each person has.
-    const naming = sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open && can(actor, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id }))
+    const naming = sites.filter((site) => namesHere.has(site.id))
     const people = naming.length === 0 ? null : await peopleNow(db, naming, facts, hands, now)
     const ready = facts.filter((fact) => fact.ready)
     return {

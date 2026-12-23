@@ -84,7 +84,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     }
     for (const group of groups) {
       if (!group.siteId || !switches.get(group.siteId)) continue
-      for (const line of group.lines) if (!stays(line.salesOrderLineId)) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + size.quantity, 0))
+      for (const line of group.lines) if (!stays(line.salesOrderLineId)) basketsByLine.set(line.salesOrderLineId, (basketsByLine.get(line.salesOrderLineId) ?? 0) + line.sizes.reduce((sum, size) => sum + basketsOfCell(group, size.quantity), 0))
     }
     // owr-ov-b1 (BLOCKS B27): more baskets than one print makes — the press refuses it; the window says it now, before the press.
     const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)

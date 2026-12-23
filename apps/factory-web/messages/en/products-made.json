@@ -112,7 +112,13 @@
     "leaveIt": "Leave it",
     "otherUnit": "It is counted in another unit. Take this one out and add the new one.",
     "noColour": "No colour yet",
-    "colourOf": "Colour of {name}"
+    "colourOf": "Colour of {name}",
+    "leather": {
+      "title": "A customer can pick {leather}, and this list does not change",
+      "cut": "{cut} is cut then. Set its leathers under",
+      "none": "This list has no leather. Set its leathers under",
+      "open": "The materials in full"
+    }
   },
   "patterns": {
     "title": "Patterns",

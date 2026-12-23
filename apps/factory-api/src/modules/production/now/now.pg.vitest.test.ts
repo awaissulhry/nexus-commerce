@@ -138,6 +138,25 @@ describe('the list', () => {
     expect(answer.holdReasons.basket.length).toBeGreaterThan(0)
   })
 
+  it('work released by hand, with no print and no basket: the order still waits for its print, as its own page says', async () => {
+    const bundles = await admin<{ id: string; workOrderId: string }>(`SELECT b.id::text AS id, b."workOrderId"::text AS "workOrderId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND b.status = 'ACTIVE'`, [orderId])
+    const [order] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId])
+    const prints = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])
+    expect(prints[0]!.n).toBe(0)
+    await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [orderId])
+    try {
+      // Its baskets are there: the work goes on, whatever printed them.
+      expect(rowOf(await read()).reason).not.toBe('TO_START')
+      await replica(`UPDATE "Bundle" SET status = 'VOID' WHERE id = ANY($1::uuid[])`, [bundles.map((row) => row.id)])
+      const row = rowOf(await read())
+      expect(row).toMatchObject({ reason: 'TO_START', act: 'START', group: 'DO', oneFirst: true, leftOut: 0 })
+      expect((row.workOrders as Json[]).length).toBeGreaterThan(0)
+    } finally {
+      await replica(`UPDATE "Bundle" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [bundles.map((row) => row.id)])
+      await replica(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [orderId, order!.status])
+    }
+  })
+
   it('late by the promised day, as every other page says it', async () => {
     await replica(`UPDATE "SalesOrder" SET "promiseDate" = $2 WHERE id = $1`, [orderId, plusDays(today(), -4)])
     try {
@@ -176,6 +195,8 @@ describe('the walls', () => {
     const answer = await read()
     expect(answer.people).toBeNull()
     for (const row of answer.rows as Json[]) for (const basket of row.baskets as Json[]) expect(basket.worker).toBeNull()
+    // Only the team leader gives a basket out there: where nobody has one, nothing is asked of the office.
+    for (const row of (answer.rows as Json[]).filter((one) => one.reason === 'NOBODY')) expect(row).toMatchObject({ act: 'LOOK', group: 'WELL' })
   })
 
   it('a floor device never reads it; a person without the work orders neither', async () => {

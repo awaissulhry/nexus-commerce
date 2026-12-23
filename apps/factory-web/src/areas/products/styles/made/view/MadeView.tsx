@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, History, Info, Layers, Lock, Package, Plus, Route as RouteIcon, Ruler, ShieldAlert, Undo2, X } from 'lucide-react'
+import type { LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -48,6 +49,8 @@ export interface MadeModel {
   readonly patterns: readonly PatternFileView[] | null
   readonly busy: boolean
   readonly stops: readonly string[]
+  /** The leathers a customer can pick and this list does not follow, with what is cut then. */
+  readonly leathers: LeathersView['notInList']
   readonly amount: (value: string, uom: BomLine['uom']) => string
 }
 
@@ -303,6 +306,7 @@ const typedOf = (line: BomLine, draft: Draft, locale: string): string => draft.a
 
 function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: MadeActions; may: boolean }) {
   const t = useT(MADE_NS)
+  const locale = useLocale()
   const [all, setAll] = useState(false)
   const [adding, setAdding] = useState(false)
   const { bom, draft } = model
@@ -327,6 +331,13 @@ function MaterialsSection({ model, actions, may }: { model: MadeModel; actions: 
         <PartReading rows={5} height={40} />
       ) : (
         <>
+          {model.leathers.map((leather) => (
+            <Banner key={leather.valueId} tone="warning" title={t('materials.leather.title', { leather: leather.nameI18n?.[locale] ?? leather.name })}>
+              <p>
+                {t(leather.cut.length > 0 ? 'materials.leather.cut' : 'materials.leather.none', { cut: leather.cut.join(', ') })} <Link href={partHref(model, 'bom')}>{t('materials.leather.open')}</Link>
+              </p>
+            </Banner>
+          ))}
           {adding && <AddMaterial model={model} actions={actions} onDone={() => setAdding(false)} />}
           {lines.length === 0 && draft.add.length === 0 ? (
             <Quiet>{t(may ? 'materials.emptyEdit' : 'materials.empty')}</Quiet>
@@ -800,6 +811,7 @@ function WaitingOrders({ orders, model, actions }: { orders: readonly WaitingOrd
 /** The changes in words, and the one press. It stands at the foot while something is changed, or while a started version waits. */
 function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActions; may: { readonly route: boolean; readonly materials: boolean; readonly use: boolean } }) {
   const t = useT(MADE_NS)
+  const locale = useLocale()
   const { changes, wrong, revision, busy, stops, look } = model
   const counted = look && look.orders.length > 0 ? orderCount(look, model.ticks) : null
   const started = revision?.status === 'DRAFT'
@@ -822,7 +834,7 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
         {look && look.certificates.length > 0 && (
           <span data-tone="warn">{t(counted && counted.take > 0 ? 'bar.certificateOrders' : 'bar.certificate', { numbers: look.certificates.map((one) => one.number).join(', '), count: counted?.take ?? 0 })}</span>
         )}
-        {look && look.stops.length > 0 && <span data-tone="warn">{t(look.stops.every((stop) => stop.asks) ? 'bar.asks' : 'bar.stops', { words: look.stops.map((stop) => stop.words).join(' ') })}</span>}
+        {look && look.stops.length > 0 && <span data-tone="warn">{t(look.stops.every((stop) => stop.asks) ? 'bar.asks' : 'bar.stops', { words: look.stops.map((stop) => stop.said?.[locale] ?? stop.words).join(' ') })}</span>}
         {look && look.empty.length > 0 && look.stops.length === 0 && <span>{t('bar.empty', { things: look.empty.map((code) => t(`empty.${code}`)).join(', ') })}</span>}
         {counted && (
           <span>

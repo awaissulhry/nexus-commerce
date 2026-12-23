@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MONEY_FIELDS } from '../../money/marked'
 import { leatherCostRow, leatherRow, leathersView } from './contracts'
 import {
+  cutInstead,
   freeValueCode,
   isLeatherGroupCode,
   itemsOfValues,
@@ -227,6 +228,33 @@ describe('the costs per leather (Decimal, at most six places)', () => {
   it('an own cost not known: no figure (never a 0)', () => {
     expect(leatherCostOf({ main: false, costNow: '185.600000', own: null, kept: '180.000000' })).toEqual({ costNow: null, standard: null, from: null, workedOut: false })
     expect(leatherCostOf({ main: false, costNow: null, own: '10', kept: null })).toEqual({ costNow: null, standard: null, from: null, workedOut: false })
+  })
+})
+
+describe('a leather a customer can pick though the list does not follow the pick', () => {
+  const line = (itemId: string, name: string, extra: { leather?: boolean; optionValueId?: string } = {}) => ({ itemId, name, leather: extra.leather ?? true, optionValueId: extra.optionValueId ?? null })
+  const list = [line(KANGAROO, 'Kangaroo 1.0 mm'), line(LINING, 'Mesh lining', { leather: false })]
+  const cow = { valueId: 'v-cow', itemId: COW, name: 'Cowhide', isDefault: false }
+
+  it('names what is cut instead; a list with no leather names none', () => {
+    expect(cutInstead(cow, list, [])).toEqual(['Kangaroo 1.0 mm'])
+    expect(cutInstead(cow, [line(LINING, 'Mesh lining', { leather: false })], [])).toEqual([])
+    // Another value's effect, or one that takes the place of a material this list does not have, changes nothing for this one.
+    expect(cutInstead(cow, list, [{ valueId: 'v-goat', targetItemId: KANGAROO, adds: false }, { valueId: 'v-cow', targetItemId: GOAT, adds: false }])).toEqual(['Kangaroo 1.0 mm'])
+  })
+
+  it('says nothing where the pick changes the list: in it, in the place of one of it, added, or a line of its own', () => {
+    expect(cutInstead({ ...cow, itemId: KANGAROO }, list, [])).toBeNull()
+    expect(cutInstead(cow, list, [{ valueId: 'v-cow', targetItemId: KANGAROO, adds: false }])).toBeNull()
+    expect(cutInstead(cow, list, [{ valueId: 'v-cow', targetItemId: null, adds: true }])).toBeNull()
+    expect(cutInstead(cow, [...list, line(GOAT, 'Goat', { optionValueId: 'v-cow' })], [])).toBeNull()
+  })
+
+  it('a value of the library that names no material is known by its name, or is the one the product is made in anyway; no list yet: its page says that', () => {
+    expect(cutInstead({ valueId: 'v-kan', itemId: null, name: 'Kangaroo', isDefault: false }, list, [])).toBeNull()
+    expect(cutInstead({ valueId: 'v-any', itemId: null, name: 'Standard', isDefault: true }, list, [])).toBeNull()
+    expect(cutInstead({ valueId: 'v-cow', itemId: null, name: 'Cowhide', isDefault: false }, list, [])).toEqual(['Kangaroo 1.0 mm'])
+    expect(cutInstead(cow, [], [])).toBeNull()
   })
 })
 

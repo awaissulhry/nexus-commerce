@@ -8,8 +8,9 @@ import type { FirstStep } from '../one-first/rules'
  *
  *   the reason   the first that is true, in this order: somebody on the floor asks (the work has stopped) · the ONE piece made first has its
  *                answer, or waits for it (../one-first/rules) · it is not started · every
- *                basket is ready · everything left is on hold · the floor says it will be late · no team has it · baskets nobody has · its
- *                day is over · somebody works on it · it is given to somebody · it waits
+ *                basket is ready · everything left is on hold · the floor says it will be late · no team has it · baskets nobody has, where
+ *                this reader gives them to people · its day is over · baskets nobody has, which its team's leader gives out (nothing to do
+ *                here) · somebody works on it · it is given to somebody · it waits
  *   the group    DO: a person in the office has something to do now; WELL: nothing to do here
  *   the order    late first (the most days first), then what has stopped (the longest first), then by the promised day; on hold last
  *   the filters  what a press on a chip or a department keeps (an order may answer to several)
@@ -79,6 +80,8 @@ export interface NowFacts {
   readonly noTeam: boolean
   /** A basket may be given to a person at its site (its floor records name workers). */
   readonly givesToPeople: boolean
+  /** The office may see the names there, so this reader can give a basket to a person; else only the team leader does. */
+  readonly officeGives: boolean
   readonly baskets: readonly NowBasket[]
 }
 
@@ -114,12 +117,15 @@ export function nowRowOf(facts: NowFacts): NowRead {
     if (open.length > 0 && held.length === open.length) return 'HOLD'
     if (facts.floorDays !== null) return 'FLOOR_SAYS'
     if (facts.noTeam) return 'NO_TEAM'
-    if (nobody.length > 0) return 'NOBODY'
+    if (nobody.length > 0 && facts.officeGives) return 'NOBODY'
     if (facts.late?.why === 'DAY_OVER') return 'DAY_OVER'
+    if (nobody.length > 0) return 'NOBODY'
     if (working.length > 0) return 'WORKING'
     return given.length > 0 ? 'GIVEN' : 'WAITS'
   }
   const reason = reasonOf()
+  /** The order has its team, and only its leader gives the baskets out: the office has done its part. */
+  const leaders = reason === 'NOBODY' && !facts.officeGives
   const filters: NowFilter[] = []
   if (facts.late !== null) filters.push('LATE')
   if (facts.calls.length > 0 || facts.floorDays !== null) filters.push('ASKS')
@@ -131,8 +137,8 @@ export function nowRowOf(facts: NowFacts): NowRead {
   const about: Readonly<Partial<Record<NowReason, readonly NowBasket[]>>> = { NOBODY: nobody, NO_TEAM: open, HOLD: held, WORKING: working, GIVEN: given, READY: ready }
   return {
     reason,
-    act: ACT_OF[reason],
-    group: NOTHING_TO_DO.includes(reason) ? 'WELL' : 'DO',
+    act: leaders ? 'LOOK' : ACT_OF[reason],
+    group: leaders || NOTHING_TO_DO.includes(reason) ? 'WELL' : 'DO',
     filters,
     about: (about[reason] ?? open).map((basket) => basket.bundleId),
   }

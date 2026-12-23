@@ -277,6 +277,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
       expect(seqs).toEqual(expect.arrayContaining(row.lines))
     }
     expect(read.notCounted).toEqual([])
+    expect(read.leathers).toEqual([])
     expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
     expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
@@ -551,10 +552,13 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
     const molded = await orderId('SO-PRINT-MOLDED')
     const undo = await markMolded(molded, 'ON')
     try {
+      // Counted before the press as the press makes them, though no work order stands yet.
+      const before = await ok('sales', 'GET', `/production/orders/${molded}/print-start`)
       const printed = await ok('sales', 'POST', start(molded), { version: await versionOf(molded), materialReason: 'Test: leather on its way' })
       const cells = await cellsOf(molded)
       expect(cells.length).toBeGreaterThan(1)
       expect(printed.baskets).toBe(cells.length)
+      expect(before.baskets.count).toBe(cells.length)
       const baskets = await basketsByCell(molded)
       // One basket a cell with the cell's every piece: no cell has two, none spans two (Bundle.workOrderSizeId, KEEP).
       expect(baskets.map((basket) => [basket.workOrderSizeId, basket.quantity])).toEqual(cells.map((cell) => [cell.id, cell.quantity]))

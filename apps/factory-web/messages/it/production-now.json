@@ -90,6 +90,7 @@
     "called": "hanno chiesto"
   },
   "since": {
+    "now": "da adesso",
     "minutes_one": "da {count} min",
     "minutes_other": "da {count} min",
     "time": "dalle {time}",
@@ -133,13 +134,18 @@
     "FIRST_CHANGE": "Il cliente vuole un cambio",
     "FIRST_WAITS": "Il primo pezzo è pronto",
     "firstYes": "Il primo pezzo va bene. Si può fare il resto",
-    "firstAsk": "Il cliente dice di sì?"
+    "firstAsk": "Il cliente dice di sì?",
+    "teamHas": "Ce l’ha {team}",
+    "toGive_one": "{count} cesto aspetta il capo squadra",
+    "toGive_other": "{count} cesti aspettano il capo squadra",
+    "leftOut_one": "{count} pezzo non è partito",
+    "leftOut_other": "{count} pezzi non sono partiti"
   },
   "act": {
     "ANSWER": "Rispondi…",
-    "START": "Stampa e inizia…",
+    "START": "Stampa e avvia…",
     "SHIP": "Spedisci…",
-    "LET_GO": "Fallo ripartire…",
+    "LET_GO": "Fai andare avanti",
     "LATE": "Rispondi…",
     "ASK_SALES": "Chiedi alle vendite…",
     "TEAM": "Dai a una squadra…",
@@ -372,5 +378,9 @@
     "others_one": "{count} altro pezzo di questo ordine non aspetta.",
     "others_other": "{count} altri pezzi di questo ordine non aspettano.",
     "restAnyway": "Fai il resto senza il sì…"
+  },
+  "leftOut": {
+    "line": "Alla stampa mancava la taglia. Parte quando c’è la taglia.",
+    "open": "Guarda le righe"
   }
 }

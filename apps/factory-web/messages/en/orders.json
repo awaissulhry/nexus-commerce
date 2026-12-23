@@ -472,10 +472,10 @@
       "none": "Pattern version: chosen by production"
     },
     "freezeUnread": "We could not read your company's lock rules: they are checked when you review.",
-    "floorsUnread": "We could not read what is cut: it is checked when you review.",
+    "floorsUnread": "We could not read what is in the works: it is checked when you review.",
     "cell": {
       "minShipped": "Lowest {count}: {shipped} already shipped",
-      "minCut": "{count} already cut",
+      "minCut": "{count} in the works already",
       "locked": "Needs the customer's yes from {stage} (your company's rule): a change here goes to the customer to accept.",
       "lockedForGood": "Can't change any more from {stage}.",
       "priceShipped_one": "{count} shipped: the price stays. A shipped price changes with a credit note.",
@@ -1065,8 +1065,8 @@
       "wo": {
         "change": "{number} {before} → {after}",
         "cancel": "{number} cancelled",
-        "keepsCut_one": "{number} keeps its {count} piece already cut",
-        "keepsCut_other": "{number} keeps its {count} pieces already cut",
+        "keepsCut_one": "{number} keeps its {count} piece already in the works",
+        "keepsCut_other": "{number} keeps its {count} pieces already in the works",
         "new": "A new work order: {after} pieces",
         "someone": "A work order",
         "now": "follows now",
@@ -1295,7 +1295,7 @@
     "DEPOSITS_CANCELLED_other": "{count} deposits not paid yet are cancelled with the order: the customer is no longer asked for them.",
     "PAYMENT_STEPS_CANCELLED_one": "{count} open step of the payment schedule is cancelled.",
     "PAYMENT_STEPS_CANCELLED_other": "{count} open steps of the payment schedule are cancelled.",
-    "WORK_ORDERS_OPEN": "Its open work orders ({refs}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.",
+    "WORK_ORDERS_OPEN": "Its open work orders ({refs}) follow the cancel: each is cancelled, or keeps what is already in the works for Production to decide.",
     "WORK_ORDERS_MADE": "Its work orders already made ({refs}) take no change: their garments stay; Production decides what becomes of them (stock).",
     "LEATHER_CUT_one": "Leather was already cut for it: {count} hide on {refs}.",
     "LEATHER_CUT_other": "Leather was already cut for it: {count} hides on {refs}.",

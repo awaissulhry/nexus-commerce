@@ -28,7 +28,7 @@ export function sinceWords(iso: string | null, say: Say): string | null {
   if (iso === null) return null
   const since = sinceOf(iso, say.now, (date) => businessDate(date))
   const time = formatTime(iso, { locale: say.locale })
-  if (since.kind === 'minutes') return say.t('since.minutes', { count: since.minutes })
+  if (since.kind === 'minutes') return since.minutes < 1 ? say.t('since.now') : say.t('since.minutes', { count: since.minutes })
   if (since.kind === 'time') return say.t('since.time', { time })
   return since.kind === 'yesterday' ? say.t('since.yesterday', { time }) : say.t('since.day', { day: dayWords(businessDate(new Date(iso)), say.today) })
 }
@@ -99,6 +99,8 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
     case 'NO_TEAM':
       return { title: t('why.NO_TEAM'), line: since ? t('why.workWaits', { since }) : null }
     case 'NOBODY':
+      // Its team has it, and only the team leader gives baskets out here: the office has done its part.
+      if (row.act === 'LOOK' && row.teams[0]) return { title: t('why.teamHas', { team: row.teams[0].name }), line: [t('why.toGive', { count: about.length }), since].filter(Boolean).join(' ') }
       return { title: t('why.NOBODY', { count: about.length }), line: [place ? t('why.waitAt', { count: about.length, place }) : t('why.wait', { count: about.length }), since].filter(Boolean).join(' ') }
     case 'DAY_OVER':
       return { title: t('why.DAY_OVER'), line: t('why.open', { count: row.baskets.filter((basket) => !basket.ready).length }) }
@@ -115,8 +117,11 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
   }
 }
 
+/** "size 50"; a size that says it itself ("One size") stands alone. */
+const sizeWords = (size: string, t: Translate): string => (/size|taglia/i.test(size) ? size : t('basket.size', { size }))
+
 /** "B-0401 · size 50 · 20 pieces" without the name. */
-export const basketFacts = (basket: NowBasket, t: Translate): string => [basket.size ? t('basket.size', { size: basket.size }) : null, basket.pieces ? t('basket.pieces', { count: basket.pieces }) : null].filter(Boolean).join(' · ')
+export const basketFacts = (basket: NowBasket, t: Translate): string => [basket.size ? sizeWords(basket.size, t) : null, basket.pieces ? t('basket.pieces', { count: basket.pieces }) : null].filter(Boolean).join(' · ')
 export const nameOf = (basket: Pick<NowBasket, 'code'>): string => basketNameOf(basket.code)
 
 /** What Sales is asked, written from the row's facts; the person changes it as they like. */

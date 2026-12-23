@@ -123,7 +123,27 @@ describe('the one piece that is made first', () => {
 
   it('an order that is not started offers one piece first, when it is more than one', () => {
     expect(draw(now([START_ROW]))).toContain('Make one first…')
-    expect(draw(now([{ ...START_ROW, pieces: 1 }]))).not.toContain('Make one first…')
+    // Two products of one piece each: there is no rest that could wait for a first one.
+    expect(draw(now([{ ...START_ROW, pieces: 2, oneFirst: false }]))).not.toContain('Make one first…')
+  })
+
+  it('its team has it and only the team leader gives baskets out: said so, and nobody is asked to give; what never started is said with its why', () => {
+    const one = row('0111', { act: 'LOOK', group: 'WELL', leftOut: 1 })
+    const text = draw(now([one]), { row: one })
+    expect(text).toContain('Team One has it')
+    expect(text).toContain('2 baskets wait for the team leader')
+    expect(text).not.toContain('2 baskets: nobody has them')
+    expect(draw(now([row('0101')]))).toContain('2 baskets: nobody has them')
+    expect(text).toContain('1 piece did not start')
+    expect(text).toContain('Its size was missing at the print. It starts when the size is there.')
+    expect(draw(now([row('0101')]))).not.toContain('did not start')
+  })
+
+  it('two work orders on hold for one reason: the reason stands there once', () => {
+    const hold = HELD_ROW.holds[0]!
+    const text = draw(now([{ ...HELD_ROW, holds: [hold, { ...hold, workOrderId: 'wo-2' }] }]))
+    const panel = text.slice(text.lastIndexOf('On hold'))
+    expect(panel.split('Material').length - 1).toBe(1)
   })
 
   it('what stops the rest is said on the row', () => {

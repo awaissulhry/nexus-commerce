@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { useDepartments } from '../../../../lib/department/use-departments'
@@ -19,7 +20,8 @@ import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
 import { readTemplates, type RouteTemplate } from '../routing/builder/api'
 import { readWhoGetsIt, saveAndUse, takeVersion, versionAgain, type Saved, type WhoGetsIt } from './api'
-import { added, changesOf, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
+import { added, changesOf, knownStops, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, swapOf, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type MaterialColour, type Ticks } from './model'
+import { getLeathers } from '../api'
 import { useLook } from './use-look'
 import { MadeView, type MadeActions } from './view/MadeView'
 
@@ -61,7 +63,7 @@ export function useVersionPress(onNewer?: () => void) {
   const newer = useRef(onNewer)
   newer.current = onNewer
   const press = useCallback(
-    async <Answer,>(name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Answer>, done: (answer: Answer) => void, sent: Parameters<typeof refusedBecause>[2] = null, override: OverrideInput | null = null): Promise<void> => {
+    async <Answer,>(name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Answer>, done: (answer: Answer) => void, sent: Parameters<typeof refusedBecause>[2] = null, /** What the look before the press knows that will ask too: one window for all of it. */ known: readonly OverrideWarning[] = [], override: OverrideInput | null = null): Promise<void> => {
       const request = keys.current.keyed({ method: 'POST' as const, path: name, body: { ...body, override }, schema: undefined as never })
       setBusy(true)
       setStops([])
@@ -73,10 +75,11 @@ export function useVersionPress(onNewer?: () => void) {
       } catch (error) {
         const lost = undoLost(error)
         keys.current.answered(request, lost)
-        const warnings = overrideWarningsOf(error)
-        if (warnings) {
+        const refused = overrideWarningsOf(error)
+        if (refused) {
+          const warnings = [...refused, ...known.filter((one) => ![...(override?.codes ?? []), ...refused.map((warning) => warning.code)].includes(one.code))]
           const codes = [...new Set([...(override?.codes ?? []), ...warnings.map((warning) => warning.code)])]
-          return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, sent, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
+          return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, sent, known, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
         }
         setHeld(null)
         const because = refusedBecause(error, locale, sent)
@@ -161,6 +164,18 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     return () => controller.abort()
   }, [api, style.id, count, revision?.id])
 
+  // A leather a customer can pick though the list does not follow the pick: said over the list, while it is the version in view.
+  const [leathers, setLeathers] = useState<LeathersView['notInList']>([])
+  const newest = Math.max(0, ...style.revisions.map((one) => one.revision)) === revision?.revision
+  useEffect(() => {
+    if (!bomValue || !newest) return setLeathers([])
+    const controller = new AbortController()
+    getLeathers(api, style.id, controller.signal)
+      .then((view) => setLeathers(view.notInList))
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [api, style.id, bomValue, newest])
+
   const changes = changesOf(draft, facts)
   const wrong = wrongRows(draft)
   // A page that is closed with typed changes asks first.
@@ -206,7 +221,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
       const was = answer.was
       if (!was) return toast(words, 'success')
       doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, { note: t('note.again', { version: was.revision }), checkAsk: t('checkAskAgain', { version: was.revision }), instead: answer.version.id }, null, key)), refusal: (error) => said409(error, locale), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
-    }, { out: body, nameOf: (lineId) => bomValue?.lines.find((line) => line.id === lineId)?.item.name ?? '', added: draft.add.map((row) => row.name) })
+    }, { out: body, nameOf: (lineId) => bomValue?.lines.find((line) => line.id === lineId)?.item.name ?? '', added: draft.add.map((row) => row.name) }, use ? knownStops(look) : [])
   }
 
   /** An order on an older version takes the one in use after all; its Undo puts it back on the one it had. */
@@ -299,6 +314,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
           patterns,
           busy: busy || back.busy,
           stops: [...stops, ...back.stops],
+          leathers,
           amount: facts.amount,
         }}
         actions={actions}

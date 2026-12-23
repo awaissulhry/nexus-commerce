@@ -475,7 +475,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
       ['LEFTOVER', null, true],
       ['SCRAP', null, true],
     ])
-    expect(check.workOrders.outcomes[1].words.en).toBe('Leave the 3 cut pieces to production')
+    expect(check.workOrders.outcomes[1].words.en).toBe('Leave the 3 pieces in the works to production')
     const cancel = async (extraOutcome: string) => call('planner', 'POST', `/sales/orders/${order.orderId}/cancel`, { version: await orderVersion(order.orderId), reason: 'Made-up: the customer cancelled the order', extraOutcome })
     // CHARGE: nothing of a cancelled order ships, so no invoice would carry it — refused in the pick's words, nothing written.
     const charged = await cancel('CHARGE')
@@ -486,7 +486,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     const scrapped = await cancel('SCRAP')
     expect(scrapped.statusCode, scrapped.body).toBe(200)
     expect(scrapped.json().workOrders.applied).toEqual([expect.objectContaining({ workOrderId: workOrder.id, route: 'CANCEL_WORK_ORDER' })])
-    expect(await admin(`SELECT status::text AS status, "cancelReason" AS reason FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'CANCELLED', reason: expect.stringContaining('3 cut pieces scrapped') }])
+    expect(await admin(`SELECT status::text AS status, "cancelReason" AS reason FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'CANCELLED', reason: expect.stringContaining('3 pieces in the works scrapped') }])
     const change = (await ok('planner', 'GET', `/production/work-order-changes/${scrapped.json().workOrders.applied[0].changeId}`)).change
     expect(change).toMatchObject({ status: 'APPLIED', extraOutcome: 'SCRAP', extra: [{ size: '52', count: 3 }] })
   })
