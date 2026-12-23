@@ -260,16 +260,46 @@
       "takenBack": "Ripreso",
       "startedFor": "Iniziato per",
       "doneFor": "Fatto per",
-      "released": "è rilasciato"
+      "released": "è rilasciato",
+      "shared_one": "è dato",
+      "shared_other": "sono dati",
+      "sharedKept_one": "aspetta su questo telefono",
+      "sharedKept_other": "aspettano su questo telefono",
+      "told": {
+        "late": "l’ufficio lo sa",
+        "lateKept": "non ancora inviato",
+        "handover": "è passata",
+        "handoverKept": "non ancora inviata"
+      }
     },
     "float": {
       "takenBack": "{code}: ripreso da {name}",
       "startedFor": "{code}: iniziato per {name}",
       "doneFor": "{code}: fatto per {name}",
-      "released": "{code} è superato e rilasciato"
+      "released": "{code} è superato e rilasciato",
+      "shared_one": "{count} cesto è dato",
+      "shared_other": "{count} cesti sono dati",
+      "sharedKept_one": "{count} cesto non è ancora inviato: parte quando torna la rete",
+      "sharedKept_other": "{count} cesti non sono ancora inviati: partono quando torna la rete",
+      "told": {
+        "late": "{code}: l’ufficio lo sa",
+        "lateKept": "{code}: non ancora inviato. Parte quando torna la rete",
+        "handover": "Turno passato. Il prossimo capo squadra la vede per prima",
+        "handoverKept": "La nota non è ancora inviata. Parte quando torna la rete"
+      }
     },
     "releaseLate": "Troppo tardi per annullare qui. La qualità riprende il rilascio in ufficio.",
-    "labelNotPrinted": "L'etichetta del capo non è stata stampata. Ristampala da Etichette."
+    "labelNotPrinted": "L'etichetta del capo non è stata stampata. Ristampala da Etichette.",
+    "handover": "La nota",
+    "answered": "L’ufficio ha già risposto. Leggi la risposta.",
+    "read": "Il prossimo capo squadra l’ha già letta. Cambia la nota e passala di nuovo.",
+    "stays": "Niente è stato ripreso: il lavoro è iniziato o qualcuno lo ha cambiato.",
+    "part": {
+      "named_one": "Ripresi: {done}. {names} resta: il lavoro è iniziato o qualcuno lo ha cambiato.",
+      "named_other": "Ripresi: {done}. {names} restano: il lavoro è iniziato o qualcuno li ha cambiati.",
+      "count_one": "Ripresi: {done}. {count} cesto resta: il lavoro è iniziato o qualcuno lo ha cambiato.",
+      "count_other": "Ripresi: {done}. {count} cesti restano: il lavoro è iniziato o qualcuno li ha cambiati."
+    }
   },
   "give": {
     "whom": "A chi lo dai?",
@@ -342,7 +372,7 @@
     "more": "La squadra ha più di 600 cesti: questo elenco mostra i primi 600.",
     "tapPerson": "Tocca una persona: dai, riprendi, inizia o finisci il suo lavoro. Solo nomi, mai un conteggio di una persona.",
     "you": "Tu",
-    "away": "Nessun accesso oggi",
+    "away": "Oggi non c’è",
     "hasWorking": "In lavorazione: {codes}",
     "hasPaused": "In pausa: {codes}",
     "hasGiven": "Dati: {codes}",

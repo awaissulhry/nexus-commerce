@@ -340,11 +340,11 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
 
   it('"Back to the agreed price": the LIVE price, AGREED only when they agreed to it, our own offer stays ours; a line with no agreed price now: 409 in words', async () => {
     const read = await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`)
-    // Confirmed at the offer of the day (500, written AGREED: an offer is the factory's own price); the reprice to 490 never moved it.
+    // Confirmed at the offer of the day: 500 is the factory's own price, agreed only once they say yes. The reprice to 490 never moved it.
     const start = lineOf(read, cowOrder.id, cowOrder.lineId)
-    expect(start.factory).toMatchObject({ price: '500', source: 'AGREED', agreed: '500' })
+    expect(start.factory).toMatchObject({ price: '500', source: 'HAND', agreed: null })
     const typed = (await ok(owner, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, price: '470', version: start.factory.version })).line
-    expect([typed.factory.price, typed.factory.source, typed.factory.agreed]).toEqual(['470', 'HAND', '500'])
+    expect([typed.factory.price, typed.factory.source, typed.factory.agreed]).toEqual(['470', 'HAND', '490'])
     // Back = the LIVE agreed price now (490), not the one the line knew (S4 lead answer 3).
     const back = (await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: typed.factory.version })).line
     expect([back.factory.price, back.factory.source, back.factory.agreed]).toEqual(['490', 'HAND', '490'])

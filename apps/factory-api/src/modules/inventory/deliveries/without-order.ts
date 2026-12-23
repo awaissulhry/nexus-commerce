@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
@@ -84,8 +84,8 @@ export async function takeInWithoutOrder(caller: CommandCaller, body: WithoutOrd
   }))
   const { site, supplier } = found
   if (!site || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
-  if (!supplier || !supplier.roles.includes('SUPPLIER') || supplier.status !== 'ACTIVE' || (supplier.companyId !== null && supplier.companyId !== site.companyId)) throw new ValidationError('Pick one of our active suppliers.', [{ path: 'body/supplierId', message: 'An active supplier.' }])
-  if (!can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ForbiddenError('Receiving goods of this supplier needs the right to receive them.')
+  // One answer for a supplier that is not there and for one this person does not reach.
+  if (!supplier || !supplier.roles.includes('SUPPLIER') || supplier.status !== 'ACTIVE' || (supplier.companyId !== null && supplier.companyId !== site.companyId) || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) throw new ValidationError('Pick one of our active suppliers.', [{ path: 'body/supplierId', message: 'An active supplier.' }])
   const { result } = await command(caller, { name: 'inventory.receiveWithoutOrder', idempotencyKey, input: body }, async (tools) => {
     const place = (await waitsAt(tools.tx, site.id)) ?? (await holdPlaceInCommand(tools, site))
     const { receiptId, number } = await receiveUnplannedInCommand(tools, { site, supplierId: supplier.id, placeId: place.id, body })

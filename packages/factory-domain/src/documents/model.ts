@@ -165,6 +165,8 @@ export interface DocumentLine {
   readonly uom: string
   /** Decimal(18,6), in the document's currency. */
   readonly unitPrice?: DecimalString | null
+  /** Its price is still to come (an order confirmation): neither a price nor an amount is printed, never a 0. */
+  readonly priceToFollow?: true | undefined
   /** A line discount in percent, e.g. "10" or "12.5". */
   readonly discountPercent?: DecimalString | null
   /** The line's amount after discount, minor units. */

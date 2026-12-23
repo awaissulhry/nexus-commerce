@@ -6,7 +6,7 @@ import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { CountRecord } from '../../api'
-import { approvalState, heldPhrase } from '../../model'
+import { approvalState, heldPhrase, yesWrites } from '../../model'
 import { CheckList, Money, say, useWords, type CheckState } from '../../parts'
 import type { CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -30,6 +30,7 @@ export function ApprovalTab({ value, model, actions }: { value: CountRecord; mod
   const submitted = value.submittedAt !== null
   const decision = approvalState(value)
   const yearEnd = value.kind === 'YEAR_END'
+  const yes = yesWrites(value, model.can)
   const state = (done: boolean, open: boolean): CheckState => (done ? 'done' : open ? 'open' : 'skipped')
 
   const items = [
@@ -121,8 +122,8 @@ export function ApprovalTab({ value, model, actions }: { value: CountRecord; mod
             />
             <span className="fw-cn-actions">
               {(value.status === 'SUBMITTED' && value.approvalRequired) || value.status === 'COUNTING' ? (
-                <Button size="sm" variant="primary" heldReason={approveHeld ?? busy} onClick={() => actions?.onDialog?.({ kind: 'approve', note: '' })}>
-                  <ShieldCheck size={14} aria-hidden /> {t('step.approve')}
+                <Button size="sm" variant="primary" heldReason={approveHeld ?? busy} onClick={() => (yes ? actions?.onYes?.() : actions?.onDialog?.({ kind: 'approve', note: '' }))}>
+                  <ShieldCheck size={14} aria-hidden /> {t(yes ? 'step.yes' : 'step.approve')}
                 </Button>
               ) : null}
               {value.status === 'SUBMITTED' && (
@@ -130,7 +131,7 @@ export function ApprovalTab({ value, model, actions }: { value: CountRecord; mod
                   <Undo2 size={14} aria-hidden /> {t('record.sendBack')}
                 </Button>
               )}
-              {['SUBMITTED', 'APPROVED'].includes(value.status) && (
+              {['SUBMITTED', 'APPROVED'].includes(value.status) && !yes && (
                 <Button size="sm" variant={value.status === 'APPROVED' || !value.approvalRequired ? 'primary' : 'secondary'} heldReason={applyHeld ?? busy} onClick={() => actions?.onDialog?.({ kind: 'apply' })}>
                   <CheckCheck size={14} aria-hidden /> {t('step.apply', { count: summary.differing })}
                 </Button>

@@ -807,8 +807,10 @@
       "basketFlag": "Do this first on baskets",
       "basketLate": "Will be late: told the office",
       "suggestion": "Tell the office",
-      "teamMissing": "People missing today",
-      "teamAsk": "Ask the office for help"
+      "teamMissing": "People not here today",
+      "teamAsk": "Ask the office for help",
+      "shareOut": "Baskets shared out",
+      "handoverSeen": "Handover note read"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {
@@ -878,6 +880,18 @@
       "CONFLICT": {
         "message": "The office could not record it now.",
         "fix": "It is sent again by itself; if it stays here, ask your team leader."
+      },
+      "GIVE_OF_ANOTHER_DAY": {
+        "message": "These baskets were shared out on another day. Nothing was given.",
+        "fix": "Share out again today."
+      },
+      "SHARE_STOPPED": {
+        "message": "Somebody changed one of these baskets first. Nothing was given.",
+        "fix": "Share out again."
+      },
+      "SHARE_ASKS": {
+        "message": "One of these people needs a yes with a reason. Nothing was given.",
+        "fix": "Share out again: the phone asks you."
       }
     }
   },

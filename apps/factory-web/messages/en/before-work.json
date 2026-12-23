@@ -53,6 +53,10 @@
     "nobody": "nobody",
     "SET": "Price: set",
     "SET_sub": "The customer was not asked.",
+    "LIST": "Price: from the price list",
+    "LIST_sub": "{customer} reads it with the confirmation.",
+    "COLOUR": "Price: it comes with the colour",
+    "COLOUR_sub": "Each colour has its own price in the price list.",
     "AGREED": "Price: agreed",
     "AGREED_sub": "As on the prices of the year.",
     "WAITS": "Price: {customer} was asked",
@@ -66,7 +70,9 @@
     "again": "Set a new price…",
     "change": "Change…",
     "remind": "Remind",
-    "lines": "See the lines"
+    "lines": "See the lines",
+    "OFFER": "Price: our offer, they have not said yes yet",
+    "OFFER_sub": "They have not answered the offer yet: with the confirmation they read this price."
   },
   "pieces": {
     "ready_one": "Pieces and sizes: {count} piece",

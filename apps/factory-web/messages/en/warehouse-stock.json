@@ -241,7 +241,7 @@
     "oneAtATime": "A reversal is one deliberate act: open a move to reverse it.",
     "exportLoaded": "Export the loaded rows (CSV)",
     "held": {
-      "noKey": "Open Movements from a stock figure (a material at a site) to adjust it here."
+      "noKey": "Open History from a stock figure (a material at a site) to adjust it here."
     },
     "empty": {
       "title": "No moves yet",
@@ -256,9 +256,9 @@
       "adjustFailed": "The stock to adjust couldn't be read. Try again.",
       "writeOffNone": "Nothing of this stock is on hand: there is nothing to write off.",
       "writeOffHides_one": "This leather is {count} hide: write it off from Hides › Scrap.",
-      "writeOffHides_other": "This leather is {count} hides: scrap them from Hides (select them, Scrap…), or open Movements from one hide.",
+      "writeOffHides_other": "This leather is {count} hides: scrap them from Hides (select them, Scrap…), or open History from one hide.",
       "writeOffSeveral_one": "This stock lies in {count} place: write it off from Stock, one row at a time.",
-      "writeOffSeveral_other": "This stock lies in {count} places: open Movements from one place (a stock row) to write it off.",
+      "writeOffSeveral_other": "This stock lies in {count} places: open History from one place (a stock row) to write it off.",
       "writeOffFailed": "The stock to write off couldn't be read. Try again."
     },
     "why": {
@@ -360,6 +360,8 @@
       "used": "Stock already used by later moves: this move cannot be reversed now. Reverse the later moves first, or adjust.",
       "notNow": "This move cannot be reversed from the ledger (a receipt is reversed with its goods receipt).",
       "cut": "Part of this hide is cut already for its work order: the issue is not taken back. Return what is left of the hide instead.",
+      "partBack": "A part of it is back on the shelf already: bring back what is left under Picking & kits.",
+      "substitute": "It was given as one substitute with other hides: take it back as a whole under Stock › History.",
       "changed": "It changed meanwhile (perhaps already reversed). Close and read it again.",
       "forbidden": "Your role may not reverse moves.",
       "offline": "No connection: nothing was posted. Try again when the network is back.",

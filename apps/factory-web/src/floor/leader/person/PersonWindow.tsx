@@ -55,7 +55,7 @@ type Anyway =
 
 const EMPTY: Draft = { good: 1, reason: null, note: '' }
 
-export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { readonly personKey: string; readonly team: BasketTeam; readonly readAt: number; readonly onClose: () => void; readonly onChanged: () => void }) {
+export function PersonWindow({ personKey, team, readAt, onClose, onChanged, onPassOn = null }: { readonly personKey: string; readonly team: BasketTeam; readonly readAt: number; readonly onClose: () => void; readonly onChanged: () => void; /** They go home: their baskets are offered to the others (../day); absent or null: nothing to offer. */ readonly onPassOn?: (() => void) | null }) {
   const { api, me, online, queue, sessionEnded, floorLocale: locale } = useFloor()
   const tb = useT(BASKET_NS)
   const th = useT(HAND_ACTS_NS)
@@ -201,6 +201,8 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
 
   const onPerson = (action: PersonSheetAction) => {
     switch (action.type) {
+      case 'passOn':
+        return onPassOn?.()
       case 'close':
         return busy ? undefined : onClose()
       case 'basket':
@@ -273,7 +275,7 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
       {step.kind === 'for' ? (
         <ForPersonView model={{ open: anyway === null, act: step.act, name, basket: step.basket, good: draft.good, reason: draft.reason, note: draft.note, online, busy, said, locale }} onAction={onFor} />
       ) : null}
-      {step.kind === 'person' ? <PersonSheetView model={{ open: anyway === null, person, basket: open, online, busy, said, locale, readAt }} onAction={onPerson} /> : null}
+      {step.kind === 'person' ? <PersonSheetView model={{ open: anyway === null, person, basket: open, online, busy, said, locale, readAt, passesOn: onPassOn !== null }} onAction={onPerson} /> : null}
       <FloorDoItAnyway open={anyway !== null} onClose={leaveAnyway} warnings={anyway?.warnings ?? []} act={{ words: anywayWords(), icon: HAND_ACT_ICON[step.kind === 'for' ? step.act : 'takeBack'], busy, run: runAnyway }} />
     </>
   )

@@ -363,10 +363,18 @@ export const recountContract = defineContract({
   response: { 200: output({ lines: z.array(lineView) }) },
 })
 
+const appliedMove = output({ id: id(), lineId: id(), seq: z.number().int(), direction: z.enum(['IN', 'OUT']), baseQuantity: quantity() })
+
 export const approveCountContract = defineContract({
   params: countParams,
-  body: input({ version, note: z.string().trim().min(1).max(COUNT_LIMITS.note).optional() }),
-  response: { 200: output({ count: countRecordView }) },
+  body: input({
+    version,
+    note: z.string().trim().min(1).max(COUNT_LIMITS.note).optional(),
+    /** One press: the same person approves and writes the differences in the stock (needs the right to correct the stock too). */
+    write: z.boolean().optional(),
+    periodLockOverride: periodLockOverride.optional(),
+  }),
+  response: { 200: output({ count: countRecordView, moves: z.array(appliedMove) }) },
 })
 
 export const sendBackContract = defineContract({
@@ -388,7 +396,7 @@ export const applyCountContract = defineContract({
   response: {
     200: output({
       count: countRecordView,
-      moves: z.array(output({ id: id(), lineId: id(), seq: z.number().int(), direction: z.enum(['IN', 'OUT']), baseQuantity: quantity() })),
+      moves: z.array(appliedMove),
     }),
   },
 })

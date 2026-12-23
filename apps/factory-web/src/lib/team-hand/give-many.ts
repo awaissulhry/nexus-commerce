@@ -18,8 +18,17 @@ export interface ShareGiveBody {
 const givenSchema = z.object({ groupId: z.string(), gives: z.array(z.object({ workerId: z.string(), bundleIds: z.array(z.string()) })), already: z.array(z.string()) })
 export type SharedOut = z.infer<typeof givenSchema>
 
-/** `passOn`: the baskets the screen showed with somebody (those go on to the new person; any other one that somebody has stops the press). */
-export const shareOutRequest = (gives: readonly ShareGiveBody[], more: { readonly passOn?: readonly string[]; readonly note?: string } = {}, override: OverrideInput | null = null): HandRequest<SharedOut> => ({
+/** A basket the screen showed with somebody: with whom. */
+export interface SeenWith {
+  readonly bundleId: string
+  readonly workerId: string
+}
+
+/**
+ * `passOn`: the baskets the screen showed with somebody (those go on to the new person; any other one that somebody has stops the press). Said
+ * with whom it showed them, a basket that somebody else has by now stops the press too.
+ */
+export const shareOutRequest = (gives: readonly ShareGiveBody[], more: { readonly passOn?: readonly (string | SeenWith)[]; readonly note?: string } = {}, override: OverrideInput | null = null): HandRequest<SharedOut> => ({
   method: 'POST',
   path: '/production/dispatch/give',
   body: { gives, ...(more.passOn && more.passOn.length > 0 ? { passOn: more.passOn } : {}), ...(more.note ? { note: more.note } : {}), ...(override ? { override } : {}) },

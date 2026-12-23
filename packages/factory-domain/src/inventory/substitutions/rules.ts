@@ -38,7 +38,7 @@ export type SubstitutionStatus = (typeof SUBSTITUTION_STATUSES)[number]
 export const STANDING_STATUSES = ['WAITING', 'APPROVED', 'ISSUED'] as const satisfies readonly SubstitutionStatus[]
 
 /** What happened to a substitution (its event's `change`). */
-export const SUBSTITUTION_CHANGES = ['ASKED', 'APPROVED', 'REFUSED', 'WITHDRAWN', 'ISSUED'] as const
+export const SUBSTITUTION_CHANGES = ['ASKED', 'APPROVED', 'REFUSED', 'WITHDRAWN', 'ISSUED', 'TAKEN_BACK'] as const
 export type SubstitutionChange = (typeof SUBSTITUTION_CHANGES)[number]
 
 export const SUBSTITUTE_KINDS = ['OWN_MATERIAL', 'ALTERNATE'] as const
@@ -212,6 +212,12 @@ export function tooMuchRefusal(facts: { readonly asked: DecimalInput; readonly o
       : `This stands for more ${facts.ownCode} than is left to replace on the line: at most ${open} ${facts.baseUom}${facts.onlyShort ? ' (the short part)' : ''}.`,
   }
 }
+
+/** What is left to give of an approved substitute (its base unit): less than all was given, the rest is asked on the same yes. */
+export const leftToGive = (status: SubstitutionStatus, asked: DecimalInput, given: DecimalInput): Decimal => (status === 'WAITING' || status === 'APPROVED' ? Dec.max(ZERO, new Dec(asked).minus(new Dec(given))) : ZERO)
+
+/** What a substitute counts for on its line: all that was asked while it stands; once it ended, what was given, never more than was asked. */
+export const countsFor = (status: SubstitutionStatus, asked: DecimalInput, given: DecimalInput): Decimal => (status === 'ISSUED' ? Dec.min(new Dec(asked), new Dec(given)) : new Dec(asked))
 
 /** Why an issue of the substitute is refused now (its status), or null. */
 export function issueRefusal(status: SubstitutionStatus): SubstitutionRefusal | null {

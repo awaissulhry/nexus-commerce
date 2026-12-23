@@ -53,6 +53,7 @@ export function TakeBackWindow({ state, prefix, onReason, onPress, onClose }: { 
         ) : (
           <>
             <p>{t(row.order ? 'back.what' : 'back.whatNoOrder', { number: row.order?.number ?? '' })}</p>
+            {row.fromCustomer ? <p>{t('back.others')}</p> : null}
             {told ? (
               <Banner tone="info" title={t('back.told', { from: row.from.name, number: told.number })}>
                 <Link className="fw-bn-link" href={`${prefix}/purchasing/claims/${told.id}`}>

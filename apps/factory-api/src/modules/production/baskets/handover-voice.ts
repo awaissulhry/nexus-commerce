@@ -46,8 +46,9 @@ async function leaderNote(request: FastifyRequest, noteId: string, writes: boole
   // Read in the tenant's system view after the floor's checks (the floor role reads no People row), as the team read does.
   const companyId = await systemView(request).withClient(async (db: Reader) => {
     const team = await leaderTeam(db, context, now)
-    if (!team?.lineId || !isUuid(noteId)) return null
-    const note = await db.handoverNote.findFirst({ where: { id: noteId, lineId: team.lineId, siteId: context.siteId }, select: { id: true } })
+    if (!team || !isUuid(noteId)) return null
+    // A voice is added to the leader's own team's note; played, also the one another team without a line left for them.
+    const note = await db.handoverNote.findFirst({ where: { id: noteId, siteId: context.siteId, takenBackAt: null, ...(team.lineId ? { lineId: team.lineId } : { teamId: writes ? team.id : { not: null } }) }, select: { id: true } })
     return note ? team.companyId : null
   })
   if (!companyId) throw new NotFoundError('Handover note not found.')

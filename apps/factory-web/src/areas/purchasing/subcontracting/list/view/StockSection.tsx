@@ -115,7 +115,7 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
     const QuantityCell = ({ data }: ICellRendererParams<WorkshopStockRow>) =>
       data ? (
         <span className="fw-by-num">
-          {quantity(data.onHand, locale, 4)} {data.item.baseUom}
+          {quantity(data.onHand, locale, 4)} {depth(`uom.${data.item.baseUom}`)}
         </span>
       ) : null
     const ValueCell = ({ data }: ICellRendererParams<WorkshopStockRow>) => (data ? <span className="fw-by-num">{data.value === null || data.value === undefined ? t('stock.noValue') : money(data.value, data.currency, locale)}</span> : null)

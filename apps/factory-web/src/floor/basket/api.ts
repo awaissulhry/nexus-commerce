@@ -1,3 +1,4 @@
+import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/production/baskets/leader-day'
 import { z } from 'zod'
 import { heardSchema } from '../calls/heard'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
@@ -273,7 +274,7 @@ export type ForYouCall = z.infer<typeof forYouCallSchema>
 
 /** A line of "For you": a HANDOVER note names no basket. owb-fl-lm8 (look row 1): `picture` — its basket's picture, when it has one. */
 // owr-s5-19 step 12 (W-82 (1)): `noteId` — a CHANGED_DESIGN line's note, the one this device's "Got it" marks (basket/home/seen.ts).
-const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional(), call: forYouCallSchema.nullable().optional(), noteId: z.string().nullable().optional() })
+const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional(), call: forYouCallSchema.nullable().optional(), noteId: z.string().nullable().optional(), /** A handover note's: the version of the words shown. */ noteVersion: z.number().int().optional() })
 export type ForYouItem = z.infer<typeof forYouSchema>
 
 /** A row flag: a yes/no, or the call / warning object the server may send in its place (present = yes). */
@@ -302,8 +303,8 @@ const rowSchema = z.object({
   givenToYou: z.boolean().optional(),
   /** The size of its garments (the row's size chip). Optional (no default), as `worker`. */
   size: z.string().nullable().optional(),
-  /** Made to measure: the chip says so in the place of the size. */
-  toMeasure: toMeasureSchema.nullable().optional(),
+  /** Made to measure: the chip says so in the place of the size. The team read and the board say only yes or no, the worker's home the paper too. */
+  toMeasure: z.union([toMeasureSchema, z.boolean()]).nullable().optional(),
   /** Quality sent it back and it is not checked again yet. */
   sentBack: z.boolean().optional(),
   /**
@@ -559,7 +560,8 @@ export type TeamPerson = z.infer<typeof teamPersonSchema>
 
 /** S5 N25: who a basket of the team is given to today, and the give (its Take back and its Undo name it). `by` null: the office. */
 const givenToSchema = z.object({ name: z.string(), mine: z.boolean(), assignmentId: z.string(), version: z.number().int(), wholeStep: z.boolean(), at: z.string().nullable().optional(), by: z.string().nullable().optional() })
-const teamRowSchema = rowSchema.extend({ givenTo: givenToSchema.nullable().optional() })
+/** `due`: the promised day; `since`: when it came to the step it is at (null: it stands there since it was printed). An older server sends neither. */
+const teamRowSchema = rowSchema.extend({ givenTo: givenToSchema.nullable().optional(), due: z.string().nullable().optional(), since: z.string().nullable().optional() })
 export type TeamRow = z.infer<typeof teamRowSchema>
 
 /** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */
@@ -575,6 +577,29 @@ const teamOrderSchema = z.object({
   noTeam: z.boolean().optional(),
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
+
+const teamShareSchema = z.object({ bundleId: z.string(), /** `people[].key`. */ key: z.string().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean().optional() })
+export type TeamShareRead = z.infer<typeof teamShareSchema>
+
+/** The team leader's day: the moment of their shift, counts of the TEAM, proposals and lists. Never a number of one person. */
+const leaderDaySchema = z.object({
+  moment: z.enum(LEADER_MOMENTS),
+  shift: z.object({ start: z.string(), end: z.string() }).nullable(),
+  /** The site's day now (YYYY-MM-DD). */
+  today: z.string(),
+  here: z.number().int(),
+  missing: z.number().int(),
+  plan: z.object({ done: z.number().int(), open: z.number().int() }),
+  shares: z.array(teamShareSchema),
+  waits: z.number().int(),
+  offers: z.array(z.object({ key: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
+  mayBeLate: z.array(z.object({ bundleId: z.string(), why: z.enum(MAY_BE_LATE_WHYS), then: z.array(departmentLookSchema) })),
+  late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), /** Told by this leader. */ mine: z.boolean().optional(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
+})
+export type LeaderDayRead = z.infer<typeof leaderDaySchema>
+
+const handoverNoteSchema = z.object({ id: z.string(), version: z.number().int().optional(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.string()), text: z.string().nullable(), writtenAt: z.string(), voice: z.object({ fileId: z.string() }).nullable(), /** Another team's: its name. */ team: z.string().nullable(), mine: z.boolean(), /** When it was read, never by whom. */ seenAt: z.string().nullable() })
+export type HandoverRead = z.infer<typeof handoverNoteSchema>
 
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */
 export const basketTeamSchema = z.object({
@@ -593,6 +618,10 @@ export const basketTeamSchema = z.object({
   doneToday: z.number().int(),
   /** S5 N27: the team has more baskets than one read carries (600): the tab says so in words. */
   more: z.boolean().optional(),
+  /** What the leader before left for this one, and this leader's own note of the running shift. */
+  handovers: z.object({ notes: z.array(handoverNoteSchema), mine: handoverNoteSchema.nullable(), /** When this leader's note of the shift before was read. */ readAt: z.string().nullable() }).optional(),
+  /** The leader's day; null or absent (no team, an older server): the home as it was. */
+  day: leaderDaySchema.nullable().optional(),
   /** owr-s5-6 (F3): + the note's id and its voice (an AUDIO file of the note; the Voice chip plays it). */
   handover: z
     .object({ id: z.string().optional(), writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional(), voice: z.object({ fileId: z.string() }).nullable().optional() })
@@ -653,7 +682,7 @@ export function tellLate(api: ApiClient, queue: KeepsActions, online: boolean, b
     online,
     kind: 'production.baskets.late',
     payload: body,
-    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/late', { body: { ...body, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }),
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/late', { body: { ...body, clientEventId }, schema: z.object({ warnings: z.array(z.object({ id: z.string() })) }), idempotencyKey: clientEventId }),
   })
 }
 

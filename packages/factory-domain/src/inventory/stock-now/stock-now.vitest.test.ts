@@ -14,6 +14,8 @@ describe('an act is all the moves one press made', () => {
     expect(actPrefixOf('inventory.count:4f0c:7')).toBe('inventory.count:4f0c')
     expect(actPrefixOf('move:0199')).toBe(null)
     expect(actPrefixOf(`${ACT_BACK_COMMAND}:k-1:0:3`)).toBe(`${ACT_BACK_COMMAND}:k-1`)
+    // A substitute given hide by hide was one press.
+    expect(actPrefixOf('inventory.issueSubstitute:k-1:1:1')).toBe('inventory.issueSubstitute:k-1')
   })
 
   const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, partBack: false, signed: false, second: null, offHold: false, mayReverse: true, ownNow: false, ...over })
@@ -27,6 +29,9 @@ describe('an act is all the moves one press made', () => {
     expect(actBackOf(facts({ offHold: true, ownNow: true }))).toEqual({ way: 'PRESS' })
     // A count that needed a second person asks one for its way back, once.
     expect(actBackOf(facts({ second: 'OPEN', ownNow: true, offHold: true }))).toEqual({ way: 'PRESS', second: true })
+    expect(actBackOf(facts({ second: 'OPEN' }))).toEqual({ way: 'PRESS', second: true })
+    // Who wrote it a moment ago takes their own press back alone.
+    expect(actBackOf(facts({ second: 'OPEN', ownNow: true, mayReverse: false }))).toEqual({ way: 'PRESS' })
     expect(actBackOf(facts({ second: 'WAITS' }))).toEqual({ way: 'NONE', why: 'WAITS' })
     expect(actBackOf(facts({ second: 'DONE' }))).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
     expect(actBackOf(facts({ second: 'OPEN', mayReverse: false }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })

@@ -76,7 +76,7 @@ describe('planPortalAnswer (SCM-085, SCM-086)', () => {
     })
     expect(portalProposalColumnsOf(plan.lines[0]!)).toMatchObject({ proposedQuantity: '1200.0000', proposedDate: addDays(TODAY, 20), proposalNeedsBuyer: false, proposedSubstituteItemId: null })
     expect(portalLineText(substitute, 'SEED-PRO-100 Protector level 1')).toBe(
-      `Line 20: a substitute instead, SEED-PRO-100 Protector level 1 — Our level 1 model: 24 PCS by ${addDays(TODAY, 30)} (asked 24 PCS by ${addDays(TODAY, 25)}). Reason: Level 2 out of stock`,
+      `Line 20: a substitute instead, SEED-PRO-100 Protector level 1 — Our level 1 model: 24 pcs by ${addDays(TODAY, 30)} (asked 24 pcs by ${addDays(TODAY, 25)}). Reason: Level 2 out of stock`,
     )
   })
 

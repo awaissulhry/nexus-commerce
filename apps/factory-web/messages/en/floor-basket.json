@@ -260,16 +260,46 @@
       "takenBack": "Taken back",
       "startedFor": "Started for",
       "doneFor": "Done for",
-      "released": "is released"
+      "released": "is released",
+      "shared_one": "is given",
+      "shared_other": "are given",
+      "sharedKept_one": "waits on this phone",
+      "sharedKept_other": "wait on this phone",
+      "told": {
+        "late": "the office is told",
+        "lateKept": "not sent yet",
+        "handover": "is handed over",
+        "handoverKept": "not sent yet"
+      }
     },
     "float": {
       "takenBack": "{code}: taken back from {name}",
       "startedFor": "{code}: started for {name}",
       "doneFor": "{code}: done for {name}",
-      "released": "{code} is passed and released"
+      "released": "{code} is passed and released",
+      "shared_one": "{count} basket is given",
+      "shared_other": "{count} baskets are given",
+      "sharedKept_one": "{count} basket is not sent yet: it goes when the network is back",
+      "sharedKept_other": "{count} baskets are not sent yet: they go when the network is back",
+      "told": {
+        "late": "{code}: the office is told",
+        "lateKept": "{code}: not sent yet. It goes when the network is back",
+        "handover": "Handed over. The next leader sees it first",
+        "handoverKept": "The note is not sent yet. It goes when the network is back"
+      }
     },
     "releaseLate": "Too late to undo here. Quality takes the release back in the office.",
-    "labelNotPrinted": "Its garment label did not print. Print it again from Labels."
+    "labelNotPrinted": "Its garment label did not print. Print it again from Labels.",
+    "handover": "The note",
+    "answered": "The office has answered already. Read its answer.",
+    "read": "The next leader has read it already. Change the note and hand over again.",
+    "stays": "Nothing was taken back: the work has begun, or somebody changed it.",
+    "part": {
+      "named_one": "{done} taken back. {names} stays: its work has begun, or somebody changed it.",
+      "named_other": "{done} taken back. {names} stay: their work has begun, or somebody changed them.",
+      "count_one": "{done} taken back. {count} basket stays: its work has begun, or somebody changed it.",
+      "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
+    }
   },
   "give": {
     "whom": "Give it to whom?",
@@ -342,7 +372,7 @@
     "more": "The team has more than 600 baskets: this list shows the first 600.",
     "tapPerson": "Tap a person: give, take back, start or finish their work. Names only, never a count of one person.",
     "you": "You",
-    "away": "Not signed in today",
+    "away": "Not here today",
     "hasWorking": "Working: {codes}",
     "hasPaused": "Paused: {codes}",
     "hasGiven": "Given: {codes}",
