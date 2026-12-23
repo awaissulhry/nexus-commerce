@@ -36,6 +36,8 @@ export const LEADER_DAY = Object.freeze({
   endMs: HOUR,
   /** Who comes this early works the shift that begins, not the one that ends. */
   earlyMs: HOUR,
+  /** Who signs in up to this long after a start came for that shift. */
+  arriveMs: 2 * HOUR,
   /** Still there after the shift: the evening's card stays this long. */
   afterMs: 3 * HOUR,
   /** The most baskets of one proposal: it stays one phone screen; the next press shares out the next ones. */
@@ -45,15 +47,28 @@ export const LEADER_DAY = Object.freeze({
 })
 
 /**
- * The shift the leader is in. `cameAt`: their first sign-in of the day (null: not known); it decides between two shifts that touch.
+ * The shift the leader is in. `came`: every sign-in of their day. One of them alone says little: a leader looks at their phone at home, hours
+ * before the shift, or signs in anew just after it. So:
+ *
+ *   1. a shift they ARRIVED for (a sign-in from an hour before its start to two hours after it): the one that ended a while ago and they are
+ *      still there, else the one that runs, else the one that begins soon
+ *   2. none: the shift their first sign-in fell into, else the one that runs, begins soon or ended a while ago
+ *
  * null: no shift near.
  */
-export function shiftOf(shifts: readonly LeaderShift[], cameAt: Date | null, now: Date): LeaderShift | null {
+export function shiftOf(shifts: readonly LeaderShift[], came: readonly Date[], now: Date): LeaderShift | null {
+  const at = now.getTime()
   const sorted = [...shifts].sort((a, b) => a.start.getTime() - b.start.getTime())
-  const near = (at: number, early: number) => sorted.filter((shift) => shift.start.getTime() - early <= at && at < shift.end.getTime()).at(-1) ?? null
-  const came = cameAt ? near(cameAt.getTime(), LEADER_DAY.earlyMs) : null
-  if (came && now.getTime() < came.end.getTime() + LEADER_DAY.afterMs) return came
-  return near(now.getTime(), LEADER_DAY.earlyMs) ?? sorted.filter((shift) => shift.end.getTime() <= now.getTime() && now.getTime() < shift.end.getTime() + LEADER_DAY.afterMs).at(-1) ?? null
+  const ended = sorted.filter((shift) => shift.end.getTime() <= at && at < shift.end.getTime() + LEADER_DAY.afterMs).reverse()
+  const runs = sorted.filter((shift) => shift.start.getTime() <= at && at < shift.end.getTime()).reverse()
+  const soon = sorted.filter((shift) => at < shift.start.getTime() && shift.start.getTime() - LEADER_DAY.earlyMs <= at)
+  const arrived = (shift: LeaderShift) => came.some((one) => shift.start.getTime() - LEADER_DAY.earlyMs <= one.getTime() && one.getTime() < shift.start.getTime() + LEADER_DAY.arriveMs)
+  const theirs = [...ended, ...runs, ...soon].find(arrived)
+  if (theirs) return theirs
+  const first = [...came].sort((a, b) => a.getTime() - b.getTime())[0]
+  const fellInto = first ? sorted.filter((shift) => shift.start.getTime() - LEADER_DAY.earlyMs <= first.getTime() && first.getTime() < shift.end.getTime()).at(-1) : undefined
+  if (fellInto && at < fellInto.end.getTime() + LEADER_DAY.afterMs) return fellInto
+  return runs[0] ?? soon[0] ?? ended[0] ?? null
 }
 
 /** Outside every shift the day is still to begin. A short shift keeps a middle: its start is never more than a third of it. */

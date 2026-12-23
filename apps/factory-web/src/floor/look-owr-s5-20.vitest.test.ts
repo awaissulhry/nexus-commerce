@@ -113,7 +113,7 @@ describe('step 3 — the chat list: the search box a filled grey pill; on the ph
   it('a phone-wide frame: the chat page\'s card fills the screen less the head, the page padding (8 + 8, step 4) and the bottom bar', () => {
     expect(css).toContain('  .fw-floor-phone .fw-floor-job:has(> .fw-fchat) {\n    display: flex;\n    flex-direction: column;\n    min-block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));')
     // Under a call for help the card is lower, never pushed out of view: its box stands above the bottom bar.
-    expect(css).toContain('  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    flex: 1 0 360px;\n    block-size: auto;')
+    expect(css).toContain('  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    flex: 1 0 264px;\n    block-size: auto;')
   })
 })
 

@@ -282,7 +282,7 @@ describe('declarations', () => {
       // owb- (S3 ss1): our warehouse first — arrived there, the customer's label came, sent on to the customer.
       'shipment.arrived_at_warehouse', 'shipment.label_received', 'shipment.forwarded',
       // Some pieces of it out of our warehouse on their own, and back.
-      'shipment.part_sent', 'shipment.part_taken_back'])
+      'shipment.part_sent', 'shipment.part_taken_back', 'shipment.part_arrived'])
   })
 })
 

@@ -276,10 +276,10 @@ describe('owb-ss-lm1d: the prototype\'s tab — one bar, chips that filter, the 
   it('the note under a shipment at our warehouse: it waits for the label, or the label is here; elsewhere none', async () => {
     const { warehouseNoteOf, makingWordOf } = await import('./look')
     const warehouse = { siteId: 'wh', name: 'Milan warehouse', city: 'Milan' }
-    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: null, paymentDue: false })).toEqual({ kind: 'waits', place: 'Milan warehouse', paymentDue: false })
-    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: { sentAt: '2026-11-26T09:00:00.000Z', byCustomer: true, fileId: 'f' }, paymentDue: false })).toEqual({ kind: 'label', place: 'Milan warehouse', paymentDue: false })
+    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: null, paymentDue: false })).toEqual({ kind: 'waits', place: 'Milan warehouse', paymentDue: false, asks: [] })
+    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: { sentAt: '2026-11-26T09:00:00.000Z', byCustomer: true, fileId: 'f' }, paymentDue: false })).toEqual({ kind: 'label', place: 'Milan warehouse', paymentDue: false, asks: [] })
     // owr-s3-5 (R6 B3): the payment that is due rides on the note, said before Send on.
-    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: null, paymentDue: true })).toEqual({ kind: 'waits', place: 'Milan warehouse', paymentDue: true })
+    expect(warehouseNoteOf({ state: 'AT_OUR_WAREHOUSE', warehouse, label: null, paymentDue: true })).toEqual({ kind: 'waits', place: 'Milan warehouse', paymentDue: true, asks: [] })
     expect(warehouseNoteOf({ state: 'ON_THE_WAY', warehouse, label: null, paymentDue: false })).toBeNull()
     expect(warehouseNoteOf(null)).toBeNull()
     expect(makingWordOf({ status: 'CONFIRMED' })).toBe('waits')

@@ -1,4 +1,5 @@
 import type { VerificationStatus } from '@nexus/factory-domain/email/rules'
+import type { ReturnReport } from '@nexus/factory-domain/email/returned'
 import type { GatewayCall } from '../gateway/gateway'
 
 /**
@@ -37,6 +38,29 @@ export interface MailboxKey {
   readonly password: string
 }
 
+/** One look for letters that say "this mail did not arrive". */
+export interface ReturnedAsk {
+  /** No letter older than this is asked for. */
+  readonly since: Date
+  /** The last letter that was looked at; null: none yet. */
+  readonly after: { readonly validity: number; readonly uid: number } | null
+  /** Is one of these Message-IDs a mail that WE sent from this mailbox? Nothing of a letter is read before this says yes. */
+  ours(mailIds: readonly string[]): Promise<boolean>
+  /** Only the practice mailbox asks it: what was sent lately, so that a made-up letter can come back. */
+  sentLately(): Promise<readonly { readonly mailId: string; readonly addresses: readonly string[] }[]>
+}
+
+/** What came back: the reports about our mails, and how many letters there were (counts only). */
+export interface ReturnedLetters {
+  readonly reports: readonly { readonly ids: readonly string[]; readonly report: ReturnReport }[]
+  readonly letters: number
+  /** Letters of a mail server about a mail that is not ours: left as they are. */
+  readonly strangers: number
+  /** Letters of a mail server that are no report. */
+  readonly others: number
+  readonly at: { readonly validity: number; readonly uid: number }
+}
+
 /**
  * The factory's own mailbox (accounts of provider MAILBOX): `adapters/mailbox/mailbox.ts`. `key`: tried instead of the one kept.
  * Another way to the same mailbox (the mail service's own API) is another adapter of this port.
@@ -45,6 +69,8 @@ export interface MailboxAdapter {
   send(call: GatewayCall, mail: OutgoingMail, key?: MailboxKey | null): Promise<SentMail>
   /** Signs in and leaves; nothing is sent. */
   check(call: GatewayCall, key?: MailboxKey | null): Promise<void>
+  /** Which of our mails came back? The only thing the app ever reads in a mailbox (adapters/mailbox/imap.ts holds the wall). */
+  returned(call: GatewayCall, ask: ReturnedAsk): Promise<ReturnedLetters>
 }
 
 /** A sending identity (a domain) as SES knows it. */

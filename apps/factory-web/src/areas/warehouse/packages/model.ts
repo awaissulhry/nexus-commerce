@@ -89,8 +89,11 @@ export const benchLines = (pack: Pick<OfficePackage, 'proposal'>): LineInput[] =
 
 /** What a card is about; the order they stand in: what waits for us first, then what waits for the customer. */
 export type CardKind = 'STOP' | 'BENCH' | 'ASKED' | 'WAITS' | 'PACK' | 'OVER'
-export const kindOf = (pack: Pick<OfficePackage, 'stopAskedAt' | 'proposal' | 'state' | 'stage'>): CardKind =>
-  pack.stopAskedAt !== null ? 'STOP' : pack.proposal !== null ? 'BENCH' : pack.state === 'ASKED' ? 'ASKED' : pack.state === 'CHANGED' ? 'WAITS' : pack.stage === 'CONFIRMED' || pack.stage === 'PACKING' ? 'PACK' : 'OVER'
+/** Single pieces of a box in our warehouse that still wait to leave with this package: "Send pieces…". */
+export const piecesToSend = (pack: Pick<OfficePackage, 'state' | 'shipments'>): OfficePackage['shipments'][number] | null =>
+  pack.state === 'CONFIRMED' ? (pack.shipments.find((shipment) => shipment.some === true && !shipment.partId) ?? null) : null
+export const kindOf = (pack: Pick<OfficePackage, 'stopAskedAt' | 'proposal' | 'state' | 'stage' | 'shipments'>): CardKind =>
+  pack.stopAskedAt !== null ? 'STOP' : pack.proposal !== null ? 'BENCH' : pack.state === 'ASKED' ? 'ASKED' : pack.state === 'CHANGED' ? 'WAITS' : piecesToSend(pack) !== null || pack.stage === 'CONFIRMED' || pack.stage === 'PACKING' ? 'PACK' : 'OVER'
 const RANK: Readonly<Record<CardKind, number>> = { STOP: 0, BENCH: 1, ASKED: 2, WAITS: 3, PACK: 4, OVER: 5 }
 export const inOrder = (packs: readonly OfficePackage[]): OfficePackage[] => [...packs].sort((a, b) => RANK[kindOf(a)] - RANK[kindOf(b)] || a.askedAt.localeCompare(b.askedAt))
 
@@ -161,14 +164,33 @@ export interface NewDraft {
   /** `<line>|<size>` → how many. */
   readonly picks: Readonly<Record<string, number>>
   readonly boxes: readonly string[]
+  /** `<box>|<line>|<size>` → how many single pieces of a box in our warehouse. */
+  readonly some: Readonly<Record<string, number>>
   readonly to: OfficeAddress | null
   readonly courier: NewPackage['courier']
   readonly wantedOn: string | null
 }
-export const NEW_DRAFT: NewDraft = Object.freeze<NewDraft>({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, wantedOn: null })
+export const NEW_DRAFT: NewDraft = Object.freeze<NewDraft>({ picks: {}, boxes: [], some: {}, to: null, courier: { kind: 'FACTORY_PICKS', name: null }, wantedOn: null })
 export const rowKeyOf = (piece: Pick<OfficePiece, 'salesOrderLineId' | 'sizeKey'>): string => `${piece.salesOrderLineId}|${piece.sizeKey}`
+export const boxKeyOf = (shipmentId: string, piece: Pick<OfficePiece, 'salesOrderLineId' | 'sizeKey'>): string => `${shipmentId}|${rowKeyOf(piece)}`
+/** The whole box, or none of it: single pieces of it are no longer chosen. */
+export const tickBox = (draft: NewDraft, shipmentId: string): NewDraft => ({
+  ...draft,
+  boxes: draft.boxes.includes(shipmentId) ? draft.boxes.filter((id) => id !== shipmentId) : [...draft.boxes, shipmentId],
+  some: Object.fromEntries(Object.entries(draft.some).filter(([key]) => !key.startsWith(`${shipmentId}|`))),
+})
+/** Single pieces of a box: then the box does not go whole. */
+export function pickSome(draft: NewDraft, shipmentId: string, piece: Pick<OfficePiece, 'salesOrderLineId' | 'sizeKey'>, many: number): NewDraft {
+  const { [boxKeyOf(shipmentId, piece)]: _gone, ...rest } = draft.some
+  return { ...draft, boxes: draft.boxes.filter((id) => id !== shipmentId), some: many > 0 ? { ...rest, [boxKeyOf(shipmentId, piece)]: many } : rest }
+}
+const someOf = (draft: NewDraft, pieces: OfficePieces) =>
+  pieces.boxes.flatMap((box) => box.shares.flatMap((share) => {
+    const quantity = Math.min(draft.some[boxKeyOf(box.shipmentId, share.piece)] ?? 0, share.free)
+    return quantity > 0 ? [{ shipmentId: box.shipmentId, salesOrderLineId: share.piece.salesOrderLineId, size: share.piece.sizeKey, quantity }] : []
+  }))
 export const countOf = (draft: NewDraft, pieces: OfficePieces): number =>
-  Object.values(draft.picks).reduce((sum, count) => sum + count, 0) + pieces.boxes.filter((box) => draft.boxes.includes(box.shipmentId)).reduce((sum, box) => sum + box.shares.reduce((inner, entry) => inner + entry.quantity, 0), 0)
+  Object.values(draft.picks).reduce((sum, count) => sum + count, 0) + someOf(draft, pieces).reduce((sum, entry) => sum + entry.quantity, 0) + pieces.boxes.filter((box) => draft.boxes.includes(box.shipmentId)).reduce((sum, box) => sum + box.shares.reduce((inner, entry) => inner + entry.quantity, 0), 0)
 /** The pieces on the list, the ticked ones first, then by the words that are typed. */
 export function rowsFound(pieces: OfficePieces, query: string): OfficePieces['rows'] {
   const wanted = query.trim().toLowerCase()
@@ -182,7 +204,7 @@ export function newPackageOf(place: { readonly companyId: string; readonly party
     const quantity = Math.min(draft.picks[rowKeyOf(row.piece)] ?? 0, row.ready + row.soon)
     return quantity > 0 ? [{ salesOrderLineId: row.piece.salesOrderLineId, size: row.piece.sizeKey, quantity }] : []
   })
-  return { ...place, lines, boxes: [...draft.boxes], to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
+  return { ...place, lines, boxes: [...draft.boxes], boxPieces: someOf(draft, pieces), to: draft.to ?? NO_PLACE, courier: draft.courier, whenNotReady: 'ASK', wantedOn: draft.wantedOn, word: null }
 }
 
 /** The shipment "Pack…" opens: the first one of the package that still lies here open. */
@@ -198,4 +220,4 @@ export function packingOf(pack: Pick<OfficePackage, 'shipments'>): { readonly by
 }
 /** Everything of it is packed and waits for the driver: the page shows its shipments as rows, the card is done. */
 export const allPacked = (pack: Pick<OfficePackage, 'state' | 'shipments' | 'stopAskedAt' | 'proposal'>): boolean =>
-  pack.state === 'CONFIRMED' && pack.stopAskedAt === null && pack.proposal === null && pack.shipments.length > 0 && pack.shipments.every((shipment) => shipment.status !== undefined && shipment.status !== 'DRAFT')
+  pack.state === 'CONFIRMED' && pack.stopAskedAt === null && pack.proposal === null && pack.shipments.length > 0 && piecesToSend(pack) === null && pack.shipments.every((shipment) => shipment.status !== undefined && shipment.status !== 'DRAFT')

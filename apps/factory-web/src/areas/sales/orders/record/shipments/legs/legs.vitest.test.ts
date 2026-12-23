@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../../../lib/api/errors'
 import type { Leg } from './api'
-import { atWarehouseIds, doneKeyOf, legActsOf, legByShipment, legChipOf, legRefusalOf, legsForAct, overridesSeen, pressPathOf, sendOnActKey, sendOnBody, sendOnLines, warningsOf } from './model'
+import { atWarehouseIds, doneKeyOf, legActsOf, legByShipment, legChipOf, legRefusalOf, legsForAct, newLabelSaid, opensNewLabels, overridesSeen, pressPathOf, sendOnActKey, sendOnBody, sendOnLines, warningsOf } from './model'
 
 /**
  * owb-ss3 step 3.2 (design plan § 7; settles L2, L5) — the warehouse leg, pure: the act a leg offers (once each, by the server's `may`
@@ -84,6 +84,24 @@ describe('Send on to the customer (owr-s3-5: one press, no fields)', () => {
     expect(legRefusalOf(new ApiError('conflict', 409, 'conflict', 'Issue the sale DDT first.', null, [{ path: 'refusal/NO_SALE_DDT', message: 'Issue the sale DDT first.' }]))).toBe('NO_SALE_DDT')
     expect(legRefusalOf(new ApiError('conflict', 409, 'conflict', 'Sent on already.', null, [{ path: 'refusal/SENT_ON_ALREADY', message: 'Sent on already.' }]))).toBeNull()
     expect(legRefusalOf(new Error('network'))).toBeNull()
+  })
+})
+
+describe('the new label with the customer’s address', () => {
+  const box = (seq: number) => ({ parcelId: `p${seq}`, seq })
+
+  it('opens as a PDF only where boxes need one and no printer of the warehouse makes it', () => {
+    const needs = { boxes: 2, missing: [box(1), box(2)], prints: false }
+    expect(opensNewLabels({ newLabel: needs })).toBe(true)
+    expect(opensNewLabels({ newLabel: { ...needs, prints: true } })).toBe(false)
+    // Printed already, the customer's own label, or an older answer: nothing opens.
+    expect([{ newLabel: { ...needs, missing: [] } }, { newLabel: null }, {}].map(opensNewLabels)).toEqual([false, false, false])
+  })
+
+  it('the message says to put the new paper over the old one, or which boxes have none', () => {
+    expect(newLabelSaid(0, [])).toBeNull()
+    expect(newLabelSaid(2, [])).toEqual({ key: 'leg.newLabel.over', params: { count: 2 } })
+    expect(newLabelSaid(3, [box(1), box(3)])).toEqual({ key: 'leg.newLabel.missing', params: { count: 2, boxes: '1, 3' } })
   })
 })
 

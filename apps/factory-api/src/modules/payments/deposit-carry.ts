@@ -4,6 +4,7 @@ import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { carryNote, depositCarryPlan, type CarryAllocation } from '@nexus/factory-domain/payments/deposit-carry'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { companiesAbroad } from '../invoicing/abroad'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { letTheInvoiceAsk } from './deposit-asked'
 import { depositPlacesOf, orderInvoicesOpen } from './deposit-waiting'
@@ -199,19 +200,22 @@ export async function depositsToCarry(db: Reader, orderIds: readonly string[]): 
   if (orderIds.length === 0) return out
   const requests = await db.depositRequest.findMany({
     where: { orderId: { in: [...new Set(orderIds)] }, status: { in: ['OPEN', 'PAID'] } },
-    select: { id: true, orderId: true, fiscalDocument: true },
+    select: { id: true, orderId: true, fiscalDocument: true, companyId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   if (requests.length === 0) return out
+  // From outside Italy no deposit has an invoice of its own, whatever its request said when it was asked: no step comes for it later.
+  const abroad = await companiesAbroad(db, requests.map((request) => request.companyId))
   const ids = requests.map((request) => request.id)
   const sums = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: ids } }, _sum: { amount: true } })
   const invoiced = await db.invoice.findMany({ where: { depositRequestId: { in: ids }, docType: 'TD02', status: { not: 'DRAFT' } }, select: { depositRequestId: true, grossTotal: true, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { grossTotal: true } } } })
   for (const request of requests) {
     const held = sums.find((entry) => entry.depositRequestId === request.id)?._sum.amount ?? 0
-    const ownInvoice = request.fiscalDocument === 'TD02'
+    const asked = request.fiscalDocument === 'TD02'
+    const ownInvoice = asked && !abroad.has(request.companyId)
     // Most deposits have their own invoice for all their money: nothing more is read for them.
     if (held <= invoiced.filter((entry) => entry.depositRequestId === request.id).reduce((sum, entry) => sum + entry.grossTotal - entry.credits.reduce((notes, note) => notes + note.grossTotal, 0), 0)) continue
-    const amount = ownInvoice ? (await movable(db, request)).reduce((sum, row) => sum + row.amount, 0) : held
+    const amount = asked ? (await movable(db, request)).reduce((sum, row) => sum + row.amount, 0) : held
     if (amount > 0) out.set(request.orderId!, [...(out.get(request.orderId!) ?? []), { depositRequestId: request.id, amount, ownInvoice }])
   }
   return out

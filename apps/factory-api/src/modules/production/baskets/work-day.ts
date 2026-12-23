@@ -31,6 +31,8 @@ export interface WorkDay {
 const PLAIN_DAY = Object.freeze({ from: 8 * 60, to: 18 * 60 })
 /** A night shift began at most this long before midnight. */
 const NIGHT_MS = 12 * 3_600_000
+/** The most sign-ins of one day that are looked at. */
+const SIGN_INS = 50
 
 export interface WorkDayInput {
   readonly siteId: string
@@ -55,14 +57,15 @@ async function shiftsOf(db: Reader, input: WorkDayInput, today: BusinessDate): P
   return { shifts: shifts.some((shift) => shift.start < plain.end && plain.start < shift.end) ? shifts : [...shifts, plain], labelOf }
 }
 
-/** When the leader came: the session that began before midnight and ran past it (a night shift, signed out or not), else their first sign-in of today. */
-async function cameAtOf(db: Reader, input: WorkDayInput, dayStart: Date): Promise<Date | null> {
-  const session = await db.floorSession.findFirst({
+/** Every sign-in of the leader's day: today's, and the ones before midnight that ran past it (a night shift, signed out or not). */
+async function signInsOf(db: Reader, input: WorkDayInput, dayStart: Date): Promise<readonly Date[]> {
+  const sessions = await db.floorSession.findMany({
     where: { siteId: input.siteId, workerId: input.leaderId, startedAt: { lte: input.now }, OR: [{ startedAt: { gte: dayStart } }, { endedAt: null, endsAt: { gt: input.now } }, { startedAt: { gte: new Date(dayStart.getTime() - NIGHT_MS) }, endedAt: { gt: dayStart } }] },
     orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
     select: { startedAt: true },
+    take: SIGN_INS,
   })
-  return session?.startedAt ?? null
+  return sessions.map((session) => session.startedAt)
 }
 
 export async function workDayOf(db: Reader, input: WorkDayInput): Promise<WorkDay> {
@@ -70,7 +73,7 @@ export async function workDayOf(db: Reader, input: WorkDayInput): Promise<WorkDa
   const today = businessDate(input.now, zone)
   const midnight = businessDayStart(today, zone)
   const { shifts, labelOf } = await shiftsOf(db, input, today)
-  const shift = shiftOf(shifts, await cameAtOf(db, input, midnight), input.now)
+  const shift = shiftOf(shifts, await signInsOf(db, input, midnight), input.now)
   const day = shift && shift.start < midnight ? businessDate(shift.start, zone) : today
   return { today, day, start: shift && day < today ? new Date(shift.start.getTime() - LEADER_DAY.earlyMs) : midnight, shift, label: labelOf(day, shift?.start ?? input.now) }
 }

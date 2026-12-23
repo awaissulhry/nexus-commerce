@@ -47,7 +47,7 @@ import { assertOwnerActsOnOwner, assertReachesTheirRoles, assertSeesTheirMoney }
 export const SIGN_IN_LINK_TTL_MS = INVITATION_TTL_MS
 
 /** Neither a password nor a second factor: what a new phone leaves of the old ones. */
-const NO_FACTORS = {
+export const NO_FACTORS = {
   passwordHash: null,
   mustChangePassword: false,
   totpSecretEnc: null,
@@ -75,14 +75,15 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   }
 
   const byHand = !(await auth.mailReady(context.tenantId, target.email))
-  // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
-  if (byHand || newPhone) requireFreshStepUp(auth, request)
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.
   const open = newPhone || target.passwordHash === null
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
   const token = mintToken('office-reset', context.tenantId, userId)
   const copy = !byHand && (await auth.mailLeavesCopy(context.tenantId))
-  const told = !byHand && (open || (copy && target.totpConfirmedAt === null)) ? await tellPinOf(auth)({}) : null
+  const asksCode = !byHand && (open || (copy && target.totpConfirmedAt === null))
+  // By hand, a new phone, or a code on the screen: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
+  if (byHand || newPhone || asksCode) requireFreshStepUp(auth, request)
+  const told = asksCode ? await tellPinOf(auth)({}) : null
   const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
@@ -101,10 +102,11 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
       audit({ recordType: 'User', recordId: userId, before: { totp: had.totpConfirmedAt === null ? 'off' : 'on' }, after: { totp: 'off', password: 'none', rolesKept: true, sessionsEnded } })
     }
     audit({ recordType: 'PasswordReset', recordId: created.id, after: { userId, kind: 'REQUESTED', expiresAt: created.expiresAt, byAdministrator: true, linkGivenByHand: byHand, asksCode: told !== null, earlierLinksStopped: stopped.count } })
-    return { userId, expiresAt: created.expiresAt }
+    return { userId, expiresAt: created.expiresAt, asksCode: told !== null }
   })
   const { expiresAt } = outcome.result
-  if (outcome.replayed) return { userId, expiresAt, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
+  // The code was in the first answer only: lost, another link is made.
+  if (outcome.replayed) return byHand ? { userId, expiresAt, delivery: 'link_given' as const } : { userId, expiresAt, delivery: 'already_sent' as const, ...(outcome.result.asksCode ? { codeGone: true as const } : {}) }
   // The page asks the code beside the new password when the link says so (the code itself is never in it).
   const link = `${auth.link('/reset-password', token.value)}${told ? '&code=1' : ''}`
   if (byHand) return { userId, expiresAt, delivery: 'link' as const, link }

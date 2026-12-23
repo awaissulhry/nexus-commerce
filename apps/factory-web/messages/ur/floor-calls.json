@@ -45,6 +45,8 @@
   "more_one": "{count} اور کال",
   "more_other": "{count} اور کالیں",
   "less": "کم دکھائیں",
+  "small": "چھوٹا کریں",
+  "open": "کھولیں",
   "tab_one": "آپ کے لیے {count} کال",
   "tab_other": "آپ کے لیے {count} کالیں",
   "numberToo": "چوٹ سخت ہے؟ {number} پر بھی فون کریں۔",

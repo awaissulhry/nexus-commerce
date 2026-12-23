@@ -29,6 +29,7 @@ import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry
 import { mayWrite } from '../materials/store'
 import { brandProblems, lockStyle, scaleProblems } from '../styles/store'
 import { codeTaken, columnsOf, readScaleSizes } from '../styles/styles'
+import { asksEveryCustomer } from '../../../platform/imports/who'
 
 /**
  * The adapter of `product.commerceStyles` (B-W2b-209; PRD-265; factory-domain product/commerce-import): a Nexus Commerce
@@ -252,7 +253,8 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
   viewPermission: PRODUCT_STYLES_VIEW,
 
   authorize(actor, job) {
-    const issues: Issue[] = []
+    // A code of the sheet answers its style, colour and size, whatever customer the product is of.
+    const issues: Issue[] = asksEveryCustomer(actor, [PRODUCT_STYLES_VIEW, PRODUCT_STYLES_MANAGE], job.companyId)
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
       issues.push({ path: 'companyId', message: 'Styles for every company are started only by a role over every company: import for one company instead.' })
     }

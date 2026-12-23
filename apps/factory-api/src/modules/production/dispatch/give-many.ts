@@ -135,7 +135,7 @@ export async function giveBaskets(caller: CommandCaller, body: ShareOutBody, ide
     for (const [index, give] of plan.gives.entries()) {
       let checks: readonly CheckResult[] = teamChecks[index]!
       for (const [operationId, bundleIds] of give.steps) {
-        const step = (reason: string | undefined) => giveSteps(tools, { context, site, workerId: give.workerId, body: { ...passing, overrideReason: reason }, steps: new Map([[operationId, bundleIds]]), teamChecks: checks, track, groupId })
+        const step = (reason: string | undefined) => giveSteps(tools, { context, site, workerId: give.workerId, body: { ...passing, overrideReason: reason }, steps: new Map([[operationId, bundleIds]]), days, teamChecks: checks, track, groupId })
         const said = (error: unknown) => warnings.push(...warningsOf(error).map((issue) => ({ ...issue, ...(shown ? { label: people[index]!.displayName } : {}) })))
         // A warning is asked before its give writes anything: go on, so the person reads every warning of the press at once. A step whose
         // skills rule asks a reason says that first and stops: it is asked once more as if the reason was there, for what stands behind it.
