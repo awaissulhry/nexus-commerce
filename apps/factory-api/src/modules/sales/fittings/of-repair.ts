@@ -20,29 +20,48 @@ export interface FittingOfRepair {
   readonly fittedAt: string
   /** All the fitter wrote, in one text; null: the reader may not read measures of this customer. */
   readonly words: string | null
-  /** The points to change, without the fitter's notes ("Chest", "+2.0 cm"). */
-  readonly points: { readonly name: string; readonly change: string }[]
+  /** The points to change ("Chest", "+2.0 cm"), and whether the fitter noted something there. */
+  readonly points: { readonly name: string; readonly change: string; readonly noted: boolean }[]
   /** What the fitter noted: of a point or of all. */
   readonly notes: string | null
+  /** The language its sheet starts with: Italian where the site's floor reads it, else English. */
+  readonly sheetLanguage: DocumentLanguage
 }
 
 /**
  * What the fitting found that asked for this alteration: the changes to the body and the fitter's notes, read from the fitting itself. They are
  * personal data, as the measures: only for people who may read measures of this customer (`words` null for others). Null: no fitting asked for it.
  */
-export async function fittingOfRepair(db: Db, context: OfficeContext, repairId: string): Promise<FittingOfRepair | null> {
-  const row = await db.fittingResult.findFirst({ where: { alterationRepairId: repairId }, select: { companyId: true, partyId: true, measurementProfileId: true, fittedAt: true, pointChanges: true, notes: true } })
+export async function fittingOfRepair(db: Db, context: OfficeContext, repair: { readonly id: string; readonly siteId: string }): Promise<FittingOfRepair | null> {
+  const found = await foundOf(db, context, repair)
+  if (!found) return null
+  const { points, own, ...fitting } = found
+  return { ...fitting, points: points.map(({ name, change, note }) => ({ name, change, noted: note !== null })) }
+}
+
+/** The same with what only the sheet needs: each point's code, its name in both languages and its own note, and the note about the whole (`own`). */
+async function foundOf(db: Db, context: OfficeContext, repair: { readonly id: string; readonly siteId: string }) {
+  const row = await db.fittingResult.findFirst({ where: { alterationRepairId: repair.id }, select: { companyId: true, partyId: true, measurementProfileId: true, fittedAt: true, pointChanges: true, notes: true } })
   if (!row) return null
-  const answer = { profileId: row.measurementProfileId, fittedAt: toUtcIso(row.fittedAt) }
-  if (!can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) return { ...answer, words: null, points: [], notes: null }
+  const site = await db.site.findUnique({ where: { id: repair.siteId }, select: { floorLocales: true } })
+  const sheetLanguage: DocumentLanguage = !site || site.floorLocales.includes('it') ? 'it' : 'en'
+  const answer = { profileId: row.measurementProfileId, fittedAt: toUtcIso(row.fittedAt), sheetLanguage }
+  if (!can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) return { ...answer, words: null, points: [], notes: null, own: null }
   const profile = await db.measurementProfile.findUnique({ where: { id: row.measurementProfileId }, select: { garmentType: true } })
   const template = profile ? await db.measurementTemplate.findFirst({ where: { code: profile.garmentType }, select: { id: true } }) : null
-  const points = template ? await db.measurementPoint.findMany({ where: { templateId: template.id }, select: { code: true, name: true } }) : []
-  const names = Object.fromEntries(points.map((point) => [point.code, point.name]))
+  const listed = new Map((template ? await db.measurementPoint.findMany({ where: { templateId: template.id }, select: { code: true, name: true, nameI18n: true } }) : []).map((point) => [point.code, point]))
   const changes = (row.pointChanges ?? {}) as unknown as Readonly<Record<string, PointChange>>
-  const named = Object.entries(changes).map(([code, change]) => ({ name: names[code] ?? code, change: `${change.change} ${change.unit}`, note: change.note?.trim() || null }))
-  const notes = [...named.flatMap((point) => (point.note ? [`${point.name}: ${point.note}`] : [])), ...(row.notes?.trim() ? [row.notes.trim()] : [])]
-  return { ...answer, words: alterationWords(changes, names, row.notes, LONGEST), points: named.map(({ name, change }) => ({ name, change })), notes: notes.length > 0 ? notes.join('\n') : null }
+  const points = Object.entries(changes).map(([code, change]) => ({ code, name: listed.get(code)?.name ?? code, words: listed.get(code)?.nameI18n ?? null, change: `${change.change} ${change.unit}`, note: change.note?.trim() || null }))
+  const own = row.notes?.trim() || null
+  const notes = [...points.flatMap((point) => (point.note ? [`${point.name}: ${point.note}`] : [])), ...(own ? [own] : [])]
+  const names = Object.fromEntries(points.map((point) => [point.code, point.name]))
+  return { ...answer, words: alterationWords(changes, names, row.notes, LONGEST), points, notes: notes.length > 0 ? notes.join('\n') : null, own }
+}
+
+/** A point's name in the sheet's language, as the template has it. */
+const nameIn = (point: { readonly name: string; readonly words: unknown }, language: DocumentLanguage): string => {
+  const said = (point.words as Partial<Record<string, unknown>> | null)?.[language]
+  return typeof said === 'string' && said.trim() !== '' ? said.trim() : point.name
 }
 
 /**
@@ -52,15 +71,15 @@ export async function fittingOfRepair(db: Db, context: OfficeContext, repairId: 
 export async function printAlterationSheet(
   caller: CommandCaller,
   context: OfficeContext,
-  repair: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly number: string; readonly serial: string | null; readonly size: string | null; readonly styleId: string | null; readonly colourwayId: string | null },
+  repair: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly number: string; readonly serial: string | null; readonly size: string | null; readonly styleId: string | null; readonly colourwayId: string | null; readonly stage: string; readonly safetyCheckRequired: boolean },
   body: { readonly language?: DocumentLanguage | undefined; readonly words?: string | undefined },
   idempotencyKey?: string,
 ): Promise<{ pdf: Buffer; fileName: string }> {
   const now = serverClock.now()
-  const language = body.language ?? 'it'
   const words = body.words?.trim() || null
+  if (repair.stage === 'SHIPPED' || repair.stage === 'CANCELLED') throw new ConflictError(`Repair ${repair.number} is over: its sheet is printed no more.`)
   const facts = await caller.withClient(async (db) => {
-    const fitting = await fittingOfRepair(db, context, repair.id)
+    const fitting = await foundOf(db, context, repair)
     if (!fitting) throw new ConflictError(`No fitting asked for ${repair.number}: there is nothing to print.`)
     if (fitting.words === null) throw new ForbiddenError('The sheet shows the changes to a body: printing it needs the right to read measures.')
     const style = repair.styleId ? await db.style.findUnique({ where: { id: repair.styleId }, select: { code: true, name: true } }) : null
@@ -68,9 +87,16 @@ export async function printAlterationSheet(
     const company = await db.company.findUniqueOrThrow({ where: { id: repair.companyId }, select: { legalName: true, tradeName: true } })
     return { fitting, style, colour, company }
   })
-  if (sheetIsEmpty({ points: facts.fitting.points, words })) throw new ConflictError('The fitting names no point to change: write what to do.')
+  const { fitting } = facts
+  const language = body.language ?? fitting.sheetLanguage
+  // Whose note was not taken onto the sheet, whoever sews is told to ask for it.
+  const left = (note: string | null): boolean => note !== null && !(words ?? '').includes(note)
+  const points = fitting.points.map((point) => ({ code: point.code, name: nameIn(point, language), change: point.change, noted: left(point.note) }))
+  if (sheetIsEmpty({ points, words })) throw new ConflictError('The fitting names no point to change: write what to do.')
   await command(caller, { name: 'repairs.printAlterationSheet', idempotencyKey, input: { repairId: repair.id, language, words } }, async (tools) => {
-    tools.audit({ action: 'repairs.printAlterationSheet', recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, after: { sheetPrinted: true, language, points: facts.fitting.points.length, withWords: words !== null } })
+    tools.audit({ action: 'repairs.printAlterationSheet', recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, after: { sheetPrinted: true, language, points: points.length, withWords: words !== null } })
+    // On the record of the measures too: who had this person's numbers on paper, and when.
+    tools.audit({ action: 'repairs.printAlterationSheet', recordType: 'MeasurementProfile', recordId: fitting.profileId, companyId: repair.companyId, after: { sheetPrinted: true, repairId: repair.id, points: points.length } })
     return { printed: true }
   })
   const report = alterationSheet({
@@ -79,9 +105,11 @@ export async function printAlterationSheet(
     company: facts.company.tradeName ?? facts.company.legalName,
     number: repair.number,
     garment: { serial: repair.serial, style: facts.style ? `${facts.style.code} ${facts.style.name}` : null, colour: facts.colour?.name ?? null, size: repair.size },
-    fittedOn: businessDate(new Date(facts.fitting.fittedAt)),
-    points: facts.fitting.points,
+    fittedOn: businessDate(new Date(fitting.fittedAt)),
+    points,
     words,
+    noted: left(fitting.own),
+    safetyCheck: repair.safetyCheckRequired,
   })
   return { pdf: await renderEightD(report), fileName: report.fileName }
 }
