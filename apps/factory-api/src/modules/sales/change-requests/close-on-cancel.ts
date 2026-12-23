@@ -1,3 +1,4 @@
+import { reasonForCustomer } from '@nexus/factory-domain/sales/orders/turned-down'
 import type { CommandTools } from '../../../core/command'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 import { reverseInCommand } from '../../../platform/approvals-out/override-acts' // owr-s3-asks
@@ -28,7 +29,8 @@ import { lockRequest, type Reader } from './store'
 export async function closeRequestsInCancel(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly language: string | null }, input: { readonly reason: string | null; readonly keep?: string | null }): Promise<string[]> {
   const byId = tools.context.audience === 'office' ? tools.context.actorId : null
   // The reason as typed, without its own closing stop (the sentence ends once).
-  const why = input.reason?.trim() ? input.reason.trim().replace(/[.!?…]+$/u, '') || null : null
+  const typed = reasonForCustomer(input.reason)?.trim()
+  const why = typed ? typed.replace(/[.!?…]+$/u, '') || null : null
   const answer = (order.language === 'en' ? `The order was cancelled${why ? `: ${why}` : ''}.` : `L’ordine è stato annullato${why ? `: ${why}` : ''}.`).slice(0, 2000)
   const { ids } = await endRequests(tools, order, answer, byId, input.keep ?? null)
   await endLineAsksInCommand(tools, order, answer, byId) // s2-lines-tabs

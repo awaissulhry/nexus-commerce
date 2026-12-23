@@ -1,5 +1,6 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
+import { reasonForCustomer } from '@nexus/factory-domain/sales/orders/turned-down'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
@@ -141,7 +142,7 @@ async function waitingOnEnded(db: Client, record: EndedRecord): Promise<Ended | 
     about = {
       partyId: order.partyId,
       companyId: order.companyId,
-      why: endedWhy(order.status, order.status === 'CANCELLED' ? order.cancelReason : null, order.party.language),
+      why: endedWhy(order.status, order.status === 'CANCELLED' ? reasonForCustomer(order.cancelReason) : null, order.party.language),
       records: [
         { recordType: 'SalesOrder', recordId: order.id },
         { recordType: 'SalesOrderLine', recordId: { in: order.lines.map((line) => line.id) } },
