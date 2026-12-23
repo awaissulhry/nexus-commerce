@@ -97,6 +97,6 @@ export const PORTAL_CODE_WORDS = Object.freeze({
   wrong: (left: number) => (left === 1 ? 'That code does not match. 1 try left.' : `That code does not match. ${left} tries left.`),
   triedOut: 'Too many tries. Ask for a new code.',
   expired: 'This code has expired. We can send a new one.',
-  useLink: 'Too many codes typed today. Open the link in the e-mail: it signs you in.',
+  useLink: 'Too many codes typed today. Open the link in the newest e-mail. If it no longer works, ask for a new one.',
   linkDead: 'This sign-in link no longer works.',
 })
