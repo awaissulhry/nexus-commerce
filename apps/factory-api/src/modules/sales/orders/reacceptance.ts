@@ -1,3 +1,4 @@
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { amendmentDiff } from '@nexus/factory-domain/sales/amendments/amendments'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -80,10 +81,15 @@ async function pricesOf(client: Client, lines: readonly SnapshotLine[], nameOf: 
   const free = new Set(none.length === 0 ? [] : (await client.salesOrderLine.findMany({ where: { id: { in: none }, priceToFollow: false, unitPrice: 0 }, select: { id: true } })).map((line) => line.id))
   const shown = pricesIn(currency, locale)
   return left.map(({ line, pieces }) => {
-    const bySize = line.closedShortQuantity === null && line.sizes.some((size) => size.unitPrice !== null && !samePrice(size.unitPrice, line.unitPrice))
+    const bySize = line.sizes.some((size) => size.unitPrice !== null && !samePrice(size.unitPrice, line.unitPrice))
+    // Every price of the line is said: also of the pieces whose size is still to come, and when some were closed short (nobody knows of which size).
+    const rest = line.quantity - line.sizes.reduce((sum, size) => sum + size.quantity, 0)
+    const sizes = [...line.sizes.map((size) => ({ size: size.size, pieces: size.quantity, price: size.unitPrice ?? line.unitPrice })), ...(rest > 0 ? [{ size: words(locale, 'taglia da definire', 'size to come'), pieces: rest, price: line.unitPrice }] : [])]
     const value = none.includes(line.id) && !free.has(line.id) && !bySize
       ? `${pieces} × ${words(locale, 'prezzo da definire', 'price to come')}`
-      : shown.line(pieces, line.unitPrice, bySize ? line.sizes.map((size) => ({ size: size.size, pieces: size.quantity, price: size.unitPrice ?? line.unitPrice })) : null)
+      : bySize && line.closedShortQuantity !== null
+        ? `${pieces}: ${sizes.map((size) => `${shown.money(new Dec(size.price))} (${size.size})`).join(' · ')}`
+        : shown.line(pieces, line.unitPrice, bySize ? sizes : null)
     return { label: nameOf(line), value }
   })
 }
