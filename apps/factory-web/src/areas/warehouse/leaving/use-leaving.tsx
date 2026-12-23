@@ -19,7 +19,7 @@ import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { movedByAnswer, nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
 import '../pack-window/pack-window.css'
 import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
@@ -181,8 +181,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       }
       try {
         // A label that was printed moved the shipment on: the press names the version it has now.
-        const printed = draft.solved.some((key) => key.startsWith(`${row.id}.`))
-        let version = printed ? (await getShipment(api, row.id)).version : row.version
+        let version = movedByAnswer(draft, row.id) ? (await getShipment(api, row.id)).version : row.version
         let whoReason: string | null = null
         if (stops.some((stop) => stop.code === WHO_TOOK)) {
           const plate = plateOf(draft.who.plate)

@@ -73,8 +73,6 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const turns = useRef(0)
   /** The boxes this window sent already, by their goods: both buttons mean them again until their label came out. */
   const kept = useRef<Readonly<Record<string, readonly string[]>>>({})
-  /** The goods this window sent new labels of to the printer. */
-  const [anew, setAnew] = useState<readonly string[]>([])
   useEffect(() => () => void (turns.current = -1), [])
   const lines = doorLines(items, draft)
   const going = mayGo(items, draft)
@@ -125,7 +123,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
         }
         await printLabels(api, item.id, boxes)
         sent.push({ item, boxes })
-        setAnew((now) => [...new Set([...now, item.id])])
+        setDraft((now) => ({ ...now, printed: [...new Set([...now.printed, item.id])] }))
       }
     } catch {
       toast(t(asPdf ? 'door.box.notOpened' : 'door.box.notPrinted'), 'danger')
@@ -197,7 +195,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
     if (BOX_LINES.includes(code)) {
       const isNew = code === BOX_LABEL_AGAIN
       // What the printer says, only of goods of this line whose labels this window sent.
-      const here = line.of.some(({ item, solved }) => !solved && anew.includes(item.id)) ? atPrinter : 'no'
+      const here = line.of.some(({ item, solved }) => !solved && draft.printed.includes(item.id)) ? atPrinter : 'no'
       const onIt = line.done && line.of.some(({ item }) => draft.said[solvedKey(item, code)] !== undefined)
       const pdf = (
         <Button key="pdf" size="sm" variant={here === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
@@ -220,7 +218,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
               )}
               {here === 'late' ? [pdf, printer] : [printer, pdf]}
               {/* It answers this line alone: the garments' labels stay their own question. Of an old label only a new one may be on the box. */}
-              {mayBeOnBox(line, anew) ? (
+              {mayBeOnBox(line, draft.printed) ? (
                 <Button size="sm" onClick={() => (turns.current++, setAtPrinter('no'), setDraft((now) => ({ ...now, said: { ...now.said, ...Object.fromEntries(line.of.filter(({ solved }) => !solved).map(({ item }) => [solvedKey(item, code), t(isNew ? 'door.box.newOnIt' : 'door.box.onIt')])) } })))}>
                   {t(isNew ? 'door.box.newOnIt' : 'door.box.onIt')}
                 </Button>
