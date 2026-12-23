@@ -57,6 +57,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       numberPreview: checks.numberPreview,
       paidBefore: asMoney('price', money.before),
       depositKept: asMoney('price', money.kept),
+      depositIsOver: money.keptIsOver,
       depositsFirst: first.map((row) => ({ number: row.number!, gross: asMoney('price', row.grossTotal) })),
       orders,
       problems: checks.problems.map((problem) => ({ code: problem.code, path: problem.path, message: problem.message })),

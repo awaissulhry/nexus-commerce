@@ -587,7 +587,7 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
   const paidBefore = totalsOf.paidBefore ?? []
   for (const paid of paidBefore) {
     const said = abroadWords(input.language)
-    rows.push({ label: `${paid.takenOff ? said.paid : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
+    rows.push({ label: `${paid.takenOff ? said.paid : paid.over ? said.over : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
   }
   if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: paidBefore.length > 0 ? abroadWords(input.language).toPay : words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows

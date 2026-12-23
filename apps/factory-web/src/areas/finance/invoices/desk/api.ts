@@ -98,6 +98,7 @@ export const lookSchema = z.object({
   paidBefore: z.number().optional(),
   depositsUnsent: z.array(z.string()).optional(),
   depositKept: z.number().optional(),
+  depositIsOver: z.boolean().optional(),
   depositsFirst: z.array(z.object({ number: z.string(), gross: z.number().optional() })),
   orders: z.array(order),
   problems: z.array(problem),
