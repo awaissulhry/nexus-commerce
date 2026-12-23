@@ -289,7 +289,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/warehouse/stock')).toEqual(['Warehouse'])
     expect(current('/home/design-desk')).toEqual(['Design'])
     expect(current('/home/approvals')).toEqual(['Today'])
-    expect(view).toContain('pathname={lit ? toHref(lit.area.href) : fullPath}')
+    expect(view).toContain('pathname={lit ? toHref(litRowOf(lit.area, lit.item, seconds)) : fullPath}')
   })
 
   it('the designer: her rail is Design + Products; Approvals (from the person menu) keeps its head and Today\'s pages, and lights no rail row', () => {

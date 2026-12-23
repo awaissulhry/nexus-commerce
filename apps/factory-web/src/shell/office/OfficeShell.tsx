@@ -21,7 +21,7 @@ import { liveBus } from '../live/bus'
 import { useLiveStale, useLiveState } from '../live/use-live'
 import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
 import { isWindowPage, officeNavFor } from '../nav/office-nav'
-import { ownWorkOf, workFirst } from '../nav/own-work'
+import { ownWorkOf, secondDoorsOf, workFirst } from '../nav/own-work'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 // gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
@@ -183,6 +183,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
     return [...actsFor(can), ...settingsFor(can, session.company?.id ?? null, (part) => usesPart(session, part))]
   }, [session])
   const ownWork = useMemo(() => ownWorkOf(permissionCheck(session.permissions)), [session.permissions])
+  const secondDoors = useMemo(() => secondDoorsOf(permissionCheck(session.permissions)), [session.permissions])
   const [actWindow, setActWindow] = useState<ActWindow | null>(null)
   const ActWindowOf = actWindow ? ACT_WINDOWS[actWindow] : null
   const api = useMemo(() => browserApi({ company }), [company])
@@ -218,6 +219,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           finds,
           own,
           ownWork,
+          secondDoors,
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210
