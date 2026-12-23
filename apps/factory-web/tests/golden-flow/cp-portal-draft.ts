@@ -196,7 +196,7 @@ export default defineStage({
       expect(before, 'the first input starts a new draft').not.toContain(id)
       await expect.poll(draftsOfAlpha, { timeout: 60_000 }).toEqual(expect.arrayContaining([...before, id]))
       // The draft's line: a product on an empty row, by the keys — the row's Product cell holds the focus, Enter opens its list (a search on
-      // top, ↑↓ Enter), Enter takes the first product of the list. That is the row's first write: it makes the row the draft's line.
+      // top), ↓ marks the first product and Enter takes it. That is the row's first write: it makes the row the draft's line.
       const emptyCell = grid.locator('.ag-row.is-empty .ag-cell[col-id="product"]').first()
       await seen(emptyCell, 60_000)
       const rowKey = await emptyCell.evaluate((cell) => cell.closest('.ag-row')?.getAttribute('row-id') ?? '')
@@ -206,6 +206,15 @@ export default defineStage({
       const list = page.getByRole('listbox', { name: LG('col.product'), exact: true })
       await seen(list, 30_000)
       await expect(list.getByRole('option').first(), 'the list offers a product first (never New… or Other)').not.toHaveText(new RegExp(`^(?:${escape(LG('list.new'))}|${escape(LG('list.other'))})`), { timeout: 30_000 })
+      // Nothing is typed and no row is marked: Enter picks for nobody. The arrow marks the first one, and that is the one Enter takes.
+      await page.keyboard.press('Enter')
+      await expect(list).toHaveCount(0, { timeout: 30_000 })
+      expect(((await flow.read(sales.page, `/sales/order-requests/${id}/draft`)).request as { lines: unknown[] }).lines, 'Enter alone took no product').toEqual([])
+      await gridCell(grid, rowKey, 'product').focus()
+      await page.keyboard.press('Enter')
+      await seen(list, 30_000)
+      await page.keyboard.press('ArrowDown')
+      await expect(list.getByRole('option').first(), 'the arrow marks the first product').toHaveClass(/(^| )active( |$)/)
       await page.keyboard.press('Enter')
       await expect(list, 'Enter took the product and closed the list').toHaveCount(0, { timeout: 30_000 })
       // The row became the draft's line: the server reads ONE line, of a product, and ONE row of the grid shows that product (the row's
